@@ -130,9 +130,7 @@
       "acceptance": [
         "모델이 부른 read의 결과가 다음 요청에 들어간다"
       ],
-      "depends_on": [
-        "2"
-      ],
+      "depends_on": [],
       "covers": [
         "REQ-PIPE-1",
         "REQ-LOOP-1",
@@ -188,9 +186,7 @@
       "acceptance": [
         "Pi와 같은 입력에 같은 결과와 오류 문구가 나온다"
       ],
-      "depends_on": [
-        "3"
-      ],
+      "depends_on": [],
       "covers": [
         "REQ-TOOL-2",
         "REQ-TOOL-3",
@@ -252,9 +248,7 @@
       "acceptance": [
         "임의 시점에 죽여도 열리고, 원본 Pi와 서로 파일을 연다"
       ],
-      "depends_on": [
-        "4"
-      ],
+      "depends_on": [],
       "covers": [
         "REQ-SESSION-1",
         "REQ-SESSION-3",
@@ -311,9 +305,7 @@
       "acceptance": [
         "판정과 이유가 세션에 남고 반복과 상한에서 멈춘다"
       ],
-      "depends_on": [
-        "5"
-      ],
+      "depends_on": [],
       "covers": [
         "REQ-LOOP-2",
         "REQ-LOOP-5",
@@ -368,9 +360,7 @@
       "acceptance": [
         "같은 대화가 세 방식에서 같은 모양의 메시지가 된다"
       ],
-      "depends_on": [
-        "3"
-      ],
+      "depends_on": [],
       "covers": [
         "REQ-LLM-2",
         "REQ-LLM-3"
@@ -421,9 +411,7 @@
       "acceptance": [
         "일시 오류만 정한 횟수 안에서 다시 시도한다"
       ],
-      "depends_on": [
-        "7"
-      ],
+      "depends_on": [],
       "covers": [
         "REQ-LLM-4"
       ],
@@ -471,10 +459,7 @@
       "acceptance": [
         "지원하는 옵션은 Pi와 같은 뜻이고 나머지는 이름을 밝히며 실패한다"
       ],
-      "depends_on": [
-        "6",
-        "8"
-      ],
+      "depends_on": [],
       "covers": [
         "REQ-CLI-1",
         "REQ-CLI-3",
@@ -530,10 +515,7 @@
       "acceptance": [
         "acp-sdk 클라이언트로 대화, 도구, 승인, 중단이 된다"
       ],
-      "depends_on": [
-        "6",
-        "8"
-      ],
+      "depends_on": [],
       "covers": [
         "REQ-ACP-1",
         "REQ-ACP-2",
@@ -586,9 +568,7 @@
       "acceptance": [
         "답변 중에도 입력이 보이고 100ms 안에 중단되며 셸이 원래대로 돌아온다"
       ],
-      "depends_on": [
-        "9"
-      ],
+      "depends_on": [],
       "covers": [
         "REQ-TUI-1",
         "REQ-TUI-2",
@@ -645,9 +625,7 @@
       "acceptance": [
         "Pi의 keybindings.json을 그대로 읽고 같은 편집 결과가 나온다"
       ],
-      "depends_on": [
-        "11"
-      ],
+      "depends_on": [],
       "covers": [
         "REQ-TUI-4",
         "REQ-TUI-5"
@@ -698,9 +676,7 @@
       "acceptance": [
         "여섯 상태에서 정한 동작 하나만 일어나고 지운 글을 되찾는다"
       ],
-      "depends_on": [
-        "12"
-      ],
+      "depends_on": [],
       "covers": [
         "REQ-TUI-6",
         "REQ-TUI-7"
@@ -748,9 +724,7 @@
       "acceptance": [
         "표식만 보이고 모델에는 전체 글과 실제 이미지가 간다"
       ],
-      "depends_on": [
-        "13"
-      ],
+      "depends_on": [],
       "covers": [
         "REQ-TUI-8",
         "REQ-TUI-9"
@@ -800,9 +774,7 @@
       "acceptance": [
         "새 답변이 와도 보던 자리를 지키고 10만 줄에서 기준을 지킨다"
       ],
-      "depends_on": [
-        "11"
-      ],
+      "depends_on": [],
       "covers": [
         "REQ-TUI-10",
         "REQ-TUI-11"
@@ -851,9 +823,7 @@
       "acceptance": [
         "고른 세션, 모델, 분기로 바뀌고 깨진 파일이 목록을 막지 않는다"
       ],
-      "depends_on": [
-        "13"
-      ],
+      "depends_on": [],
       "covers": [
         "REQ-TUI-12"
       ],
@@ -901,9 +871,7 @@
       "acceptance": [
         "쉴 때 다시 그리기가 0회이고, 끄면 정지 표시로 바뀐다"
       ],
-      "depends_on": [
-        "11"
-      ],
+      "depends_on": [],
       "covers": [
         "REQ-FX-1",
         "REQ-FX-2",
@@ -955,9 +923,7 @@
       "acceptance": [
         "글이 빠지거나 순서가 바뀌지 않고 끝난 뒤 300ms 안에 모두 보인다"
       ],
-      "depends_on": [
-        "17"
-      ],
+      "depends_on": [],
       "covers": [
         "REQ-FX-5",
         "REQ-FX-6"
@@ -1006,13 +972,7 @@
       "acceptance": [
         "설치한 gem에 고지와 한계 설명이 있고 네 가지 완료 기준이 기록된다"
       ],
-      "depends_on": [
-        "10",
-        "14",
-        "15",
-        "16",
-        "18"
-      ],
+      "depends_on": [],
       "covers": [
         "REQ-DOC-1"
       ],
