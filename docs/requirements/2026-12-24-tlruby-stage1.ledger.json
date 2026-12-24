@@ -1345,10 +1345,10 @@
             "kind": "test",
             "ref": "test/image_test.rb",
             "cases": [
-              "한도 안의 PNG",
-              "가로만 넘는 JPEG",
-              "4.5MB를 넘는 PNG",
-              "BMP 파일"
+              "한도 안의 PNG -> test_a_png_within_the_limits_is_sent_byte_for_byte_with_no_note",
+              "가로만 넘는 JPEG -> test_a_jpeg_that_is_only_too_wide_is_resized_keeping_its_shape",
+              "4.5MB를 넘는 PNG -> test_a_png_of_more_than_4_5_mb_as_sent_is_made_smaller",
+              "BMP 파일 -> test_a_bmp_file_is_converted_to_a_type_the_providers_take"
             ]
           }
         },
@@ -1375,8 +1375,8 @@
             "kind": "test",
             "ref": "test/image_test.rb",
             "cases": [
-              "확장자와 내용이 다른 파일",
-              "크기를 속인 이미지"
+              "확장자와 내용이 다른 파일 -> test_the_content_decides_the_type_whatever_the_extension_or_the_declared_type",
+              "크기를 속인 이미지 -> test_an_image_that_lies_about_its_size_is_left_out_with_the_reason"
             ]
           }
         },
@@ -4852,6 +4852,12 @@
         "REQ-CLI-3",
         "REQ-CLI-5",
         "REQ-CLI-6"
+      ]
+    },
+    {
+      "approval": "SPECCHG-20261224-TEST-NAMES",
+      "ids": [
+        "REQ-IMG-1"
       ]
     }
   ]
