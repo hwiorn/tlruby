@@ -31,6 +31,9 @@ module TLRuby
       @record: (^(Hash[String, LLM::json] verdict) -> void)?
       @notice: (^(String text) -> void)?
       @clock: ^() -> Float
+      @retries: LLM::Retry
+      @context_window: Integer?
+      @on_overflow: (^(LLM::AssistantMessage reply) -> void)?
       @started: Float?
       @open: bool
 
@@ -45,7 +48,8 @@ module TLRuby
       def initialize: (client: _Client, pipeline: Tools::Pipeline, model: String,
                        ?messages: Array[LLM::message], ?controller: Controller, ?guard: LLM::PrefixGuard,
                        ?record: (^(Hash[String, LLM::json] verdict) -> void)?, ?notice: (^(String text) -> void)?,
-                       ?clock: ^() -> Float) -> void
+                       ?clock: ^() -> Float, ?retries: LLM::Retry, ?context_window: Integer?,
+                       ?on_overflow: (^(LLM::AssistantMessage reply) -> void)?) -> void
 
       # Taken before the next request, one message a turn.
       def steer: (LLM::UserMessage message) -> void
@@ -60,6 +64,14 @@ module TLRuby
       def turns: (Array[LLM::UserMessage] prompts, Tools::_Signal? signal, listener emit) -> Array[LLM::message]
       def finish: (Integer first, listener emit) -> Array[LLM::message]
       def respond: (Tools::_Signal? signal, listener emit) -> LLM::AssistantMessage
+      # A reply, asked for again while the retry rules allow it, with the
+      # verdict of a limit that forbids one more request.
+      def deadline: (Tools::_Signal? signal) -> Deadline
+      def settle: (Tools::_Signal? signal, listener emit) -> [LLM::AssistantMessage, Verdict?]
+      def announce: (LLM::AssistantMessage reply, Integer attempt, Integer delay_ms, listener emit) -> void
+      def retried: (LLM::AssistantMessage reply, Integer attempt, listener emit, ?limit: Verdict?,
+                    ?cancelled: bool) -> [LLM::AssistantMessage, Verdict?]
+      def overflow: (LLM::AssistantMessage reply) -> Verdict?
       def add: (LLM::message message, listener emit) -> void
       def answer: (Array[LLM::ToolCall] calls, Tools::_Signal? signal, listener emit) -> Array[Tools::Result]
       def refuse: (Array[LLM::ToolCall] calls, listener emit) -> Array[Tools::Result]

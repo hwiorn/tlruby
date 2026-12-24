@@ -40,8 +40,9 @@ module TLRuby
         clean << rest
       end
 
-      def initialize(cert_store: nil)
+      def initialize(cert_store: nil, read_timeout: READ_TIMEOUT_SECONDS)
         @cert_store = cert_store
+        @read_timeout = read_timeout
         @idle = {}
       end
 
@@ -98,7 +99,7 @@ module TLRuby
         store = @cert_store
         connection.cert_store = store if store
         connection.keep_alive_timeout = KEEP_ALIVE_SECONDS
-        connection.read_timeout = READ_TIMEOUT_SECONDS
+        connection.read_timeout = @read_timeout
         connection.start
       end
 

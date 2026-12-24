@@ -1,0 +1,53 @@
+module TLRuby
+  module LLM
+    # Whether a failed request or reply is tried again, after how long, and how
+    # many times.
+    class Retry
+      NON_RETRYABLE: Regexp
+      RETRYABLE: Regexp
+      POLL_SECONDS: Float
+
+      # A server asked for a longer wait than the settings allow.
+      class DelayTooLong < StandardError
+      end
+
+      class Settings
+        attr_reader enabled: bool
+        attr_reader max_retries: Integer
+        attr_reader base_delay_ms: Integer
+        attr_reader max_agent_delay_ms: Integer
+        attr_reader provider_max_retries: Integer
+        attr_reader max_retry_delay_ms: Integer
+
+        def initialize: (?enabled: bool, ?max_retries: Integer, ?base_delay_ms: Integer, ?max_agent_delay_ms: Integer,
+                         ?provider_max_retries: Integer, ?max_retry_delay_ms: Integer) -> void
+      end
+
+      attr_reader settings: Settings
+
+      @clock: ^() -> Float
+      @pause: ^(Float) -> void
+      @random: ^() -> Float
+      @now: ^() -> Time
+
+      def self.retryable?: (AssistantMessage message) -> bool
+
+      def initialize: (?Settings settings, ?clock: ^() -> Float, ?pause: ^(Float) -> void, ?random: ^() -> Float,
+                       ?now: ^() -> Time) -> void
+      def delay_ms: (AssistantMessage message, Integer attempt, ?context_window: Integer?) -> Integer?
+      def wait: (Integer | Float milliseconds, Tools::_Signal? signal) -> bool
+      def post: (HTTP http, URI::Generic uri, Hash[String, String] headers, String body,
+                 signal: Tools::_Signal?, refusal: ^(Net::HTTPResponse) -> String)
+                { (Net::HTTPResponse response) -> void } -> void
+
+      private
+
+      def request_delay_ms: (Net::HTTPResponse? response, String failure, Integer retries_made) -> Float?
+      def retried_by_status?: (Net::HTTPResponse? response) -> bool
+      def asked_delay_ms: (Net::HTTPResponse response) -> Float?
+      def number: (String? text) -> Float?
+      def until_date: (String text) -> Float?
+      def within_cap: (Float delay, String failure) -> Float
+    end
+  end
+end

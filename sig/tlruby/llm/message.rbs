@@ -133,8 +133,10 @@ module TLRuby
       attr_reader tools: Array[Plugin::_Tool]
       attr_reader max_tokens: Integer
       attr_reader on_payload: (^(Hash[Symbol, json]) -> void)?
+      attr_reader signal: Tools::_Signal?
+      attr_reader retries: Retry
 
-      def initialize: (model: String, messages: Array[message], ?system_prompt: String?, ?tools: Array[Plugin::_Tool], ?max_tokens: Integer, ?on_payload: (^(Hash[Symbol, json]) -> void)?) -> void
+      def initialize: (model: String, messages: Array[message], ?system_prompt: String?, ?tools: Array[Plugin::_Tool], ?max_tokens: Integer, ?on_payload: (^(Hash[Symbol, json]) -> void)?, ?signal: Tools::_Signal?, ?retries: Retry) -> void
     end
 
     # Repairs and reads the JSON a model writes, including unfinished JSON.

@@ -75,15 +75,17 @@ class AgentLoopTest < Minitest::Test
     require "tlruby/tools/read"
   end
 
-  def with_loop(*replies, tools: [], hooks: [])
+  def with_loop(*replies, tools: [], hooks: [], retrying: true)
     load_loop
+    retries = TLRuby::LLM::Retry.new(TLRuby::LLM::Retry::Settings.new(enabled: retrying))
     FakeLLM.run(*replies) do |url, server|
       kernel = TLRuby::Kernel.new
       begin
         env = { "ANTHROPIC_API_KEY" => "test-key", "ANTHROPIC_BASE_URL" => url }
         [TLRuby::LLM::Anthropic::Plugin.new(env), TLRuby::Tools::Pipeline::Plugin.new,
          TLRuby::Tools::Read::Plugin.new, ProbePlugin.new(tools, hooks)].each { |plugin| kernel.load(plugin) }
-        yield TLRuby::Agent::Loop.new(client: kernel.service("llm"), pipeline: kernel.service("tools"), model: MODEL),
+        yield TLRuby::Agent::Loop.new(client: kernel.service("llm"), pipeline: kernel.service("tools"), model: MODEL,
+                                        retries: retries),
               server
       ensure
         kernel.plugins.reverse_each { |name| kernel.unload(name) }
@@ -211,7 +213,7 @@ class AgentLoopTest < Minitest::Test
     partial = [FakeLLM.message_start,
                { type: "content_block_start", index: 0,
                  content_block: { type: "tool_use", id: "t1", name: "probe", input: {} } }]
-    with_loop(FakeLLM.reply(partial, finish: :sever), says("never"), tools: [probe]) do |agent, server|
+    with_loop(FakeLLM.reply(partial, finish: :sever), says("never"), tools: [probe], retrying: false) do |agent, server|
       events = run_loop(agent)
 
       refute ran

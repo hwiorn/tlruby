@@ -1,0 +1,15 @@
+module TLRuby
+  module LLM
+    # Recognises a conversation the model's context window cannot take.
+    module Overflow
+      PATTERN: Regexp
+      NOT_OVERFLOW: Regexp
+
+      def self.context_overflow?: (AssistantMessage message, ?context_window: Integer?) -> bool
+
+      private
+
+      def self.over_window?: (AssistantMessage message, Integer window) -> bool
+    end
+  end
+end

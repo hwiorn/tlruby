@@ -13,11 +13,20 @@ module TLRuby
       attr_reader partial_result: Tools::Result?
       attr_reader result: Tools::Result?
       attr_reader is_error: bool?
+      # The retry events: which attempt, of how many, after how long.
+      attr_reader attempt: Integer?
+      attr_reader max_attempts: Integer?
+      attr_reader delay_ms: Integer?
+      attr_reader error_message: String?
+      attr_reader success: bool?
+      attr_reader final_error: String?
 
       def initialize: (type: String, ?message: LLM::message?, ?assistant_event: LLM::Event?,
                        ?messages: Array[LLM::message]?, ?tool_results: Array[LLM::ToolResultMessage]?,
                        ?tool_call_id: String?, ?tool_name: String?, ?args: Hash[String, LLM::json]?,
-                       ?partial_result: Tools::Result?, ?result: Tools::Result?, ?is_error: bool?) -> void
+                       ?partial_result: Tools::Result?, ?result: Tools::Result?, ?is_error: bool?,
+                       ?attempt: Integer?, ?max_attempts: Integer?, ?delay_ms: Integer?, ?error_message: String?,
+                       ?success: bool?, ?final_error: String?) -> void
     end
   end
 end

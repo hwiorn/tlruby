@@ -7,6 +7,14 @@ require "support/session_files"
 class PrintModeTest < Minitest::Test
   include SessionFiles
 
+  SHORT_RETRIES = File.expand_path("../support/tlruby_with_short_retries", __dir__)
+
+  # What stderr says of the three retries of a request that failed with +text+.
+  def retry_lines(text)
+    ["0.01", "0.02", "0.04"].map.with_index(1) { |seconds, attempt| "retry #{attempt} of 3 in #{seconds}s: #{text}\n" }
+                            .join
+  end
+
   def prints(url, *args, **options)
     out, err, status = FakeLLM.tlruby(url, *args, **options)
     assert_equal ["", 0], [err, status.exitstatus]
@@ -74,19 +82,68 @@ class PrintModeTest < Minitest::Test
 
   def test_a_server_error_goes_to_stderr_with_a_failing_status
     body = '{"type":"error","error":{"type":"api_error","message":"Internal server error"}}'
-    FakeLLM.run(FakeLLM.raw(body, status: 500)) do |url|
-      assert_failure url, "-p", "hi", stderr: "500 #{body}\n"
+    FakeLLM.run(FakeLLM.raw(body, status: 500)) do |url, server|
+      assert_failure url, "-p", "hi", command: SHORT_RETRIES, stderr: "#{retry_lines("500 #{body}")}500 #{body}\n"
+      assert_equal 4, server.requests.size
     end
   end
 
   def test_the_cause_of_an_error_is_on_stderr
     overloaded = { type: "error", error: { type: "overloaded_error", message: "Overloaded" } }
     FakeLLM.run(FakeLLM.reply([FakeLLM.message_start, *FakeLLM.text_block(0, "half"), overloaded])) do |url|
-      assert_failure url, "-p", "hi", stderr: "#{JSON.generate(overloaded)}\n"
+      said = JSON.generate(overloaded)
+      assert_failure url, "-p", "hi", command: SHORT_RETRIES, stderr: "#{retry_lines(said)}#{said}\n"
     end
-    assert_failure "http://127.0.0.1:1", "-p", "hi",
-                   stderr: "Failed to open TCP connection to 127.0.0.1:1 " \
-                           "(Connection refused - connect(2) for \"127.0.0.1\" port 1)\n"
+    refused = "Failed to open TCP connection to 127.0.0.1:1 " \
+              "(Connection refused - connect(2) for \"127.0.0.1\" port 1)"
+    assert_failure "http://127.0.0.1:1", "-p", "hi", command: SHORT_RETRIES,
+                                                     stderr: "#{retry_lines(refused)}#{refused}\n"
+  end
+
+  def test_a_busy_server_is_waited_out_and_only_the_whole_answer_is_printed_and_kept_for_the_model
+    busy = FakeLLM.raw("slow down", status: 429)
+    half = FakeLLM.reply([FakeLLM.message_start, *FakeLLM.text_block(0, "half").take(2)], finish: :truncate)
+    whole = FakeLLM.reply(FakeLLM.text_events("whole"))
+    in_a_project do |home, project|
+      FakeLLM.run(busy, half, whole, whole) do |url, server|
+        out, err, status = FakeLLM.tlruby(url, "-p", "hi", command: SHORT_RETRIES, home: home, chdir: project)
+        assert_equal ["whole\n", 0], [out, status.exitstatus]
+        assert_equal "retry 1 of 3 in 0.01s: 429 slow down\nretry 2 of 3 in 0.02s: end of file reached\n", err
+
+        saved, = session_files(home)
+        assert_the_failed_replies_are_kept_and_omitted(records(saved))
+        prints(url, "-p", "again", "--session", saved, home: home, chdir: project)
+        sent = server.requests.last.json.fetch("messages")
+        assert_equal %w[user assistant user], sent.map { |message| message["role"] }
+        refute_includes server.requests.last.body, "half"
+      end
+    end
+  end
+
+  # As in Pi, the session keeps what failed and a context edit takes it out of
+  # what the model is sent.
+  def assert_the_failed_replies_are_kept_and_omitted(written)
+    replies = written.select { |record| record.dig("message", "role") == "assistant" }
+    edits = written.select { |record| record["type"] == "context_edit" }
+
+    assert_equal %w[error error stop], replies.map { |record| record.dig("message", "stopReason") }
+    assert_equal "half", replies[1].dig("message", "content", 0, "text")
+    assert_equal replies.take(2).map { |record| [record["id"], nil] },
+                 edits.map { |record| record.values_at("targetId", "replacement") }
+  end
+
+  def test_a_bad_request_is_reported_at_once
+    FakeLLM.run(FakeLLM.raw("malformed", status: 400)) do |url, server|
+      assert_failure url, "-p", "hi", command: SHORT_RETRIES, stderr: "400 malformed\n"
+      assert_equal 1, server.requests.size
+    end
+  end
+
+  def test_the_retry_line_is_short_however_long_the_error_is
+    FakeLLM.run(FakeLLM.raw("x" * 3000, status: 503), FakeLLM.reply(FakeLLM.text_events("ok"))) do |url|
+      _, err, = FakeLLM.tlruby(url, "-p", "hi", command: SHORT_RETRIES)
+      assert_equal "retry 1 of 3 in 0.01s: 503 #{"x" * 196}\n", err
+    end
   end
 
   def test_a_missing_api_key_is_reported_without_a_request
