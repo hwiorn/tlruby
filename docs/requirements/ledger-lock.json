@@ -18,10 +18,10 @@
       "approval": null
     },
     "docs/requirements/2026-12-24-tlruby-stage1.ledger.json": {
-      "bytes": 150477,
+      "bytes": 150985,
       "kind": "ledger",
-      "sha256": "877a76113d73fdf4ec258083f6b819b009ce4bb2de97a9a960b29d6a0de20a7b",
-      "updated_at": "2026-12-24T19:27:00Z",
+      "sha256": "5ce45e1ea991536539c2e1638a62228ec8b72d61e06d6562edf304cc3be2c529",
+      "updated_at": "2026-12-24T20:10:40Z",
       "writer_action": "apply",
       "approval": "SPECCHG-20261224-TEST-NAMES"
     }
