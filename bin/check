@@ -1,0 +1,25 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# The full check: the tests, the type gate, and the tests again with the RBS
+# runtime type check. The three run at the same time.
+
+require "open3"
+
+ROOT = File.dirname(__dir__)
+CHECKS = [%w[bin/test], %w[bin/typecheck], %w[bin/test --rbs]].freeze
+
+abort "usage: bin/check" unless ARGV.empty?
+
+running = CHECKS.map do |command|
+  [command.join(" "), Thread.new { Open3.capture2e(*command, chdir: ROOT) }]
+end
+failed = running.filter_map do |name, thread|
+  output, status = thread.value
+  puts "== #{name}", output
+  name unless status.success?
+end
+
+abort "CHECK FAILED: #{failed.join(", ")}" unless failed.empty?
+
+puts "CHECK OK"

@@ -1,0 +1,3 @@
+module TLRuby
+  VERSION: String
+end
