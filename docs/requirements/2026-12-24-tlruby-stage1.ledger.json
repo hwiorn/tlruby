@@ -4670,6 +4670,7 @@
     }
   ],
   "contracts": [
-    "docs/requirements/2026-12-24-tlruby-stage1.allium"
+    "docs/requirements/2026-12-24-tlruby-stage1.allium",
+    "docs/requirements/2026-12-24-tlruby-stage1-types.allium"
   ]
 }
