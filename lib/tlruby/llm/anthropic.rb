@@ -65,7 +65,9 @@ module TLRuby
       def receive(request, message, &emit)
         check_key
         failure = nil #: String?
-        @http.post(@uri, headers, JSON.generate(Payload.build(request))) do |response|
+        payload = Payload.build(request)
+        request.on_payload&.call(payload)
+        @http.post(@uri, headers, JSON.generate(payload)) do |response|
           if response.code == "200"
             emit.call(Event.new(type: "start", message: message))
             Reply.new(message, &emit).read(response)

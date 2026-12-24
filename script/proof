@@ -118,6 +118,56 @@ def go_on(env, command, path, home, server)
   show_session(path)
 end
 
+# The model keeps asking for the same listing: the real command warns it,
+# stops, and says why. Then the conversation goes on with another model.
+def stop_a_run_that_goes_in_circles
+  Dir.mktmpdir("tlruby-proof") do |home|
+    File.write(File.join(home, "note.txt"), "메모\n")
+    again = [FakeLLM.message_start, *FakeLLM.text_block(0, "목록을 봅니다"),
+             *FakeLLM.block(1, { type: "tool_use", id: "toolu_1", name: "ls", input: {} }),
+             *FakeLLM.message_end("tool_use")]
+    replies = Array.new(5) { FakeLLM.reply(again) }
+    FakeLLM.run(*replies, FakeLLM.reply(FakeLLM.text_events("이어서 답합니다"))) do |url, server|
+      env = FakeLLM.environment(url, home).merge("BUNDLE_GEMFILE" => File.join(ROOT, "Gemfile"))
+      path = circle(env, home, server)
+      switch_model(env, home, path)
+      show_session(path)
+      show_verdicts(path)
+    end
+  end
+end
+
+def circle(env, home, server)
+  out, err, status = Open3.capture3(env, "bundle", "exec", FakeLLM::EXE, "-p", "정리해 줘", chdir: home, binmode: true)
+  [out, err].each { |text| text.force_encoding(Encoding::UTF_8) }
+  puts "first run: #{status}", "stdout: #{out}", "stderr: #{err}", "requests: #{server.requests.size}"
+  stopped = status.exitstatus == 1 && out == "목록을 봅니다\n" && server.requests.size == 5 &&
+            err.start_with?("the same tool call gave the same result 5 times in a row (ls)")
+  abort "script/proof: the run was not stopped with its reason" unless stopped
+
+  warned = server.requests.last.json.to_s.scan("The run stops if it happens once more.").size
+  puts "warnings the model saw: #{warned}"
+  abort "script/proof: the model was not warned once" unless warned == 1
+
+  Dir.glob(File.join(home, ".tlruby/agent/sessions/*/*.jsonl")).fetch(0)
+end
+
+def switch_model(env, home, path)
+  out, err, status = Open3.capture3(env, "bundle", "exec", FakeLLM::EXE, "-p", "계속", "--model", "claude-haiku-4-5",
+                                    "--session", path, chdir: home, binmode: true)
+  [out, err].each { |text| text.force_encoding(Encoding::UTF_8) }
+  puts "second run: #{status}", "stdout: #{out}", "stderr: #{err}"
+  told = status.success? && out == "이어서 답합니다\n" && err.lines.size == 1 && err.include?("the model changed")
+  abort "script/proof: the broken cache was not told once" unless told
+end
+
+def show_verdicts(path)
+  verdicts = File.readlines(path).map { |line| JSON.parse(line) }.select { |entry| entry["customType"] == "tlruby.verdict" }
+  verdicts.each { |entry| puts entry.fetch("data").values_at("verdict", "reason").join(": ") }
+  kinds = verdicts.map { |entry| entry.dig("data", "verdict") }
+  abort "script/proof: not every turn has its verdict" unless kinds == %w[continue continue continue continue limit done]
+end
+
 def show_session(path)
   puts File.readlines(path).map { |line| JSON.parse(line).values_at("type", "customType").compact.join(" ") }
   modes = [path, File.dirname(path)].map { |name| File.stat(name).mode.to_s(8)[-3..] }
@@ -133,7 +183,8 @@ SCENES = {
   "2" => -> { ask_once },
   "3" => -> { read_through_a_tool },
   "4" => -> { change_and_run_a_file },
-  "5" => -> { survive_a_kill }
+  "5" => -> { survive_a_kill },
+  "6" => -> { stop_a_run_that_goes_in_circles }
 }.freeze
 
 scene = SCENES[ARGV.first] if ARGV.size == 1

@@ -105,13 +105,17 @@ module TLRuby
       # @dynamic cache_write_1h, cache_write_1h=, reasoning, reasoning=
       attr_accessor :input, :output, :cache_read, :cache_write, :cache_write_1h, :reasoning
 
+      # @dynamic estimated, estimated=
+      # Set when the provider sent no counts and these are guessed.
+      attr_accessor :estimated
+
       def initialize
         @input = @output = @cache_read = @cache_write = 0
       end
 
       def to_h
         { input: input, output: output, cacheRead: cache_read, cacheWrite: cache_write, cacheWrite1h: cache_write_1h,
-          reasoning: reasoning, totalTokens: input + output + cache_read + cache_write,
+          reasoning: reasoning, estimated: estimated, totalTokens: input + output + cache_read + cache_write,
           cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } }.compact
       end
     end
@@ -214,16 +218,19 @@ module TLRuby
     end
 
     class Request
-      # @dynamic model, messages, system_prompt, tools, max_tokens
+      # @dynamic model, messages, system_prompt, tools, max_tokens, on_payload
       attr_reader :model, :messages, :system_prompt, :tools, :max_tokens
+      # A client calls this with the body it is about to send.
+      attr_reader :on_payload
 
       # 64,000 is the smallest output limit of the current Claude models.
-      def initialize(model:, messages:, system_prompt: nil, tools: [], max_tokens: 64_000)
+      def initialize(model:, messages:, system_prompt: nil, tools: [], max_tokens: 64_000, on_payload: nil)
         @model = model
         @messages = messages
         @system_prompt = system_prompt
         @tools = tools
         @max_tokens = max_tokens
+        @on_payload = on_payload
       end
     end
 

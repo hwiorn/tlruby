@@ -1,0 +1,51 @@
+module TLRuby
+  module LLM
+    # Watches that each request starts with the same bytes as the one before.
+    class PrefixGuard
+      NOISE_FLOOR_TOKENS: Integer
+      TTL_SECONDS: Integer
+
+      class Start
+        attr_reader model: String
+        attr_reader system: String
+        attr_reader tools: String
+        attr_reader names: Array[String]
+        attr_reader messages: Array[String]
+
+        def initialize: (Hash[Symbol, json] payload) -> void
+
+        private
+
+        # untyped: a message of any of the wire formats.
+        def blocks: (untyped message) -> untyped
+        # untyped: any part of a payload.
+        def written: (untyped value) -> String
+        # untyped: any part of a payload.
+        def unmarked: (untyped value) -> untyped
+      end
+
+      @clock: ^() -> Float
+      @told: Array[Symbol]
+      @prompt: Integer?
+      @answered_at: Float?
+      @cached: bool
+      @changed: bool
+      @idle: Float
+
+      attr_reader fingerprint: Hash[String, json]?
+
+      def initialize: (?Hash[String, json]? previous, ?clock: ^() -> Float) -> void
+      def sent: (Hash[Symbol, json] payload) -> String?
+      def answered: (Usage usage) -> String?
+
+      private
+
+      def missed: (Integer read, Integer expected) -> String?
+      def difference: (Hash[String, json] previous, Start start) -> String?
+      # untyped: the names as read back from a session file.
+      def tool_changes: (untyped before, Array[String] after) -> String
+      def fingerprint_of: (Start start) -> Hash[String, json]
+      def digest: (Array[String] lines) -> String
+    end
+  end
+end

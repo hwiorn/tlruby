@@ -1,0 +1,74 @@
+module TLRuby
+  module Agent
+    # When a run stops of its own accord.
+    class Limits
+      DEFAULT_REPEATS: Integer
+
+      attr_reader tokens: Integer?
+      attr_reader seconds: Numeric?
+      attr_reader repeats: Integer?
+
+      def initialize: (?tokens: Integer?, ?seconds: Numeric?, ?repeats: Integer?) -> void
+      def to_h: () -> Hash[String, Numeric]
+    end
+
+    # Whether the run goes on, and why.
+    class Verdict
+      type kind = :continue | :done | :blocked | :limit | :cancelled
+
+      attr_reader kind: kind
+      attr_reader reason: String
+
+      def initialize: (kind kind, String reason) -> void
+      def stops?: () -> bool
+      def to_h: () -> Hash[String, String]
+    end
+
+    # What a turn did, as plain data.
+    class Turn
+      class Call
+        attr_reader name: String
+        attr_reader arguments: Hash[String, LLM::json]
+        attr_reader output: String
+        attr_reader error: bool
+
+        def initialize: (name: String, arguments: Hash[String, LLM::json], output: String, error: bool) -> void
+      end
+
+      attr_reader stop_reason: String
+      attr_reader error_message: String?
+      attr_reader calls: Array[Call]
+      attr_reader queued: bool
+      attr_reader cancelled: bool
+      attr_reader prompted: bool
+      attr_reader spent: Usage::Tally
+      attr_reader seconds: Float
+
+      def initialize: (?stop_reason: String, ?error_message: String?, ?calls: Array[Call], ?queued: bool,
+                       ?cancelled: bool, ?prompted: bool, ?spent: Usage::Tally, ?seconds: Float) -> void
+    end
+
+    # Decides after every turn.
+    class Controller
+      TRUNCATED: String
+
+      @repetition: Repetition?
+
+      attr_reader limits: Limits
+
+      def initialize: (?limits: Limits) -> void
+      def admit: (spent: Usage::Tally, seconds: Float) -> Verdict?
+      def overdue?: (Float seconds) -> bool
+      def warning: (Turn turn) -> String?
+      def decide: (Turn turn) -> Verdict
+
+      private
+
+      def remember: (Turn turn) -> Repetition::Streak?
+      def finished: (Turn turn) -> Verdict
+      def going_on: (Turn turn) -> Verdict
+      def circling: (Turn turn, Repetition::Streak? streak) -> Verdict?
+      def repeated: (Turn turn, Repetition::Streak streak) -> String
+    end
+  end
+end

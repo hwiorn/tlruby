@@ -3,14 +3,21 @@ module TLRuby
     # `tlruby -p`: asks, prints the last answer, and ends.
     module Print
       CONTROL: Regexp
+      VERDICT: String
 
-      def self.run: (Array[String] prompts, model: String, kernel: Kernel, out: CLI::_Output, err: CLI::_Output) -> Integer
+      def self.run: (Array[String] prompts, model: String, kernel: Kernel, out: CLI::_Output, err: CLI::_Output,
+                     ?limits: Agent::Limits?) -> Integer
 
       private
 
-      def self.converse: (Array[String] prompts, String model, Kernel kernel) -> LLM::AssistantMessage?
+      def self.converse: (Array[String] prompts, String model, Kernel kernel, Agent::Limits limits,
+                          CLI::_Output err) -> [Integer, Agent::Loop]
       def self.ask: (Agent::Loop agent, Session::Store session, String prompt) -> void
-      def self.report: (LLM::AssistantMessage answer, CLI::_Output out, CLI::_Output err) -> Integer
+      def self.keep: (Session::Store session, Hash[String, LLM::json] verdict) -> void
+      def self.last_start: (Session::Store session) -> Hash[String, LLM::json]?
+      def self.report: (Array[LLM::message] messages, Integer before, Agent::Verdict? verdict, CLI::_Output out,
+                        CLI::_Output err) -> Integer
+      def self.failed: (LLM::AssistantMessage answer, Agent::Verdict? verdict, CLI::_Output err) -> Integer
       def self.clean: (String text) -> String
     end
   end

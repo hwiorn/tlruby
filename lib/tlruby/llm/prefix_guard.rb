@@ -1,0 +1,148 @@
+# frozen_string_literal: true
+
+require "json"
+require "openssl"
+require_relative "message"
+
+module TLRuby
+  module LLM
+    # Watches that each request starts with the same bytes as the one before,
+    # which is what a provider's prompt cache needs, and says why when it does
+    # not.
+    #
+    # What has to stay equal: the model, the system prompt, the tool list and
+    # every message sent before. The cache markers do not count, because the
+    # client moves the last one forward with the conversation, and neither does
+    # writing one text as a string or as a single block, which marking it does.
+    class PrefixGuard
+      # A shortfall this small is the noise of a provider's cache blocks. The
+      # floor and the lifetime of a cache are Pi's (core/cache-stats.ts).
+      NOISE_FLOOR_TOKENS = 1024
+      TTL_SECONDS = 300
+
+      # What one request started with.
+      class Start
+        # @dynamic model, system, tools, names, messages
+        attr_reader :model, :system, :tools, :names, :messages
+
+        def initialize(payload)
+          offered = payload.fetch(:tools, []) #: Array[Hash[Symbol, LLM::json]]
+          sent = payload.fetch(:messages) { payload.fetch(:input, []) } #: Array[LLM::json]
+          @model = payload[:model].to_s
+          @system = written(payload[:system] || payload[:instructions])
+          @tools = written(offered)
+          @names = offered.map { |tool| tool[:name].to_s }
+          @messages = sent.map { |message| written(blocks(message)) }
+        end
+
+        private
+
+        def blocks(message)
+          return message unless message.is_a?(Hash)
+
+          content = message[:content]
+          content.is_a?(String) ? message.merge(content: [{ type: "text", text: content }]) : message
+        end
+
+        def written(value) = JSON.generate(unmarked(value))
+
+        def unmarked(value)
+          case value
+          when Hash then value.except(:cache_control).transform_values { |inner| unmarked(inner) }
+          when Array then value.map { |inner| unmarked(inner) }
+          else value
+          end
+        end
+      end
+
+      # What a session keeps to compare its next request with, after a restart.
+      # @dynamic fingerprint
+      attr_reader :fingerprint
+
+      def initialize(previous = nil, clock: -> { Process.clock_gettime(Process::CLOCK_MONOTONIC) })
+        @fingerprint = previous
+        @clock = clock
+        @told = [] #: Array[Symbol]
+        @prompt = nil
+        @answered_at = nil
+        @cached = false
+        @changed = false
+        @idle = 0.0
+      end
+
+      # Takes the body about to be sent, and returns what to tell the user when
+      # its start is not the one before.
+      def sent(payload)
+        start = Start.new(payload)
+        previous = @fingerprint
+        change = previous && difference(previous, start)
+        @changed = !!change
+        @fingerprint = fingerprint_of(start)
+        answered_at = @answered_at
+        @idle = answered_at ? @clock.call - answered_at : 0.0
+        "Prompt cache: #{change}, so this request cannot reuse the cache." if change
+      end
+
+      # Takes what the provider counted for the reply, and returns what to tell
+      # the user about a miss that the request does not explain.
+      def answered(usage)
+        before = @prompt
+        cached = @cached
+        prompt = usage.input + usage.cache_read + usage.cache_write
+        @prompt = prompt
+        @cached ||= (usage.cache_read + usage.cache_write).positive?
+        @answered_at = @clock.call
+        return if @changed || !before || !cached
+
+        expected = prompt < before ? prompt : before
+        return unless expected - usage.cache_read > NOISE_FLOOR_TOKENS
+
+        missed(usage.cache_read, expected)
+      end
+
+      private
+
+      def missed(read, expected)
+        idle = @idle > TTL_SECONDS
+        kind = idle ? :idle : :miss
+        return if @told.include?(kind)
+
+        @told << kind
+        found = "Prompt cache: the provider read #{read} of about #{expected} cached tokens"
+        return "#{found} although the start of the request did not change." unless idle
+
+        "#{found}; it had been idle for #{(@idle / 60).round} minutes, longer than the cache lasts."
+      end
+
+      def difference(previous, start)
+        now = fingerprint_of(start)
+        if previous["model"] != now["model"]
+          "the model changed from #{previous["model"]} to #{now["model"]}"
+        elsif previous["tools"] != now["tools"]
+          "the tool list changed#{tool_changes(previous["toolNames"], start.names)}"
+        elsif previous["system"] != now["system"]
+          "the system prompt changed"
+        elsif previous["messages"] != digest(start.messages.first(previous["count"].to_s.to_i))
+          "earlier messages changed"
+        end
+      end
+
+      def tool_changes(before, after)
+        names = before.is_a?(Array) ? before.map(&:to_s) : after
+        added = after - names
+        removed = names - after
+        parts = [("added #{added.join(", ")}" unless added.empty?),
+                 ("removed #{removed.join(", ")}" unless removed.empty?)].compact
+        parts.empty? ? " (a definition or their order)" : " (#{parts.join("; ")})"
+      end
+
+      def fingerprint_of(start)
+        { "model" => start.model, "system" => digest([start.system]), "tools" => digest([start.tools]),
+          "toolNames" => start.names, "count" => start.messages.size, "messages" => digest(start.messages) }
+      end
+
+      # JSON keeps no raw newline, so joined lines cannot run together.
+      def digest(lines) = OpenSSL::Digest::SHA256.hexdigest(lines.join("\n"))
+    end
+  end
+end
