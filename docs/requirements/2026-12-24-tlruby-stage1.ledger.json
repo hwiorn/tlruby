@@ -2146,10 +2146,10 @@
             "kind": "test",
             "ref": "test/agent_loop_test.rb",
             "cases": [
-              "도구 호출이 없는 응답",
-              "도구 호출 세 개",
-              "없는 도구 이름",
-              "스키마에 맞지 않는 인자"
+              "도구 호출이 없는 응답 -> test_a_response_without_tool_calls_ends_the_loop",
+              "도구 호출 세 개 -> test_three_tool_calls_are_all_answered_before_the_next_request",
+              "없는 도구 이름 -> test_an_unknown_tool_becomes_an_error_result",
+              "스키마에 맞지 않는 인자 -> test_arguments_that_break_the_schema_become_an_error_result"
             ]
           }
         },
@@ -2159,8 +2159,8 @@
             "kind": "test",
             "ref": "test/agent_loop_test.rb",
             "cases": [
-              "실행 중에 들어온 steer 메시지",
-              "끝난 뒤 처리할 follow-up 메시지"
+              "실행 중에 들어온 steer 메시지 -> test_a_steering_message_sent_during_a_tool_is_taken_before_the_next_request",
+              "끝난 뒤 처리할 follow-up 메시지 -> test_a_follow_up_message_waits_until_the_loop_would_stop"
             ]
           }
         },
@@ -2180,7 +2180,7 @@
             "kind": "test",
             "ref": "test/agent_loop_test.rb",
             "cases": [
-              "모델이 보낸 인자가 객체가 아님"
+              "모델이 보낸 인자가 객체가 아님 -> test_arguments_that_are_not_an_object_become_an_error_result"
             ]
           }
         },
@@ -2389,8 +2389,8 @@
             "kind": "test",
             "ref": "test/agent_loop_test.rb",
             "cases": [
-              "도구 하나",
-              "도구 네 개"
+              "도구 하나 -> test_a_single_tool_call_runs_and_answers",
+              "도구 네 개 -> test_four_reading_tools_run_at_the_same_time"
             ]
           }
         },
@@ -2400,8 +2400,8 @@
             "kind": "test",
             "ref": "test/agent_loop_test.rb",
             "cases": [
-              "같은 파일을 두 번 edit",
-              "먼저 끝난 도구가 나중 순서"
+              "같은 파일을 두 번 edit -> test_two_changes_of_the_same_file_run_one_after_another",
+              "먼저 끝난 도구가 나중 순서 -> test_results_keep_call_order_when_a_later_call_finishes_first"
             ]
           }
         },
@@ -2547,10 +2547,10 @@
             "kind": "test",
             "ref": "test/tool_pipeline_test.rb",
             "cases": [
-              "허용",
-              "거부",
-              "질문",
-              "인자를 바꾸는 훅"
+              "허용 -> test_an_allowed_call_runs",
+              "거부 -> test_a_denied_call_does_not_run_and_the_reason_is_the_result",
+              "질문 -> test_a_question_runs_the_tool_only_when_the_asker_agrees",
+              "인자를 바꾸는 훅 -> test_a_hook_can_replace_the_arguments"
             ]
           }
         },
@@ -2560,7 +2560,7 @@
             "kind": "test",
             "ref": "test/tool_pipeline_test.rb",
             "cases": [
-              "훅 두 개 중 하나가 거부"
+              "훅 두 개 중 하나가 거부 -> test_one_denial_among_two_hooks_wins"
             ]
           }
         },
@@ -2580,7 +2580,7 @@
             "kind": "test",
             "ref": "test/tool_pipeline_test.rb",
             "cases": [
-              "물을 화면이 없을 때 질문은 거부"
+              "물을 화면이 없을 때 질문은 거부 -> test_a_question_with_no_one_to_ask_is_denied"
             ]
           }
         },
@@ -3090,10 +3090,10 @@
             "kind": "test",
             "ref": "test/tools/read_test.rb",
             "cases": [
-              "빈 파일",
-              "2,001줄 파일",
-              "PNG 이미지",
-              "범위를 넘은 offset"
+              "빈 파일 -> test_an_empty_file_reads_as_empty_text",
+              "2,001줄 파일 -> test_a_file_of_2001_lines_stops_at_2000_and_says_where_to_continue",
+              "PNG 이미지 -> test_a_png_image_is_returned_as_an_image",
+              "범위를 넘은 offset -> test_an_offset_past_the_end_is_an_error"
             ]
           }
         },
@@ -3121,7 +3121,7 @@
             "kind": "test",
             "ref": "test/tools/read_test.rb",
             "cases": [
-              "UTF-8이 아닌 파일"
+              "UTF-8이 아닌 파일 -> test_bytes_that_are_not_utf8_come_out_as_valid_utf8"
             ]
           }
         },
@@ -4699,6 +4699,15 @@
         "REQ-LLM-5",
         "REQ-CLI-2",
         "REQ-SESSION-2"
+      ]
+    },
+    {
+      "approval": "SPECCHG-20261224-TEST-NAMES",
+      "ids": [
+        "REQ-LOOP-1",
+        "REQ-LOOP-4",
+        "REQ-PIPE-1",
+        "REQ-TOOL-1"
       ]
     }
   ]
