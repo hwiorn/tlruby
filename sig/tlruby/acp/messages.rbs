@@ -1,0 +1,35 @@
+module TLRuby
+  module ACP
+    # Parameters are parsed JSON, and what is returned is JSON to be sent.
+    module Messages
+      type payload = Hash[Symbol, LLM::json]
+
+      PROTOCOL_VERSION: Integer
+      CAPABILITIES: payload
+      KINDS: Hash[String, String]
+      PERMISSION_OPTIONS: Array[Hash[Symbol, String]]
+      TITLE_LENGTH: Integer
+
+      def self.initialize_result: (LLM::json params) -> payload
+      def self.notices?: (LLM::json params) -> bool
+      def self.new_session: (LLM::json params) -> [String, Array[String]]
+      def self.server_names: (LLM::json servers) -> Array[String]
+      def self.session_id: (LLM::json params) -> String
+      def self.prompt: (LLM::json params) -> Array[LLM::Text]
+      def self.prompt_text: (LLM::json block) -> String
+      def self.chunk: (String update, String text, String message_id) -> payload
+      def self.notice: (String title, String description) -> payload
+      def self.tool_call: (String id, String name, LLM::json arguments, String cwd) -> payload
+      def self.tool_update: (String id, String status, ?Array[LLM::json]? content) -> payload
+      def self.tool_content: (Tools::Result result) -> Array[LLM::json]
+      def self.permission: (String session_id, String tool_call_id, String question, LLM::ToolCall call) -> payload
+      def self.refusal: (LLM::json | :cancelled answer) -> String?
+      def self.outcome_refusal: (LLM::json result) -> String?
+      def self.option_refusal: (LLM::json option) -> String?
+      def self.object: (LLM::json params) -> Hash[String | Symbol, LLM::json]
+      def self.kind: (String name) -> String
+      def self.title: (String name, LLM::json arguments) -> String
+      def self.locations: (String name, LLM::json arguments, String cwd) -> Array[LLM::json]
+    end
+  end
+end

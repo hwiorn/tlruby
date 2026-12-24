@@ -25,14 +25,15 @@ module TLRuby
         def hooks(event) = @context.hooks(event)
       end
 
-      def initialize(names)
+      def initialize(names, asker: nil)
         @names = names
+        @asker = asker
       end
 
       def name = "tools"
 
       def apply(context)
-        context.service("tools", Tools::Pipeline.new(Registry.new(context, @names)))
+        context.service("tools", Tools::Pipeline.new(Registry.new(context, @names), asker: @asker))
       end
     end
 
@@ -49,11 +50,12 @@ module TLRuby
     end
 
     def self.run(argv, out: $stdout, err: $stderr, input: $stdin, env: ENV, tools: DEFAULT_TOOLS, limits: nil,
-                 retries: nil)
+                 retries: nil, plugins: [])
       if argv == ["--version"]
         out.puts "tlruby #{VERSION}"
         return 0
       end
+      return serve_acp(env: env, tools: tools, limits: limits, retries: retries, plugins: plugins) if argv == ["--acp"]
 
       options = parse(argv)
       unless options
@@ -96,18 +98,25 @@ module TLRuby
       Options.new(model: model, messages: messages, session: session, no_session: no_session) if print
     end
 
+    # Loaded here, so `--version` needs none of it.
+    def self.serve_acp(env:, tools:, limits:, retries:, plugins:)
+      require_relative "acp/agent"
+      ACP::Agent.serve(env: env, tools: tools, limits: limits, retries: retries, plugins: plugins)
+    end
+
     # A kernel with every built-in plugin loaded, +tools+ naming what the model
-    # is offered. Loaded here, so `--version` needs none of it.
-    def self.boot(env, warnings:, tools: DEFAULT_TOOLS, provider: "anthropic")
+    # is offered and working in +cwd+. +asker+ answers a plugin's questions
+    # about a call. Loaded here, so `--version` needs none of it.
+    def self.boot(env, warnings:, tools: DEFAULT_TOOLS, provider: "anthropic", cwd: Dir.pwd, asker: nil)
       require_relative "tools/pipeline"
       # In the order the tools are registered and offered.
       %w[read bash edit write grep find ls].each { |tool| require_relative "tools/#{tool}" }
 
       kernel = Kernel.new(warnings: warnings)
       kernel.load(llm_plugin(provider, env))
-      kernel.load(ChosenTools.new(tools))
-      [Tools::Read::Plugin.new, Tools::Bash::Plugin.new, Tools::Edit::Plugin.new, Tools::Write::Plugin.new,
-       Tools::Grep::Plugin.new, Tools::Find::Plugin.new, Tools::Ls::Plugin.new].each { |plugin| kernel.load(plugin) }
+      kernel.load(ChosenTools.new(tools, asker: asker))
+      [Tools::Read::Plugin, Tools::Bash::Plugin, Tools::Edit::Plugin, Tools::Write::Plugin,
+       Tools::Grep::Plugin, Tools::Find::Plugin, Tools::Ls::Plugin].each { |plugin| kernel.load(plugin.new(cwd: cwd)) }
       kernel
     end
 
@@ -207,7 +216,7 @@ module TLRuby
     # Arguments and input are UTF-8 whatever the locale says.
     def self.text(bytes) = bytes.dup.force_encoding(Encoding::UTF_8).scrub("")
 
-    private_class_method :parse, :llm_plugin, :print_mode, :open_session, :in_folder_of, :model_for, :reference,
+    private_class_method :parse, :serve_acp, :llm_plugin, :print_mode, :open_session, :in_folder_of, :model_for, :reference,
                          :prompts, :text
   end
 end

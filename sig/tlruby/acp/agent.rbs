@@ -1,0 +1,135 @@
+module TLRuby
+  module ACP
+    class Cancellable
+      @client: TLRuby::Agent::Loop::_Client
+      @cancel: Cancel
+
+      def initialize: (TLRuby::Agent::Loop::_Client client, Cancel cancel) -> void
+      def blank: (String model) -> LLM::AssistantMessage
+      def stream: (LLM::Request request) ?{ (LLM::Event event) -> void } -> LLM::AssistantMessage
+
+      private
+
+      def aborted: (LLM::AssistantMessage reply) -> LLM::AssistantMessage
+    end
+
+    class Watch
+      DIFF_BYTES: Integer
+      CHANGING: Array[String]
+
+      @cwd: String
+      @started: ^(LLM::ToolCall call) -> void
+      @before: Hash[String, [String, String?]]
+      @diffs: Hash[String, Hash[Symbol, String?]]
+
+      def initialize: (String cwd) { (LLM::ToolCall call) -> void } -> void
+      def name: () -> String
+      def apply: (Plugin::Context context) -> void
+      def diff: (String call_id) -> Hash[Symbol, String?]?
+
+      private
+
+      def remember: (LLM::ToolCall call) -> void
+      def compare: (String call_id) -> nil
+      def read: (String path) -> [bool, String?]
+    end
+
+    class Conversation
+      interface _Client
+        def provider: () -> String
+        def blank: (String model) -> LLM::AssistantMessage
+        def stream: (LLM::Request request) ?{ (LLM::Event event) -> void } -> LLM::AssistantMessage
+      end
+
+      @cwd: String
+      @connection: Connection
+      @log: Kernel::_Warnings
+      @notices: bool
+      @limits: TLRuby::Agent::Limits
+      @retries: LLM::Retry
+      @tool_ids: Hash[String, String]
+      @shown: Hash[String, bool]
+      @warnings: Array[String]
+      @cancel: Cancel?
+      @task: Async::Task?
+      @message_id: String
+      @streamed: bool
+      @store: Session::Store
+      @kernel: Kernel
+      @client: _Client
+      @guard: LLM::PrefixGuard
+      @watch: Watch
+
+      def initialize: (String cwd, connection: Connection, log: Kernel::_Warnings, notices: bool, env: LLM::Anthropic::_Env, tools: Array[String], limits: TLRuby::Agent::Limits?, retries: LLM::Retry::Settings?, plugins: Array[Plugin::_Plugin]) -> void
+      def id: () -> String
+      def running?: () -> bool
+      def start: (Array[LLM::Text] content) { (Messages::payload | RequestError answer) -> void } -> void
+      def cancel: () -> void
+      def finish: (Numeric seconds) -> void
+      def close: () -> void
+      def unconnected: (Array[String] names) -> void
+
+      private
+
+      def answer: (Array[LLM::Text] content, Cancel cancel) -> Messages::payload
+      def open_store: (String home) -> Session::Store
+      def boot: (LLM::Anthropic::_Env env, Array[String] tools, Array[Plugin::_Plugin] plugins) -> Kernel
+      def run: (Array[LLM::Text] content, Cancel cancel) -> Messages::payload
+      def ending: (TLRuby::Agent::Loop agent, Cancel cancel, bool overflowed) -> Messages::payload
+      def cut_off?: (TLRuby::Agent::Loop agent) -> bool
+      def stopped: (String stop_reason, String why) -> Messages::payload
+      def finished: (String stop_reason, String why) -> Messages::payload
+      def handle: (TLRuby::Agent::Event event) -> void
+      def new_message: () -> void
+      def stream: (LLM::Event? event) -> void
+      def record: (LLM::message? message) -> void
+      def retrying: (TLRuby::Agent::Event event) -> void
+      def tool_started: (TLRuby::Agent::Event event) -> void
+      def unused: (String call_id) -> String
+      def tool_id: (String call_id) -> String
+      def tool_progress: (TLRuby::Agent::Event event) -> void
+      def tool_ended: (TLRuby::Agent::Event event) -> void
+      def ask: (String question, LLM::ToolCall call) -> (bool | String)
+      def approval: (String question, LLM::ToolCall call, Cancel cancel) -> (LLM::json | :cancelled)
+      def warn_client: () -> void
+      def tell: (String title, String description) -> void
+      def send_update: (Messages::payload update, ?key: String?) -> void
+    end
+
+    class Agent
+      SHUTDOWN_SECONDS: Float
+      SIGNALS: Array[String]
+
+      type opener = ^(String cwd, Connection connection, bool notices) -> Conversation
+
+      class Log
+        @io: IO
+
+        def initialize: (IO io) -> void
+        def puts: (String text) -> void
+      end
+
+      @stdio: Stdio
+      @open: opener
+      @connection: Connection
+      @conversations: Hash[String, Conversation]
+      @initialized: bool
+      @notices: bool
+
+      def self.serve: (env: LLM::Anthropic::_Env, tools: Array[String], limits: TLRuby::Agent::Limits?, retries: LLM::Retry::Settings?, plugins: Array[Plugin::_Plugin]) -> Integer
+      def initialize: (Stdio stdio, Log log) { (String cwd, Connection connection, bool notices) -> Conversation } -> void
+      def run: () -> Integer
+      def request: (String name, LLM::json params, LLM::json id) -> void
+      def notification: (String name, LLM::json params) -> void
+
+      private
+
+      def initialize_connection: (LLM::json params, LLM::json id) -> void
+      def new_session: (LLM::json params, LLM::json id) -> void
+      def prompt: (LLM::json params, LLM::json id) -> void
+      def stop: () -> void
+      def trapped: [T] (^(Integer signal) -> void noted) { () -> T } -> T
+      def interrupt_on: (IO reader, ^(Integer signal) -> void noted) -> void
+    end
+  end
+end

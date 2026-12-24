@@ -1,0 +1,988 @@
+# frozen_string_literal: true
+
+require "test_helper"
+require "async"
+require "tlruby"
+require "support/acp_app"
+require "support/session_files"
+
+# `tlruby --acp` as an editor sees it: the real executable over its pipes.
+class ACPTest < Minitest::Test
+  include SessionFiles
+
+  WITH_PLUGINS = File.expand_path("support/tlruby_acp_with_plugins", __dir__)
+  SHORT_RETRIES = File.expand_path("support/tlruby_with_short_retries", __dir__)
+  WITH_LIMITS = File.expand_path("support/tlruby_with_limits", __dir__)
+  CANCEL_SECONDS = 0.1
+
+  # A tlruby --acp on a FakeLLM server that answers with +replies+. Yields the
+  # app, the server and a folder, and checks every line tlruby wrote.
+  def with_app(*replies, env: {}, command: FakeLLM::EXE, args: ["--acp"])
+    Dir.mktmpdir("tlruby-acp") do |folder|
+      home = File.join(folder, "home")
+      work = File.join(folder, "work")
+      [home, work].each { |path| Dir.mkdir(path) }
+      FakeLLM.run(*replies) do |url, server|
+        app = ACPApp.new(url, home, env: env, command: command, args: args)
+        begin
+          yield app, server, File.realpath(work), home
+        ensure
+          app.close
+          assert_empty app.violations, "tlruby wrote what the ACP schema does not allow"
+        end
+      end
+    end
+  end
+
+  def now = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+
+  def text_reply(*pieces) = FakeLLM.reply(FakeLLM.text_events(*pieces))
+
+  def tool_reply(*calls) = FakeLLM.reply(FakeLLM.tool_events(*calls))
+
+  def error_reply(status, message)
+    FakeLLM.raw(JSON.generate({ type: "error", error: { type: "error", message: message } }), status: status)
+  end
+
+  # The start of a reply of which only +text+ has arrived.
+  def half_reply(text, finish:)
+    events = [FakeLLM.message_start, { type: "content_block_start", index: 0, content_block: { type: "text", text: "" } },
+              { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: text } }]
+    FakeLLM.reply(events, finish: finish)
+  end
+
+  def text_block(text) = ACP::Types::ContentBlock::Text.new(text: text)
+
+  def prompt_request(session, *blocks) = ACP::Types::PromptRequest.new(session_id: session, prompt: blocks)
+
+  def sdk_session(client, cwd)
+    client.new_session(ACP::Types::NewSessionRequest.new(cwd: cwd, mcp_servers: [])).session_id
+  end
+
+  def permission(outcome)
+    ->(_request) { ACP::Types::RequestPermissionResponse.new(outcome: outcome) }
+  end
+
+  def selected(option) = permission(ACP::Types::RequestPermissionOutcome::Selected.new(option_id: option))
+
+  def stop_reason(response) = response.fetch("result").fetch("stopReason")
+
+  def tool_updates(app, id)
+    app.updates.select { |update| update["toolCallId"] == id }
+  end
+
+  def final_update(app, id) = tool_updates(app, id).last
+
+  # What the model was told of a call, however the request carries it.
+  def told(result)
+    content = result.fetch("content")
+    content.is_a?(String) ? content : content.map { |block| block["text"] }.join
+  end
+
+  def shown(update)
+    update.fetch("content").filter_map { |item| item.dig("content", "text") }.join
+  end
+
+  def alive?(pid)
+    Process.kill(0, pid)
+    File.read("/proc/#{pid}/stat").split(") ").last[0] != "Z"
+  rescue Errno::ESRCH, Errno::ENOENT
+    false
+  end
+
+  # ---------------------------------------------------------------- the checker
+
+  def test_the_schema_checker_rejects_messages_that_break_the_schema
+    schema = ACPSchema.new
+    good = { "jsonrpc" => "2.0", "id" => 1, "result" => { "stopReason" => "end_turn" } }
+    update = { "jsonrpc" => "2.0", "method" => "session/update", "params" => {
+      "sessionId" => "s", "update" => { "sessionUpdate" => "agent_message_chunk",
+                                        "content" => { "type" => "text", "text" => "a" } }
+    } }
+
+    assert_empty schema.problems(good, asked: "session/prompt")
+    assert_empty schema.problems(update)
+
+    wrong = [good.merge("result" => { "stopReason" => "finished" }), good.merge("result" => {}),
+             good.merge("result" => { "stopReason" => "end_turn", "stopReson" => 1 })]
+    wrong.each { |message| refute_empty schema.problems(message, asked: "session/prompt"), message.inspect }
+    bad_update = JSON.parse(JSON.generate(update))
+    bad_update["params"]["update"]["content"] = { "type" => "text" }
+    refute_empty schema.problems(bad_update)
+    refute_empty schema.problems(update.merge("method" => "session/updated"))
+    refute_empty schema.problems(good.merge("jsonrpc" => "1.0"), asked: "session/prompt")
+  end
+
+  # ---------------------------------------------------------------- initialize
+
+  def test_answers_initialize_with_version_one
+    with_app do |app, _server, _work|
+      client = ACP::ClientConnection.build(transport: ACP::Transport::Stdio.new(input: app, output: app),
+                                           permission: ->(_request) {}, logger: ACPApp::Logger.new)
+      client.start
+      reply = client.connect(ACP::Types::InitializeRequest.new(protocol_version: 1))
+
+      refute_kind_of ACP::RequestError, reply, "agent did not answer initialize"
+      assert_equal 1, reply.protocol_version, "agent did not answer initialize"
+    end
+  end
+
+  def test_offers_only_what_is_implemented
+    with_app do |app|
+      result = app.initialize!.fetch("result")
+
+      assert_equal 1, result["protocolVersion"]
+      assert_equal({ "loadSession" => false,
+                     "promptCapabilities" => { "image" => false, "audio" => false, "embeddedContext" => false },
+                     "mcpCapabilities" => { "http" => false, "sse" => false },
+                     "sessionCapabilities" => {} }, result["agentCapabilities"])
+      assert_equal [], result["authMethods"]
+      assert_equal({ "name" => "tlruby", "title" => "tlruby", "version" => TLRuby::VERSION }, result["agentInfo"])
+    end
+  end
+
+  def test_answers_a_higher_unknown_version_with_version_one
+    with_app do |app|
+      response = app.call("initialize", { protocolVersion: 99 })
+
+      assert_equal 1, response.fetch("result").fetch("protocolVersion")
+    end
+  end
+
+  def test_refuses_session_new_before_initialize
+    with_app do |app, _server, work, home|
+      response = app.call("session/new", { cwd: work, mcpServers: [] })
+
+      assert_equal(-32_600, response.fetch("error").fetch("code"))
+      assert_empty session_files(home)
+      assert_equal 1, app.initialize!.fetch("result").fetch("protocolVersion")
+    end
+  end
+
+  # ---------------------------------------------------------------- bad input
+
+  def test_answers_a_line_that_is_not_json_with_a_parse_error_and_keeps_going
+    with_app do |app|
+      app.raw("not json {")
+      app.raw("\xff\xfe{}".b.force_encoding(Encoding::UTF_8))
+
+      2.times do
+        response = app.read
+
+        assert_equal [nil, -32_700], [response["id"], response.dig("error", "code")]
+      end
+      app.raw("")
+      assert_equal 1, app.initialize!.fetch("result").fetch("protocolVersion")
+    end
+  end
+
+  def test_answers_a_message_that_is_not_a_request_with_invalid_request
+    with_app do |app|
+      ['[{"jsonrpc":"2.0","id":1,"method":"initialize"}]', "7", '{"jsonrpc":"1.0","id":1,"method":"initialize"}',
+       '{"jsonrpc":"2.0","id":{},"method":"initialize"}', '{"jsonrpc":"2.0","id":1,"method":5}'].each do |line|
+        app.raw(line)
+
+        assert_equal(-32_600, app.read.fetch("error").fetch("code"), line)
+      end
+      assert app.initialize!.key?("result")
+    end
+  end
+
+  def test_answers_an_unknown_method_with_method_not_found
+    with_app do |app|
+      app.initialize!
+      %w[session/load authenticate _made/up nonsense].each do |method|
+        assert_equal(-32_601, app.call(method, {}).fetch("error").fetch("code"), method)
+      end
+      app.notify("session/unheard_of", {})
+      app.notify("$/cancel_request", { requestId: 1 })
+
+      assert app.initialize!.key?("result")
+    end
+  end
+
+  def test_answers_parameters_of_the_wrong_type_with_invalid_params
+    with_app do |app, _server, work|
+      assert_equal(-32_602, app.call("initialize", { protocolVersion: "1" }).dig("error", "code"))
+      assert_equal(-32_602, app.call("initialize", []).dig("error", "code"))
+      app.initialize!
+      session = app.new_session(work)
+      [["session/new", { cwd: 5, mcpServers: [] }], ["session/new", { cwd: work }],
+       ["session/new", { cwd: work, mcpServers: {} }], ["session/new", { cwd: "#{work}/none", mcpServers: [] }],
+       ["session/prompt", { sessionId: session, prompt: "hi" }], ["session/prompt", { sessionId: 3, prompt: [] }],
+       ["session/prompt", { sessionId: session, prompt: [5] }],
+       ["session/prompt", { sessionId: session, prompt: [{ type: "text" }] }],
+       ["session/prompt", { sessionId: session, prompt: [{ type: "resource_link", uri: "file:///a" }] }]]
+        .each do |method, params|
+          assert_equal(-32_602, app.call(method, params).dig("error", "code"), "#{method} #{params}")
+        end
+      app.notify("session/cancel", { sessionId: 9 })
+
+      assert app.initialize!.key?("result")
+    end
+  end
+
+  def test_refuses_a_line_longer_than_the_bound_and_keeps_going
+    with_app do |app|
+      app.raw("#{" " * (9 * 1024 * 1024)}{}")
+
+      response = app.read
+      assert_equal [nil, -32_600], [response["id"], response.dig("error", "code")]
+      assert_equal 1, app.initialize!.fetch("result").fetch("protocolVersion")
+    end
+  end
+
+  def test_refuses_a_relative_cwd
+    with_app do |app, _server, _work, home|
+      app.initialize!
+      response = app.call("session/new", { cwd: "work", mcpServers: [] })
+
+      assert_equal(-32_602, response.dig("error", "code"))
+      assert_match(/absolute/, response.dig("error", "message"))
+      assert_empty session_files(home)
+    end
+  end
+
+  def test_refuses_an_unknown_session_id
+    with_app(text_reply("unused")) do |app, server|
+      app.initialize!
+      response = app.response_to(app.prompt("nowhere", "hi"))
+
+      assert_equal(-32_002, response.dig("error", "code"))
+      assert_equal "nowhere", response.dig("error", "data", "sessionId")
+      app.notify("session/cancel", { sessionId: "nowhere" })
+      assert app.initialize!.key?("result")
+      assert_empty server.requests
+    end
+  end
+
+  def test_ignores_an_answer_to_a_request_never_sent
+    with_app(text_reply("네")) do |app, _server, work|
+      app.initialize!
+      app.answer(4242, { outcome: { outcome: "selected", optionId: "allow" } })
+      app.raw('{"jsonrpc":"2.0","id":"x","error":{"code":-1,"message":"no"}}')
+      session = app.new_session(work)
+
+      assert_equal "end_turn", stop_reason(app.response_to(app.prompt(session, "hi")))
+    end
+  end
+
+  # ---------------------------------------------------------------- output
+
+  def test_stdout_carries_only_protocol_messages_and_logs_go_to_stderr
+    calls = tool_reply(["t1", "bash", { "command" => "echo from-the-tool" }])
+    env = { "TLRUBY_TEST_PLUGINS" => "noisy" }
+    with_app(calls, text_reply("끝"), command: WITH_PLUGINS, env: env) do |app, _server, work|
+      app.initialize!
+      session = app.new_session(work)
+
+      assert_equal "end_turn", stop_reason(app.response_to(app.prompt(session, "run")))
+      app.close
+      ["puts while loading", "a write to STDOUT", "a warning from a plugin", "printed by a hook",
+       "printed by a child process"].each { |line| assert_includes app.errors, line }
+      app.received.each { |line| assert_equal "2.0", JSON.parse(line)["jsonrpc"], line }
+    end
+  end
+
+  def test_exits_quietly_and_stops_tools_when_the_app_closes_the_pipe
+    calls = tool_reply(["t1", "bash", { "command" => "echo $$ > pid; sleep 30" }])
+    with_app(calls) do |app, _server, work|
+      app.initialize!
+      app.prompt(app.new_session(work), "run")
+      pid_file = File.join(work, "pid")
+      wait_until(5) { File.exist?(pid_file) && File.read(pid_file).end_with?("\n") }
+      pid = Integer(File.read(pid_file))
+
+      status = app.close(3)
+
+      assert status, "tlruby did not end when its input closed"
+      assert_equal [0, ""], [status.exitstatus, app.errors]
+      wait_until(2) { !alive?(pid) }
+    end
+  end
+
+  def test_a_terminate_signal_stops_tools_and_ends_the_program
+    calls = tool_reply(["t1", "bash", { "command" => "echo $$ > pid; sleep 30" }])
+    with_app(calls) do |app, _server, work|
+      app.initialize!
+      app.prompt(app.new_session(work), "run")
+      pid_file = File.join(work, "pid")
+      wait_until(5) { File.exist?(pid_file) && File.read(pid_file).end_with?("\n") }
+      pid = Integer(File.read(pid_file))
+
+      Process.kill(:TERM, app.process.pid)
+
+      assert app.process.join(3), "tlruby did not end on SIGTERM"
+      assert_equal 143, app.process.value.exitstatus
+      wait_until(2) { !alive?(pid) }
+      app.close
+      assert_equal "", app.errors
+    end
+  end
+
+  def test_exits_quietly_when_the_app_stops_reading
+    pieces = Array.new(200) { "x" * 1024 }
+    with_app(text_reply(*pieces)) do |app, _server, work|
+      app.initialize!
+      session = app.new_session(work)
+      app.hang_up
+      app.prompt(session, "길게")
+
+      assert app.process.join(5), "tlruby did not end when nothing reads its output"
+      assert_equal 0, app.process.value.exitstatus
+      app.close
+      assert_equal "", app.errors
+    end
+  end
+
+  def test_version_and_usage_load_no_acp_code
+    library = File.expand_path("../lib/tlruby", __dir__)
+    script = <<~RUBY
+      require #{library.dump}
+      require "stringio"
+      TLRuby::CLI.run(["--version"], out: StringIO.new)
+      TLRuby::CLI.run(["--help"], err: StringIO.new)
+      puts $LOADED_FEATURES.grep(%r{tlruby/acp|/async/|tlruby/agent}).size
+    RUBY
+    out, err, status = Open3.capture3(RbConfig.ruby, "-e", script)
+
+    assert_equal ["0\n", "", 0], [out, err, status.exitstatus]
+  end
+
+  # ---------------------------------------------------------------- conversation
+
+  def test_streams_text_and_thinking_and_ends_the_turn
+    events = [FakeLLM.message_start,
+              *FakeLLM.block(0, { type: "thinking", thinking: "", signature: "" },
+                             { type: "thinking_delta", thinking: "생각 " }, { type: "thinking_delta", thinking: "중" }),
+              *FakeLLM.text_block(1, "안녕", "하세요"), *FakeLLM.message_end]
+    with_app(FakeLLM.reply(events)) do |app, server, work, home|
+      client = app.client
+      session = sdk_session(client, work)
+      response = client.prompt_session(prompt_request(session, text_block("인사"))) { |_update| nil }
+
+      assert_equal "end_turn", response.stop_reason
+      assert_equal ["안녕", "하세요"], app.texts
+      assert_equal ["생각 ", "중"], app.texts("agent_thought_chunk")
+      assert_equal 1, app.updates.filter_map { |update| update["messageId"] }.uniq.size
+      assert_equal "인사", server.requests.first.json.dig("messages", 0, "content", 0, "text")
+      roles = records(session_files(home).fetch(0)).filter_map { |record| record.dig("message", "role") }
+      assert_equal %w[user assistant], roles
+    end
+  end
+
+  def test_a_session_remembers_the_turns_before
+    with_app(text_reply("하나"), text_reply("둘")) do |app, server, work|
+      client = app.client
+      session = sdk_session(client, work)
+      2.times { |turn| client.prompt_session(prompt_request(session, text_block("#{turn}"))) { |_update| nil } }
+
+      roles = server.requests.last.json["messages"].map { |message| message["role"] }
+      assert_equal %w[user assistant user], roles
+    end
+  end
+
+  def test_sends_a_resource_link_to_the_model_as_text
+    with_app(text_reply("네")) do |app, server, work|
+      client = app.client
+      session = sdk_session(client, work)
+      link = ACP::Types::ContentBlock::ResourceLink.new(name: "main.rb", uri: "file://#{work}/main.rb")
+      response = client.prompt_session(prompt_request(session, text_block("이 파일 "), link)) { |_update| nil }
+
+      assert_equal "end_turn", response.stop_reason
+      blocks = server.requests.first.json.dig("messages", 0, "content")
+      assert_equal ["이 파일 ", "[main.rb](file://#{work}/main.rb)"], blocks.map { |block| block["text"] }
+    end
+  end
+
+  def test_an_empty_prompt_ends_the_turn_without_asking_the_model
+    with_app(text_reply("unused")) do |app, server, work|
+      app.initialize!
+      session = app.new_session(work)
+      [[], [{ type: "text", text: "  \n" }]].each do |blocks|
+        response = app.call("session/prompt", { sessionId: session, prompt: blocks })
+
+        assert_equal "end_turn", stop_reason(response), blocks.inspect
+      end
+      assert_empty server.requests
+    end
+  end
+
+  def test_refuses_image_input_that_was_not_advertised
+    with_app(text_reply("unused")) do |app, server, work|
+      app.initialize!
+      session = app.new_session(work)
+      [{ type: "image", data: "aGk=", mimeType: "image/png" }, { type: "audio", data: "aGk=", mimeType: "audio/wav" },
+       { type: "resource", resource: { uri: "file:///a", text: "a" } }].each do |block|
+        response = app.call("session/prompt", { sessionId: session, prompt: [block] })
+
+        assert_equal(-32_602, response.dig("error", "code"), block[:type])
+      end
+      assert_empty server.requests
+    end
+  end
+
+  def test_shows_tool_calls_with_their_kind_status_locations_and_diffs
+    calls = tool_reply(["w1", "write", { "path" => "note.txt", "content" => "하나\n둘\n" }])
+    changes = tool_reply(["e1", "edit", { "path" => "note.txt", "edits" => [{ "oldText" => "둘", "newText" => "셋" }] }])
+    reads = tool_reply(["r1", "read", { "path" => "note.txt", "offset" => 2 }], ["x1", "read", { "path" => "none.txt" }])
+    with_app(calls, changes, reads, text_reply("끝")) do |app, _server, work|
+      client = app.client
+      client.prompt_session(prompt_request(sdk_session(client, work), text_block("go"))) { |_update| nil }
+      note = File.join(work, "note.txt")
+
+      first, second, last = tool_updates(app, "w1")
+      assert_equal ["tool_call", "pending", "edit", "write", [{ "path" => note }]],
+                   first.values_at("sessionUpdate", "status", "kind", "name", "locations")
+      assert_equal "write note.txt", first["title"]
+      assert_equal({ "path" => "note.txt", "content" => "하나\n둘\n" }, first["rawInput"])
+      assert_equal %w[tool_call_update in_progress], second.values_at("sessionUpdate", "status")
+      assert_equal "completed", last["status"]
+      assert_equal({ "type" => "diff", "path" => note, "oldText" => nil, "newText" => "하나\n둘\n" },
+                   last["content"].first)
+      assert_equal({ "type" => "diff", "path" => note, "oldText" => "하나\n둘\n", "newText" => "하나\n셋\n" },
+                   final_update(app, "e1")["content"].first)
+      assert_equal ["read", [{ "path" => note, "line" => 2 }]], tool_updates(app, "r1").first.values_at("kind", "locations")
+      assert_equal "셋\n", shown(final_update(app, "r1"))
+      assert_equal "failed", final_update(app, "x1")["status"]
+      assert_match(/none\.txt/, shown(final_update(app, "x1")))
+    end
+  end
+
+  def test_shows_the_output_of_a_running_command_and_its_kind
+    calls = tool_reply(["b1", "bash", { "command" => "echo 먼저; sleep 0.4; echo 나중" }])
+    with_app(calls, text_reply("끝")) do |app, _server, work|
+      client = app.client
+      client.prompt_session(prompt_request(sdk_session(client, work), text_block("go"))) { |_update| nil }
+
+      updates = tool_updates(app, "b1")
+      assert_equal ["execute", "bash: echo 먼저; sleep 0.4; echo 나중"], updates.first.values_at("kind", "title")
+      partials = updates.select { |update| update["status"] == "in_progress" && update["content"] }
+      assert(partials.any? { |update| shown(update).include?("먼저") && !shown(update).include?("나중") },
+             "no partial output was shown while the command ran")
+      assert_includes shown(updates.last), "나중"
+      assert_equal "completed", updates.last["status"]
+    end
+  end
+
+  def test_two_sessions_in_different_folders_run_bash_and_read_at_the_same_time
+    Dir.mktmpdir("tlruby-acp-both") do |shared|
+      command = "n=$(cat name.txt); touch #{shared}/$n; for i in $(seq 200); do " \
+                "[ $(ls #{shared} | wc -l) -ge 2 ] && break; sleep 0.02; done; " \
+                "[ $(ls #{shared} | wc -l) -ge 2 ] && echo together; cat name.txt; pwd"
+      reply = lambda do |request|
+        answered = request.json.fetch("messages").last.fetch("content").any? { |block| block["type"] == "tool_result" }
+        next text_reply("끝") if answered
+
+        tool_reply(["b", "bash", { "command" => command }], ["r", "read", { "path" => "name.txt" }])
+      end
+      with_app(reply) do |app, _server, work, home|
+        folders = %w[first second].map do |name|
+          File.join(work, name).tap do |folder|
+            Dir.mkdir(folder)
+            File.write(File.join(folder, "name.txt"), "#{name}\n")
+          end
+        end
+        app.initialize!
+        sessions = folders.map { |folder| app.new_session(folder) }
+        ids = sessions.map { |session| app.prompt(session, "go") }
+        done = [app.response_to(ids.first, 20)]
+        done << (app.messages.find { |message| message["id"] == ids.last } || app.response_to(ids.last, 20))
+
+        assert_equal %w[end_turn end_turn], done.map { |response| stop_reason(response) }
+        sessions.zip(folders, %w[first second]).each do |session, folder, name|
+          results = app.updates(session).select { |update| update["status"] == "completed" }
+          bash = results.find { |update| update["toolCallId"] == "b" }
+          assert_equal "together\n#{name}\n#{folder}\n", shown(bash)
+          assert_equal "#{name}\n", shown(results.find { |update| update["toolCallId"] == "r" })
+          stored = Dir.glob("*.jsonl", base: session_folder(home, folder)).fetch(0)
+          assert_equal folder, records(File.join(session_folder(home, folder), stored)).first["cwd"]
+        end
+      end
+    end
+  end
+
+  def test_refuses_a_second_prompt_while_one_is_running
+    with_app(half_reply("시작", finish: :hang), text_reply("다음")) do |app, server, work|
+      app.initialize!
+      session = app.new_session(work)
+      first = app.prompt(session, "하나")
+      app.read_until { |message| message["method"] == "session/update" }
+
+      second = app.response_to(app.prompt(session, "둘"))
+
+      assert_equal(-32_600, second.dig("error", "code"))
+      assert_match(/already running/, second.dig("error", "message"))
+      app.notify("session/cancel", { sessionId: session })
+      assert_equal "cancelled", stop_reason(app.response_to(first))
+      assert_equal "end_turn", stop_reason(app.response_to(app.prompt(session, "셋")))
+      assert_equal 2, server.requests.size
+    end
+  end
+
+  def test_three_hundred_updates_arrive_complete_and_in_order
+    pieces = Array.new(300) { |index| "#{index}:#{"가" * 1500};" }
+    with_app(text_reply(*pieces)) do |app, _server, work|
+      app.initialize!
+      session = app.new_session(work)
+      id = app.prompt(session, "길게")
+      # Nothing is read for a while, so tlruby's pipe fills and it has to wait.
+      sleep 0.7
+      response = app.response_to(id, 30)
+
+      assert_equal "end_turn", stop_reason(response)
+      assert_equal pieces, app.texts
+      assert_equal app.messages.last, response, "the answer came before the last update"
+    end
+  end
+
+  def test_a_reader_that_stalls_does_not_stop_the_work_or_the_cancel
+    pieces = Array.new(100) { "a" * 4096 }
+    calls = FakeLLM.reply([FakeLLM.message_start, *FakeLLM.text_block(0, *pieces),
+                           *FakeLLM.tool_block(1, "b1", "bash", { "command" => "touch ran; sleep 30" }),
+                           *FakeLLM.message_end("tool_use")])
+    with_app(calls) do |app, _server, work|
+      app.initialize!
+      session = app.new_session(work)
+      id = app.prompt(session, "go")
+      wait_until(10) { File.exist?(File.join(work, "ran")) }
+      app.notify("session/cancel", { sessionId: session })
+      sleep 0.3
+      response = app.response_to(id, 10)
+
+      assert_equal "cancelled", stop_reason(response)
+      assert_equal pieces, app.texts
+    end
+  end
+
+  def test_waiting_updates_are_bounded_and_make_their_sender_wait
+    lines = Array.new(200) { |index| "#{index} #{"x" * 8000}\n" }
+    ticks = 0
+    with_stalled_stdio(64 * 1024) do |stdio, reader|
+      Sync do |task|
+        sender = task.async { lines.each { |line| stdio.write(line) } }
+        ticker = task.async do
+          loop do
+            sleep 0.01
+            ticks += 1
+          end
+        end
+        sleep 0.2
+        refute sender.finished?, "nothing held the sender back"
+        assert_operator stdio.waiting_bytes, :<=, 64 * 1024
+        assert_operator ticks, :>, 5, "the event loop stood still"
+        read = Thread.new { Array.new(lines.size) { reader.gets } }
+        sender.wait
+        assert_equal lines, read.value
+        ticker.stop
+      end
+    end
+  end
+
+  # A Stdio writing to a pipe nobody reads yet.
+  def with_stalled_stdio(pending_bytes)
+    require "tlruby/acp/stdio"
+    reader, writer = IO.pipe
+    stdio = TLRuby::ACP::Stdio.new(File.open(File::NULL), writer, pending_bytes: pending_bytes)
+    yield stdio, reader
+  ensure
+    stdio&.close(1)
+    [reader, writer].each { |io| io&.close }
+  end
+
+  def test_a_later_partial_result_takes_the_place_of_a_waiting_one
+    with_stalled_stdio(1 << 20) do |stdio, reader|
+      first = "#{"x" * 200_000}\n"
+      stdio.write(first)
+      stdio.write("old\n", key: "s/t")
+      stdio.write("other\n")
+      stdio.write("new\n", key: "s/t")
+
+      assert_equal [first, "other\n", "new\n"], Array.new(3) { reader.gets }
+    end
+  end
+
+  def test_a_sender_stopped_while_it_waits_leaves_the_output_usable
+    with_stalled_stdio(300_000) do |stdio, reader|
+      first = "#{"x" * 200_000}\n"
+      second = "#{"y" * 99_000}\n"
+      Sync do |task|
+        stdio.write(first)
+        stdio.write(second)
+        sender = task.async { stdio.write("#{"z" * 2000}\n") }
+        sleep 0.05
+        refute sender.finished?
+        sender.stop
+        read = Thread.new { Array.new(3) { reader.gets } }
+        stdio.write("after\n")
+
+        assert_equal [first, second, "after\n"], read.value
+      end
+    end
+  end
+
+  def test_a_call_id_used_again_gets_an_id_of_its_own
+    calls = tool_reply(["t", "bash", { "command" => "echo one" }])
+    again = tool_reply(["t", "bash", { "command" => "echo two" }])
+    with_app(calls, again, text_reply("끝")) do |app, _server, work|
+      app.initialize!
+      app.response_to(app.prompt(app.new_session(work), "go"))
+
+      started = app.updates.select { |update| update["sessionUpdate"] == "tool_call" }
+      assert_equal %w[t t-2], started.map { |update| update["toolCallId"] }
+      assert_equal ["one\n", "two\n"], %w[t t-2].map { |id| shown(final_update(app, id)) }
+    end
+  end
+
+  def test_a_file_too_long_to_show_is_edited_without_a_diff
+    calls = tool_reply(["e1", "edit", { "path" => "long.txt",
+                                        "edits" => [{ "oldText" => "first", "newText" => "changed" }] }])
+    with_app(calls, text_reply("끝")) do |app, _server, work|
+      File.write(File.join(work, "long.txt"), "first\n#{"a" * (1024 * 1024)}")
+      app.initialize!
+      app.response_to(app.prompt(app.new_session(work), "go"))
+
+      update = final_update(app, "e1")
+      assert_equal "completed", update["status"]
+      assert_equal ["content"], update["content"].map { |item| item["type"] }
+    end
+  end
+
+  def test_keeps_the_conversation_in_memory_without_a_home
+    with_app(text_reply("네"), env: { "HOME" => "" }) do |app, _server, work|
+      app.initialize!
+      response = app.response_to(app.prompt(app.new_session(work), "hi"))
+
+      assert_equal "end_turn", stop_reason(response)
+      app.close
+      assert_match(/HOME is not set/, app.errors)
+    end
+  end
+
+  def test_returns_a_server_error_as_a_prompt_error
+    with_app(error_reply(400, "bad request from the server")) do |app, _server, work|
+      client = app.client
+      session = sdk_session(client, work)
+      response = client.prompt_session(prompt_request(session, text_block("hi"))) { |_update| nil }
+
+      assert_kind_of ACP::RequestError, response
+      assert_equal(-32_603, response.code)
+      assert app.process.alive?
+    end
+  end
+
+  def test_the_error_says_why_the_request_failed
+    with_app(error_reply(400, "bad request from the server"), text_reply("괜찮")) do |app, _server, work|
+      app.initialize!
+      session = app.new_session(work)
+      response = app.response_to(app.prompt(session, "hi"))
+
+      assert_equal "400 {\"type\":\"error\",\"error\":{\"type\":\"error\",\"message\":\"bad request from the server\"}}",
+                   response.dig("error", "message")
+      assert_equal "end_turn", stop_reason(app.response_to(app.prompt(session, "again")))
+    end
+  end
+
+  def test_the_api_key_never_reaches_the_app_the_log_or_the_session
+    key = "sk-ant-test-0123456789abcdefghij"
+    env = { "ANTHROPIC_API_KEY" => key }
+    with_app(error_reply(401, "invalid x-api-key #{key}"), env: env) do |app, server, work, home|
+      app.initialize!
+      response = app.response_to(app.prompt(app.new_session(work), "hi"))
+
+      assert_equal key, server.requests.first.headers["x-api-key"]
+      assert_includes response.dig("error", "message"), "[redacted]"
+      app.close
+      stored = session_files(home).map { |path| File.read(path) }.join
+      [app.received.join, app.errors, stored].each { |said| refute_includes said, key[0, 12] }
+    end
+  end
+
+  def test_a_retried_answer_is_marked_as_cut_off_and_the_session_matches_print_mode
+    replies = [half_reply("반쪽", finish: :truncate), text_reply("온전한 답")]
+    stored = lambda do |home|
+      records(session_files(home).fetch(0)).drop(1).map do |record|
+        [record["type"], record.dig("message", "role"), record.dig("message", "stopReason"), record["customType"],
+         record.key?("targetId")]
+      end
+    end
+    printed = Dir.mktmpdir("tlruby-print") do |home|
+      FakeLLM.run(*replies) do |url|
+        _out, _err, status = FakeLLM.tlruby(url, "-p", "hi", home: home, command: SHORT_RETRIES, chdir: home)
+        assert_equal 0, status.exitstatus
+        stored.call(home)
+      end
+    end
+
+    with_app(*replies, command: SHORT_RETRIES) do |app, server, work, home|
+      client = app.client
+      session = sdk_session(client, work)
+      response = client.prompt_session(prompt_request(session, text_block("hi"))) { |_update| nil }
+
+      assert_equal "end_turn", response.stop_reason
+      texts = app.updates.select { |update| update["sessionUpdate"] == "agent_message_chunk" }
+      assert_equal "반쪽", texts.first.dig("content", "text")
+      notice = texts[1].dig("content", "text")
+      assert_match(/cut off and is discarded.*retry 1 of 3/m, notice)
+      assert_equal "온전한 답", texts.last.dig("content", "text")
+      assert_equal 3, texts.map { |update| update["messageId"] }.uniq.size
+      assert_equal 2, server.requests.size
+      assert_equal printed, stored.call(home)
+      assert_includes printed, ["context_edit", nil, nil, nil, true]
+    end
+  end
+
+  def test_tells_a_limit_and_an_overflow_apart_from_a_normal_end
+    looping = tool_reply(["t", "bash", { "command" => "true" }])
+    overflow = error_reply(400, "prompt is too long: 213462 tokens > 200000 maximum")
+    cut = FakeLLM.reply(FakeLLM.text_events("잘린", stop_reason: "max_tokens"))
+    { looping => ["max_turn_requests", /five|same|repeat/i], overflow => ["max_tokens", /context window/],
+      cut => ["max_tokens", /output token limit/] }.each do |reply, (reason, why)|
+      with_app(reply) do |app, _server, work|
+        app.initialize!
+        response = app.response_to(app.prompt(app.new_session(work), "go"), 20)
+
+        assert_equal reason, stop_reason(response)
+        assert_match why, response.dig("result", "_meta", "tlruby", "reason")
+        assert_match why, app.texts.last
+      end
+    end
+    with_app(tool_reply(["t", "bash", { "command" => "true" }]), command: WITH_LIMITS) do |app, _server, work|
+      app.initialize!
+      response = app.response_to(app.prompt(app.new_session(work), "go"))
+
+      assert_equal "max_tokens", stop_reason(response)
+      assert_match(/token limit of 10/, app.texts.last)
+    end
+  end
+
+  # ---------------------------------------------------------------- MCP servers
+
+  def test_accepts_mcp_servers_and_says_they_are_not_connected
+    servers = [{ name: "files", command: "/usr/bin/false", args: [], env: [] }]
+    with_app(text_reply("네")) do |app, _server, work|
+      app.initialize!({ session: { notices: {} } })
+      session = app.new_session(work, servers)
+      notice = app.read_until { |message| message["method"] == "session/update" }.dig("params", "update")
+
+      assert_equal %w[notice warning], notice.values_at("sessionUpdate", "severity")
+      assert_match(/files.*not connected/, "#{notice["title"]} #{notice["description"]}")
+      assert_equal "end_turn", stop_reason(app.response_to(app.prompt(session, "hi")))
+      app.close
+      assert_match(/MCP server files is not connected/, app.errors)
+    end
+    with_app(text_reply("네")) do |app, _server, work|
+      app.initialize!
+      session = app.new_session(work, servers)
+      app.response_to(app.prompt(session, "hi"))
+
+      assert_match(/MCP server files is not connected/, app.texts.first)
+      assert_equal "네", app.texts.last
+      refute(app.updates.any? { |update| update["sessionUpdate"] == "notice" })
+    end
+  end
+
+  # ---------------------------------------------------------------- cancel
+
+  # Sends session/cancel and returns the seconds until the prompt is answered.
+  def cancel_and_time(app, session, id)
+    started = now
+    app.notify("session/cancel", { sessionId: session })
+    response = app.response_to(id)
+    seconds = now - started
+    assert_equal "cancelled", stop_reason(response)
+    seconds
+  end
+
+  def test_cancels_a_model_request_within_100ms
+    with_app(half_reply("시작", finish: :hang), text_reply("다음")) do |app, server, work, home|
+      app.initialize!
+      session = app.new_session(work)
+      id = app.prompt(session, "go")
+      app.read_until { |message| message["method"] == "session/update" }
+
+      assert_operator cancel_and_time(app, session, id), :<=, CANCEL_SECONDS
+      reply = records(session_files(home).fetch(0)).filter_map { |record| record["message"] }.last
+      assert_equal %w[assistant aborted], reply.values_at("role", "stopReason")
+      assert_equal "end_turn", stop_reason(app.response_to(app.prompt(session, "again")))
+      assert_equal %w[user user], server.requests.last.json["messages"].map { |message| message["role"] }
+    end
+  end
+
+  def test_cancels_a_running_command_within_100ms
+    calls = tool_reply(["t1", "bash", { "command" => "echo $$ > pid; sleep 30" }])
+    with_app(calls, text_reply("unused")) do |app, server, work, home|
+      app.initialize!
+      session = app.new_session(work)
+      id = app.prompt(session, "go")
+      pid_file = File.join(work, "pid")
+      wait_until(5) { File.exist?(pid_file) && File.read(pid_file).end_with?("\n") }
+
+      assert_operator cancel_and_time(app, session, id), :<=, CANCEL_SECONDS
+      refute alive?(Integer(File.read(pid_file)))
+      assert_equal "failed", final_update(app, "t1")["status"]
+      assert_equal 1, server.requests.size
+      result = records(session_files(home).fetch(0)).filter_map { |record| record["message"] }
+                                                    .find { |message| message["role"] == "toolResult" }
+      assert_match(/Command aborted/, result.dig("content", 0, "text"))
+    end
+  end
+
+  def test_cancels_a_retry_wait_within_100ms
+    with_app(error_reply(529, "Overloaded")) do |app, server, work|
+      app.initialize!
+      session = app.new_session(work)
+      id = app.prompt(session, "go")
+      wait_until(5) { app.errors.include?("retry 1 of 3") }
+
+      assert_operator cancel_and_time(app, session, id), :<=, CANCEL_SECONDS
+      assert_equal 1, server.requests.size
+    end
+  end
+
+  def test_ignores_a_cancel_while_nothing_runs
+    with_app(text_reply("네")) do |app, _server, work|
+      app.initialize!
+      session = app.new_session(work)
+      app.notify("session/cancel", { sessionId: session })
+      app.notify("session/cancel", { sessionId: session })
+
+      assert_equal "end_turn", stop_reason(app.response_to(app.prompt(session, "hi")))
+      assert_equal 3, app.messages.count { |message| message.key?("id") }, "a cancel was answered"
+    end
+  end
+
+  # ---------------------------------------------------------------- approval
+
+  def write_call = tool_reply(["w1", "write", { "path" => "made.txt", "content" => "ok\n" }])
+
+  # Runs one prompt in which a plugin asks about a write, answered by
+  # +permission+. Returns the app, the work folder and what the model was told.
+  def approval(permission)
+    env = { "TLRUBY_TEST_PLUGINS" => "ask" }
+    with_app(write_call, text_reply("끝"), command: WITH_PLUGINS, env: env) do |app, server, work|
+      asked = []
+      client = app.client(permission: lambda do |request|
+        asked << request
+        permission.call(request)
+      end)
+      response = client.prompt_session(prompt_request(sdk_session(client, work), text_block("go"))) { |_update| nil }
+
+      assert_equal "end_turn", response.stop_reason
+      assert_equal 1, asked.size
+      yield app, work, tool_results(server.requests.last).fetch(0), asked.first
+    end
+  end
+
+  def test_runs_the_tool_the_client_allows
+    approval(selected("allow")) do |app, work, result, request|
+      assert_equal "ok\n", File.read(File.join(work, "made.txt"))
+      refute result["is_error"]
+      assert_equal "completed", final_update(app, "w1")["status"]
+      assert_equal %w[allow_once reject_once], request.options.map { |option| option.kind.to_s }
+      sent = app.messages.find { |message| message["method"] == "session/request_permission" }
+      assert_equal ["w1", "Run write?"], sent["params"]["toolCall"].values_at("toolCallId", "title")
+    end
+  end
+
+  def test_does_not_run_a_tool_the_client_rejects
+    approval(selected("reject")) do |app, work, result|
+      refute_path_exists File.join(work, "made.txt")
+      assert result["is_error"]
+      assert_equal "failed", final_update(app, "w1")["status"]
+    end
+  end
+
+  def test_the_tool_result_says_why_the_tool_was_refused
+    approval(selected("reject")) do |app, _work, result|
+      said = "Run write?\nNot run: the user rejected it."
+
+      assert_equal said, told(result)
+      assert_equal said, shown(final_update(app, "w1"))
+    end
+  end
+
+  def test_treats_an_unknown_option_as_a_refusal
+    approval(selected("maybe")) do |_app, work, result|
+      refute_path_exists File.join(work, "made.txt")
+      assert_match(/unknown option "maybe"/, told(result))
+    end
+  end
+
+  def test_treats_a_cancelled_outcome_as_a_refusal
+    approval(permission(ACP::Types::RequestPermissionOutcome::Cancelled.new)) do |_app, work, result|
+      refute_path_exists File.join(work, "made.txt")
+      assert_match(/cancelled/, told(result))
+    end
+  end
+
+  # A raw client, up to the approval request. Yields it with the session and the
+  # ids of the prompt and of tlruby's request.
+  def waiting_for_approval
+    env = { "TLRUBY_TEST_PLUGINS" => "ask" }
+    with_app(write_call, text_reply("끝"), command: WITH_PLUGINS, env: env) do |app, server, work, home|
+      app.initialize!
+      session = app.new_session(work)
+      id = app.prompt(session, "go")
+      asked = app.read_until { |message| message["method"] == "session/request_permission" }
+      yield app, session, id, asked["id"], work, server, home
+    end
+  end
+
+  def test_refuses_when_the_client_cannot_answer_approvals
+    waiting_for_approval do |app, _session, id, asked, work, server|
+      app.raw(JSON.generate({ jsonrpc: "2.0", id: asked, error: { code: -32_601, message: "Method not found" } }))
+
+      assert_equal "end_turn", stop_reason(app.response_to(id))
+      refute_path_exists File.join(work, "made.txt")
+      result = tool_results(server.requests.last).fetch(0)
+      assert result["is_error"]
+      assert_match(/could not answer.*Method not found/, told(result))
+    end
+    waiting_for_approval do |app, _session, id, asked, work|
+      app.answer(asked, { outcome: "allow" })
+
+      assert_equal "end_turn", stop_reason(app.response_to(id))
+      refute_path_exists File.join(work, "made.txt")
+    end
+  end
+
+  def test_an_answer_to_a_request_never_sent_approves_nothing
+    waiting_for_approval do |app, _session, id, asked, work|
+      app.answer(asked + 100, { outcome: { outcome: "selected", optionId: "allow" } })
+      app.answer(asked.to_s, { outcome: { outcome: "selected", optionId: "allow" } })
+      sleep 0.3
+      refute_path_exists File.join(work, "made.txt")
+
+      app.answer(asked, { outcome: { outcome: "selected", optionId: "reject" } })
+
+      assert_equal "end_turn", stop_reason(app.response_to(id))
+      refute_path_exists File.join(work, "made.txt")
+    end
+  end
+
+  def test_cancel_while_waiting_for_approval_answers_cancelled_within_100ms
+    waiting_for_approval do |app, session, id, asked, work, server, home|
+      assert_operator cancel_and_time(app, session, id), :<=, CANCEL_SECONDS
+      app.answer(asked, { outcome: { outcome: "cancelled" } })
+
+      refute_path_exists File.join(work, "made.txt")
+      assert_equal 1, server.requests.size
+      result = records(session_files(home).fetch(0)).filter_map { |record| record["message"] }
+                                                    .find { |message| message["role"] == "toolResult" }
+      assert result["isError"]
+    end
+  end
+
+  def test_a_cancel_before_the_answer_means_a_late_approval_runs_nothing
+    waiting_for_approval do |app, session, id, asked, work|
+      app.notify("session/cancel", { sessionId: session })
+      assert_equal "cancelled", stop_reason(app.response_to(id))
+      app.answer(asked, { outcome: { outcome: "selected", optionId: "allow" } })
+      app.initialize!
+
+      refute_path_exists File.join(work, "made.txt")
+      assert_equal "failed", final_update(app, "w1")["status"]
+    end
+  end
+end

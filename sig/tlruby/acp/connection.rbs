@@ -1,0 +1,63 @@
+module TLRuby
+  module ACP
+    class RequestError < StandardError
+      PARSE_ERROR: Integer
+      INVALID_REQUEST: Integer
+      METHOD_NOT_FOUND: Integer
+      INVALID_PARAMS: Integer
+      INTERNAL_ERROR: Integer
+      RESOURCE_NOT_FOUND: Integer
+
+      attr_reader code: Integer
+      attr_reader data: LLM::json
+
+      def initialize: (String message, code: Integer, ?data: LLM::json) -> void
+      def self.invalid_request: (String message) -> RequestError
+      def self.invalid_params: (String message) -> RequestError
+      def to_h: () -> Hash[Symbol, LLM::json]
+    end
+
+    class Cancel
+      @aborted: bool
+      @listeners: Array[^() -> void]
+
+      def initialize: () -> void
+      def aborted?: () -> bool
+      def abort!: () -> void
+      def on_abort: () { () -> void } -> (^() -> void)
+    end
+
+    # What a Connection hands the client's messages to. Parameters are parsed
+    # JSON.
+    interface _Handler
+      def request: (String name, LLM::json params, LLM::json id) -> void
+      def notification: (String name, LLM::json params) -> void
+    end
+
+    class Connection
+      @stdio: Stdio
+      @log: Kernel::_Warnings
+      @pending: Hash[Integer, Thread::Queue]
+      @last_id: Integer
+
+      def initialize: (Stdio stdio, Kernel::_Warnings log) -> void
+      def serve: (_Handler handler) -> void
+      def respond: (LLM::json id, Hash[Symbol, LLM::json] result) -> void
+      def refuse: (LLM::json id, RequestError error) -> void
+      def notify: (String method, Hash[Symbol, LLM::json] params, ?key: String?) -> void
+      def request: (String method, Hash[Symbol, LLM::json] params) -> [Integer, Thread::Queue]
+      def forget: (Integer id) -> void
+
+      private
+
+      def send_message: (Hash[Symbol, LLM::json] message, ?key: String?) -> void
+      def receive: (String | :too_long line, _Handler handler) -> void
+      def unreadable: () -> void
+      def dispatch: (LLM::json message, _Handler handler) -> void
+      def invalid: (String reason) -> void
+      def asked: (String name, LLM::json params, LLM::json id, _Handler handler) -> void
+      def notified: (String name, LLM::json params, _Handler handler) -> void
+      def settle: (Hash[String | Symbol, LLM::json] message) -> void
+    end
+  end
+end

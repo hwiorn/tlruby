@@ -26,7 +26,7 @@ class ProjectCopy
     File.symlink(File.join(ROOT, "vendor"), File.join(dir, "vendor"))
     FileUtils.mkdir_p(File.join(dir, "test"))
     FileUtils.cp(File.join(ROOT, "test/test_helper.rb"), File.join(dir, "test"))
-    FileUtils.cp_r(File.join(ROOT, "test/support"), File.join(dir, "test"))
+    %w[test/support test/fixtures].each { |folder| FileUtils.cp_r(File.join(ROOT, folder), File.join(dir, "test")) }
   end
 
   def write(path, content)

@@ -101,10 +101,14 @@ module TLRuby
       end
 
       class Plugin
+        def initialize(cwd: Dir.pwd)
+          @cwd = cwd
+        end
+
         def name = "read"
 
         def apply(context)
-          context.tool(Read.new)
+          context.tool(Read.new(cwd: @cwd))
         end
       end
 

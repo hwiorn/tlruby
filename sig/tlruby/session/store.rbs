@@ -2,6 +2,7 @@ module TLRuby
   module Session
     class Store
       HEADER_LIMIT: Integer
+      VERDICT: String
 
       @path: String?
       @warnings: Kernel::_Warnings
@@ -41,6 +42,9 @@ module TLRuby
       def start: (provider: String, model: String) -> void
       def resume: () -> Array[LLM::message]
       def record: (LLM::message said) -> void
+      def omit_failed_reply: () -> void
+      def keep_verdict: (Hash[String, LLM::json] verdict) -> void
+      def last_prefix: () -> Hash[String, LLM::json]?
       def tool_started: (LLM::ToolCall call) -> void
       def append: (*record entries) -> Array[record]
       def close: () -> void

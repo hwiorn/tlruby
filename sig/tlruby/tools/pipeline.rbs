@@ -43,7 +43,8 @@ module TLRuby
     end
 
     interface _Asker
-      def call: (String question, LLM::ToolCall call) -> bool
+      # true lets the call run. A String refuses it and says why.
+      def call: (String question, LLM::ToolCall call) -> (bool | String)
     end
 
     # The JSON Schema check of a call's arguments, with Pi's coercion.

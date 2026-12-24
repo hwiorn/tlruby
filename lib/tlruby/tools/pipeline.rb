@@ -306,7 +306,9 @@ module TLRuby
         end
         questions.each do |question|
           asked = LLM::ToolCall.new(id: call.id, name: call.name, arguments: arguments)
-          return refusal(question) unless @asker&.call(question, asked)
+          # An asker that refuses may say why.
+          answer = @asker&.call(question, asked)
+          return refusal([question, answer].grep(String).join("\n")) unless answer == true
         end
         arguments
       end

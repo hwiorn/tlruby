@@ -1,9 +1,20 @@
 # The part of async that tlruby uses. async ships no signatures of its own.
 module Kernel
   private def Sync: [T] () { (untyped task) -> T } -> T
+  private def Async: () { () -> untyped } -> Async::Task # untyped: a task's value is whatever its block returns
 end
 
 module Async
+  class TimeoutError < StandardError
+  end
+
+  class Task
+    def self.current: () -> Task
+    def wait: () -> untyped # the value of the task's block, whatever it is
+    def stop: () -> void
+    def with_timeout: [T] (Numeric seconds) { () -> T } -> T
+  end
+
   class Barrier
     def initialize: () -> void
     def async: () { () -> void } -> void

@@ -27,10 +27,14 @@ module TLRuby
       }.freeze
 
       class Plugin
+        def initialize(cwd: Dir.pwd)
+          @cwd = cwd
+        end
+
         def name = "find"
 
         def apply(context)
-          context.tool(Find.new)
+          context.tool(Find.new(cwd: @cwd))
         end
       end
 

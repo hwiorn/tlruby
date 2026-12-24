@@ -30,7 +30,18 @@ Copyright (c) 2025 Carmine Paolino
 
 ----------------------------------------------------------------------------
 
-Both projects are distributed under the following terms.
+acp-sdk 0.16.0 (https://github.com/bottrall/acp-sdk, commit 903214b): the
+line framing and message handling of the agent's end of the Agent Client
+Protocol, cancellation and error codes (lib/acp/transport/stdio.rb,
+lib/acp/transport/cancellation.rb and lib/acp/request_error.rb).
+
+MIT License
+
+Copyright (c) 2026 Jake Bottrall
+
+----------------------------------------------------------------------------
+
+Pi, ruby_llm and acp-sdk are distributed under the following terms.
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -49,3 +60,11 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+----------------------------------------------------------------------------
+
+The tests carry the schema of Agent Client Protocol v1, unchanged, as
+test/fixtures/acp/schema-v1.json (schema/v1/schema.json of
+https://github.com/agentclientprotocol/agent-client-protocol, commit 4d27339).
+It is licensed under the Apache License, Version 2.0; a copy of the license is
+in test/fixtures/acp/LICENSE. It is not part of the gem.
