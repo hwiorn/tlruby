@@ -77,7 +77,7 @@ module TLRuby
       def files: () -> [String, Array[LLM::Image]]
       def attach: (String given, String text, Array[LLM::Image] images) -> void
       def plain: (String bytes) -> String
-      def picture: (String bytes, String type, Array[LLM::Image] images) -> String
+      def picture: (String path, String type, Array[LLM::Image] images) -> String
     end
 
     def self.run: (Array[String] argv, ?out: _Output, ?err: _Output, ?input: _Input, ?env: LLM::Anthropic::_Env,

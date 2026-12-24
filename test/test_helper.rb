@@ -14,7 +14,13 @@ class ProjectCopy
   ENVIRONMENT = Bundler.unbundled_env.reject { |key, _| key.start_with?("RBS_TEST_") }.freeze
 
   def self.open
-    Dir.mktmpdir("tlruby-copy") { |dir| yield new(dir) }
+    Dir.mktmpdir("tlruby-copy") do |root|
+      # The Gemfile looks for ratatui-rb beside the project's folder.
+      File.symlink(File.expand_path("../ratatui-rb", ROOT), File.join(root, "ratatui-rb"))
+      project = File.join(root, "tlruby")
+      Dir.mkdir(project)
+      yield new(project)
+    end
   end
 
   def initialize(dir)

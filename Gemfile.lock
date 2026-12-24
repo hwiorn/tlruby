@@ -1,8 +1,15 @@
 PATH
+  remote: ../ratatui-rb
+  specs:
+    ratatui-rb (0.3.0)
+      rb_sys (~> 0.9.97)
+
+PATH
   remote: .
   specs:
     tlruby (0.1.0)
       async (~> 2.46)
+      ratatui-rb (~> 0.3)
 
 GEM
   remote: https://rubygems.org/
@@ -62,9 +69,12 @@ GEM
     prism (2.3.0-x86_64-linux-musl)
     racc (1.8.1)
     rainbow (3.1.1)
+    rake-compiler-dock (1.12.0)
     rb-fsevent (0.11.2)
     rb-inotify (0.11.1)
       ffi (~> 1.0)
+    rb_sys (0.9.130)
+      rake-compiler-dock (= 1.12.0)
     rbs (4.4.0)
       logger
       prism (>= 1.6.0)
@@ -112,6 +122,7 @@ PLATFORMS
 DEPENDENCIES
   acp-sdk (= 0.16.0)
   minitest (~> 6.0)
+  ratatui-rb!
   rbs (~> 4.3)
   steep (~> 2.2)
   tlruby!
@@ -158,8 +169,11 @@ CHECKSUMS
   prism (2.3.0-x86_64-linux-musl) sha256=e431e11aa598aef88563449db6f58bb60217634be1721f662af8d8a3e4d4261c
   racc (1.8.1) sha256=4a7f6929691dbec8b5209a0b373bc2614882b55fc5d2e447a21aaa691303d62f
   rainbow (3.1.1) sha256=039491aa3a89f42efa1d6dec2fc4e62ede96eb6acd95e52f1ad581182b79bc6a
+  rake-compiler-dock (1.12.0) sha256=f13205c2738f3d2053afcd03491a9e4541b22a59a0bfc53fc8bc883bd8188023
+  ratatui-rb (0.3.0)
   rb-fsevent (0.11.2) sha256=43900b972e7301d6570f64b850a5aa67833ee7d87b458ee92805d56b7318aefe
   rb-inotify (0.11.1) sha256=a0a700441239b0ff18eb65e3866236cd78613d6b9f78fea1f9ac47a85e47be6e
+  rb_sys (0.9.130) sha256=7d486d99c1da02635515deaf9860fc5aea90bb4ab2589b2deec7fdc7d3548615
   rbs (4.4.0) sha256=4e33e5fb6735a0a0bae8acc726c34f0cc404c47dd0895ec27c0b317f59b5463a
   securerandom (0.4.1) sha256=cc5193d414a4341b6e225f0cb4446aceca8e50d5e1888743fac16987638ea0b1
   steep (2.2.0) sha256=1c403b0322050853f81433b3e9205fa8cf72e83f62d8bb5a409a5296ecdd5e17

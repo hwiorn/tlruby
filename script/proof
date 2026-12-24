@@ -6,6 +6,7 @@
 
 require "open3"
 require_relative "../test/support/fake_llm"
+require_relative "../test/support/images"
 
 ROOT = File.dirname(__dir__)
 
@@ -362,6 +363,40 @@ def show_prompt(request)
   abort "script/proof: the instructions were not sent" unless prompt.include?("짧게 답해")
 end
 
+# A picture over the limits is attached and another is read by the model: both
+# reach it smaller, with the note, and a file that lies about its size does not.
+def send_large_images
+  Dir.mktmpdir("tlruby-proof") do |home|
+    File.binwrite(File.join(home, "attached.png"), TestImages.png(3000, 1000))
+    File.binwrite(File.join(home, "read.png"), TestImages.png(1500, 1200, noise: true))
+    File.binwrite(File.join(home, "lies.png"), TestImages.png_claiming(100_000, 100_000))
+    calls = [["toolu_1", "read", { path: "read.png" }], ["toolu_2", "read", { path: "lies.png" }]]
+    FakeLLM.run(FakeLLM.reply(FakeLLM.tool_events(*calls)), FakeLLM.reply(FakeLLM.text_events("봤습니다"))) do |url, server|
+      run_step("bundle", "exec", File.join(ROOT, "exe/tlruby"), "-p", "@attached.png", "봐 줘", chdir: home,
+               env: FakeLLM.environment(url, home).merge("BUNDLE_GEMFILE" => File.join(ROOT, "Gemfile")),
+               expected_output: "봤습니다\n")
+      show_images(server.requests.last.json.fetch("messages"))
+    end
+  end
+end
+
+def show_images(messages)
+  attached = messages.first.fetch("content")
+  results = messages.last.fetch("content").map { |result| result.fetch("content") }
+  blocks = [*attached, *results.first]
+  texts = [*blocks.filter_map { |block| block["text"] }, results.last]
+  pictures = blocks.filter_map { |block| block.dig("source", "data") }.map do |data|
+    bytes = data.unpack1("m0")
+    { base64_bytes: data.bytesize, size: TestImages.size_of(bytes).join("x") }
+  end
+  puts texts, pictures.map(&:inspect)
+  sent_smaller = pictures.map { |picture| picture[:size] } == %w[2000x667 1500x1200] &&
+                 pictures.all? { |picture| picture[:base64_bytes] < 4_718_592 }
+  abort "script/proof: the images were not made smaller" unless sent_smaller
+  told = texts.join.scan("Multiply coordinates by").size == 2 && results.last.include?("[Image omitted: ")
+  abort "script/proof: the model was not told what changed" unless told
+end
+
 SCENES = {
   "1" => lambda do
     run_step("exe/tlruby", "--version", expected_output: "tlruby 0.1.0\n")
@@ -375,7 +410,8 @@ SCENES = {
   "7" => -> { talk_in_three_protocols },
   "8" => -> { wait_out_a_busy_server },
   "9" => -> { settings_instructions_and_json_mode },
-  "10" => -> { serve_an_editor }
+  "10" => -> { serve_an_editor },
+  "20" => -> { send_large_images }
 }.freeze
 
 scene = SCENES[ARGV.first] if ARGV.size == 1

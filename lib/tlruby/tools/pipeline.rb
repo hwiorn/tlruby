@@ -7,6 +7,7 @@
 
 require "async"
 require "json"
+require_relative "../image"
 require_relative "../llm/message"
 require_relative "file_queue"
 
@@ -268,11 +269,12 @@ module TLRuby
       # Calls that change the same file run one after another, in the order
       # they were started.
       def execute(prepared, signal: nil, &on_update)
-        one_at_a_time(prepared.changed_path) do
+        result = one_at_a_time(prepared.changed_path) do
           next refusal("Operation aborted") if signal&.aborted?
 
           review(prepared.call, run(prepared, signal, &on_update))
         end
+        sendable(result, signal)
       end
 
       private
@@ -333,6 +335,17 @@ module TLRuby
           replacement = hook.call(Outcome.new(call: call, result: current))
           replacement.is_a?(Result) ? replacement : current
         end
+      rescue StandardError, ScriptError, SystemStackError => error
+        refusal(error.message)
+      end
+
+      # Every image a tool or a hook gave back, made fit to send. Done after
+      # the file's turn, so another call of the same file does not wait for it.
+      def sendable(result, signal)
+        content = Image.within_limits(result.content, signal: signal)
+        return result if content == result.content
+
+        Result.new(content, details: result.details, is_error: result.is_error)
       rescue StandardError, ScriptError, SystemStackError => error
         refusal(error.message)
       end

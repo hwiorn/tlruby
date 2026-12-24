@@ -3,12 +3,12 @@
 require "test_helper"
 require "json"
 require "rbconfig"
+require "support/images"
 require "tlruby"
 
 # Ported from Pi's read tool, read streaming and path tests.
 class ReadTest < Minitest::Test
-  PNG = ["89504e470d0a1a0a0000000d4948445200000001000000010804000000b51c0c020000000b4944415478da63" \
-         "fcff1f0003030200efa2a4a90000000049454e44ae426082"].pack("H*")
+  PNG = TestImages.png(1, 1)
 
   def setup
     @dir = Dir.mktmpdir("tlruby-read")
@@ -117,9 +117,9 @@ class ReadTest < Minitest::Test
   end
 
   def test_images_are_known_by_their_first_bytes
-    write("a.jpg", "\xFF\xD8\xFF\xE0#{"\0" * 20}".b)
-    write("b.gif", "GIF89a#{"\0" * 20}")
-    write("c.webp", "RIFF\0\0\0\0WEBPVP8 ")
+    write("a.jpg", TestImages.jpeg(4, 4))
+    write("b.gif", TestImages::GIF)
+    write("c.webp", TestImages::WEBP)
     write("d.png", "not really a png")
 
     types = %w[a.jpg b.gif c.webp].map { |name| read(name).content.last.mime_type }
@@ -127,16 +127,18 @@ class ReadTest < Minitest::Test
     assert_equal "not really a png", text("d.png")
   end
 
-  def test_an_image_that_cannot_be_sent_is_left_out_with_the_reason
-    bmp = ["BM", 58, 0, 0, 54, 40, 1, 1, 1, 24].pack("a2Vv2VVl<l<vv") + ("\0" * 28)
-    write("a.bmp", bmp)
-    write("huge.png", PNG + ("\0" * 3_600_000))
+  def test_an_image_that_cannot_be_sent_as_it_is_is_changed_or_left_out_with_the_reason
+    write("a.bmp", TestImages.bmp(1, 1))
+    write("padded.png", PNG + ("\0" * 3_600_000))
+    write("broken.gif", "GIF89a#{"\0" * 20}")
 
-    assert_equal "Read image file a.bmp [image/bmp]\n" \
-                 "[Image omitted: could not be converted to a supported inline image format.]", text("a.bmp")
-    assert_equal "Read image file huge.png [image/png]\n" \
-                 "[Image omitted: could not be resized below the inline image size limit.]", text("huge.png")
-    assert_equal 1, read("huge.png").content.size
+    assert_equal "Read image file a.bmp [image/png]\n[Image converted from image/bmp to image/png.]", text("a.bmp")
+    assert_equal "Read image file padded.png [image/png]\n" \
+                 "[Image: original 1x1, displayed at 1x1. Multiply coordinates by 1.00 to map to original image.]",
+                 text("padded.png")
+    assert_operator read("padded.png").content.last.data.bytesize, :<, 1000
+    assert_match(/\ARead image file broken\.gif \[image\/gif\]\n\[Image omitted: .+\]\z/m, text("broken.gif"))
+    assert_equal 1, read("broken.gif").content.size
   end
 
   def test_a_missing_file_is_an_error
