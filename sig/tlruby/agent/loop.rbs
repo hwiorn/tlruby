@@ -6,6 +6,7 @@ module TLRuby
       READERS: Integer
 
       interface _Client
+        def blank: (String model) -> LLM::AssistantMessage
         def stream: (LLM::Request request) ?{ (LLM::Event event) -> void } -> LLM::AssistantMessage
       end
 

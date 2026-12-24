@@ -1,0 +1,25 @@
+module TLRuby
+  module LLM
+    module Transform
+      NO_IMAGE: String
+
+      NO_TOOL_IMAGE: String
+
+      def self.history: (Array[message] messages, provider: String, api: String, model: String, ?images: bool) ?{ (String id, AssistantMessage turn) -> String } -> Array[message]
+
+      private
+
+      def self.assistant_turn: (AssistantMessage turn, bool same, Hash[String, String] ids) ?{ (String id, AssistantMessage turn) -> String } -> AssistantMessage
+
+      def self.kept?: (Thinking thinking) -> bool
+
+      def self.user: (UserMessage message) -> UserMessage
+
+      def self.tool_result: (ToolResultMessage message, String id, bool images) -> ToolResultMessage
+
+      def self.without_images: (Array[input] content, String note) -> Array[input]
+
+      def self.missing_result: (String id, String name) -> ToolResultMessage
+    end
+  end
+end

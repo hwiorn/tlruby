@@ -6,6 +6,8 @@ module TLRuby
     USAGE = "usage: tlruby --version"
     # Pi's default Anthropic model.
     DEFAULT_MODEL = "claude-opus-5-5"
+    # The providers a model reference may name, as in Pi's "provider/model".
+    PROVIDERS = %w[anthropic openai].freeze
     # The tools the model is offered unless another choice is made, as in Pi.
     DEFAULT_TOOLS = %w[read bash edit write].freeze
 
@@ -94,18 +96,27 @@ module TLRuby
 
     # A kernel with every built-in plugin loaded, +tools+ naming what the model
     # is offered. Loaded here, so `--version` needs none of it.
-    def self.boot(env, warnings:, tools: DEFAULT_TOOLS)
-      require_relative "llm/anthropic"
+    def self.boot(env, warnings:, tools: DEFAULT_TOOLS, provider: "anthropic")
       require_relative "tools/pipeline"
       # In the order the tools are registered and offered.
       %w[read bash edit write grep find ls].each { |tool| require_relative "tools/#{tool}" }
 
       kernel = Kernel.new(warnings: warnings)
-      kernel.load(LLM::Anthropic::Plugin.new(env))
+      kernel.load(llm_plugin(provider, env))
       kernel.load(ChosenTools.new(tools))
       [Tools::Read::Plugin.new, Tools::Bash::Plugin.new, Tools::Edit::Plugin.new, Tools::Write::Plugin.new,
        Tools::Grep::Plugin.new, Tools::Find::Plugin.new, Tools::Ls::Plugin.new].each { |plugin| kernel.load(plugin) }
       kernel
+    end
+
+    def self.llm_plugin(provider, env)
+      if provider == "openai"
+        require_relative "llm/openai_responses"
+        LLM::OpenAIResponses::Plugin.new(env)
+      else
+        require_relative "llm/anthropic"
+        LLM::Anthropic::Plugin.new(env)
+      end
     end
 
     # The session is opened first, and the rest runs in its directory, so that
@@ -116,11 +127,11 @@ module TLRuby
       session = open_session(options, env["HOME"].to_s, err)
       begin
         in_folder_of(session) do
-          kernel = boot(env, warnings: err, tools: tools)
+          provider, model = model_for(options, session, err)
+          kernel = boot(env, warnings: err, tools: tools, provider: provider)
           begin
             kernel.load(Session::Plugin.new(session, warnings: err))
-            Modes::Print.run(prompts(options.messages, input), model: model_for(options, session, err),
-                                                               kernel: kernel, out: out, err: err,
+            Modes::Print.run(prompts(options.messages, input), model: model, kernel: kernel, out: out, err: err,
                                                                limits: limits)
           ensure
             kernel.plugins.reverse_each { |name| kernel.unload(name) }
@@ -161,18 +172,26 @@ module TLRuby
       Dir.chdir(folder) { yield }
     end
 
-    # A resumed conversation keeps its model unless --model names another.
+    # The provider and model to talk to. A resumed conversation keeps both
+    # unless --model names another.
     def self.model_for(options, session, err)
       named = options.model
-      return named if named
+      return reference(named) if named
 
       provider, model = session.model
-      return DEFAULT_MODEL unless provider && model
-      return model if provider == "anthropic"
+      return ["anthropic", DEFAULT_MODEL] unless provider && model
+      return [provider, model] if PROVIDERS.include?(provider)
 
       err.puts "warning: the session used #{provider}/#{model}, which tlruby cannot use yet, " \
                "so #{DEFAULT_MODEL} is used"
-      DEFAULT_MODEL
+      ["anthropic", DEFAULT_MODEL]
+    end
+
+    # "openai/gpt-6.2-sol" is that model of that provider. Without a provider
+    # tlruby knows, the whole text is a model of Anthropic's.
+    def self.reference(text)
+      provider, model = text.split("/", 2)
+      provider && model && PROVIDERS.include?(provider) ? [provider, model] : ["anthropic", text]
     end
 
     # Piped text goes in front of the first message, as in Pi.
@@ -186,6 +205,7 @@ module TLRuby
     # Arguments and input are UTF-8 whatever the locale says.
     def self.text(bytes) = bytes.dup.force_encoding(Encoding::UTF_8).scrub("")
 
-    private_class_method :parse, :print_mode, :open_session, :in_folder_of, :model_for, :prompts, :text
+    private_class_method :parse, :llm_plugin, :print_mode, :open_session, :in_folder_of, :model_for, :reference,
+                         :prompts, :text
   end
 end

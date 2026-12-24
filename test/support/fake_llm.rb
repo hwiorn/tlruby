@@ -94,7 +94,59 @@ class FakeLLM
 
   def self.environment(url, home, extra = {})
     { "HOME" => home, "ANTHROPIC_API_KEY" => "test-key", "ANTHROPIC_BASE_URL" => url,
+      "OPENAI_API_KEY" => nil, "OPENAI_BASE_URL" => nil, "OPENAI_API" => nil,
       "PI_CODING_AGENT_DIR" => nil }.merge(extra)
+  end
+
+  # A Chat Completions server sends data lines that name no event.
+  def self.data(object) = "data: #{JSON.generate(object)}\n\n"
+
+  def self.chunk(delta = {}, finish: nil, **extra)
+    { id: "chatcmpl-test", object: "chat.completion.chunk", model: "gpt-test",
+      choices: [{ index: 0, delta: delta, finish_reason: finish }], **extra }
+  end
+
+  def self.completion(chunks, done: true, finish: :keep)
+    raw(*chunks.map { |chunk| data(chunk) }, *("data: [DONE]\n\n" if done), finish: finish)
+  end
+
+  def self.completion_text(*pieces, finish: "stop")
+    [*pieces.map { |piece| chunk({ content: piece }) }, chunk({}, finish: finish)]
+  end
+
+  # The chunks of calls, each given as [id, name, arguments].
+  def self.completion_calls(*calls)
+    deltas = calls.each_with_index.map do |(id, name, arguments), index|
+      chunk({ tool_calls: [{ index: index, id: id, type: "function",
+                             function: { name: name, arguments: JSON.generate(arguments) } }] })
+    end
+    [*deltas, chunk({}, finish: "tool_calls")]
+  end
+
+  # The events of one message item of the Responses API.
+  def self.message_item(index, *pieces, id: "msg_#{index}", phase: nil)
+    item = { type: "message", id: id, role: "assistant", phase: phase }.compact
+    text = { type: "output_text", text: pieces.join, annotations: [] }
+    [{ type: "response.output_item.added", output_index: index, item: item.merge(content: []) },
+     *pieces.map { |piece| { type: "response.output_text.delta", output_index: index, delta: piece } },
+     { type: "response.output_item.done", output_index: index, item: item.merge(content: [text]) }]
+  end
+
+  def self.call_item(index, call_id, name, arguments, id: "fc_#{index}")
+    item = { type: "function_call", id: id, call_id: call_id, name: name }
+    [{ type: "response.output_item.added", output_index: index, item: item.merge(arguments: "") },
+     { type: "response.function_call_arguments.delta", output_index: index, delta: arguments },
+     { type: "response.function_call_arguments.done", output_index: index, arguments: arguments },
+     { type: "response.output_item.done", output_index: index, item: item.merge(arguments: arguments) }]
+  end
+
+  def self.response_end(status = "completed", type: "response.#{status}", usage: {}, **response)
+    counts = { input_tokens: 12, output_tokens: 5, total_tokens: 17 }.merge(usage)
+    { type: type, response: { id: "resp_test", status: status, usage: counts, **response } }
+  end
+
+  def self.response(*items, final: response_end)
+    reply([{ type: "response.created", response: { id: "resp_test" } }, *items.flatten(1), final])
   end
 
   def initialize(replies, tls: false)
@@ -179,7 +231,8 @@ class FakeLLM
       name, value = line.split(":", 2)
       headers[name.downcase] = value.strip
     end
-    body = socket.read(headers.fetch("content-length", "0").to_i)
+    # A client killed while it was sending leaves no whole request.
+    body = socket.read(headers.fetch("content-length", "0").to_i) or return
     Request.new(request_line: request_line.strip, headers: headers, body: body.force_encoding(Encoding::UTF_8),
                 connection: connection)
   end
@@ -201,5 +254,78 @@ class FakeLLM
     socket.flush
     socket.to_io.close if reply.finish == :sever
     reply.finish == :keep
+  end
+end
+
+# Streams one request from an LLM client at a FakeLLM server. A test class
+# gives the client's class as +client_class+.
+module ClientDriver
+  Tool = Data.define(:name, :description, :parameters)
+  KEY = "sk-test-openai-key"
+
+  def user(content) = TLRuby::LLM::UserMessage.new(content: content)
+
+  def text(string) = TLRuby::LLM::Text.new(string)
+
+  def image = TLRuby::LLM::Image.new(data: "aGk=", mime_type: "image/png")
+
+  def call(id, arguments = { "path" => "a" }) = TLRuby::LLM::ToolCall.new(id: id, name: "read", arguments: arguments)
+
+  def result(id, *content, is_error: false)
+    TLRuby::LLM::ToolResultMessage.new(tool_call_id: id, tool_name: "read", content: content, is_error: is_error)
+  end
+
+  def with_client(url, klass: client_class, **options)
+    http = TLRuby::LLM::HTTP.new
+    yield klass.new(api_key: options.fetch(:api_key, KEY), http: http, base_url: url,
+                    **options.except(:api_key))
+  ensure
+    http&.close
+  end
+
+  # Returns [message, events as hashes, requests].
+  def stream(*replies, messages: [user("hi")], model: "gpt-test", path: "/v1", client: {}, **request)
+    FakeLLM.run(*replies) do |url, server|
+      events = []
+      message = with_client("#{url}#{path}", **client) do |llm|
+        llm.stream(TLRuby::LLM::Request.new(model: model, messages: messages, **request)) do |event|
+          events << event.to_h
+        end
+      end
+      [message, events, server.requests]
+    end
+  end
+
+  def content(message) = message.content.map(&:to_h)
+
+  def types(events) = events.map { |event| event[:type] }
+
+  def assert_failed(message, events, text)
+    assert_equal ["error", text], [message.stop_reason, message.error_message]
+    assert_equal ["error", "error", text],
+                 [events.last[:type], events.last[:reason], events.last[:error][:errorMessage]]
+  end
+
+  # Runs outside this process, so that the RBS runtime check, which adds its own
+  # time to every call, is never part of what is measured.
+  def seconds_to_stream(library_file, class_name, reply)
+    script = <<~RUBY
+      require "#{library_file}"
+      http = TLRuby::LLM::HTTP.new
+      client = TLRuby::LLM::#{class_name}.new(api_key: "test-key", base_url: ARGV.fetch(0), http: http)
+      request = TLRuby::LLM::Request.new(model: "m", messages: [TLRuby::LLM::UserMessage.new(content: "hi")])
+      deltas = 0
+      started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+      message = client.stream(request) { |event| deltas += 1 if event.type == "text_delta" }
+      elapsed = Process.clock_gettime(Process::CLOCK_MONOTONIC) - started
+      puts deltas, message.content.fetch(0).text.length, elapsed
+    RUBY
+    FakeLLM.run(reply) do |url|
+      out, status = Open3.capture2e(RbConfig.ruby, "-I", File.expand_path("../../lib", __dir__), "-e", script, url)
+      assert status.success?, out
+      deltas, length, elapsed = out.split
+      assert_equal %w[20000 100000], [deltas, length], out
+      elapsed.to_f
+    end
   end
 end

@@ -28,10 +28,15 @@ module TLRuby
         def initialize(payload)
           offered = payload.fetch(:tools, []) #: Array[Hash[Symbol, LLM::json]]
           sent = payload.fetch(:messages) { payload.fetch(:input, []) } #: Array[LLM::json]
+          system = payload[:system] || payload[:instructions]
+          # The OpenAI protocols send the system prompt as the first message.
+          first = sent.first
+          system, *sent = sent if system.nil? && first.is_a?(Hash) && %w[system developer].include?(first[:role])
           @model = payload[:model].to_s
-          @system = written(payload[:system] || payload[:instructions])
+          @system = written(system)
           @tools = written(offered)
-          @names = offered.map { |tool| tool[:name].to_s }
+          # Chat Completions puts a tool's name under :function.
+          @names = offered.map { |tool| (tool[:name] || tool.dig(:function, :name)).to_s }
           @messages = sent.map { |message| written(blocks(message)) }
         end
 

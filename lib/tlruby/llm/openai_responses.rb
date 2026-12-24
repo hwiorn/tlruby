@@ -1,0 +1,387 @@
+# frozen_string_literal: true
+
+# Adapted from Pi's Responses client (packages/ai/src/api/openai-responses.ts
+# and openai-responses-shared.ts at 9d2e941), MIT License, Copyright (c) 2026
+# Earendil Inc. See NOTICE.
+
+require_relative "openai_completions"
+
+module TLRuby
+  module LLM
+    # A client of the Responses protocol, OpenAI's own.
+    class OpenAIResponses < OpenAIClient
+      API = "openai-responses"
+      ENCRYPTED = ["reasoning.encrypted_content"].freeze
+      PHASES = %w[commentary final_answer].freeze
+
+      # Loads the client of the protocol OPENAI_API names, with Pi's names for
+      # them, as the service "llm".
+      class Plugin
+        def initialize(env)
+          @env = env
+        end
+
+        def name = "openai"
+
+        def apply(context)
+          client = client_class
+          http = HTTP.new
+          context.on_dispose { http.close }
+          base_url = @env["OPENAI_BASE_URL"].to_s
+          base_url = OpenAIClient::DEFAULT_BASE_URL if base_url.empty?
+          context.service("llm", client.new(api_key: @env["OPENAI_API_KEY"], http: http, base_url: base_url))
+        end
+
+        private
+
+        def client_class
+          protocol = @env["OPENAI_API"].to_s
+          return OpenAIResponses if protocol.empty? || protocol == API
+          return OpenAICompletions if protocol == OpenAICompletions::API
+
+          raise "OPENAI_API must be #{API} or #{OpenAICompletions::API}, not #{protocol}"
+        end
+      end
+
+      def api = API
+
+      private
+
+      def path = "responses"
+
+      def status_error(status, body)
+        text = "OpenAI API error (#{status}): #{body}"
+        return text unless %w[404 405].include?(status) && @base_url != DEFAULT_BASE_URL
+
+        "#{text}\nThe server at OPENAI_BASE_URL may only speak Chat Completions. " \
+          "If it does, set OPENAI_API=#{OpenAICompletions::API}."
+      end
+
+      def read(response, message, &emit)
+        reply = Reply.new(message, &emit)
+        each_event(response) { |event| reply.event(event) }
+        reply.finish
+      end
+
+      # No thinking is asked for. A thinking setting (--thinking) must add here
+      # `reasoning: { effort:, summary: "auto" }`, and for "off" what Pi's
+      # catalog says of the model: effort "none", or no `reasoning` at all.
+      def payload(request)
+        system = request.system_prompt.to_s
+        reasons = OpenAIModels.reasoning?(request.model)
+        role = reasons ? "developer" : "system"
+        input = system.empty? ? [] : [{ role: role, content: clean(system) }] #: Array[json]
+        input.concat(items(history(request) { |id, turn| item_id(id, turn) }, request.model))
+        limit = [OpenAIModels.output_limit(request.model, request.max_tokens), 16].max
+        {
+          model: request.model, input: input, stream: true, store: false, max_output_tokens: limit,
+          tools: request.tools.empty? ? nil : tools(request.tools),
+          # Nothing is stored there, so reasoning has to come back encrypted.
+          include: reasons ? ENCRYPTED : nil
+        }.compact
+      end
+
+      # A call id is "call|item". The item id of another API is not one OpenAI
+      # made, so a short one stands for it.
+      def item_id(id, turn)
+        call, item = id.split("|", 2)
+        return id_part(id) unless item
+
+        foreign = turn.provider != provider || turn.api != API
+        item = foreign ? "fc_#{short_hash(item)}" : id_part(item)
+        item = id_part("fc_#{item}") unless item.start_with?("fc_")
+        "#{id_part(call.to_s)}|#{item}"
+      end
+
+      def id_part(part) = part.gsub(/[^a-zA-Z0-9_-]/, "_")[0, 64].to_s.sub(/_+\z/, "")
+
+      def items(history, model)
+        number = 0
+        history.flat_map do |message|
+          made = case message
+                 when UserMessage then [user(message)].compact
+                 when AssistantMessage then assistant(message, model, number)
+                 else [result(message)]
+                 end
+          number += 1 unless made.empty?
+          made
+        end
+      end
+
+      def user(turn)
+        content = turn.content
+        content = [Text.new(content)] if content.is_a?(String)
+        parts = content.map { |block| part(block) }
+        { role: "user", content: parts } unless parts.empty?
+      end
+
+      def part(block)
+        case block
+        when Text then { type: "input_text", text: clean(block.text) }
+        else { type: "input_image", detail: "auto", image_url: data_url(block) }
+        end
+      end
+
+      def assistant(turn, model, number)
+        # An item id belongs to the model that made it.
+        other = turn.provider == provider && turn.api == API && turn.model != model
+        texts = 0
+        turn.content.filter_map do |block|
+          case block
+          when Text
+            fallback = texts.zero? ? "msg_pi_#{number}" : "msg_pi_#{number}_#{texts}"
+            texts += 1
+            said(block, fallback)
+          when Thinking then reasoning_item(block)
+          when ToolCall then function_call(block, other)
+          end
+        end
+      end
+
+      # The reasoning item as it came.
+      def reasoning_item(block)
+        signature = block.signature.to_s
+        JSON.parse(signature) unless signature.empty?
+      end
+
+      def said(block, fallback)
+        id, phase = signed(block.signature.to_s, fallback)
+        id = "msg_#{short_hash(id)}" if id.length > 64
+        none = [] #: Array[json]
+        { type: "message", role: "assistant", status: "completed", id: id, phase: phase,
+          content: [{ type: "output_text", text: clean(block.text), annotations: none }] }.compact
+      end
+
+      # The id and phase in a textSignature: Pi's JSON, or a bare id.
+      def signed(signature, fallback)
+        return [fallback, nil] if signature.empty?
+
+        stored = JSON.parse(signature) if signature.start_with?("{")
+        return [signature, nil] unless stored && stored["v"] == 1 && stored["id"].is_a?(String)
+
+        [stored["id"], (stored["phase"] if PHASES.include?(stored["phase"]))]
+      rescue JSON::ParserError
+        # A bare id that begins like JSON, which Pi takes as it is.
+        [signature, nil]
+      end
+
+      def function_call(call, other)
+        call_id, item = call.id.split("|", 2)
+        item = nil if other || !item&.start_with?("fc_")
+        { type: "function_call", id: item, call_id: call_id.to_s, name: call.name, status: "completed",
+          arguments: JSON.generate(call.arguments) }.compact
+      end
+
+      def result(result)
+        text = clean(result.content.filter_map { |block| block.text if block.is_a?(Text) }.join("\n"))
+        images = result.content.filter_map { |block| block if block.is_a?(Image) }
+        said = text.strip.empty? ? nil : { type: "input_text", text: text }
+        output = if !images.empty? then [said, *images.map { |image| part(image) }].compact
+                 elsif said then text
+                 else "(no tool output)"
+                 end
+        { type: "function_call_output", call_id: result.tool_call_id.split("|", 2).first.to_s, output: output }
+      end
+
+      def tools(tools)
+        tools.map do |tool|
+          { type: "function", name: tool.name, description: tool.description, parameters: tool.parameters,
+            strict: false }
+        end
+      end
+
+      # Turns the events into the message and Pi's events. Items are told apart
+      # by their place in the output.
+      class Reply
+        BLOCKS = { "reasoning" => Thinking, "message" => Text, "function_call" => ToolCall }.freeze
+        DELTAS = { Thinking => "thinking_delta", Text => "text_delta", ToolCall => "toolcall_delta" }.freeze
+
+        def initialize(message, &emit)
+          @message = message
+          @emit = emit
+          @items = {}
+          @calls = []
+          @ended = false
+        end
+
+        def event(event)
+          index = event["output_index"]
+          case event["type"]
+          when "response.created" then @message.response_id = event.dig("response", "id")
+          when "response.output_item.added" then add(index, event["item"])
+          when "response.reasoning_summary_text.delta", "response.reasoning_text.delta"
+            append(index, Thinking, event["delta"])
+          when "response.reasoning_summary_part.done" then append(index, Thinking, "\n\n")
+          when "response.output_text.delta", "response.refusal.delta" then append(index, Text, event["delta"])
+          when "response.function_call_arguments.delta" then append(index, ToolCall, event["delta"])
+          when "response.function_call_arguments.done" then arguments(index, event["arguments"])
+          when "response.output_item.done" then done(index, event["item"])
+          when "response.completed", "response.incomplete" then ended(event["response"])
+          when "response.failed" then failed(event["response"])
+          when "error" then raise "Error Code #{event["code"]}: #{event["message"]}"
+          end
+        end
+
+        def finish
+          raise "OpenAI Responses stream ended before a terminal response event" unless @ended
+
+          call = @calls.first
+          if @message.stop_reason == "toolUse" && call
+            raise "OpenAI Responses stream completed with an unfinished tool call: #{call.name} (#{call.id})"
+          end
+          raise @message.error_message.to_s if @message.stop_reason == "error"
+        end
+
+        private
+
+        def add(index, item)
+          case item["type"]
+          when "reasoning" then open(index, Thinking.new(""), "thinking_start")
+          when "message" then open(index, Text.new(""), "text_start")
+          when "function_call"
+            call = ToolCall.new(id: "#{item["call_id"]}|#{item["id"]}", name: item["name"].to_s)
+            arguments = item["arguments"].to_s
+            call.append(arguments) unless arguments.empty?
+            @calls << call
+            open(index, call, "toolcall_start")
+          end
+        end
+
+        def open(index, block, type)
+          @items[index] = block
+          @message.content << block
+          emit(type, block)
+          block
+        end
+
+        def append(index, kind, piece)
+          block = @items[index]
+          return unless block && block.instance_of?(kind)
+
+          block.append(piece)
+          emit(DELTAS.fetch(kind), block, delta: piece)
+        end
+
+        # The whole arguments, which may go on past what the pieces gave.
+        def arguments(index, whole)
+          block = @items[index]
+          return unless block.is_a?(ToolCall)
+
+          had = block.json
+          block.json = whole
+          rest = whole.delete_prefix(had)
+          emit("toolcall_delta", block, delta: rest) if whole.start_with?(had) && !rest.empty?
+        end
+
+        def done(index, item)
+          kind = BLOCKS[item["type"]]
+          return unless kind
+
+          # An item may be finished without having been added.
+          block = @items[index]
+          block = add(index, item) unless block.instance_of?(kind)
+          @items.delete(index)
+          case block
+          when Thinking then thought(block, item)
+          when Text then written(block, item)
+          when ToolCall then called(block, item)
+          end
+        end
+
+        def thought(block, item)
+          text = joined(item["summary"])
+          text = joined(item["content"]) if text.empty?
+          block.thinking = text unless text.empty?
+          block.signature = JSON.generate(item)
+          emit("thinking_end", block, content: block.thinking)
+        end
+
+        def joined(parts) = (parts || []).map { |part| part["text"] }.join("\n\n")
+
+        def written(block, item)
+          block.text = item["content"].map { |part| part[part["type"] == "output_text" ? "text" : "refusal"] }.join
+          block.signature = JSON.generate({ v: 1, id: item["id"], phase: item["phase"] }.compact)
+          emit("text_end", block, content: block.text)
+        end
+
+        def called(block, item)
+          arguments = item["arguments"].to_s
+          block.json = arguments unless arguments.empty?
+          block.finish
+          @calls.delete(block)
+          emit("toolcall_end", block, tool_call: block)
+        end
+
+        def ended(response)
+          @ended = true
+          @message.response_id = response["id"] if response["id"]
+          response["output"]&.each { |item| encrypted(item) }
+          usage(response["usage"]) if response["usage"]
+          status = response["status"]
+          reason = response.dig("incomplete_details", "reason")
+          @message.raw_stop_reason = reason ? "#{status}.#{reason}" : status
+          stop(status, reason)
+        end
+
+        def stop(status, reason)
+          case status
+          when "incomplete"
+            return @message.stop_reason = "length" if reason == "max_output_tokens"
+
+            why = reason ? ": #{reason}" : " without a provider reason"
+            @message.error_message = "Response incomplete#{why}"
+            @message.stop_reason = "error"
+          when "failed", "cancelled" then @message.stop_reason = "error"
+          else
+            @message.stop_reason = @message.content.any?(ToolCall) ? "toolUse" : "stop"
+          end
+        end
+
+        # Some servers put the encrypted reasoning only in the final response.
+        def encrypted(item)
+          secret = item["encrypted_content"]
+          return unless item["type"] == "reasoning" && secret
+
+          @message.content.each do |block|
+            next unless block.is_a?(Thinking)
+
+            signature = block.signature
+            next unless signature
+
+            stored = JSON.parse(signature)
+            next unless stored["id"] == item["id"] && !stored["encrypted_content"]
+
+            block.signature = JSON.generate(stored.merge("encrypted_content" => secret))
+          end
+        end
+
+        # The cached tokens are part of the input's count.
+        def usage(counts)
+          details = counts["input_tokens_details"] || {}
+          read = details["cached_tokens"] || 0
+          write = details["cache_write_tokens"] || 0
+          usage = @message.usage
+          usage.input = [0, (counts["input_tokens"] || 0) - read - write].max
+          usage.output = counts["output_tokens"] || 0
+          usage.cache_read = read
+          usage.cache_write = write
+          usage.reasoning = counts.dig("output_tokens_details", "reasoning_tokens") || 0
+        end
+
+        def failed(response)
+          @message.raw_stop_reason = response["status"]
+          error = response["error"]
+          raise "#{error["code"] || "unknown"}: #{error["message"] || "no message"}" if error
+
+          reason = response.dig("incomplete_details", "reason")
+          raise reason ? "incomplete: #{reason}" : "Unknown error (no error details in response)"
+        end
+
+        def emit(type, block, delta: nil, content: nil, tool_call: nil)
+          @emit.call(Event.new(type: type, message: @message, content_index: @message.content.index(block),
+                               delta: delta, content: content, tool_call: tool_call))
+        end
+      end
+    end
+  end
+end

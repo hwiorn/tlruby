@@ -673,4 +673,119 @@ class PrintModeTest < Minitest::Test
     out, err, status = FakeLLM.tlruby(url, *args, command: command, home: home, **options)
     [out.force_encoding(Encoding::UTF_8), err.force_encoding(Encoding::UTF_8), status]
   end
+
+  def openai(url, **extra)
+    { "OPENAI_API_KEY" => "sk-e2e-openai-key", "OPENAI_BASE_URL" => url }.merge(extra.transform_keys(&:to_s))
+  end
+
+  def test_an_openai_model_talks_to_the_responses_api
+    FakeLLM.run(FakeLLM.response(FakeLLM.message_item(0, "안녕하세요"))) do |url, server|
+      assert_equal "안녕하세요\n", prints(url, "-p", "인사", "--model", "openai/gpt-6.2-sol", env: openai(url))
+
+      request = server.requests.fetch(0)
+      assert_equal ["POST /responses HTTP/1.1", "Bearer sk-e2e-openai-key", "gpt-6.2-sol"],
+                   [request.request_line, request.headers["authorization"], request.json["model"]]
+    end
+  end
+
+  def test_an_anthropic_model_reference_may_name_its_provider
+    FakeLLM.run(text: "ok") do |url, server|
+      prints(url, "-p", "hi", "--model", "anthropic/claude-haiku-4-5")
+
+      assert_equal "claude-haiku-4-5", server.requests.first.json["model"]
+    end
+  end
+
+  def test_a_chat_completions_server_runs_a_tool_and_the_session_records_it
+    in_a_project do |home, project|
+      File.write(File.join(project, "memo.txt"), "secret word: 노을\n")
+      asked = FakeLLM.completion(FakeLLM.completion_calls(["call_1", "read", { path: "memo.txt" }]))
+      answered = FakeLLM.completion(FakeLLM.completion_text("노을입니다"))
+      FakeLLM.run(asked, answered) do |url, server|
+        env = openai(url, OPENAI_API: "openai-completions")
+        out = prints(url, "-p", "읽어 줘", "--model", "openai/qwen/qwen3", env: env, home: home, chdir: project)
+
+        assert_equal "노을입니다\n", out
+        assert_equal ["POST /chat/completions HTTP/1.1"] * 2, server.requests.map(&:request_line)
+        assert_equal "qwen/qwen3", server.requests.first.json["model"]
+        last = server.requests.last.json["messages"].last
+        assert_equal ["tool", "call_1", "secret word: 노을\n"], last.values_at("role", "tool_call_id", "content")
+        saved = records(session_files(home).fetch(0)).filter_map { |record| record["message"] }
+        assert_equal ["openai-completions", "openai", "qwen/qwen3"],
+                     saved.last.values_at("api", "provider", "model")
+        # This server sends no counts, so each turn is judged on an estimate.
+        assert_equal [true, true], verdicts_in(home).map { |verdict| verdict.dig("usage", "estimated") }.last(2)
+      end
+    end
+  end
+
+  def test_a_resumed_session_keeps_its_openai_provider_model_and_signatures
+    in_a_project do |home, project|
+      first = FakeLLM.response(FakeLLM.message_item(0, "첫 답", id: "msg_first", phase: "final_answer"))
+      second = FakeLLM.response(FakeLLM.message_item(0, "둘째 답"))
+      FakeLLM.run(first, second) do |url, server|
+        prints(url, "-p", "하나", "--model", "openai/gpt-6.2-sol", env: openai(url), home: home, chdir: project)
+        path = session_files(home).fetch(0)
+        out = prints(url, "-p", "둘", "--session", path, env: openai(url), home: home, chdir: project)
+
+        assert_equal "둘째 답\n", out
+        again = server.requests.last
+        assert_equal ["POST /responses HTTP/1.1", "gpt-6.2-sol"], [again.request_line, again.json["model"]]
+        assert_equal ["msg_first", "final_answer"], again.json["input"][1].values_at("id", "phase")
+        change = records(path).find { |record| record["type"] == "model_change" }
+        assert_equal ["openai", "gpt-6.2-sol"], change.values_at("provider", "modelId")
+      end
+    end
+  end
+
+  def test_a_session_without_text_signatures_still_loads
+    in_a_project do |home, project|
+      path = write_session(File.join(project, "talk.jsonl"), header(File.realpath(project)),
+                           said("a1", nil, "user", "hi"),
+                           said("a2", "a1", "assistant", "yo", provider: "openai", api: "openai-responses",
+                                                               model: "gpt-6.2-sol"))
+      FakeLLM.run(FakeLLM.response(FakeLLM.message_item(0, "ok"))) do |url, server|
+        assert_equal "ok\n", prints(url, "-p", "two", "--session", path, env: openai(url), home: home, chdir: project)
+        assert_equal ["msg_pi_1", "yo"],
+                     server.requests.first.json["input"][1].then { |item| [item["id"], item["content"][0]["text"]] }
+      end
+    end
+  end
+
+  def test_a_session_of_a_provider_tlruby_cannot_use_goes_on_with_the_default_model
+    in_a_project do |home, project|
+      path = write_session(File.join(project, "talk.jsonl"), header(File.realpath(project)),
+                           said("a1", nil, "user", "hi"),
+                           said("a2", "a1", "assistant", "yo", provider: "google", model: "gemini"))
+      FakeLLM.run(text: "ok") do |url, server|
+        out, err, status = FakeLLM.tlruby(url, "-p", "two", "--session", path, home: home, chdir: project)
+
+        assert_equal ["ok\n", 0], [out, status.exitstatus]
+        assert_equal "warning: the session used google/gemini, which tlruby cannot use yet, " \
+                     "so claude-opus-5-5 is used\n", err
+        assert_equal "claude-opus-5-5", server.requests.first.json["model"]
+      end
+    end
+  end
+
+  def test_what_is_wrong_with_the_openai_settings_is_said
+    FakeLLM.run(text: "unused") do |url, server|
+      assert_failure(url, "-p", "hi", "--model", "openai/gpt-4o", env: { "OPENAI_BASE_URL" => url },
+                                                                  stderr: "No API key for provider: openai\n")
+      assert_failure(url, "-p", "hi", "--model", "openai/gpt-4o", env: openai(url, OPENAI_API: "grpc"),
+                     stderr: "plugin openai failed to load: OPENAI_API must be openai-responses or " \
+                             "openai-completions, not grpc\n")
+      assert_empty server.requests
+    end
+  end
+
+  def test_a_key_the_server_echoes_never_reaches_the_terminal_or_the_session
+    in_a_project do |home, project|
+      FakeLLM.run(FakeLLM.raw("bad key sk-e2e-openai-key", status: 401)) do |url, _server|
+        assert_failure(url, "-p", "hi", "--model", "openai/gpt-4o", env: openai(url), home: home, chdir: project,
+                                                                    stderr: "OpenAI API error (401): bad key [redacted]\n")
+        refute_includes File.read(session_files(home).fetch(0)), "sk-e2e-openai-key"
+      end
+    end
+  end
 end
