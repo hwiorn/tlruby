@@ -657,8 +657,8 @@
       "id": "REQ-CLI-5",
       "title": "API 키를 환경 변수와 설정에서 읽고 드러내지 않는다",
       "level": "L2",
-      "origin": "agent_assumed",
-      "source_ref": "docs/interviews/2026-12-24-tlruby-design.md#Q3",
+      "origin": "user_confirmed",
+      "source_ref": "사용자 답변 2026-12-24: 전부 좋아. 구현 시작하자",
       "observation": {
         "given": "API 키가 없거나 있다",
         "when": "tlruby를 실행한다",
@@ -2933,8 +2933,8 @@
       "id": "REQ-SESSION-4",
       "title": "같은 세션을 두 곳에서 동시에 쓰지 못한다",
       "level": "L2",
-      "origin": "agent_assumed",
-      "source_ref": "docs/interviews/2026-12-24-tlruby-design.md#Q10",
+      "origin": "user_confirmed",
+      "source_ref": "사용자 답변 2026-12-24: 전부 좋아. 구현 시작하자",
       "observation": {
         "given": "한 터미널에서 세션이 열려 있다",
         "when": "다른 터미널에서 같은 세션을 연다",
@@ -3008,8 +3008,8 @@
       "id": "REQ-SESSION-5",
       "title": "세션과 설정 파일은 본인만 읽을 수 있다",
       "level": "L2",
-      "origin": "agent_assumed",
-      "source_ref": "docs/interviews/2026-12-24-tlruby-design.md#Q4",
+      "origin": "user_confirmed",
+      "source_ref": "사용자 답변 2026-12-24: 전부 좋아. 구현 시작하자",
       "observation": {
         "given": "umask가 022인 컴퓨터다",
         "when": "tlruby가 세션과 설정을 만든다",
@@ -4672,5 +4672,15 @@
   "contracts": [
     "docs/requirements/2026-12-24-tlruby-stage1.allium",
     "docs/requirements/2026-12-24-tlruby-stage1-types.allium"
+  ],
+  "approvals": [
+    {
+      "approval": "SPECCHG-20261224-STAGE1-CONFIRM",
+      "ids": [
+        "REQ-SESSION-4",
+        "REQ-SESSION-5",
+        "REQ-CLI-5"
+      ]
+    }
   ]
 }
