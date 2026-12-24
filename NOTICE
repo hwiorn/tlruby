@@ -3,8 +3,8 @@ say so in a comment at the top.
 
 ----------------------------------------------------------------------------
 
-Pi (packages/ai, packages/agent, packages/schema and packages/coding-agent,
-commit 9d2e941): the Anthropic Messages client, message and event shapes,
+Pi (packages/ai, packages/agent, packages/schema, packages/tui and
+packages/coding-agent, commit 9d2e941): the Anthropic Messages client, message and event shapes,
 server-sent event decoder, JSON repair, streaming JSON rules, agent loop and
 events, tool call pipeline, argument coercion, read, bash, edit, write, grep,
 find and ls tools, edit matching and diffs, bash output accumulation and shell
@@ -19,7 +19,9 @@ and how a key is written, the system prompt, the tools' prompt snippets and
 the search for instruction files, the JSON mode events, the mapping of
 thinking levels and the copying of a session. Also the limits, hints and
 order of attempts for images sent to a model, and the handling of images in
-tool results.
+tool results. Also, of the interactive mode, the default keys, what they and a
+queued message do, the footer, the parts of tool output that are shown,
+suspending and the external editor.
 
 MIT License
 

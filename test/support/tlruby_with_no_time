@@ -1,0 +1,10 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# exe/tlruby with a time limit that has passed before the first message, so
+# that nothing is sent.
+
+require_relative "../../lib/tlruby"
+require_relative "../../lib/tlruby/agent/controller"
+
+exit TLRuby::CLI.run(ARGV, limits: TLRuby::Agent::Limits.new(seconds: 1e-9))

@@ -1,17 +1,21 @@
 module TLRuby
   module Tools
-    # A command in its own process group.
+    # A command in a session of its own.
     class ProcessGroup
       READ_BYTES: Integer
       IDLE_SECONDS: Float
       KILL_AFTER_SECONDS: Float
+      POLL_SECONDS: Float
+      SETTLE_SECONDS: Float
 
       @pid: Integer
+      @waiter: Process::Waiter
       @reader: IO
       @buffer: String
       @started: Float
       @heard: Float
       @ended: bool
+      @asked: bool
       @eof: bool
 
       # Set once the command itself has exited.
@@ -21,11 +25,13 @@ module TLRuby
 
       def initialize: (Array[String] argv, cwd: String) -> void
       def follow: (Float? timeout, ^() -> bool stopped) { (String? chunk) -> void } -> (:exited | :timed_out | :aborted)
-      def terminate: () { (String? chunk) -> void } -> void
+      def stop: () -> void
+      def terminate: (?^() -> bool hurry) { (String? chunk) -> void } -> void
       def close: () -> void
 
       private
 
+      def start: (Array[String] argv, String cwd, IO writer) -> Integer
       def now: () -> Float
       def finished?: () -> bool
       def read: (Float wait) -> String?
@@ -33,6 +39,17 @@ module TLRuby
       def alive?: () -> bool
       def kill: () -> void
       def signal: (Symbol name) -> void
+    end
+
+    # Commands that were cancelled, ended in the background.
+    class Leftovers
+      @lock: Thread::Mutex
+      @ending: Hash[ProcessGroup, Thread]
+      @hurried: bool
+
+      def initialize: () -> void
+      def take: (ProcessGroup group) -> void
+      def close: () -> void
     end
   end
 end

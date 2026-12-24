@@ -380,6 +380,32 @@ def send_large_images
   end
 end
 
+# The real command talks on the full screen and leaves the shell as it was.
+def talk_on_the_screen
+  # The virtual screen measures widths with ratatui, which only the bundle has.
+  exec("bundle", "exec", "ruby", __FILE__, "11", chdir: ROOT) unless defined?(Bundler)
+  require_relative "../test/support/pty_screen"
+  Dir.mktmpdir("tlruby-proof") do |home|
+    FakeLLM.run(text: "안녕하세요") do |url, server|
+      env = FakeLLM.environment(url, home, { "TERM" => "xterm-256color" })
+      PTYScreen.run(["bundle", "exec", "exe/tlruby"], env: env, chdir: ROOT) do |screen|
+        screen.wait_for("───")
+        screen.type("인사해 줘")
+        screen.key(:enter)
+        screen.wait_for("안녕하세요")
+        screen.wait_for("↓5")
+        puts screen.lines.map(&:rstrip)
+        screen.key(:ctrl_d)
+        screen.wait_for("DONE")
+        status = screen.output[/EXIT (\d+)/, 1]
+        puts "exit status #{status}; terminal restored: #{screen.restored?}"
+        abort "script/proof: the screen did not end as it should" unless status == "0" && screen.restored?
+      end
+      abort "script/proof: expected one request" unless server.requests.size == 1
+    end
+  end
+end
+
 def show_images(messages)
   attached = messages.first.fetch("content")
   results = messages.last.fetch("content").map { |result| result.fetch("content") }
@@ -411,6 +437,7 @@ SCENES = {
   "8" => -> { wait_out_a_busy_server },
   "9" => -> { settings_instructions_and_json_mode },
   "10" => -> { serve_an_editor },
+  "11" => -> { talk_on_the_screen },
   "20" => -> { send_large_images }
 }.freeze
 

@@ -17,16 +17,6 @@ module TLRuby
       def to_h: () -> Hash[Symbol, LLM::json]
     end
 
-    class Cancel
-      @aborted: bool
-      @listeners: Array[^() -> void]
-
-      def initialize: () -> void
-      def aborted?: () -> bool
-      def abort!: () -> void
-      def on_abort: () { () -> void } -> (^() -> void)
-    end
-
     # What a Connection hands the client's messages to. Parameters are parsed
     # JSON.
     interface _Handler

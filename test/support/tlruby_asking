@@ -1,0 +1,16 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# exe/tlruby with a plugin that asks before every command.
+
+require_relative "../../lib/tlruby"
+
+class AskBeforeCommands
+  def name = "ask-before-commands"
+
+  def apply(context)
+    context.hook("tool_call") { |call| [:ask, "Run this command? #{call.arguments["command"]}"] if call.name == "bash" }
+  end
+end
+
+exit TLRuby::CLI.run(ARGV, plugins: [AskBeforeCommands.new])

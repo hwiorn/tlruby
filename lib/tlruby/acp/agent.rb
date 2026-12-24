@@ -12,41 +12,6 @@ require_relative "messages"
 
 module TLRuby
   module ACP
-    # A model client whose running request a cancel ends at once, keeping what
-    # had arrived of the reply.
-    class Cancellable
-      def initialize(client, cancel)
-        @client = client
-        @cancel = cancel
-      end
-
-      def blank(model) = @client.blank(model)
-
-      def stream(request, &block)
-        partial = nil #: LLM::AssistantMessage?
-        asking = Async do
-          @client.stream(request) do |event|
-            partial = event.message
-            block&.call(event)
-          end
-        end
-        forget = @cancel.on_abort { asking.stop }
-        begin
-          asking.wait || aborted(partial || blank(request.model))
-        ensure
-          forget.call
-        end
-      end
-
-      private
-
-      def aborted(reply)
-        reply.stop_reason = "aborted"
-        reply.error_message = "Request was aborted"
-        reply
-      end
-    end
-
     # Reports when a tool starts to run, and keeps what edit and write changed:
     # the file is read right before the tool and right after it, while the
     # pipeline holds it.
@@ -123,7 +88,7 @@ module TLRuby
         @tool_ids = {} #: Hash[String, String]
         @shown = {} #: Hash[String, bool]
         @warnings = [] #: Array[String]
-        @cancel = nil #: Cancel?
+        @cancel = nil #: TLRuby::Agent::Cancel?
         @task = nil #: Async::Task?
         @message_id = ""
         @streamed = false
@@ -148,7 +113,7 @@ module TLRuby
       # Answers +content+ in a task of its own. Yields the result of the prompt,
       # or the error, when the session takes a prompt again.
       def start(content, &answered)
-        cancel = @cancel = Cancel.new
+        cancel = @cancel = TLRuby::Agent::Cancel.new
         @task = Async do
           answered.call(answer(content, cancel))
         rescue RequestError => error
@@ -247,7 +212,7 @@ module TLRuby
         overflowed = false
         pipeline = @kernel.service("tools") #: Tools::Pipeline
         agent = TLRuby::Agent::Loop.new(
-          client: Cancellable.new(@client, cancel), pipeline: pipeline, model: @model,
+          client: @client, pipeline: pipeline, model: @model,
           system_prompt: @system_prompt, thinking: @thinking,
           messages: @store.resume, controller: TLRuby::Agent::Controller.new(limits: @limits), guard: @guard,
           record: ->(verdict) { @store.keep_verdict(verdict) }, notice: ->(text) { @log.puts(text) },

@@ -23,6 +23,28 @@ module TLRuby
         end
       end
 
+      # How long a wait for droppable work lasts before a cancel is looked for.
+      DROP_POLL_SECONDS = 0.01
+
+      # Like +apart+, for work that changes nothing: once +signal+ is aborted
+      # the caller goes on, and what the thread still finds is dropped. A step
+      # of native code that cannot be interrupted, such as resizing an image,
+      # runs on to its end and the thread ends there.
+      def self.droppable(signal)
+        worker = Thread.new do
+          Thread.current.report_on_exception = false
+          yield
+        end
+        begin
+          until worker.join(DROP_POLL_SECONDS)
+            raise "Operation aborted" if signal&.aborted?
+          end
+          worker.value
+        ensure
+          worker.kill
+        end
+      end
+
       # The name of a failed system call, like "ENOENT".
       def self.code(error) = error.class.name.to_s.split("::").last.to_s
 

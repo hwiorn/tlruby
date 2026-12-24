@@ -88,7 +88,8 @@ module TLRuby
 
     # Runs the block in its own thread, so the event loop goes on, and one such
     # block at a time. Returns nil, and ends the thread, once the run is
-    # cancelled.
+    # cancelled. Nothing waits for that end: a step of the native resizer cannot
+    # be interrupted, and what the block works on is only read.
     def self.aside(signal)
       return if signal&.aborted?
 
@@ -102,7 +103,7 @@ module TLRuby
         end
         worker.value
       ensure
-        worker.kill.join if worker.alive?
+        worker.kill
       end
     end
 

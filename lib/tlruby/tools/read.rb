@@ -132,7 +132,7 @@ module TLRuby
         # A fraction is cut off; the schema has already made both of them numbers.
         first = offset.to_int if offset.is_a?(Numeric)
         most = limit.to_int if limit.is_a?(Numeric)
-        Files.apart { read(path, first, most, signal) }
+        Files.droppable(signal) { read(path, first, most, signal) }
       end
 
       # The image type a file's first bytes show, whatever its name says.

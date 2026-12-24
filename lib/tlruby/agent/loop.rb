@@ -6,6 +6,7 @@
 require "async"
 require "async/barrier"
 require "async/semaphore"
+require_relative "cancel"
 require_relative "controller"
 require_relative "events"
 require_relative "../llm/message"
@@ -79,6 +80,9 @@ module TLRuby
         @follow_ups << message
       end
 
+      # Gives back the steering messages no request has carried.
+      def unqueue = @steering.slice!(0, @steering.size).to_a
+
       def run(prompts, signal: nil, &listener)
         raise "the loop is already running; use steer or follow_up" if @running
 
@@ -134,7 +138,8 @@ module TLRuby
             delivered = deliver(calls, results, warning, emit)
             emit.call(Event.new(type: "turn_end", message: reply, tool_results: delivered))
             more = !calls.empty?
-            pending = @steering.shift(1)
+            # A cancelled run sends nothing more, so what waits stays queued.
+            pending = signal&.aborted? ? [] : @steering.shift(1)
             queued = !pending.empty? || !@follow_ups.empty?
             next unless judge(reply, said, signal, prompted: prompted, queued: queued).stops?
 
@@ -187,15 +192,13 @@ module TLRuby
       def respond(signal, emit)
         started = false
         if signal&.aborted?
-          reply = @client.blank(@model)
-          reply.stop_reason = "aborted"
-          reply.error_message = "Request was aborted"
+          reply = aborted(@client.blank(@model))
         else
           request = LLM::Request.new(model: @model, messages: @messages.dup, tools: @pipeline.tools,
                                      system_prompt: @system_prompt, thinking: @thinking,
                                      on_payload: ->(payload) { tell(@guard.sent(payload)) },
                                      signal: deadline(signal), retries: @retries)
-          reply = @client.stream(request) do |event|
+          reply = ask(request, signal) do |event|
             case event.type
             when "start"
               started = true
@@ -210,6 +213,44 @@ module TLRuby
         emit.call(Event.new(type: "message_start", message: reply)) unless started
         @messages << reply
         emit.call(Event.new(type: "message_end", message: reply))
+        reply
+      end
+
+      # Asks the model. Under a Cancel the request runs in a task of its own,
+      # which a cancel stops wherever it waits; what had arrived of the reply is
+      # kept. What the request raises reaches the caller as it was.
+      def ask(request, signal, &block)
+        case signal
+        when Cancel then stoppable(request, signal, &block)
+        else @client.stream(request, &block)
+        end
+      end
+
+      def stoppable(request, cancel, &block)
+        partial = nil #: LLM::AssistantMessage?
+        asking = Async do
+          reply = @client.stream(request) do |event|
+            partial = event.message
+            block.call(event)
+          end
+          [reply, nil]
+        rescue StandardError => error
+          [nil, error]
+        end
+        forget = cancel.on_abort { asking.stop }
+        begin
+          reply, failure = asking.wait
+          raise failure if failure
+
+          reply || aborted(partial || @client.blank(request.model))
+        ensure
+          forget.call
+        end
+      end
+
+      def aborted(reply)
+        reply.stop_reason = "aborted"
+        reply.error_message = "Request was aborted"
         reply
       end
 

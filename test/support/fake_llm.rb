@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require "fileutils"
 require "json"
 require "open3"
 require "openssl"
@@ -10,6 +11,8 @@ require "tmpdir"
 # it was asked. Connections stay open unless a reply says otherwise.
 class FakeLLM
   EXE = File.expand_path("../../exe/tlruby", __dir__)
+  # What tlruby keeps under HOME once it has said that tools run without asking.
+  NOTICE_MARKER = ".tlruby/agent/tools-notice-shown"
 
   # +finish+ is what happens after the chunks are written:
   #   :keep      the response ends and the connection stays open
@@ -19,7 +22,8 @@ class FakeLLM
   #   :hang      the response never ends
   #   :drop      the connection closes without any response byte
   #   :silent    the server takes the request and never answers
-  Reply = Struct.new(:status, :chunks, :finish, :headers, keyword_init: true)
+  # +pause+ is the seconds the server waits before each chunk.
+  Reply = Struct.new(:status, :chunks, :finish, :headers, :pause, keyword_init: true)
   Request = Struct.new(:request_line, :headers, :body, :connection, keyword_init: true) do
     def json = JSON.parse(body)
   end
@@ -37,8 +41,8 @@ class FakeLLM
   end
 
   # A successful streamed reply made of +events+, one write per event.
-  def self.reply(events, finish: :keep, status: 200)
-    Reply.new(status: status, chunks: events.map { |event| sse(event) }, finish: finish)
+  def self.reply(events, finish: :keep, status: 200, pause: nil)
+    Reply.new(status: status, chunks: events.map { |event| sse(event) }, finish: finish, pause: pause)
   end
 
   # A reply made of exactly these writes, with these response headers.
@@ -93,10 +97,25 @@ class FakeLLM
     end
   end
 
-  def self.environment(url, home, extra = {})
+  # The environment of a command that talks to +url+ from +home+. Unless it is
+  # the +first_run+, +home+ is marked as told that tools run without asking.
+  def self.environment(url, home, extra = {}, first_run: false)
+    mark_told(home) unless first_run
     { "HOME" => home, "ANTHROPIC_API_KEY" => "test-key", "ANTHROPIC_BASE_URL" => url,
       "OPENAI_API_KEY" => nil, "OPENAI_BASE_URL" => nil, "OPENAI_API" => nil,
       "PI_CODING_AGENT_DIR" => nil }.merge(extra)
+  end
+
+  # Marks +home+, once, as one where tlruby has said that tools run without
+  # asking. Folders and file are private, as tlruby makes them.
+  def self.mark_told(home)
+    marker = File.join(home, NOTICE_MARKER)
+    return if home.empty? || File.exist?(marker)
+
+    FileUtils.mkdir_p(File.dirname(marker), mode: 0o700)
+    File.write(marker, "", perm: 0o600)
+  rescue Errno::EACCES, Errno::ENOTDIR
+    # A test made this HOME unusable: tlruby cannot record there either.
   end
 
   # A Chat Completions server sends data lines that name no event.
@@ -247,6 +266,7 @@ class FakeLLM
     extra = reply.headers.to_h.map { |name, value| "#{name}: #{value}\r\n" }.join
     socket.write("HTTP/1.1 #{reply.status} Scripted\r\nContent-Type: #{type}\r\n#{extra}Transfer-Encoding: chunked\r\n\r\n")
     reply.chunks.each do |chunk|
+      sleep reply.pause if reply.pause
       socket.write("#{chunk.bytesize.to_s(16)}\r\n", chunk, "\r\n") unless chunk.empty?
       socket.flush
     end

@@ -1,0 +1,19 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# exe/tlruby whose screen fails when an answer of the model ends, to see what an
+# exception leaves of the terminal.
+
+require_relative "../../lib/tlruby"
+require_relative "../../lib/tlruby/tui/app"
+
+module BrokenScreen
+  def receive(event)
+    raise "injected screen failure \e]52;c;RVJS\a" if event.type == "message_end" && event.message.to_h[:role] == "assistant"
+
+    super
+  end
+end
+
+TLRuby::TUI::App.prepend(BrokenScreen)
+exit TLRuby::CLI.run(ARGV)

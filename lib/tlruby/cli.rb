@@ -21,8 +21,6 @@ module TLRuby
     MODEL_NAMES = { "anthropic" => /\Aclaude/, "openai" => /\A(?:gpt-|chatgpt-|o\d)/ }.freeze
     # The tools the model is offered unless another choice is made, as in Pi.
     DEFAULT_TOOLS = %w[read bash edit write].freeze
-    NO_SCREEN = "tlruby has no interactive screen yet. Run it with -p, for example: tlruby -p \"your question\""
-
     # Something wrong with what was asked for, found before anything is sent.
     class Refused < StandardError
     end
@@ -53,9 +51,11 @@ module TLRuby
       end
     end
 
-    # One run of the command in print or JSON mode.
+    # One run of the command on the screen, in print mode or in JSON mode.
     class Start
-      def initialize(args, out:, err:, input:, env:, tools:, limits:, retries:)
+      # +screen+ says to open the full screen; +plugins+ are loaded after the
+      # built-in ones.
+      def initialize(args, out:, err:, input:, env:, tools:, limits:, retries:, plugins: [], screen: false)
         @args = args
         @out = out
         @err = err
@@ -65,6 +65,14 @@ module TLRuby
         @limits = limits
         @retries = retries
         @home = env["HOME"].to_s
+        @plugins = plugins
+        @app = nil #: TUI::App?
+        @notices = nil #: TUI::Notices?
+        return unless screen
+
+        require_relative "tui/app"
+        # From here on a warning goes where the screen can show it.
+        @err = @notices = TUI::Notices.new(err)
       end
 
       # The session is opened first, and the rest runs in its directory, so
@@ -102,19 +110,28 @@ module TLRuby
         session.rename(name) if name
         chosen = choice.model(session.model)
         provider, = chosen
-        connection = choice.connection(provider, keyed: !prompts.empty?)
-        unless prompts.empty? || connection.key
+        # The screen is not opened only to fail at the first message.
+        needed = !@notices.nil? || !prompts.empty?
+        connection = choice.connection(provider, keyed: needed)
+        if needed && !connection.key
           choice.say(choice.missing_key(provider))
           return 1
         end
 
+        asker = ->(question, call) { @app&.ask(question, call) || false } if @notices
         kernel = CLI.boot(choice.environment(provider, connection), warnings: @err, tools: choice.tools,
-                                                                     provider: provider)
+                                                                     provider: provider, asker: asker)
         begin
           kernel.load(Session::Plugin.new(session, warnings: @err))
+          @plugins.each { |plugin| kernel.load(plugin) }
           setup = setup(choice, session, kernel, connection, chosen, custom, append, images)
-          converse(prompts, chosen[1], kernel, setup, limits: @limits || config.limits,
-                                                      retries: @retries || config.retry)
+          limits = @limits || config.limits
+          retries = @retries || config.retry
+          if @notices
+            show(prompts, chosen[1], kernel, setup, limits: limits, retries: retries)
+          else
+            converse(prompts, chosen[1], kernel, setup, limits: limits, retries: retries)
+          end
         ensure
           kernel.plugins.reverse_each { |plugin| kernel.unload(plugin) }
         end
@@ -136,8 +153,37 @@ module TLRuby
                else
                  Modes::Print
                end
+        introduce
         mode.run(prompts, model: model, kernel: kernel, out: @out, err: @err, limits: limits, retries: retries,
                           setup: setup)
+      end
+
+      # The first run says once that tools run without asking.
+      def introduce
+        require_relative "cli/first_run"
+        first = FirstRun.new(@home)
+        return unless first.due?
+
+        @err.puts FirstRun::NOTICE
+        failed = first.record
+        @err.puts failed if failed
+      end
+
+      # The full screen, until the user leaves it.
+      def show(prompts, model, kernel, setup, limits:, retries:)
+        app = @app = TUI::App.new(cwd: Dir.pwd, model: model, thinking: setup.thinking, home: @home)
+        session, history, agent = Modes::Print.start(model, kernel, limits: limits, retries: retries, setup: setup,
+                                                                    notice: ->(text) { app.notice(text) })
+        contents = prompts.map { |prompt| [LLM::Text.new(prompt)] } #: Array[Array[LLM::Text | LLM::Image]]
+        contents.first&.concat(setup.images)
+        # untyped: at a terminal the input is an IO, which can be waited for.
+        keys = @input #: untyped
+        notices = @notices #: TUI::Notices
+        app.run(TUI::Screen.new(@env), keys, agent: agent, session: session, history: history, prompts: contents,
+                                             notices: notices, first_run: FirstRun.new(@home))
+      rescue StandardError => error
+        # The terminal is restored by now, and the text may come from anywhere.
+        raise Refused, TUI.clean(error.message)
       end
 
       # As in Pi, --no-session wins over --session.
@@ -255,12 +301,9 @@ module TLRuby
 
       # As in Pi: print mode when asked for, and whenever input or output is
       # not a terminal.
-      unless args.mode == "json" || args.print? || !terminal?(input) || !terminal?(out)
-        err.puts "Error: #{NO_SCREEN}"
-        return 1
-      end
-
-      Start.new(args, out: out, err: err, input: input, env: env, tools: tools, limits: limits, retries: retries).call
+      screen = !(args.mode == "json" || args.print? || !terminal?(input) || !terminal?(out))
+      Start.new(args, out: out, err: err, input: input, env: env, tools: tools, limits: limits, retries: retries,
+                      plugins: plugins, screen: screen).call
     rescue Interrupt
       130
     rescue Refused => error
