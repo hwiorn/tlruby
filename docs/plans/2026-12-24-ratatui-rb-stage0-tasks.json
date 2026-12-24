@@ -3,7 +3,7 @@
   "contract": "docs/requirements/2026-12-24-ratatui-rb-stage0.allium",
   "plan": "docs/plans/2026-12-24-ratatui-rb-stage0-plan.md",
   "ledger": "docs/requirements/2026-12-24-ratatui-rb-stage0.ledger.json",
-  "target_level": "L1",
+  "target_level": "L2",
   "tasks": [
     {
       "id": "1",
