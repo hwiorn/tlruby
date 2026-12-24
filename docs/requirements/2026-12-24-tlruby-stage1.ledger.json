@@ -21,8 +21,8 @@
             "kind": "test",
             "ref": "test/acp_test.rb",
             "cases": [
-              "버전 1",
-              "모르는 높은 버전"
+              "버전 1 -> test_answers_initialize_with_version_one",
+              "모르는 높은 버전 -> test_answers_a_higher_unknown_version_with_version_one"
             ]
           }
         },
@@ -32,7 +32,7 @@
             "kind": "test",
             "ref": "test/acp_test.rb",
             "cases": [
-              "initialize 전에 온 session/new는 거부"
+              "initialize 전에 온 session/new는 거부 -> test_refuses_session_new_before_initialize"
             ]
           }
         },
@@ -52,8 +52,8 @@
             "kind": "test",
             "ref": "test/acp_test.rb",
             "cases": [
-              "JSON이 아닌 줄",
-              "모르는 메서드"
+              "JSON이 아닌 줄 -> test_answers_a_line_that_is_not_json_with_a_parse_error_and_keeps_going",
+              "모르는 메서드 -> test_answers_an_unknown_method_with_method_not_found"
             ]
           }
         },
@@ -103,10 +103,10 @@
             "kind": "test",
             "ref": "test/acp_test.rb",
             "cases": [
-              "글",
-              "resource_link",
-              "빈 프롬프트",
-              "알리지 않은 이미지 입력"
+              "글 -> test_streams_text_and_thinking_and_ends_the_turn",
+              "resource_link -> test_sends_a_resource_link_to_the_model_as_text",
+              "빈 프롬프트 -> test_an_empty_prompt_ends_the_turn_without_asking_the_model",
+              "알리지 않은 이미지 입력 -> test_refuses_image_input_that_was_not_advertised"
             ]
           }
         },
@@ -116,8 +116,8 @@
             "kind": "test",
             "ref": "test/acp_test.rb",
             "cases": [
-              "세션 두 개가 동시에 대화",
-              "진행 중인 세션에 두 번째 프롬프트"
+              "세션 두 개가 동시에 대화 -> test_two_sessions_in_different_folders_run_bash_and_read_at_the_same_time",
+              "진행 중인 세션에 두 번째 프롬프트 -> test_refuses_a_second_prompt_while_one_is_running"
             ]
           }
         },
@@ -137,8 +137,8 @@
             "kind": "test",
             "ref": "test/acp_test.rb",
             "cases": [
-              "상대 경로 cwd",
-              "없는 세션 id"
+              "상대 경로 cwd -> test_refuses_a_relative_cwd",
+              "없는 세션 id -> test_refuses_an_unknown_session_id"
             ]
           }
         },
@@ -198,8 +198,8 @@
             "kind": "test",
             "ref": "test/acp_test.rb",
             "cases": [
-              "진행 중이 아닐 때 취소",
-              "승인 요청을 기다리는 중에 취소"
+              "진행 중이 아닐 때 취소 -> test_ignores_a_cancel_while_nothing_runs",
+              "승인 요청을 기다리는 중에 취소 -> test_cancel_while_waiting_for_approval_answers_cancelled_within_100ms"
             ]
           }
         },
@@ -263,9 +263,9 @@
             "kind": "test",
             "ref": "test/acp_test.rb",
             "cases": [
-              "허용",
-              "거부",
-              "모르는 선택지"
+              "허용 -> test_runs_the_tool_the_client_allows",
+              "거부 -> test_does_not_run_a_tool_the_client_rejects",
+              "모르는 선택지 -> test_treats_an_unknown_option_as_a_refusal"
             ]
           }
         },
@@ -275,7 +275,7 @@
             "kind": "test",
             "ref": "test/acp_test.rb",
             "cases": [
-              "답하기 전에 취소"
+              "답하기 전에 취소 -> test_a_cancel_before_the_answer_means_a_late_approval_runs_nothing"
             ]
           }
         },
@@ -295,7 +295,7 @@
             "kind": "test",
             "ref": "test/acp_test.rb",
             "cases": [
-              "요청하지 않은 승인 답"
+              "요청하지 않은 승인 답 -> test_an_answer_to_a_request_never_sent_approves_nothing"
             ]
           }
         },
@@ -4834,6 +4834,15 @@
       "approval": "SPECCHG-20261224-TEST-NAMES",
       "ids": [
         "REQ-LLM-4"
+      ]
+    },
+    {
+      "approval": "SPECCHG-20261224-TEST-NAMES",
+      "ids": [
+        "REQ-ACP-1",
+        "REQ-ACP-2",
+        "REQ-ACP-3",
+        "REQ-ACP-4"
       ]
     }
   ]
