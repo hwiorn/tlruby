@@ -432,8 +432,8 @@
             "kind": "test",
             "ref": "test/e2e/print_mode_test.rb",
             "cases": [
-              "표준 입력으로 받은 글",
-              "빈 프롬프트"
+              "표준 입력으로 받은 글 -> test_piped_text_is_trimmed_and_put_before_the_message",
+              "빈 프롬프트 -> test_an_empty_prompt_sends_nothing_and_succeeds"
             ]
           }
         },
@@ -443,7 +443,7 @@
             "kind": "test",
             "ref": "test/e2e/print_mode_test.rb",
             "cases": [
-              "Ctrl+C로 중단"
+              "Ctrl+C로 중단 -> test_ctrl_c_ends_the_command_promptly_with_a_failing_status"
             ]
           }
         },
@@ -453,7 +453,7 @@
             "kind": "test",
             "ref": "test/e2e/print_mode_test.rb",
             "cases": [
-              "서버 오류"
+              "서버 오류 -> test_a_server_error_goes_to_stderr_with_a_failing_status"
             ]
           }
         },
@@ -463,7 +463,7 @@
             "kind": "test",
             "ref": "test/e2e/print_mode_test.rb",
             "cases": [
-              "출력이 파이프로 연결됨"
+              "출력이 파이프로 연결됨 -> test_output_to_a_pipe_has_no_control_characters"
             ]
           }
         },
@@ -480,7 +480,7 @@
             "kind": "test",
             "ref": "test/e2e/print_mode_test.rb",
             "cases": [
-              "오류 원인이 stderr에 있음"
+              "오류 원인이 stderr에 있음 -> test_the_cause_of_an_error_is_on_stderr"
             ]
           }
         },
@@ -1345,9 +1345,9 @@
             "kind": "test",
             "ref": "test/kernel_test.rb",
             "cases": [
-              "이름이 빈 플러그인",
-              "같은 이름의 도구 두 개",
-              "없는 서비스를 inject"
+              "이름이 빈 플러그인 -> test_a_plugin_with_an_empty_name_is_rejected",
+              "같은 이름의 도구 두 개 -> test_two_tools_with_one_name_are_rejected",
+              "없는 서비스를 inject -> test_injecting_a_missing_service_rejects_the_plugin"
             ]
           }
         },
@@ -1357,7 +1357,7 @@
             "kind": "test",
             "ref": "test/kernel_test.rb",
             "cases": [
-              "서로 의존하는 플러그인 두 개는 거부"
+              "서로 의존하는 플러그인 두 개는 거부 -> test_two_plugins_that_need_each_other_are_both_rejected"
             ]
           }
         },
@@ -1367,7 +1367,7 @@
             "kind": "test",
             "ref": "test/kernel_test.rb",
             "cases": [
-              "apply 도중 예외가 나면 이미 등록한 것도 되돌림"
+              "apply 도중 예외가 나면 이미 등록한 것도 되돌림 -> test_an_apply_that_raises_leaves_nothing_behind"
             ]
           }
         },
@@ -1391,7 +1391,7 @@
             "kind": "test",
             "ref": "test/kernel_test.rb",
             "cases": [
-              "실패한 플러그인 이름과 원인을 알림"
+              "실패한 플러그인 이름과 원인을 알림 -> test_a_failed_load_names_the_plugin_and_the_cause"
             ]
           }
         },
@@ -1431,9 +1431,9 @@
             "kind": "test",
             "ref": "test/kernel_test.rb",
             "cases": [
-              "두 번 내림",
-              "의존하는 플러그인이 남은 상태에서 내림",
-              "내린 뒤 다시 적재"
+              "두 번 내림 -> test_unloading_twice_does_nothing_the_second_time",
+              "의존하는 플러그인이 남은 상태에서 내림 -> test_a_plugin_that_others_still_need_is_not_unloaded",
+              "내린 뒤 다시 적재 -> test_a_plugin_can_be_loaded_again_after_unloading"
             ]
           }
         },
@@ -1443,7 +1443,7 @@
             "kind": "test",
             "ref": "test/kernel_test.rb",
             "cases": [
-              "해제 콜백 하나가 예외를 내도 나머지를 해제"
+              "해제 콜백 하나가 예외를 내도 나머지를 해제 -> test_a_failing_disposer_does_not_stop_the_others"
             ]
           }
         },
@@ -1467,7 +1467,7 @@
             "kind": "test",
             "ref": "test/kernel_test.rb",
             "cases": [
-              "해제 실패를 기록하고 알림"
+              "해제 실패를 기록하고 알림 -> test_a_failing_disposer_is_recorded_and_reported"
             ]
           }
         },
@@ -1568,10 +1568,10 @@
             "kind": "test",
             "ref": "test/llm/anthropic_test.rb",
             "cases": [
-              "글만 있는 응답",
-              "도구 인자가 여러 조각으로 옴",
-              "이미지가 든 입력",
-              "빈 응답"
+              "글만 있는 응답 -> test_a_text_only_answer_gives_pi_events_and_a_session_message",
+              "도구 인자가 여러 조각으로 옴 -> test_tool_arguments_that_arrive_in_pieces_are_assembled",
+              "이미지가 든 입력 -> test_images_in_the_input_are_sent_as_base64_blocks",
+              "빈 응답 -> test_an_empty_answer_is_an_empty_message"
             ]
           }
         },
@@ -1581,7 +1581,7 @@
             "kind": "test",
             "ref": "test/llm/anthropic_test.rb",
             "cases": [
-              "결과가 없는 도구 호출이 대화에 남아 있음"
+              "결과가 없는 도구 호출이 대화에 남아 있음 -> test_a_tool_call_without_a_result_gets_pi_s_synthetic_result"
             ]
           }
         },
@@ -1591,9 +1591,9 @@
             "kind": "test",
             "ref": "test/llm/anthropic_test.rb",
             "cases": [
-              "스트림이 중간에 끊김",
-              "HTTP 401",
-              "스트림 안의 오류 이벤트"
+              "스트림이 중간에 끊김 -> test_a_connection_cut_mid_stream_is_an_error_that_keeps_what_arrived",
+              "HTTP 401 -> test_http_401_is_an_error_with_the_status_and_the_body",
+              "스트림 안의 오류 이벤트 -> test_an_error_event_inside_the_stream_stops_it"
             ]
           }
         },
@@ -1603,8 +1603,8 @@
             "kind": "test",
             "ref": "test/llm/anthropic_test.rb",
             "cases": [
-              "깨진 JSON 조각",
-              "조각 경계에서 잘린 한글"
+              "깨진 JSON 조각 -> test_broken_json_pieces_are_repaired",
+              "조각 경계에서 잘린 한글 -> test_hangul_cut_at_every_byte_of_a_chunk_boundary_stays_whole"
             ]
           }
         },
@@ -1614,7 +1614,7 @@
             "kind": "test",
             "ref": "test/llm/anthropic_test.rb",
             "cases": [
-              "조각 2만 개 처리가 1초 이하"
+              "조각 2만 개 처리가 1초 이하 -> test_twenty_thousand_pieces_parse_within_a_second"
             ]
           }
         },
@@ -1624,7 +1624,7 @@
             "kind": "test",
             "ref": "test/llm/anthropic_test.rb",
             "cases": [
-              "서버가 보낸 오류 문구를 보여 줌"
+              "서버가 보낸 오류 문구를 보여 줌 -> test_the_server_s_error_words_are_in_the_message"
             ]
           }
         },
@@ -1930,8 +1930,8 @@
             "kind": "test",
             "ref": "test/llm/http_test.rb",
             "cases": [
-              "쉬는 동안 서버가 연결을 닫음",
-              "취소한 연결은 다시 쓰지 않음"
+              "쉬는 동안 서버가 연결을 닫음 -> test_a_connection_the_server_closed_while_idle_is_replaced_and_the_request_sent_once",
+              "취소한 연결은 다시 쓰지 않음 -> test_a_cancelled_connection_is_not_used_again"
             ]
           }
         },
@@ -1941,7 +1941,7 @@
             "kind": "test",
             "ref": "test/llm/http_test.rb",
             "cases": [
-              "TLS 인증서 오류는 숨기지 않음"
+              "TLS 인증서 오류는 숨기지 않음 -> test_a_bad_tls_certificate_is_raised_not_hidden"
             ]
           }
         },
@@ -1958,7 +1958,7 @@
             "kind": "test",
             "ref": "test/llm/http_test.rb",
             "cases": [
-              "두 번째 요청에 새 TLS 연결이 없음"
+              "두 번째 요청에 새 TLS 연결이 없음 -> test_the_second_request_opens_no_new_tls_connection"
             ]
           }
         },
@@ -2801,7 +2801,7 @@
             "kind": "test",
             "ref": "test/e2e/print_mode_test.rb",
             "cases": [
-              "pi라는 이름의 링크로 실행"
+              "pi라는 이름의 링크로 실행 -> test_run_through_a_link_named_pi_it_leaves_pi_s_data_alone"
             ]
           }
         },
@@ -2818,7 +2818,7 @@
             "kind": "test",
             "ref": "test/e2e/print_mode_test.rb",
             "cases": [
-              "PI_CODING_AGENT_DIR 환경 변수가 설정됨"
+              "PI_CODING_AGENT_DIR 환경 변수가 설정됨 -> test_with_pi_coding_agent_dir_set_pi_s_data_is_left_alone"
             ]
           }
         },
@@ -4688,6 +4688,17 @@
         "REQ-TYPE-1",
         "REQ-TYPE-2",
         "REQ-TYPE-3"
+      ]
+    },
+    {
+      "approval": "SPECCHG-20261224-TEST-NAMES",
+      "ids": [
+        "REQ-KERNEL-1",
+        "REQ-KERNEL-2",
+        "REQ-LLM-1",
+        "REQ-LLM-5",
+        "REQ-CLI-2",
+        "REQ-SESSION-2"
       ]
     }
   ]
