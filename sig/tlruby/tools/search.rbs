@@ -1,0 +1,32 @@
+module TLRuby
+  module Tools
+    # What grep, find and ls share.
+    module Search
+      class Listing
+        @lines: Array[String]
+        @bytes: Integer
+
+        attr_reader count: Integer
+
+        def initialize: () -> void
+        def <<: (String line) -> self
+        def result: (Hash[Symbol, untyped] details, ?before: Array[String], ?after: Array[String]) -> Result # untyped: see Result
+      end
+
+      def self.program: (*String names) -> String?
+
+      def self.locate: (LLM::json input, String cwd) -> [String, File::Stat]
+
+      # +value+ is what the schema check left of "limit".
+      def self.limit: (LLM::json value, Integer default) -> Integer
+      def self.whole: (LLM::json value, Integer default, at_least: Integer) -> Integer
+
+      def self.run: (Array[String] argv, chdir: String, signal: _Signal?) { (String line) -> bool }
+                    -> [Integer?, String]?
+
+      private
+
+      def self.lines: (IO io, _Signal? signal) { (String line) -> bool } -> bool
+    end
+  end
+end

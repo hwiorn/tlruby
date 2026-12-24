@@ -1,0 +1,21 @@
+module TLRuby
+  module Tools
+    # File work the built-in tools share.
+    module Files
+      def self.apart: [T] () { () -> T } -> T
+
+      def self.code: (SystemCallError error) -> String
+
+      def self.failure: (SystemCallError error, String operation, String path) -> String
+
+      # Raises RuntimeError when the file cannot be written.
+      def self.write: (String path, String content) -> void
+
+      private
+
+      def self.replace: (String target, String content, File::Stat? stat) { () -> void } -> bool
+      def self.overwrite: (String target, String content) { () -> void } -> void
+      def self.fill: (File file, String content, Integer size) -> void
+    end
+  end
+end

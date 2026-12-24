@@ -1,0 +1,34 @@
+module TLRuby
+  module Tools
+    # Pi's edit tool.
+    class Edit
+      DESCRIPTION: String
+      PARAMETERS: Hash[String, LLM::json]
+      BOM: String
+
+      class Plugin
+        def name: () -> String
+        def apply: (TLRuby::Plugin::Context context) -> void
+      end
+
+      @cwd: String
+
+      def initialize: (?cwd: String) -> void
+      def name: () -> String
+      def description: () -> String
+      def parameters: () -> Hash[String, LLM::json]
+      def prepare_arguments: (Hash[String, LLM::json] arguments) -> Hash[String, LLM::json]
+      def changed_path: (Hash[String, LLM::json] arguments) -> String
+      def execute: (Hash[String, LLM::json] arguments, signal: _Signal?) ?{ (Result partial) -> void } -> Result
+
+      private
+
+      def parse: (String text) -> LLM::json
+      def single_edit?: (LLM::json value) -> bool
+      def check: (_Signal? signal) -> void
+      def change: (String path, Array[Hash[String, String]] edits, _Signal? signal) -> Result
+      def access: (String path) -> [String, String]
+      def read: (String file, String shown) -> String
+    end
+  end
+end

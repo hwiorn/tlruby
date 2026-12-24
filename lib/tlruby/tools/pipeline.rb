@@ -6,9 +6,9 @@
 # Copyright (c) 2026 Earendil Inc. See NOTICE.
 
 require "async"
-require "async/semaphore"
 require "json"
 require_relative "../llm/message"
+require_relative "file_queue"
 
 module TLRuby
   module Tools
@@ -234,7 +234,7 @@ module TLRuby
       def initialize(registry, asker: nil)
         @registry = registry
         @asker = asker
-        @locks = {}
+        @files = FileQueue.new
       end
 
       def tools = @registry.tools
@@ -253,12 +253,12 @@ module TLRuby
         return refusal("Tool #{tool_call.name} not found") unless found
 
         tool = found #: _Runnable
-        arguments = gate(tool_call, Arguments.validate(tool.parameters, tool_call))
+        arguments = gate(tool_call, Arguments.validate(tool.parameters, prepared_call(tool, tool_call)))
         return refusal("Operation aborted") if signal&.aborted?
         return arguments if arguments.is_a?(Result)
 
         path = tool.changed_path(arguments)
-        Prepared.new(call: tool_call, tool: tool, arguments: arguments, changed_path: path && key(path))
+        Prepared.new(call: tool_call, tool: tool, arguments: arguments, changed_path: path && FileQueue.key(path))
       rescue StandardError, ScriptError, SystemStackError => error
         refusal(error.message)
       end
@@ -274,6 +274,15 @@ module TLRuby
       end
 
       private
+
+      # The call as the schema should see it. A tool may first mend the shapes
+      # models send, with +prepare_arguments+.
+      def prepared_call(tool, call)
+        return call if call.arguments_error || !tool.respond_to?(:prepare_arguments)
+
+        mender = tool #: _Preparing
+        LLM::ToolCall.new(id: call.id, name: call.name, arguments: mender.prepare_arguments(call.arguments))
+      end
 
       # Every hook is heard before anyone is asked, so that a denial wins.
       def gate(call, arguments)
@@ -324,14 +333,7 @@ module TLRuby
       end
 
       def one_at_a_time(path, &block)
-        return block.call unless path
-
-        (@locks[path] ||= Async::Semaphore.new(1)).acquire(&block)
-      end
-
-      # One name for a file however a call spells it.
-      def key(path)
-        File.exist?(path) ? File.realpath(path) : File.expand_path(path)
+        path ? @files.hold(path, &block) : block.call
       end
 
       def refusal(text) = Result.text(text.empty? ? BLOCKED : text, is_error: true)

@@ -1,0 +1,56 @@
+module TLRuby
+  module Tools
+    # Pi's grep tool.
+    class Grep
+      DEFAULT_LIMIT: Integer
+      DESCRIPTION: String
+      PARAMETERS: Hash[String, LLM::json]
+
+      class Matches
+        @limit: Integer
+        @context: Integer
+        @label: ^(String file) -> String
+        @listing: Search::Listing
+        @count: Integer
+        @window_end: Integer
+        @last_file: String?
+        @full: bool
+        @more: bool
+        @cut_lines: bool
+
+        def initialize: (Integer limit, Integer context) { (String file) -> String } -> void
+        def add: (String file, Integer number, String text, bool match) -> bool
+        def result: () -> Result
+
+        private
+
+        def count: (Integer number) -> void
+        def push: (String file, Integer number, String text, bool match) -> void
+      end
+
+      class Plugin
+        def name: () -> String
+        def apply: (TLRuby::Plugin::Context context) -> void
+      end
+
+      @cwd: String
+      @rg: String?
+
+      def initialize: (?cwd: String, ?rg: String?) -> void
+      def name: () -> String
+      def description: () -> String
+      def parameters: () -> Hash[String, LLM::json]
+      def changed_path: (Hash[String, LLM::json] arguments) -> nil
+      def execute: (Hash[String, LLM::json] arguments, signal: _Signal?) ?{ (Result partial) -> void } -> Result
+
+      private
+
+      def search: (Hash[String, LLM::json] arguments, _Signal? signal) -> Result
+      def ripgrep: (String rg, String path, bool directory, Matches matches, _Signal? signal, pattern: String,
+                    glob: String?, context: Integer, ignore_case: bool, literal: bool) -> void
+      def event: (String line, Matches matches) -> bool
+      # +field+ is one of rg's JSON values.
+      def decode: (Hash[String, String] field) -> String
+    end
+  end
+end

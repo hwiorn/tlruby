@@ -1,0 +1,53 @@
+module TLRuby
+  module Tools
+    # A walk over what git does not ignore.
+    class Tree
+      class Rule
+        @pattern: Regexp
+        @directories: bool
+
+        attr_reader negated: bool
+
+        def self.parse: (String line) -> Rule?
+
+        def initialize: (Regexp pattern, negated: bool, directories: bool) -> void
+        def match?: (String path, bool directory) -> bool
+      end
+
+      class Entry
+        attr_reader path: String
+        attr_reader relative: String
+        attr_reader stat: File::Stat
+
+        def initialize: (String path, String relative, File::Stat stat) -> void
+      end
+
+      class Scope
+        # Each folder that has rules, with them, the outermost first.
+        attr_reader layers: Array[[String, Array[Rule]]]
+        attr_reader repository: bool
+
+        def initialize: (Array[[String, Array[Rule]]] layers, bool repository) -> void
+      end
+
+      type override = ^(String relative, bool directory) -> (:include | :exclude)?
+
+      @root: String
+      @need_repository: bool
+
+      attr_reader errors: Array[String]
+
+      def initialize: (String root, need_repository: bool) -> void
+      def each: (?override? override) { (Entry) -> void } -> void
+
+      private
+
+      def outer_scope: () -> Scope
+      def enter: (Scope scope, String folder) -> Scope
+      def add: (Array[[String, Array[Rule]]] layers, String folder, String file) -> Array[[String, Array[Rule]]]
+      def ignored?: (Scope scope, String path, bool directory) -> bool
+      def walk: (String folder, String prefix, Scope scope, override? override) { (Entry) -> void } -> void
+      def names: (String folder) -> Array[String]
+    end
+  end
+end

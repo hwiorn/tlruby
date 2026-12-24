@@ -1,0 +1,53 @@
+module TLRuby
+  module Tools
+    # Pi's bash tool.
+    class Bash
+      DESCRIPTION: String
+      PARAMETERS: Hash[String, LLM::json]
+      MAX_TIMEOUT_SECONDS: Float
+      UPDATE_SECONDS: Float
+      SHELL: String
+
+      # How a command ended.
+      class Run
+        attr_reader ending: (:exited | :timed_out | :aborted)
+        attr_reader exit_code: Integer?
+        attr_reader exit_after: Float?
+
+        def initialize: ((:exited | :timed_out | :aborted) ending, Integer? exit_code, Float? exit_after) -> void
+      end
+
+      class Plugin
+        def name: () -> String
+        def apply: (TLRuby::Plugin::Context context) -> void
+      end
+
+      @cwd: String
+      @tmp_dir: String
+
+      def initialize: (?cwd: String, ?tmp_dir: String) -> void
+      def name: () -> String
+      def description: () -> String
+      def parameters: () -> Hash[String, LLM::json]
+      def changed_path: (Hash[String, LLM::json] arguments) -> nil
+      def execute: (Hash[String, LLM::json] arguments, signal: _Signal?) ?{ (Result partial) -> void } -> Result
+
+      private
+
+      # +value+ is what the schema check left of "timeout".
+      def timeout_of: (LLM::json value) -> Float?
+      def follow: (String command, Float? timeout, OutputAccumulator output, _Signal? signal)
+                  ?{ (Result partial) -> void } -> Run
+      def run: (String command, Float? timeout, OutputAccumulator output, ^() -> bool stopped,
+                Thread::Queue? partials) -> Run
+      def partial: (OutputAccumulator output) -> Result
+      def details: (Truncate::Truncation cut, OutputAccumulator output) -> Hash[Symbol, untyped] # untyped: see Result
+      def report: (OutputAccumulator output, empty: String) -> [String, Hash[Symbol, untyped]] # untyped: see Result
+      def shown_part: (Truncate::Truncation cut, OutputAccumulator output) -> String
+      def answer: (Run run, Float? timeout, OutputAccumulator output) -> Result
+      def timed_out: (Run run, Float timeout) -> String
+      def number: ((Integer | Float) seconds) -> (Integer | Float)
+      def append: (String text, String status) -> String
+    end
+  end
+end

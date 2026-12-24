@@ -1,0 +1,38 @@
+module TLRuby
+  module Tools
+    # A command in its own process group.
+    class ProcessGroup
+      READ_BYTES: Integer
+      IDLE_SECONDS: Float
+      KILL_AFTER_SECONDS: Float
+
+      @pid: Integer
+      @reader: IO
+      @buffer: String
+      @started: Float
+      @heard: Float
+      @ended: bool
+      @eof: bool
+
+      # Set once the command itself has exited.
+      attr_reader status: Process::Status?
+      # The seconds from the start to that exit.
+      attr_reader exit_after: Float?
+
+      def initialize: (Array[String] argv, cwd: String) -> void
+      def follow: (Float? timeout, ^() -> bool stopped) { (String? chunk) -> void } -> (:exited | :timed_out | :aborted)
+      def terminate: () { (String? chunk) -> void } -> void
+      def close: () -> void
+
+      private
+
+      def now: () -> Float
+      def finished?: () -> bool
+      def read: (Float wait) -> String?
+      def reap: () -> void
+      def alive?: () -> bool
+      def kill: () -> void
+      def signal: (Symbol name) -> void
+    end
+  end
+end

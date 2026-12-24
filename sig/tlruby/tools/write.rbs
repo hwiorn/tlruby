@@ -1,0 +1,29 @@
+module TLRuby
+  module Tools
+    # Pi's write tool.
+    class Write
+      DESCRIPTION: String
+      PARAMETERS: Hash[String, LLM::json]
+
+      class Plugin
+        def name: () -> String
+        def apply: (TLRuby::Plugin::Context context) -> void
+      end
+
+      @cwd: String
+
+      def initialize: (?cwd: String) -> void
+      def name: () -> String
+      def description: () -> String
+      def parameters: () -> Hash[String, LLM::json]
+      def changed_path: (Hash[String, LLM::json] arguments) -> String
+      def execute: (Hash[String, LLM::json] arguments, signal: _Signal?) ?{ (Result partial) -> void } -> Result
+
+      private
+
+      def check: (_Signal? signal) -> void
+      def put: (String file, String content, _Signal? signal) -> void
+      def make_folder: (String folder) -> void
+    end
+  end
+end

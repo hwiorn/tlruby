@@ -1,0 +1,20 @@
+module TLRuby
+  module Tools
+    # A glob as rg, fd and .gitignore read one.
+    module Glob
+      class Invalid < StandardError
+        def initialize: (String glob, String reason) -> void
+      end
+
+      def self.regexp: (String glob, ?ignore_case: bool) -> Regexp
+
+      def self.escape: (String text) -> String
+
+      private
+
+      def self.translate: (String glob) -> String
+      def self.stars: (String glob, Integer index, String source) -> Integer
+      def self.character_class: (String glob, Integer index, String source) -> Integer
+    end
+  end
+end

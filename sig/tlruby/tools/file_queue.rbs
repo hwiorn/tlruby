@@ -1,0 +1,21 @@
+module TLRuby
+  module Tools
+    # Orders the calls that change one file.
+    class FileQueue
+      class Entry
+        attr_reader turn: Async::Semaphore
+        attr_accessor callers: Integer
+
+        def initialize: () -> void
+      end
+
+      @entries: Hash[String, Entry]
+
+      def self.key: (String path) -> String
+
+      def initialize: () -> void
+      def empty?: () -> bool
+      def hold: [T] (String key) { () -> T } -> T
+    end
+  end
+end

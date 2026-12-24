@@ -1,0 +1,9 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# exe/tlruby with grep, find and ls offered to the model, which the command
+# line cannot ask for yet.
+
+require_relative "../../lib/tlruby"
+
+exit TLRuby::CLI.run(ARGV, tools: %w[grep find ls])

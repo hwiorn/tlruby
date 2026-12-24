@@ -53,13 +53,41 @@ def read_through_a_tool
   end
 end
 
+# The model writes a file, changes it and runs it: three turns, each with what
+# the real command did sent back.
+def change_and_run_a_file
+  Dir.mktmpdir("tlruby-proof") do |home|
+    script = File.join(home, "work/hello.sh")
+    calls = [["toolu_1", "write", { path: script, content: "echo 안녕\n" }],
+             ["toolu_2", "edit", { path: script, edits: [{ oldText: "안녕", newText: "반갑습니다" }] }],
+             ["toolu_3", "bash", { command: "sh #{script}; exit 3", timeout: 10 }]]
+    replies = calls.map { |call| FakeLLM.reply(FakeLLM.tool_events(call)) }
+    FakeLLM.run(*replies, FakeLLM.reply(FakeLLM.text_events("고쳤습니다"))) do |url, server|
+      run_step("bundle", "exec", "exe/tlruby", "-p", "인사를 고쳐 줘",
+               env: FakeLLM.environment(url, home), expected_output: "고쳤습니다\n")
+      abort "script/proof: expected four requests" unless server.requests.size == 4
+      offered = server.requests.first.json.fetch("tools").map { |tool| tool.fetch("name") }
+      puts "tools offered: #{offered.join(", ")}"
+      results = server.requests.drop(1).map do |request|
+        request.json.fetch("messages").last.fetch("content").first.values_at("content", "is_error")
+      end
+      results.each { |result| puts "tool_result sent back: #{result.inspect}" }
+      expected = [["Successfully wrote to #{script}", false], ["Successfully replaced 1 block(s) in #{script}.", false],
+                  ["반갑습니다\n\n\nCommand exited with code 3", true]]
+      abort "script/proof: the tools did not answer as expected" unless results == expected
+      abort "script/proof: the file was not changed" unless File.read(script) == "echo 반갑습니다\n"
+    end
+  end
+end
+
 SCENES = {
   "1" => lambda do
     run_step("exe/tlruby", "--version", expected_output: "tlruby 0.1.0\n")
     run_step("bin/typecheck")
   end,
   "2" => -> { ask_once },
-  "3" => -> { read_through_a_tool }
+  "3" => -> { read_through_a_tool },
+  "4" => -> { change_and_run_a_file }
 }.freeze
 
 scene = SCENES[ARGV.first] if ARGV.size == 1

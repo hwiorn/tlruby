@@ -4,6 +4,7 @@
 # (packages/coding-agent/src/core/tools/read.ts and utils/mime.ts at 9d2e941),
 # MIT License, Copyright (c) 2026 Earendil Inc. See NOTICE.
 
+require_relative "files"
 require_relative "path"
 require_relative "pipeline"
 require_relative "truncate"
@@ -128,7 +129,7 @@ module TLRuby
         # A fraction is cut off; the schema has already made both of them numbers.
         first = offset.to_int if offset.is_a?(Numeric)
         most = limit.to_int if limit.is_a?(Numeric)
-        apart { read(path, first, most, signal) }
+        Files.apart { read(path, first, most, signal) }
       end
 
       # The image type a file's first bytes show, whatever its name says.
@@ -177,31 +178,12 @@ module TLRuby
 
       private
 
-      # File work runs in a thread of its own, so a large or slow file does not
-      # hold up the event loop. Reading in the reactor's own thread also makes
-      # Ruby warn about IO::Buffer on stderr.
-      def apart
-        worker = Thread.new do
-          # The caller raises it, so Ruby need not report it too.
-          Thread.current.report_on_exception = false
-          yield
-        end
-        begin
-          worker.value
-        ensure
-          # Stops the work when the caller is interrupted.
-          worker.kill
-        end
-      end
-
       def read(path, offset, limit, signal)
         spelling, found = Path.find(path, @cwd)
         type = Read.image_type(File.binread(found, SNIFF_BYTES).to_s)
         type ? image(found, spelling, type) : page(found, spelling, offset, limit, signal)
       rescue SystemCallError => error
-        # Pi's wording: the code, what it means and the file.
-        raise "#{error.class.name.to_s.split("::").last}: #{SystemCallError.new(nil, error.errno).message}, " \
-              "access '#{Path.resolve(path, @cwd)}'"
+        raise Files.failure(error, "access", Path.resolve(path, @cwd))
       end
 
       def image(path, spelling, type)

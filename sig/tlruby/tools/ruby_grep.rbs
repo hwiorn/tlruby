@@ -1,0 +1,25 @@
+module TLRuby
+  module Tools
+    # grep without rg.
+    class RubyGrep
+      UTF16: Hash[String, Encoding]
+
+      @pattern: Regexp
+      @override: Tree::override?
+      @context: Integer
+      @signal: _Signal?
+
+      def initialize: (pattern: String, glob: String?, context: Integer, ignore_case: bool, literal: bool,
+                       signal: _Signal?) -> void
+      def search: (String path, bool directory) { (String file, Integer number, String text, bool match) -> bool }
+                  -> void
+
+      private
+
+      def read: (Tree::Entry entry, Array[String] errors) -> String?
+      def text: (String data) -> String
+      def lines: (String data, String file) { (String file, Integer number, String text, bool match) -> bool } -> bool
+      def override: (String glob) -> Tree::override
+    end
+  end
+end

@@ -1,0 +1,35 @@
+module TLRuby
+  module Tools
+    # Pi's find tool.
+    class Find
+      DEFAULT_LIMIT: Integer
+      DESCRIPTION: String
+      PARAMETERS: Hash[String, LLM::json]
+
+      class Plugin
+        def name: () -> String
+        def apply: (TLRuby::Plugin::Context context) -> void
+      end
+
+      @cwd: String
+      @fd: String?
+
+      def initialize: (?cwd: String, ?fd: String?) -> void
+      def name: () -> String
+      def description: () -> String
+      def parameters: () -> Hash[String, LLM::json]
+      def changed_path: (Hash[String, LLM::json] arguments) -> nil
+      def execute: (Hash[String, LLM::json] arguments, signal: _Signal?) ?{ (Result partial) -> void } -> Result
+
+      private
+
+      def search: (Hash[String, LLM::json] arguments, _Signal? signal) -> Result
+      def ignore_case?: (String pattern) -> bool
+      def run_fd: (String fd, String root, String pattern, Integer limit, _Signal? signal)
+                  { (String path) -> bool } -> void
+      def fd_pattern: (String root, String pattern) -> Array[String]
+      def repository?: (String folder) -> bool
+      def walk: (String root, String pattern, _Signal? signal) { (String path) -> bool } -> void
+    end
+  end
+end

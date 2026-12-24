@@ -1,7 +1,8 @@
 # frozen_string_literal: true
 
 require "test_helper"
-require "tlruby/kernel"
+require "tlruby"
+require "support/fake_llm"
 
 class KernelTest < Minitest::Test
   Tool = Data.define(:name, :description, :parameters)
@@ -237,5 +238,52 @@ class KernelTest < Minitest::Test
     @kernel.emit("unheard", nil)
 
     assert_equal [1, 2], @seen
+  end
+
+  BUILT_IN_TOOLS = %w[read bash edit write grep find ls].freeze
+
+  def test_every_built_in_is_in_the_kernel_plugin_list
+    kernel = TLRuby::CLI.boot({ "ANTHROPIC_API_KEY" => "test-key" }, warnings: @warnings)
+
+    assert_equal ["anthropic", "tools", *BUILT_IN_TOOLS], kernel.plugins
+    assert_equal BUILT_IN_TOOLS, kernel.tools.map(&:name)
+    assert kernel.service("llm")
+    # Every built-in tool is registered; the model is offered Pi's four.
+    assert_equal %w[read bash edit write], kernel.service("tools").tools.map(&:name)
+    assert_empty @warnings.string
+  end
+
+  def test_the_chosen_tools_are_the_ones_offered_to_the_model
+    FakeLLM.run(text: "ok") do |url, server|
+      out = StringIO.new
+      env = { "ANTHROPIC_API_KEY" => "test-key", "ANTHROPIC_BASE_URL" => url }
+      status = TLRuby::CLI.run(["-p", "hi"], out: out, err: @warnings, input: StringIO.new, env: env,
+                                             tools: %w[grep read])
+
+      assert_equal [0, "ok\n"], [status, out.string]
+      assert_equal %w[read grep], server.requests.first.json["tools"].map { |tool| tool["name"] }
+    end
+  end
+
+  # Seconds from starting the command to its first request reaching the server.
+  def seconds_to_first_request
+    FakeLLM.run(text: "ok") do |url, server|
+      Dir.mktmpdir("tlruby-home") do |home|
+        started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+        pid = Process.spawn(FakeLLM.environment(url, home), FakeLLM::EXE, "-p", "hi", out: File::NULL)
+        sleep 0.002 while server.requests.empty? && Process.clock_gettime(Process::CLOCK_MONOTONIC) - started < 10
+        elapsed = Process.clock_gettime(Process::CLOCK_MONOTONIC) - started
+        Process.wait(pid)
+        refute_empty server.requests
+        elapsed
+      end
+    end
+  end
+
+  def test_the_first_request_is_sent_within_half_a_second
+    # The best of three, so that other test processes on the machine do not count.
+    attempts = Array.new(3) { seconds_to_first_request }
+
+    assert_operator attempts.min, :<=, 0.5, attempts.inspect
   end
 end
