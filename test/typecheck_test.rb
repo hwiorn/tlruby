@@ -182,6 +182,24 @@ class TypecheckTest < Minitest::Test
     end
   end
 
+  def test_checks_stdlib_calls_against_the_signatures_of_the_one_library_list
+    ProjectCopy.open do |copy|
+      copy.write("sig/tlruby/extra.rbs", "module TLRuby\n  module Extra\n    def self.host: () -> String\n  end\nend\n")
+      host = "URI.parse(\"http://example\").hostname"
+      copy.write("lib/tlruby/extra.rb", "require \"uri\"\n\nmodule TLRuby\n  module Extra\n    def self.host = #{host}\n  end\nend\n")
+      output = assert_rejected(copy, "bin/typecheck accepted a host that may be nil")
+      assert_includes output, "Ruby::MethodBodyTypeMismatch"
+
+      copy.write("lib/tlruby/extra.rb", "require \"uri\"\n\nmodule TLRuby\n  module Extra\n    def self.host = #{host}.to_s\n  end\nend\n")
+      assert_accepted(copy)
+
+      copy.write("bin/rbs_libraries.rb", "RBS_LIBRARIES = [].freeze\nRBS_LIBRARY_OPTIONS = [].freeze\n")
+      output = assert_rejected(copy, "bin/typecheck kept stdlib signatures that are not listed")
+      assert_includes output, "typecheck: rbs validate failed"
+      assert_includes output, "typecheck: steep failed"
+    end
+  end
+
   def test_rejects_an_invalid_signature
     ProjectCopy.open do |copy|
       copy.write("sig/tlruby/extra.rbs", "module TLRuby\n  class Extra < Missing\n  end\nend\n")
@@ -324,6 +342,17 @@ class RuntimeTypeCheckTest < Minitest::Test
       output = assert_only_the_runtime_check_fails(copy)
       assert_includes output, "TLRuby::Sample.echo"
       assert_includes output, "expected `::String`"
+    end
+  end
+
+  def test_fails_on_an_argument_that_is_not_the_stdlib_type_in_the_signature
+    ProjectCopy.open do |copy|
+      write_sample(copy, signature: "def self.scan: (StringScanner scanner) -> void",
+                         body: "def self.scan(scanner) = scanner", requires: %w[strscan],
+                         call: "assert TLRuby::Sample.scan(42)")
+      output = assert_only_the_runtime_check_fails(copy)
+      assert_includes output, "TLRuby::Sample.scan"
+      assert_includes output, "expected `::StringScanner`"
     end
   end
 

@@ -1,0 +1,31 @@
+module TLRuby
+  module LLM
+    class SSEDecoder
+      LINE_END: Regexp
+
+      class Event
+        attr_reader event: String?
+        attr_reader data: String
+        attr_reader raw: Array[String]
+
+        def initialize: (event: String?, data: String, raw: Array[String]) -> void
+        def to_h: () -> Hash[Symbol, String | Array[String] | nil]
+      end
+
+      @buffer: String
+      @skip_lf: bool
+      @name: String?
+      @data: Array[String]
+      @raw: Array[String]
+
+      def initialize: () -> void
+      def push: (String chunk) -> Array[Event]
+      def finish: () -> Array[Event]
+
+      private
+
+      def line: (String bytes, Array[Event] events) -> void
+      def flush: (Array[Event] events) -> void
+    end
+  end
+end

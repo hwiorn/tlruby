@@ -1,9 +1,33 @@
 module TLRuby
   module CLI
+    USAGE: String
+    DEFAULT_MODEL: String
+
     interface _Output
       def puts: (String line) -> void
+      def write: (String text) -> void
+      def flush: () -> void
     end
 
-    def self.run: (Array[String] argv, ?out: _Output, ?err: _Output) -> Integer
+    interface _Input
+      def tty?: () -> bool
+      def read: () -> String
+    end
+
+    class Options
+      attr_reader model: String
+      attr_reader messages: Array[String]
+
+      def initialize: (model: String, messages: Array[String]) -> void
+    end
+
+    def self.run: (Array[String] argv, ?out: _Output, ?err: _Output, ?input: _Input, ?env: LLM::Anthropic::_Env) -> Integer
+
+    private
+
+    def self.parse: (Array[String] argv) -> Options?
+    def self.print_mode: (Options options, out: _Output, err: _Output, input: _Input, env: LLM::Anthropic::_Env) -> Integer
+    def self.prompts: (Array[String] messages, _Input input) -> Array[String]
+    def self.text: (String bytes) -> String
   end
 end

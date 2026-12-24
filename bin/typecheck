@@ -8,6 +8,7 @@
 # has a reason comment on its line or on the line above.
 
 require "rbconfig"
+require_relative "rbs_libraries"
 
 ROOT = File.dirname(__dir__)
 
@@ -18,7 +19,7 @@ unless ARGV == ["--signatures"]
   abort "usage: bin/typecheck" unless ARGV.empty?
 
   stages = {
-    "rbs validate" => %w[bundle exec rbs -I sig validate],
+    "rbs validate" => ["bundle", "exec", "rbs", "-I", "sig", *RBS_LIBRARY_OPTIONS, "validate"],
     "steep" => %w[bundle exec steep check --severity-level=hint],
     "signature check" => [RbConfig.ruby, File.join(ROOT, "bin/typecheck"), "--signatures"]
   }

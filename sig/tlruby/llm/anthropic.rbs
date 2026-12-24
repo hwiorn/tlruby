@@ -1,0 +1,98 @@
+module TLRuby
+  module LLM
+    class Anthropic
+      API: String
+      VERSION: String
+      DEFAULT_BASE_URL: String
+
+      interface _Env
+        def []: (String name) -> String?
+      end
+
+      # The built-in plugin that provides the "llm" service.
+      class Plugin
+        @env: _Env
+
+        def initialize: (_Env env) -> void
+        def name: () -> String
+        def apply: (TLRuby::Plugin::Context context) -> void
+      end
+
+      @api_key: String
+      @uri: URI::Generic
+      @http: HTTP
+
+      def initialize: (api_key: String?, http: HTTP, ?base_url: String) -> void
+      def stream: (Request request) ?{ (Event event) -> void } -> AssistantMessage
+
+      private
+
+      def receive: (Request request, AssistantMessage message) { (Event event) -> void } -> void
+      def check_key: () -> void
+      def headers: () -> Hash[String, String]
+      def http_error: (Net::HTTPResponse response) -> String
+
+      # Turns the server's events into Pi's events and fills the message.
+      class Reply
+        MESSAGE_EVENTS: Array[String]
+        STOP_REASONS: Hash[String, String]
+
+        @message: AssistantMessage
+        @emit: ^(Event) -> void
+        @decoder: SSEDecoder
+        # The open blocks and their place in the message, by the server's index.
+        @blocks: Hash[Integer, [Integer, content]]
+        @started: bool
+        @stopped: bool
+
+        def initialize: (AssistantMessage message) { (Event) -> void } -> void
+        def read: (Net::HTTPResponse response) -> void
+
+        private
+
+        # Every Hash[String, untyped] below is JSON from the server.
+        def dispatch: (SSEDecoder::Event sse) -> void
+        def parse: (SSEDecoder::Event sse) -> Hash[String, untyped] # server JSON
+        def message_start: (Hash[String, untyped] message) -> void # server JSON
+        def block_start: (Integer index, Hash[String, untyped] block) -> void # server JSON
+        def open: (Integer index, content block, String type) -> void
+        def block_delta: (Integer index, Hash[String, untyped] delta) -> void # server JSON
+        def append: (Integer? position, content block, String type, String piece) -> void
+        def block_stop: (Integer index) -> void
+        def message_delta: (Hash[String, untyped] event) -> void # server JSON
+        def stop: (Hash[String, untyped] delta) -> void # server JSON
+        def fail_with: (String message) -> void
+        def usage: (Hash[String, untyped] counts) -> void # server JSON
+        def emit: (String type, ?content_index: Integer?, ?delta: String?, ?content: String?, ?tool_call: ToolCall?) -> void
+      end
+
+      # Builds the request body as Pi's Anthropic API does.
+      module Payload
+        CACHE: Hash[Symbol, json]
+
+        def self.build: (Request request) -> Hash[Symbol, json]
+
+        private
+
+        def self.history: (Array[message] messages, String model) -> Array[message]
+        def self.assistant_turn: (AssistantMessage turn, String model, Hash[String, String] ids) -> AssistantMessage
+        def self.same_model?: (AssistantMessage turn, String model) -> bool
+        def self.replayed: (content block, bool same) -> content?
+        def self.missing_result: (String id, String name) -> ToolResultMessage
+        def self.messages: (Array[message] messages) -> Array[Hash[Symbol, json]]
+        def self.user: (UserMessage turn) -> Hash[Symbol, json]?
+        def self.assistant: (AssistantMessage turn) -> Hash[Symbol, json]?
+        def self.block: (content block) -> Hash[Symbol, json]?
+        def self.thinking: (Thinking block) -> Hash[Symbol, json]?
+        def self.tool_results: (Array[message] group) -> Hash[Symbol, json]
+        def self.tool_result: (ToolResultMessage result, Array[input] content) -> Hash[Symbol, json]
+        def self.without_images: (Array[input] content) -> Array[input]
+        def self.input_content: (Array[input] content) -> (String | Array[Hash[Symbol, json]])
+        def self.input_block: (input block) -> Hash[Symbol, json]
+        def self.tools: (Array[::TLRuby::Plugin::_Tool] tools) -> Array[Hash[Symbol, json]]
+        def self.cache_last: (Array[Hash[Symbol, json]] messages) -> void
+        def self.clean: (String text) -> String
+      end
+    end
+  end
+end

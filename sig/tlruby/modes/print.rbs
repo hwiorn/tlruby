@@ -1,0 +1,16 @@
+module TLRuby
+  module Modes
+    # `tlruby -p`: asks, prints the last answer, and ends.
+    module Print
+      CONTROL: Regexp
+
+      def self.run: (Array[String] prompts, model: String, kernel: Kernel, out: CLI::_Output, err: CLI::_Output) -> Integer
+
+      private
+
+      def self.converse: (Array[String] prompts, String model, Kernel kernel) -> LLM::AssistantMessage?
+      def self.report: (LLM::AssistantMessage answer, CLI::_Output out, CLI::_Output err) -> Integer
+      def self.clean: (String text) -> String
+    end
+  end
+end
