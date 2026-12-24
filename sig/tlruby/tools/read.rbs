@@ -58,7 +58,6 @@ module TLRuby
 
       private
 
-      def apart: () { () -> Result } -> Result
       def read: (String path, Integer? offset, Integer? limit, _Signal? signal) -> Result
       def image: (String path, String spelling, String type) -> Result
       def page: (String path, String spelling, Integer? offset, Integer? limit, _Signal? signal) -> Result

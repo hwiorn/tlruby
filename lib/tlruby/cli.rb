@@ -6,6 +6,33 @@ module TLRuby
     USAGE = "usage: tlruby --version"
     # Pi's default Anthropic model.
     DEFAULT_MODEL = "claude-opus-5-5"
+    # The tools the model is offered unless another choice is made, as in Pi.
+    DEFAULT_TOOLS = %w[read bash edit write].freeze
+
+    # The plugin that runs tools, over those the model is offered. Every tool
+    # stays registered with the kernel; one not chosen is not sent and not run.
+    class ChosenTools
+      class Registry
+        def initialize(context, names)
+          @context = context
+          @names = names
+        end
+
+        def tools = @context.tools.select { |tool| @names.include?(tool.name) }
+
+        def hooks(event) = @context.hooks(event)
+      end
+
+      def initialize(names)
+        @names = names
+      end
+
+      def name = "tools"
+
+      def apply(context)
+        context.service("tools", Tools::Pipeline.new(Registry.new(context, @names)))
+      end
+    end
 
     class Options
       # @dynamic model, messages
@@ -17,7 +44,7 @@ module TLRuby
       end
     end
 
-    def self.run(argv, out: $stdout, err: $stderr, input: $stdin, env: ENV)
+    def self.run(argv, out: $stdout, err: $stderr, input: $stdin, env: ENV, tools: DEFAULT_TOOLS)
       if argv == ["--version"]
         out.puts "tlruby #{VERSION}"
         return 0
@@ -29,7 +56,7 @@ module TLRuby
         return 1
       end
 
-      print_mode(options, out: out, err: err, input: input, env: env)
+      print_mode(options, out: out, err: err, input: input, env: env, tools: tools)
     rescue Interrupt
       130
     rescue StandardError => error
@@ -60,17 +87,27 @@ module TLRuby
       Options.new(model: model, messages: messages) if print
     end
 
-    # Loaded here, so `--version` needs none of it.
-    def self.print_mode(options, out:, err:, input:, env:)
+    # A kernel with every built-in plugin loaded, +tools+ naming what the model
+    # is offered. Loaded here, so `--version` needs none of it.
+    def self.boot(env, warnings:, tools: DEFAULT_TOOLS)
       require_relative "llm/anthropic"
-      require_relative "modes/print"
-      require_relative "tools/read"
+      require_relative "tools/pipeline"
+      # In the order the tools are registered and offered.
+      %w[read bash edit write grep find ls].each { |tool| require_relative "tools/#{tool}" }
 
-      kernel = Kernel.new(warnings: err)
+      kernel = Kernel.new(warnings: warnings)
+      kernel.load(LLM::Anthropic::Plugin.new(env))
+      kernel.load(ChosenTools.new(tools))
+      [Tools::Read::Plugin.new, Tools::Bash::Plugin.new, Tools::Edit::Plugin.new, Tools::Write::Plugin.new,
+       Tools::Grep::Plugin.new, Tools::Find::Plugin.new, Tools::Ls::Plugin.new].each { |plugin| kernel.load(plugin) }
+      kernel
+    end
+
+    def self.print_mode(options, out:, err:, input:, env:, tools:)
+      require_relative "modes/print"
+
+      kernel = boot(env, warnings: err, tools: tools)
       begin
-        kernel.load(LLM::Anthropic::Plugin.new(env))
-        kernel.load(Tools::Pipeline::Plugin.new)
-        kernel.load(Tools::Read::Plugin.new)
         Modes::Print.run(prompts(options.messages, input), model: options.model, kernel: kernel, out: out, err: err)
       ensure
         kernel.plugins.reverse_each { |name| kernel.unload(name) }

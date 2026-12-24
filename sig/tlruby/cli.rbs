@@ -2,6 +2,7 @@ module TLRuby
   module CLI
     USAGE: String
     DEFAULT_MODEL: String
+    DEFAULT_TOOLS: Array[String]
 
     interface _Output
       def puts: (String line) -> void
@@ -14,6 +15,23 @@ module TLRuby
       def read: () -> String
     end
 
+    class ChosenTools
+      class Registry
+        @context: TLRuby::Plugin::Context
+        @names: Array[String]
+
+        def initialize: (TLRuby::Plugin::Context context, Array[String] names) -> void
+        def tools: () -> Array[TLRuby::Plugin::_Tool]
+        def hooks: (String event) -> Array[TLRuby::Plugin::hook]
+      end
+
+      @names: Array[String]
+
+      def initialize: (Array[String] names) -> void
+      def name: () -> String
+      def apply: (TLRuby::Plugin::Context context) -> void
+    end
+
     class Options
       attr_reader model: String
       attr_reader messages: Array[String]
@@ -21,12 +39,15 @@ module TLRuby
       def initialize: (model: String, messages: Array[String]) -> void
     end
 
-    def self.run: (Array[String] argv, ?out: _Output, ?err: _Output, ?input: _Input, ?env: LLM::Anthropic::_Env) -> Integer
+    def self.run: (Array[String] argv, ?out: _Output, ?err: _Output, ?input: _Input, ?env: LLM::Anthropic::_Env,
+                   ?tools: Array[String]) -> Integer
+    def self.boot: (LLM::Anthropic::_Env env, warnings: Kernel::_Warnings, ?tools: Array[String]) -> Kernel
 
     private
 
     def self.parse: (Array[String] argv) -> Options?
-    def self.print_mode: (Options options, out: _Output, err: _Output, input: _Input, env: LLM::Anthropic::_Env) -> Integer
+    def self.print_mode: (Options options, out: _Output, err: _Output, input: _Input, env: LLM::Anthropic::_Env,
+                           tools: Array[String]) -> Integer
     def self.prompts: (Array[String] messages, _Input input) -> Array[String]
     def self.text: (String bytes) -> String
   end

@@ -1,0 +1,49 @@
+module TLRuby
+  module Tools
+    # Pi's edit matching: all the edits of a call, or none.
+    module EditDiff
+      TRAILING_SPACE: Regexp
+      CONTEXT_LINES: Integer
+
+      class Replacement
+        attr_reader index: Integer
+        attr_reader length: Integer
+        attr_reader text: String
+        # The number of the edit that made it.
+        attr_reader edit: Integer
+
+        def initialize: (index: Integer, length: Integer, text: String, ?edit: Integer) -> void
+        def stop: () -> Integer
+      end
+
+      def self.normalize_to_lf: (String text) -> String
+
+      def self.normalize_for_fuzzy_match: (String text) -> String
+
+      # +edits+ passed the schema check, so each has its oldText and newText.
+      def self.apply: (String content, Array[Hash[String, String]] edits, String path)
+                      -> [String, Array[Replacement]]
+
+      def self.apply_to_original: (String original, Array[Replacement] replacements) -> String
+
+      def self.describe: (String path, String before, String after) -> Hash[Symbol, (String | Integer)?]
+
+      private
+
+      def self.splice: (String original, Array[Replacement] replacements, ^(Integer) -> Integer in_original) -> String
+      def self.join: (String result, String part) -> void
+      def self.line_ending: (String content, Integer offset) -> String
+      def self.locate: (String content, String old) -> [Integer, Integer]?
+      def self.match: (String base, Array[[String, String]] pairs, String path) -> Array[Replacement]
+      def self.widen_to_lines: (String content, String base, Array[Replacement] matched) -> Array[Replacement]
+      def self.whole_lines: (Array[[Integer, Integer]] lines, String base, Array[[Integer, Integer]] base_lines,
+                             Range[Integer] range, Array[Replacement] replacements) -> Replacement
+      def self.spans: (String text) -> Array[[Integer, Integer]]
+      def self.replace: (String text, Array[Replacement] replacements) -> String
+      def self.edit_name: (Integer number, Integer total) -> String
+      def self.not_found: (String path, Integer number, Integer total) -> String
+      def self.duplicate: (String path, Integer number, Integer total, Integer occurrences) -> String
+      def self.unchanged: (String path, Integer total) -> String
+    end
+  end
+end

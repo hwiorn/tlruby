@@ -119,13 +119,13 @@ class PrintModeTest < Minitest::Test
     end
   end
 
-  def test_the_model_is_offered_read_with_the_same_list_on_every_turn
+  def test_the_model_is_offered_pis_default_tools_with_the_same_list_on_every_turn
     call = FakeLLM.reply(FakeLLM.tool_events(["t1", "read", { path: "/nonexistent/file" }]))
     FakeLLM.run(call, FakeLLM.reply(FakeLLM.text_events("없네요"))) do |url, server|
       prints(url, "-p", "hi")
       lists = server.requests.map { |request| JSON.generate(request.json.fetch("tools")) }
 
-      assert_equal ["read"], server.requests.first.json["tools"].map { |tool| tool["name"] }
+      assert_equal %w[read bash edit write], server.requests.first.json["tools"].map { |tool| tool["name"] }
       assert_equal 1, lists.uniq.size
       server.requests.each { |request| assert_includes request.body.b, lists.first.b }
       assert_equal ["ENOENT: No such file or directory, access '/nonexistent/file'", true],
@@ -134,11 +134,112 @@ class PrintModeTest < Minitest::Test
   end
 
   def test_a_call_of_an_unknown_tool_is_answered_with_an_error_and_the_run_goes_on
-    call = FakeLLM.reply(FakeLLM.tool_events(["t", "bash", {}]))
+    call = FakeLLM.reply(FakeLLM.tool_events(["t", "nope", {}]))
     FakeLLM.run(call, FakeLLM.reply(FakeLLM.text_events("done"))) do |url, server|
       assert_equal "done\n", prints(url, "-p", "hi")
       assert_equal 2, server.requests.size
-      assert_equal ["Tool bash not found", true], results_of(server.requests.last).first.values_at("content", "is_error")
+      assert_equal ["Tool nope not found", true], results_of(server.requests.last).first.values_at("content", "is_error")
+    end
+  end
+
+  SEARCH_TOOLS_EXE = File.expand_path("../support/tlruby_with_search_tools", __dir__)
+
+  # Runs one prompt in which the model makes +calls+, and returns what the model
+  # was sent back for each.
+  def results_of_calls(*calls, **options)
+    FakeLLM.run(FakeLLM.reply(FakeLLM.tool_events(*calls)), FakeLLM.reply(FakeLLM.text_events("done"))) do |url, server|
+      assert_equal "done\n", prints(url, "-p", "go", **options)
+      results_of(server.requests.last).map { |result| result.values_at("content", "is_error") }
+    end
+  end
+
+  def test_a_bash_call_runs_and_its_output_and_exit_code_go_back
+    Dir.mktmpdir("tlruby-e2e") do |dir|
+      results = results_of_calls(["t1", "bash", { command: "cd #{dir} && echo hi > out.txt && cat out.txt" }],
+                                 ["t2", "bash", { command: "echo oops >&2; exit 3", timeout: 5 }])
+
+      assert_equal [["hi\n", false], ["oops\n\n\nCommand exited with code 3", true]], results
+      assert_equal "hi\n", File.read(File.join(dir, "out.txt"))
+    end
+  end
+
+  def test_an_edit_call_changes_the_file_even_when_its_edits_are_a_string
+    Dir.mktmpdir("tlruby-e2e") do |dir|
+      path = File.join(dir, "a.rb")
+      File.write(path, "one\ntwo\n")
+      edits = JSON.generate([{ oldText: "two", newText: "2" }])
+      results = results_of_calls(["t1", "edit", { path: path, edits: edits }],
+                                 ["t2", "edit", { path: path, oldText: "one", newText: "1" }])
+
+      assert_equal [["Successfully replaced 1 block(s) in #{path}.", false]] * 2, results
+      assert_equal "1\n2\n", File.read(path)
+    end
+  end
+
+  def test_a_write_call_creates_the_file_and_its_folders
+    Dir.mktmpdir("tlruby-e2e") do |dir|
+      path = File.join(dir, "new/deep/a.txt")
+      results = results_of_calls(["t1", "write", { path: path, content: "made\n" }])
+
+      assert_equal [["Successfully wrote to #{path}", false]], results
+      assert_equal "made\n", File.read(path)
+    end
+  end
+
+  def test_grep_find_and_ls_run_when_they_are_chosen
+    Dir.mktmpdir("tlruby-e2e") do |dir|
+      File.write(File.join(dir, "a.txt"), "needle\n")
+      results = results_of_calls(["t1", "grep", { pattern: "needle", path: dir }],
+                                 ["t2", "find", { pattern: "*.txt", path: dir }],
+                                 ["t3", "ls", { path: dir }], command: SEARCH_TOOLS_EXE)
+
+      assert_equal [["a.txt:1: needle", false], ["a.txt", false], ["a.txt", false]], results
+    end
+  end
+
+  def test_a_tool_that_was_not_offered_is_not_run
+    assert_equal [["Tool ls not found", true]], results_of_calls(["t1", "ls", {}])
+  end
+
+  def test_ctrl_c_during_a_command_ends_its_whole_process_group
+    Dir.mktmpdir("tlruby-e2e") do |dir|
+      pids = File.join(dir, "pids")
+      command = "echo $$ >> #{pids}; sleep 30 & echo $! >> #{pids}; wait"
+      FakeLLM.run(FakeLLM.reply(FakeLLM.tool_events(["t1", "bash", { command: command }]))) do |url, _server|
+        status, output = interrupt_once(url, dir) { File.exist?(pids) && File.read(pids).count("\n") == 2 }
+
+        assert_equal [130, ""], [status.exitstatus, output]
+      end
+      started = File.readlines(pids).map(&:to_i)
+      wait_until(2) { started.none? { |pid| running?(pid) } }
+    ensure
+      File.readlines(pids).map(&:to_i).each { |pid| Process.kill(:KILL, pid) if running?(pid) } if File.exist?(pids)
+    end
+  end
+
+  def running?(pid)
+    stat = File.read("/proc/#{pid}/stat")
+    stat[stat.rindex(")") + 2] != "Z"
+  rescue Errno::ENOENT, Errno::ESRCH
+    false
+  end
+
+  # Starts a prompt, sends SIGINT once the block is true, and returns the status
+  # with everything printed.
+  def interrupt_once(url, home, &ready)
+    reader, writer = IO.pipe
+    pid = Process.spawn(FakeLLM.environment(url, home), FakeLLM::EXE, "-p", "go", out: writer, err: writer,
+                        pgroup: true)
+    writer.close
+    wait_until(10, &ready)
+    Process.kill(:INT, -pid)
+    status = nil
+    wait_until(5) { (status = Process.wait2(pid, Process::WNOHANG)&.last) }
+    [status, reader.read]
+  ensure
+    unless status
+      Process.kill(:KILL, pid)
+      Process.wait(pid)
     end
   end
 

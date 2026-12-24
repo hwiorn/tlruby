@@ -1,0 +1,37 @@
+module TLRuby
+  module Tools
+    # A line diff, and the two forms edit reports it in.
+    class LineDiff
+      MAX_DISTANCE: Integer
+
+      class Line
+        attr_reader kind: (:same | :removed | :added)
+        attr_reader text: String
+
+        def initialize: ((:same | :removed | :added) kind, String text) -> void
+        def changed?: () -> bool
+      end
+
+      @width: Integer
+      @lines: Array[Line]
+
+      def initialize: (String before, String after) -> void
+      def first_changed_line: () -> Integer?
+      def numbered: (Integer context) -> String
+      def patch: (String path, Integer context) -> String
+
+      private
+
+      def row: (String sign, Integer number, Line line) -> String
+      def shown: (Integer size, Integer context, bool after_change, bool before_change) -> [Integer, Integer]
+      def hunks: (Integer context) -> Array[Range[Integer]]
+      def hunk: (Range[Integer] range) -> String
+      def patch_row: (Line line) -> String
+      def diff: (Array[String] before, Array[String] after) -> Array[Line]
+      def removals_first: (Array[Line] lines) -> Array[Line]
+      def changes: (Array[String] before, Array[String] after) -> Array[Line]
+      def search: (Array[String] before, Array[String] after) -> Array[Array[Integer]]?
+      def walk_back: (Array[String] before, Array[String] after, Array[Array[Integer]] trace) -> Array[Line]
+    end
+  end
+end

@@ -1,0 +1,45 @@
+module TLRuby
+  module Tools
+    # The end of a command's output, and the file that holds all of it.
+    class OutputAccumulator
+      ROLLING_BYTES: Integer
+
+      @dir: String
+      @prefix: String
+      @pending: String
+      @older: String
+      @recent: String
+      @older_starts_a_line: bool
+      @raw_bytes: Integer
+      @bytes: Integer
+      @newlines: Integer
+      @held: Array[String]
+      @file: File?
+
+      attr_reader path: String?
+      attr_reader error: String?
+      # The size of the last line while no newline has ended it.
+      attr_reader last_line_bytes: Integer
+
+      def initialize: (dir: String, prefix: String) -> void
+      def append: (String bytes) -> void
+      def finish: () -> void
+      def total_lines: () -> Integer
+      def snapshot: () -> Truncate::Truncation
+
+      private
+
+      def long?: () -> bool
+      def decode: (String bytes) -> void
+      def whole_length: (String bytes) -> Integer
+      def add: (String text) -> void
+      def turn_over: () -> void
+      def retained: () -> String
+      def save: (String bytes) -> void
+      def open_file: () -> void
+      def write: (String bytes) -> void
+      def close: () -> void
+      def give_up: (SystemCallError error, String operation) -> void
+    end
+  end
+end

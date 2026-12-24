@@ -4,6 +4,8 @@ module TLRuby
     module Truncate
       MAX_LINES: Integer
       MAX_BYTES: Integer
+      ANY_LINES: Integer
+      MAX_LINE_CHARS: Integer
 
       class Truncation
         attr_reader content: String
@@ -12,13 +14,15 @@ module TLRuby
         attr_reader total_bytes: Integer
         attr_reader output_lines: Integer
         attr_reader first_line_exceeds_limit: bool
+        attr_reader last_line_partial: bool
         attr_reader max_lines: Integer
         attr_reader max_bytes: Integer
 
         def initialize: (content: String, truncated_by: String?, total_lines: Integer, total_bytes: Integer,
                          output_lines: Integer, first_line_exceeds_limit: bool, max_lines: Integer,
-                         max_bytes: Integer) -> void
+                         max_bytes: Integer, ?last_line_partial: bool) -> void
         def truncated: () -> bool
+        def of: (truncated_by: String?, total_lines: Integer, total_bytes: Integer) -> Truncation
         def to_h: () -> Hash[Symbol, (String | Integer | bool)?]
       end
 
@@ -29,7 +33,17 @@ module TLRuby
       def self.head: (String content, ?max_lines: Integer, ?max_bytes: Integer, ?total_lines: Integer?,
                       ?total_bytes: Integer?) -> Truncation
 
+      def self.tail: (String content, ?max_lines: Integer, ?max_bytes: Integer) -> Truncation
+
+      def self.line: (String text) -> [String, bool]
+
       def self.lines: (String content) -> Array[String]
+
+      private
+
+      def self.last_lines: (Array[String] lines, Integer max_lines, Integer max_bytes) -> [Array[String], bool, bool]
+      def self.blank?: (String line) -> bool
+      def self.last_bytes: (String text, Integer count) -> String
     end
   end
 end

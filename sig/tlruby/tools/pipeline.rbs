@@ -24,7 +24,16 @@ module TLRuby
       def description: () -> String
       def parameters: () -> Hash[String, LLM::json]
       def changed_path: (Hash[String, LLM::json] arguments) -> String?
+      def respond_to?: (Symbol name) -> bool
       def execute: (Hash[String, LLM::json] arguments, signal: _Signal?) ?{ (Result partial) -> void } -> Result
+    end
+
+    # A tool that rewrites its arguments before the schema check. It must not
+    # change the Hash it is given.
+    interface _Preparing
+      include _Runnable
+
+      def prepare_arguments: (Hash[String, LLM::json] arguments) -> Hash[String, LLM::json]
     end
 
     # Where the tools and their hooks are looked up. A plugin's context is one.
@@ -105,7 +114,7 @@ module TLRuby
 
       @registry: _Registry
       @asker: _Asker?
-      @locks: Hash[String, Async::Semaphore]
+      @files: FileQueue
 
       def initialize: (_Registry registry, ?asker: _Asker?) -> void
       def tools: () -> Array[TLRuby::Plugin::_Tool]
@@ -115,11 +124,11 @@ module TLRuby
 
       private
 
+      def prepared_call: (_Runnable tool, LLM::ToolCall call) -> LLM::ToolCall
       def gate: (LLM::ToolCall call, Hash[String, LLM::json] arguments) -> (Hash[String, LLM::json] | Result)
       def run: (Prepared prepared, _Signal? signal) ?{ (Result partial) -> void } -> Result
       def review: (LLM::ToolCall call, Result result) -> Result
       def one_at_a_time: (String? path) { () -> Result } -> Result
-      def key: (String path) -> String
       def refusal: (String text) -> Result
     end
   end
