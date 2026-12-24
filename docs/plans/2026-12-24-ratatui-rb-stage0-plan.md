@@ -179,3 +179,12 @@ end
 ## 완료 후
 
 전체 CI 명령(`bundle exec rbs -I sig validate`, `bundle exec rake`, `gem build ratatui-rb.gemspec --strict`)을 통과시키고, 변경 요약과 커밋을 사용자에게 넘긴다.
+
+### 작업 7: 이미지를 정한 크기 안으로 줄인다
+
+- 요구사항: REQ-RTUI-9 (2026-12-25 추가)
+- 순서: 작업 5 다음, 작업 6(서명, 호환성, 문서) 전
+- 파일: `ext/ratatui_rb/src/image_data.rs`, `ext/ratatui_rb/src/lib.rs`, `lib/ratatui.rb`, `ext/ratatui_rb/Cargo.toml`, `sig/ratatui.rbs`, `spec/image_data_spec.rb`
+- 만들 것: `Ratatui::ImageData.fit(bytes, max_width:, max_height:, max_bytes:)`. `image` crate에서 PNG, JPEG, GIF, WebP, BMP만 켠다. Pi의 크기와 품질 순서를 따른다. 해제할 메모리에 상한을 두고, 계산하는 동안 GVL을 놓는다.
+- 완료 조건: Pi와 같은 기준으로 줄이고, 속인 크기의 이미지는 메모리를 쓰기 전에 거부한다
+- 검증: `bundle exec rspec spec/image_data_spec.rb`, `bundle exec rake`, `bundle exec rspec spec/interactive_spec.rb spec/terminal_spec.rb spec/events_spec.rb`, `script/check-types`

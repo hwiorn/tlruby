@@ -1015,6 +1015,53 @@
           "expect_output": "PROOF OK"
         }
       }
+    },
+    {
+      "id": "20",
+      "title": "큰 이미지를 Pi처럼 줄여서 보낸다",
+      "acceptance": [
+        "한도를 넘는 이미지는 줄여서, 한도 안의 이미지는 그대로 모델에 전달된다"
+      ],
+      "depends_on": [],
+      "covers": [
+        "REQ-IMG-1"
+      ],
+      "layers": [
+        "user_contract",
+        "runtime_logic",
+        "wiring"
+      ],
+      "files": [
+        "lib/tlruby/image.rb",
+        "lib/tlruby/tools/read.rb",
+        "test/image_test.rb",
+        "test/e2e/print_mode_test.rb"
+      ],
+      "readiness": [
+        {
+          "command": "bin/test test/image_test.rb",
+          "expect_exit": 1,
+          "expect_output": "image was sent at its original size"
+        }
+      ],
+      "verification": {
+        "boundary": {
+          "command": "bin/test test/image_test.rb",
+          "expect_output": "0 failures, 0 errors"
+        },
+        "blast_radius": {
+          "command": "bin/check",
+          "expect_output": "CHECK OK"
+        },
+        "wiring": {
+          "command": "bin/test test/e2e/print_mode_test.rb",
+          "expect_output": "0 failures, 0 errors"
+        },
+        "direct_proof": {
+          "command": "script/proof 20",
+          "expect_output": "PROOF OK"
+        }
+      }
     }
   ]
 }
