@@ -1,0 +1,37 @@
+module TLRuby
+  module Image
+    MAX_SIDE: Integer
+    MAX_BYTES: Integer
+    MAX_INPUT_BYTES: Integer
+    MAX_ENCODED_BYTES: Integer
+    READ_BYTES: Integer
+    SENT_TYPES: Array[String]
+    POLL: Float
+    ONE_AT_A_TIME: Thread::Mutex
+
+    # An image that has been through prepare, so nothing prepares it again.
+    class Sent < LLM::Image
+    end
+
+    # What is sent for one image: the picture, or nil when it is left out, and
+    # what the model is told about it, or nil when nothing changed.
+    class Prepared
+      attr_reader image: Sent?
+      attr_reader note: String?
+
+      def initialize: (image: Sent?, note: String?) -> void
+    end
+
+    def self.prepare: (String bytes, String mime_type, ?signal: Tools::_Signal?) -> Prepared
+    def self.prepare_file: (String path, String mime_type, ?signal: Tools::_Signal?) -> Prepared
+    def self.within_limits: (Array[LLM::input] content, ?signal: Tools::_Signal?) -> Array[LLM::input]
+    def self.prepared: (String mime_type, Tools::_Signal? signal) { () -> (Ratatui::ImageData | String) } -> Prepared
+    def self.aside: [T] (Tools::_Signal? signal) { () -> T } -> T?
+    def self.fit_file: (String path) -> (Ratatui::ImageData | String)
+    def self.too_large: (String subject) -> String
+    def self.fit: (String bytes) -> (Ratatui::ImageData | String)
+    def self.omitted: (String reason) -> Prepared
+    def self.conversion_hint: (String declared, String sent) -> String?
+    def self.dimension_hint: (Ratatui::ImageData fitted) -> String?
+  end
+end

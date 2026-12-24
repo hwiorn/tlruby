@@ -210,6 +210,7 @@ module TLRuby
         images = [] #: Array[LLM::Image]
         return [text, images] if @args.file_args.empty?
 
+        require_relative "image"
         require_relative "tools/path"
         require_relative "tools/read"
         @args.file_args.each { |given| attach(given, text, images) }
@@ -221,9 +222,8 @@ module TLRuby
         raise Refused, "File not found: #{path}" unless File.exist?(path)
         return if File.empty?(path)
 
-        bytes = File.binread(path)
-        type = Tools::Read.image_type(bytes.byteslice(0, 4100).to_s)
-        content = type ? picture(bytes, type, images) : "\n#{plain(bytes)}\n"
+        type = Tools::Read.image_type(File.binread(path, Tools::Read::SNIFF_BYTES).to_s)
+        content = type ? picture(path, type, images) : "\n#{plain(File.binread(path))}\n"
         text << "<file name=\"#{CLI.text(path)}\">#{content}</file>\n"
       rescue SystemCallError => error
         raise Refused, "Could not read file #{given}: #{error.message}"
@@ -232,15 +232,11 @@ module TLRuby
       def plain(bytes) = bytes.force_encoding(Encoding::UTF_8).scrub.delete_prefix("\uFEFF")
 
       # Adds the image and returns what its file tag says.
-      def picture(bytes, type, images)
-        return "[Image omitted: tlruby cannot convert BMP images yet.]" if type == "image/bmp"
-
-        if (bytes.bytesize + 2) / 3 * 4 >= Tools::Read::MAX_IMAGE_BASE64_BYTES
-          return "[Image omitted: could not be resized below the inline image size limit.]"
-        end
-
-        images << LLM::Image.new(data: [bytes].pack("m0"), mime_type: type)
-        ""
+      def picture(path, type, images)
+        prepared = Image.prepare_file(path, type)
+        image = prepared.image
+        images << image if image
+        prepared.note.to_s
       end
     end
 

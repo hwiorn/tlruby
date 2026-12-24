@@ -3,6 +3,7 @@
 require "test_helper"
 require "support/fake_llm"
 require "support/session_files"
+require "support/images"
 
 class PrintModeTest < Minitest::Test
   include SessionFiles
@@ -1123,6 +1124,50 @@ class PrintModeTest < Minitest::Test
         assert_equal ["<file name=\"#{File.realpath(project)}/dot.png\"></file>\nwhat"],
                      content.filter_map { |block| block["text"] }
         assert_equal ["image/png"], content.filter_map { |block| block.dig("source", "media_type") }
+      end
+    end
+  end
+
+  def test_an_oversized_image_is_sent_smaller_however_it_comes_and_saved_as_it_was_sent
+    in_a_project do |home, project|
+      File.binwrite(File.join(project, "attached.png"), TestImages.png(2500, 100))
+      File.binwrite(File.join(project, "read.png"), TestImages.png(100, 2500))
+      call = FakeLLM.reply(FakeLLM.tool_events(["t1", "read", { path: "read.png" }]))
+      FakeLLM.run(call, FakeLLM.reply(FakeLLM.text_events("done"))) do |url, server|
+        assert_equal "done\n", prints(url, "-p", "@attached.png", "look", home: home, chdir: project)
+
+        attached = sent(server).first.dig("messages", 0, "content")
+        assert_equal ["<file name=\"#{File.realpath(project)}/attached.png\">" \
+                      "[Image: original 2500x100, displayed at 2000x80. " \
+                      "Multiply coordinates by 1.25 to map to original image.]</file>\nlook"],
+                     attached.filter_map { |block| block["text"] }
+        answered = results_of(server.requests.last).first.fetch("content")
+        assert_equal "Read image file read.png [image/png]\n[Image: original 100x2500, displayed at 80x2000. " \
+                     "Multiply coordinates by 1.25 to map to original image.]", answered.first.fetch("text")
+
+        shown = [*attached, *answered].filter_map { |block| block.dig("source", "data") }
+        assert_equal [[2000, 80], [80, 2000]], shown.map { |data| TestImages.size_of(data.unpack1("m0")) }
+        saved = records(session_files(home).fetch(0)).filter_map { |record| record["message"] }
+                                                     .flat_map { |message| Array(message["content"]) }
+                                                     .filter_map { |block| block["data"] if block["type"] == "image" }
+        assert_equal shown, saved
+      end
+    end
+  end
+
+  def test_an_image_that_cannot_be_read_is_left_out_and_the_run_goes_on
+    in_a_project do |home, project|
+      File.binwrite(File.join(project, "lies.png"), TestImages.png_claiming(100_000, 100_000))
+      reason = "[Image omitted: the image of 100000x100000 is more than the limit of 150 megapixels.]"
+      call = FakeLLM.reply(FakeLLM.tool_events(["t1", "read", { path: "lies.png" }]))
+      FakeLLM.run(call, FakeLLM.reply(FakeLLM.text_events("done"))) do |url, server|
+        assert_equal "done\n", prints(url, "-p", "@lies.png", "look", home: home, chdir: project)
+
+        assert_equal "<file name=\"#{File.realpath(project)}/lies.png\">#{reason}</file>\nlook",
+                     sent(server).first.dig("messages", 0, "content", 0, "text")
+        assert_equal "Read image file lies.png [image/png]\n#{reason}",
+                     results_of(server.requests.last).first.fetch("content")
+        refute_includes server.requests.last.body, "base64"
       end
     end
   end

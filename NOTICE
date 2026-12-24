@@ -17,7 +17,9 @@ overflow detection and their test cases. Also the command line options and
 their error texts, the @file arguments, the settings, models and key files
 and how a key is written, the system prompt, the tools' prompt snippets and
 the search for instruction files, the JSON mode events, the mapping of
-thinking levels and the copying of a session.
+thinking levels and the copying of a session. Also the limits, hints and
+order of attempts for images sent to a model, and the handling of images in
+tool results.
 
 MIT License
 

@@ -4,6 +4,7 @@
 # (packages/coding-agent/src/core/tools/read.ts and utils/mime.ts at 9d2e941),
 # MIT License, Copyright (c) 2026 Earendil Inc. See NOTICE.
 
+require_relative "../image"
 require_relative "files"
 require_relative "path"
 require_relative "pipeline"
@@ -28,8 +29,6 @@ module TLRuby
       }.freeze
       CHUNK_BYTES = 64 * 1024
       SNIFF_BYTES = 4100
-      # Pi's inline image limit. Without an image library a larger one cannot be resized.
-      MAX_IMAGE_BASE64_BYTES = 4_718_592
       PNG_SIGNATURE = "\x89PNG\r\n\x1A\n".b
 
       class Lines
@@ -185,22 +184,16 @@ module TLRuby
       def read(path, offset, limit, signal)
         spelling, found = Path.find(path, @cwd)
         type = Read.image_type(File.binread(found, SNIFF_BYTES).to_s)
-        type ? image(found, spelling, type) : page(found, spelling, offset, limit, signal)
+        type ? image(found, spelling, type, signal) : page(found, spelling, offset, limit, signal)
       rescue SystemCallError => error
         raise Files.failure(error, "access", Path.resolve(path, @cwd))
       end
 
-      def image(path, spelling, type)
-        note = "Read image file #{spelling} [#{type}]"
-        if type == "image/bmp"
-          return Result.text("#{note}\n[Image omitted: could not be converted to a supported inline image format.]")
-        end
-        if (File.size(path) + 2) / 3 * 4 >= MAX_IMAGE_BASE64_BYTES
-          return Result.text("#{note}\n[Image omitted: could not be resized below the inline image size limit.]")
-        end
-
-        data = [File.binread(path)].pack("m0")
-        Result.new([LLM::Text.new(note), LLM::Image.new(data: data, mime_type: type)])
+      def image(path, spelling, type, signal)
+        prepared = Image.prepare_file(path, type, signal: signal)
+        picture = prepared.image
+        note = ["Read image file #{spelling} [#{picture&.mime_type || type}]", prepared.note].compact.join("\n")
+        Result.new([LLM::Text.new(note), picture].compact)
       end
 
       def page(path, spelling, offset, limit, signal)

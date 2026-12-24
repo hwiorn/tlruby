@@ -6,7 +6,6 @@ module TLRuby
       PARAMETERS: Hash[String, LLM::json]
       CHUNK_BYTES: Integer
       SNIFF_BYTES: Integer
-      MAX_IMAGE_BASE64_BYTES: Integer
       PNG_SIGNATURE: String
 
       # Picks the lines a read shows out of a file fed to it in chunks, holding
@@ -62,7 +61,7 @@ module TLRuby
       private
 
       def read: (String path, Integer? offset, Integer? limit, _Signal? signal) -> Result
-      def image: (String path, String spelling, String type) -> Result
+      def image: (String path, String spelling, String type, _Signal? signal) -> Result
       def page: (String path, String spelling, Integer? offset, Integer? limit, _Signal? signal) -> Result
       def scan: (String path, Lines lines, _Signal? signal) -> void
       def note: (String spelling, Integer start, Integer? limit, Lines lines, Truncate::Truncation cut) -> String
