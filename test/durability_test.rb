@@ -1,0 +1,311 @@
+# frozen_string_literal: true
+
+require "test_helper"
+require "support/session_files"
+
+# The real exe/tlruby is ended at chosen and at random moments, or its disk is
+# made to run out, and then asked to go on.
+class DurabilityTest < Minitest::Test
+  include SessionFiles
+
+  ROOT = File.expand_path("..", __dir__)
+
+  def setup
+    @root = Dir.mktmpdir("tlruby-durability")
+    @home = File.join(@root, "home")
+    @project = File.join(@root, "project")
+    Dir.mkdir(@home)
+    Dir.mkdir(@project)
+    @written = File.join(@project, "a.txt")
+  end
+
+  def teardown = FileUtils.rm_rf(@root)
+
+  def run_in_project(url, *args, **options) = tlruby(url, @home, *args, chdir: @project, **options)
+
+  # A model that asks for the write until its history holds an answer to it, as
+  # one that cannot see what it already asked for would.
+  def writer(id = "toolu_1", content: "x")
+    lambda do |request|
+      answered = request.json["messages"].any? do |message|
+        Array(message["content"]).grep(Hash).any? { |block| block["tool_use_id"] == id }
+      end
+      next FakeLLM.reply(FakeLLM.text_events("done")) if answered
+
+      FakeLLM.reply(FakeLLM.tool_events([id, "write", { path: "a.txt", content: content }]))
+    end
+  end
+
+  # Ends a run at +moment+, removes what it wrote and goes on in its session.
+  def interrupt_and_resume(moment)
+    FakeLLM.run(writer) do |url, server|
+      _, _, status = run_in_project(url, "-p", "써 줘", at: moment)
+      assert_equal Signal.list.fetch("KILL"), status.termsig
+      wrote = File.exist?(@written)
+      FileUtils.rm_f(@written)
+
+      saved = session_files(@home)
+      session = saved.empty? ? [] : ["--session", saved.first]
+      out, err, status = run_in_project(url, "-p", "계속", *session)
+
+      refute_path_exists @written, "interrupted write ran again"
+      assert_equal 1, saved.size
+      assert_equal ["done\n", 0], [out, status.exitstatus]
+      assert_equal "warning: 1 tool call was interrupted and was not run again\n", err
+      yield wrote, tool_results(server.requests.last), records(saved.first)
+    end
+  end
+
+  def test_a_write_whose_result_was_lost_is_not_run_again
+    interrupt_and_resume("after-execute") do |wrote, results, written|
+      assert wrote, "the write should have happened before the kill"
+      assert_equal [["toolu_1", true]], results.map { |result| result.values_at("tool_use_id", "is_error") }
+      assert_includes results.first["content"], "It had started, so it may have finished"
+      assert_includes results.first["content"], "It was not run again."
+      marks = written.select { |record| record["customType"] == "tlruby.tool_start" }
+      assert_equal [{ "toolCallId" => "toolu_1", "toolName" => "write" }], marks.map { |mark| mark["data"] }
+      assert_equal 1, written.count { |record| record.dig("message", "role") == "toolResult" }
+    end
+  end
+
+  def test_a_write_killed_before_it_touched_the_file_is_reported_as_started
+    interrupt_and_resume("before-execute") do |wrote, results, _|
+      refute wrote
+      assert_includes results.first["content"], "It had started"
+    end
+  end
+
+  def test_a_write_killed_before_it_started_is_reported_as_not_run
+    interrupt_and_resume("before-start") do |wrote, results, written|
+      refute wrote
+      assert_equal "The run was interrupted before this tool call started. It was not run.",
+                   results.first["content"]
+      assert_empty written.select { |record| record["customType"] == "tlruby.tool_start" }
+    end
+  end
+
+  def test_the_call_and_its_start_mark_are_on_disk_while_the_tool_runs
+    command = "cp \"$(find #{@home}/.tlruby -name '*.jsonl')\" seen.jsonl"
+    call = FakeLLM.reply(FakeLLM.tool_events(["toolu_1", "bash", { command: command }]))
+    FakeLLM.run(call, FakeLLM.reply(FakeLLM.text_events("done"))) do |url, _server|
+      run_in_project(url, "-p", "go")
+
+      seen = records(File.join(@project, "seen.jsonl"))
+      assert_equal "toolu_1", seen[-3].dig("message", "content", 0, "id")
+      assert_equal %w[tlruby.tool_calls tlruby.tool_start], seen.last(2).map { |record| record["customType"] }
+    end
+  end
+
+  def test_repeated_kills_and_resumes_keep_every_call_answered_once
+    replies = %w[one two three].flat_map do |id|
+      [FakeLLM.reply(FakeLLM.tool_events([id, "write", { path: "#{id}.txt", content: id }]))]
+    end
+    FakeLLM.run(*replies, FakeLLM.reply(FakeLLM.text_events("done"))) do |url, _server|
+      %w[before-start before-execute after-execute].each do |moment|
+        saved = session_files(@home)
+        session = saved.empty? ? [] : ["--session", saved.first]
+        _, _, status = run_in_project(url, "-p", moment, *session, at: moment)
+        assert_equal Signal.list.fetch("KILL"), status.termsig
+      end
+      out, = run_in_project(url, "-p", "end", "--session", session_files(@home).first)
+
+      assert_equal "done\n", out
+      assert_equal ["three.txt"], Dir.children(@project)
+      answered = records(session_files(@home).first).filter_map { |record| record.dig("message", "toolCallId") }
+      assert_equal %w[one two three], answered
+    end
+  end
+
+  def test_a_record_that_cannot_be_written_leaves_the_tool_unrun
+    FakeLLM.run(writer(content: "y" * 5000)) do |url, server|
+      out, err, status = run_in_project(url, "-p", "go", at: "file-size-limit", rlimit_fsize: 4000)
+
+      assert_equal [1, ""], [status.exitstatus, out]
+      assert_match(/\Acannot save the session to .*File too large.*\n\z/, err)
+      refute_path_exists @written
+      assert_equal 1, server.requests.size
+    end
+  end
+
+  def test_a_start_mark_that_cannot_be_written_leaves_the_tool_unrun
+    require "tlruby"
+    require "tlruby/session/store"
+    require "tlruby/tools/pipeline"
+    require "tlruby/tools/write"
+
+    outcome = apart do
+      Signal.trap("XFSZ", "IGNORE")
+      warnings = StringIO.new
+      path = File.join(@project, "s.jsonl")
+      store = TLRuby::Session::Store.open(path, cwd: @project, warnings: warnings)
+      store.record(TLRuby::LLM::UserMessage.new(content: "go"))
+      kernel = TLRuby::Kernel.new(warnings: warnings)
+      [TLRuby::Session::Plugin.new(store, warnings: warnings), TLRuby::Tools::Pipeline::Plugin.new,
+       TLRuby::Tools::Write::Plugin.new].each { |plugin| kernel.load(plugin) }
+      Process.setrlimit(:FSIZE, File.size(path))
+      call = TLRuby::LLM::ToolCall.new(id: "t1", name: "write", arguments: { "path" => @written, "content" => "x" })
+      result = kernel.service("tools").call(call)
+      JSON.generate([result.is_error, result.content.first.text, warnings.string])
+    end
+
+    failed, told_model, told_user = JSON.parse(outcome)
+    assert failed
+    assert_match(/\Acannot save the session to .*File too large/, told_model)
+    assert_match(/\Awrite did not run: cannot save the session to /, told_user)
+    refute_path_exists @written
+  end
+
+  def test_a_disk_that_fills_during_a_write_leaves_a_session_that_opens
+    long = FakeLLM.reply(FakeLLM.text_events("z" * 5000))
+    FakeLLM.run(long, FakeLLM.reply(FakeLLM.text_events("back"))) do |url, server|
+      _, err, status = run_in_project(url, "-p", "one", at: "file-size-limit", rlimit_fsize: 3000)
+      assert_equal 1, status.exitstatus
+      assert_match(/\Acannot save the session to .*File too large/, err)
+      path = session_files(@home).first
+      assert_equal 3000, File.size(path)
+
+      out, err, = run_in_project(url, "-p", "two", "--session", path)
+
+      assert_equal "back\n", out
+      assert_match(/\Awarning: skipped 1 unreadable line in .*\n\z/, err)
+      assert_equal %w[one two], server.requests.last.json["messages"].map { |message| message.dig("content", 0, "text") }
+      assert_equal 1, File.readlines(path).count { |line| !line.start_with?("{") || !line.end_with?("}\n") }
+    end
+  end
+
+  def test_a_half_written_last_line_is_dropped_with_a_notice
+    FakeLLM.run(text: "ok") do |url, server|
+      run_in_project(url, "-p", "one", "two")
+      path = session_files(@home).first
+      File.truncate(path, File.size(path) - 20)
+
+      out, err, = run_in_project(url, "-p", "three", "--session", path)
+
+      assert_equal "ok\n", out
+      assert_match(/\Awarning: skipped 1 unreadable line in #{path} \(line \d+\)\n\z/, err)
+      sent = server.requests.last.json["messages"]
+      assert_equal %w[one ok two three], sent.map { |message| message.dig("content", 0, "text") }
+      broken = File.readlines(path).grep_v(/\}\n\z/)
+      assert_equal 1, broken.size
+      assert broken.first.end_with?("\n"), "the next record was glued to the half line"
+    end
+  end
+
+  def test_an_empty_file_is_used_as_a_new_session
+    path = File.join(@root, "empty.jsonl")
+    File.write(path, "")
+    FakeLLM.run(text: "ok") do |url, _server|
+      out, err, = run_in_project(url, "-p", "hi", "--session", path)
+
+      assert_equal ["ok\n", ""], [out, err]
+      assert_equal %w[session model_change thinking_level_change message message],
+                   records(path).map { |record| record["type"] }
+    end
+  end
+
+  def test_one_record_is_on_disk_within_five_milliseconds
+    require "tlruby/llm/message"
+    require "tlruby/session/store"
+
+    # Inside the repository, so that the disk measured is the one it lives on
+    # and not a /tmp held in memory.
+    Dir.mktmpdir("tmp-sync", ROOT) do |folder|
+      store = TLRuby::Session::Store.open(File.join(folder, "s.jsonl"), cwd: folder, warnings: StringIO.new)
+      store.record(TLRuby::LLM::UserMessage.new(content: "first"))
+      times = Array.new(100) do
+        message = TLRuby::LLM::UserMessage.new(content: "x" * 2000)
+        started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+        store.record(message)
+        (Process.clock_gettime(Process::CLOCK_MONOTONIC) - started) * 1000
+      end.sort
+      store.close
+      puts format("one record: median %.2f ms, p95 %.2f ms, max %.2f ms", times[50], times[95], times.last)
+
+      assert_operator times[50], :<=, 5.0
+    end
+  end
+
+  # A model that answers each prompt with one bash call and then a word.
+  def crasher
+    asked = 0
+    lambda do |request|
+      last = request.json["messages"].last["content"]
+      next FakeLLM.reply(FakeLLM.text_events("ok")) if Array(last).grep(Hash).any? { |block| block["type"] == "tool_result" }
+
+      id = "toolu_#{asked += 1}"
+      FakeLLM.reply(FakeLLM.tool_events([id, "bash", { command: "echo #{id} >> ran.log" }]))
+    end
+  end
+
+  # One run of +prompts+ that is killed once the server has been asked +after+
+  # more times, unless it ends first. Returns what it wrote to stderr.
+  def run_and_kill(url, server, prompts, after:, pause:)
+    session = session_files(@home).first
+    errors = File.join(@root, "errors")
+    target = server.requests.size + after
+    pid = Process.spawn(environment(url, @home), FakeLLM::EXE, "-p", *prompts, *(["--session", session] if session),
+                        chdir: @project, out: File::NULL, err: errors)
+    ended = nil
+    wait_until(30) { server.requests.size >= target || (ended = Process.wait(pid, Process::WNOHANG)) }
+    unless ended
+      sleep pause
+      finish(pid)
+      pid = nil
+    end
+    File.read(errors)
+  ensure
+    finish(pid) if pid && !ended
+  end
+
+  def finished_turns
+    path = session_files(@home).first
+    path ? records(path).count { |record| record.dig("message", "stopReason") == "stop" } : 0
+  end
+
+  def test_three_hundred_turns_survive_being_killed_at_random_moments
+    seed = Integer(ENV.fetch("CRASH_SEED") { Random.new_seed % 1_000_000 }.to_s)
+    puts "crash test seed #{seed} (CRASH_SEED=#{seed} repeats it)"
+    random = Random.new(seed)
+    started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+    runs = 0
+    notices = []
+    FakeLLM.run(crasher) do |url, server|
+      while finished_turns < 300 && Process.clock_gettime(Process::CLOCK_MONOTONIC) - started < 60
+        prompts = Array.new(20) { |index| "run #{runs} turn #{index}" }
+        notices.concat(run_and_kill(url, server, prompts, after: random.rand(1..30),
+                                                          pause: random.rand * 0.02).lines)
+        runs += 1
+      end
+      out, err, status = run_in_project(url, "-p", "last", "--session", session_files(@home).first)
+      assert_equal ["ok\n", 0], [out, status.exitstatus], "seed #{seed}: #{err}"
+      notices.concat(err.lines)
+    end
+    elapsed = Process.clock_gettime(Process::CLOCK_MONOTONIC) - started
+    puts format("%d turns, %d runs, %.1f s", finished_turns, runs + 1, elapsed)
+
+    expected = /\Awarning: (skipped \d+ unreadable lines? in |\d+ tool calls? w(as|ere) interrupted)/
+    assert_empty notices.grep_v(expected), "seed #{seed}"
+    assert_operator finished_turns, :>=, 300, "seed #{seed}"
+    assert_intact(session_files(@home).first, seed)
+    assert_operator elapsed, :<=, 60, "seed #{seed}"
+  end
+
+  def assert_intact(path, seed)
+    written = records(path).drop(1)
+    ids = written.map { |record| record["id"] }
+    assert_equal ids.uniq, ids, "seed #{seed}: an id was used twice"
+    known = ids.to_h { |id| [id, true] }
+    lost = written.reject { |record| record["parentId"].nil? || known[record["parentId"]] }
+    assert_empty lost, "seed #{seed}: entries lost their parent"
+
+    called = written.flat_map { |record| Array(record.dig("message", "content")) }
+                    .select { |block| block["type"] == "toolCall" }.map { |block| block["id"] }
+    answered = written.filter_map { |record| record.dig("message", "toolCallId") }
+    assert_equal called.sort, answered.sort, "seed #{seed}: every call has one result"
+
+    ran = File.readlines(File.join(@project, "ran.log"), chomp: true)
+    assert_equal ran.uniq, ran, "seed #{seed}: interrupted write ran again"
+    marked = written.filter_map { |record| record.dig("data", "toolCallId") }
+    assert_empty ran - (called & marked), "seed #{seed}: a tool ran before it was on disk"
+  end
+end

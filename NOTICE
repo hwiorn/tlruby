@@ -8,8 +8,9 @@ commit 9d2e941): the Anthropic Messages client, message and event shapes,
 server-sent event decoder, JSON repair, streaming JSON rules, agent loop and
 events, tool call pipeline, argument coercion, read, bash, edit, write, grep,
 find and ls tools, edit matching and diffs, bash output accumulation and shell
-handling, file mutation queue, output truncation, path handling and text print
-mode.
+handling, file mutation queue, output truncation, path handling, text print
+mode, and the session manager: the version 3 entry format, context building,
+message kinds, migrations and session lookup.
 
 MIT License
 

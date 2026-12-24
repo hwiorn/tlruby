@@ -1,0 +1,79 @@
+module TLRuby
+  module Session
+    class Store
+      HEADER_LIMIT: Integer
+
+      @path: String?
+      @warnings: Kernel::_Warnings
+      @header: record
+      @entries: Array[record]
+      @ids: Hash[String, bool]
+      @lock: Lock?
+      @written: bool
+      @torn: bool
+      @mutex: Thread::Mutex
+
+      attr_reader path: String?
+      attr_reader header: record
+      attr_reader entries: Array[record]
+
+      def self.folder: (String home, String cwd) -> String
+      def self.create: (String folder, cwd: String, warnings: Kernel::_Warnings) -> Store
+      def self.open: (String path, cwd: String, warnings: Kernel::_Warnings) -> Store
+      def self.memory: (cwd: String) -> Store
+      def self.find: (String argument, home: String, cwd: String) -> String
+
+      private
+
+      def self.match: (String root, String name, String argument) -> [String, record]?
+      def self.headers: (String folder) -> Array[[String, record]]
+      def self.read_header: (String path) -> record?
+
+      public
+
+      def initialize: (cwd: String, ?warnings: Kernel::_Warnings, ?path: String?, ?folder: String?) -> void
+      def id: () -> String
+      def cwd: () -> String?
+      def leaf_id: () -> String?
+      def branch: () -> Array[record]
+      def messages: () -> Array[LLM::message]
+      def model: () -> [String, String]?
+      def start: (provider: String, model: String) -> void
+      def resume: () -> Array[LLM::message]
+      def record: (LLM::message said) -> void
+      def tool_started: (LLM::ToolCall call) -> void
+      def append: (*record entries) -> Array[record]
+      def close: () -> void
+
+      private
+
+      def take: (String path) -> void
+      def load: (String path) -> void
+      def repair: (String path, Array[[String, record?]] lines) -> void
+      def adopt: (String path, Array[[String, record?]] lines) -> void
+      def report: (String path, Array[Integer] unreadable) -> void
+      def stamp: (record entry, String? parent) -> record
+      def persist: (Array[record] entries, String lines) -> void
+      def publish: (String path, String data) -> void
+      def add: (String path, String data) -> void
+      def write_all: (File file, String data) -> void
+      def make_folder: (String folder) -> void
+      def sync_folder: (String folder) -> void
+      def notify: (String message) -> void
+      def cannot_save: (String? path, SystemCallError error) -> Error
+    end
+
+    class Plugin
+      @store: Store
+      @warnings: Kernel::_Warnings
+
+      def initialize: (Store store, warnings: Kernel::_Warnings) -> void
+      def name: () -> String
+      def apply: (TLRuby::Plugin::Context context) -> void
+
+      private
+
+      def started: (LLM::ToolCall call) -> void
+    end
+  end
+end

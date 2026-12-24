@@ -29,7 +29,7 @@ def ask_once
                env: FakeLLM.environment(url, home), expected_output: "안녕하세요\n")
       abort "script/proof: expected one request" unless server.requests.size == 1
     end
-    untouched = File.binread(settings) == "{}\n" && Dir.children(home) == [".pi"]
+    untouched = File.binread(settings) == "{}\n" && Dir.children(home) - [".tlruby"] == [".pi"]
     abort "script/proof: the HOME directory changed" unless untouched
   end
 end
@@ -80,6 +80,51 @@ def change_and_run_a_file
   end
 end
 
+# The command is killed while its tool runs, then asked to go on: the call is
+# answered as interrupted and is not run again.
+def survive_a_kill
+  Dir.mktmpdir("tlruby-proof") do |home|
+    call = FakeLLM.reply(FakeLLM.tool_events(["toolu_1", "bash", { command: "echo ran >> ran.log; kill -9 $PPID" }]))
+    FakeLLM.run(call, FakeLLM.reply(FakeLLM.text_events("이어서 했습니다"))) do |url, server|
+      env = FakeLLM.environment(url, home).merge("BUNDLE_GEMFILE" => File.join(ROOT, "Gemfile"))
+      command = ["bundle", "exec", FakeLLM::EXE, "-p"]
+      _, status = Open3.capture2e(env, *command, "파일에 적어 줘", chdir: home)
+      puts "first run: #{status}"
+      abort "script/proof: the run was not killed" unless status.termsig == Signal.list.fetch("KILL")
+
+      path, = Dir.glob(File.join(home, ".tlruby/agent/sessions/*/*.jsonl"))
+      abort "script/proof: no session file was left" unless path
+
+      go_on(env, command, path, home, server)
+    end
+  end
+end
+
+def go_on(env, command, path, home, server)
+  output, status = Open3.capture2e(env, *command, "계속해", "--session", path, chdir: home, binmode: true)
+  puts "second run: #{status}", output.force_encoding(Encoding::UTF_8)
+  expected = "warning: 1 tool call was interrupted and was not run again\n이어서 했습니다\n"
+  abort "script/proof: the session did not go on" unless status.success? && output == expected
+
+  runs = File.readlines(File.join(home, "ran.log"))
+  puts "the command ran #{runs.size} time(s)"
+  abort "script/proof: the interrupted command ran again" unless runs == ["ran\n"]
+
+  result = server.requests.last.json.fetch("messages").flat_map { |message| Array(message["content"]) }
+                 .find { |block| block["type"] == "tool_result" }
+  puts "tool_result sent back: #{result.values_at("is_error", "content").inspect}"
+  abort "script/proof: the model was not told" unless result["content"].include?("It had started")
+
+  show_session(path)
+end
+
+def show_session(path)
+  puts File.readlines(path).map { |line| JSON.parse(line).values_at("type", "customType").compact.join(" ") }
+  modes = [path, File.dirname(path)].map { |name| File.stat(name).mode.to_s(8)[-3..] }
+  puts "file and folder modes: #{modes.join(" and ")}"
+  abort "script/proof: others can read the session" unless modes == %w[600 700]
+end
+
 SCENES = {
   "1" => lambda do
     run_step("exe/tlruby", "--version", expected_output: "tlruby 0.1.0\n")
@@ -87,7 +132,8 @@ SCENES = {
   end,
   "2" => -> { ask_once },
   "3" => -> { read_through_a_tool },
-  "4" => -> { change_and_run_a_file }
+  "4" => -> { change_and_run_a_file },
+  "5" => -> { survive_a_kill }
 }.freeze
 
 scene = SCENES[ARGV.first] if ARGV.size == 1

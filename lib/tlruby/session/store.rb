@@ -1,0 +1,387 @@
+# frozen_string_literal: true
+
+# Adapted from Pi's session manager
+# (packages/coding-agent/src/core/session-manager.ts and main.ts at 9d2e941),
+# MIT License, Copyright (c) 2026 Earendil Inc. See NOTICE.
+
+require "json"
+require "securerandom"
+require_relative "entry"
+require_relative "lock"
+require_relative "migrate"
+
+module TLRuby
+  module Session
+    # One conversation, kept in a Pi version 3 session file or, without a path,
+    # in memory only. A record that has been appended is on disk: each one is
+    # followed by fdatasync, and a new file or folder by fsync of its folder.
+    # The file is only added to; an older version is rewritten once, into a new
+    # file that takes its place.
+    class Store
+      # How far into a file its header is looked for when only that is wanted.
+      HEADER_LIMIT = 1 << 20
+
+      # @dynamic path, header, entries
+      attr_reader :path, :header, :entries
+
+      # Where the sessions of +cwd+ are kept.
+      def self.folder(home, cwd)
+        File.join(home, ".tlruby", "agent", "sessions", "--#{cwd.sub(%r{\A[/\\]}, "").tr("/\\\\:", "-")}--")
+      end
+
+      # A new session in a file of its own in +folder+.
+      def self.create(folder, cwd:, warnings:) = new(cwd: cwd, warnings: warnings, folder: folder)
+
+      # The session at +path+, which may not exist yet.
+      def self.open(path, cwd:, warnings:) = new(cwd: cwd, warnings: warnings, path: File.expand_path(path))
+
+      def self.memory(cwd:) = new(cwd: cwd)
+
+      # The file `--session` names, as Pi reads it: a path, or a session's id or
+      # the start of one.
+      def self.find(argument, home:, cwd:)
+        return File.expand_path(argument, cwd) if argument.match?(%r{[/\\]|\.jsonl\z})
+
+        root = File.join(home, ".tlruby", "agent", "sessions")
+        local = match(root, File.basename(folder(home, cwd)), argument)
+        return local.first if local
+
+        names = Dir.exist?(root) ? Dir.children(root) : [] #: Array[String]
+        elsewhere = names.filter_map { |name| match(root, name, argument) }
+        path, found = elsewhere.find { |_, header| header["id"] == argument } || elsewhere.first
+        raise Error, "No session found matching '#{argument}'" unless path && found
+
+        raise Error, "Session found in different project: #{found["cwd"]}\nOpen it with --session #{path}"
+      end
+
+      # The newest session in one folder whose id is +argument+, or else starts
+      # with it, and its header.
+      def self.match(root, name, argument)
+        found = headers(File.join(root, name))
+        found.find { |_, header| header["id"] == argument } ||
+          found.find { |_, header| header["id"].start_with?(argument) }
+      end
+
+      def self.headers(folder)
+        return [] unless Dir.exist?(folder)
+
+        files = Dir.children(folder).grep(/\.jsonl\z/).map { |name| File.join(folder, name) }
+        files.sort_by { |path| File.mtime(path) }.reverse.filter_map do |path|
+          header = read_header(path)
+          [path, header] if header
+        end
+      end
+
+      # As in Pi, a file that cannot be read is not a session here: one broken
+      # file must not hide the others.
+      def self.read_header(path)
+        File.binread(path, HEADER_LIMIT).to_s.each_line do |line|
+          record = Entry.parse(line.force_encoding(Encoding::UTF_8).scrub)
+          next unless record
+
+          return record["type"] == "session" && record["id"].is_a?(String) ? record : nil
+        end
+        nil
+      rescue SystemCallError
+        nil
+      end
+
+      private_class_method :match, :headers, :read_header
+
+      def initialize(cwd:, warnings: $stderr, path: nil, folder: nil)
+        @warnings = warnings
+        @header = { "type" => "session", "version" => Entry::VERSION, "id" => SecureRandom.uuid_v7,
+                    "timestamp" => Entry.timestamp, "cwd" => cwd }
+        @entries = [] #: Array[record]
+        @ids = {} #: Hash[String, bool]
+        @written = false
+        @torn = false
+        @mutex = Thread::Mutex.new
+        path ||= folder && File.join(folder, "#{@header["timestamp"].tr(":.", "-")}_#{id}.jsonl")
+        take(path) if path
+      end
+
+      def id = @header["id"]
+
+      # The directory the conversation belongs to.
+      def cwd
+        found = @header["cwd"]
+        found if found.is_a?(String)
+      end
+
+      def leaf_id = @entries.last&.fetch("id")
+
+      def branch = Entry.branch(@entries)
+
+      # What the model is told so far.
+      def messages
+        path = branch
+        Entry.answered(Entry.context(path).first, path)
+      end
+
+      # The provider and model last used on this branch.
+      def model
+        branch.reverse_each do |entry|
+          said = entry["message"]
+          pair = if entry["type"] == "model_change" then entry.values_at("provider", "modelId")
+                 elsif said.is_a?(Hash) && said["role"] == "assistant" then said.values_at("provider", "model")
+                 end
+          provider, model = pair
+          return [provider, model] if provider.is_a?(String) && model.is_a?(String)
+        end
+        nil
+      end
+
+      # The records a new session starts with, as Pi's does.
+      def start(provider:, model:)
+        return unless @entries.empty?
+
+        # No thinking is asked for.
+        append(Entry.model_change(provider, model), Entry.thinking_level("off"))
+      end
+
+      # The conversation to go on with. A call the last run was cut off in is
+      # answered in the file first, and is not run again.
+      def resume
+        found, skipped = Entry.context(branch)
+        if skipped.positive?
+          notify "warning: left #{skipped} unreadable entr#{skipped == 1 ? "y" : "ies"} out of the conversation"
+        end
+        calls = Entry.unfinished(found)
+        unless calls.empty?
+          path = branch
+          calls.each { |call| record(Entry.interrupted(call, path)) }
+          noun, verb = calls.size == 1 ? ["tool call", "was"] : ["tool calls", "were"]
+          notify "warning: #{calls.size} #{noun} #{verb} interrupted and #{verb} not run again"
+        end
+        messages
+      end
+
+      def record(said)
+        fields = [Entry.message(said)]
+        if said.is_a?(LLM::AssistantMessage)
+          ids = said.content.filter_map { |block| block.id if block.is_a?(LLM::ToolCall) }
+          fields << Entry.custom(Entry::TOOL_CALLS, { "toolCallIds" => ids }) unless ids.empty?
+        end
+        append(*fields)
+        nil
+      end
+
+      def tool_started(call)
+        append(Entry.custom(Entry::TOOL_START, { "toolCallId" => call.id, "toolName" => call.name }))
+        nil
+      end
+
+      # Adds +fields+ under the last entry, each under the one before it, and
+      # returns them as written. When they cannot be written, raises and keeps
+      # none of them.
+      def append(*fields)
+        @mutex.synchronize do
+          parent = leaf_id
+          lines = fields.map do |entry|
+            made = stamp(entry, parent)
+            parent = made["id"]
+            Entry.line(made)
+          end
+          added = lines.map { |line| JSON.parse(line, max_nesting: false) }
+          persist(added, lines.join)
+          @entries.concat(added)
+          added
+        end
+      end
+
+      def close
+        @lock&.release
+        @lock = nil
+      end
+
+      private
+
+      def take(path)
+        make_folder(File.dirname(path))
+        real = File.realdirpath(path)
+        @path = real
+        @lock = Lock.acquire(real, warnings: @warnings)
+        load(real) if File.exist?(real)
+      rescue SystemCallError => error
+        close
+        raise cannot_save(path, error)
+      rescue Error
+        close
+        raise
+      end
+
+      def load(path)
+        bytes = File.binread(path)
+        if bytes.empty?
+          publish(path, Entry.line(@header))
+          @written = true
+          return
+        end
+
+        lines = bytes.each_line.map do |line|
+          [line, Entry.parse(line.dup.force_encoding(Encoding::UTF_8).scrub)] #: [String, record?]
+        end
+        first = lines.filter_map(&:last).first
+        unless first && first["type"] == "session" && first["id"].is_a?(String)
+          raise Error, "Session file is not a valid tlruby session: #{path}"
+        end
+
+        repair(path, lines)
+        adopt(path, lines)
+      end
+
+      # An older version is rewritten whole, keeping the lines that are not
+      # records. A last line cut short is ended, so that what comes next gets a
+      # line of its own.
+      def repair(path, lines)
+        if Migrate.call(lines.filter_map(&:last))
+          publish(path, lines.map { |line, record| record ? Entry.line(record).b : "#{line.chomp}\n" }.join)
+        elsif !lines.last&.first&.end_with?("\n")
+          add(path, "\n")
+        end
+      end
+
+      def adopt(path, lines)
+        header = nil #: record?
+        unreadable = [] #: Array[Integer]
+        lines.each.with_index(1) do |(line, record), number|
+          next if line.match?(/\A\s*\z/n)
+
+          if record && !header then header = record
+          elsif record && record["type"] == "session" then next
+          elsif record && record["id"].is_a?(String)
+            @entries << record
+            @ids[record["id"]] = true
+          else unreadable << number
+          end
+        end
+        @header = header if header
+        @written = true
+        report(path, unreadable)
+      end
+
+      def report(path, unreadable)
+        unless unreadable.empty?
+          several = unreadable.size > 1
+          shown = unreadable.first(10).join(", ")
+          shown += ", ..." if unreadable.size > 10
+          notify "warning: skipped #{unreadable.size} unreadable line#{"s" if several} in #{path} " \
+               "(line#{"s" if several} #{shown})"
+        end
+        parent = branch.first&.fetch("parentId", nil)
+        notify "warning: the conversation before a missing entry is left out: #{path}" if parent && !@ids[parent]
+      end
+
+      # Pi's order of members: a custom entry names what it is before its place
+      # in the tree, the others after.
+      def stamp(entry, parent)
+        head, rest = entry["type"] == "custom" ? [entry, {}] : [entry.slice("type"), entry.except("type")]
+        id = Entry.new_id(@ids)
+        @ids[id] = true
+        head.merge({ "id" => id, "parentId" => parent, "timestamp" => Entry.timestamp }, rest)
+      end
+
+      # Nothing is written before something is said, so that a run that says
+      # nothing leaves no file.
+      def persist(added, lines)
+        path = @path
+        return unless path
+
+        if @written
+          add(path, lines)
+        elsif added.any? { |entry| %w[user assistant].include?(entry.dig("message", "role")) }
+          publish(path, "#{[@header, *@entries].map { |entry| Entry.line(entry) }.join}#{lines}")
+          @written = true
+        end
+      rescue SystemCallError => error
+        raise cannot_save(path, error)
+      end
+
+      # Puts a whole file in place at once: it is there complete or not at all.
+      def publish(path, data)
+        staged = "#{path}.tmp"
+        FileUtils.rm_f(staged)
+        File.open(staged, File::WRONLY | File::CREAT | File::EXCL, 0o600) do |file|
+          write_all(file, data)
+          file.fdatasync
+        end
+        File.rename(staged, path)
+        sync_folder(File.dirname(path))
+      ensure
+        FileUtils.rm_f("#{path}.tmp")
+      end
+
+      # After a write that failed part way, the next one starts a new line.
+      def add(path, data)
+        File.open(path, File::WRONLY | File::APPEND) do |file|
+          data = "\n#{data}" if @torn
+          @torn = true
+          write_all(file, data)
+          file.fdatasync
+          @torn = false
+        end
+      end
+
+      # The fiber blocks for the write: a record is on its way to disk before
+      # anything else runs.
+      def write_all(file, data)
+        bytes = data.b
+        written = 0
+        Fiber.blocking do
+          written += file.syswrite(bytes.byteslice(written, bytes.bytesize)) while written < bytes.bytesize
+        end
+      end
+
+      # Folders are made for their owner only, one at a time, rather than
+      # narrowed after they exist.
+      def make_folder(folder)
+        return if File.directory?(folder)
+
+        parent = File.dirname(folder)
+        make_folder(parent)
+        begin
+          Dir.mkdir(folder, 0o700)
+        rescue Errno::EEXIST
+          raise unless File.directory?(folder)
+        end
+        sync_folder(parent)
+      end
+
+      def sync_folder(folder) = File.open(folder, &:fsync)
+
+      def notify(message)
+        @warnings.puts(message)
+      end
+
+      def cannot_save(path, error) = Error.new("cannot save the session to #{path}: #{error.message}")
+    end
+
+    # The built-in plugin that records the conversation: it offers the store as
+    # "session" and marks each tool call on disk before the tool runs.
+    class Plugin
+      def initialize(store, warnings:)
+        @store = store
+        @warnings = warnings
+      end
+
+      def name = "session"
+
+      def apply(context)
+        context.service("session", @store)
+        context.hook("tool_execute") { |call| started(call) }
+        context.on_dispose { @store.close }
+      end
+
+      private
+
+      # Raising keeps the tool from running.
+      def started(call)
+        @store.tool_started(call)
+      rescue Error => error
+        @warnings.puts "#{call.name} did not run: #{error.message}"
+        raise
+      end
+    end
+  end
+end

@@ -192,8 +192,10 @@ module TLRuby
     # the tool runs and the tool_result hooks see what it answered.
     #
     # A tool_call hook returns :allow (or nil), [:deny, reason],
-    # [:ask, question] or the arguments to run with instead. A tool_result hook
-    # returns a Result to answer with instead, or anything else to leave it.
+    # [:ask, question] or the arguments to run with instead. A tool_execute hook
+    # is given the call as its tool is about to run, and raising stops it. A
+    # tool_result hook returns a Result to answer with instead, or anything else
+    # to leave it.
     class Pipeline
       BLOCKED = "Tool execution was blocked"
 
@@ -311,6 +313,7 @@ module TLRuby
 
       def run(prepared, signal)
         running = true
+        @registry.hooks("tool_execute").each { |hook| hook.call(prepared.call) }
         answer = prepared.tool.execute(prepared.arguments, signal: signal) do |partial|
           # What a tool reports after it has answered is dropped.
           yield partial if running && block_given?

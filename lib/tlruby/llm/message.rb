@@ -95,6 +95,8 @@ module TLRuby
         @data = data
         @mime_type = mime_type
       end
+
+      def to_h = { type: "image", data: @data, mimeType: @mime_type }
     end
 
     # Token counts. There is no price list yet, so every cost is zero.
@@ -122,23 +124,38 @@ module TLRuby
         @content = content
         @timestamp = timestamp
       end
+
+      # The message as a session records it, in Pi's shape.
+      def to_h
+        content = @content
+        content = content.map(&:to_h) unless content.is_a?(String)
+        { role: "user", content: content, timestamp: @timestamp }
+      end
     end
 
     class ToolResultMessage
-      # @dynamic tool_call_id, tool_name, content, is_error, timestamp
-      attr_reader :tool_call_id, :tool_name, :content, :is_error, :timestamp
+      # @dynamic tool_call_id, tool_name, content, is_error, timestamp, details
+      attr_reader :tool_call_id, :tool_name, :content, :is_error, :timestamp, :details
 
-      def initialize(tool_call_id:, tool_name:, content:, is_error: false, timestamp: LLM.now_ms)
+      # +details+ is for the screen and the session, never for the model.
+      def initialize(tool_call_id:, tool_name:, content:, is_error: false, timestamp: LLM.now_ms, details: {})
         @tool_call_id = tool_call_id
         @tool_name = tool_name
         @content = content
         @is_error = is_error
         @timestamp = timestamp
+        @details = details
       end
 
       def with_id(id)
         ToolResultMessage.new(tool_call_id: id, tool_name: tool_name, content: content, is_error: is_error,
-                              timestamp: timestamp)
+                              timestamp: timestamp, details: details)
+      end
+
+      # The message as a session records it, in Pi's shape.
+      def to_h
+        { role: "toolResult", toolCallId: @tool_call_id, toolName: @tool_name, content: @content.map(&:to_h),
+          details: (@details unless @details.empty?), isError: @is_error, timestamp: @timestamp }.compact
       end
     end
 

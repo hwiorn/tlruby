@@ -9,6 +9,7 @@ module TLRuby
       private
 
       def self.converse: (Array[String] prompts, String model, Kernel kernel) -> LLM::AssistantMessage?
+      def self.ask: (Agent::Loop agent, Session::Store session, String prompt) -> void
       def self.report: (LLM::AssistantMessage answer, CLI::_Output out, CLI::_Output err) -> Integer
       def self.clean: (String text) -> String
     end

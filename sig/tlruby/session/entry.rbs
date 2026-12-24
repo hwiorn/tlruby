@@ -1,0 +1,69 @@
+module TLRuby
+  module Session
+    # A session that cannot be opened or written. Its message is for the user.
+    class Error < StandardError
+    end
+
+    # One parsed line of a session file.
+    # untyped: parsed JSON from a file, whose members nothing has checked.
+    type record = Hash[String, untyped]
+
+    module Entry
+      VERSION: Integer
+      TOOL_CALLS: String
+      TOOL_START: String
+      MAX_NESTING: Integer
+      STARTED: String
+      NOT_STARTED: String
+      UNKNOWN: String
+      BRANCH_SUMMARY: String
+      COMPACTION_SUMMARY: String
+
+      def self.timestamp: () -> String
+      def self.new_id: (Hash[String, bool] used) -> String
+      def self.line: (record entry) -> String
+      def self.parse: (String line) -> record?
+      def self.message: (LLM::message said) -> record
+      def self.model_change: (String provider, String model) -> record
+      def self.thinking_level: (String level) -> record
+      def self.custom: (String kind, record data) -> record
+      def self.branch: (Array[record] entries) -> Array[record]
+      def self.context: (Array[record] branch) -> [Array[LLM::message], Integer]
+      def self.answered: (Array[LLM::message] messages, Array[record] branch) -> Array[LLM::message]
+      def self.unfinished: (Array[LLM::message] messages) -> Array[LLM::ToolCall]
+      def self.interrupted: (LLM::ToolCall call, Array[record] branch) -> LLM::ToolResultMessage
+
+      private
+
+      # untyped: parsed JSON, or what is about to be written as JSON.
+      def self.writable: (untyped value) -> untyped
+      def self.context_entries: (Array[record] branch) -> Array[record]
+      def self.system?: (record entry) -> bool
+      # untyped: the replacement of a context edit, as parsed.
+      def self.edited: (record entry, untyped replacement) -> record?
+      def self.conversation: (record entry) -> Array[LLM::message]?
+      # untyped: parsed JSON, checked here before it is used.
+      def self.from_message: (untyped said) -> Array[LLM::message]?
+      # untyped: parsed JSON, checked here before it is used.
+      def self.user: (untyped content) -> Array[LLM::message]?
+      # untyped: parsed JSON, checked here before it is used.
+      def self.summary: (String frame, untyped text) -> Array[LLM::message]?
+      def self.assistant: (record said) -> Array[LLM::message]?
+      def self.tool_result: (record said) -> Array[LLM::message]?
+      def self.bash: (record said) -> Array[LLM::message]?
+      # untyped: parsed JSON, checked here before it is used.
+      def self.inputs: (untyped content) -> Array[LLM::input]?
+      # untyped: parsed JSON, checked here before it is used.
+      def self.input: (untyped block) -> LLM::input?
+      # untyped: parsed JSON, checked here before it is used.
+      def self.output: (untyped block) -> LLM::content?
+      # untyped: parsed JSON, checked here before it is used.
+      def self.count_usage: (LLM::Usage usage, untyped counts) -> void
+      # untyped: parsed JSON.
+      def self.marked: (Array[record] branch, String kind, String key) -> Array[untyped]
+      def self.sent?: (LLM::message message) -> bool
+      # untyped: a message's content, of which only the calls are wanted.
+      def self.calls_of: (untyped content) -> Hash[String, LLM::ToolCall]
+    end
+  end
+end
