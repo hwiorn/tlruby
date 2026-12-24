@@ -50,6 +50,8 @@ class AgentLoopTest < Minitest::Test
       @turn = 0
     end
 
+    def blank(model) = TLRuby::LLM::AssistantMessage.new(model: model)
+
     def stream(request)
       @turn += 1
       done = @turn == @turns

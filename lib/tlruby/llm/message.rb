@@ -12,23 +12,27 @@ module TLRuby
     def self.now_ms = Process.clock_gettime(Process::CLOCK_REALTIME, :millisecond)
 
     class Text
-      # @dynamic text
-      attr_reader :text
+      # @dynamic text, text=, signature, signature=
+      attr_accessor :text, :signature
 
-      def initialize(text)
+      # +signature+ is what the server said about the block, to be sent back:
+      # Pi's textSignature.
+      def initialize(text, signature: nil)
         @text = +text
+        @signature = signature
       end
 
       def append(piece)
         @text << piece
       end
 
-      def to_h = { type: "text", text: @text }
+      def to_h = { type: "text", text: @text, textSignature: @signature }.compact
     end
 
     class Thinking
-      # @dynamic thinking, signature, redacted
-      attr_reader :thinking, :signature, :redacted
+      # @dynamic thinking, thinking=, signature, signature=, redacted
+      attr_accessor :thinking, :signature
+      attr_reader :redacted
 
       def initialize(thinking, signature: nil, redacted: false)
         @thinking = +thinking
@@ -51,8 +55,9 @@ module TLRuby
     end
 
     class ToolCall
-      # @dynamic id, name, arguments_error
-      attr_reader :id, :name, :arguments_error
+      # @dynamic id, id=, name, name=, arguments_error
+      attr_accessor :id, :name
+      attr_reader :arguments_error
 
       def initialize(id:, name:, arguments: {})
         @id = id
@@ -61,6 +66,14 @@ module TLRuby
       end
 
       def with_id(id) = ToolCall.new(id: id, name: @name, arguments: arguments)
+
+      # The arguments' JSON text as far as it has arrived.
+      def json = @partial.to_s
+
+      # Puts +text+ in place of the pieces so far.
+      def json=(text)
+        @partial = +text
+      end
 
       # Takes the next piece of the arguments' JSON text.
       def append(piece)

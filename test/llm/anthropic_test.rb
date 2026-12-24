@@ -361,6 +361,21 @@ class AnthropicTest < Minitest::Test
     end
   end
 
+  def test_a_key_the_server_echoes_is_in_no_error
+    key = "sk-ant-secret-0123456789abcdefghijklmnopqrstuvwxyz"
+    refused = FakeLLM.raw(JSON.generate(type: "error", error: { message: "invalid x-api-key #{key}" }), status: 401)
+    # The JSON parser quotes only the start of what it cannot read.
+    broken = ["event: error\ndata: bad key #{key}\n\n", "event: message_start\ndata: #{key}\n\n",
+              "event: message_start\ndata: {\"a\": #{key}}\n\n"].map { |body| FakeLLM.raw(body) }
+    [refused, *broken].each do |reply|
+      message, = stream(reply, api_key: key)
+
+      assert_equal "error", message.stop_reason
+      assert_includes message.error_message, "[redacted]"
+      refute_includes message.error_message, "sk-ant-s"
+    end
+  end
+
   def test_an_event_that_is_not_json_is_an_error_that_shows_it
     message, events, = stream(FakeLLM.raw("event: message_start\ndata: {oops\n\n"))
 

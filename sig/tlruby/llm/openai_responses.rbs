@@ -1,0 +1,76 @@
+module TLRuby
+  module LLM
+    class OpenAIResponses < OpenAIClient
+      API: String
+      ENCRYPTED: Array[String]
+      PHASES: Array[String]
+
+      class Plugin
+        @env: Anthropic::_Env
+
+        def initialize: (Anthropic::_Env env) -> void
+        def name: () -> String
+        def apply: (TLRuby::Plugin::Context context) -> void
+
+        private
+
+        def client_class: () -> (singleton(OpenAIResponses) | singleton(OpenAICompletions))
+      end
+
+      def api: () -> String
+
+      private
+
+      def path: () -> String
+      def status_error: (String status, String body) -> String
+      def read: (Net::HTTPResponse response, AssistantMessage message) { (Event event) -> void } -> void
+      def payload: (Request request) -> Hash[Symbol, json]
+      def item_id: (String id, AssistantMessage turn) -> String
+      def id_part: (String part) -> String
+      def items: (Array[message] history, String model) -> Array[json]
+      def user: (UserMessage turn) -> Hash[Symbol, json]?
+      def part: (input block) -> Hash[Symbol, json]
+      def assistant: (AssistantMessage turn, String model, Integer number) -> Array[json]
+      def reasoning_item: (Thinking block) -> json
+      def said: (Text block, String fallback) -> Hash[Symbol, json]
+      def signed: (String signature, String fallback) -> [String, String?]
+      def function_call: (ToolCall call, bool other) -> Hash[Symbol, json]
+      def result: (ToolResultMessage result) -> Hash[Symbol, json]
+      def tools: (Array[TLRuby::Plugin::_Tool] tools) -> Array[Hash[Symbol, json]]
+
+      class Reply
+        BLOCKS: Hash[String, singleton(Thinking) | singleton(Text) | singleton(ToolCall)]
+        DELTAS: Hash[singleton(Thinking) | singleton(Text) | singleton(ToolCall), String]
+
+        @message: AssistantMessage
+        @emit: ^(Event) -> void
+        @items: Hash[Integer?, content]
+        @calls: Array[ToolCall]
+        @ended: bool
+
+        def initialize: (AssistantMessage message) { (Event event) -> void } -> void
+        # untyped, here and below: a server's JSON, checked as it is taken.
+        def event: (untyped event) -> void
+        def finish: () -> void
+
+        private
+
+        def add: (Integer? index, untyped item) -> content? # a server's JSON
+        def open: (Integer? index, content block, String type) -> content
+        def append: (Integer? index, singleton(Thinking) | singleton(Text) | singleton(ToolCall) kind, String piece) -> void
+        def arguments: (Integer? index, String whole) -> void
+        def done: (Integer? index, untyped item) -> void # a server's JSON
+        def thought: (Thinking block, untyped item) -> void # a server's JSON
+        def joined: (untyped parts) -> String # a server's JSON
+        def written: (Text block, untyped item) -> void # a server's JSON
+        def called: (ToolCall block, untyped item) -> void # a server's JSON
+        def ended: (untyped response) -> void # a server's JSON
+        def stop: (String status, String? reason) -> void
+        def encrypted: (untyped item) -> void # a server's JSON
+        def usage: (untyped counts) -> void # a server's JSON
+        def failed: (untyped response) -> void # a server's JSON
+        def emit: (String type, content block, ?delta: String?, ?content: String?, ?tool_call: ToolCall?) -> void
+      end
+    end
+  end
+end

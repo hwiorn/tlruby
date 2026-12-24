@@ -10,16 +10,17 @@ module TLRuby
     def self.now_ms: () -> Integer
 
     class Text
-      attr_reader text: String
+      attr_accessor text: String
+      attr_accessor signature: String?
 
-      def initialize: (String text) -> void
+      def initialize: (String text, ?signature: String?) -> void
       def append: (String piece) -> void
       def to_h: () -> Hash[Symbol, json]
     end
 
     class Thinking
-      attr_reader thinking: String
-      attr_reader signature: String?
+      attr_accessor thinking: String
+      attr_accessor signature: String?
       attr_reader redacted: bool
 
       def initialize: (String thinking, ?signature: String?, ?redacted: bool) -> void
@@ -32,8 +33,9 @@ module TLRuby
       @arguments: Hash[String, json]
       @partial: String?
 
-      attr_reader id: String
-      attr_reader name: String
+      attr_accessor id: String
+      attr_accessor name: String
+      attr_accessor json: String
       attr_reader arguments_error: String?
 
       def initialize: (id: String, name: String, ?arguments: Hash[String, json]) -> void

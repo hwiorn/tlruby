@@ -27,6 +27,31 @@ class UsageTest < Minitest::Test
     end
   end
 
+  def test_a_reply_without_usage_from_an_openai_compatible_server_is_estimated
+    require "tlruby/llm/openai_responses"
+    silent = { "openai-completions" => FakeLLM.completion(FakeLLM.completion_text("a" * 35)),
+               "openai-responses" => FakeLLM.response(
+                 FakeLLM.message_item(0, "a" * 35),
+                 final: { type: "response.completed", response: { id: "resp_test", status: "completed" } }
+               ) }
+    silent.each do |api, reply|
+      FakeLLM.run(reply) do |url, _server|
+        env = { "OPENAI_API_KEY" => "test-openai-key", "OPENAI_BASE_URL" => url, "OPENAI_API" => api }
+        kernel = TLRuby::Kernel.new
+        [TLRuby::LLM::OpenAIResponses::Plugin.new(env),
+         TLRuby::Tools::Pipeline::Plugin.new].each { |plugin| kernel.load(plugin) }
+        agent = TLRuby::Agent::Loop.new(client: kernel.service("llm"), pipeline: kernel.service("tools"),
+                                        model: "gpt-test")
+        agent.run([user("b" * 70)])
+
+        usage = agent.messages.last.usage
+        assert_equal [true, 20, 10], [usage.estimated, usage.input, usage.output], api
+        assert agent.spent.estimated?, api
+        kernel.plugins.reverse_each { |name| kernel.unload(name) }
+      end
+    end
+  end
+
   def test_reported_usage_is_kept_as_it_is
     reported = { input_tokens: 7, output_tokens: 1, cache_read_input_tokens: 100, cache_creation_input_tokens: 3 }
     reply = FakeLLM.reply([FakeLLM.message_start(reported), *FakeLLM.text_block(0, "a" * 350),

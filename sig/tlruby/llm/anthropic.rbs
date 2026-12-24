@@ -23,6 +23,8 @@ module TLRuby
       @http: HTTP
 
       def initialize: (api_key: String?, http: HTTP, ?base_url: String) -> void
+      def provider: () -> String
+      def blank: (String model) -> AssistantMessage
       def stream: (Request request) ?{ (Event event) -> void } -> AssistantMessage
 
       private
@@ -74,11 +76,6 @@ module TLRuby
 
         private
 
-        def self.history: (Array[message] messages, String model) -> Array[message]
-        def self.assistant_turn: (AssistantMessage turn, String model, Hash[String, String] ids) -> AssistantMessage
-        def self.same_model?: (AssistantMessage turn, String model) -> bool
-        def self.replayed: (content block, bool same) -> content?
-        def self.missing_result: (String id, String name) -> ToolResultMessage
         def self.messages: (Array[message] messages) -> Array[Hash[Symbol, json]]
         def self.user: (UserMessage turn) -> Hash[Symbol, json]?
         def self.assistant: (AssistantMessage turn) -> Hash[Symbol, json]?

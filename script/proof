@@ -175,6 +175,62 @@ def show_session(path)
   abort "script/proof: others can read the session" unless modes == %w[600 700]
 end
 
+# One conversation goes on in each of the three protocols. Each is sent the call
+# the first model made, and its result, in its own shape.
+def talk_in_three_protocols
+  Dir.mktmpdir("tlruby-proof") do |home|
+    note = File.join(home, "note.txt")
+    File.write(note, "비밀 단어: 노을\n")
+    path = File.join(home, "talk.jsonl")
+    FakeLLM.run(*three_protocol_replies(note)) do |url, server|
+      openai = { "OPENAI_API_KEY" => "test-key", "OPENAI_BASE_URL" => url }
+      env = FakeLLM.environment(url, home).merge(openai)
+      say(path, env, "메모를 읽어", "노을입니다", "--model", "openai/gpt-6.2-sol")
+      # Another protocol writes the tools its own way, and another model has its
+      # own cache, so each is told once.
+      say(path, env.merge("OPENAI_API" => "openai-completions"), "뭐였지?", "노을이었습니다",
+          changed: "the tool list changed (a definition or their order)")
+      say(path, env, "한 번 더", "네, 노을입니다", "--model", "anthropic/claude-opus-5-5",
+          changed: "the model changed from gpt-6.2-sol to claude-opus-5-5")
+      show_results(server.requests)
+    end
+    said = File.readlines(path).filter_map { |line| JSON.parse(line)["message"] }
+    said.each { |message| puts message.values_at("role", "api", "model").compact.join(" ") }
+  end
+end
+
+def three_protocol_replies(note)
+  reasoning = { type: "reasoning", id: "rs_1", summary: [], encrypted_content: "ENC" }
+  call = FakeLLM.response([{ type: "response.output_item.added", output_index: 0, item: reasoning },
+                           { type: "response.output_item.done", output_index: 0, item: reasoning }],
+                          FakeLLM.call_item(1, "call_1", "read", JSON.generate(path: note)))
+  [call, FakeLLM.response(FakeLLM.message_item(0, "노을입니다")),
+   FakeLLM.completion(FakeLLM.completion_text("노을이었습니다")),
+   FakeLLM.reply(FakeLLM.text_events("네, 노을입니다"))]
+end
+
+def say(path, env, prompt, answer, *args, changed: nil)
+  notice = "Prompt cache: #{changed}, so this request cannot reuse the cache.\n" if changed
+  run_step("bundle", "exec", "exe/tlruby", "-p", prompt, "--session", path, *args,
+           env: env, expected_output: "#{notice}#{answer}\n")
+end
+
+def show_results(requests)
+  responses, completions, anthropic = requests.values_at(1, 2, 3).map(&:json)
+  found = [responses["input"].find { |item| item["type"] == "function_call_output" },
+           completions["messages"].find { |message| message["role"] == "tool" },
+           anthropic["messages"].flat_map { |message| Array(message["content"]) }
+                                .find { |block| block["type"] == "tool_result" }]
+  requests.drop(1).zip(found).each do |request, result|
+    puts "#{request.request_line.split[1]} was sent: #{JSON.generate(result)}"
+  end
+  carried = responses["input"].any? { |item| item["encrypted_content"] == "ENC" }
+  abort "script/proof: the encrypted reasoning was not carried back" unless carried
+
+  told = found.map { |result| result && (result["output"] || result["content"]) }
+  abort "script/proof: a protocol was not sent the result" unless told == ["비밀 단어: 노을\n"] * 3
+end
+
 SCENES = {
   "1" => lambda do
     run_step("exe/tlruby", "--version", expected_output: "tlruby 0.1.0\n")
@@ -184,7 +240,8 @@ SCENES = {
   "3" => -> { read_through_a_tool },
   "4" => -> { change_and_run_a_file },
   "5" => -> { survive_a_kill },
-  "6" => -> { stop_a_run_that_goes_in_circles }
+  "6" => -> { stop_a_run_that_goes_in_circles },
+  "7" => -> { talk_in_three_protocols }
 }.freeze
 
 scene = SCENES[ARGV.first] if ARGV.size == 1

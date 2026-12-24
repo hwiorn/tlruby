@@ -3,6 +3,7 @@ module TLRuby
     USAGE: String
     DEFAULT_MODEL: String
     DEFAULT_TOOLS: Array[String]
+    PROVIDERS: Array[String]
 
     interface _Output
       def puts: (String line) -> void
@@ -43,16 +44,19 @@ module TLRuby
 
     def self.run: (Array[String] argv, ?out: _Output, ?err: _Output, ?input: _Input, ?env: LLM::Anthropic::_Env,
                    ?tools: Array[String], ?limits: Agent::Limits?) -> Integer
-    def self.boot: (LLM::Anthropic::_Env env, warnings: Kernel::_Warnings, ?tools: Array[String]) -> Kernel
+    def self.boot: (LLM::Anthropic::_Env env, warnings: Kernel::_Warnings, ?tools: Array[String],
+                    ?provider: String) -> Kernel
 
     private
 
     def self.parse: (Array[String] argv) -> Options?
+    def self.llm_plugin: (String provider, LLM::Anthropic::_Env env) -> TLRuby::Plugin::_Plugin
     def self.print_mode: (Options options, out: _Output, err: _Output, input: _Input, env: LLM::Anthropic::_Env,
                            tools: Array[String], limits: Agent::Limits?) -> Integer
     def self.open_session: (Options options, String home, _Output err) -> Session::Store
     def self.in_folder_of: (Session::Store session) { () -> Integer } -> Integer
-    def self.model_for: (Options options, Session::Store session, _Output err) -> String
+    def self.model_for: (Options options, Session::Store session, _Output err) -> [String, String]
+    def self.reference: (String text) -> [String, String]
     def self.prompts: (Array[String] messages, _Input input) -> Array[String]
     def self.text: (String bytes) -> String
   end

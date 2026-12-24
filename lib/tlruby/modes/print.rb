@@ -31,9 +31,10 @@ module TLRuby
       def self.converse(prompts, model, kernel, limits, err)
         session = kernel.service("session") #: Session::Store
         history = session.resume
-        session.start(provider: "anthropic", model: model)
+        client = kernel.service("llm")
+        session.start(provider: client.provider, model: model)
         pipeline = kernel.service("tools") #: Tools::Pipeline
-        agent = Agent::Loop.new(client: kernel.service("llm"), pipeline: pipeline, model: model, messages: history,
+        agent = Agent::Loop.new(client: client, pipeline: pipeline, model: model, messages: history,
                                 controller: Agent::Controller.new(limits: limits),
                                 guard: LLM::PrefixGuard.new(last_start(session)),
                                 record: ->(verdict) { keep(session, verdict) },

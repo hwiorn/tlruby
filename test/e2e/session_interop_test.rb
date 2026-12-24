@@ -61,13 +61,15 @@ class SessionInteropTest < Minitest::Test
   end
 
   # Runs the original Pi and returns what it printed.
-  def pi(url, *args)
-    File.write(File.join(@agent, "models.json"), JSON.generate(providers: { anthropic: { baseUrl: url } }))
+  def pi(url, *args, model: "anthropic/claude-opus-5-5")
+    providers = { anthropic: { baseUrl: url },
+                  openai: { baseUrl: url, api: "openai-responses", models: [{ id: "gpt-test", reasoning: true }] } }
+    File.write(File.join(@agent, "models.json"), JSON.generate(providers: providers))
     env = { "HOME" => @home, "PI_CODING_AGENT_DIR" => @agent, "PI_OFFLINE" => "1", "ANTHROPIC_API_KEY" => "test-key",
-            "PATH" => "#{File.dirname(NODE)}:/usr/bin:/bin" }
+            "OPENAI_API_KEY" => "test-openai-key", "PATH" => "#{File.dirname(NODE)}:/usr/bin:/bin" }
     out = File.join(@root, "pi.out")
     err = File.join(@root, "pi.err")
-    pid = Process.spawn(env, NODE, SCRIPT, "--offline", "--model", "anthropic/claude-opus-5-5", *args,
+    pid = Process.spawn(env, NODE, SCRIPT, "--offline", "--model", model, *args,
                         unsetenv_others: true, chdir: @project, in: File::NULL, out: out, err: err)
     status = nil
     wait_until(60) { (status = Process.wait2(pid, Process::WNOHANG)&.last) }
@@ -151,6 +153,47 @@ class SessionInteropTest < Minitest::Test
       assert_equal "pi again\n", pi(url, "--session", path, "-p", "and now?")
       assert_history(server.requests.last)
       assert_includes said(server.requests.last), "tlruby goes on"
+      assert_one_chain(path)
+    end
+  end
+
+  # A Responses answer of encrypted reasoning and one message.
+  def responses_turn(reasoning_id, message_id, word)
+    item = { type: "reasoning", id: reasoning_id, summary: [] }
+    done = item.merge(summary: [{ type: "summary_text", text: "생각" }], encrypted_content: "ENC-#{reasoning_id}")
+    FakeLLM.response([{ type: "response.output_item.added", output_index: 0, item: item },
+                      { type: "response.output_item.done", output_index: 0, item: done }],
+                     FakeLLM.message_item(1, word, id: message_id, phase: "final_answer"))
+  end
+
+  def assert_carried(request, reasoning_id, message_id)
+    input = request.json.fetch("input")
+    assert_includes input.map { |item| item.values_at("type", "id", "encrypted_content") },
+                    ["reasoning", reasoning_id, "ENC-#{reasoning_id}"]
+    assert_includes input.map { |item| item.values_at("type", "id", "phase") },
+                    ["message", message_id, "final_answer"]
+  end
+
+  def test_pi_and_tlruby_carry_each_others_responses_signatures
+    path = File.join(@project, "talk.jsonl")
+    model = "openai/gpt-test"
+    turns = [responses_turn("rs_one", "msg_one", "첫째"), responses_turn("rs_two", "msg_two", "둘째"),
+             responses_turn("rs_three", "msg_three", "셋째")]
+    FakeLLM.run(*turns) do |url, server|
+      env = { "OPENAI_API_KEY" => "test-openai-key", "OPENAI_BASE_URL" => url }
+      tlruby_says = lambda do |*args|
+        out, err, status = FakeLLM.tlruby(url, *args, "--session", path, env: env, home: @home, chdir: @project)
+        assert_equal ["", 0], [err, status.exitstatus]
+        out
+      end
+      assert_equal "첫째\n", tlruby_says.call("-p", "하나", "--model", model)
+
+      assert_equal "둘째\n", pi(url, "--session", path, "-p", "둘", model: model)
+      assert_carried(server.requests.last, "rs_one", "msg_one")
+
+      assert_equal "셋째\n", tlruby_says.call("-p", "셋")
+      assert_carried(server.requests.last, "rs_one", "msg_one")
+      assert_carried(server.requests.last, "rs_two", "msg_two")
       assert_one_chain(path)
     end
   end

@@ -11,6 +11,7 @@ require "uri"
 require_relative "http"
 require_relative "message"
 require_relative "sse"
+require_relative "transform"
 
 module TLRuby
   module LLM
@@ -43,16 +44,21 @@ module TLRuby
         @http = http
       end
 
+      def provider = "anthropic"
+
+      # An answer of this provider with nothing in it yet.
+      def blank(model) = AssistantMessage.new(model: model, provider: provider, api: API)
+
       # Yields Pi's events and returns the assistant message. A failure is not
       # raised: the message carries it, with the stop reason "error".
       def stream(request, &block)
-        message = AssistantMessage.new(model: request.model)
+        message = blank(request.model)
         started = Process.clock_gettime(Process::CLOCK_MONOTONIC, :millisecond)
         begin
           receive(request, message) { |event| block&.call(event) }
         rescue StandardError => error
           message.stop_reason = "error"
-          message.error_message = error.message
+          message.error_message = HTTP.redact(error.message, @api_key)
         end
         message.duration_ms = Process.clock_gettime(Process::CLOCK_MONOTONIC, :millisecond) - started
         type = message.stop_reason == "error" ? "error" : "done"
@@ -252,8 +258,16 @@ module TLRuby
       module Payload
         CACHE = { type: "ephemeral" }.freeze
 
+        # No thinking is asked for. A thinking setting (--thinking) must add
+        # `thinking` here, as Pi does: `{ type: "adaptive" }` with
+        # `output_config: { effort: }` for a model that takes it, else
+        # `{ type: "enabled", budget_tokens: }`, and `{ type: "disabled" }` for
+        # off.
         def self.build(request)
-          messages = messages(history(request.messages, request.model))
+          history = Transform.history(request.messages, provider: "anthropic", api: API, model: request.model) do |id, _|
+            id.gsub(/[^a-zA-Z0-9_-]/, "_")[0, 64].to_s
+          end
+          messages = messages(history)
           cache_last(messages)
           system = request.system_prompt.to_s
           {
@@ -261,67 +275,6 @@ module TLRuby
             system: system.empty? ? nil : [{ type: "text", text: clean(system), cache_control: CACHE }],
             tools: request.tools.empty? ? nil : tools(request.tools)
           }.compact
-        end
-
-        # Drops failed turns, keeps thinking only for the model that wrote it,
-        # and answers every tool call that has no result.
-        def self.history(messages, model)
-          history = [] #: Array[LLM::message]
-          ids = {} #: Hash[String, String]
-          pending = {} #: Hash[String, String]
-          answer_pending = lambda do
-            pending.each { |id, name| history << missing_result(id, name) }
-            pending.clear
-          end
-          messages.each do |message|
-            case message
-            when AssistantMessage
-              answer_pending.call
-              next if %w[error aborted].include?(message.stop_reason)
-
-              turn = assistant_turn(message, model, ids)
-              turn.content.each { |block| pending[block.id] = block.name if block.is_a?(ToolCall) }
-              history << turn
-            when ToolResultMessage
-              id = ids.fetch(message.tool_call_id, message.tool_call_id)
-              pending.delete(id)
-              history << message.with_id(id)
-            else
-              answer_pending.call
-              history << message
-            end
-          end
-          answer_pending.call
-          history
-        end
-
-        def self.assistant_turn(turn, model, ids)
-          same = same_model?(turn, model)
-          content = turn.content.filter_map do |block|
-            next replayed(block, same) unless block.is_a?(ToolCall) && !same
-
-            id = block.id.gsub(/[^a-zA-Z0-9_-]/, "_")[0, 64].to_s
-            ids[block.id] = id
-            block.with_id(id)
-          end
-          turn.with_content(content)
-        end
-
-        def self.same_model?(turn, model)
-          turn.provider == "anthropic" && turn.api == API && turn.model == model
-        end
-
-        def self.replayed(block, same)
-          return block unless block.is_a?(Thinking)
-          return unless same
-          return block if block.redacted || !block.signature.to_s.empty?
-
-          block unless block.thinking.strip.empty?
-        end
-
-        def self.missing_result(id, name)
-          ToolResultMessage.new(tool_call_id: id, tool_name: name, content: [Text.new("No result provided")],
-                                is_error: true)
         end
 
         def self.messages(history)
@@ -442,9 +395,8 @@ module TLRuby
         # Invalid bytes cannot be sent as JSON.
         def self.clean(text) = text.scrub("")
 
-        private_class_method :history, :assistant_turn, :same_model?, :replayed, :missing_result, :messages, :user,
-                             :assistant, :block, :thinking, :tool_results, :tool_result, :without_images,
-                             :input_content, :input_block, :tools, :cache_last, :clean
+        private_class_method :messages, :user, :assistant, :block, :thinking, :tool_results, :tool_result,
+                             :without_images, :input_content, :input_block, :tools, :cache_last, :clean
       end
     end
   end

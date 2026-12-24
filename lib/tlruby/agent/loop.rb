@@ -174,7 +174,8 @@ module TLRuby
       def respond(signal, emit)
         started = false
         if signal&.aborted?
-          reply = LLM::AssistantMessage.new(model: @model, stop_reason: "aborted")
+          reply = @client.blank(@model)
+          reply.stop_reason = "aborted"
           reply.error_message = "Request was aborted"
         else
           request = LLM::Request.new(model: @model, messages: @messages.dup, tools: @pipeline.tools,

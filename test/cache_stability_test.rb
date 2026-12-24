@@ -207,3 +207,201 @@ class CacheStabilityTest < Minitest::Test
 
   def user(text) = TLRuby::LLM::UserMessage.new(content: text)
 end
+
+# The cases every protocol must meet, the first request sent being what a
+# server's prompt cache is keyed on.
+class CacheStabilityProtocolsTest < Minitest::Test
+  include SessionFiles
+
+  SEARCH_TOOLS = File.expand_path("support/tlruby_with_search_tools", __dir__)
+  ARGUMENTS = '{"path":"없는 파일","limit":2.0,"offset":1}'
+  Tool = Data.define(:name, :description, :parameters)
+
+  def test_a_request_after_the_date_changed_starts_with_the_same_bytes_in_every_protocol
+    require "tlruby/agent/loop"
+    protocols.each do |api, protocol|
+      FakeLLM.run(protocol[:says].call("하나"), protocol[:says].call("둘")) do |url, server|
+        with_client(api, url) do |kernel|
+          agent = TLRuby::Agent::Loop.new(client: kernel.service("llm"), pipeline: kernel.service("tools"),
+                                          model: protocol[:models].first)
+          agent.run([user("첫 질문")])
+          tomorrow { agent.run([user("다음 날 질문")]) }
+        end
+
+        assert_same_start(*server.requests, api)
+        refute_includes server.requests.last.body, (Time.now + 86_400).strftime("%Y-%m-%d"), api
+      end
+    end
+  end
+
+  def test_a_session_loaded_from_disk_sends_the_same_bytes_in_every_protocol
+    protocols.each do |api, protocol|
+      says = protocol[:says]
+      with_home(protocol[:thinks], says.call("끝"), says.call("또 끝")) do |url, home, server|
+        run = ->(*args) { tlruby_in(api, url, home, *args) }
+        assert_equal "", run.call("-p", "읽어 줘", "--model", protocol[:references].first)[1], api
+        out, err, status = run.call("-p", "다시", "--session", session_files(home).fetch(0))
+
+        assert_equal ["또 끝\n", "", 0], [out, err, status.exitstatus], "#{api}: nothing changed, so nothing is told"
+        assert_same_start(server.requests[1], server.requests[2], api)
+      end
+    end
+  end
+
+  def test_the_first_request_after_a_model_change_says_why_in_every_protocol
+    protocols.each do |api, protocol|
+      says = protocol[:says]
+      before, after = protocol[:models]
+      with_home(says.call("하나"), says.call("둘"), says.call("셋")) do |url, home, _server|
+        tlruby_in(api, url, home, "-p", "go", "--model", protocol[:references].first)
+        again = ["--model", protocol[:references].last, "--session", session_files(home).fetch(0)]
+
+        out, err, = tlruby_in(api, url, home, "-p", "바꿔", *again)
+        assert_equal ["둘\n", "Prompt cache: the model changed from #{before} to #{after}, so this request cannot " \
+                              "reuse the cache.\n"], [out, err], api
+        out, err, = tlruby_in(api, url, home, "-p", "계속", *again)
+        assert_equal ["셋\n", ""], [out, err], "#{api}: it is told once"
+      end
+    end
+  end
+
+  def test_a_changed_tool_list_is_named_in_every_protocol
+    protocols.each do |api, protocol|
+      says = protocol[:says]
+      with_home(says.call("하나"), says.call("둘")) do |url, home, _server|
+        tlruby_in(api, url, home, "-p", "go", "--model", protocol[:references].first)
+        out, err, = tlruby_in(api, url, home, "-p", "바꿔", "--session", session_files(home).fetch(0),
+                              command: SEARCH_TOOLS)
+
+        assert_equal ["둘\n", "Prompt cache: the tool list changed (added grep, find, ls; removed read, bash, edit, " \
+                              "write), so this request cannot reuse the cache.\n"], [out, err], api
+      end
+    end
+  end
+
+  # What the guard reads of the body a client hands it just before sending.
+  def test_the_guard_finds_the_system_part_the_tools_and_the_messages_of_every_protocol
+    require "tlruby/llm/prefix_guard"
+    read, bash = %w[read bash].map { |name| Tool.new(name: name, description: name, parameters: {}) }
+    asked = [["rules", [read], "hi"], ["rules", [read], "hi"], ["rules", [read, bash], "hi"],
+             ["new rules", [read, bash], "hi"], ["new rules", [read, bash], "HI"]]
+    protocols.each do |api, protocol|
+      FakeLLM.run(protocol[:says].call("ok")) do |url, _server|
+        with_client(api, url) do |kernel|
+          guard = TLRuby::LLM::PrefixGuard.new
+          told = asked.map do |system, tools, text|
+            notice = nil #: String?
+            kernel.service("llm").stream(TLRuby::LLM::Request.new(
+              model: protocol[:models].first, messages: [user(text)], system_prompt: system, tools: tools,
+              on_payload: ->(payload) { notice = guard.sent(payload) }
+            ))
+            notice&.delete_prefix("Prompt cache: ")&.delete_suffix(", so this request cannot reuse the cache.")
+          end
+
+          assert_equal [nil, nil, "the tool list changed (added bash)", "the system prompt changed",
+                        "earlier messages changed"], told, api
+        end
+      end
+    end
+  end
+
+  private
+
+  def protocols
+    anthropic = { references: ["anthropic/claude-opus-5-5", "anthropic/claude-sonnet-5-5"],
+                  models: ["claude-opus-5-5", "claude-sonnet-5-5"],
+                  says: ->(text) { FakeLLM.reply(FakeLLM.text_events(text)) }, thinks: anthropic_thinks }
+    openai = { references: ["openai/gpt-test", "openai/gpt-other"], models: ["gpt-test", "gpt-other"] }
+    { "anthropic-messages" => anthropic,
+      "openai-responses" => openai.merge(
+        says: ->(text) { FakeLLM.response(FakeLLM.message_item(0, text)) }, thinks: responses_thinks
+      ),
+      "openai-completions" => openai.merge(
+        says: ->(text) { FakeLLM.completion(FakeLLM.completion_text(text)) }, thinks: completions_thinks
+      ) }
+  end
+
+  def anthropic_thinks
+    FakeLLM.reply([FakeLLM.message_start,
+                   *FakeLLM.block(0, { type: "thinking", thinking: "", signature: "" },
+                                  { type: "thinking_delta", thinking: "생각 중" },
+                                  { type: "signature_delta", signature: "sig==" }),
+                   *FakeLLM.text_block(1, "살펴보겠습니다"),
+                   *FakeLLM.block(2, { type: "tool_use", id: "t1", name: "read", input: {} },
+                                  { type: "input_json_delta", partial_json: ARGUMENTS }),
+                   *FakeLLM.message_end("tool_use")])
+  end
+
+  def responses_thinks
+    reasoning = { type: "reasoning", id: "rs_1", summary: [{ type: "summary_text", text: "생각 중" }],
+                  encrypted_content: "ENC" }
+    FakeLLM.response([{ type: "response.output_item.added", output_index: 0, item: reasoning },
+                      { type: "response.output_item.done", output_index: 0, item: reasoning }],
+                     FakeLLM.message_item(1, "살펴보겠습니다", phase: "commentary"),
+                     FakeLLM.call_item(2, "t1", "read", ARGUMENTS))
+  end
+
+  def completions_thinks
+    call = { index: 0, id: "t1", function: { name: "read", arguments: ARGUMENTS } }
+    FakeLLM.completion([FakeLLM.chunk({ reasoning_content: "생각 중" }), FakeLLM.chunk({ content: "살펴보겠습니다" }),
+                        FakeLLM.chunk({ tool_calls: [call] }), FakeLLM.chunk({}, finish: "tool_calls")])
+  end
+
+  def settings(api, url)
+    return {} if api == "anthropic-messages"
+
+    { "OPENAI_API_KEY" => "test-openai-key", "OPENAI_BASE_URL" => url, "OPENAI_API" => api }
+  end
+
+  def with_client(api, url)
+    require "tlruby/tools/pipeline"
+    require "tlruby/llm/openai_responses"
+    env = { "ANTHROPIC_API_KEY" => "test-key", "ANTHROPIC_BASE_URL" => url }.merge(settings(api, url))
+    plugin = api == "anthropic-messages" ? TLRuby::LLM::Anthropic::Plugin : TLRuby::LLM::OpenAIResponses::Plugin
+    kernel = TLRuby::Kernel.new
+    [plugin.new(env), TLRuby::Tools::Pipeline::Plugin.new].each { |each| kernel.load(each) }
+    yield kernel
+  ensure
+    kernel&.plugins&.reverse_each { |name| kernel.unload(name) }
+  end
+
+  def with_home(*replies)
+    FakeLLM.run(*replies) do |url, server|
+      Dir.mktmpdir { |home| yield url, home, server }
+    end
+  end
+
+  def tlruby_in(api, url, home, *args, command: FakeLLM::EXE)
+    FakeLLM.tlruby(url, *args, env: settings(api, url), home: home, command: command, chdir: home)
+  end
+
+  # Everything but the conversation is the same byte for byte, and so is every
+  # message sent before, the moving cache marker aside.
+  def assert_same_start(before, after, api)
+    first = before.json
+    second = after.json
+    key = first.key?("input") ? "input" : "messages"
+    assert_equal JSON.generate(first.except(key)), JSON.generate(second.except(key)), api
+    sent = unmarked(first[key])
+    assert_equal JSON.generate(sent), JSON.generate(unmarked(second[key]).first(sent.size)), api
+    assert_operator second[key].size, :>, sent.size, api
+  end
+
+  def unmarked(messages)
+    messages.map do |message|
+      content = message["content"]
+      content = [{ "type" => "text", "text" => content }] if content.is_a?(String)
+      content ? message.merge("content" => content.map { |block| block.except("cache_control") }) : message
+    end
+  end
+
+  def tomorrow
+    real = Time.method(:now)
+    Time.singleton_class.send(:define_method, :now) { |*| real.call + 86_400 }
+    yield
+  ensure
+    Time.singleton_class.send(:define_method, :now, real)
+  end
+
+  def user(text) = TLRuby::LLM::UserMessage.new(content: text)
+end

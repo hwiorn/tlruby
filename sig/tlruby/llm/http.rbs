@@ -3,6 +3,10 @@ module TLRuby
     class HTTP
       KEEP_ALIVE_SECONDS: Integer
       READ_TIMEOUT_SECONDS: Integer
+      SHOWN: Integer
+      SECRET: Integer
+
+      def self.redact: (String text, String key) -> String
 
       @cert_store: OpenSSL::X509::Store?
       # The idle connection of each origin.

@@ -240,7 +240,9 @@ module TLRuby
         return unless block.is_a?(Hash)
 
         case block["type"]
-        when "text" then LLM::Text.new(block["text"].to_s)
+        when "text"
+          signature = block["textSignature"]
+          LLM::Text.new(block["text"].to_s, signature: (signature if signature.is_a?(String)))
         when "thinking"
           signature = block["thinkingSignature"]
           LLM::Thinking.new(block["thinking"].to_s, signature: (signature if signature.is_a?(String)),

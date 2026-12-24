@@ -25,6 +25,19 @@ class HttpTest < Minitest::Test
     end
   end
 
+  # A short key is what a local server is given in place of one, often a word.
+  def test_only_a_key_long_enough_to_be_a_secret_is_blanked
+    redact = ->(text, key) { TLRuby::LLM::HTTP.redact(text, key) }
+
+    ["ollama", "lm-studio", "abcdefghijk", ""].each do |key|
+      text = "the ollama server at lm-studio refused abcdefghijk"
+
+      assert_equal text, redact.call(text, key), key
+    end
+    assert_equal "refused [redacted] twice: [redacted]",
+                 redact.call("refused abcdefghijkl twice: abcdefgh", "abcdefghijkl")
+  end
+
   def test_the_next_request_uses_the_same_connection
     FakeLLM.run(OK) do |url, server|
       with_http do |http|

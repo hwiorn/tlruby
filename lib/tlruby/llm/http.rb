@@ -17,6 +17,28 @@ module TLRuby
       KEEP_ALIVE_SECONDS = 60
       # The request timeout of the Anthropic SDK that Pi uses.
       READ_TIMEOUT_SECONDS = 600
+      # This much of the start of a key counts as the key.
+      SHOWN = 8
+      # A shorter one is a word a local server is given in place of a key, such
+      # as "ollama", and blanking it would blank that word wherever it stands.
+      SECRET = 12
+
+      # +text+ without +key+, whole or cut short, for errors that repeat what a
+      # server sent back.
+      def self.redact(text, key)
+        return text if key.length < SECRET
+
+        head = key[0, SHOWN].to_s
+        clean = +""
+        rest = text
+        while (at = rest.index(head))
+          length = head.length
+          length += 1 while length < key.length && rest[at + length] == key[length]
+          clean << rest[0, at].to_s << "[redacted]"
+          rest = rest[(at + length)..].to_s
+        end
+        clean << rest
+      end
 
       def initialize(cert_store: nil)
         @cert_store = cert_store

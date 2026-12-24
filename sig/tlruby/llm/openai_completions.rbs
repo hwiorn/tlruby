@@ -1,0 +1,119 @@
+module TLRuby
+  module LLM
+    module OpenAIModels
+      REASONING: Regexp
+      UNKNOWN_OUTPUT_LIMIT: Integer
+
+      def self.reasoning?: (String id) -> bool
+      def self.output_limit: (String id, Integer asked) -> Integer
+    end
+
+    class OpenAIClient
+      DEFAULT_BASE_URL: String
+      VERSION: String
+
+      @api_key: String
+      @base_url: String
+      @uri: URI::Generic
+      @http: HTTP
+      @images: bool
+
+      def initialize: (api_key: String?, http: HTTP, ?base_url: String, ?images: bool) -> void
+      def provider: () -> String
+      def blank: (String model) -> AssistantMessage
+      def stream: (Request request) ?{ (Event event) -> void } -> AssistantMessage
+
+      # The protocol, what it posts to and how it reads and tells the answer are
+      # each subclass's.
+      def api: () -> String
+
+      private
+
+      def path: () -> String
+      def payload: (Request request) -> Hash[Symbol, json]
+      def read: (Net::HTTPResponse response, AssistantMessage message) { (Event event) -> void } -> void
+      def status_error: (String status, String body) -> String
+      def receive: (Request request, AssistantMessage message) { (Event event) -> void } -> void
+      def check_key: () -> void
+      def headers: () -> Hash[String, String]
+      def http_error: (Net::HTTPResponse response) -> String
+      # untyped: a server's JSON, whose shape the reader checks as it takes it.
+      def each_event: (Net::HTTPResponse response) { (untyped event) -> void } -> void
+      # untyped: any JSON value.
+      def parse: (String data) -> untyped
+      # untyped: what a server put under "error".
+      def failure_text: (untyped error) -> String
+      def history: (Request request) ?{ (String id, AssistantMessage turn) -> String } -> Array[message]
+      def clean: (String text) -> String
+      def data_url: (Image image) -> String
+      def short_hash: (String text) -> String
+      def mix: (Integer one, Integer other) -> Integer
+    end
+
+    class OpenAICompletions < OpenAIClient
+      API: String
+      REASONING_FIELDS: Array[String]
+      NO_STORE: Array[String]
+      OLD_TOKEN_FIELD: Array[String]
+
+      def api: () -> String
+
+      private
+
+      def path: () -> String
+      def status_error: (String status, String body) -> String
+      def read: (Net::HTTPResponse response, AssistantMessage message) { (Event event) -> void } -> void
+      def at?: (Array[String] hosts) -> bool
+      def payload: (Request request) -> Hash[Symbol, json]
+      def call_id: (String id) -> String
+      def messages_of: (Array[message] history) -> Array[Hash[Symbol, json]]
+      def user: (UserMessage turn) -> Hash[Symbol, json]?
+      def part: (input block) -> Hash[Symbol, json]?
+      def assistant: (AssistantMessage turn) -> Hash[Symbol, json]?
+      def function_call: (ToolCall call) -> Hash[Symbol, json]
+      def reasoning: (Array[Thinking] blocks) -> Hash[Symbol, json]
+      def results: (Array[message] group) -> Array[Hash[Symbol, json]]
+      def tools: (Array[Plugin::_Tool] tools) -> Array[Hash[Symbol, json]]
+
+      class Reply
+        @message: AssistantMessage
+        @emit: ^(Event) -> void
+        @text: Text?
+        @thinking: Thinking?
+        # untyped: OpenRouter's entries, checked by `detail?` and sent back as
+        # they are.
+        @details: Array[untyped]
+        @by_index: Hash[Integer, ToolCall]
+        @by_id: Hash[String, ToolCall]
+        @finished: bool
+
+        # untyped: any JSON value in a stored signature.
+        def self.details: (String? signature) -> Array[untyped]?
+        def self.detail?: (untyped detail) -> bool # a server's JSON
+
+        def initialize: (AssistantMessage message) { (Event event) -> void } -> void
+        # untyped: a server's JSON, checked as it is taken.
+        def chunk: (untyped chunk) -> void
+        def finish: () -> void
+
+        private
+
+        # untyped, here and below: parts of a server's JSON.
+        def identify: (untyped chunk) -> void
+        def usage: (untyped counts) -> void # a server's JSON
+        def stop: (String reason) -> void
+        def delta: (untyped delta) -> void # a server's JSON
+        def think: (String field, String piece) -> void
+        def say: (untyped piece) -> void # a server's JSON
+        def add_details: (untyped details) -> void # a server's JSON
+        def join: (untyped detail) -> void # a server's JSON
+        def tool_call: (untyped piece) -> void # a server's JSON
+        def open: (Text block, String type) -> Text
+                | (Thinking block, String type) -> Thinking
+                | (ToolCall block, String type) -> ToolCall
+        def close: (content block) -> void
+        def emit: (String type, content block, ?delta: String?, ?content: String?, ?tool_call: ToolCall?) -> void
+      end
+    end
+  end
+end
