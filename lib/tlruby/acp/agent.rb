@@ -1,0 +1,521 @@
+# frozen_string_literal: true
+
+require "async"
+require "securerandom"
+require_relative "../agent/loop"
+require_relative "../session/store"
+require_relative "../tools/files"
+require_relative "../tools/path"
+require_relative "../tools/pipeline"
+require_relative "messages"
+
+module TLRuby
+  module ACP
+    # A model client whose running request a cancel ends at once, keeping what
+    # had arrived of the reply.
+    class Cancellable
+      def initialize(client, cancel)
+        @client = client
+        @cancel = cancel
+      end
+
+      def blank(model) = @client.blank(model)
+
+      def stream(request, &block)
+        partial = nil #: LLM::AssistantMessage?
+        asking = Async do
+          @client.stream(request) do |event|
+            partial = event.message
+            block&.call(event)
+          end
+        end
+        forget = @cancel.on_abort { asking.stop }
+        begin
+          asking.wait || aborted(partial || blank(request.model))
+        ensure
+          forget.call
+        end
+      end
+
+      private
+
+      def aborted(reply)
+        reply.stop_reason = "aborted"
+        reply.error_message = "Request was aborted"
+        reply
+      end
+    end
+
+    # Reports when a tool starts to run, and keeps what edit and write changed:
+    # the file is read right before the tool and right after it, while the
+    # pipeline holds it.
+    class Watch
+      # A longer file is shown without its diff.
+      DIFF_BYTES = 1024 * 1024
+      CHANGING = %w[edit write].freeze
+
+      def initialize(cwd, &started)
+        @cwd = cwd
+        @started = started
+        @before = {} #: Hash[String, [String, String?]]
+        @diffs = {} #: Hash[String, Hash[Symbol, String?]]
+      end
+
+      def name = "acp"
+
+      def apply(context)
+        context.hook("tool_execute") do |call|
+          @started.call(call)
+          remember(call)
+        end
+        context.hook("tool_result") { |outcome| compare(outcome.call.id) }
+      end
+
+      # The diff of the call, once.
+      def diff(call_id) = @diffs.delete(call_id)
+
+      private
+
+      def remember(call)
+        path = call.arguments["path"] if CHANGING.include?(call.name) && call.arguments.is_a?(Hash)
+        return unless path.is_a?(String) && !path.include?("\0")
+
+        path = Tools::Path.resolve(path, @cwd)
+        readable, text = read(path)
+        @before[call.id] = [path, text] if readable
+      end
+
+      # Returns nil, which leaves the result of the tool as it is.
+      def compare(call_id)
+        path, old = @before.delete(call_id)
+        return unless path
+
+        readable, new = read(path)
+        @diffs[call_id] = { type: "diff", path: path, oldText: old, newText: new } if readable && new && new != old
+        nil
+      end
+
+      # Whether what +path+ holds can be shown, and the text of it: nil for no
+      # file.
+      def read(path)
+        return [true, nil] unless File.exist?(path)
+        return [false, nil] unless File.file?(path) && File.size(path) <= DIFF_BYTES
+
+        text = File.binread(path).force_encoding(Encoding::UTF_8)
+        [text.valid_encoding?, text]
+      rescue SystemCallError
+        [false, nil]
+      end
+    end
+
+    # One session of the client's: its folder, its session file, its plugins and
+    # the prompt that runs.
+    class Conversation
+      def initialize(cwd, connection:, log:, notices:, env:, tools:, limits:, retries:, plugins:)
+        @cwd = cwd
+        @connection = connection
+        @log = log
+        @notices = notices
+        @limits = limits || TLRuby::Agent::Limits.new
+        @retries = LLM::Retry.new(retries || LLM::Retry::Settings.new)
+        @tool_ids = {} #: Hash[String, String]
+        @shown = {} #: Hash[String, bool]
+        @warnings = [] #: Array[String]
+        @cancel = nil #: Cancel?
+        @task = nil #: Async::Task?
+        @message_id = ""
+        @streamed = false
+        # Apart from the reactor, where Ruby warns about IO::Buffer on stderr.
+        @store = Tools::Files.apart { open_store(env["HOME"].to_s) }
+        @kernel = boot(env, tools, plugins)
+        @client = @kernel.service("llm") #: Conversation::_Client
+        @store.start(provider: @client.provider, model: CLI::DEFAULT_MODEL)
+        @guard = LLM::PrefixGuard.new(@store.last_prefix)
+      end
+
+      def id = @store.id
+
+      def running? = !@cancel.nil?
+
+      # Answers +content+ in a task of its own. Yields the result of the prompt,
+      # or the error, when the session takes a prompt again.
+      def start(content, &answered)
+        cancel = @cancel = Cancel.new
+        @task = Async do
+          answered.call(answer(content, cancel))
+        rescue RequestError => error
+          answered.call(error)
+        rescue StandardError => error
+          answered.call(RequestError.new(error.message, code: RequestError::INTERNAL_ERROR))
+        end
+      end
+
+      def cancel = @cancel&.abort!
+
+      # Waits +seconds+ for the running prompt to end, then stops it.
+      def finish(seconds)
+        task = @task
+        return unless task
+
+        Async::Task.current.with_timeout(seconds) { task.wait }
+      rescue Async::TimeoutError
+        task&.stop
+      end
+
+      def close
+        @kernel.plugins.reverse_each { |name| @kernel.unload(name) }
+      end
+
+      # Says that the MCP servers of session/new are left alone.
+      def unconnected(names)
+        names.each do |name|
+          title = "MCP server #{name} is not connected"
+          @log.puts("warning: #{title}: tlruby cannot connect to MCP servers yet")
+          @warnings << title
+        end
+        warn_client if @notices
+      end
+
+      private
+
+      # The result of the prompt. The session takes the next one before the
+      # client is told.
+      def answer(content, cancel)
+        run(content, cancel)
+      ensure
+        @cancel = nil
+      end
+
+      def open_store(home)
+        return Session::Store.create(Session::Store.folder(home, @cwd), cwd: @cwd, warnings: @log) unless home.empty?
+
+        @log.puts("warning: HOME is not set, so this conversation is not saved")
+        Session::Store.memory(cwd: @cwd)
+      end
+
+      def boot(env, tools, plugins)
+        asker = ->(question, call) { ask(question, call) }
+        kernel = CLI.boot(env, warnings: @log, tools: tools, cwd: @cwd, asker: asker)
+        @watch = Watch.new(@cwd) { |call| send_update(Messages.tool_update(tool_id(call.id), "in_progress")) }
+        [Session::Plugin.new(@store, warnings: @log), *plugins, @watch].each { |plugin| kernel.load(plugin) }
+        kernel
+      end
+
+      def run(content, cancel)
+        warn_client
+        return finished("end_turn", "the prompt is empty") if content.all? { |block| block.text.strip.empty? }
+
+        overflowed = false
+        pipeline = @kernel.service("tools") #: Tools::Pipeline
+        agent = TLRuby::Agent::Loop.new(
+          client: Cancellable.new(@client, cancel), pipeline: pipeline, model: CLI::DEFAULT_MODEL,
+          messages: @store.resume, controller: TLRuby::Agent::Controller.new(limits: @limits), guard: @guard,
+          record: ->(verdict) { @store.keep_verdict(verdict) }, notice: ->(text) { @log.puts(text) },
+          retries: @retries, on_overflow: ->(_reply) { overflowed = true }
+        )
+        agent.run([LLM::UserMessage.new(content: content)], signal: cancel) { |event| handle(event) }
+        ending(agent, cancel, overflowed)
+      end
+
+      # The stop reason the verdict on the run comes to.
+      def ending(agent, cancel, overflowed)
+        verdict = agent.verdict
+        raise "the run ended without a verdict" unless verdict
+        return finished("cancelled", "the run was cancelled") if cancel.aborted? || verdict.kind == :cancelled
+
+        case verdict.kind
+        when :limit
+          tokens = @limits.tokens
+          stopped(tokens && agent.spent.total >= tokens ? "max_tokens" : "max_turn_requests", verdict.reason)
+        when :blocked
+          unless overflowed || cut_off?(agent)
+            raise RequestError.new(verdict.reason, code: RequestError::INTERNAL_ERROR)
+          end
+
+          stopped("max_tokens", verdict.reason)
+        else finished("end_turn", verdict.reason)
+        end
+      end
+
+      def cut_off?(agent)
+        reply = agent.messages.reverse_each.find { |message| message.is_a?(LLM::AssistantMessage) }
+        reply.is_a?(LLM::AssistantMessage) && reply.stop_reason == "length"
+      end
+
+      def stopped(stop_reason, why)
+        tell("tlruby stopped", why)
+        finished(stop_reason, why)
+      end
+
+      def finished(stop_reason, why) = { stopReason: stop_reason, _meta: { tlruby: { reason: why } } }
+
+      def handle(event)
+        case event.type
+        when "message_start" then new_message if event.message.is_a?(LLM::AssistantMessage)
+        when "message_update" then stream(event.assistant_event)
+        when "message_end" then record(event.message)
+        when "auto_retry_start" then retrying(event)
+        when "tool_execution_start" then tool_started(event)
+        when "tool_execution_update" then tool_progress(event)
+        when "tool_execution_end" then tool_ended(event)
+        end
+      end
+
+      def new_message
+        @message_id = SecureRandom.uuid
+        @streamed = false
+      end
+
+      def stream(event)
+        return unless event
+
+        update = { "text_delta" => "agent_message_chunk", "thinking_delta" => "agent_thought_chunk" }[event.type]
+        return unless update
+
+        @streamed = true
+        send_update(Messages.chunk(update, event.delta.to_s, @message_id))
+      end
+
+      def record(message)
+        @store.record(message) if message
+      end
+
+      # ACP cannot take text back, so the client is told that what it was shown
+      # of the failed reply no longer counts.
+      def retrying(event)
+        @store.omit_failed_reply
+        told = "retry #{event.attempt} of #{event.max_attempts} in #{event.delay_ms.to_i / 1000.0}s"
+        @log.puts("#{told}: #{event.error_message}")
+        return unless @streamed
+
+        tell("the answer above was cut off and is discarded", "#{event.error_message}; #{told}")
+      end
+
+      def tool_started(event)
+        call_id = event.tool_call_id.to_s
+        @tool_ids[call_id] = unused(call_id)
+        send_update(Messages.tool_call(tool_id(call_id), event.tool_name.to_s, event.args, @cwd))
+      end
+
+      # A client knows a call by its id, which some servers give out again.
+      def unused(call_id)
+        candidate = call_id
+        number = 1
+        candidate = "#{call_id}-#{number += 1}" while @shown[candidate]
+        @shown[candidate] = true
+        candidate
+      end
+
+      def tool_id(call_id) = @tool_ids.fetch(call_id, call_id)
+
+      # A later partial result outdates one the client has not been sent.
+      def tool_progress(event)
+        partial = event.partial_result
+        return unless partial
+
+        id = tool_id(event.tool_call_id.to_s)
+        send_update(Messages.tool_update(id, "in_progress", Messages.tool_content(partial)), key: "#{self.id}/#{id}")
+      end
+
+      def tool_ended(event)
+        result = event.result
+        return unless result
+
+        call_id = event.tool_call_id.to_s
+        diff = @watch&.diff(call_id)
+        content = Messages.tool_content(result)
+        content = [diff, *content] if diff && !result.is_error
+        status = result.is_error ? "failed" : "completed"
+        send_update(Messages.tool_update(tool_id(call_id), status, content))
+      end
+
+      # Asks the client whether a call a plugin has a question about may run.
+      # Returns true, or why it may not.
+      def ask(question, call)
+        cancel = @cancel
+        return "Not run: #{Messages.refusal(:cancelled)}." if cancel.nil? || cancel.aborted?
+
+        refusal = Messages.refusal(approval(question, call, cancel))
+        return "Not run: #{refusal}." if refusal
+
+        true
+      end
+
+      # The client's answer to an approval request, or :cancelled.
+      def approval(question, call, cancel)
+        request, answers = @connection.request("session/request_permission",
+                                               Messages.permission(id, tool_id(call.id), question, call))
+        forget = cancel.on_abort { answers << :cancelled }
+        begin
+          answers.pop
+        ensure
+          forget.call
+          @connection.forget(request)
+        end
+      end
+
+      def warn_client
+        @warnings.shift(@warnings.size).each do |title|
+          tell(title, "tlruby cannot connect to MCP servers yet; the model has none of their tools")
+        end
+      end
+
+      # A notice where the client shows them, else part of the answer.
+      def tell(title, description)
+        return send_update(Messages.notice(title, description)) if @notices
+
+        send_update(Messages.chunk("agent_message_chunk", "\n\n[tlruby: #{title}: #{description}]\n\n",
+                                   SecureRandom.uuid))
+      end
+
+      def send_update(update, key: nil)
+        @connection.notify("session/update", { sessionId: id, update: update }, key: key)
+      end
+    end
+
+    # `tlruby --acp`: an ACP v1 agent for one client over stdio.
+    class Agent
+      # How long stopping may take before what still runs is torn down, and how
+      # long the client has to take what is left to say.
+      SHUTDOWN_SECONDS = 2.0
+      SIGNALS = %w[INT TERM HUP].freeze
+
+      # Where logs and warnings go. Written from a thread: in the reactor's,
+      # Ruby warns about IO::Buffer.
+      class Log
+        def initialize(io)
+          @io = io
+        end
+
+        def puts(text) = Tools::Files.apart { @io.puts(text) }
+      end
+
+      # Serves until the client closes its end or a signal arrives. Returns the
+      # exit status. The keywords are what every conversation is booted with.
+      def self.serve(env:, tools:, limits:, retries:, plugins:)
+        input = $stdin.dup
+        output = $stdout.dup
+        # Standard output carries the protocol only: whatever else prints, a
+        # plugin or a child process, ends up on standard error, and nothing but
+        # this reads standard input.
+        $stdin.reopen(File::NULL)
+        $stdout.reopen($stderr)
+        $stdout.sync = true
+        stdio = Stdio.new(input, output)
+        log = Log.new($stderr)
+        agent = new(stdio, log) do |cwd, connection, notices|
+          Conversation.new(cwd, connection: connection, log: log, notices: notices, env: env, tools: tools,
+                                limits: limits, retries: retries, plugins: plugins)
+        end
+        begin
+          agent.run
+        ensure
+          stdio.close(SHUTDOWN_SECONDS)
+        end
+      end
+
+      # +open+ boots the conversation of a new session.
+      def initialize(stdio, log, &open)
+        @stdio = stdio
+        @open = open
+        @connection = Connection.new(stdio, log)
+        @conversations = {} #: Hash[String, Conversation]
+        @initialized = false
+        @notices = false
+      end
+
+      def run
+        stopped_by = nil #: Integer?
+        trapped(->(signal) { stopped_by = signal }) do
+          Sync do
+            @connection.serve(self)
+          ensure
+            stop
+          end
+        end
+        stopped_by ? 128 + stopped_by : 0
+      ensure
+        @conversations.each_value(&:close)
+      end
+
+      # A request of the client's, answered here or by the task it starts.
+      def request(name, params, id)
+        return initialize_connection(params, id) if name == "initialize"
+        raise RequestError.invalid_request("initialize comes first") unless @initialized
+
+        case name
+        when "session/new" then new_session(params, id)
+        when "session/prompt" then prompt(params, id)
+        else raise RequestError.new("Method not found: #{name}", code: RequestError::METHOD_NOT_FOUND)
+        end
+      end
+
+      # A cancel of a session that is not known or runs nothing is ignored.
+      def notification(name, params)
+        @conversations[Messages.session_id(params)]&.cancel if name == "session/cancel"
+      end
+
+      private
+
+      def initialize_connection(params, id)
+        result = Messages.initialize_result(params)
+        @notices = Messages.notices?(params)
+        @initialized = true
+        @connection.respond(id, result)
+      end
+
+      def new_session(params, id)
+        cwd, servers = Messages.new_session(params)
+        conversation = @open.call(cwd, @connection, @notices)
+        @conversations[conversation.id] = conversation
+        @connection.respond(id, { sessionId: conversation.id })
+        conversation.unconnected(servers)
+      end
+
+      def prompt(params, id)
+        session_id = Messages.session_id(params)
+        conversation = @conversations[session_id]
+        unless conversation
+          raise RequestError.new("Unknown session: #{session_id}", code: RequestError::RESOURCE_NOT_FOUND,
+                                                                   data: { sessionId: session_id })
+        end
+
+        content = Messages.prompt(params)
+        raise RequestError.invalid_request("a prompt is already running in this session") if conversation.running?
+
+        conversation.start(content) do |answer|
+          answer.is_a?(RequestError) ? @connection.refuse(id, answer) : @connection.respond(id, answer)
+        end
+      end
+
+      # Stops everything that runs: the client is gone or tlruby was told to end.
+      def stop
+        @conversations.each_value(&:cancel)
+        @conversations.each_value { |conversation| conversation.finish(SHUTDOWN_SECONDS) }
+      end
+
+      # A signal ends the input, so that running tools are stopped on the way out.
+      def trapped(noted)
+        reader, writer = IO.pipe
+        watcher = Thread.new { interrupt_on(reader, noted) }
+        before = SIGNALS.to_h { |name| [name, trap(name) { writer.write_nonblock("#{Signal.list[name]}\n") }] }
+        begin
+          yield
+        ensure
+          before.each { |name, handler| trap(name, handler) }
+          writer.close
+          watcher.join
+          reader.close
+        end
+      end
+
+      def interrupt_on(reader, noted)
+        line = reader.gets
+        return unless line
+
+        noted.call(line.to_i)
+        @stdio.interrupt
+      end
+    end
+  end
+end

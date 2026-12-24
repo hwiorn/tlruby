@@ -7,6 +7,8 @@ PATH
 GEM
   remote: https://rubygems.org/
   specs:
+    acp-sdk (0.16.0)
+      zeitwerk (~> 2.8)
     ast (2.4.3)
     async (2.46.0)
       console (~> 1.29)
@@ -92,6 +94,7 @@ GEM
       unicode-emoji (~> 4.3)
     unicode-emoji (4.3.0)
     uri (1.1.4)
+    zeitwerk (2.8.3)
 
 PLATFORMS
   aarch64-linux-gnu
@@ -99,7 +102,6 @@ PLATFORMS
   arm-linux-gnu
   arm-linux-musl
   arm64-darwin
-  ruby
   x86-linux-gnu
   x86-linux-musl
   x86_64-darwin
@@ -107,12 +109,14 @@ PLATFORMS
   x86_64-linux-musl
 
 DEPENDENCIES
+  acp-sdk (= 0.16.0)
   minitest (~> 6.0)
   rbs (~> 4.3)
   steep (~> 2.2)
   tlruby!
 
 CHECKSUMS
+  acp-sdk (0.16.0)
   ast (2.4.3) sha256=954615157c1d6a382bc27d690d973195e79db7f55e9765ac7c481c60bdb4d383
   async (2.46.0) sha256=34f984733dbf63a997376346451ec995e858cacc3105e86ccfeaf8877b4f490b
   bundler (4.1.2) sha256=00d5414102213caaae7b4ab058d4b921a27351ac3b87acdb261817f6dccbb667
@@ -165,6 +169,7 @@ CHECKSUMS
   unicode-display_width (3.3.0) sha256=4b7aa66a4b11db50f6f7e98411215cd0dd10eaecb665d36eec5bcacb3fa0b613
   unicode-emoji (4.3.0) sha256=11c02fa73290378c066bb0562cd4c87d8e1b706fbbe0059ca12746a4244de8ce
   uri (1.1.4) sha256=06e7fcaad4d0798128e6e083cd41f73fcfcc2e287b69bbcdabd8a61b01dc5099
+  zeitwerk (2.8.3)
 
 BUNDLED WITH
   4.1.2

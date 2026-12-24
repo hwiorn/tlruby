@@ -272,6 +272,60 @@ def stop_at_an_overflow(home)
   end
 end
 
+# An editor talks to tlruby over ACP: a question answered with the help of a
+# tool, then a command cancelled while it runs.
+def serve_an_editor
+  # The editor is the acp-sdk client, a gem of the development group.
+  exec("bundle", "exec", "ruby", __FILE__, "10", chdir: ROOT) unless defined?(Bundler)
+
+  require_relative "../test/support/acp_app"
+  Dir.mktmpdir("tlruby-proof") do |home|
+    File.write(File.join(home, "note.txt"), "첫 줄\n둘째 줄\n")
+    replies = [FakeLLM.tool_events(["toolu_1", "read", { path: "note.txt" }]), FakeLLM.text_events("두 줄", "입니다"),
+               FakeLLM.tool_events(["toolu_2", "bash", { command: "sleep 30" }])]
+    FakeLLM.run(*replies.map { |events| FakeLLM.reply(events) }) do |url, server|
+      app = ACPApp.new(url, home)
+      talk(app, app.client, home)
+      status = app.close
+      abort "script/proof: tlruby did not end cleanly: #{app.errors}" unless status&.success?
+      abort "script/proof: expected three requests" unless server.requests.size == 3
+      broken = app.violations
+      abort "script/proof: #{broken.join("\n")}" unless broken.empty?
+      puts "#{app.received.size} messages, all valid against the ACP v1 schema; exit status 0"
+    end
+  end
+end
+
+def talk(app, client, folder)
+  session = client.new_session(ACP::Types::NewSessionRequest.new(cwd: folder, mcp_servers: [])).session_id
+  ask = lambda do |text|
+    block = ACP::Types::ContentBlock::Text.new(text: text)
+    client.prompt_session(ACP::Types::PromptRequest.new(session_id: session, prompt: [block])) { |_update| nil }
+  end
+  answered = ask.call("몇 줄이야?")
+  app.updates.each { |update| puts described(update) }
+  puts "stop reason: #{answered.stop_reason}"
+  abort "script/proof: the answer did not arrive" unless app.texts.join == "두 줄입니다"
+  cancel_a_command(app, client, session, ask)
+end
+
+def described(update)
+  words = update.values_at("sessionUpdate", "toolCallId", "kind", "status", "title").compact
+  texts = update["content"].is_a?(Hash) ? [update.dig("content", "text")] : []
+  "  #{[*words, *texts].join(" ")}"
+end
+
+def cancel_a_command(app, client, session, ask)
+  running = Thread.new { ask.call("오래 걸리는 일을 해 줘") }
+  sleep 0.01 until app.updates.any? { |update| update.values_at("toolCallId", "status") == %w[toolu_2 in_progress] }
+  started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+  client.cancel_session(ACP::Types::CancelNotification.new(session_id: session))
+  stopped = running.value
+  milliseconds = ((Process.clock_gettime(Process::CLOCK_MONOTONIC) - started) * 1000).round
+  puts "session/cancel during `sleep 30`: stop reason #{stopped.stop_reason} after #{milliseconds} ms"
+  abort "script/proof: the cancel was not answered" unless stopped.stop_reason == "cancelled"
+end
+
 SCENES = {
   "1" => lambda do
     run_step("exe/tlruby", "--version", expected_output: "tlruby 0.1.0\n")
@@ -283,7 +337,8 @@ SCENES = {
   "5" => -> { survive_a_kill },
   "6" => -> { stop_a_run_that_goes_in_circles },
   "7" => -> { talk_in_three_protocols },
-  "8" => -> { wait_out_a_busy_server }
+  "8" => -> { wait_out_a_busy_server },
+  "10" => -> { serve_an_editor }
 }.freeze
 
 scene = SCENES[ARGV.first] if ARGV.size == 1

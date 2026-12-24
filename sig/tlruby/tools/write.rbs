@@ -6,6 +6,9 @@ module TLRuby
       PARAMETERS: Hash[String, LLM::json]
 
       class Plugin
+        @cwd: String
+
+        def initialize: (?cwd: String) -> void
         def name: () -> String
         def apply: (TLRuby::Plugin::Context context) -> void
       end

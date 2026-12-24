@@ -6,6 +6,7 @@
 
 require "json"
 require "securerandom"
+require_relative "../usage"
 require_relative "entry"
 require_relative "lock"
 require_relative "migrate"
@@ -20,6 +21,8 @@ module TLRuby
     class Store
       # How far into a file its header is looked for when only that is wanted.
       HEADER_LIMIT = 1 << 20
+      # The session entry a turn's verdict is kept in.
+      VERDICT = "tlruby.verdict"
 
       # @dynamic path, header, entries
       attr_reader :path, :header, :entries
@@ -165,6 +168,25 @@ module TLRuby
         end
         append(*fields)
         nil
+      end
+
+      # As in Pi, a reply that is asked for again leaves what the model sees; the
+      # file keeps it, with the edit that says so.
+      def omit_failed_reply
+        failed = branch.reverse_each.find { |entry| entry["type"] == "message" && entry["message"]["role"] == "assistant" }
+        append({ "type" => "context_edit", "targetId" => failed["id"], "replacement" => nil }) if failed
+      end
+
+      # Records the verdict on a turn, with what the session has used so far.
+      def keep_verdict(verdict)
+        append(Entry.custom(VERDICT, verdict.merge("sessionUsage" => Usage.of_entries(entries).to_h)))
+      end
+
+      # What the latest verdict kept of the start of its requests, if any.
+      def last_prefix
+        entry = branch.reverse_each.find { |one| one["customType"] == VERDICT && one.dig("data", "prefix") }
+        prefix = entry&.dig("data", "prefix")
+        prefix if prefix.is_a?(Hash)
       end
 
       def tool_started(call)

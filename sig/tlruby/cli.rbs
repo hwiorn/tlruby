@@ -27,8 +27,9 @@ module TLRuby
       end
 
       @names: Array[String]
+      @asker: Tools::_Asker?
 
-      def initialize: (Array[String] names) -> void
+      def initialize: (Array[String] names, ?asker: Tools::_Asker?) -> void
       def name: () -> String
       def apply: (TLRuby::Plugin::Context context) -> void
     end
@@ -44,13 +45,15 @@ module TLRuby
 
     def self.run: (Array[String] argv, ?out: _Output, ?err: _Output, ?input: _Input, ?env: LLM::Anthropic::_Env,
                    ?tools: Array[String], ?limits: Agent::Limits?,
-                   ?retries: LLM::Retry::Settings?) -> Integer
+                   ?retries: LLM::Retry::Settings?, ?plugins: Array[TLRuby::Plugin::_Plugin]) -> Integer
     def self.boot: (LLM::Anthropic::_Env env, warnings: Kernel::_Warnings, ?tools: Array[String],
-                    ?provider: String) -> Kernel
+                    ?provider: String, ?cwd: String, ?asker: Tools::_Asker?) -> Kernel
 
     private
 
     def self.parse: (Array[String] argv) -> Options?
+    def self.serve_acp: (env: LLM::Anthropic::_Env, tools: Array[String], limits: Agent::Limits?,
+                          retries: LLM::Retry::Settings?, plugins: Array[TLRuby::Plugin::_Plugin]) -> Integer
     def self.llm_plugin: (String provider, LLM::Anthropic::_Env env) -> TLRuby::Plugin::_Plugin
     def self.print_mode: (Options options, out: _Output, err: _Output, input: _Input, env: LLM::Anthropic::_Env,
                            tools: Array[String], limits: Agent::Limits?,

@@ -101,10 +101,14 @@ module TLRuby
       end
 
       class Plugin
+        def initialize(cwd: Dir.pwd)
+          @cwd = cwd
+        end
+
         def name = "grep"
 
         def apply(context)
-          context.tool(Grep.new)
+          context.tool(Grep.new(cwd: @cwd))
         end
       end
 

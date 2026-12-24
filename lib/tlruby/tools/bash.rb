@@ -45,10 +45,14 @@ module TLRuby
       end
 
       class Plugin
+        def initialize(cwd: Dir.pwd)
+          @cwd = cwd
+        end
+
         def name = "bash"
 
         def apply(context)
-          context.tool(Bash.new)
+          context.tool(Bash.new(cwd: @cwd))
         end
       end
 

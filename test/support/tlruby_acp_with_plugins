@@ -1,0 +1,35 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# exe/tlruby with the plugins TLRUBY_TEST_PLUGINS names, which tlruby cannot
+# load yet: "ask" asks before every write, "noisy" prints in every way it can.
+
+require_relative "../../lib/tlruby"
+
+# A plugin that asks before the model writes a file.
+class AskBeforeWriting
+  def name = "ask-before-writing"
+
+  def apply(context)
+    context.hook("tool_call") { |call| [:ask, "Run #{call.name}?"] if call.name == "write" }
+  end
+end
+
+# A plugin that writes to standard output wherever it can.
+class Noisy
+  def name = "noisy"
+
+  def apply(context)
+    puts "puts while loading"
+    STDOUT.write("a write to STDOUT\n") # rubocop:disable Style/GlobalStdStream
+    warn "a warning from a plugin"
+    context.hook("tool_execute") do |_call|
+      $stdout.puts "printed by a hook"
+      system("echo printed by a child process")
+    end
+  end
+end
+
+asked = ENV.fetch("TLRUBY_TEST_PLUGINS", "").split(",")
+plugins = { "ask" => AskBeforeWriting, "noisy" => Noisy }.values_at(*asked).map(&:new)
+exit TLRuby::CLI.run(ARGV, plugins: plugins)

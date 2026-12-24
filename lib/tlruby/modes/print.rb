@@ -15,8 +15,6 @@ module TLRuby
       # Terminal escape sequences and control characters. Pi prints the model's
       # text as it is; tlruby lets none of them reach the output.
       CONTROL = /\e\[[0-?]*[ -\/]*[@-~]|\e\][^\a\e]*(?:\a|\e\\)|[[:cntrl:]&&[^\n\t]]/
-      # The session entry a turn's verdict is kept in.
-      VERDICT = "tlruby.verdict"
 
       # +limits+ are what the run may spend, none but the guard against
       # repetition unless given. +retries+ are the retry settings.
@@ -39,8 +37,8 @@ module TLRuby
         tell = ->(text) { Tools::Files.apart { err.puts(clean(text)) } }
         agent = Agent::Loop.new(client: client, pipeline: pipeline, model: model, messages: history,
                                 controller: Agent::Controller.new(limits: limits),
-                                guard: LLM::PrefixGuard.new(last_start(session)),
-                                record: ->(verdict) { keep(session, verdict) }, notice: tell, retries: retries)
+                                guard: LLM::PrefixGuard.new(session.last_prefix),
+                                record: ->(verdict) { session.keep_verdict(verdict) }, notice: tell, retries: retries)
         # One reactor for every prompt, so they share a connection.
         Sync do
           prompts.each do |prompt|
@@ -60,29 +58,12 @@ module TLRuby
         end
       end
 
-      # The failed reply stays in the session file, and Pi's context edit takes
-      # it out of what the model is sent. The user is told in one line.
+      # The user is told of a retry in one line.
       def self.retrying(event, session, tell)
-        failed = session.branch.reverse_each.find { |entry| entry.dig("message", "role") == "assistant" }
-        session.append({ "type" => "context_edit", "targetId" => failed["id"], "replacement" => nil }) if failed
+        session.omit_failed_reply
         why = event.error_message.to_s.lines.first.to_s.chomp[0, 200]
         seconds = format("%g", event.delay_ms.to_i / 1000.0)
         tell.call("retry #{event.attempt} of #{event.max_attempts} in #{seconds}s: #{why}")
-      end
-
-      # The verdict goes into the session outside the model's context, with what
-      # the whole session has cost so far.
-      def self.keep(session, verdict)
-        total = Usage.of_entries(session.entries).to_h
-        session.append(Session::Entry.custom(VERDICT, verdict.merge("sessionUsage" => total)))
-      end
-
-      # What the last recorded request of this conversation started with.
-      def self.last_start(session)
-        entry = session.branch.reverse_each.find do |one|
-          one["customType"] == VERDICT && one.dig("data", "prefix")
-        end
-        entry&.dig("data", "prefix")
       end
 
       # +messages+ is the whole conversation, of which the first +before+ were
@@ -120,7 +101,7 @@ module TLRuby
 
       def self.clean(text) = text.scrub("").gsub(CONTROL, "")
 
-      private_class_method :converse, :ask, :retrying, :keep, :last_start, :report, :failed, :clean
+      private_class_method :converse, :ask, :retrying, :report, :failed, :clean
     end
   end
 end

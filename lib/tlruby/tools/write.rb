@@ -23,10 +23,14 @@ module TLRuby
       }.freeze
 
       class Plugin
+        def initialize(cwd: Dir.pwd)
+          @cwd = cwd
+        end
+
         def name = "write"
 
         def apply(context)
-          context.tool(Write.new)
+          context.tool(Write.new(cwd: @cwd))
         end
       end
 

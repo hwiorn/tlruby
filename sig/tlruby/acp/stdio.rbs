@@ -1,0 +1,37 @@
+module TLRuby
+  module ACP
+    class Stdio
+      LINE_BYTES: Integer
+      PENDING_BYTES: Integer
+
+      @input: IO
+      @output: IO
+      @line_bytes: Integer
+      @pending_bytes: Integer
+      @lines: Thread::SizedQueue[String | :too_long]
+      @waiting: Array[[String?, String]]
+      @lock: Thread::Mutex
+      @work: Thread::ConditionVariable
+      @space: Thread::ConditionVariable
+      @closed: bool
+      @writer: Thread
+
+      attr_reader waiting_bytes: Integer
+
+      def initialize: (IO input, IO output, ?line_bytes: Integer, ?pending_bytes: Integer) -> void
+      def each_line: () { (String | :too_long line) -> void } -> void
+      def interrupt: () -> void
+      def write: (String line, ?key: String?) -> void
+      def close: (Integer | Float seconds) -> void
+
+      private
+
+      def drop: (String key) -> void
+      def read_lines: () -> void
+      def skip_line: () -> void
+      def write_waiting: () -> void
+      def next_line: () -> String?
+      def abandon: () -> void
+    end
+  end
+end

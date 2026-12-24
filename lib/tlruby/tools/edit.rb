@@ -44,10 +44,14 @@ module TLRuby
       BOM = "\uFEFF"
 
       class Plugin
+        def initialize(cwd: Dir.pwd)
+          @cwd = cwd
+        end
+
         def name = "edit"
 
         def apply(context)
-          context.tool(Edit.new)
+          context.tool(Edit.new(cwd: @cwd))
         end
       end
 
