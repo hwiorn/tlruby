@@ -604,7 +604,7 @@
             "kind": "test",
             "ref": "test/e2e/tui_test.rb",
             "cases": [
-              "두 번째 실행"
+              "두 번째 실행 -> test_the_notice_that_tools_run_without_asking_is_shown_on_the_first_run_only"
             ]
           }
         },
@@ -614,7 +614,7 @@
             "kind": "test",
             "ref": "test/e2e/tui_test.rb",
             "cases": [
-              "표시 여부를 저장하지 못함"
+              "표시 여부를 저장하지 못함 -> test_the_screen_starts_and_says_so_when_the_notice_cannot_be_recorded"
             ]
           }
         },
@@ -638,7 +638,7 @@
             "kind": "test",
             "ref": "test/e2e/tui_test.rb",
             "cases": [
-              "print 모드에서는 stderr에 한 줄"
+              "print 모드에서는 stderr에 한 줄 -> test_print_mode_says_it_once_in_one_line_on_stderr"
             ]
           }
         },
@@ -2401,9 +2401,9 @@
             "kind": "test",
             "ref": "test/abort_test.rb",
             "cases": [
-              "취소를 두 번 누름",
-              "도구 호출 인자를 받는 중",
-              "도구 네 개가 동시에 실행 중"
+              "취소를 두 번 누름 -> test_a_second_cancel_does_nothing_more",
+              "도구 호출 인자를 받는 중 -> test_a_cancel_while_tool_arguments_arrive_runs_no_tool_and_keeps_what_came",
+              "도구 네 개가 동시에 실행 중 -> test_a_cancel_ends_four_commands_that_run_at_once"
             ]
           }
         },
@@ -2413,7 +2413,7 @@
             "kind": "test",
             "ref": "test/abort_test.rb",
             "cases": [
-              "SIGTERM을 무시하는 자식 프로세스"
+              "SIGTERM을 무시하는 자식 프로세스 -> test_a_command_that_ignores_sigterm_is_killed_after_a_second_without_holding_the_user"
             ]
           }
         },
@@ -2430,7 +2430,7 @@
             "kind": "test",
             "ref": "test/abort_test.rb",
             "cases": [
-              "취소까지 100ms 이하"
+              "취소까지 100ms 이하 -> test_a_cancel_takes_at_most_100_milliseconds"
             ]
           }
         },
@@ -2440,7 +2440,7 @@
             "kind": "test",
             "ref": "test/abort_test.rb",
             "cases": [
-              "stopReason이 aborted인 메시지"
+              "stopReason이 aborted인 메시지 -> test_the_reply_that_was_cancelled_says_so_and_keeps_its_text"
             ]
           }
         },
@@ -3591,9 +3591,9 @@
             "kind": "test",
             "ref": "test/tui/app_test.rb",
             "cases": [
-              "80x24 화면",
-              "20x5의 아주 작은 화면",
-              "한글과 이모지"
+              "80x24 화면 -> test_an_80x24_screen_shows_the_conversation_the_input_box_and_the_status_line",
+              "20x5의 아주 작은 화면 -> test_a_20x5_screen_still_takes_input_and_shows_the_answer",
+              "한글과 이모지 -> test_korean_and_emoji_stay_aligned"
             ]
           }
         },
@@ -3603,7 +3603,7 @@
             "kind": "test",
             "ref": "test/tui/app_test.rb",
             "cases": [
-              "실행 중 크기 변경"
+              "실행 중 크기 변경 -> test_resizing_while_an_answer_streams_redraws_to_the_new_size"
             ]
           }
         },
@@ -3613,7 +3613,7 @@
             "kind": "test",
             "ref": "test/tui/app_test.rb",
             "cases": [
-              "터미널이 아닌 곳에서 실행"
+              "터미널이 아닌 곳에서 실행 -> test_without_a_terminal_the_screen_is_not_opened"
             ]
           }
         },
@@ -3623,7 +3623,7 @@
             "kind": "test",
             "ref": "test/tui/app_test.rb",
             "cases": [
-              "모델 출력에 든 터미널 제어 문자"
+              "모델 출력에 든 터미널 제어 문자 -> test_control_characters_from_outside_never_reach_the_terminal"
             ]
           }
         },
@@ -3633,7 +3633,7 @@
             "kind": "test",
             "ref": "test/tui/app_test.rb",
             "cases": [
-              "프레임당 8ms 이하"
+              "프레임당 8ms 이하 -> test_a_frame_of_a_long_conversation_takes_at_most_8_milliseconds"
             ]
           }
         },
@@ -3680,9 +3680,9 @@
             "kind": "test",
             "ref": "test/tui/app_test.rb",
             "cases": [
-              "Ctrl+Z로 멈춘 뒤 fg",
-              "외부 편집기에서 돌아옴",
-              "예외로 종료"
+              "Ctrl+Z로 멈춘 뒤 fg -> test_ctrl_z_hands_the_shell_a_sane_terminal_and_fg_brings_the_screen_back",
+              "외부 편집기에서 돌아옴 -> test_coming_back_from_the_external_editor_restores_the_screen_with_the_edited_text",
+              "예외로 종료 -> test_an_exception_leaves_the_terminal_restored"
             ]
           }
         },
@@ -3692,7 +3692,7 @@
             "kind": "test",
             "ref": "test/tui/app_test.rb",
             "cases": [
-              "편집기를 실행할 수 없음"
+              "편집기를 실행할 수 없음 -> test_an_editor_that_cannot_be_started_leaves_the_screen_usable"
             ]
           }
         },
@@ -3716,7 +3716,7 @@
             "kind": "test",
             "ref": "test/tui/app_test.rb",
             "cases": [
-              "예외 내용이 화면 복구 뒤에 보임"
+              "예외 내용이 화면 복구 뒤에 보임 -> test_the_text_of_an_exception_appears_after_the_screen_is_restored"
             ]
           }
         },
@@ -3749,7 +3749,7 @@
             "kind": "test",
             "ref": "test/tui/app_test.rb",
             "cases": [
-              "빠른 연속 입력"
+              "빠른 연속 입력 -> test_fast_typing_is_all_shown_while_a_burst_of_text_arrives"
             ]
           }
         },
@@ -3759,7 +3759,7 @@
             "kind": "test",
             "ref": "test/tui/app_test.rb",
             "cases": [
-              "스트리밍과 도구 출력이 동시에 진행"
+              "스트리밍과 도구 출력이 동시에 진행 -> test_typing_stays_quick_while_text_streams_and_a_command_prints"
             ]
           }
         },
@@ -3769,7 +3769,7 @@
             "kind": "test",
             "ref": "test/tui/app_test.rb",
             "cases": [
-              "느린 서버"
+              "느린 서버 -> test_typing_stays_quick_with_a_slow_server"
             ]
           }
         },
@@ -3786,7 +3786,7 @@
             "kind": "test",
             "ref": "test/tui/app_test.rb",
             "cases": [
-              "입력에서 화면까지 50ms 이하"
+              "입력에서 화면까지 50ms 이하 -> test_a_keystroke_reaches_the_screen_within_50_milliseconds"
             ]
           }
         },
@@ -4858,6 +4858,16 @@
       "approval": "SPECCHG-20261224-TEST-NAMES",
       "ids": [
         "REQ-IMG-1"
+      ]
+    },
+    {
+      "approval": "SPECCHG-20261224-TEST-NAMES",
+      "ids": [
+        "REQ-CLI-4",
+        "REQ-LOOP-3",
+        "REQ-TUI-1",
+        "REQ-TUI-2",
+        "REQ-TUI-3"
       ]
     }
   ]
