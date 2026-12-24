@@ -8,6 +8,14 @@
       "updated_at": "2026-12-24T14:13:17Z",
       "writer_action": "apply",
       "approval": null
+    },
+    "docs/requirements/2026-12-24-tlruby-later.ledger.json": {
+      "bytes": 71563,
+      "kind": "ledger",
+      "sha256": "21fa0d86fd5dff9249ed68ce6db20d5b704fcab1aff856aafb6fa4efcb91dc20",
+      "updated_at": "2026-12-24T14:13:17Z",
+      "writer_action": "apply",
+      "approval": null
     }
   }
 }
