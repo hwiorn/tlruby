@@ -3258,9 +3258,9 @@
             "kind": "test",
             "ref": "test/tools/bash_test.rb",
             "cases": [
-              "출력이 없는 명령",
-              "0이 아닌 종료 코드",
-              "timeout 1초"
+              "출력이 없는 명령 -> test_reports_that_a_silent_command_had_no_output",
+              "0이 아닌 종료 코드 -> test_a_non_zero_exit_is_an_error_naming_the_code",
+              "timeout 1초 -> test_a_command_over_a_one_second_timeout_is_killed"
             ]
           }
         },
@@ -3270,7 +3270,7 @@
             "kind": "test",
             "ref": "test/tools/bash_test.rb",
             "cases": [
-              "취소하면 자식 프로세스 그룹까지 종료"
+              "취소하면 자식 프로세스 그룹까지 종료 -> test_cancelling_kills_the_whole_process_group"
             ]
           }
         },
@@ -3290,7 +3290,7 @@
             "kind": "test",
             "ref": "test/tools/bash_test.rb",
             "cases": [
-              "제어 문자가 섞인 출력"
+              "제어 문자가 섞인 출력 -> test_passes_control_characters_through_and_replaces_invalid_utf8"
             ]
           }
         },
@@ -3343,10 +3343,10 @@
             "kind": "test",
             "ref": "test/tools/edit_test.rb",
             "cases": [
-              "찾는 글이 없음",
-              "두 곳에서 발견",
-              "서로 겹치는 수정",
-              "CRLF 파일"
+              "찾는 글이 없음 -> test_reports_text_that_is_not_in_the_file",
+              "두 곳에서 발견 -> test_refuses_text_found_in_two_places",
+              "서로 겹치는 수정 -> test_refuses_overlapping_edits",
+              "CRLF 파일 -> test_matches_lf_text_in_a_crlf_file_and_keeps_crlf"
             ]
           }
         },
@@ -3356,7 +3356,7 @@
             "kind": "test",
             "ref": "test/tools/edit_test.rb",
             "cases": [
-              "여러 수정 중 하나가 실패하면 파일을 그대로 둠"
+              "여러 수정 중 하나가 실패하면 파일을 그대로 둠 -> test_leaves_the_file_alone_when_one_edit_fails"
             ]
           }
         },
@@ -3376,7 +3376,7 @@
             "kind": "test",
             "ref": "test/tools/edit_test.rb",
             "cases": [
-              "문자열로 잘못 온 edits"
+              "문자열로 잘못 온 edits -> test_accepts_edits_sent_as_a_json_string"
             ]
           }
         },
@@ -3426,9 +3426,9 @@
             "kind": "test",
             "ref": "test/tools/write_test.rb",
             "cases": [
-              "빈 내용",
-              "없는 상위 폴더",
-              "폴더인 경로"
+              "빈 내용 -> test_writes_an_empty_file",
+              "없는 상위 폴더 -> test_creates_missing_parent_directories",
+              "폴더인 경로 -> test_refuses_a_directory"
             ]
           }
         },
@@ -3438,7 +3438,7 @@
             "kind": "test",
             "ref": "test/tools/write_test.rb",
             "cases": [
-              "쓰는 도중 중단돼도 기존 파일이 깨지지 않음"
+              "쓰는 도중 중단돼도 기존 파일이 깨지지 않음 -> test_a_write_killed_midway_leaves_the_old_file_intact"
             ]
           }
         },
@@ -3458,7 +3458,7 @@
             "kind": "test",
             "ref": "test/tools/write_test.rb",
             "cases": [
-              "물결표로 시작하는 경로"
+              "물결표로 시작하는 경로 -> test_a_path_starting_with_a_tilde_is_under_the_home_directory"
             ]
           }
         },
@@ -3508,10 +3508,10 @@
             "kind": "test",
             "ref": "test/tools/search_test.rb",
             "cases": [
-              "결과 없음",
-              "잘못된 정규식",
-              "상한을 넘는 결과",
-              "빈 폴더"
+              "결과 없음 -> test_says_when_nothing_is_found",
+              "잘못된 정규식 -> test_reports_an_invalid_pattern",
+              "상한을 넘는 결과 -> test_keeps_results_up_to_the_limit",
+              "빈 폴더 -> test_an_empty_directory_gives_empty_results"
             ]
           }
         },
@@ -3538,7 +3538,7 @@
             "kind": "test",
             "ref": "test/tools/search_test.rb",
             "cases": [
-              "하이픈으로 시작하는 검색어"
+              "하이픈으로 시작하는 검색어 -> test_a_pattern_starting_with_a_hyphen_is_data"
             ]
           }
         },
@@ -4793,6 +4793,15 @@
         "REQ-LOOP-4",
         "REQ-PIPE-1",
         "REQ-TOOL-1"
+      ]
+    },
+    {
+      "approval": "SPECCHG-20261224-TEST-NAMES",
+      "ids": [
+        "REQ-TOOL-2",
+        "REQ-TOOL-3",
+        "REQ-TOOL-4",
+        "REQ-TOOL-5"
       ]
     }
   ]
