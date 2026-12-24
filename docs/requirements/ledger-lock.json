@@ -18,12 +18,12 @@
       "approval": null
     },
     "docs/requirements/2026-12-24-tlruby-stage1.ledger.json": {
-      "bytes": 136703,
+      "bytes": 137209,
       "kind": "ledger",
-      "sha256": "a1f9f587c25db5949f34e34eb6e654c4d22bb6938a0a7bb68929e5147c5cd922",
-      "updated_at": "2026-12-24T14:20:36Z",
+      "sha256": "10a3d1ea1ead1ee4249c9611f28bd7813980e40374423a428f2fcda2543f8c3e",
+      "updated_at": "2026-12-24T14:37:18Z",
       "writer_action": "apply",
-      "approval": "SPECCHG-20261224-STAGE1-CONFIRM"
+      "approval": "SPECCHG-20261224-TEST-NAMES"
     }
   }
 }

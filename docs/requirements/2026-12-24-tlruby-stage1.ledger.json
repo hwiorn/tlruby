@@ -4455,8 +4455,8 @@
             "kind": "test",
             "ref": "test/typecheck_test.rb",
             "cases": [
-              "서명이 없는 새 메서드",
-              "untyped로 적은 서명은 이유 주석이 없으면 실패"
+              "서명이 없는 새 메서드 -> test_rejects_a_method_without_a_signature",
+              "untyped로 적은 서명은 이유 주석이 없으면 실패 -> test_rejects_untyped_without_a_reason_comment"
             ]
           }
         },
@@ -4533,8 +4533,8 @@
             "kind": "test",
             "ref": "test/typecheck_test.rb",
             "cases": [
-              "반환 타입이 틀린 메서드",
-              "nil일 수 있는 값을 그대로 사용"
+              "반환 타입이 틀린 메서드 -> test_rejects_a_wrong_return_type_and_accepts_the_fix",
+              "nil일 수 있는 값을 그대로 사용 -> test_rejects_a_possibly_nil_value_used_as_is"
             ]
           }
         },
@@ -4608,8 +4608,8 @@
             "kind": "test",
             "ref": "test/typecheck_test.rb",
             "cases": [
-              "서명과 다른 반환값",
-              "서명과 다른 인자"
+              "서명과 다른 반환값 -> test_fails_on_a_return_value_that_does_not_match",
+              "서명과 다른 인자 -> test_fails_on_an_argument_that_does_not_match"
             ]
           }
         },
@@ -4633,7 +4633,7 @@
             "kind": "test",
             "ref": "test/typecheck_test.rb",
             "cases": [
-              "외부 서버가 보낸 값의 타입이 다름"
+              "외부 서버가 보낸 값의 타입이 다름 -> test_fails_on_a_wrong_type_sent_by_an_external_server"
             ]
           }
         },
@@ -4680,6 +4680,14 @@
         "REQ-SESSION-4",
         "REQ-SESSION-5",
         "REQ-CLI-5"
+      ]
+    },
+    {
+      "approval": "SPECCHG-20261224-TEST-NAMES",
+      "ids": [
+        "REQ-TYPE-1",
+        "REQ-TYPE-2",
+        "REQ-TYPE-3"
       ]
     }
   ]
