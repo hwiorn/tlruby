@@ -58,9 +58,13 @@ module TLRuby
       @kernel: Kernel
       @client: _Client
       @guard: LLM::PrefixGuard
+      @model: String
+      @system_prompt: String
+      @thinking: String?
+      @missing: String?
       @watch: Watch
 
-      def initialize: (String cwd, connection: Connection, log: Kernel::_Warnings, notices: bool, env: LLM::Anthropic::_Env, tools: Array[String], limits: TLRuby::Agent::Limits?, retries: LLM::Retry::Settings?, plugins: Array[Plugin::_Plugin]) -> void
+      def initialize: (String cwd, connection: Connection, log: Kernel::_Warnings, notices: bool, args: CLI::Args, env: LLM::Anthropic::_Env, tools: Array[String], limits: TLRuby::Agent::Limits?, retries: LLM::Retry::Settings?, plugins: Array[Plugin::_Plugin]) -> void
       def id: () -> String
       def running?: () -> bool
       def start: (Array[LLM::Text] content) { (Messages::payload | RequestError answer) -> void } -> void
@@ -72,8 +76,10 @@ module TLRuby
       private
 
       def answer: (Array[LLM::Text] content, Cancel cancel) -> Messages::payload
-      def open_store: (String home) -> Session::Store
-      def boot: (LLM::Anthropic::_Env env, Array[String] tools, Array[Plugin::_Plugin] plugins) -> Kernel
+      def chosen_for: (CLI::Args args, LLM::Anthropic::_Env env, Array[String] tools) -> [CLI::Choice, Config, CLI::chosen, Config::Connection]
+      def open_store: (CLI::Args args, String home, String? folder) -> Session::Store
+      def start_session: (CLI::Args args, CLI::Choice choice, CLI::chosen chosen, Config::Connection link) -> void
+      def boot: (CLI::Choice choice, String provider, Config::Connection link, Array[Plugin::_Plugin] plugins) -> Kernel
       def run: (Array[LLM::Text] content, Cancel cancel) -> Messages::payload
       def ending: (TLRuby::Agent::Loop agent, Cancel cancel, bool overflowed) -> Messages::payload
       def cut_off?: (TLRuby::Agent::Loop agent) -> bool
@@ -116,7 +122,7 @@ module TLRuby
       @initialized: bool
       @notices: bool
 
-      def self.serve: (env: LLM::Anthropic::_Env, tools: Array[String], limits: TLRuby::Agent::Limits?, retries: LLM::Retry::Settings?, plugins: Array[Plugin::_Plugin]) -> Integer
+      def self.serve: (args: CLI::Args, env: LLM::Anthropic::_Env, tools: Array[String], limits: TLRuby::Agent::Limits?, retries: LLM::Retry::Settings?, plugins: Array[Plugin::_Plugin]) -> Integer
       def initialize: (Stdio stdio, Log log) { (String cwd, Connection connection, bool notices) -> Conversation } -> void
       def run: () -> Integer
       def request: (String name, LLM::json params, LLM::json id) -> void

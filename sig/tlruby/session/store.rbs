@@ -3,6 +3,7 @@ module TLRuby
     class Store
       HEADER_LIMIT: Integer
       VERDICT: String
+      ASKED_THINKING: String
 
       @path: String?
       @warnings: Kernel::_Warnings
@@ -19,30 +20,38 @@ module TLRuby
       attr_reader entries: Array[record]
 
       def self.folder: (String home, String cwd) -> String
-      def self.create: (String folder, cwd: String, warnings: Kernel::_Warnings) -> Store
+      def self.create: (String folder, cwd: String, warnings: Kernel::_Warnings, ?id: String?) -> Store
       def self.open: (String path, cwd: String, warnings: Kernel::_Warnings) -> Store
-      def self.memory: (cwd: String) -> Store
-      def self.find: (String argument, home: String, cwd: String) -> String
+      def self.memory: (cwd: String, ?id: String?) -> Store
+      def self.fork: (String source, cwd: String, warnings: Kernel::_Warnings, ?folder: String?, ?id: String?) -> Store
+      def self.recent: (String folder, cwd: String) -> String?
+      def self.local: (String folder, String id, cwd: String) -> String?
+      def self.find: (String argument, home: String, cwd: String, ?folder: String?) -> String
 
       private
 
-      def self.match: (String root, String name, String argument) -> [String, record]?
+      def self.elsewhere: (String home, String argument) -> [String, record]?
+      def self.match: (String folder, String argument) -> [String, record]?
+      def self.read_records: (String path) -> Array[record]
       def self.headers: (String folder) -> Array[[String, record]]
       def self.read_header: (String path) -> record?
 
       public
 
-      def initialize: (cwd: String, ?warnings: Kernel::_Warnings, ?path: String?, ?folder: String?) -> void
+      def initialize: (cwd: String, ?warnings: Kernel::_Warnings, ?path: String?, ?folder: String?, ?id: String?, ?parent: String?, ?entries: Array[record]) -> void
       def id: () -> String
       def cwd: () -> String?
       def leaf_id: () -> String?
       def branch: () -> Array[record]
       def messages: () -> Array[LLM::message]
       def model: () -> [String, String]?
-      def start: (provider: String, model: String) -> void
+      def thinking: () -> String?
+      def asked_thinking: () -> String?
+      def start: (provider: String, model: String, ?thinking: String?, ?asked: String?) -> void
+      def rename: (String name) -> void
+      def omit_failed_reply: () -> void
       def resume: () -> Array[LLM::message]
       def record: (LLM::message said) -> void
-      def omit_failed_reply: () -> void
       def keep_verdict: (Hash[String, LLM::json] verdict) -> void
       def last_prefix: () -> Hash[String, LLM::json]?
       def tool_started: (LLM::ToolCall call) -> void

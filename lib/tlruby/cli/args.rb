@@ -1,0 +1,263 @@
+# frozen_string_literal: true
+
+# The options, their meanings and the error texts are adapted from Pi
+# (packages/coding-agent/src/cli/args.ts and main.ts at 9d2e941), MIT License,
+# Copyright (c) 2026 Earendil Inc. See NOTICE.
+
+module TLRuby
+  module CLI
+    # The command line of tlruby, read as Pi reads it. An option that Pi has
+    # and tlruby does not is an error that names it, never silently dropped.
+    class Args
+      THINKING_LEVELS = %w[off minimal low medium high xhigh max].freeze
+      # Pi's subcommands, which it takes only as the first argument.
+      COMMANDS = %w[install remove uninstall update list config auth mcp].freeze
+      # Options that take the next argument.
+      VALUES = { "--provider" => :provider, "--model" => :model, "--api-key" => :api_key,
+                 "--system-prompt" => :system_prompt, "--session" => :session, "--session-id" => :session_id,
+                 "--fork" => :fork, "--session-dir" => :session_dir }.freeze
+      LISTS = { "--tools" => :tools, "-t" => :tools, "--exclude-tools" => :exclude_tools,
+                "-xt" => :exclude_tools }.freeze
+      FLAGS = { "--acp" => :acp, "--continue" => :continue, "-c" => :continue, "--help" => :help, "-h" => :help,
+                "--version" => :version, "-v" => :version, "--no-session" => :no_session,
+                "--no-context-files" => :no_context_files, "-nc" => :no_context_files, "--offline" => :offline,
+                "--verbose" => :verbose, "--no-approve" => :no_approve, "-na" => :no_approve,
+                "--no-tools" => :no_tools, "-nt" => :no_tools, "--no-builtin-tools" => :no_builtin_tools,
+                "-nbt" => :no_builtin_tools }.freeze
+      # They turn off what tlruby does not load anyway.
+      IGNORED = %w[--no-extensions -ne --no-skills -ns --no-prompt-templates -np --no-themes --no-mcp].freeze
+      LATER_WITH_VALUE = %w[--models --export -e --extension --skill --prompt-template --theme --use-theme
+                            --tui-mode].freeze
+      LATER = %w[-r --resume -a --approve --list-models].freeze
+      SESSION_ID = /\A[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?\z/
+
+      HELP = <<~TEXT
+        Usage: tlruby [options] [--] [@files...] [messages...]
+
+          -p, --print                     Answer and exit; also when input or output is not a terminal
+          --mode <text|json>              Output as text (default) or as one JSON event per line
+          -c, --continue                  Go on with the newest session of this folder
+          --session <path|id>             Open a session by file path or by full or partial id
+          --session-id <id>               Open this folder's session with the id, or create it
+          --fork <path|id>                Copy a session into this folder and go on with the copy
+          --session-dir <dir>             Keep and look for sessions in this folder
+          --no-session                    Do not save the session
+          -n, --name <name>               Name the session
+          --provider <name>               anthropic or openai (needs --model)
+          --model <pattern>               Model id, "provider/id", with an optional ":<thinking>"
+          --api-key <key>                 API key; others can see it in the process list, so prefer
+                                          the environment or ~/.tlruby/agent/auth.json
+          --thinking <level>              #{THINKING_LEVELS.join(", ")}
+          --system-prompt <text>          Replace the system prompt with a text or a file
+          --append-system-prompt <text>   Add a text or a file to the system prompt (repeatable)
+          -nc, --no-context-files         Leave AGENTS.md and CLAUDE.md files out
+          -t, --tools <names>             Offer only these tools (* matches), or +name and -name
+          -xt, --exclude-tools <names>    Do not offer these tools (* matches)
+          -nt, --no-tools                 Offer no tools
+          -nbt, --no-builtin-tools        Offer no built-in tools
+          -na, --no-approve               Ignore the project's .tlruby/settings.json
+          --offline                       Do nothing on the network besides asking the model
+          --verbose                       Say which model, key source and instruction files are used
+          -h, --help                      Show this help
+          -v, --version                   Show the version
+          --acp                           Serve an editor over the Agent Client Protocol on stdin
+                                          and stdout; not with -p, --mode, -c, --session,
+                                          --session-id, --fork, --name, messages or @files
+          @<file>                         Put a file into the first message
+          --                              Take everything after it as messages and @files
+      TEXT
+
+      # @dynamic messages, file_args, errors, warnings
+      attr_reader :messages, :file_args, :errors, :warnings
+
+      def self.parse(argv) = new(argv).read
+
+      def initialize(argv)
+        @argv = argv.dup
+        @values = {}
+        @lists = {}
+        @flags = {}
+        @messages = []
+        @file_args = []
+        @errors = []
+        @warnings = []
+      end
+
+      def read
+        if COMMANDS.include?(@argv.first)
+          @errors << "\"#{@argv.first}\" is a Pi command that tlruby does not support yet"
+        else
+          while (argument = @argv.shift)
+            one(argument)
+          end
+          check
+        end
+        self
+      end
+
+      def mode = @values[:mode]
+      def provider = @values[:provider]
+      def model = @values[:model]
+      def api_key = @values[:api_key]
+      def system_prompt = @values[:system_prompt]
+      def name = @values[:name]
+      def session = @values[:session]
+      def session_id = @values[:session_id]
+      def fork = @values[:fork]
+      def session_dir = @values[:session_dir]
+      def thinking = @values[:thinking]
+      def append_system_prompt = @lists.fetch(:append_system_prompt, [])
+      def tools = @lists[:tools]
+      def exclude_tools = @lists[:exclude_tools]
+      def acp? = flag?(:acp)
+      def print? = flag?(:print)
+      def continue? = flag?(:continue)
+      def help? = flag?(:help)
+      def version? = flag?(:version)
+      def no_session? = flag?(:no_session)
+      def no_context_files? = flag?(:no_context_files)
+      def offline? = flag?(:offline)
+      def verbose? = flag?(:verbose)
+      def no_approve? = flag?(:no_approve)
+      def no_tools? = flag?(:no_tools)
+      def no_builtin_tools? = flag?(:no_builtin_tools)
+
+      private
+
+      def flag?(name) = @flags.key?(name)
+
+      def one(argument)
+        if argument == "--"
+          @argv.shift(@argv.size).each { |rest| text(rest) }
+        elsif argument.start_with?("-")
+          option(argument)
+        else
+          text(argument)
+        end
+      end
+
+      def text(argument)
+        argument.start_with?("@") ? @file_args << argument.delete_prefix("@") : @messages << argument
+      end
+
+      def option(argument)
+        if (key = VALUES[argument])
+          given = value(argument)
+          @values[key] = given if given
+        elsif (key = LISTS[argument]) then tools_option(argument, key)
+        elsif (key = FLAGS[argument]) then @flags[key] = true
+        elsif LATER_WITH_VALUE.include?(argument) || LATER.include?(argument) then later(argument)
+        elsif !IGNORED.include?(argument) then named(argument)
+        end
+      end
+
+      # The options that each need something of their own.
+      def named(argument)
+        case argument
+        when "-p", "--print" then print_option
+        when "--mode" then mode_option
+        when "-n", "--name" then name_option(argument)
+        when "--thinking" then thinking_option
+        when "--append-system-prompt"
+          given = value(argument)
+          (@lists[:append_system_prompt] ||= []) << given if given
+        else @errors << "Unknown option: #{argument.sub(/\A(--api-key=).*/m, "\\1...")}"
+        end
+      end
+
+      # The next argument, taken as it is even when it starts with a dash.
+      def value(option)
+        given = @argv.shift
+        @errors << "#{option} requires a value" unless given
+        given
+      end
+
+      # Pi takes a prompt right after -p, also one that starts with frontmatter.
+      def print_option
+        @flags[:print] = true
+        following = @argv.first
+        return unless following && !following.start_with?("@")
+        return if following.start_with?("-") && !following.start_with?("---")
+
+        @messages << following
+        @argv.shift
+      end
+
+      def mode_option
+        following = @argv.first
+        if !following || following.start_with?("-")
+          @errors << "--mode requires text, json, or rpc"
+          return
+        end
+        @argv.shift
+        case following
+        when "text", "json" then @values[:mode] = following
+        when "rpc" then @errors << "--mode rpc is not supported by tlruby yet"
+        else @errors << "Invalid mode \"#{following}\". Valid values: text, json, rpc"
+        end
+      end
+
+      def name_option(option)
+        given = value(option) or return
+        name = given.gsub(/[\r\n]+/, " ").strip
+        name.empty? ? @errors << "--name requires a non-empty value" : @values[:name] = name
+      end
+
+      def thinking_option
+        level = value("--thinking") or return
+        if THINKING_LEVELS.include?(level)
+          @values[:thinking] = level
+        else
+          @warnings << "Invalid thinking level \"#{level}\". Valid values: #{THINKING_LEVELS.join(", ")}"
+        end
+      end
+
+      def tools_option(option, list)
+        given = value(option) or return
+        names = given.split(",").map(&:strip).reject(&:empty?)
+        changes = names.select { |name| name.start_with?("+", "-") }
+        pattern = changes.find { |name| name.include?("*") }
+        if list == :tools && !changes.empty? && changes.size < names.size
+          @errors << "#{option}: tool names cannot be mixed with +name or -name entries"
+        elsif list == :tools && pattern
+          @errors << "#{option}: +name and -name entries take exact tool names, not patterns: #{pattern}"
+        else
+          @lists[list] = names
+        end
+      end
+
+      # An option of Pi's that tlruby has no support for yet. Its value is taken
+      # with it, so that it is not read as a message.
+      def later(option)
+        following = @argv.first
+        @argv.shift if following && !following.start_with?("-", "@") &&
+                       (LATER_WITH_VALUE.include?(option) || option == "--list-models")
+        hint = ". Continue the newest session with -c, or open one with --session <path|id>"
+        @errors << "#{option} is not supported by tlruby yet#{hint if %w[-r --resume].include?(option)}"
+      end
+
+      # The options that contradict each other, as Pi says it.
+      def check
+        check_together("--fork", [("--session" if session), ("--continue" if continue?),
+                                  ("--no-session" if no_session?)]) if fork
+        check_together("--session-id", [("--session" if session), ("--continue" if continue?)]) if session_id
+        id = session_id
+        if id && !SESSION_ID.match?(id)
+          @errors << "Session id must be non-empty, contain only alphanumeric characters, '-', '_', and '.', " \
+                     "and start and end with an alphanumeric character"
+        end
+        if provider && !model
+          @errors << "--provider requires --model (for example: --provider #{provider} --model <pattern>)"
+        end
+        return if model || api_key.to_s.empty?
+
+        @errors << "--api-key requires a model to be specified via --model or --provider/--model"
+      end
+
+      def check_together(option, others)
+        given = others.compact
+        @errors << "#{option} cannot be combined with #{given.join(", ")}" unless given.empty?
+      end
+    end
+  end
+end

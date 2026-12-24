@@ -3,6 +3,7 @@
 require "async"
 require "securerandom"
 require_relative "../agent/loop"
+require_relative "../cli/choice"
 require_relative "../session/store"
 require_relative "../tools/files"
 require_relative "../tools/path"
@@ -111,13 +112,14 @@ module TLRuby
     # One session of the client's: its folder, its session file, its plugins and
     # the prompt that runs.
     class Conversation
-      def initialize(cwd, connection:, log:, notices:, env:, tools:, limits:, retries:, plugins:)
+      # The settings, the instructions and the keys are those of +cwd+, the
+      # session's folder, never the folder tlruby was started in. What is wrong
+      # with them raises here and is the error of session/new.
+      def initialize(cwd, connection:, log:, notices:, args:, env:, tools:, limits:, retries:, plugins:)
         @cwd = cwd
         @connection = connection
         @log = log
         @notices = notices
-        @limits = limits || TLRuby::Agent::Limits.new
-        @retries = LLM::Retry.new(retries || LLM::Retry::Settings.new)
         @tool_ids = {} #: Hash[String, String]
         @shown = {} #: Hash[String, bool]
         @warnings = [] #: Array[String]
@@ -126,10 +128,16 @@ module TLRuby
         @message_id = ""
         @streamed = false
         # Apart from the reactor, where Ruby warns about IO::Buffer on stderr.
-        @store = Tools::Files.apart { open_store(env["HOME"].to_s) }
-        @kernel = boot(env, tools, plugins)
+        choice, config, chosen, link = Tools::Files.apart { chosen_for(args, env, tools) }
+        @limits = limits || config.limits
+        @retries = LLM::Retry.new(retries || config.retry)
+        provider, @model, = chosen
+        # Told when a prompt needs it, so that the session can be opened.
+        @missing = (choice.missing_key(provider) unless link.key)
+        @store = Tools::Files.apart { open_store(args, env["HOME"].to_s, choice.session_folder) }
+        @kernel = boot(choice, provider, link, plugins)
         @client = @kernel.service("llm") #: Conversation::_Client
-        @store.start(provider: @client.provider, model: CLI::DEFAULT_MODEL)
+        start_session(args, choice, chosen, link)
         @guard = LLM::PrefixGuard.new(@store.last_prefix)
       end
 
@@ -186,29 +194,61 @@ module TLRuby
         @cancel = nil
       end
 
-      def open_store(home)
-        return Session::Store.create(Session::Store.folder(home, @cwd), cwd: @cwd, warnings: @log) unless home.empty?
+      def chosen_for(args, env, tools)
+        home = env["HOME"].to_s
+        config = Config.load(home: home, cwd: @cwd, env: env, project: !args.no_approve?)
+        choice = CLI::Choice.new(args, config: config, home: home, cwd: @cwd, tools: tools, warnings: @log)
+        config.notices.each { |notice| choice.say(notice) }
+        chosen = choice.model(nil)
+        [choice, config, chosen, choice.connection(chosen.first)]
+      end
+
+      def open_store(args, home, folder)
+        return Session::Store.memory(cwd: @cwd) if args.no_session?
+
+        folder ||= Session::Store.folder(home, @cwd) unless home.empty?
+        return Session::Store.create(folder, cwd: @cwd, warnings: @log) if folder
 
         @log.puts("warning: HOME is not set, so this conversation is not saved")
         Session::Store.memory(cwd: @cwd)
       end
 
-      def boot(env, tools, plugins)
+      def boot(choice, provider, link, plugins)
         asker = ->(question, call) { ask(question, call) }
-        kernel = CLI.boot(env, warnings: @log, tools: tools, cwd: @cwd, asker: asker)
+        kernel = CLI.boot(choice.environment(provider, link), warnings: @log, tools: choice.tools, provider: provider,
+                                                              cwd: @cwd, asker: asker)
         @watch = Watch.new(@cwd) { |call| send_update(Messages.tool_update(tool_id(call.id), "in_progress")) }
         [Session::Plugin.new(@store, warnings: @log), *plugins, @watch].each { |plugin| kernel.load(plugin) }
         kernel
+      end
+
+      # The system prompt is built once, so that every request of the session
+      # starts with the same bytes.
+      def start_session(args, choice, chosen, link)
+        pipeline = @kernel.service("tools") #: Tools::Pipeline
+        prompt = Tools::Files.apart do
+          custom = CLI::Choice.prompt_text(args.system_prompt)
+          append = args.append_system_prompt.filter_map { |given| CLI::Choice.prompt_text(given) }
+          choice.system_prompt(chosen, pipeline.tools.map(&:name), custom: custom, append: append)
+        end
+        @system_prompt = prompt.text
+        @thinking, asked = choice.thinking(link, chosen, used: @store.thinking, asked_before: @store.asked_thinking)
+        @store.start(provider: @client.provider, model: @model, thinking: @thinking, asked: asked)
+        choice.tell(chosen, link, prompt)
       end
 
       def run(content, cancel)
         warn_client
         return finished("end_turn", "the prompt is empty") if content.all? { |block| block.text.strip.empty? }
 
+        missing = @missing
+        raise RequestError.new(missing, code: RequestError::INTERNAL_ERROR) if missing
+
         overflowed = false
         pipeline = @kernel.service("tools") #: Tools::Pipeline
         agent = TLRuby::Agent::Loop.new(
-          client: Cancellable.new(@client, cancel), pipeline: pipeline, model: CLI::DEFAULT_MODEL,
+          client: Cancellable.new(@client, cancel), pipeline: pipeline, model: @model,
+          system_prompt: @system_prompt, thinking: @thinking,
           messages: @store.resume, controller: TLRuby::Agent::Controller.new(limits: @limits), guard: @guard,
           record: ->(verdict) { @store.keep_verdict(verdict) }, notice: ->(text) { @log.puts(text) },
           retries: @retries, on_overflow: ->(_reply) { overflowed = true }
@@ -392,7 +432,7 @@ module TLRuby
 
       # Serves until the client closes its end or a signal arrives. Returns the
       # exit status. The keywords are what every conversation is booted with.
-      def self.serve(env:, tools:, limits:, retries:, plugins:)
+      def self.serve(args:, env:, tools:, limits:, retries:, plugins:)
         input = $stdin.dup
         output = $stdout.dup
         # Standard output carries the protocol only: whatever else prints, a
@@ -404,7 +444,7 @@ module TLRuby
         stdio = Stdio.new(input, output)
         log = Log.new($stderr)
         agent = new(stdio, log) do |cwd, connection, notices|
-          Conversation.new(cwd, connection: connection, log: log, notices: notices, env: env, tools: tools,
+          Conversation.new(cwd, connection: connection, log: log, notices: notices, args: args, env: env, tools: tools,
                                 limits: limits, retries: retries, plugins: plugins)
         end
         begin

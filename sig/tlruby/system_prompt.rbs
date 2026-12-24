@@ -1,0 +1,48 @@
+module TLRuby
+  # The system prompt of one run, with the instruction files of the user and of
+  # the project.
+  module SystemPrompt
+    class Prompt
+      attr_reader text: String
+      attr_reader files: Array[String]
+      attr_reader notices: Array[String]
+
+      def initialize: (String text, Array[String] files, Array[String] notices) -> void
+    end
+
+    class Instructions
+      NAMES: Array[String]
+      CLOSING_TAG: Regexp
+
+      @notices: Array[String]
+
+      attr_reader notices: Array[String]
+
+      def initialize: (Array[String] notices) -> void
+      def found: (String cwd, String? agent_dir) -> Array[[String, String]]
+      def section: (Array[[String, String]] files) -> String?
+      def read: (String path) -> String?
+
+      private
+
+      def in_folder: (String folder) -> [String, String]?
+      def shadowed: (String cwd) -> String?
+      def git_of: (String folder) -> [String, String]?
+      def block: (String path, String content) -> String
+    end
+
+    PREAMBLE: String
+    SNIPPETS: Hash[String, String]
+    GUIDELINES: Hash[String, Array[String]]
+    PROJECT_FILES: Array[String]
+
+    def self.build: (cwd: String, agent_dir: String?, tools: Array[String], model: String, provider: String, ?custom: String?, ?append: Array[String], ?context_files: bool) -> Prompt
+
+    private
+
+    def self.introduction: (Array[String] tools) -> Array[String]
+    def self.rules: (Array[String] tools) -> String
+    def self.section: (String name, String content) -> String
+    def self.user_file: (Instructions instructions, String? agent_dir, String name) -> String?
+  end
+end

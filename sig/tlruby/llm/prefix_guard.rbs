@@ -7,6 +7,7 @@ module TLRuby
 
       class Start
         attr_reader model: String
+        attr_reader protocol: String
         attr_reader system: String
         attr_reader tools: String
         attr_reader names: Array[String]

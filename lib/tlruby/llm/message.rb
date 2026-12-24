@@ -232,23 +232,25 @@ module TLRuby
     end
 
     class Request
-      # @dynamic model, messages, system_prompt, tools, max_tokens, on_payload
+      # @dynamic model, messages, system_prompt, tools, max_tokens, on_payload, thinking, signal, retries
       attr_reader :model, :messages, :system_prompt, :tools, :max_tokens
       # A client calls this with the body it is about to send.
       attr_reader :on_payload
-      # @dynamic signal, retries
+      # Pi's thinking level, or nil to send nothing about thinking.
+      attr_reader :thinking
       # What cancels the request, and whether a refused one is sent again.
       attr_reader :signal, :retries
 
       # 64,000 is the smallest output limit of the current Claude models.
       def initialize(model:, messages:, system_prompt: nil, tools: [], max_tokens: 64_000, on_payload: nil,
-                     signal: nil, retries: Retry.new)
+                     thinking: nil, signal: nil, retries: Retry.new)
         @model = model
         @messages = messages
         @system_prompt = system_prompt
         @tools = tools
         @max_tokens = max_tokens
         @on_payload = on_payload
+        @thinking = thinking
         @signal = signal
         @retries = retries
       end

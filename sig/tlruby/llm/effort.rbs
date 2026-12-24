@@ -1,0 +1,24 @@
+module TLRuby
+  module LLM
+    # What a thinking level becomes for a model.
+    module Effort
+      LEVELS: Array[String]
+      BUDGETS: Hash[String, Integer]
+      CLAUDE_REASONS: Regexp
+      ADAPTIVE: Regexp
+      ALWAYS_THINKS: Regexp
+      HAS_XHIGH: Regexp
+
+      def self.claude_reasons?: (String model) -> bool
+      def self.anthropic: (String? level, String model) -> Hash[Symbol, json]
+      def self.openai: (String level, String model) -> String
+
+      private
+
+      def self.claude_effort: (String level, String model) -> String
+      def self.openai_off: (String model) -> String
+      def self.openai_minimal: (String model) -> String
+      def self.openai_above_high: (String level, String model) -> String
+    end
+  end
+end

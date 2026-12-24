@@ -63,9 +63,6 @@ module TLRuby
         reply.finish
       end
 
-      # No thinking is asked for. A thinking setting (--thinking) must add here
-      # `reasoning: { effort:, summary: "auto" }`, and for "off" what Pi's
-      # catalog says of the model: effort "none", or no `reasoning` at all.
       def payload(request)
         system = request.system_prompt.to_s
         reasons = OpenAIModels.reasoning?(request.model)
@@ -73,12 +70,19 @@ module TLRuby
         input = system.empty? ? [] : [{ role: role, content: clean(system) }] #: Array[json]
         input.concat(items(history(request) { |id, turn| item_id(id, turn) }, request.model))
         limit = [OpenAIModels.output_limit(request.model, request.max_tokens), 16].max
+        effort = reasoning(request)
         {
           model: request.model, input: input, stream: true, store: false, max_output_tokens: limit,
           tools: request.tools.empty? ? nil : tools(request.tools),
           # Nothing is stored there, so reasoning has to come back encrypted.
-          include: reasons ? ENCRYPTED : nil
+          include: reasons || (effort && effort[:effort] != "none") ? ENCRYPTED : nil, reasoning: effort
         }.compact
+      end
+
+      def reasoning(request)
+        level = request.thinking or return
+        effort = Effort.openai(level, request.model)
+        effort == "none" ? { effort: effort } : { effort: effort, summary: "auto" }
       end
 
       # A call id is "call|item". The item id of another API is not one OpenAI

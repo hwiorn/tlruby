@@ -1,0 +1,346 @@
+# frozen_string_literal: true
+
+# The option cases are ported from Pi (packages/coding-agent/test/args.test.ts
+# at 9d2e941), MIT License, Copyright (c) 2026 Earendil Inc. See NOTICE.
+
+require "pty"
+require "test_helper"
+require "support/fake_llm"
+require "tlruby"
+
+class ArgsTest < Minitest::Test
+  NO_SCREEN = "Error: tlruby has no interactive screen yet. Run it with -p, for example: " \
+              "tlruby -p \"your question\"\n"
+  # Options and commands Pi has and tlruby does not.
+  LATER = [["-r"], ["--resume"], ["--models", "a,b"], ["--list-models"], ["--export", "x.jsonl"], ["-e", "x.ts"],
+           ["--extension", "x.ts"], ["--skill", "x"], ["--prompt-template", "x"], ["--theme", "dark"],
+           ["--use-theme", "dark"], ["--tui-mode", "regular"], ["-a"], ["--approve"]].freeze
+  VALUE_OPTIONS = %w[--provider --model --api-key --system-prompt --append-system-prompt --session --session-id
+                     --fork --session-dir --tools -t --exclude-tools -xt --thinking].freeze
+  SUPPORTED = %w[--print --continue --mode --provider --model --api-key --system-prompt --append-system-prompt
+                 --name --no-session --session --session-id --fork --session-dir --tools --exclude-tools
+                 --no-tools --no-builtin-tools --thinking --no-context-files --no-approve --offline --verbose
+                 --help --version --acp].freeze
+
+  def parse(*argv) = TLRuby::CLI::Args.parse(argv)
+
+  def parsed(*argv)
+    args = parse(*argv)
+    assert_equal [], args.errors, argv.inspect
+    args
+  end
+
+  def assert_error(message, *argv)
+    assert_includes parse(*argv).errors, message, argv.inspect
+  end
+
+  # Runs the real command, which must fail before it asks anything.
+  def assert_stops(*argv, stderr:, **options)
+    FakeLLM.run(text: "unused") do |url, server|
+      out, err, status = FakeLLM.tlruby(url, *argv, **options)
+
+      assert_equal ["", stderr, 1], [out, err, status.exitstatus], argv.inspect
+      assert_empty server.requests
+    end
+  end
+
+  def test_an_unsupported_option_is_refused_by_name
+    out, err, status = FakeLLM.tlruby("http://127.0.0.1:1", "--theme", "dark", "-p", "x")
+
+    refute status.success?, "unsupported option was accepted"
+    assert_equal ["", "Error: --theme is not supported by tlruby yet\n"], [out, err],
+                 "unsupported option was accepted or refused without its name"
+  end
+
+  def test_every_pi_option_without_support_is_named
+    LATER.each do |argv|
+      errors = parse(*argv, "-p", "hi").errors
+
+      assert_equal 1, errors.size, argv.inspect
+      assert errors.first.start_with?("#{argv.first} is not supported by tlruby yet"), errors.first
+    end
+    assert_error "--mode rpc is not supported by tlruby yet", "--mode", "rpc"
+  end
+
+  def test_resume_says_what_to_use_instead
+    %w[-r --resume].each do |option|
+      assert_error "#{option} is not supported by tlruby yet. Continue the newest session with -c, " \
+                   "or open one with --session <path|id>", option
+    end
+  end
+
+  def test_pi_s_subcommands_are_named_when_they_come_first
+    %w[install remove uninstall update list config auth mcp].each do |command|
+      assert_error "\"#{command}\" is a Pi command that tlruby does not support yet", command
+      assert_equal [command], parsed("-p", command).messages
+    end
+  end
+
+  # The command with a terminal on both sides: what the screen shows and the
+  # exit status.
+  def at_a_terminal(url, *argv)
+    screen = +""
+    status = nil
+    PTY.spawn(FakeLLM.environment(url, Dir.tmpdir), FakeLLM::EXE, *argv) do |reader, _writer, pid|
+      begin
+        loop { screen << reader.readpartial(4096) }
+      rescue EOFError, Errno::EIO
+        # The command has ended and closed the terminal.
+      end
+      status = Process.wait2(pid).last.exitstatus
+    end
+    [screen.force_encoding(Encoding::UTF_8), status]
+  end
+
+  def test_no_option_at_a_terminal_needs_print_mode
+    args = parsed
+
+    assert_equal [false, false, nil, nil, [], []],
+                 [args.print?, args.continue?, args.mode, args.model, args.messages, args.file_args]
+    FakeLLM.run(text: "unused") do |url, server|
+      [[], ["hi"], ["--mode", "text", "hi"]].each do |argv|
+        assert_equal [NO_SCREEN.sub("\n", "\r\n"), 1], at_a_terminal(url, *argv), argv.inspect
+      end
+      assert_empty server.requests
+    end
+  end
+
+  def test_piped_input_runs_print_mode_without_the_option
+    FakeLLM.run(text: "ok") do |url, server|
+      assert_equal ["ok\n", ""], FakeLLM.tlruby(url, stdin: "  piped text \n").take(2)
+      assert_equal ["ok\n", ""], FakeLLM.tlruby(url, "and this", stdin: "piped text\n").take(2)
+      assert_equal ["", ""], FakeLLM.tlruby(url).take(2)
+
+      asked = server.requests.map { |request| request.json.dig("messages", 0, "content", 0, "text") }
+      assert_equal ["piped text", "piped textand this"], asked
+    end
+  end
+
+  def test_output_that_is_not_a_terminal_runs_print_mode_as_in_pi
+    FakeLLM.run(text: "ok") do |url, _server|
+      terminal, keyboard = PTY.open
+      reader, writer = IO.pipe
+      pid = Process.spawn(FakeLLM.environment(url, Dir.tmpdir), FakeLLM::EXE, "--no-session", "hi",
+                          in: keyboard, out: writer, err: writer)
+      writer.close
+
+      assert_equal ["ok\n", 0], [reader.read, Process.wait2(pid).last.exitstatus]
+    ensure
+      terminal&.close
+      keyboard&.close
+    end
+  end
+
+  def test_version_and_help_are_read_in_both_spellings
+    assert_predicate parsed("-v"), :version?
+    assert_predicate parsed("-h"), :help?
+    args = parsed("--version", "--help", "some message")
+    assert_equal [true, true, ["some message"]], [args.version?, args.help?, args.messages]
+  end
+
+  def test_print_takes_the_prompt_after_it_even_with_frontmatter
+    prompt = "---\ntitle: hello\n---\nSay hi."
+
+    assert_equal [true, [prompt]], parsed("-p", prompt).then { |args| [args.print?, args.messages] }
+    args = parsed("-p", "--provider", "openai", "--model", "gpt-4o", "Say hi.")
+    assert_equal [true, "openai", ["Say hi."]], [args.print?, args.provider, args.messages]
+    assert_predicate parsed("--print"), :print?
+  end
+
+  def test_each_value_option_keeps_its_value
+    args = parsed("--provider", "openai", "--model", "gpt-4o", "--api-key", "sk-test-key",
+                  "--system-prompt", "-be terse", "--append-system-prompt", "one", "--append-system-prompt", "two",
+                  "--session-dir", "/s", "--thinking", "high", "--mode", "json")
+
+    assert_equal ["openai", "gpt-4o", "sk-test-key", "-be terse", %w[one two], "/s", "high", "json"],
+                 [args.provider, args.model, args.api_key, args.system_prompt, args.append_system_prompt,
+                  args.session_dir, args.thinking, args.mode]
+    assert_equal "/path/to/session.jsonl", parsed("--session", "/path/to/session.jsonl").session
+    assert_equal "orchestrated-session", parsed("--session-id", "orchestrated-session").session_id
+    assert_equal ["1234abcd", []], parsed("--fork", "1234abcd").then { |fork| [fork.fork, fork.messages] }
+    assert_equal "ephemeral-id", parsed("--session-id", "ephemeral-id", "--no-session").session_id
+  end
+
+  def test_flags_without_a_value_are_read
+    args = parsed("-c", "--no-session", "-nc", "--offline", "--verbose", "-na")
+
+    assert_equal [true] * 6, [args.continue?, args.no_session?, args.no_context_files?, args.offline?,
+                              args.verbose?, args.no_approve?]
+    assert_predicate parsed("--continue"), :continue?
+    assert_predicate parsed("--no-context-files"), :no_context_files?
+    assert_predicate parsed("--no-approve"), :no_approve?
+  end
+
+  def test_options_that_turn_off_what_tlruby_never_loads_are_accepted
+    parsed("-ne", "--no-extensions", "-ns", "--no-skills", "-np", "--no-prompt-templates", "--no-themes",
+           "--no-mcp", "-p", "hi")
+  end
+
+  def test_mode_takes_pi_s_values
+    assert_equal "text", parsed("--mode", "text").mode
+    assert_error "Invalid mode \"yaml\". Valid values: text, json, rpc", "--mode", "yaml"
+    assert_error "Invalid mode \"\". Valid values: text, json, rpc", "--mode", ""
+    assert_error "Invalid mode \"yaml\". Valid values: text, json, rpc", "--mode", "json", "--mode", "yaml"
+    args = parse("--mode", "--version")
+    assert_equal [["--mode requires text, json, or rpc"], true], [args.errors, args.version?]
+  end
+
+  def test_names_are_trimmed_and_must_not_be_empty
+    assert_equal "named session", parsed("-n", "  named session  ").name
+    args = parsed("--name", "named-run", "--print", "--model", "gpt-4o", "hello")
+    assert_equal ["named-run", true, "gpt-4o", ["hello"]], [args.name, args.print?, args.model, args.messages]
+    assert_error "--name requires a value", "--name"
+    assert_error "--name requires a non-empty value", "--name", "   "
+  end
+
+  def test_an_unknown_thinking_level_is_a_warning_and_is_not_used
+    args = parsed("--thinking", "huge")
+
+    assert_equal [nil, ["Invalid thinking level \"huge\". Valid values: off, minimal, low, medium, high, xhigh, max"]],
+                 [args.thinking, args.warnings]
+    %w[off minimal low medium high xhigh max].each { |level| assert_equal level, parsed("--thinking", level).thinking }
+  end
+
+  def test_tool_lists_are_split_and_checked
+    assert_predicate parsed("-nt"), :no_tools?
+    assert_predicate parsed("--no-tools"), :no_tools?
+    assert_predicate parsed("-nbt"), :no_builtin_tools?
+    assert_predicate parsed("--no-builtin-tools"), :no_builtin_tools?
+    assert_equal %w[read bash], parsed("--tools", " read, bash,").tools
+    assert_equal %w[+grep -write], parsed("-t", "+grep,-write").tools
+    assert_equal %w[bash write], parsed("--exclude-tools", "bash,write").exclude_tools
+    assert_equal %w[bash], parsed("-xt", "bash").exclude_tools
+    assert_equal %w[read], parsed("--no-tools", "--tools", "read").tools
+    assert_error "--tools: tool names cannot be mixed with +name or -name entries", "--tools", "read,+grep"
+    assert_error "-t: +name and -name entries take exact tool names, not patterns: +gr*", "-t", "+gr*"
+  end
+
+  def test_messages_and_files_are_told_apart
+    args = parsed("hello", "@README.md", "explain this", "@src/main.rb")
+
+    assert_equal [["hello", "explain this"], ["README.md", "src/main.rb"]], [args.messages, args.file_args]
+    args = parsed("--provider", "anthropic", "--model", "claude-sonnet-5-6", "--print", "--thinking", "high",
+                  "@prompt.md", "Do the task")
+    assert_equal [["prompt.md"], ["Do the task"], "high", true],
+                 [args.file_args, args.messages, args.thinking, args.print?]
+  end
+
+  def test_an_unknown_long_option_is_refused
+    assert_error "Unknown option: --nope", "--nope"
+    assert_error "Unknown option: --unknown-flag=value", "--unknown-flag=value"
+    assert_error "Unknown option: --model=claude-haiku-4-5", "--model=claude-haiku-4-5"
+    assert_stops "--nope", "-p", "hi", stderr: "Error: Unknown option: --nope\n"
+  end
+
+  def test_a_key_written_with_an_equals_sign_is_not_repeated_in_the_error
+    assert_equal ["Unknown option: --api-key=..."], parse("--api-key=sk-secret-value", "-p", "hi").errors
+    assert_stops "--api-key=sk-secret-value", "-p", "hi", stderr: "Error: Unknown option: --api-key=...\n"
+  end
+
+  def test_an_unknown_short_option_is_refused
+    assert_error "Unknown option: -z", "-z"
+    assert_error "Unknown option: -pc", "-pc"
+    assert_stops "-z", "-p", "hi", stderr: "Error: Unknown option: -z\n"
+  end
+
+  def test_an_option_with_a_missing_value_says_so
+    VALUE_OPTIONS.each { |option| assert_error "#{option} requires a value", "-p", "hi", option }
+    assert_stops "-p", "hi", "--model", stderr: "Error: --model requires a value\n"
+  end
+
+  def test_everything_after_two_dashes_is_text
+    args = parsed("-p", "--", "--theme", "-x", "--", "@a.md")
+
+    assert_equal [["--theme", "-x", "--"], ["a.md"], true], [args.messages, args.file_args, args.print?]
+    FakeLLM.run(text: "ok") do |url, server|
+      out, err, = FakeLLM.tlruby(url, "-p", "--", "--help")
+
+      assert_equal ["ok\n", ""], [out, err]
+      assert_includes server.requests.first.body, "\"--help\""
+    end
+  end
+
+  def test_options_that_contradict_each_other_are_refused
+    assert_error "--fork cannot be combined with --session, --continue, --no-session",
+                 "--fork", "a", "--session", "b", "-c", "--no-session"
+    assert_error "--session-id cannot be combined with --session", "--session-id", "a", "--session", "b"
+    assert_error "--session-id cannot be combined with --continue", "--session-id", "a", "-c"
+    assert_error "--provider requires --model (for example: --provider openai --model <pattern>)",
+                 "--provider", "openai"
+    assert_error "--api-key requires a model to be specified via --model or --provider/--model",
+                 "--api-key", "sk-x", "-p", "hi"
+    assert_stops "--fork", "a", "-c", "-p", "hi", stderr: "Error: --fork cannot be combined with --continue\n"
+  end
+
+  def test_a_file_that_is_not_there_stops_the_run
+    Dir.mktmpdir("tlruby-args") do |dir|
+      real = File.realpath(dir)
+
+      assert_stops "-p", "@none.md", "read it", chdir: real, stderr: "Error: File not found: #{real}/none.md\n"
+    end
+  end
+
+  def test_errors_go_to_stderr_one_per_line_with_status_one
+    assert_stops "--theme", "dark", "--nope", "-p", "hi",
+                 stderr: "Error: --theme is not supported by tlruby yet\nError: Unknown option: --nope\n"
+  end
+
+  def test_a_link_named_pi_changes_nothing
+    Dir.mktmpdir("tlruby-args") do |dir|
+      link = File.join(dir, "pi")
+      File.symlink(FakeLLM::EXE, link)
+      [["--version"], ["--help"], ["--theme", "dark"], ["-p", "hi"]].each do |argv|
+        FakeLLM.run(text: "ok") do |url, _server|
+          direct = FakeLLM.tlruby(url, *argv)
+          linked = FakeLLM.tlruby(url, *argv, command: link)
+
+          assert_equal [direct[0], direct[1], direct[2].exitstatus], [linked[0], linked[1], linked[2].exitstatus]
+        end
+      end
+    end
+  end
+
+  def test_help_names_every_supported_option_and_warns_about_the_key
+    out, err, status = FakeLLM.tlruby("http://127.0.0.1:1", "--help", env: { "ANTHROPIC_API_KEY" => "sk-in-env" })
+
+    assert_equal ["", 0], [err, status.exitstatus]
+    SUPPORTED.each { |option| assert_includes out, option }
+    assert_match(/--api-key.*process list/, out)
+    refute_includes out, "sk-in-env"
+    refute_includes out, "--theme"
+  end
+
+  def test_help_takes_no_more_than_300_ms_and_loads_nothing_heavy
+    # As a user runs it: without this process's bundle or runtime type check.
+    times = Array.new(3) do
+      started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+      system(ProjectCopy::ENVIRONMENT, FakeLLM::EXE, "--help", out: File::NULL, exception: true,
+                                                               unsetenv_others: true)
+      Process.clock_gettime(Process::CLOCK_MONOTONIC) - started
+    end
+    assert_operator times.min, :<=, 0.3
+
+    %w[--help --version].each do |option|
+      loaded = loaded_by(option)
+      assert_includes loaded, "lib/tlruby/cli.rb"
+      assert_empty loaded.grep(%r{lib/tlruby/(llm|agent|session|tools)|/async\.rb|net/http\.rb}), option
+    end
+  end
+
+  def loaded_by(option)
+    Dir.mktmpdir("tlruby-args") do |dir|
+      probe = File.join(dir, "probe.rb")
+      list = File.join(dir, "loaded")
+      File.write(probe, "at_exit { File.write(#{list.inspect}, $LOADED_FEATURES.join(\"\\n\")) }\n")
+      env = { "RUBYOPT" => "#{ENV.fetch("RUBYOPT", "")} -r#{probe}" }
+      system(env, FakeLLM::EXE, option, out: File::NULL, exception: true)
+      File.read(list).lines(chomp: true).map { |path| path.delete_prefix("#{ProjectCopy::ROOT}/") }
+    end
+  end
+
+  def test_version_is_one_line
+    out, err, status = FakeLLM.tlruby("http://127.0.0.1:1", "-v")
+
+    assert_equal ["tlruby 0.1.0\n", "", 0], [out, err, status.exitstatus]
+  end
+end

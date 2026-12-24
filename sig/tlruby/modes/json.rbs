@@ -1,0 +1,58 @@
+module TLRuby
+  module Modes
+    # `tlruby --mode json`: one of Pi's events per line.
+    module Json
+      # The reader of stdout closed its end.
+      class ReaderGone < Exception
+      end
+
+      class Stream
+        @out: CLI::_Output
+        @running: bool
+        @turn: bool
+        # Between the run that failed and the next attempt.
+        @waiting: bool
+        # The wait was given up, and the loop has its own run to end.
+        @cancelled: bool
+        @attempt: Integer?
+        # untyped: the failed auto_retry_end, held until the run has ended.
+        @final: Hash[Symbol, untyped]?
+        @open: LLM::AssistantMessage?
+        @reply: LLM::AssistantMessage?
+        @said: Array[LLM::message]
+        @calls: Hash[String, String]
+
+        def initialize: (CLI::_Output out) -> void
+        # untyped: any of the event and header records, with symbol or string keys.
+        def write: (Hash[untyped, untyped] record) -> void
+        def emit: (Agent::Event event) -> void
+        def abort: () -> void
+
+        private
+
+        def retry_started: (Agent::Event event) -> void
+        def retry_ended: (Agent::Event event) -> void
+        def open_run: () -> void
+        def left_over: (Agent::Event event) -> void
+        def end_run: (bool turn, ?will_retry: bool) -> void
+        # untyped: the members differ with the type of the event.
+        def record: (Agent::Event event) -> Hash[Symbol, untyped]
+        def update: (Agent::Event event) -> Hash[Symbol, LLM::json]
+        # untyped: as for record.
+        def tool: (Agent::Event event) -> Hash[Symbol, untyped]
+        # untyped: the details are whatever the tool gives.
+        def result: (Tools::Result found) -> Hash[Symbol, untyped]
+        def track: (Agent::Event event) -> void
+        def ended: () -> void
+        def settle: (bool aborted) -> void
+      end
+
+      def self.run: (Array[String] prompts, model: String, kernel: Kernel, out: CLI::_Output, err: CLI::_Output,
+                     ?limits: Agent::Limits?, ?retries: LLM::Retry::Settings?, ?setup: Print::Setup) -> Integer
+
+      private
+
+      def self.status: (Agent::Loop agent, CLI::_Output err) -> Integer
+    end
+  end
+end

@@ -8,6 +8,7 @@
 
 require "json"
 require "uri"
+require_relative "effort"
 require_relative "http"
 require_relative "message"
 require_relative "sse"
@@ -253,11 +254,8 @@ module TLRuby
       module Payload
         CACHE = { type: "ephemeral" }.freeze
 
-        # No thinking is asked for. A thinking setting (--thinking) must add
-        # `thinking` here, as Pi does: `{ type: "adaptive" }` with
-        # `output_config: { effort: }` for a model that takes it, else
-        # `{ type: "enabled", budget_tokens: }`, and `{ type: "disabled" }` for
-        # off.
+        # Not sent yet: Pi's interleaved-thinking beta header for the models
+        # that are given a token budget.
         def self.build(request)
           history = Transform.history(request.messages, provider: "anthropic", api: API, model: request.model) do |id, _|
             id.gsub(/[^a-zA-Z0-9_-]/, "_")[0, 64].to_s
@@ -269,7 +267,7 @@ module TLRuby
             model: request.model, messages: messages, max_tokens: request.max_tokens, stream: true,
             system: system.empty? ? nil : [{ type: "text", text: clean(system), cache_control: CACHE }],
             tools: request.tools.empty? ? nil : tools(request.tools)
-          }.compact
+          }.compact.merge(Effort.anthropic(request.thinking, request.model))
         end
 
         def self.messages(history)

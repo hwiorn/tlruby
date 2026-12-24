@@ -7,6 +7,7 @@
 require "json"
 require "securerandom"
 require "uri"
+require_relative "effort"
 require_relative "http"
 require_relative "message"
 require_relative "sse"
@@ -191,9 +192,9 @@ module TLRuby
 
       def at?(hosts) = hosts.any? { |host| @base_url.downcase.include?(host) }
 
-      # No thinking is asked for. A thinking setting (--thinking) must add here
-      # `reasoning_effort`, or what the server takes instead, as Pi's
-      # thinkingFormat says: `reasoning` for OpenRouter, `thinking` for DeepSeek.
+      # Every server is asked with `reasoning_effort`. Not sent yet: the other
+      # fields Pi's thinkingFormat names, `reasoning` for OpenRouter and
+      # `thinking` for DeepSeek.
       def payload(request)
         system = request.system_prompt.to_s
         # Only OpenAI's own server is sure to know the developer role.
@@ -204,6 +205,8 @@ module TLRuby
           model: request.model, messages: messages, stream: true, stream_options: { include_usage: true },
           store: at?(NO_STORE) ? nil : false, tools: request.tools.empty? ? nil : tools(request.tools)
         }.compact
+        level = request.thinking
+        body[:reasoning_effort] = Effort.openai(level, request.model) if level
         field = at?(OLD_TOKEN_FIELD) ? :max_tokens : :max_completion_tokens
         body.merge(field => OpenAIModels.output_limit(request.model, request.max_tokens))
       end

@@ -407,9 +407,9 @@ class CLITest < Minitest::Test
     assert_equal [0, "tlruby 0.1.0\n", ""], run_cli("--version")
   end
 
-  def test_anything_else_prints_usage_and_fails
-    assert_equal [1, "", "usage: tlruby --version\n"], run_cli("--nope")
-    assert_equal [1, "", "usage: tlruby --version\n"], run_cli
+  def test_an_argument_error_is_named_and_fails
+    assert_equal [1, "", "Error: Unknown option: --nope\n"], run_cli("--nope")
+    assert_equal [1, "", "Error: --model requires a value\n"], run_cli("--model")
   end
 
   def test_the_executable_answers_version

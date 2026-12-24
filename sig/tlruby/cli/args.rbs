@@ -1,0 +1,76 @@
+module TLRuby
+  module CLI
+    # The command line of tlruby, read as Pi reads it.
+    class Args
+      HELP: String
+      THINKING_LEVELS: Array[String]
+      COMMANDS: Array[String]
+      VALUES: Hash[String, Symbol]
+      LISTS: Hash[String, Symbol]
+      FLAGS: Hash[String, Symbol]
+      IGNORED: Array[String]
+      LATER_WITH_VALUE: Array[String]
+      LATER: Array[String]
+      SESSION_ID: Regexp
+
+      @argv: Array[String]
+      @values: Hash[Symbol, String]
+      @lists: Hash[Symbol, Array[String]]
+      @flags: Hash[Symbol, bool]
+
+      attr_reader messages: Array[String]
+      attr_reader file_args: Array[String]
+      attr_reader errors: Array[String]
+      attr_reader warnings: Array[String]
+
+      def self.parse: (Array[String] argv) -> Args
+
+      def initialize: (Array[String] argv) -> void
+      def read: () -> self
+
+      def mode: () -> String?
+      def provider: () -> String?
+      def model: () -> String?
+      def api_key: () -> String?
+      def system_prompt: () -> String?
+      def name: () -> String?
+      def session: () -> String?
+      def session_id: () -> String?
+      def fork: () -> String?
+      def session_dir: () -> String?
+      def thinking: () -> String?
+      def append_system_prompt: () -> Array[String]
+      def tools: () -> Array[String]?
+      def exclude_tools: () -> Array[String]?
+      def acp?: () -> bool
+      def print?: () -> bool
+      def continue?: () -> bool
+      def help?: () -> bool
+      def version?: () -> bool
+      def no_session?: () -> bool
+      def no_context_files?: () -> bool
+      def offline?: () -> bool
+      def verbose?: () -> bool
+      def no_approve?: () -> bool
+      def no_tools?: () -> bool
+      def no_builtin_tools?: () -> bool
+
+      private
+
+      def flag?: (Symbol name) -> bool
+      def one: (String argument) -> void
+      def text: (String argument) -> void
+      def option: (String argument) -> void
+      def named: (String argument) -> void
+      def value: (String option) -> String?
+      def print_option: () -> void
+      def mode_option: () -> void
+      def name_option: (String option) -> void
+      def thinking_option: () -> void
+      def tools_option: (String option, Symbol list) -> void
+      def later: (String option) -> void
+      def check: () -> void
+      def check_together: (String option, Array[String?] others) -> void
+    end
+  end
+end

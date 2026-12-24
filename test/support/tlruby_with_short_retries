@@ -1,8 +1,8 @@
 #!/usr/bin/env ruby
 # frozen_string_literal: true
 
-# exe/tlruby with retry delays of milliseconds, which only the settings file
-# will be able to set.
+# exe/tlruby with retry delays of milliseconds, passed as the `retries:`
+# argument of CLI.run, which comes before the settings file.
 
 require_relative "../../lib/tlruby"
 require_relative "../../lib/tlruby/llm/retry"
