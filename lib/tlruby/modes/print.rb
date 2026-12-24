@@ -16,33 +16,51 @@ module TLRuby
       # text as it is; tlruby lets none of them reach the output.
       CONTROL = /\e\[[0-?]*[ -\/]*[@-~]|\e\][^\a\e]*(?:\a|\e\\)|[[:cntrl:]&&[^\n\t]]/
 
+      # What a run starts with, besides its prompts. +images+ go with the first
+      # of them.
+      class Setup
+        # @dynamic system_prompt, thinking, asked, images
+        attr_reader :system_prompt, :thinking, :asked, :images
+
+        def initialize(system_prompt: nil, thinking: nil, asked: nil, images: [])
+          @system_prompt = system_prompt
+          @thinking = thinking
+          @asked = asked
+          @images = images
+        end
+      end
+
       # +limits+ are what the run may spend, none but the guard against
       # repetition unless given. +retries+ are the retry settings.
-      def self.run(prompts, model:, kernel:, out:, err:, limits: nil, retries: nil)
-        retries = LLM::Retry.new(retries || LLM::Retry::Settings.new)
-        history, agent = converse(prompts, model, kernel, limits || Agent::Limits.new, retries, err)
+      def self.run(prompts, model:, kernel:, out:, err:, limits: nil, retries: nil, setup: Setup.new)
+        history, agent = converse(prompts, model, kernel, limits || Agent::Limits.new, retries, err, setup) do |event|
+          retrying(event, err) if event.type == "auto_retry_start"
+        end
         report(agent.messages, history, agent.verdict, out, err)
       end
 
       # Goes on with the session's conversation, recording each message as it
       # ends and the verdict of each turn. Returns how many messages the session
       # had, with the loop that holds the rest.
-      def self.converse(prompts, model, kernel, limits, retries, err)
+      def self.converse(prompts, model, kernel, limits, retries, err, setup, &listener)
         session = kernel.service("session") #: Session::Store
         history = session.resume
         client = kernel.service("llm")
-        session.start(provider: client.provider, model: model)
+        session.start(provider: client.provider, model: model, thinking: setup.thinking, asked: setup.asked)
         pipeline = kernel.service("tools") #: Tools::Pipeline
-        # Written from a thread: in the reactor's, Ruby warns about IO::Buffer.
-        tell = ->(text) { Tools::Files.apart { err.puts(clean(text)) } }
         agent = Agent::Loop.new(client: client, pipeline: pipeline, model: model, messages: history,
+                                system_prompt: setup.system_prompt, thinking: setup.thinking,
                                 controller: Agent::Controller.new(limits: limits),
                                 guard: LLM::PrefixGuard.new(session.last_prefix),
-                                record: ->(verdict) { session.keep_verdict(verdict) }, notice: tell, retries: retries)
+                                record: ->(verdict) { session.keep_verdict(verdict) },
+                                notice: ->(text) { say(err, text) },
+                                retries: LLM::Retry.new(retries || LLM::Retry::Settings.new))
+        images = setup.images
         # One reactor for every prompt, so they share a connection.
         Sync do
           prompts.each do |prompt|
-            ask(agent, session, prompt, tell)
+            ask(agent, session, [LLM::Text.new(prompt), *images], &listener)
+            images = [] #: Array[LLM::Image]
             # A limit ends the run, not only this prompt.
             break if agent.verdict&.kind == :limit
           end
@@ -50,20 +68,26 @@ module TLRuby
         [history.size, agent]
       end
 
-      def self.ask(agent, session, prompt, tell)
-        agent.run([LLM::UserMessage.new(content: [LLM::Text.new(prompt)])]) do |event|
+      # One prompt, kept in the session as it happens, in every mode.
+      def self.ask(agent, session, content)
+        agent.run([LLM::UserMessage.new(content: content)]) do |event|
           said = event.message
           session.record(said) if said && event.type == "message_end"
-          retrying(event, session, tell) if event.type == "auto_retry_start"
+          session.omit_failed_reply if event.type == "auto_retry_start"
+          yield event if block_given?
         end
       end
 
       # The user is told of a retry in one line.
-      def self.retrying(event, session, tell)
-        session.omit_failed_reply
+      def self.retrying(event, err)
         why = event.error_message.to_s.lines.first.to_s.chomp[0, 200]
         seconds = format("%g", event.delay_ms.to_i / 1000.0)
-        tell.call("retry #{event.attempt} of #{event.max_attempts} in #{seconds}s: #{why}")
+        say(err, "retry #{event.attempt} of #{event.max_attempts} in #{seconds}s: #{why}")
+      end
+
+      # Written from a thread: in the reactor's, Ruby warns about IO::Buffer.
+      def self.say(err, text)
+        Tools::Files.apart { err.puts(clean(text)) }
       end
 
       # +messages+ is the whole conversation, of which the first +before+ were
@@ -101,7 +125,7 @@ module TLRuby
 
       def self.clean(text) = text.scrub("").gsub(CONTROL, "")
 
-      private_class_method :converse, :ask, :retrying, :report, :failed, :clean
+      private_class_method :ask, :retrying, :say, :report, :failed
     end
   end
 end

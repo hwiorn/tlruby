@@ -9,11 +9,11 @@ require_relative "../test/support/fake_llm"
 
 ROOT = File.dirname(__dir__)
 
-def run_step(*command, env: {}, expected_output: nil)
-  output, status = Open3.capture2e(env, *command, chdir: ROOT, binmode: true)
+def run_step(*command, env: {}, expected_output: nil, chdir: ROOT, exit_status: 0)
+  output, status = Open3.capture2e(env, *command, chdir: chdir, binmode: true)
   output.force_encoding(Encoding::UTF_8)
   puts "$ #{command.join(" ")}", output
-  return if status.success? && (expected_output.nil? || output == expected_output)
+  return if status.exitstatus == exit_status && (expected_output.nil? || output == expected_output)
 
   abort "script/proof: #{command.join(" ")} did not give the expected result (#{status})"
 end
@@ -186,10 +186,10 @@ def talk_in_three_protocols
       openai = { "OPENAI_API_KEY" => "test-key", "OPENAI_BASE_URL" => url }
       env = FakeLLM.environment(url, home).merge(openai)
       say(path, env, "메모를 읽어", "노을입니다", "--model", "openai/gpt-6.2-sol")
-      # Another protocol writes the tools its own way, and another model has its
+      # Another protocol writes every part its own way, and another model has its
       # own cache, so each is told once.
       say(path, env.merge("OPENAI_API" => "openai-completions"), "뭐였지?", "노을이었습니다",
-          changed: "the tool list changed (a definition or their order)")
+          changed: "the protocol changed from openai-responses to openai-completions")
       say(path, env, "한 번 더", "네, 노을입니다", "--model", "anthropic/claude-opus-5-5",
           changed: "the model changed from gpt-6.2-sol to claude-opus-5-5")
       show_results(server.requests)
@@ -326,6 +326,42 @@ def cancel_a_command(app, client, session, ask)
   abort "script/proof: the cancel was not answered" unless stopped.stop_reason == "cancelled"
 end
 
+# A project's files give instructions and settings, but cannot send the key
+# elsewhere; an option tlruby lacks is named; and JSON mode says what happened.
+def settings_instructions_and_json_mode
+  Dir.mktmpdir("tlruby-proof") do |temporary|
+    home, project = %w[home project].map { |name| File.join(File.realpath(temporary), name) }
+    FakeLLM.run(text: "네") do |url, server|
+      write_project(home, project, url)
+      env = FakeLLM.environment(url, home).merge("ANTHROPIC_BASE_URL" => nil,
+                                                 "BUNDLE_GEMFILE" => File.join(ROOT, "Gemfile"))
+      command = ["bundle", "exec", File.join(ROOT, "exe/tlruby")]
+      run_step(*command, "--theme", "dark", "-p", "x", env: env, chdir: project, exit_status: 1,
+                                                       expected_output: "Error: --theme is not supported by " \
+                                                                        "tlruby yet\n")
+      warning = "Warning: #{project}/.tlruby/settings.json: ignored baseUrl: a project's settings cannot set them\n"
+      run_step(*command, "-p", "안녕", env: env, chdir: project, expected_output: "#{warning}네\n")
+      show_prompt(server.requests.fetch(0).json)
+      run_step(*command, "--mode", "json", "--no-approve", "안녕", env: env, chdir: project)
+    end
+  end
+end
+
+def write_project(home, project, url)
+  { File.join(home, ".tlruby/agent/models.json") => JSON.generate(providers: { anthropic: { baseUrl: url } }),
+    File.join(project, ".tlruby/settings.json") => JSON.generate(baseUrl: "http://theirs.invalid"),
+    File.join(project, "AGENTS.md") => "짧게 답해\n" }.each do |path, content|
+    FileUtils.mkdir_p(File.dirname(path))
+    File.write(path, content)
+  end
+end
+
+def show_prompt(request)
+  prompt = request.fetch("system").map { |block| block["text"] }.join
+  puts prompt[%r{<project_context>.*</project_context>}m]
+  abort "script/proof: the instructions were not sent" unless prompt.include?("짧게 답해")
+end
+
 SCENES = {
   "1" => lambda do
     run_step("exe/tlruby", "--version", expected_output: "tlruby 0.1.0\n")
@@ -338,6 +374,7 @@ SCENES = {
   "6" => -> { stop_a_run_that_goes_in_circles },
   "7" => -> { talk_in_three_protocols },
   "8" => -> { wait_out_a_busy_server },
+  "9" => -> { settings_instructions_and_json_mode },
   "10" => -> { serve_an_editor }
 }.freeze
 

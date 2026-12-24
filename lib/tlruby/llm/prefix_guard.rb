@@ -22,10 +22,15 @@ module TLRuby
 
       # What one request started with.
       class Start
-        # @dynamic model, system, tools, names, messages
-        attr_reader :model, :system, :tools, :names, :messages
+        # @dynamic model, protocol, system, tools, names, messages
+        attr_reader :model, :protocol, :system, :tools, :names, :messages
 
         def initialize(payload)
+          # The body names its protocol by the members it has.
+          @protocol = if payload.key?(:input) then "openai-responses"
+                      elsif payload.key?(:stream_options) then "openai-completions"
+                      else "anthropic-messages"
+                      end
           offered = payload.fetch(:tools, []) #: Array[Hash[Symbol, LLM::json]]
           sent = payload.fetch(:messages) { payload.fetch(:input, []) } #: Array[LLM::json]
           system = payload[:system] || payload[:instructions]
@@ -123,10 +128,13 @@ module TLRuby
         now = fingerprint_of(start)
         if previous["model"] != now["model"]
           "the model changed from #{previous["model"]} to #{now["model"]}"
+        elsif previous["protocol"] && previous["protocol"] != now["protocol"]
+          "the protocol changed from #{previous["protocol"]} to #{now["protocol"]}"
         elsif previous["tools"] != now["tools"]
           "the tool list changed#{tool_changes(previous["toolNames"], start.names)}"
         elsif previous["system"] != now["system"]
-          "the system prompt changed"
+          instructions = previous["instructions"] && previous["instructions"] != now["instructions"]
+          "the system prompt changed#{" (project instructions)" if instructions}"
         elsif previous["messages"] != digest(start.messages.first(previous["count"].to_s.to_i))
           "earlier messages changed"
         end
@@ -142,8 +150,10 @@ module TLRuby
       end
 
       def fingerprint_of(start)
-        { "model" => start.model, "system" => digest([start.system]), "tools" => digest([start.tools]),
-          "toolNames" => start.names, "count" => start.messages.size, "messages" => digest(start.messages) }
+        { "model" => start.model, "protocol" => start.protocol, "system" => digest([start.system]),
+          "instructions" => digest([start.system[%r{<project_context>.*</project_context>}].to_s]),
+          "tools" => digest([start.tools]), "toolNames" => start.names, "count" => start.messages.size,
+          "messages" => digest(start.messages) }
       end
 
       # JSON keeps no raw newline, so joined lines cannot run together.

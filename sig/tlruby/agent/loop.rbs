@@ -23,6 +23,8 @@ module TLRuby
       @client: _Client
       @pipeline: Tools::Pipeline
       @model: String
+      @system_prompt: String?
+      @thinking: String?
       @steering: Array[LLM::UserMessage]
       @follow_ups: Array[LLM::UserMessage]
       @running: bool
@@ -48,8 +50,8 @@ module TLRuby
       def initialize: (client: _Client, pipeline: Tools::Pipeline, model: String,
                        ?messages: Array[LLM::message], ?controller: Controller, ?guard: LLM::PrefixGuard,
                        ?record: (^(Hash[String, LLM::json] verdict) -> void)?, ?notice: (^(String text) -> void)?,
-                       ?clock: ^() -> Float, ?retries: LLM::Retry, ?context_window: Integer?,
-                       ?on_overflow: (^(LLM::AssistantMessage reply) -> void)?) -> void
+                       ?system_prompt: String?, ?thinking: String?, ?clock: ^() -> Float, ?retries: LLM::Retry,
+                       ?context_window: Integer?, ?on_overflow: (^(LLM::AssistantMessage reply) -> void)?) -> void
 
       # Taken before the next request, one message a turn.
       def steer: (LLM::UserMessage message) -> void
@@ -91,7 +93,7 @@ module TLRuby
       def report: (Tools::Pipeline::Prepared prepared, Integer index, Async::Semaphore readers, Tools::_Signal? signal,
                    Thread::Queue reports) -> void
       def started: (LLM::ToolCall call, listener emit) -> void
-      def ended: (LLM::ToolCall call, Tools::Result result, listener emit) -> void
+      def ended: (LLM::ToolCall call, Tools::Result result, listener emit, ?Integer? duration) -> void
       def result_message: (LLM::ToolCall call, Tools::Result result, String? warning) -> LLM::ToolResultMessage
     end
   end

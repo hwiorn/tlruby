@@ -341,7 +341,7 @@ class ACPTest < Minitest::Test
       require #{library.dump}
       require "stringio"
       TLRuby::CLI.run(["--version"], out: StringIO.new)
-      TLRuby::CLI.run(["--help"], err: StringIO.new)
+      TLRuby::CLI.run(["--help"], out: StringIO.new, err: StringIO.new)
       puts $LOADED_FEATURES.grep(%r{tlruby/acp|/async/|tlruby/agent}).size
     RUBY
     out, err, status = Open3.capture3(RbConfig.ruby, "-e", script)
@@ -984,5 +984,173 @@ class ACPTest < Minitest::Test
       refute_path_exists File.join(work, "made.txt")
       assert_equal "failed", final_update(app, "w1")["status"]
     end
+  end
+
+  # -------------------------------------------- settings, instructions, options
+
+  def write_json(folder, path, content)
+    target = File.join(folder, path)
+    FileUtils.mkdir_p(File.dirname(target))
+    File.write(target, content.is_a?(String) ? content : JSON.generate(content))
+    target
+  end
+
+  def user_settings(home, content) = write_json(home, ".tlruby/agent/settings.json", content)
+
+  def project(work, name, settings, instructions)
+    folder = File.join(File.dirname(work), name)
+    write_json(folder, ".tlruby/settings.json", settings)
+    File.write(File.join(folder, "AGENTS.md"), instructions)
+    folder
+  end
+
+  def system_of(request) = request.json["system"].map { |block| block["text"] }.join
+
+  def tools_of(request) = request.json.fetch("tools", []).map { |tool| tool["name"] }
+
+  def answered(app, session, text = "hi") = app.response_to(app.prompt(session, text))
+
+  def test_each_session_takes_its_settings_and_instructions_from_its_own_folder
+    with_app(text_reply("네")) do |app, server, work, home|
+      write_json(home, ".tlruby/settings.json", { defaultModel: "claude-from-the-process-folder" })
+      File.write(File.join(home, "AGENTS.md"), "PROCESS FOLDER RULE")
+      one = project(work, "one", { defaultModel: "claude-haiku-4-5", defaultTools: ["read"] }, "RULE ONE")
+      two = project(work, "two", { defaultModel: "claude-sonnet-5-6" }, "RULE TWO")
+      app.initialize!
+      sessions = [one, two].map { |folder| app.new_session(folder) }
+      sessions.each { |session| answered(app, session) }
+
+      first, second = server.requests
+      assert_equal(%w[claude-haiku-4-5 claude-sonnet-5-6], [first, second].map { |request| request.json["model"] })
+      assert_equal [["read"], %w[read bash edit write]], [tools_of(first), tools_of(second)]
+      assert_includes system_of(first), "RULE ONE"
+      assert_includes system_of(first), "<cwd>\n#{one}\n</cwd>"
+      refute_match(/RULE TWO|PROCESS FOLDER/, system_of(first))
+      assert_includes system_of(second), "RULE TWO"
+      refute_match(/RULE ONE|PROCESS FOLDER/, system_of(second))
+    end
+  end
+
+  def test_a_session_uses_the_provider_and_thinking_level_of_its_settings
+    openai = FakeLLM.response(FakeLLM.message_item(0, "네"))
+    Dir.mktmpdir("tlruby-acp-openai") do |folder|
+      FakeLLM.run(openai) do |other, second_server|
+        env = { "OPENAI_API_KEY" => "sk-acp-openai-key", "OPENAI_BASE_URL" => other }
+        with_app(text_reply("네"), env: env) do |app, server, work, home|
+          user_settings(home, { defaultThinkingLevel: "low" })
+          write_json(folder, ".tlruby/settings.json", { defaultProvider: "openai", defaultModel: "gpt-6.2-sol" })
+          app.initialize!
+          answered(app, app.new_session(work))
+          answered(app, app.new_session(folder))
+
+          assert_equal "low", server.requests.fetch(0).json.dig("output_config", "effort")
+          asked = second_server.requests.fetch(0).json
+          assert_equal ["gpt-6.2-sol", "low"], [asked["model"], asked.dig("reasoning", "effort")]
+        end
+      end
+    end
+  end
+
+  def test_the_limits_and_retries_of_the_settings_apply_to_a_session
+    with_app(tool_reply(["t1", "bash", { command: "echo one" }]), text_reply("unused")) do |app, server, work, home|
+      user_settings(home, { limits: { tokens: 10 } })
+      app.initialize!
+
+      assert_equal "max_tokens", stop_reason(answered(app, app.new_session(work)))
+      assert_equal 1, server.requests.size
+    end
+    with_app(error_reply(500, "busy"), text_reply("unused")) do |app, server, work, home|
+      user_settings(home, { retry: { enabled: false } })
+      app.initialize!
+
+      assert_includes answered(app, app.new_session(work)).dig("error", "message"), "busy"
+      assert_equal 1, server.requests.size
+    end
+  end
+
+  def test_a_broken_settings_file_is_an_error_on_session_new_and_the_process_goes_on
+    with_app(text_reply("네")) do |app, server, work, home|
+      broken = user_settings(home, "{\n  \"defaultModel\": sk-secret-in-a-broken-file\n}")
+      app.initialize!
+      response = app.call("session/new", { cwd: work, mcpServers: [] })
+
+      assert_equal "#{broken}:2: not valid JSON", response.dig("error", "message")
+      assert_equal(-32_603, response.dig("error", "code"))
+      assert_empty server.requests
+      File.delete(broken)
+      assert_equal "end_turn", stop_reason(answered(app, app.new_session(work)))
+      app.close
+      refute_includes app.received.join + app.errors, "sk-secret-in-a-broken-file"
+    end
+  end
+
+  def test_a_missing_key_is_an_error_on_the_prompt_and_the_process_goes_on
+    with_app(text_reply("unused"), env: { "ANTHROPIC_API_KEY" => nil }) do |app, server, work|
+      app.initialize!
+      session = app.new_session(work)
+      2.times do
+        assert_equal "No API key for provider: anthropic. Set ANTHROPIC_API_KEY, add it to " \
+                     "~/.tlruby/agent/auth.json, or pass --api-key with --model.",
+                     answered(app, session).dig("error", "message")
+      end
+      assert app.process.alive?
+      assert_empty server.requests
+    end
+  end
+
+  def test_notices_of_the_settings_go_to_stderr
+    with_app(text_reply("네")) do |app, _server, work|
+      write_json(work, ".tlruby/settings.json", { baseUrl: "http://theirs.invalid" })
+      app.initialize!
+
+      assert_equal "end_turn", stop_reason(answered(app, app.new_session(work)))
+      app.close
+      assert_match(/ignored baseUrl/, app.errors)
+    end
+  end
+
+  def test_the_options_that_go_with_acp_are_applied_to_every_session
+    args = ["--acp", "--model", "claude-haiku-4-5", "--thinking", "low", "--tools", "read", "--system-prompt",
+            "Be brief", "--append-system-prompt", "Also", "--no-context-files", "--no-session", "--offline",
+            "--verbose", "--api-key", "sk-flag-for-acp-0123456789"]
+    with_app(text_reply("네"), args: args) do |app, server, work, home|
+      File.write(File.join(work, "AGENTS.md"), "LEFT OUT")
+      app.initialize!
+      answered(app, app.new_session(work))
+
+      request = server.requests.fetch(0)
+      assert_equal ["claude-haiku-4-5", 2048, ["read"]],
+                   [request.json["model"], request.json.dig("thinking", "budget_tokens"), tools_of(request)]
+      assert system_of(request).start_with?("Be brief\n\n<addendum>\nAlso\n</addendum>\n\n<model>"), system_of(request)
+      assert_equal "sk-flag-for-acp-0123456789", request.headers["x-api-key"]
+      app.close
+      assert_includes app.errors, "API key: --api-key\n"
+      refute_includes app.received.join + app.errors, "sk-flag-for-acp"
+      assert_empty session_files(home)
+    end
+  end
+
+  def test_the_session_folder_of_acp_can_be_chosen
+    Dir.mktmpdir("tlruby-acp-sessions") do |folder|
+      with_app(text_reply("네"), args: ["--acp", "--session-dir", folder]) do |app, _server, work, home|
+        app.initialize!
+        answered(app, app.new_session(work))
+
+        assert_equal 1, Dir.glob(File.join(folder, "*.jsonl")).size
+        assert_empty session_files(home)
+      end
+    end
+  end
+
+  def test_the_options_that_do_not_go_with_acp_are_refused_by_name
+    { ["-p"] => "--print", ["--mode", "json"] => "--mode", ["-c"] => "--continue", ["--session", "x"] => "--session",
+      ["--session-id", "x"] => "--session-id", ["--fork", "x"] => "--fork", ["--name", "x"] => "--name",
+      ["hello"] => "messages", ["@file"] => "@files" }.each do |argv, named|
+      out, err, status = FakeLLM.tlruby("http://127.0.0.1:1", "--acp", *argv)
+
+      assert_equal ["", "Error: #{named} cannot be used with --acp\n", 1], [out, err, status.exitstatus]
+    end
+    out, = FakeLLM.tlruby("http://127.0.0.1:1", "--help")
+    assert_includes out, "--acp"
   end
 end

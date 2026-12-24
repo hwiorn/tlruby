@@ -1,0 +1,124 @@
+module TLRuby
+  # The settings of the user's and of the project's folder, and the user's keys.
+  class Config
+    class Invalid < StandardError
+    end
+
+    # untyped: parsed JSON of any shape, checked key by key before use.
+    type record = Hash[String, untyped]
+
+    interface _Env
+      def []: (String name) -> String?
+    end
+
+    # Where one provider's requests go and the key they carry.
+    class Connection
+      attr_reader base_url: String
+      attr_reader api: String
+      attr_reader key: String?
+      attr_reader key_source: String?
+
+      @official: bool
+
+      def initialize: (base_url: String, api: String, key: String?, key_source: String?, official: bool) -> void
+      def official?: () -> bool
+    end
+
+    # One JSON file, read and checked.
+    class Source
+      attr_reader path: String
+
+      def initialize: (String path) -> void
+      def read: () -> record?
+      def string: (record from, String key, ?String name) -> String?
+      def object: (record from, String key, ?String name) -> record
+      def invalid: (String problem) -> bot
+    end
+
+    # A key as a file writes it: literal, "$NAME" or "!command".
+    class Secret
+      INTERPOLATION: Regexp
+      OUTPUT_BYTES: Integer
+
+      def self.literal?: (String? value) -> bool
+
+      @env: _Env
+      @folder: String?
+      @seconds: Float | Integer
+
+      def initialize: (_Env env, folder: String?, seconds: Float | Integer) -> void
+      def resolve: (String value) -> String?
+
+      private
+
+      def command: (String line) -> String?
+      def collect: (IO reader, Float deadline) -> String?
+      def ended: (Integer pid, Float deadline) -> Process::Status?
+      def now: () -> Float
+    end
+
+    DEFAULT_URLS: Hash[String, String]
+    APIS: Hash[String, Array[String]]
+    KEY_VARIABLES: Hash[String, String]
+    URL_VARIABLES: Hash[String, String]
+    TOOLS: Array[String]
+    DEFAULT_TOOLS: Array[String]
+    CHANGING_TOOLS: Array[String]
+    THINKING_LEVELS: Array[String]
+    NOT_FOR_A_PROJECT: Array[String]
+    NOT_YET: Array[String]
+    LIMITS: Array[String]
+    DEFAULT_RETRY: record
+    COMMAND_SECONDS: Integer
+
+    # The tools +list+ chooses, starting from +base+.
+    def self.choose_tools: (Array[String]? list, Array[String] base) -> Array[String]
+    def self.load: (home: String, cwd: String, env: _Env, ?project: bool, ?command_seconds: Float | Integer) -> Config
+
+    @home: String
+    @agent: String?
+    @cwd: String
+    @env: _Env
+    @secret: Secret
+    @providers: Hash[String, record]
+    @keys: Hash[String, String?]
+
+    attr_reader default_provider: String?
+    attr_reader default_model: String?
+    attr_reader default_thinking: String?
+    attr_reader user_thinking: String?
+    attr_reader default_tools: Array[String]?
+    attr_reader session_dir: String?
+    attr_reader retry: LLM::Retry::Settings
+    attr_reader limits: Agent::Limits
+    attr_reader notices: Array[String]
+
+    def initialize: (home: String, cwd: String, env: _Env, command_seconds: Float | Integer) -> void
+    def read: (project: bool) -> self
+    def connection: (String provider, ?api_key: String?, ?keyed: bool) -> Connection
+
+    private
+
+    def key_of: (String provider, String? api_key) -> [String?, String?]
+    def present: (String? value) -> String?
+    def section: (record from, String key) -> record
+    def user_source: (String name) -> Source?
+    def settings_of: (Source source) -> record
+    def checked_tools: (Source source, record found) -> Array[String]?
+    def checked_retry: (Source source, record found, String name) -> record
+    def checked_limits: (Source source, record found) -> record
+    def project_settings: () -> [record, String]
+    def refused: (record found, String path) -> void
+    def merge: (record mine, record theirs, String path) -> void
+    def merged_tools: (Array[String]? mine, Array[String]? theirs, String path) -> Array[String]?
+    def lowered: (record mine, record theirs, record defaults) -> record
+    def below?: (String key, Numeric value, Numeric ceiling) -> bool
+    def retry_settings: (record found) -> LLM::Retry::Settings
+    def tightened: (record mine, record theirs) -> Agent::Limits
+    def read_keys: () -> void
+    def read_models: () -> void
+    def model_provider: (Source source, String name, record entry) -> void
+    def private_file: (Source source, Array[String?] keys) -> void
+    def warn: (String problem) -> void
+  end
+end

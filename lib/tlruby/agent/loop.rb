@@ -46,12 +46,14 @@ module TLRuby
       # without it only an overflow the server reports is seen. +on_overflow+ is
       # told of the reply that showed one, which is where compaction will go.
       def initialize(client:, pipeline:, model:, messages: [], controller: Controller.new,
-                     guard: LLM::PrefixGuard.new, record: nil, notice: nil,
+                     guard: LLM::PrefixGuard.new, record: nil, notice: nil, system_prompt: nil, thinking: nil,
                      clock: -> { Process.clock_gettime(Process::CLOCK_MONOTONIC) },
                      retries: LLM::Retry.new, context_window: nil, on_overflow: nil)
         @client = client
         @pipeline = pipeline
         @model = model
+        @system_prompt = system_prompt
+        @thinking = thinking
         @messages = messages.dup
         @controller = controller
         @guard = guard
@@ -190,6 +192,7 @@ module TLRuby
           reply.error_message = "Request was aborted"
         else
           request = LLM::Request.new(model: @model, messages: @messages.dup, tools: @pipeline.tools,
+                                     system_prompt: @system_prompt, thinking: @thinking,
                                      on_payload: ->(payload) { tell(@guard.sent(payload)) },
                                      signal: deadline(signal), retries: @retries)
           reply = @client.stream(request) do |event|
@@ -360,10 +363,10 @@ module TLRuby
               next
             end
 
-            index, result, partial = report
+            index, result, partial, duration = report
             call = calls.fetch(index)
             if result
-              ended(call, results[index] = result, emit)
+              ended(call, results[index] = result, emit, duration)
             else
               emit.call(Event.new(type: "tool_execution_update", tool_call_id: call.id, tool_name: call.name,
                                   args: call.arguments, partial_result: partial))
@@ -379,9 +382,12 @@ module TLRuby
 
       def report(prepared, index, readers, signal, reports)
         work = lambda do
-          @pipeline.execute(prepared, signal: signal) { |partial| reports << [index, nil, partial] }
+          started = Process.clock_gettime(Process::CLOCK_MONOTONIC, :millisecond)
+          result = @pipeline.execute(prepared, signal: signal) { |partial| reports << [index, nil, partial] }
+          [result, Process.clock_gettime(Process::CLOCK_MONOTONIC, :millisecond) - started]
         end
-        reports << [index, prepared.changed_path ? work.call : readers.acquire(&work), nil]
+        result, duration = prepared.changed_path ? work.call : readers.acquire(&work)
+        reports << [index, result, nil, duration]
       end
 
       def started(call, emit)
@@ -389,9 +395,9 @@ module TLRuby
                             args: call.arguments))
       end
 
-      def ended(call, result, emit)
+      def ended(call, result, emit, duration = nil)
         emit.call(Event.new(type: "tool_execution_end", tool_call_id: call.id, tool_name: call.name,
-                            result: result, is_error: result.is_error))
+                            result: result, is_error: result.is_error, duration_ms: duration))
       end
 
       def result_message(call, result, warning)

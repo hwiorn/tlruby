@@ -4,19 +4,31 @@ module TLRuby
     module Print
       CONTROL: Regexp
 
+      # What a run starts with, besides its prompts.
+      class Setup
+        attr_reader system_prompt: String?
+        attr_reader thinking: String?
+        attr_reader asked: String?
+        attr_reader images: Array[LLM::Image]
+
+        def initialize: (?system_prompt: String?, ?thinking: String?, ?asked: String?, ?images: Array[LLM::Image]) -> void
+      end
+
       def self.run: (Array[String] prompts, model: String, kernel: Kernel, out: CLI::_Output, err: CLI::_Output,
-                     ?limits: Agent::Limits?, ?retries: LLM::Retry::Settings?) -> Integer
+                     ?limits: Agent::Limits?, ?retries: LLM::Retry::Settings?, ?setup: Setup) -> Integer
+
+      def self.converse: (Array[String] prompts, String model, Kernel kernel, Agent::Limits limits,
+                          LLM::Retry::Settings? retries, CLI::_Output err, Setup setup) ?{ (Agent::Event) -> void } -> [Integer, Agent::Loop]
+      def self.clean: (String text) -> String
 
       private
 
-      def self.converse: (Array[String] prompts, String model, Kernel kernel, Agent::Limits limits,
-                          LLM::Retry retries, CLI::_Output err) -> [Integer, Agent::Loop]
-      def self.ask: (Agent::Loop agent, Session::Store session, String prompt, ^(String text) -> void tell) -> void
-      def self.retrying: (Agent::Event event, Session::Store session, ^(String text) -> void tell) -> void
+      def self.ask: (Agent::Loop agent, Session::Store session, Array[LLM::Text | LLM::Image] content) ?{ (Agent::Event) -> void } -> void
+      def self.retrying: (Agent::Event event, CLI::_Output err) -> void
+      def self.say: (CLI::_Output err, String text) -> void
       def self.report: (Array[LLM::message] messages, Integer before, Agent::Verdict? verdict, CLI::_Output out,
                         CLI::_Output err) -> Integer
       def self.failed: (LLM::AssistantMessage answer, Agent::Verdict? verdict, CLI::_Output err) -> Integer
-      def self.clean: (String text) -> String
     end
   end
 end

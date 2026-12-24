@@ -1,15 +1,31 @@
 # frozen_string_literal: true
 
+# The order of the startup steps, the choice of the mode, the model and the
+# thinking level, the @file texts and the first message are adapted from Pi
+# (packages/coding-agent/src/main.ts, cli/file-processor.ts,
+# cli/initial-message.ts, core/model-resolver.ts and core/sdk.ts at 9d2e941),
+# MIT License, Copyright (c) 2026 Earendil Inc. See NOTICE.
+
+require_relative "cli/args"
+
 module TLRuby
   # The `tlruby` command. Returns the process exit code.
   module CLI
-    USAGE = "usage: tlruby --version"
-    # Pi's default Anthropic model.
+    # Pi's default models.
     DEFAULT_MODEL = "claude-opus-5-5"
+    DEFAULT_MODELS = { "anthropic" => DEFAULT_MODEL, "openai" => "gpt-6.2-sol" }.freeze
     # The providers a model reference may name, as in Pi's "provider/model".
     PROVIDERS = %w[anthropic openai].freeze
+    # Pi finds a bare model name in its catalog. tlruby has none: these starts
+    # name the provider, and any other name needs one.
+    MODEL_NAMES = { "anthropic" => /\Aclaude/, "openai" => /\A(?:gpt-|chatgpt-|o\d)/ }.freeze
     # The tools the model is offered unless another choice is made, as in Pi.
     DEFAULT_TOOLS = %w[read bash edit write].freeze
+    NO_SCREEN = "tlruby has no interactive screen yet. Run it with -p, for example: tlruby -p \"your question\""
+
+    # Something wrong with what was asked for, found before anything is sent.
+    class Refused < StandardError
+    end
 
     # The plugin that runs tools, over those the model is offered. Every tool
     # stays registered with the kernel; one not chosen is not sent and not run.
@@ -37,71 +53,245 @@ module TLRuby
       end
     end
 
-    class Options
-      # @dynamic model, messages, session, no_session
-      attr_reader :model, :messages, :session, :no_session
+    # One run of the command in print or JSON mode.
+    class Start
+      def initialize(args, out:, err:, input:, env:, tools:, limits:, retries:)
+        @args = args
+        @out = out
+        @err = err
+        @input = input
+        @env = env
+        @tools = tools
+        @limits = limits
+        @retries = retries
+        @home = env["HOME"].to_s
+      end
 
-      def initialize(model:, messages:, session:, no_session:)
-        @model = model
-        @messages = messages
-        @session = session
-        @no_session = no_session
+      # The session is opened first, and the rest runs in its directory, so
+      # that the tools work where the conversation did. What the command line
+      # names is read before, from where it was typed.
+      def call
+        require_relative "cli/choice"
+        here = Dir.pwd
+        attached, images = files
+        prompts = prompts(attached)
+        custom = Choice.prompt_text(@args.system_prompt)
+        append = @args.append_system_prompt.filter_map { |given| Choice.prompt_text(given) }
+        config = load_config
+        session = open_session(config)
+        begin
+          in_folder_of(session) do
+            config = load_config unless Dir.pwd == here
+            run(config, session, prompts, images, custom, append)
+          end
+        ensure
+          session.close
+        end
+      end
+
+      private
+
+      def load_config
+        Config.load(home: @home, cwd: Dir.pwd, env: @env, project: !@args.no_approve?)
+      end
+
+      def run(config, session, prompts, images, custom, append)
+        choice = Choice.new(@args, config: config, home: @home, cwd: Dir.pwd, tools: @tools, warnings: @err)
+        config.notices.each { |notice| choice.say(notice) }
+        name = @args.name
+        session.rename(name) if name
+        chosen = choice.model(session.model)
+        provider, = chosen
+        connection = choice.connection(provider, keyed: !prompts.empty?)
+        unless prompts.empty? || connection.key
+          choice.say(choice.missing_key(provider))
+          return 1
+        end
+
+        kernel = CLI.boot(choice.environment(provider, connection), warnings: @err, tools: choice.tools,
+                                                                     provider: provider)
+        begin
+          kernel.load(Session::Plugin.new(session, warnings: @err))
+          setup = setup(choice, session, kernel, connection, chosen, custom, append, images)
+          converse(prompts, chosen[1], kernel, setup, limits: @limits || config.limits,
+                                                      retries: @retries || config.retry)
+        ensure
+          kernel.plugins.reverse_each { |plugin| kernel.unload(plugin) }
+        end
+      end
+
+      def setup(choice, session, kernel, connection, chosen, custom, append, images)
+        pipeline = kernel.service("tools") #: Tools::Pipeline
+        prompt = choice.system_prompt(chosen, pipeline.tools.map(&:name), custom: custom, append: append)
+        level, asked = choice.thinking(connection, chosen, used: session.thinking,
+                                                           asked_before: session.asked_thinking)
+        choice.tell(chosen, connection, prompt)
+        Modes::Print::Setup.new(system_prompt: prompt.text, thinking: level, asked: asked, images: images)
+      end
+
+      def converse(prompts, model, kernel, setup, limits:, retries:)
+        mode = if @args.mode == "json"
+                 require_relative "modes/json"
+                 Modes::Json
+               else
+                 Modes::Print
+               end
+        mode.run(prompts, model: model, kernel: kernel, out: @out, err: @err, limits: limits, retries: retries,
+                          setup: setup)
+      end
+
+      # As in Pi, --no-session wins over --session.
+      def open_session(config)
+        cwd = Dir.pwd
+        id = @args.session_id
+        return Session::Store.memory(cwd: cwd, id: id) if @args.no_session?
+
+        given = @args.session_dir
+        folder = given ? File.expand_path(given) : config.session_dir
+        dir = folder || (Session::Store.folder(@home, cwd) unless @home.empty?)
+        return fork_session(cwd, folder, dir) if @args.fork
+
+        # An empty name is no name, as in Pi.
+        argument = @args.session.to_s
+        unless argument.empty?
+          path = Session::Store.find(argument, home: @home, cwd: cwd, folder: folder)
+          return Session::Store.open(path, cwd: cwd, warnings: @err)
+        end
+        dir ? session_in(dir, cwd, id) : unsaved(cwd, id)
+      end
+
+      def unsaved(cwd, id)
+        @err.puts "warning: HOME is not set, so this conversation is not saved"
+        Session::Store.memory(cwd: cwd, id: id)
+      end
+
+      # The session --session-id or --continue names in +dir+, or a new one.
+      def session_in(dir, cwd, id)
+        found = if id then Session::Store.local(dir, id, cwd: cwd)
+                elsif @args.continue? then Session::Store.recent(dir, cwd: cwd)
+                end
+        return Session::Store.open(found, cwd: cwd, warnings: @err) if found
+
+        @err.puts "Warning: No project session found with id '#{id}'; creating a new session with that id." if id
+        Session::Store.create(dir, cwd: cwd, warnings: @err, id: id)
+      end
+
+      def fork_session(cwd, folder, dir)
+        id = @args.session_id
+        raise Refused, "Session already exists with id '#{id}'" if id && dir && Session::Store.local(dir, id, cwd: cwd)
+
+        source = Session::Store.find(@args.fork.to_s, home: @home, cwd: cwd, folder: folder)
+        Session::Store.fork(source, cwd: cwd, warnings: @err, folder: dir, id: id)
+      end
+
+      def in_folder_of(session)
+        folder = session.cwd
+        return yield if !folder || folder == Dir.pwd
+
+        unless File.directory?(folder)
+          raise Session::Error, "Stored session working directory does not exist: #{folder}\n" \
+                                "Session file: #{session.path}\nCurrent working directory: #{Dir.pwd}"
+        end
+
+        Dir.chdir(folder) { yield }
+      end
+
+      # Piped text and the @files go in front of the first message, as in Pi.
+      def prompts(attached)
+        piped = @input.tty? ? "" : CLI.text(@input.read).strip
+        first, *others = @args.messages
+        initial = "#{piped}#{attached}#{first}"
+        initial.empty? ? others : [initial, *others]
+      end
+
+      # The text for the @files of the command line, and the images among them.
+      def files
+        text = +""
+        images = [] #: Array[LLM::Image]
+        return [text, images] if @args.file_args.empty?
+
+        require_relative "tools/path"
+        require_relative "tools/read"
+        @args.file_args.each { |given| attach(given, text, images) }
+        [text, images]
+      end
+
+      def attach(given, text, images)
+        _, path = Tools::Path.find(given, Dir.pwd)
+        raise Refused, "File not found: #{path}" unless File.exist?(path)
+        return if File.empty?(path)
+
+        bytes = File.binread(path)
+        type = Tools::Read.image_type(bytes.byteslice(0, 4100).to_s)
+        content = type ? picture(bytes, type, images) : "\n#{plain(bytes)}\n"
+        text << "<file name=\"#{CLI.text(path)}\">#{content}</file>\n"
+      rescue SystemCallError => error
+        raise Refused, "Could not read file #{given}: #{error.message}"
+      end
+
+      def plain(bytes) = bytes.force_encoding(Encoding::UTF_8).scrub.delete_prefix("\uFEFF")
+
+      # Adds the image and returns what its file tag says.
+      def picture(bytes, type, images)
+        return "[Image omitted: tlruby cannot convert BMP images yet.]" if type == "image/bmp"
+
+        if (bytes.bytesize + 2) / 3 * 4 >= Tools::Read::MAX_IMAGE_BASE64_BYTES
+          return "[Image omitted: could not be resized below the inline image size limit.]"
+        end
+
+        images << LLM::Image.new(data: [bytes].pack("m0"), mime_type: type)
+        ""
       end
     end
 
     def self.run(argv, out: $stdout, err: $stderr, input: $stdin, env: ENV, tools: DEFAULT_TOOLS, limits: nil,
                  retries: nil, plugins: [])
-      if argv == ["--version"]
-        out.puts "tlruby #{VERSION}"
-        return 0
+      args = Args.parse(argv.map { |argument| text(argument) })
+      args.warnings.each { |warning| err.puts "Warning: #{warning}" }
+      unless args.errors.empty?
+        args.errors.each { |error| err.puts "Error: #{error}" }
+        return 1
       end
-      return serve_acp(env: env, tools: tools, limits: limits, retries: retries, plugins: plugins) if argv == ["--acp"]
+      return about(args, out) if args.version? || args.help?
+      if args.acp?
+        return serve_acp(args, err: err, env: env, tools: tools, limits: limits, retries: retries, plugins: plugins)
+      end
 
-      options = parse(argv)
-      unless options
-        err.puts USAGE
+      # As in Pi: print mode when asked for, and whenever input or output is
+      # not a terminal.
+      unless args.mode == "json" || args.print? || !terminal?(input) || !terminal?(out)
+        err.puts "Error: #{NO_SCREEN}"
         return 1
       end
 
-      print_mode(options, out: out, err: err, input: input, env: env, tools: tools, limits: limits,
-                          retries: retries)
+      Start.new(args, out: out, err: err, input: input, env: env, tools: tools, limits: limits, retries: retries).call
     rescue Interrupt
       130
+    rescue Refused => error
+      err.puts "Error: #{error.message}"
+      1
     rescue StandardError => error
       err.puts error.message
       1
     end
 
-    # Reads `-p` the way Pi does. Returns nil for what tlruby cannot do yet.
-    def self.parse(argv)
-      model = nil #: String?
-      session = nil #: String?
-      messages = [] #: Array[String]
-      print = false
-      no_session = false
-      rest = argv.map { |argument| text(argument) }
-      while (argument = rest.shift)
-        case argument
-        when "-p", "--print" then print = true
-        when "--no-session" then no_session = true
-        when "--model", "--session"
-          value = rest.shift
-          return nil unless value
-
-          argument == "--model" ? model = value : session = value
-        else
-          return nil if argument.start_with?("@") || (argument.start_with?("-") && !argument.start_with?("---"))
-
-          messages << argument
-        end
+    # Loaded here, so `--version` needs none of it.
+    def self.serve_acp(args, err:, env:, tools:, limits:, retries:, plugins:)
+      refused = beside_acp(args)
+      unless refused.empty?
+        refused.each { |named| err.puts "Error: #{named} cannot be used with --acp" }
+        return 1
       end
-      Options.new(model: model, messages: messages, session: session, no_session: no_session) if print
+
+      require_relative "acp/agent"
+      ACP::Agent.serve(args: args, env: env, tools: tools, limits: limits, retries: retries, plugins: plugins)
     end
 
-    # Loaded here, so `--version` needs none of it.
-    def self.serve_acp(env:, tools:, limits:, retries:, plugins:)
-      require_relative "acp/agent"
-      ACP::Agent.serve(env: env, tools: tools, limits: limits, retries: retries, plugins: plugins)
+    # What only a run with a prompt of its own can use.
+    def self.beside_acp(args)
+      { "--print" => args.print?, "--mode" => args.mode, "--continue" => args.continue?, "--session" => args.session,
+        "--session-id" => args.session_id, "--fork" => args.fork, "--name" => args.name,
+        "messages" => !args.messages.empty?, "@files" => !args.file_args.empty? }.select { |_, given| given }.keys
     end
 
     # A kernel with every built-in plugin loaded, +tools+ naming what the model
@@ -130,93 +320,17 @@ module TLRuby
       end
     end
 
-    # The session is opened first, and the rest runs in its directory, so that
-    # the tools work where the conversation did.
-    def self.print_mode(options, out:, err:, input:, env:, tools:, limits:, retries:)
-      require_relative "modes/print"
-
-      session = open_session(options, env["HOME"].to_s, err)
-      begin
-        in_folder_of(session) do
-          provider, model = model_for(options, session, err)
-          kernel = boot(env, warnings: err, tools: tools, provider: provider)
-          begin
-            kernel.load(Session::Plugin.new(session, warnings: err))
-            Modes::Print.run(prompts(options.messages, input), model: model, kernel: kernel, out: out, err: err,
-                                                               limits: limits, retries: retries)
-          ensure
-            kernel.plugins.reverse_each { |name| kernel.unload(name) }
-          end
-        end
-      ensure
-        session.close
-      end
+    def self.about(args, out)
+      args.version? ? out.puts("tlruby #{VERSION}") : out.write(Args::HELP)
+      0
     end
 
-    # As in Pi, --no-session wins over --session.
-    def self.open_session(options, home, err)
-      cwd = Dir.pwd
-      return Session::Store.memory(cwd: cwd) if options.no_session
-
-      # An empty name is no name, as in Pi.
-      argument = options.session.to_s
-      if !argument.empty?
-        path = Session::Store.find(argument, home: home, cwd: cwd)
-        Session::Store.open(path, cwd: cwd, warnings: err)
-      elsif home.empty?
-        err.puts "warning: HOME is not set, so this conversation is not saved"
-        Session::Store.memory(cwd: cwd)
-      else
-        Session::Store.create(Session::Store.folder(home, cwd), cwd: cwd, warnings: err)
-      end
-    end
-
-    def self.in_folder_of(session)
-      folder = session.cwd
-      return yield if !folder || folder == Dir.pwd
-
-      unless File.directory?(folder)
-        raise Session::Error, "Stored session working directory does not exist: #{folder}\n" \
-                              "Session file: #{session.path}\nCurrent working directory: #{Dir.pwd}"
-      end
-
-      Dir.chdir(folder) { yield }
-    end
-
-    # The provider and model to talk to. A resumed conversation keeps both
-    # unless --model names another.
-    def self.model_for(options, session, err)
-      named = options.model
-      return reference(named) if named
-
-      provider, model = session.model
-      return ["anthropic", DEFAULT_MODEL] unless provider && model
-      return [provider, model] if PROVIDERS.include?(provider)
-
-      err.puts "warning: the session used #{provider}/#{model}, which tlruby cannot use yet, " \
-               "so #{DEFAULT_MODEL} is used"
-      ["anthropic", DEFAULT_MODEL]
-    end
-
-    # "openai/gpt-6.2-sol" is that model of that provider. Without a provider
-    # tlruby knows, the whole text is a model of Anthropic's.
-    def self.reference(text)
-      provider, model = text.split("/", 2)
-      provider && model && PROVIDERS.include?(provider) ? [provider, model] : ["anthropic", text]
-    end
-
-    # Piped text goes in front of the first message, as in Pi.
-    def self.prompts(messages, input)
-      piped = input.tty? ? "" : text(input.read).strip
-      first, *others = messages
-      initial = "#{piped}#{first}"
-      initial.empty? ? others : [initial, *others]
-    end
+    def self.terminal?(stream) = stream.respond_to?(:tty?) && stream.tty?
 
     # Arguments and input are UTF-8 whatever the locale says.
     def self.text(bytes) = bytes.dup.force_encoding(Encoding::UTF_8).scrub("")
 
-    private_class_method :parse, :serve_acp, :llm_plugin, :print_mode, :open_session, :in_folder_of, :model_for, :reference,
-                         :prompts, :text
+    private_class_method :serve_acp, :beside_acp, :llm_plugin, :about, :terminal?
   end
 end
+

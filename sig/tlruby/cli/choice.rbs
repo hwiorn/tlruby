@@ -1,0 +1,35 @@
+module TLRuby
+  module CLI
+
+    # What one run, or one session of an editor's, starts with.
+    class Choice
+      @args: Args
+      @config: Config
+      @home: String
+      @cwd: String
+      @base: Array[String]
+      @warnings: Kernel::_Warnings
+
+      def self.prompt_text: (String? given) -> String?
+
+      def initialize: (Args args, config: Config, home: String, cwd: String, tools: Array[String],
+                       warnings: Kernel::_Warnings) -> void
+      def say: (String line) -> void
+      def model: ([String, String]? previous) -> chosen
+      def connection: (String provider, ?keyed: bool) -> Config::Connection
+      def missing_key: (String provider) -> String
+      def environment: (String provider, Config::Connection connection) -> LLM::Anthropic::_Env
+      def tools: () -> Array[String]
+      def thinking: (Config::Connection connection, chosen chosen, ?used: String?, ?asked_before: String?) -> [String?, String?]
+      def system_prompt: (chosen chosen, Array[String] names, custom: String?, append: Array[String]) -> SystemPrompt::Prompt
+      def tell: (chosen chosen, Config::Connection connection, SystemPrompt::Prompt prompt) -> void
+      def session_folder: () -> String?
+
+      private
+
+      def configured: () -> chosen
+      def reference: (String text, String? provider, String? fallback) -> chosen
+      def named: (String model, String provider, String? suffix) -> chosen
+    end
+  end
+end

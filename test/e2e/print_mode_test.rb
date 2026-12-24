@@ -149,7 +149,8 @@ class PrintModeTest < Minitest::Test
   def test_a_missing_api_key_is_reported_without_a_request
     FakeLLM.run(text: "unused") do |url, server|
       assert_failure url, "-p", "hi", env: { "ANTHROPIC_API_KEY" => nil },
-                                      stderr: "No API key for provider: anthropic\n"
+                                      stderr: "No API key for provider: anthropic. Set ANTHROPIC_API_KEY, add it " \
+                                              "to ~/.tlruby/agent/auth.json, or pass --api-key with --model.\n"
       assert_empty server.requests
     end
   end
@@ -305,9 +306,8 @@ class PrintModeTest < Minitest::Test
 
   def test_options_print_mode_does_not_have_are_refused
     FakeLLM.run(text: "unused") do |url, server|
-      [["--nope", "-p", "hi"], ["-p", "hi", "--model"], ["hi"]].each do |args|
-        assert_failure url, *args, stderr: "usage: tlruby --version\n"
-      end
+      assert_failure url, "--nope", "-p", "hi", stderr: "Error: Unknown option: --nope\n"
+      assert_failure url, "-p", "hi", "--model", stderr: "Error: --model requires a value\n"
       assert_empty server.requests
     end
   end
@@ -788,7 +788,7 @@ class PrintModeTest < Minitest::Test
         assert_equal "둘째 답\n", out
         again = server.requests.last
         assert_equal ["POST /responses HTTP/1.1", "gpt-6.2-sol"], [again.request_line, again.json["model"]]
-        assert_equal ["msg_first", "final_answer"], again.json["input"][1].values_at("id", "phase")
+        assert_equal ["msg_first", "final_answer"], again.json["input"][2].values_at("id", "phase")
         change = records(path).find { |record| record["type"] == "model_change" }
         assert_equal ["openai", "gpt-6.2-sol"], change.values_at("provider", "modelId")
       end
@@ -804,7 +804,7 @@ class PrintModeTest < Minitest::Test
       FakeLLM.run(FakeLLM.response(FakeLLM.message_item(0, "ok"))) do |url, server|
         assert_equal "ok\n", prints(url, "-p", "two", "--session", path, env: openai(url), home: home, chdir: project)
         assert_equal ["msg_pi_1", "yo"],
-                     server.requests.first.json["input"][1].then { |item| [item["id"], item["content"][0]["text"]] }
+                     server.requests.first.json["input"][2].then { |item| [item["id"], item["content"][0]["text"]] }
       end
     end
   end
@@ -828,7 +828,10 @@ class PrintModeTest < Minitest::Test
   def test_what_is_wrong_with_the_openai_settings_is_said
     FakeLLM.run(text: "unused") do |url, server|
       assert_failure(url, "-p", "hi", "--model", "openai/gpt-4o", env: { "OPENAI_BASE_URL" => url },
-                                                                  stderr: "No API key for provider: openai\n")
+                                                                  stderr: "No API key for provider: openai. Set " \
+                                                                          "OPENAI_API_KEY, add it to " \
+                                                                          "~/.tlruby/agent/auth.json, or pass " \
+                                                                          "--api-key with --model.\n")
       assert_failure(url, "-p", "hi", "--model", "openai/gpt-4o", env: openai(url, OPENAI_API: "grpc"),
                      stderr: "plugin openai failed to load: OPENAI_API must be openai-responses or " \
                              "openai-completions, not grpc\n")
@@ -844,5 +847,465 @@ class PrintModeTest < Minitest::Test
         refute_includes File.read(session_files(home).fetch(0)), "sk-e2e-openai-key"
       end
     end
+  end
+
+  def sent(server) = server.requests.map(&:json)
+
+  # Each run in the same project against one server; returns what was sent.
+  def runs(*argument_lists, replies: [FakeLLM.reply(FakeLLM.text_events("ok"))], env: nil, &check)
+    in_a_project do |home, project|
+      FakeLLM.run(*replies) do |url, server|
+        argument_lists.each do |args|
+          prints(url, *args, home: home, chdir: project, env: env ? env.call(url) : {})
+        end
+        check.call(sent(server), home, project)
+      end
+    end
+  end
+
+  def write_file(path, content)
+    FileUtils.mkdir_p(File.dirname(path))
+    File.write(path, content)
+    path
+  end
+
+  def user_file(home, name, content) = write_file(File.join(home, ".tlruby", "agent", name), JSON.generate(content))
+
+  def offered(request) = request.fetch("tools", []).map { |tool| tool["name"] }.sort
+
+  def system_of(request) = request["system"].map { |block| block["text"] }.join
+
+  OFFICIAL = File.expand_path("../support/official_address.rb", __dir__)
+
+  # No base URL is configured, and what would go to a provider's own address
+  # goes to the fake server instead.
+  def official(url, **extra)
+    { "ANTHROPIC_BASE_URL" => nil, "OPENAI_API_KEY" => "sk-e2e-openai-key", "FAKE_PORT" => url[/\d+\z/],
+      "RUBYOPT" => "#{ENV.fetch("RUBYOPT", "")} -r#{OFFICIAL}" }.merge(extra.transform_keys(&:to_s))
+  end
+
+  def thinking_of(request) = request.values_at("thinking", "output_config", "reasoning", "reasoning_effort")
+
+  NOTHING = [nil, nil, nil, nil].freeze
+  ADAPTIVE = { "type" => "adaptive", "display" => "summarized" }.freeze
+
+  def test_thinking_is_asked_of_adaptive_claude_models_as_an_effort
+    runs(["-p", "a", "--model", "claude-sonnet-5-6", "--thinking", "high"],
+         ["-p", "b", "--model", "claude-opus-5-5:off"],
+         ["-p", "c", "--model", "claude-opus-5-5", "--thinking", "minimal"],
+         ["-p", "d", "--model", "claude-sonnet-4-6", "--thinking", "xhigh"]) do |requests, _home, _project|
+      assert_equal [ADAPTIVE] * 4, requests.map { |r| r["thinking"] }
+      assert_equal %w[high low low max], requests.map { |r| r.dig("output_config", "effort") }
+    end
+  end
+
+  def test_a_known_model_on_the_official_anthropic_address_gets_pi_s_medium
+    models = %w[claude-opus-5-5 claude-haiku-4-5 claude-3-5-sonnet-20241022 claude-3-haiku-20240307]
+    runs(*models.map { |model| ["-p", "a", "--model", model] },
+         env: ->(url) { official(url) }) do |requests, _home, _project|
+      budget = { "type" => "enabled", "budget_tokens" => 8192, "display" => "summarized" }
+      assert_equal [ADAPTIVE, budget, nil, nil], requests.map { |r| r["thinking"] }
+      assert_equal ["medium", nil, nil, nil], requests.map { |r| r.dig("output_config", "effort") }
+    end
+  end
+
+  def test_a_known_model_on_the_official_openai_address_gets_pi_s_medium
+    reply = FakeLLM.response(FakeLLM.message_item(0, "ok"))
+    runs(["-p", "a", "--model", "openai/gpt-6.2-sol"], ["-p", "b", "--model", "openai/gpt-4o"],
+         replies: [reply], env: ->(url) { official(url) }) do |requests, _home, _project|
+      assert_equal [{ "effort" => "medium", "summary" => "auto" }, nil], requests.map { |r| r["reasoning"] }
+    end
+    completion = FakeLLM.completion(FakeLLM.completion_text("ok"))
+    runs(["-p", "a", "--model", "openai/o3"], ["-p", "b", "--model", "openai/gpt-4o"], replies: [completion],
+         env: ->(url) { official(url, OPENAI_API: "openai-completions") }) do |requests, _home, _project|
+      assert_equal ["medium", nil], requests.map { |r| r["reasoning_effort"] }
+    end
+  end
+
+  def test_a_server_of_one_s_own_gets_no_thinking_field_unless_asked
+    runs(["-p", "a"], ["-p", "b", "--model", "claude-haiku-4-5"]) do |requests, _home, _project|
+      assert_equal [NOTHING] * 2, requests.map { |r| thinking_of(r) }
+    end
+    reply = FakeLLM.response(FakeLLM.message_item(0, "ok"))
+    runs(["-p", "a", "--model", "openai/gpt-6.2-sol"], replies: [reply],
+                                                       env: ->(url) { openai(url) }) do |requests, _home, _project|
+      assert_equal NOTHING, thinking_of(requests.first)
+    end
+    completion = FakeLLM.completion(FakeLLM.completion_text("ok"))
+    runs(["-p", "a", "--model", "openai/o3"], ["-p", "b", "--model", "openai/llama3"], replies: [completion],
+         env: ->(url) { openai(url, OPENAI_API: "openai-completions") }) do |requests, _home, _project|
+      assert_equal [NOTHING] * 2, requests.map { |r| thinking_of(r) }
+    end
+  end
+
+  def test_a_level_the_user_asks_for_is_sent_to_any_model_and_server
+    completion = FakeLLM.completion(FakeLLM.completion_text("ok"))
+    runs(["-p", "a", "--model", "openai/llama3", "--thinking", "high"], ["-p", "b", "--model", "openai/llama3:low"],
+         replies: [completion],
+         env: ->(url) { openai(url, OPENAI_API: "openai-completions") }) do |requests, _home, _project|
+      assert_equal(%w[high low], requests.map { |r| r["reasoning_effort"] })
+    end
+    runs(["-p", "a", "--model", "claude-3-5-sonnet-20241022", "--thinking", "low"]) do |requests, _home, _project|
+      assert_equal 2048, requests.first.dig("thinking", "budget_tokens")
+    end
+  end
+
+  def test_the_user_s_default_level_is_a_request_and_a_project_s_is_not
+    in_a_project do |home, project|
+      write_file(File.join(project, ".tlruby", "settings.json"), JSON.generate(defaultThinkingLevel: "high"))
+      FakeLLM.run(text: "ok") do |url, server|
+        prints(url, "-p", "a", home: home, chdir: project)
+        prints(url, "-p", "b", home: home, chdir: project, env: official(url))
+        FileUtils.rm_r(File.join(project, ".tlruby"))
+        user_file(home, "settings.json", { defaultThinkingLevel: "low" })
+        prints(url, "-p", "c", home: home, chdir: project)
+
+        assert_equal([nil, "high", "low"], sent(server).map { |r| r.dig("output_config", "effort") })
+      end
+    end
+  end
+
+  def test_a_level_nobody_asked_for_does_not_follow_the_session_to_another_server
+    in_a_project do |home, project|
+      FakeLLM.run(text: "ok") do |url, server|
+        prints(url, "-p", "a", home: home, chdir: project, env: official(url))
+        prints(url, "-p", "b", "-c", home: home, chdir: project)
+
+        assert_equal([ADAPTIVE, nil], sent(server).map { |r| r["thinking"] })
+      end
+    end
+  end
+
+  def test_thinking_is_a_token_budget_for_older_claude_models_and_off_turns_it_off
+    model = "claude-haiku-4-5"
+    runs(["-p", "a", "--model", "#{model}:low"], ["-p", "b", "--model", model, "--thinking", "xhigh"],
+         ["-p", "c", "--model", "#{model}:low", "--thinking", "off"]) do |requests, _home, _project|
+      assert_equal [{ "type" => "enabled", "budget_tokens" => 2048, "display" => "summarized" },
+                    { "type" => "enabled", "budget_tokens" => 16_384, "display" => "summarized" },
+                    { "type" => "disabled" }], requests.map { |r| r["thinking"] }
+      assert_equal [nil] * 3, requests.map { |r| r["output_config"] }
+      assert_equal [model] * 3, requests.map { |r| r["model"] }
+    end
+  end
+
+  def test_thinking_reaches_the_responses_protocol
+    reply = FakeLLM.response(FakeLLM.message_item(0, "ok"))
+    runs(["-p", "a", "--model", "openai/gpt-6.2-sol", "--thinking", "high"],
+         ["-p", "b", "--model", "openai/gpt-4o"],
+         replies: [reply], env: ->(url) { openai(url) }) do |requests, _home, _project|
+      assert_equal [{ "effort" => "high", "summary" => "auto" }, nil], requests.map { |r| r["reasoning"] }
+    end
+  end
+
+  def test_thinking_reaches_the_chat_completions_protocol
+    reply = FakeLLM.completion(FakeLLM.completion_text("ok"))
+    runs(["-p", "a", "--model", "openai/o3", "--thinking", "high"], ["-p", "b", "--model", "openai/gpt-4o"],
+         replies: [reply],
+         env: ->(url) { openai(url, OPENAI_API: "openai-completions") }) do |requests, _home, _project|
+      assert_equal ["high", nil], requests.map { |r| r["reasoning_effort"] }
+    end
+  end
+
+  def test_the_thinking_level_is_saved_and_restored_with_the_session
+    runs(["-p", "a", "--thinking", "high"], ["-p", "b", "-c"],
+         ["-p", "c", "-c", "--thinking", "low"]) do |requests, home, _project|
+      assert_equal %w[high high low], requests.map { |r| r.dig("output_config", "effort") }
+      levels = records(session_files(home).fetch(0)).filter_map { |record| record["thinkingLevel"] }
+      assert_equal %w[high low], levels
+    end
+  end
+
+  def test_the_system_prompt_stays_the_same_byte_for_byte_also_after_a_resume
+    in_a_project do |home, project|
+      write_file(File.join(project, "AGENTS.md"), "규칙: 짧게\n")
+      FakeLLM.run(text: "ok") do |url, server|
+        prints(url, "-p", "a", home: home, chdir: project)
+        prints(url, "-p", "b", "-c", home: home, chdir: project)
+
+        first, second = sent(server)
+        assert_equal JSON.generate(first["system"]), JSON.generate(second["system"])
+        assert_includes system_of(first), "<project_instructions path=\"#{File.realpath(project)}/AGENTS.md\">\n" \
+                                          "규칙: 짧게\n\n</project_instructions>"
+        assert system_of(first).start_with?("You are a coding assistant running inside tlruby,")
+      end
+    end
+  end
+
+  def test_changed_instructions_are_used_on_resume_and_the_cache_notice_says_so
+    in_a_project do |home, project|
+      file = write_file(File.join(project, "AGENTS.md"), "old rule")
+      FakeLLM.run(text: "ok") do |url, server|
+        prints(url, "-p", "a", home: home, chdir: project)
+        File.write(file, "new rule")
+        _, err, status = tlruby(url, home, "-p", "b", "-c", chdir: project)
+
+        assert_equal ["Prompt cache: the system prompt changed (project instructions), so this request cannot " \
+                      "reuse the cache.\n", 0], [err, status.exitstatus]
+        assert_includes system_of(sent(server).last), "new rule"
+        refute_includes system_of(sent(server).last), "old rule"
+      end
+    end
+  end
+
+  def test_a_change_of_protocol_is_named_in_the_cache_notice
+    in_a_project do |home, project|
+      completion = FakeLLM.completion(FakeLLM.completion_text("ok"))
+      FakeLLM.run(completion, FakeLLM.response(FakeLLM.message_item(0, "ok"))) do |url, _server|
+        prints(url, "-p", "a", "--model", "openai/gpt-4o", env: openai(url, OPENAI_API: "openai-completions"),
+                                                           home: home, chdir: project)
+        _, err, = tlruby_as(FakeLLM::EXE, url, home, "-p", "b", "-c", env: openai(url), chdir: project)
+
+        assert_equal "Prompt cache: the protocol changed from openai-completions to openai-responses, so this " \
+                     "request cannot reuse the cache.\n", err
+      end
+    end
+  end
+
+  def test_the_instruction_files_can_be_left_out
+    in_a_project do |home, project|
+      write_file(File.join(project, "CLAUDE.md"), "left out")
+      FakeLLM.run(text: "ok") do |url, server|
+        prints(url, "-p", "a", "-nc", home: home, chdir: project)
+
+        refute_includes system_of(sent(server).first), "left out"
+      end
+    end
+  end
+
+  def test_the_prompt_options_take_a_text_or_a_file
+    in_a_project do |home, project|
+      write_file(File.join(project, "system.txt"), "From a file")
+      FakeLLM.run(text: "ok") do |url, server|
+        prints(url, "-p", "a", "--system-prompt", "system.txt", "--append-system-prompt", "first",
+               "--append-system-prompt", "second", home: home, chdir: project)
+
+        prompt = system_of(sent(server).first)
+        assert prompt.start_with?("From a file\n\n<addendum>\nfirst\n\nsecond\n</addendum>"), prompt
+      end
+    end
+  end
+
+  def test_the_tool_options_choose_what_is_offered
+    runs(["-p", "a"], ["-p", "b", "--tools", "read,gr*"], ["-p", "c", "--tools", "+grep,-write"],
+         ["-p", "d", "--exclude-tools", "bash,edit"], ["-p", "e", "--no-tools"],
+         ["-p", "f", "--no-builtin-tools"], ["-p", "g", "-nt", "--tools", "+ls"]) do |requests, _home, _project|
+      assert_equal [%w[bash edit read write], %w[grep read], %w[bash edit grep read], %w[read write], [], [], %w[ls]],
+                   requests.map { |request| offered(request) }
+      assert_includes system_of(requests[4]), "<tools>\n(none)"
+      assert_includes system_of(requests[2]), "- grep: "
+    end
+  end
+
+  def test_files_named_with_an_at_sign_go_into_the_first_message
+    in_a_project do |home, project|
+      real = File.realpath(project)
+      write_file(File.join(project, "a.md"), "\uFEFF내용\n")
+      write_file(File.join(project, "empty.md"), "")
+      FakeLLM.run(text: "ok") do |url, server|
+        prints(url, "-p", "@a.md", "@empty.md", "read", "then this", stdin: " piped \n", home: home, chdir: project)
+
+        first, second = sent(server)
+        assert_equal "piped<file name=\"#{real}/a.md\">\n내용\n\n</file>\nread",
+                     first.dig("messages", 0, "content", 0, "text")
+        assert_equal "then this", second["messages"].last.dig("content", 0, "text")
+      end
+    end
+  end
+
+  def test_an_image_named_with_an_at_sign_is_attached
+    in_a_project do |home, project|
+      png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+      File.binwrite(File.join(project, "dot.png"), png.unpack1("m"))
+      FakeLLM.run(text: "ok") do |url, server|
+        prints(url, "-p", "@dot.png", "what", home: home, chdir: project)
+
+        content = sent(server).first.dig("messages", 0, "content")
+        assert_equal ["<file name=\"#{File.realpath(project)}/dot.png\"></file>\nwhat"],
+                     content.filter_map { |block| block["text"] }
+        assert_equal ["image/png"], content.filter_map { |block| block.dig("source", "media_type") }
+      end
+    end
+  end
+
+  def test_continue_takes_the_session_that_was_written_to_last
+    runs(["-p", "first talk"], ["-p", "second talk"]) do |_requests, home, project|
+      older, newer = session_files(home)
+      File.utime(Time.now + 60, Time.now + 60, older)
+      FakeLLM.run(text: "ok") do |url, server|
+        prints(url, "-c", "-p", "more", home: home, chdir: project)
+
+        assert_includes server.requests.first.body, "first talk"
+        refute_includes server.requests.first.body, "second talk"
+      end
+      assert_equal 2, session_files(home).size
+      assert_operator File.size(older), :>, File.size(newer)
+    end
+  end
+
+  def test_continue_without_a_session_starts_one
+    runs(["-c", "-p", "a"]) do |requests, home, _project|
+      assert_equal [1, 1], [requests.first["messages"].size, session_files(home).size]
+    end
+  end
+
+  def test_a_session_id_is_created_once_and_opened_after
+    in_a_project do |home, project|
+      FakeLLM.run(text: "ok") do |url, server|
+        out, err, = tlruby(url, home, "-p", "a", "--session-id", "my-task.1", chdir: project)
+        assert_equal ["ok\n", "Warning: No project session found with id 'my-task.1'; creating a new session " \
+                              "with that id.\n"], [out, err]
+        prints(url, "-p", "b", "--session-id", "my-task.1", home: home, chdir: project)
+
+        assert_equal 3, sent(server).last["messages"].size
+        assert_equal(["my-task.1"], session_files(home).map { |path| records(path).first["id"] })
+        assert_failure url, "-p", "c", "--session-id", "bad id", home: home, chdir: project,
+                                                                 stderr: "Error: Session id must be non-empty, " \
+                                                                         "contain only alphanumeric characters, " \
+                                                                         "'-', '_', and '.', and start and end " \
+                                                                         "with an alphanumeric character\n"
+      end
+    end
+  end
+
+  def test_fork_copies_a_session_into_the_current_project
+    in_a_project do |home, project|
+      source = write_session(File.join(project, "talk.jsonl"), header("/elsewhere", id: "source-1"),
+                             said("a1", nil, "user", "예전 질문"), said("a2", "a1", "assistant", "예전 답"))
+      before = File.read(source)
+      FakeLLM.run(text: "ok") do |url, server|
+        prints(url, "-p", "next", "--fork", source, "--session-id", "copy-1", home: home, chdir: project)
+
+        assert_equal 3, sent(server).first["messages"].size
+        head, first, = records(session_files(home).fetch(0))
+        assert_equal ["copy-1", File.realpath(project), source], head.values_at("id", "cwd", "parentSession")
+        assert_equal "a1", first["id"]
+        assert_equal before, File.read(source)
+        assert_failure url, "-p", "x", "--fork", source, "--session-id", "copy-1", home: home, chdir: project,
+                                                                                  stderr: "Error: Session already " \
+                                                                                          "exists with id 'copy-1'\n"
+        assert_failure url, "-p", "x", "--fork", "nothing", home: home, chdir: project,
+                                                            stderr: "No session found matching 'nothing'\n"
+      end
+    end
+  end
+
+  def test_a_session_folder_can_be_chosen
+    in_a_project do |home, project|
+      folder = File.join(File.dirname(home), "mine")
+      settings = File.join(File.dirname(home), "settings")
+      user_file(home, "settings.json", { sessionDir: settings })
+      FakeLLM.run(text: "ok") do |url, server|
+        prints(url, "-p", "a", "--session-dir", folder, home: home, chdir: project)
+        prints(url, "-p", "b", "-c", "--session-dir", folder, home: home, chdir: project)
+        prints(url, "-p", "c", home: home, chdir: project)
+
+        assert_equal([1, 3, 1], sent(server).map { |request| request["messages"].size })
+        assert_equal([1, 1], [folder, settings].map { |dir| Dir.glob(File.join(dir, "*.jsonl")).size })
+        assert_empty session_files(home)
+      end
+    end
+  end
+
+  def test_a_name_is_saved_with_the_session
+    runs(["-p", "a", "--name", " two\nlines "]) do |_requests, home, _project|
+      named = records(session_files(home).fetch(0)).find { |record| record["type"] == "session_info" }
+
+      assert_equal "two lines", named["name"]
+    end
+  end
+
+  def test_a_bare_model_name_goes_to_the_provider_it_names
+    in_a_project do |home, project|
+      FakeLLM.run(FakeLLM.response(FakeLLM.message_item(0, "ok"))) do |url, server|
+        %w[gpt-6.2-sol o3].each do |model|
+          prints(url, "-p", "a", "--model", model, env: openai(url), home: home, chdir: project)
+        end
+        prints(url, "-p", "b", "--provider", "openai", "--model", "llama3", env: openai(url),
+                                                                            home: home, chdir: project)
+
+        assert_equal(%w[gpt-6.2-sol o3 llama3], sent(server).map { |request| request["model"] })
+        assert_equal ["POST /responses HTTP/1.1"], server.requests.map(&:request_line).uniq
+      end
+    end
+  end
+
+  def test_a_bare_name_of_no_known_provider_is_refused_with_what_to_type
+    FakeLLM.run(text: "unused") do |url, server|
+      assert_failure url, "-p", "a", "--model", "llama3",
+                     stderr: "Error: Cannot tell which provider serves \"llama3\". Write it as " \
+                             "anthropic/llama3 or openai/llama3, or add --provider.\n"
+      assert_failure url, "-p", "a", "--provider", "google", "--model", "gemini",
+                     stderr: "Error: Unknown provider \"google\". tlruby supports anthropic and openai.\n"
+      assert_empty server.requests
+    end
+  end
+
+  def test_the_settings_choose_the_model_and_the_option_overrides_them
+    in_a_project do |home, project|
+      user_file(home, "settings.json",
+                { defaultProvider: "openai", defaultModel: "local-model", defaultThinkingLevel: "low" })
+      answers = [FakeLLM.response(FakeLLM.message_item(0, "ok")), FakeLLM.reply(FakeLLM.text_events("ok"))]
+      FakeLLM.run(*answers) do |url, server|
+        prints(url, "-p", "a", env: openai(url), home: home, chdir: project)
+        prints(url, "-p", "b", "--model", "claude-haiku-4-5", home: home, chdir: project)
+
+        assert_equal(%w[local-model claude-haiku-4-5], sent(server).map { |request| request["model"] })
+        assert_equal 2048, sent(server).last.dig("thinking", "budget_tokens")
+      end
+    end
+  end
+
+  def test_the_user_s_key_and_address_files_are_used_by_the_command
+    in_a_project do |home, project|
+      FakeLLM.run(text: "ok") do |url, server|
+        key = user_file(home, "auth.json", { anthropic: { type: "api_key", key: "sk-from-auth" } })
+        File.chmod(0o600, key)
+        user_file(home, "models.json", { providers: { anthropic: { baseUrl: url } } })
+        prints("http://127.0.0.1:1", "-p", "a", "--offline", home: home, chdir: project)
+
+        assert_equal "sk-from-auth", server.requests.first.headers["x-api-key"]
+      end
+    end
+  end
+
+  # Asks a server that is always busy, and returns how often it was asked with
+  # what was said on stderr.
+  def asked_of_a_busy_server(user:, project: nil, command: FakeLLM::EXE)
+    in_a_project do |home, folder|
+      user_file(home, "settings.json", { retry: user })
+      write_file(File.join(folder, ".tlruby", "settings.json"), JSON.generate(retry: project)) if project
+      FakeLLM.run(FakeLLM.raw("busy", status: 500)) do |url, server|
+        _, err, status = tlruby_as(command, url, home, "-p", "hi", chdir: folder)
+
+        assert_equal 1, status.exitstatus
+        return [server.requests.size, err]
+      end
+    end
+  end
+
+  def test_the_settings_file_sets_how_often_and_how_soon_a_request_is_tried_again
+    requests, err = asked_of_a_busy_server(user: { maxRetries: 2, baseDelayMs: 10 })
+
+    assert_equal 3, requests
+    assert_equal "retry 1 of 2 in 0.01s: 500 busy\nretry 2 of 2 in 0.02s: 500 busy\n500 busy\n", err
+  end
+
+  def test_the_settings_file_turns_retries_off
+    assert_equal [1, "500 busy\n"], asked_of_a_busy_server(user: { enabled: false })
+  end
+
+  def test_a_project_can_only_lower_the_retries
+    user = { maxRetries: 2, baseDelayMs: 10 }
+
+    assert_equal 3, asked_of_a_busy_server(user: user, project: { maxRetries: 9, baseDelayMs: 9000 }).first
+    assert_equal 2, asked_of_a_busy_server(user: user, project: { maxRetries: 1 }).first
+    assert_equal 1, asked_of_a_busy_server(user: user, project: { enabled: false }).first
+    assert_equal 1, asked_of_a_busy_server(user: { enabled: false }, project: { enabled: true }).first
+  end
+
+  def test_the_retries_a_caller_passes_come_before_the_settings
+    requests, = asked_of_a_busy_server(user: { enabled: false }, command: SHORT_RETRIES)
+
+    assert_equal 4, requests
   end
 end

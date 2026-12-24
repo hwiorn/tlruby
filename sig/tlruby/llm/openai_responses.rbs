@@ -25,6 +25,7 @@ module TLRuby
       def status_error: (String status, String body) -> String
       def read: (Net::HTTPResponse response, AssistantMessage message) { (Event event) -> void } -> void
       def payload: (Request request) -> Hash[Symbol, json]
+      def reasoning: (Request request) -> Hash[Symbol, String]?
       def item_id: (String id, AssistantMessage turn) -> String
       def id_part: (String part) -> String
       def items: (Array[message] history, String model) -> Array[json]

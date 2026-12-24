@@ -23,6 +23,8 @@ module TLRuby
       HEADER_LIMIT = 1 << 20
       # The session entry a turn's verdict is kept in.
       VERDICT = "tlruby.verdict"
+      # The custom entry that keeps the level the user asked for by name.
+      ASKED_THINKING = "tlruby.thinking"
 
       # @dynamic path, header, entries
       attr_reader :path, :header, :entries
@@ -33,34 +35,64 @@ module TLRuby
       end
 
       # A new session in a file of its own in +folder+.
-      def self.create(folder, cwd:, warnings:) = new(cwd: cwd, warnings: warnings, folder: folder)
+      def self.create(folder, cwd:, warnings:, id: nil) = new(cwd: cwd, warnings: warnings, folder: folder, id: id)
 
       # The session at +path+, which may not exist yet.
       def self.open(path, cwd:, warnings:) = new(cwd: cwd, warnings: warnings, path: File.expand_path(path))
 
-      def self.memory(cwd:) = new(cwd: cwd)
+      def self.memory(cwd:, id: nil) = new(cwd: cwd, id: id)
+
+      # A new session that starts with the records of the one in +source+, which
+      # stays as it is. Without +folder+ it is kept in memory only.
+      def self.fork(source, cwd:, warnings:, folder: nil, id: nil)
+        records = read_records(source)
+        unless records.first&.fetch("type", nil) == "session"
+          raise Error, "Cannot fork: source session file is empty or invalid: #{source}"
+        end
+
+        Migrate.call(records)
+        entries = records.drop(1).select { |record| record["type"] != "session" && record["id"].is_a?(String) }
+        new(cwd: cwd, warnings: warnings, folder: folder, id: id, parent: source, entries: entries)
+      end
+
+      # The file of the newest session in +folder+ that belongs to +cwd+.
+      def self.recent(folder, cwd:)
+        headers(folder).find { |_, header| header["cwd"] == cwd }&.first
+      end
+
+      # The file of the session of +cwd+ in +folder+ whose id is +id+.
+      def self.local(folder, id, cwd:)
+        headers(folder).find { |_, header| header["id"] == id && header["cwd"] == cwd }&.first
+      end
 
       # The file `--session` names, as Pi reads it: a path, or a session's id or
-      # the start of one.
-      def self.find(argument, home:, cwd:)
+      # the start of one. A +folder+ the user chose holds the sessions of every
+      # directory.
+      def self.find(argument, home:, cwd:, folder: nil)
         return File.expand_path(argument, cwd) if argument.match?(%r{[/\\]|\.jsonl\z})
 
+        local = folder || self.folder(home, cwd)
+        found = match(local, argument)
+        return found.first if found && (!folder || found.last["cwd"] == cwd)
+
+        path, header = found || elsewhere(home, argument)
+        raise Error, "No session found matching '#{argument}'" unless path && header
+
+        raise Error, "Session found in different project: #{header["cwd"]}\nOpen it with --session #{path}"
+      end
+
+      # The session of another directory that +argument+ names, and its header.
+      def self.elsewhere(home, argument)
         root = File.join(home, ".tlruby", "agent", "sessions")
-        local = match(root, File.basename(folder(home, cwd)), argument)
-        return local.first if local
-
         names = Dir.exist?(root) ? Dir.children(root) : [] #: Array[String]
-        elsewhere = names.filter_map { |name| match(root, name, argument) }
-        path, found = elsewhere.find { |_, header| header["id"] == argument } || elsewhere.first
-        raise Error, "No session found matching '#{argument}'" unless path && found
-
-        raise Error, "Session found in different project: #{found["cwd"]}\nOpen it with --session #{path}"
+        found = names.filter_map { |name| match(File.join(root, name), argument) }
+        found.find { |_, header| header["id"] == argument } || found.first
       end
 
       # The newest session in one folder whose id is +argument+, or else starts
       # with it, and its header.
-      def self.match(root, name, argument)
-        found = headers(File.join(root, name))
+      def self.match(folder, argument)
+        found = headers(folder)
         found.find { |_, header| header["id"] == argument } ||
           found.find { |_, header| header["id"].start_with?(argument) }
       end
@@ -73,6 +105,12 @@ module TLRuby
           header = read_header(path)
           [path, header] if header
         end
+      end
+
+      def self.read_records(path)
+        File.binread(path).each_line.filter_map { |line| Entry.parse(line.force_encoding(Encoding::UTF_8).scrub) }
+      rescue SystemCallError
+        []
       end
 
       # As in Pi, a file that cannot be read is not a session here: one broken
@@ -89,19 +127,24 @@ module TLRuby
         nil
       end
 
-      private_class_method :match, :headers, :read_header
+      private_class_method :elsewhere, :match, :headers, :read_records, :read_header
 
-      def initialize(cwd:, warnings: $stderr, path: nil, folder: nil)
+      def initialize(cwd:, warnings: $stderr, path: nil, folder: nil, id: nil, parent: nil, entries: [])
         @warnings = warnings
-        @header = { "type" => "session", "version" => Entry::VERSION, "id" => SecureRandom.uuid_v7,
+        @header = { "type" => "session", "version" => Entry::VERSION, "id" => id || SecureRandom.uuid_v7,
                     "timestamp" => Entry.timestamp, "cwd" => cwd }
+        @header["parentSession"] = parent if parent
         @entries = [] #: Array[record]
         @ids = {} #: Hash[String, bool]
         @written = false
         @torn = false
         @mutex = Thread::Mutex.new
-        path ||= folder && File.join(folder, "#{@header["timestamp"].tr(":.", "-")}_#{id}.jsonl")
+        path ||= folder && File.join(folder, "#{@header["timestamp"].tr(":.", "-")}_#{self.id}.jsonl")
         take(path) if path
+        entries.each do |entry|
+          @entries << entry
+          @ids[entry["id"].to_s] = true
+        end
       end
 
       def id = @header["id"]
@@ -135,12 +178,39 @@ module TLRuby
         nil
       end
 
-      # The records a new session starts with, as Pi's does.
-      def start(provider:, model:)
-        return unless @entries.empty?
+      # The thinking level last used on this branch, as Pi records it.
+      def thinking
+        level = branch.reverse_each.find { |entry| entry["type"] == "thinking_level_change" }&.fetch("thinkingLevel", nil)
+        level if level.is_a?(String)
+      end
 
-        # No thinking is asked for.
-        append(Entry.model_change(provider, model), Entry.thinking_level("off"))
+      # The level the user last asked for by name. It is kept apart from the
+      # level used, which may be a default that holds for one server only.
+      def asked_thinking
+        entry = branch.reverse_each.find { |one| one["type"] == "custom" && one["customType"] == ASKED_THINKING }
+        data = entry && entry["data"]
+        level = data["level"] if data.is_a?(Hash)
+        level if level.is_a?(String)
+      end
+
+      # The records a new session starts with, as Pi's does, and on a resumed
+      # one the change of level. +thinking+ is nil when nothing is asked of the
+      # model.
+      def start(provider:, model:, thinking: nil, asked: nil)
+        fields = [] #: Array[record]
+        if @entries.all? { |entry| entry["type"] == "session_info" }
+          fields.push(Entry.model_change(provider, model), Entry.thinking_level(thinking || "off"))
+        elsif thinking && thinking != self.thinking
+          fields << Entry.thinking_level(thinking)
+        end
+        fields << Entry.custom(ASKED_THINKING, { "level" => asked }) if asked && asked != asked_thinking
+        append(*fields) unless fields.empty?
+      end
+
+      # Gives the session the name it is listed by.
+      def rename(name)
+        append({ "type" => "session_info", "name" => name })
+        nil
       end
 
       # The conversation to go on with. A call the last run was cut off in is

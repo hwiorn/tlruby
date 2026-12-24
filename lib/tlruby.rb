@@ -2,6 +2,10 @@
 
 module TLRuby
   VERSION = "0.1.0"
+
+  # Loaded on first use, so that --help and --version need neither.
+  autoload :Config, "#{__dir__}/tlruby/config"
+  autoload :SystemPrompt, "#{__dir__}/tlruby/system_prompt"
 end
 
 require_relative "tlruby/kernel"
