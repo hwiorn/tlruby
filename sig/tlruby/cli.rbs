@@ -42,14 +42,14 @@ module TLRuby
     end
 
     def self.run: (Array[String] argv, ?out: _Output, ?err: _Output, ?input: _Input, ?env: LLM::Anthropic::_Env,
-                   ?tools: Array[String]) -> Integer
+                   ?tools: Array[String], ?limits: Agent::Limits?) -> Integer
     def self.boot: (LLM::Anthropic::_Env env, warnings: Kernel::_Warnings, ?tools: Array[String]) -> Kernel
 
     private
 
     def self.parse: (Array[String] argv) -> Options?
     def self.print_mode: (Options options, out: _Output, err: _Output, input: _Input, env: LLM::Anthropic::_Env,
-                           tools: Array[String]) -> Integer
+                           tools: Array[String], limits: Agent::Limits?) -> Integer
     def self.open_session: (Options options, String home, _Output err) -> Session::Store
     def self.in_folder_of: (Session::Store session) { () -> Integer } -> Integer
     def self.model_for: (Options options, Session::Store session, _Output err) -> String

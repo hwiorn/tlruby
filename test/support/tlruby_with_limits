@@ -1,0 +1,10 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# exe/tlruby with a token limit of 10, which the command line cannot set yet.
+
+require_relative "../../lib/tlruby"
+require_relative "../../lib/tlruby/agent/controller"
+
+limits = TLRuby::Agent::Limits.new(tokens: 10)
+exit TLRuby::CLI.run(ARGV, limits: limits)

@@ -6,6 +6,7 @@
 require "async"
 require_relative "../agent/loop"
 require_relative "../session/store"
+require_relative "../tools/files"
 
 module TLRuby
   module Modes
@@ -14,25 +15,39 @@ module TLRuby
       # Terminal escape sequences and control characters. Pi prints the model's
       # text as it is; tlruby lets none of them reach the output.
       CONTROL = /\e\[[0-?]*[ -\/]*[@-~]|\e\][^\a\e]*(?:\a|\e\\)|[[:cntrl:]&&[^\n\t]]/
+      # The session entry a turn's verdict is kept in.
+      VERDICT = "tlruby.verdict"
 
-      def self.run(prompts, model:, kernel:, out:, err:)
-        answer = converse(prompts, model, kernel)
-        answer ? report(answer, out, err) : 0
+      # +limits+ are what the run may spend, none but the guard against
+      # repetition unless given.
+      def self.run(prompts, model:, kernel:, out:, err:, limits: nil)
+        history, agent = converse(prompts, model, kernel, limits || Agent::Limits.new, err)
+        report(agent.messages, history, agent.verdict, out, err)
       end
 
       # Goes on with the session's conversation, recording each message as it
-      # ends. Returns the last answer, or nil when there is none.
-      def self.converse(prompts, model, kernel)
+      # ends and the verdict of each turn. Returns how many messages the session
+      # had, with the loop that holds the rest.
+      def self.converse(prompts, model, kernel, limits, err)
         session = kernel.service("session") #: Session::Store
         history = session.resume
         session.start(provider: "anthropic", model: model)
         pipeline = kernel.service("tools") #: Tools::Pipeline
-        agent = Agent::Loop.new(client: kernel.service("llm"), pipeline: pipeline, model: model, messages: history)
+        agent = Agent::Loop.new(client: kernel.service("llm"), pipeline: pipeline, model: model, messages: history,
+                                controller: Agent::Controller.new(limits: limits),
+                                guard: LLM::PrefixGuard.new(last_start(session)),
+                                record: ->(verdict) { keep(session, verdict) },
+                                # Written from a thread: in the reactor's, Ruby warns about IO::Buffer.
+                                notice: ->(text) { Tools::Files.apart { err.puts(clean(text)) } })
         # One reactor for every prompt, so they share a connection.
         Sync do
-          prompts.each { |prompt| ask(agent, session, prompt) }
+          prompts.each do |prompt|
+            ask(agent, session, prompt)
+            # A limit ends the run, not only this prompt.
+            break if agent.verdict&.kind == :limit
+          end
         end
-        agent.messages.filter_map { |message| message if message.is_a?(LLM::AssistantMessage) }.last
+        [history.size, agent]
       end
 
       def self.ask(agent, session, prompt)
@@ -42,23 +57,57 @@ module TLRuby
         end
       end
 
-      def self.report(answer, out, err)
-        if %w[error aborted].include?(answer.stop_reason)
-          err.puts(clean(answer.error_message || "Request #{answer.stop_reason}"))
-          return 1
+      # The verdict goes into the session outside the model's context, with what
+      # the whole session has cost so far.
+      def self.keep(session, verdict)
+        total = Usage.of_entries(session.entries).to_h
+        session.append(Session::Entry.custom(VERDICT, verdict.merge("sessionUsage" => total)))
+      end
+
+      # What the last recorded request of this conversation started with.
+      def self.last_start(session)
+        entry = session.branch.reverse_each.find do |one|
+          one["customType"] == VERDICT && one.dig("data", "prefix")
         end
+        entry&.dig("data", "prefix")
+      end
 
-        answer.content.each { |block| out.write("#{clean(block.text)}\n") if block.is_a?(LLM::Text) }
+      # +messages+ is the whole conversation, of which the first +before+ were
+      # there already. A run that stopped short shows only what it said itself.
+      def self.report(messages, before, verdict, out, err)
+        stopped = verdict && %i[limit blocked cancelled].include?(verdict.kind)
+        answers = messages.drop(stopped ? before : 0).filter_map do |message|
+          message if message.is_a?(LLM::AssistantMessage)
+        end
+        answer = answers.last
+        # The last reply at a limit may be only a call, so the answer so far is
+        # the last one with words.
+        if verdict&.kind == :limit
+          answer = answers.reverse_each.find { |one| one.content.any?(LLM::Text) }
+        end
+        return failed(answer, verdict, err) if answer && %w[error aborted].include?(answer.stop_reason)
+
+        answer&.content&.each { |block| out.write("#{clean(block.text)}\n") if block.is_a?(LLM::Text) }
         out.flush
-        return 0 unless answer.stop_reason == "length"
+        reason = verdict.reason if verdict && stopped
+        reason ||= Agent::Controller::TRUNCATED if answer&.stop_reason == "length"
+        return 0 unless reason
 
-        err.puts("Response was truncated: the model reached its output token limit.")
+        err.puts(clean(reason))
+        1
+      end
+
+      def self.failed(answer, verdict, err)
+        # A blocked verdict says what the reply's error does, and also when it
+        # could not be recorded.
+        said = verdict.reason if verdict && verdict.kind == :blocked
+        err.puts(clean(said || answer.error_message || "Request #{answer.stop_reason}"))
         1
       end
 
       def self.clean(text) = text.scrub("").gsub(CONTROL, "")
 
-      private_class_method :converse, :ask, :report, :clean
+      private_class_method :converse, :ask, :keep, :last_start, :report, :failed, :clean
     end
   end
 end

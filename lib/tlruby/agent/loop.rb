@@ -6,8 +6,10 @@
 require "async"
 require "async/barrier"
 require "async/semaphore"
+require_relative "controller"
 require_relative "events"
 require_relative "../llm/message"
+require_relative "../llm/prefix_guard"
 require_relative "../tools/pipeline"
 
 module TLRuby
@@ -16,18 +18,45 @@ module TLRuby
       # The most calls that only read which run at the same time.
       READERS = 4
 
-      # @dynamic messages
-      attr_reader :messages
+      # The signal the tools of a run watch: the caller's, or the run's time
+      # being up.
+      class Deadline
+        def initialize(signal, &overdue)
+          @signal = signal
+          @overdue = overdue
+        end
 
-      # +messages+ is a conversation to go on with.
-      def initialize(client:, pipeline:, model:, messages: [])
+        def aborted? = @signal&.aborted? == true || @overdue.call
+      end
+
+      # @dynamic messages, spent, verdict
+      attr_reader :messages
+      # The tokens of every reply this loop has had.
+      attr_reader :spent
+      # The verdict on the latest turn.
+      attr_reader :verdict
+
+      # +messages+ is a conversation to go on with. +controller+ decides after
+      # each turn, +record+ keeps what it decided, +guard+ watches the start of
+      # the requests and +notice+ is told what the user should know of it.
+      def initialize(client:, pipeline:, model:, messages: [], controller: Controller.new,
+                     guard: LLM::PrefixGuard.new, record: nil, notice: nil,
+                     clock: -> { Process.clock_gettime(Process::CLOCK_MONOTONIC) })
         @client = client
         @pipeline = pipeline
         @model = model
         @messages = messages.dup
+        @controller = controller
+        @guard = guard
+        @record = record
+        @notice = notice
+        @clock = clock
+        @spent = Usage::Tally.new
         @steering = []
         @follow_ups = []
         @running = false
+        # Set from the start of a turn until its verdict is in.
+        @open = false
       end
 
       def steer(message)
@@ -44,7 +73,12 @@ module TLRuby
         begin
           @running = true
           Sync { turns(prompts, signal, listener || ->(_event) {}) }
+        rescue StandardError => error
+          break_off(:blocked, "the run failed: #{error.message}")
+          raise
         ensure
+          # An interrupt or a stopped task is no StandardError.
+          break_off(:cancelled, "the run was interrupted")
           @running = false
         end
       end
@@ -53,7 +87,14 @@ module TLRuby
 
       def turns(prompts, signal, emit)
         first = @messages.size
+        @started ||= @clock.call
         emit.call(Event.new(type: "agent_start"))
+        refused = @controller.admit(spent: @spent, seconds: elapsed) unless signal&.aborted?
+        if refused
+          conclude(refused)
+          return finish(first, emit)
+        end
+
         emit.call(Event.new(type: "turn_start"))
         prompts.each { |prompt| add(prompt, emit) }
         pending = @steering.shift(1)
@@ -62,24 +103,66 @@ module TLRuby
           more = true
           while more || !pending.empty?
             emit.call(Event.new(type: "turn_start")) unless opening
+            @open = true
+            prompted = opening ? !prompts.empty? : !pending.empty?
             opening = false
             pending.each { |message| add(message, emit) }
             reply = respond(signal, emit)
             if %w[error aborted].include?(reply.stop_reason)
               emit.call(Event.new(type: "turn_end", message: reply, tool_results: []))
+              judge(reply, [], signal, prompted: prompted, queued: false)
               return finish(first, emit)
             end
 
             calls = reply.content.filter_map { |block| block if block.is_a?(LLM::ToolCall) }
             results = reply.stop_reason == "length" ? refuse(calls, emit) : answer(calls, signal, emit)
-            emit.call(Event.new(type: "turn_end", message: reply, tool_results: results))
+            said = calls.each_with_index.map { |call, index| said_of(call, results.fetch(index)) }
+            warning = @controller.warning(Turn.new(calls: said, prompted: prompted))
+            delivered = deliver(calls, results, warning, emit)
+            emit.call(Event.new(type: "turn_end", message: reply, tool_results: delivered))
             more = !calls.empty?
             pending = @steering.shift(1)
+            queued = !pending.empty? || !@follow_ups.empty?
+            next unless judge(reply, said, signal, prompted: prompted, queued: queued).stops?
+
+            # What waits stays queued for a later run.
+            @steering.unshift(*pending)
+            return finish(first, emit)
           end
           pending = @follow_ups.shift(1)
           break if pending.empty?
         end
         finish(first, emit)
+      end
+
+      def elapsed = @clock.call - @started.to_f
+
+      # Has the controller decide on the turn that ended and records it.
+      def judge(reply, said, signal, prompted:, queued:)
+        turn = Turn.new(stop_reason: reply.stop_reason, error_message: reply.error_message, calls: said,
+                        queued: queued, cancelled: signal&.aborted? == true, prompted: prompted, spent: @spent,
+                        seconds: elapsed)
+        conclude(@controller.decide(turn))
+      end
+
+      # A verdict that cannot be recorded never counts as done.
+      def conclude(verdict)
+        @open = false
+        data = verdict.to_h.merge("usage" => @spent.to_h, "limits" => @controller.limits.to_h,
+                                  "prefix" => @guard.fingerprint).compact
+        @record&.call(data)
+        @verdict = verdict
+      rescue StandardError => error
+        @verdict = Verdict.new(:blocked, "the verdict \"#{verdict.kind}: #{verdict.reason}\" could not be " \
+                                         "recorded: #{error.message}")
+      end
+
+      def break_off(kind, reason)
+        conclude(Verdict.new(kind, reason)) if @open
+      end
+
+      def tell(notice)
+        @notice&.call(notice) if notice
       end
 
       def finish(first, emit)
@@ -94,7 +177,8 @@ module TLRuby
           reply = LLM::AssistantMessage.new(model: @model, stop_reason: "aborted")
           reply.error_message = "Request was aborted"
         else
-          request = LLM::Request.new(model: @model, messages: @messages.dup, tools: @pipeline.tools)
+          request = LLM::Request.new(model: @model, messages: @messages.dup, tools: @pipeline.tools,
+                                     on_payload: ->(payload) { tell(@guard.sent(payload)) })
           reply = @client.stream(request) do |event|
             case event.type
             when "start"
@@ -105,11 +189,22 @@ module TLRuby
               emit.call(Event.new(type: "message_update", message: event.message, assistant_event: event)) if started
             end
           end
+          account(request, reply)
         end
         emit.call(Event.new(type: "message_start", message: reply)) unless started
         @messages << reply
         emit.call(Event.new(type: "message_end", message: reply))
         reply
+      end
+
+      # Before the reply is recorded, so an estimate is saved with it. A request
+      # that failed without answering cost nothing that can be known.
+      def account(request, reply)
+        reported = Usage.reported?(reply.usage)
+        failed = %w[error aborted].include?(reply.stop_reason)
+        Usage.estimate!(request, reply) unless reported || (failed && reply.content.empty?)
+        @spent.add(reply.usage)
+        tell(@guard.answered(reply.usage)) if reported
       end
 
       def add(message, emit)
@@ -123,18 +218,14 @@ module TLRuby
       def answer(calls, signal, emit)
         return [] if calls.empty?
 
+        limited = Deadline.new(signal) { @controller.overdue?(elapsed) }
         outcomes = calls.map do |call|
           started(call, emit)
-          outcome = @pipeline.prepare(call, signal: signal)
+          outcome = @pipeline.prepare(call, signal: limited)
           ended(call, outcome, emit) if outcome.is_a?(Tools::Result)
           outcome
         end
-        results = run_together(calls, outcomes, signal, emit)
-        calls.each_with_index.map do |call, index|
-          message = result_message(call, results.fetch(index))
-          add(message, emit)
-          message
-        end
+        run_together(calls, outcomes, limited, emit)
       end
 
       # A reply cut at the token limit may carry cut arguments, so nothing runs.
@@ -146,10 +237,29 @@ module TLRuby
             "arguments may be truncated. Re-issue the tool call with complete arguments.", is_error: true
           )
           ended(call, result, emit)
-          message = result_message(call, result)
+          result
+        end
+      end
+
+      # Adds the results to the conversation. A warning goes into the last one
+      # before that is ever sent, so nothing sent before changes.
+      def deliver(calls, results, warning, emit)
+        calls.each_with_index.map do |call, index|
+          message = result_message(call, results.fetch(index), (warning if index == calls.size - 1))
           add(message, emit)
           message
         end
+      end
+
+      # The call as the controller compares it. The name of the file a long
+      # output was saved to is new every time, so it is left out.
+      def said_of(call, result)
+        output = result.content.map do |block|
+          block.is_a?(LLM::Text) ? block.text : "#{block.mime_type}:#{block.data}"
+        end.join
+        saved = result.details[:fullOutputPath]
+        output = output.gsub(saved.to_s, "") if saved
+        Turn::Call.new(name: call.name, arguments: call.arguments, output: output, error: result.is_error)
       end
 
       # Runs the prepared calls, each in its own task. Every event is sent from
@@ -215,8 +325,10 @@ module TLRuby
                             result: result, is_error: result.is_error))
       end
 
-      def result_message(call, result)
-        LLM::ToolResultMessage.new(tool_call_id: call.id, tool_name: call.name, content: result.content,
+      def result_message(call, result, warning)
+        content = result.content
+        content = [*content, LLM::Text.new(warning)] if warning
+        LLM::ToolResultMessage.new(tool_call_id: call.id, tool_name: call.name, content: content,
                                    is_error: result.is_error, details: result.details)
       end
     end

@@ -11,18 +11,40 @@ module TLRuby
 
       type listener = ^(Event event) -> void
 
+      class Deadline
+        @signal: Tools::_Signal?
+        @overdue: ^() -> bool
+
+        def initialize: (Tools::_Signal? signal) { () -> bool } -> void
+        def aborted?: () -> bool
+      end
+
       @client: _Client
       @pipeline: Tools::Pipeline
       @model: String
       @steering: Array[LLM::UserMessage]
       @follow_ups: Array[LLM::UserMessage]
       @running: bool
+      @controller: Controller
+      @guard: LLM::PrefixGuard
+      @record: (^(Hash[String, LLM::json] verdict) -> void)?
+      @notice: (^(String text) -> void)?
+      @clock: ^() -> Float
+      @started: Float?
+      @open: bool
 
       # Every message of the conversation so far.
       attr_reader messages: Array[LLM::message]
 
+      # The tokens of every reply this loop has had.
+      attr_reader spent: Usage::Tally
+      # The verdict on the latest turn.
+      attr_reader verdict: Verdict?
+
       def initialize: (client: _Client, pipeline: Tools::Pipeline, model: String,
-                       ?messages: Array[LLM::message]) -> void
+                       ?messages: Array[LLM::message], ?controller: Controller, ?guard: LLM::PrefixGuard,
+                       ?record: (^(Hash[String, LLM::json] verdict) -> void)?, ?notice: (^(String text) -> void)?,
+                       ?clock: ^() -> Float) -> void
 
       # Taken before the next request, one message a turn.
       def steer: (LLM::UserMessage message) -> void
@@ -38,8 +60,18 @@ module TLRuby
       def finish: (Integer first, listener emit) -> Array[LLM::message]
       def respond: (Tools::_Signal? signal, listener emit) -> LLM::AssistantMessage
       def add: (LLM::message message, listener emit) -> void
-      def answer: (Array[LLM::ToolCall] calls, Tools::_Signal? signal, listener emit) -> Array[LLM::ToolResultMessage]
-      def refuse: (Array[LLM::ToolCall] calls, listener emit) -> Array[LLM::ToolResultMessage]
+      def answer: (Array[LLM::ToolCall] calls, Tools::_Signal? signal, listener emit) -> Array[Tools::Result]
+      def refuse: (Array[LLM::ToolCall] calls, listener emit) -> Array[Tools::Result]
+      def deliver: (Array[LLM::ToolCall] calls, Array[Tools::Result] results, String? warning,
+                    listener emit) -> Array[LLM::ToolResultMessage]
+      def said_of: (LLM::ToolCall call, Tools::Result result) -> Turn::Call
+      def account: (LLM::Request request, LLM::AssistantMessage reply) -> void
+      def elapsed: () -> Float
+      def judge: (LLM::AssistantMessage reply, Array[Turn::Call] said, Tools::_Signal? signal, prompted: bool,
+                  queued: bool) -> Verdict
+      def conclude: (Verdict verdict) -> Verdict
+      def break_off: (Verdict::kind kind, String reason) -> void
+      def tell: (String? notice) -> void
       def run_together: (Array[LLM::ToolCall] calls, Array[Tools::Pipeline::Prepared | Tools::Result] outcomes,
                          Tools::_Signal? signal, listener emit) -> Array[Tools::Result]
       # Sends the call's index, then its result or a partial one.
@@ -47,7 +79,7 @@ module TLRuby
                    Thread::Queue reports) -> void
       def started: (LLM::ToolCall call, listener emit) -> void
       def ended: (LLM::ToolCall call, Tools::Result result, listener emit) -> void
-      def result_message: (LLM::ToolCall call, Tools::Result result) -> LLM::ToolResultMessage
+      def result_message: (LLM::ToolCall call, Tools::Result result, String? warning) -> LLM::ToolResultMessage
     end
   end
 end

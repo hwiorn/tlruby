@@ -1,0 +1,37 @@
+module TLRuby
+  # What a conversation cost in tokens.
+  module Usage
+    CHARS_PER_TOKEN: Float
+    IMAGE_CHARS: Integer
+    CJK: Regexp
+
+    class Tally
+      @estimated: bool
+
+      attr_reader input: Integer
+      attr_reader output: Integer
+      attr_reader cache_read: Integer
+      attr_reader cache_write: Integer
+
+      def initialize: () -> void
+      def add: (LLM::Usage usage) -> void
+      def estimated?: () -> bool
+      def total: () -> Integer
+      def to_h: () -> Hash[String, LLM::json]
+      def to_s: () -> String
+    end
+
+    def self.reported?: (LLM::Usage usage) -> bool
+    def self.of_entries: (Array[Session::record] entries) -> Tally
+    def self.estimate!: (LLM::Request request, LLM::AssistantMessage reply) -> void
+    def self.estimate_text: (String text) -> Integer
+    def self.estimate_request: (LLM::Request request) -> Integer
+
+    private
+
+    def self.said_in: (LLM::input | LLM::content block) -> (String | Integer)
+    def self.tokens: (Array[String | Integer] parts) -> Integer
+    # untyped: the usage object read back from a session file.
+    def self.restored: (Hash[String, untyped] said) -> LLM::Usage
+  end
+end

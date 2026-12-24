@@ -177,6 +177,8 @@ class DurabilityTest < Minitest::Test
     FakeLLM.run(text: "ok") do |url, server|
       run_in_project(url, "-p", "one", "two")
       path = session_files(@home).first
+      # The last line is the turn's verdict; without it, the reply is cut.
+      File.write(path, File.readlines(path)[0...-1].join)
       File.truncate(path, File.size(path) - 20)
 
       out, err, = run_in_project(url, "-p", "three", "--session", path)
@@ -198,7 +200,7 @@ class DurabilityTest < Minitest::Test
       out, err, = run_in_project(url, "-p", "hi", "--session", path)
 
       assert_equal ["ok\n", ""], [out, err]
-      assert_equal %w[session model_change thinking_level_change message message],
+      assert_equal %w[session model_change thinking_level_change message message custom],
                    records(path).map { |record| record["type"] }
     end
   end

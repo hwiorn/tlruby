@@ -1,0 +1,34 @@
+module TLRuby
+  module Agent
+    # Notices a run that goes round in circles.
+    class Repetition
+      MAX_PERIOD: Integer
+
+      # A call's name, arguments, error flag and output, counted by how often a
+      # turn made it.
+      type turn_signature = Hash[Array[String | Hash[String, LLM::json] | bool], Integer]
+
+      class Streak
+        attr_reader period: Integer
+        attr_reader length: Integer
+
+        def initialize: (Integer period, Integer length) -> void
+        def cycles: () -> Integer
+      end
+
+      @repeats: Integer
+      @turns: Array[turn_signature]
+
+      def self.signature: (Array[Turn::Call] calls) -> turn_signature
+
+      def initialize: (Integer repeats) -> void
+      def observe: (turn_signature signature) -> Streak
+      def peek: (turn_signature signature, fresh: bool) -> Streak
+      def clear: () -> void
+
+      private
+
+      def streak: (Array[turn_signature] turns) -> Streak
+    end
+  end
+end

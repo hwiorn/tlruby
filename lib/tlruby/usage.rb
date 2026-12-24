@@ -1,0 +1,129 @@
+# frozen_string_literal: true
+
+require "json"
+require_relative "llm/message"
+
+module TLRuby
+  # What a conversation cost in tokens. What the provider reports is the truth;
+  # a reply without any usage is estimated from its characters and marked so.
+  module Usage
+    # As Pi's estimate (packages/ai/src/utils/estimate.ts) counts text and images.
+    CHARS_PER_TOKEN = 3.5
+    IMAGE_CHARS = 4800
+    # Unlike Pi: a Hangul syllable, a kana or a Han character is about a token
+    # of its own, and counting them like Latin letters halves the estimate.
+    CJK = /[\p{Hangul}\p{Hiragana}\p{Katakana}\p{Han}]/
+
+    # The four kinds of tokens, added up.
+    class Tally
+      # @dynamic input, output, cache_read, cache_write
+      attr_reader :input, :output, :cache_read, :cache_write
+
+      def initialize
+        @input = 0
+        @output = 0
+        @cache_read = 0
+        @cache_write = 0
+        @estimated = false
+      end
+
+      def add(usage)
+        @input += usage.input
+        @output += usage.output
+        @cache_read += usage.cache_read
+        @cache_write += usage.cache_write
+        @estimated ||= usage.estimated == true
+      end
+
+      # Whether any part of the sum is an estimate.
+      def estimated? = @estimated
+
+      def total = input + output + cache_read + cache_write
+
+      def to_h
+        { "input" => input, "output" => output, "cacheRead" => cache_read, "cacheWrite" => cache_write,
+          "totalTokens" => total, "estimated" => (true if estimated?) }.compact
+      end
+
+      def to_s
+        "#{"about " if estimated?}#{total} tokens used#{", partly estimated" if estimated?} (input #{input}, " \
+          "output #{output}, cache read #{cache_read}, cache write #{cache_write})"
+      end
+    end
+
+    # Whether the provider counted anything for this reply.
+    def self.reported?(usage) = [usage.input, usage.output, usage.cache_read, usage.cache_write].any?(&:positive?)
+
+    # The total of a session, from the entries of its file. Every reply counts,
+    # those on other branches too, because each was paid for.
+    def self.of_entries(entries)
+      entries.each_with_object(Tally.new) do |entry, tally|
+        message = entry["message"]
+        next unless message.is_a?(Hash) && message["role"] == "assistant"
+
+        said = message["usage"]
+        tally.add(restored(said)) if said.is_a?(Hash)
+      end
+    end
+
+    # Fills +reply+'s usage for a provider that sent none. The whole request
+    # counts as input, since how much of it was cached cannot be known.
+    def self.estimate!(request, reply)
+      reply.usage.input = estimate_request(request)
+      reply.usage.output = tokens(reply.content.map { |block| said_in(block) })
+      reply.usage.estimated = true
+    end
+
+    def self.estimate_text(text) = tokens([text])
+
+    # The system prompt, the tools and every message of a request.
+    def self.estimate_request(request)
+      parts = [] #: Array[String | Integer]
+      parts << request.system_prompt.to_s
+      parts.concat(request.tools.map { |tool| "#{tool.name}#{tool.description}#{JSON.generate(tool.parameters)}" })
+      request.messages.each do |message|
+        content = message.content
+        content.is_a?(String) ? parts << content : parts.concat(content.map { |block| said_in(block) })
+      end
+      tokens(parts)
+    end
+
+    # The text of a block, or what an image counts as, in characters.
+    def self.said_in(block)
+      case block
+      when LLM::Text then block.text
+      when LLM::Thinking then block.thinking
+      when LLM::ToolCall then "#{block.name}#{JSON.generate(block.arguments)}"
+      when LLM::Image then IMAGE_CHARS
+      end
+    end
+
+    # +parts+ are texts, or counts of characters that are not Hangul or CJK.
+    def self.tokens(parts)
+      wide = 0
+      other = 0
+      parts.each do |part|
+        if part.is_a?(String)
+          found = part.scan(CJK).size
+          wide += found
+          other += part.length - found
+        else
+          other += part
+        end
+      end
+      wide + (other / CHARS_PER_TOKEN).ceil
+    end
+
+    def self.restored(said)
+      usage = LLM::Usage.new
+      usage.input = said["input"].to_i
+      usage.output = said["output"].to_i
+      usage.cache_read = said["cacheRead"].to_i
+      usage.cache_write = said["cacheWrite"].to_i
+      usage.estimated = said["estimated"] == true
+      usage
+    end
+
+    private_class_method :said_in, :tokens, :restored
+  end
+end

@@ -395,7 +395,8 @@ class PrintModeTest < Minitest::Test
       head, *rest = records(File.join(folder, name))
       assert_equal "#{head["timestamp"].tr(":.", "-")}_#{head["id"]}.jsonl", name
       assert_equal File.realpath(project), head["cwd"]
-      assert_equal %w[model_change thinking_level_change message message], rest.map { |record| record["type"] }
+      assert_equal %w[model_change thinking_level_change message message custom], rest.map { |record| record["type"] }
+      assert_equal "tlruby.verdict", rest.last["customType"]
       refute_path_exists File.join(home, ".pi")
     end
   end
@@ -531,7 +532,10 @@ class PrintModeTest < Minitest::Test
       FakeLLM.run(text: "ok") do |url, server|
         prints(url, "--model", "claude-haiku-4-5", "-p", "one", "--session", "s.jsonl", home: home, chdir: project)
         prints(url, "-p", "two", "--session", "s.jsonl", home: home, chdir: project)
-        prints(url, "--model", "claude-sonnet-5-6", "-p", "3", "--session", "s.jsonl", home: home, chdir: project)
+        out, err, status = tlruby(url, home, "--model", "claude-sonnet-5-6", "-p", "3", "--session", "s.jsonl",
+                                  chdir: project)
+        assert_equal ["ok\n", "Prompt cache: the model changed from claude-haiku-4-5 to claude-sonnet-5-6, so this " \
+                              "request cannot reuse the cache.\n", 0], [out, err, status.exitstatus]
 
         assert_equal %w[claude-haiku-4-5 claude-haiku-4-5 claude-sonnet-5-6],
                      server.requests.map { |request| request.json["model"] }
@@ -576,5 +580,97 @@ class PrintModeTest < Minitest::Test
       sleeper = File.join(project, "sleeper")
       Process.kill(:KILL, Integer(File.read(sleeper))) if File.exist?(sleeper)
     end
+  end
+
+  def verdicts_in(home)
+    records(session_files(home).fetch(0)).select { |record| record["customType"] == "tlruby.verdict" }
+                                         .map { |record| record.fetch("data") }
+  end
+
+  def test_every_turn_of_print_mode_leaves_a_verdict_and_its_reason
+    in_a_project do |home, project|
+      call = FakeLLM.reply(FakeLLM.tool_events(["t1", "ls", {}]))
+      FakeLLM.run(call, FakeLLM.reply(FakeLLM.text_events("끝"))) do |url, _server|
+        assert_equal "끝\n", prints(url, "-p", "hi", home: home, chdir: project)
+      end
+
+      verdicts = verdicts_in(home)
+      assert_equal [["continue", "the model asked for tools"], ["done", "the model answered without asking for a tool"]],
+                   verdicts.map { |data| data.values_at("verdict", "reason") }
+    end
+  end
+
+  def test_ctrl_c_records_the_turn_as_cancelled
+    Dir.mktmpdir("tlruby-e2e") do |home|
+      FakeLLM.run(FakeLLM.reply([FakeLLM.message_start], finish: :hang)) do |url, server|
+        pid = Process.spawn(FakeLLM.environment(url, home), FakeLLM::EXE, "-p", "hi", out: File::NULL, err: File::NULL,
+                                                                                      pgroup: true)
+        assert_equal 130, interrupt(pid, server).exitstatus
+      end
+
+      assert_equal [["cancelled", "the run was interrupted"]],
+                   verdicts_in(home).map { |data| data.values_at("verdict", "reason") }
+    end
+  end
+
+  def test_the_same_call_again_and_again_ends_print_mode_with_the_reason
+    in_a_project do |home, project|
+      events = [FakeLLM.message_start, *FakeLLM.text_block(0, "목록을 봅니다"),
+                *FakeLLM.block(1, { type: "tool_use", id: "t1", name: "ls", input: {} }),
+                *FakeLLM.message_end("tool_use")]
+      FakeLLM.run(FakeLLM.reply(events)) do |url, server|
+        out, err, status = tlruby(url, home, "-p", "go", chdir: project)
+
+        assert_equal ["목록을 봅니다\n", 1], [out, status.exitstatus]
+        assert_match(/\Athe same tool call gave the same result 5 times in a row \(ls\): \d+ tokens used /, err)
+        assert_equal 5, server.requests.size
+      end
+      assert_equal "limit", verdicts_in(home).last.fetch("verdict")
+    end
+  end
+
+  def test_a_token_limit_ends_print_mode_with_the_reason
+    in_a_project do |home, project|
+      FakeLLM.run(FakeLLM.reply(FakeLLM.tool_events(["t1", "ls", {}]))) do |url, server|
+        limited = File.expand_path("../support/tlruby_with_limits", __dir__)
+        out, err, status = tlruby_as(limited, url, home, "-p", "go", chdir: project)
+
+        assert_equal ["", "token limit of 10 reached: 17 tokens used (input 12, output 5, cache read 0, " \
+                          "cache write 0)\n", 1], [out, err, status.exitstatus]
+        assert_equal 1, server.requests.size
+      end
+    end
+  end
+
+  def test_a_reply_without_usage_is_saved_as_an_estimate
+    in_a_project do |home, project|
+      silent = [FakeLLM.message_start({}), *FakeLLM.text_block(0, "안녕하세요"), *FakeLLM.message_end("end_turn", {})]
+      FakeLLM.run(FakeLLM.reply(silent)) do |url, _server|
+        assert_equal "안녕하세요\n", prints(url, "-p", "hi", home: home, chdir: project)
+      end
+
+      said = records(session_files(home).fetch(0)).filter_map { |record| record["message"] }.last
+      assert_equal [true, 5], said.fetch("usage").values_at("estimated", "output")
+      assert_equal true, verdicts_in(home).last.dig("usage", "estimated")
+    end
+  end
+
+  def test_a_broken_cache_is_told_on_stderr_once
+    in_a_project do |home, project|
+      FakeLLM.run(text: "ok") do |url, _server|
+        prints(url, "-p", "hi", home: home, chdir: project)
+        path = session_files(home).fetch(0)
+        out, err, status = tlruby(url, home, "-p", "two", "--model", "claude-haiku-4-5", "--session", path,
+                                  chdir: project)
+
+        assert_equal ["ok\n", "Prompt cache: the model changed from claude-opus-5-5 to claude-haiku-4-5, so this " \
+                              "request cannot reuse the cache.\n", 0], [out, err, status.exitstatus]
+      end
+    end
+  end
+
+  def tlruby_as(command, url, home, *args, **options)
+    out, err, status = FakeLLM.tlruby(url, *args, command: command, home: home, **options)
+    [out.force_encoding(Encoding::UTF_8), err.force_encoding(Encoding::UTF_8), status]
   end
 end
