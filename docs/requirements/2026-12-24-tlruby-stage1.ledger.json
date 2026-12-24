@@ -345,11 +345,11 @@
             "kind": "test",
             "ref": "test/cli/args_test.rb",
             "cases": [
-              "옵션 없음",
-              "모르는 긴 옵션",
-              "모르는 짧은 옵션",
-              "값이 빠진 옵션",
-              "두 줄표 뒤의 글"
+              "옵션 없음 -> test_no_option_at_a_terminal_needs_print_mode",
+              "모르는 긴 옵션 -> test_an_unknown_long_option_is_refused",
+              "모르는 짧은 옵션 -> test_an_unknown_short_option_is_refused",
+              "값이 빠진 옵션 -> test_an_option_with_a_missing_value_says_so",
+              "두 줄표 뒤의 글 -> test_everything_after_two_dashes_is_text"
             ]
           }
         },
@@ -359,7 +359,7 @@
             "kind": "test",
             "ref": "test/cli/args_test.rb",
             "cases": [
-              "서로 충돌하는 옵션"
+              "서로 충돌하는 옵션 -> test_options_that_contradict_each_other_are_refused"
             ]
           }
         },
@@ -379,7 +379,7 @@
             "kind": "test",
             "ref": "test/cli/args_test.rb",
             "cases": [
-              "pi라는 링크 이름으로 실행"
+              "pi라는 링크 이름으로 실행 -> test_a_link_named_pi_changes_nothing"
             ]
           }
         },
@@ -513,8 +513,8 @@
             "kind": "test",
             "ref": "test/e2e/json_mode_test.rb",
             "cases": [
-              "도구를 쓰는 대화",
-              "줄바꿈이 든 글"
+              "도구를 쓰는 대화 -> test_a_conversation_with_a_tool_has_pi_s_events_in_order_with_pi_s_fields",
+              "줄바꿈이 든 글 -> test_text_with_line_breaks_stays_on_one_line"
             ]
           }
         },
@@ -524,7 +524,7 @@
             "kind": "test",
             "ref": "test/e2e/json_mode_test.rb",
             "cases": [
-              "중간에 취소"
+              "중간에 취소 -> test_ctrl_c_closes_the_run_with_aborted_events"
             ]
           }
         },
@@ -544,7 +544,7 @@
             "kind": "test",
             "ref": "test/e2e/json_mode_test.rb",
             "cases": [
-              "읽는 쪽이 파이프를 먼저 닫음"
+              "읽는 쪽이 파이프를 먼저 닫음 -> test_a_reader_that_leaves_first_ends_the_run_quietly"
             ]
           }
         },
@@ -671,10 +671,10 @@
             "kind": "test",
             "ref": "test/cli/config_test.rb",
             "cases": [
-              "키 없음",
-              "빈 키",
-              "--api-key 옵션",
-              "환경 변수와 설정이 모두 있음"
+              "키 없음 -> test_a_missing_key_says_how_to_set_one",
+              "빈 키 -> test_an_empty_key_counts_as_none",
+              "--api-key 옵션 -> test_the_api_key_option_comes_first_and_is_not_saved",
+              "환경 변수와 설정이 모두 있음 -> test_the_user_s_files_come_before_the_environment_in_pi_s_order"
             ]
           }
         },
@@ -701,8 +701,8 @@
             "kind": "test",
             "ref": "test/cli/config_test.rb",
             "cases": [
-              "서버 오류 문구에 키가 섞여 돌아옴",
-              "프로젝트 폴더 설정이 서버 주소를 바꾸려 함"
+              "서버 오류 문구에 키가 섞여 돌아옴 -> test_a_key_the_server_echoes_is_hidden_everywhere",
+              "프로젝트 폴더 설정이 서버 주소를 바꾸려 함 -> test_a_project_folder_cannot_send_the_key_anywhere_else"
             ]
           }
         },
@@ -752,9 +752,9 @@
             "kind": "test",
             "ref": "test/system_prompt_test.rb",
             "cases": [
-              "지침 파일 없음",
-              "상위 폴더의 지침",
-              "빈 지침 파일"
+              "지침 파일 없음 -> test_without_instruction_files_the_prompt_has_pi_s_sections_in_order",
+              "상위 폴더의 지침 -> test_instructions_of_parent_folders_come_after_the_user_s_and_root_first",
+              "빈 지침 파일 -> test_an_empty_instruction_file_is_an_empty_block_and_still_wins"
             ]
           }
         },
@@ -781,7 +781,7 @@
             "kind": "test",
             "ref": "test/system_prompt_test.rb",
             "cases": [
-              "지침 안에 닫는 태그가 들어 있음"
+              "지침 안에 닫는 태그가 들어 있음 -> test_a_closing_tag_in_a_file_cannot_end_its_block"
             ]
           }
         },
@@ -4843,6 +4843,15 @@
         "REQ-ACP-2",
         "REQ-ACP-3",
         "REQ-ACP-4"
+      ]
+    },
+    {
+      "approval": "SPECCHG-20261224-TEST-NAMES",
+      "ids": [
+        "REQ-CLI-1",
+        "REQ-CLI-3",
+        "REQ-CLI-5",
+        "REQ-CLI-6"
       ]
     }
   ]
