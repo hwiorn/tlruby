@@ -2082,9 +2082,9 @@
             "kind": "test",
             "ref": "test/usage_test.rb",
             "cases": [
-              "사용량이 없는 응답",
-              "한글만 있는 글",
-              "영어만 있는 글"
+              "사용량이 없는 응답 -> test_a_reply_without_usage_is_estimated",
+              "한글만 있는 글 -> test_a_korean_only_text_counts_each_syllable",
+              "영어만 있는 글 -> test_an_english_only_text_counts_three_and_a_half_characters_a_token"
             ]
           }
         },
@@ -2162,8 +2162,8 @@
             "kind": "test",
             "ref": "test/cache_stability_test.rb",
             "cases": [
-              "날짜가 바뀐 뒤의 요청",
-              "모델을 바꾼 뒤의 첫 요청"
+              "날짜가 바뀐 뒤의 요청 -> test_a_request_after_the_date_changed_starts_with_the_same_bytes",
+              "모델을 바꾼 뒤의 첫 요청 -> test_the_first_request_after_a_model_change_says_why"
             ]
           }
         },
@@ -2317,7 +2317,7 @@
             "kind": "test",
             "ref": "test/loop_controller_test.rb",
             "cases": [
-              "다섯 판정 각각"
+              "다섯 판정 각각 -> test_each_of_the_five_verdicts_has_its_case"
             ]
           }
         },
@@ -2327,7 +2327,7 @@
             "kind": "test",
             "ref": "test/loop_controller_test.rb",
             "cases": [
-              "취소와 완료가 동시에 일어나면 취소로 기록"
+              "취소와 완료가 동시에 일어나면 취소로 기록 -> test_cancelled_wins_over_done_when_both_hold"
             ]
           }
         },
@@ -2555,9 +2555,9 @@
             "kind": "test",
             "ref": "test/loop_controller_test.rb",
             "cases": [
-              "상한 0",
-              "상한 미설정",
-              "음수 상한"
+              "상한 0 -> test_a_limit_of_zero_is_an_error",
+              "상한 미설정 -> test_without_limits_any_usage_and_time_passes",
+              "음수 상한 -> test_a_negative_limit_is_an_error"
             ]
           }
         },
@@ -2567,7 +2567,7 @@
             "kind": "test",
             "ref": "test/loop_controller_test.rb",
             "cases": [
-              "같은 호출이라도 결과가 달라지면 반복이 아님"
+              "같은 호출이라도 결과가 달라지면 반복이 아님 -> test_the_same_call_with_a_changing_result_is_not_repetition"
             ]
           }
         },
@@ -4812,6 +4812,15 @@
         "REQ-SESSION-3",
         "REQ-SESSION-4",
         "REQ-SESSION-5"
+      ]
+    },
+    {
+      "approval": "SPECCHG-20261224-TEST-NAMES",
+      "ids": [
+        "REQ-LOOP-2",
+        "REQ-LOOP-5",
+        "REQ-LLM-6",
+        "REQ-LLM-7"
       ]
     }
   ]
