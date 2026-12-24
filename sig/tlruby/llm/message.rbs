@@ -1,0 +1,153 @@
+# The messages and events of a conversation, shaped as Pi's session v3 and
+# AssistantMessageEvent once turned into JSON by to_h.
+module TLRuby
+  module LLM
+    type json = String | Integer | Float | bool | nil | Array[json] | Hash[String | Symbol, json]
+    type content = Text | Thinking | ToolCall
+    type input = Text | Image
+    type message = UserMessage | AssistantMessage | ToolResultMessage
+
+    def self.now_ms: () -> Integer
+
+    class Text
+      attr_reader text: String
+
+      def initialize: (String text) -> void
+      def append: (String piece) -> void
+      def to_h: () -> Hash[Symbol, json]
+    end
+
+    class Thinking
+      attr_reader thinking: String
+      attr_reader signature: String?
+      attr_reader redacted: bool
+
+      def initialize: (String thinking, ?signature: String?, ?redacted: bool) -> void
+      def append: (String piece) -> void
+      def sign: (String piece) -> void
+      def to_h: () -> Hash[Symbol, json]
+    end
+
+    class ToolCall
+      @arguments: Hash[String, json]
+      @partial: String?
+
+      attr_reader id: String
+      attr_reader name: String
+      attr_reader arguments_error: String?
+
+      def initialize: (id: String, name: String, ?arguments: Hash[String, json]) -> void
+      def with_id: (String id) -> ToolCall
+      def append: (String piece) -> void
+      def arguments: () -> Hash[String, json]
+      def finish: () -> void
+      def to_h: () -> Hash[Symbol, json]
+    end
+
+    class Image
+      attr_reader data: String
+      attr_reader mime_type: String
+
+      def initialize: (data: String, mime_type: String) -> void
+    end
+
+    class Usage
+      attr_accessor input: Integer
+      attr_accessor output: Integer
+      attr_accessor cache_read: Integer
+      attr_accessor cache_write: Integer
+      attr_accessor cache_write_1h: Integer?
+      attr_accessor reasoning: Integer?
+
+      def initialize: () -> void
+      def to_h: () -> Hash[Symbol, json]
+    end
+
+    class UserMessage
+      attr_reader content: String | Array[input]
+      attr_reader timestamp: Integer
+
+      def initialize: (content: String | Array[input], ?timestamp: Integer) -> void
+    end
+
+    class ToolResultMessage
+      attr_reader tool_call_id: String
+      attr_reader tool_name: String
+      attr_reader content: Array[input]
+      attr_reader is_error: bool
+      attr_reader timestamp: Integer
+
+      def initialize: (tool_call_id: String, tool_name: String, content: Array[input], ?is_error: bool, ?timestamp: Integer) -> void
+      def with_id: (String id) -> ToolResultMessage
+    end
+
+    class AssistantMessage
+      attr_accessor content: Array[content]
+      attr_reader api: String
+      attr_reader provider: String
+      attr_reader model: String
+      attr_accessor response_model: String?
+      attr_accessor response_id: String?
+      attr_reader usage: Usage
+      attr_accessor stop_reason: String
+      attr_accessor raw_stop_reason: String?
+      attr_accessor error_message: String?
+      attr_reader timestamp: Integer
+      attr_accessor duration_ms: Integer?
+
+      def initialize: (model: String, ?content: Array[content], ?stop_reason: String, ?provider: String, ?api: String) -> void
+      def with_content: (Array[content] content) -> AssistantMessage
+      def to_h: () -> Hash[Symbol, json]
+    end
+
+    # +message+ is the one being built: `partial` while streaming, then `message`
+    # or `error` of the last event.
+    class Event
+      attr_reader type: String
+      attr_reader message: AssistantMessage
+      attr_reader content_index: Integer?
+      attr_reader delta: String?
+      attr_reader content: String?
+      attr_reader tool_call: ToolCall?
+      attr_reader reason: String?
+
+      def initialize: (type: String, message: AssistantMessage, ?content_index: Integer?, ?delta: String?, ?content: String?, ?tool_call: ToolCall?, ?reason: String?) -> void
+      def to_h: () -> Hash[Symbol, json]
+    end
+
+    class Request
+      attr_reader model: String
+      attr_reader messages: Array[message]
+      attr_reader system_prompt: String?
+      attr_reader tools: Array[Plugin::_Tool]
+      attr_reader max_tokens: Integer
+
+      def initialize: (model: String, messages: Array[message], ?system_prompt: String?, ?tools: Array[Plugin::_Tool], ?max_tokens: Integer) -> void
+    end
+
+    # Repairs and reads the JSON a model writes, including unfinished JSON.
+    module ToolJSON
+      STRING: Regexp
+      STRING_PIECE: Regexp
+      NEEDS_REPAIR: Regexp
+      LITERALS: Hash[String, bool?]
+      NOTHING: Object
+
+      def self.repair: (String text) -> String
+      def self.parse_arguments: (String text) -> [Hash[String, json], String?]
+      def self.partial: (String text) -> Hash[String, json]
+
+      private
+
+      def self.escape: (String hit) -> String
+      def self.failed: (String reason, String text) -> [Hash[String, json], String]
+      # untyped: a JSON value, or NOTHING, which Steep cannot narrow away.
+      def self.value: (StringScanner scanner) -> untyped
+      def self.object: (StringScanner scanner) -> Hash[String, json]
+      def self.array: (StringScanner scanner) -> Array[json]
+      def self.string: (StringScanner scanner) -> String
+      def self.literal: (String word) -> (bool? | Object)
+      def self.decode: (String body) -> String
+    end
+  end
+end

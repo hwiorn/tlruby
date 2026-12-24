@@ -1,0 +1,23 @@
+module TLRuby
+  module LLM
+    class HTTP
+      KEEP_ALIVE_SECONDS: Integer
+      READ_TIMEOUT_SECONDS: Integer
+
+      @cert_store: OpenSSL::X509::Store?
+      # The idle connection of each origin.
+      @idle: Hash[String, Net::HTTP]
+
+      def initialize: (?cert_store: OpenSSL::X509::Store?) -> void
+      def post: (URI::Generic uri, Hash[String, String] headers, String body) { (Net::HTTPResponse response) -> void } -> void
+      def close: () -> void
+
+      private
+
+      def request: (URI::Generic uri, Hash[String, String] headers, StringIO content) -> Net::HTTP::Post
+      def connect: (URI::Generic uri) -> Net::HTTP
+      def check_in: (String origin, Net::HTTP connection) -> void
+      def discard: (Net::HTTP connection) -> void
+    end
+  end
+end

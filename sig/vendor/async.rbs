@@ -1,0 +1,4 @@
+# The part of async that tlruby uses. async ships no signatures of its own.
+module Kernel
+  private def Sync: [T] () { (untyped task) -> T } -> T
+end

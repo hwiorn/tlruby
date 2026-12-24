@@ -1,0 +1,92 @@
+# frozen_string_literal: true
+
+require "net/http"
+require "openssl"
+require "stringio"
+require "uri"
+
+module TLRuby
+  module LLM
+    # Net::HTTP with one kept-open connection per origin. Under async its I/O
+    # yields to the other tasks, and stopping a task discards its connection.
+    #
+    # A request is sent once. Net::HTTP replaces a connection the server closed
+    # while it was idle before writing, and never resends a POST.
+    class HTTP
+      # Longer than Net::HTTP's 2 s, so a connection survives a tool run.
+      KEEP_ALIVE_SECONDS = 60
+      # The request timeout of the Anthropic SDK that Pi uses.
+      READ_TIMEOUT_SECONDS = 600
+
+      def initialize(cert_store: nil)
+        @cert_store = cert_store
+        @idle = {}
+      end
+
+      def post(uri, headers, body)
+        origin = "#{uri.scheme}://#{uri.host}:#{uri.port}"
+        connection = @idle.delete(origin)
+        reused = !connection.nil?
+        content = StringIO.new(body)
+        answered = false
+        begin
+          connection ||= connect(uri)
+          connection.request(request(uri, headers, content)) { |response| yield response }
+          answered = true
+        rescue IOError, SystemCallError, OpenSSL::SSL::SSLError
+          # A server can drop an idle connection without a TLS goodbye, which
+          # Net::HTTP's own check raises instead of reconnecting. An unread
+          # body means the request was never sent, so one fresh try is safe.
+          raise unless reused && content.pos.zero?
+
+          discard(connection) if connection
+          connection = nil
+          reused = false
+          retry
+        ensure
+          # Only a connection whose whole response was read can be used again.
+          if connection
+            answered ? check_in(origin, connection) : discard(connection)
+          end
+        end
+      end
+
+      def close
+        @idle.each_value { |connection| discard(connection) }
+        @idle.clear
+      end
+
+      private
+
+      def request(uri, headers, content)
+        request = Net::HTTP::Post.new(uri, headers)
+        # A stream, so that how much of it was sent can be seen.
+        request.body_stream = content
+        request.content_length = content.size
+        request
+      end
+
+      def connect(uri)
+        # Net::HTTP connects to the local machine when there is no host.
+        host = uri.hostname.to_s
+        raise ArgumentError, "no host in the URL #{uri}" if host.empty?
+
+        connection = Net::HTTP.new(host, uri.port)
+        connection.use_ssl = uri.scheme == "https"
+        store = @cert_store
+        connection.cert_store = store if store
+        connection.keep_alive_timeout = KEEP_ALIVE_SECONDS
+        connection.read_timeout = READ_TIMEOUT_SECONDS
+        connection.start
+      end
+
+      def check_in(origin, connection)
+        @idle.key?(origin) ? discard(connection) : @idle[origin] = connection
+      end
+
+      def discard(connection)
+        connection.finish if connection.started?
+      end
+    end
+  end
+end

@@ -7,6 +7,7 @@
 
 require "open3"
 require "rbconfig"
+require_relative "rbs_libraries"
 
 ROOT = File.dirname(__dir__)
 MAX_PROCESSES = 3
@@ -23,7 +24,8 @@ abort "bin/test: no such test file: #{missing.join(", ")}" unless missing.empty?
 env = { "BUNDLE_GEMFILE" => File.join(ROOT, "Gemfile") }
 command = ["bundle", "exec", RbConfig.ruby]
 if runtime_check
-  env.update("RBS_TEST_TARGET" => "TLRuby::*", "RBS_TEST_OPT" => "-I sig", "RBS_TEST_LOGLEVEL" => "error")
+  env.update("RBS_TEST_TARGET" => "TLRuby::*", "RBS_TEST_OPT" => ["-I", "sig", *RBS_LIBRARY_OPTIONS].join(" "),
+             "RBS_TEST_LOGLEVEL" => "error")
   command << "-rrbs/test/setup"
 end
 command.push("-Ilib", "-Itest")

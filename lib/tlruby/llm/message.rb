@@ -1,0 +1,318 @@
+# frozen_string_literal: true
+
+# The message and event shapes, and the JSON repair rules, are adapted from Pi
+# (packages/ai/src/types.ts, utils/json-parse.ts and utils/streaming-json.ts at
+# 9d2e941), MIT License, Copyright (c) 2026 Earendil Inc. See NOTICE.
+
+require "json"
+require "strscan"
+
+module TLRuby
+  module LLM
+    def self.now_ms = Process.clock_gettime(Process::CLOCK_REALTIME, :millisecond)
+
+    class Text
+      # @dynamic text
+      attr_reader :text
+
+      def initialize(text)
+        @text = +text
+      end
+
+      def append(piece)
+        @text << piece
+      end
+
+      def to_h = { type: "text", text: @text }
+    end
+
+    class Thinking
+      # @dynamic thinking, signature, redacted
+      attr_reader :thinking, :signature, :redacted
+
+      def initialize(thinking, signature: nil, redacted: false)
+        @thinking = +thinking
+        @signature = signature && +signature
+        @redacted = redacted
+      end
+
+      def append(piece)
+        @thinking << piece
+      end
+
+      def sign(piece)
+        @signature = "#{@signature}#{piece}"
+      end
+
+      def to_h
+        { type: "thinking", thinking: @thinking, thinkingSignature: @signature,
+          redacted: @redacted || nil }.compact
+      end
+    end
+
+    class ToolCall
+      # @dynamic id, name, arguments_error
+      attr_reader :id, :name, :arguments_error
+
+      def initialize(id:, name:, arguments: {})
+        @id = id
+        @name = name
+        @arguments = arguments
+      end
+
+      def with_id(id) = ToolCall.new(id: id, name: @name, arguments: arguments)
+
+      # Takes the next piece of the arguments' JSON text.
+      def append(piece)
+        (@partial ||= +"") << piece
+      end
+
+      # While the arguments stream in, what has arrived so far. It is read only
+      # when asked for, so a stream costs no parsing until the call ends.
+      def arguments
+        partial = @partial
+        partial ? ToolJSON.partial(partial) : @arguments
+      end
+
+      def finish
+        partial = @partial
+        return unless partial
+
+        @arguments, @arguments_error = ToolJSON.parse_arguments(partial)
+        @partial = nil
+      end
+
+      def to_h
+        { type: "toolCall", id: @id, name: @name, arguments: arguments, argumentsError: @arguments_error }.compact
+      end
+    end
+
+    class Image
+      # @dynamic data, mime_type
+      attr_reader :data, :mime_type
+
+      def initialize(data:, mime_type:)
+        @data = data
+        @mime_type = mime_type
+      end
+    end
+
+    # Token counts. There is no price list yet, so every cost is zero.
+    class Usage
+      # @dynamic input, input=, output, output=, cache_read, cache_read=, cache_write, cache_write=
+      # @dynamic cache_write_1h, cache_write_1h=, reasoning, reasoning=
+      attr_accessor :input, :output, :cache_read, :cache_write, :cache_write_1h, :reasoning
+
+      def initialize
+        @input = @output = @cache_read = @cache_write = 0
+      end
+
+      def to_h
+        { input: input, output: output, cacheRead: cache_read, cacheWrite: cache_write, cacheWrite1h: cache_write_1h,
+          reasoning: reasoning, totalTokens: input + output + cache_read + cache_write,
+          cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } }.compact
+      end
+    end
+
+    class UserMessage
+      # @dynamic content, timestamp
+      attr_reader :content, :timestamp
+
+      def initialize(content:, timestamp: LLM.now_ms)
+        @content = content
+        @timestamp = timestamp
+      end
+    end
+
+    class ToolResultMessage
+      # @dynamic tool_call_id, tool_name, content, is_error, timestamp
+      attr_reader :tool_call_id, :tool_name, :content, :is_error, :timestamp
+
+      def initialize(tool_call_id:, tool_name:, content:, is_error: false, timestamp: LLM.now_ms)
+        @tool_call_id = tool_call_id
+        @tool_name = tool_name
+        @content = content
+        @is_error = is_error
+        @timestamp = timestamp
+      end
+
+      def with_id(id)
+        ToolResultMessage.new(tool_call_id: id, tool_name: tool_name, content: content, is_error: is_error,
+                              timestamp: timestamp)
+      end
+    end
+
+    class AssistantMessage
+      # @dynamic content, content=, response_model, response_model=, response_id, response_id=
+      # @dynamic stop_reason, stop_reason=, raw_stop_reason, raw_stop_reason=, error_message, error_message=
+      # @dynamic duration_ms, duration_ms=, api, provider, model, usage, timestamp
+      attr_accessor :content, :response_model, :response_id, :stop_reason, :raw_stop_reason, :error_message,
+                    :duration_ms
+      attr_reader :api, :provider, :model, :usage, :timestamp
+
+      def initialize(model:, content: [], stop_reason: "pending", provider: "anthropic", api: "anthropic-messages")
+        @model = model
+        @content = content
+        @stop_reason = stop_reason
+        @provider = provider
+        @api = api
+        @usage = Usage.new
+        @timestamp = LLM.now_ms
+      end
+
+      def with_content(content)
+        copy = dup
+        copy.content = content
+        copy
+      end
+
+      def to_h
+        { role: "assistant", content: content.map(&:to_h), api: api, provider: provider, model: model,
+          responseModel: response_model, responseId: response_id, usage: usage.to_h, stopReason: stop_reason,
+          rawStopReason: raw_stop_reason, errorMessage: error_message, timestamp: timestamp,
+          durationMs: duration_ms }.compact
+      end
+    end
+
+    class Event
+      # @dynamic type, message, content_index, delta, content, tool_call, reason
+      attr_reader :type, :message, :content_index, :delta, :content, :tool_call, :reason
+
+      def initialize(type:, message:, content_index: nil, delta: nil, content: nil, tool_call: nil, reason: nil)
+        @type = type
+        @message = message
+        @content_index = content_index
+        @delta = delta
+        @content = content
+        @tool_call = tool_call
+        @reason = reason
+      end
+
+      def to_h
+        key = { "done" => :message, "error" => :error }.fetch(type, :partial)
+        fields = { type: type, contentIndex: content_index, delta: delta, content: content,
+                   toolCall: tool_call&.to_h, reason: reason }.compact
+        fields.merge(key => message.to_h)
+      end
+    end
+
+    class Request
+      # @dynamic model, messages, system_prompt, tools, max_tokens
+      attr_reader :model, :messages, :system_prompt, :tools, :max_tokens
+
+      # 64,000 is the smallest output limit of the current Claude models.
+      def initialize(model:, messages:, system_prompt: nil, tools: [], max_tokens: 64_000)
+        @model = model
+        @messages = messages
+        @system_prompt = system_prompt
+        @tools = tools
+        @max_tokens = max_tokens
+      end
+    end
+
+    # Repairs and reads the JSON a model writes, including unfinished JSON.
+    module ToolJSON
+      STRING = /"(?:[^"\\]|\\.)*"/m
+      STRING_PIECE = /"(?:[^"\\]|\\.)*"?/m
+      # A cheap test that skips the repair for the usual, already valid text.
+      NEEDS_REPAIR = /\\(?![u"\\\/bfnrt])|\\u(?!\h{4})|[\x00-\x1f]/
+      LITERALS = { "true" => true, "false" => false, "null" => nil }.freeze
+      NOTHING = Object.new
+
+      # Escapes raw control characters and doubles the backslash of an invalid
+      # escape inside strings. Ruby's parser reads "\H" as "H" without it.
+      def self.repair(text)
+        return text unless text.match?(NEEDS_REPAIR)
+
+        text.gsub(STRING_PIECE) do |string|
+          string.gsub(/\\(u\h{4}|["\\\/bfnrt])?|[\x00-\x1f]/) { |hit| escape(hit) }
+        end
+      end
+
+      # Returns the arguments of a finished tool call and, when they cannot be
+      # read, no arguments and the reason.
+      def self.parse_arguments(text)
+        return [{}, nil] if text.strip.empty?
+
+        value = JSON.parse(repair(text))
+        value.is_a?(Hash) ? [value, nil] : failed("Tool arguments must be a JSON object", text)
+      rescue JSON::ParserError => error
+        failed(error.message, text)
+      end
+
+      # What can be read of unfinished arguments. Never raises on bad text.
+      def self.partial(text)
+        scanner = StringScanner.new(text)
+        return object(scanner) if scanner.skip(/\s*\{/)
+
+        empty = {} #: Hash[String, json]
+      end
+
+      def self.escape(hit)
+        return hit if hit.length > 1
+
+        hit == "\\" ? "\\\\" : JSON.generate(hit).delete_prefix('"').delete_suffix('"')
+      end
+
+      def self.failed(reason, text) = [{}, "#{reason}\n\nReceived arguments:\n#{text}"]
+
+      def self.value(scanner)
+        scanner.skip(/[\s,:]*/)
+        if scanner.skip(/\{/) then object(scanner)
+        elsif scanner.skip(/\[/) then array(scanner)
+        elsif scanner.skip(/"/) then string(scanner)
+        elsif (number = scanner.scan(/-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/)) then JSON.parse(number)
+        else
+          literal(scanner.scan(/[a-z]+/).to_s)
+        end
+      end
+
+      def self.object(scanner)
+        result = {} #: Hash[String, json]
+        loop do
+          scanner.skip(/[\s,]*/)
+          break if scanner.skip(/\}/)
+
+          # A member whose key or value has not arrived is left out.
+          key = scanner.scan(STRING) or break
+          member = value(scanner)
+          break if member.equal?(NOTHING)
+
+          result[decode(key.delete_prefix('"').delete_suffix('"'))] = member
+        end
+        result
+      end
+
+      def self.array(scanner)
+        result = [] #: Array[json]
+        loop do
+          scanner.skip(/[\s,]*/)
+          break if scanner.skip(/\]/)
+
+          element = value(scanner)
+          break if element.equal?(NOTHING)
+
+          result << element
+        end
+        result
+      end
+
+      def self.string(scanner)
+        body = scanner.scan(/(?:[^"\\]|\\.)*/m).to_s
+        # An escape cut off at the end waits for the rest of it.
+        return decode(body.sub(/(?<!\\)(?:\\\\)*\K\\u\h{0,3}\z/, "")) unless scanner.skip(/"/)
+
+        decode(body)
+      end
+
+      def self.literal(word)
+        name = LITERALS.keys.find { |literal| !word.empty? && literal.start_with?(word) }
+        name ? LITERALS[name] : NOTHING
+      end
+
+      def self.decode(body) = JSON.parse(repair("\"#{body}\""))
+
+      private_class_method :escape, :failed, :value, :object, :array, :string, :literal, :decode
+    end
+  end
+end
