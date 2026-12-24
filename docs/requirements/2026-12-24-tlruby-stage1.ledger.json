@@ -2721,8 +2721,8 @@
             "kind": "test",
             "ref": "test/durability_test.rb",
             "cases": [
-              "실행 전 종료",
-              "실행 후 결과 기록 전 종료"
+              "실행 전 종료 -> test_a_write_killed_before_it_started_is_reported_as_not_run",
+              "실행 후 결과 기록 전 종료 -> test_a_write_whose_result_was_lost_is_not_run_again"
             ]
           }
         },
@@ -2792,10 +2792,10 @@
             "kind": "test",
             "ref": "test/session_test.rb",
             "cases": [
-              "빈 세션",
-              "이미지가 든 메시지",
-              "모르는 종류의 항목",
-              "v1과 v2 파일"
+              "빈 세션 -> test_an_empty_session_is_given_a_header_and_opens_with_no_messages",
+              "이미지가 든 메시지 -> test_images_survive_a_reload",
+              "모르는 종류의 항목 -> test_unknown_entry_types_and_fields_are_kept_byte_for_byte",
+              "v1과 v2 파일 -> test_v1_and_v2_files_are_migrated_to_v3"
             ]
           }
         },
@@ -2805,7 +2805,7 @@
             "kind": "test",
             "ref": "test/session_test.rb",
             "cases": [
-              "분기가 있는 대화"
+              "분기가 있는 대화 -> test_a_branched_conversation_continues_on_the_branch_of_the_last_entry"
             ]
           }
         },
@@ -2825,7 +2825,7 @@
             "kind": "test",
             "ref": "test/session_test.rb",
             "cases": [
-              "JSON이 아닌 줄"
+              "JSON이 아닌 줄 -> test_a_line_that_is_not_json_is_skipped_and_said"
             ]
           }
         },
@@ -2949,8 +2949,8 @@
             "kind": "test",
             "ref": "test/durability_test.rb",
             "cases": [
-              "마지막 줄이 반만 쓰임",
-              "빈 파일"
+              "마지막 줄이 반만 쓰임 -> test_a_half_written_last_line_is_dropped_with_a_notice",
+              "빈 파일 -> test_an_empty_file_is_used_as_a_new_session"
             ]
           }
         },
@@ -2960,8 +2960,8 @@
             "kind": "test",
             "ref": "test/durability_test.rb",
             "cases": [
-              "수백 턴 중 임의 시점에 종료",
-              "종료와 재개를 반복"
+              "수백 턴 중 임의 시점에 종료 -> test_three_hundred_turns_survive_being_killed_at_random_moments",
+              "종료와 재개를 반복 -> test_repeated_kills_and_resumes_keep_every_call_answered_once"
             ]
           }
         },
@@ -3038,8 +3038,8 @@
             "kind": "test",
             "ref": "test/session_test.rb",
             "cases": [
-              "동시에 두 프로세스가 시작",
-              "먼저 연 프로세스가 강제 종료된 뒤 다시 엶"
+              "동시에 두 프로세스가 시작 -> test_of_two_processes_started_together_only_one_writes",
+              "먼저 연 프로세스가 강제 종료된 뒤 다시 엶 -> test_the_session_opens_again_after_the_process_holding_it_is_killed"
             ]
           }
         },
@@ -3127,7 +3127,7 @@
             "kind": "test",
             "ref": "test/session_test.rb",
             "cases": [
-              "같은 컴퓨터의 다른 사용자가 읽기를 시도"
+              "같은 컴퓨터의 다른 사용자가 읽기를 시도 -> test_another_user_of_the_computer_cannot_read_the_session"
             ]
           }
         },
@@ -4802,6 +4802,16 @@
         "REQ-TOOL-3",
         "REQ-TOOL-4",
         "REQ-TOOL-5"
+      ]
+    },
+    {
+      "approval": "SPECCHG-20261224-TEST-NAMES",
+      "ids": [
+        "REQ-PIPE-2",
+        "REQ-SESSION-1",
+        "REQ-SESSION-3",
+        "REQ-SESSION-4",
+        "REQ-SESSION-5"
       ]
     }
   ]
