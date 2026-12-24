@@ -121,14 +121,6 @@ module SearchCases
     assert_equal ["b.txt"], found("*.[lt]*", cwd: plain)
   end
 
-  def test_a_nested_gitignore_covers_only_its_own_directory
-    root = tree("nested", "a/.gitignore" => "ignored.txt\n", "a/ignored.txt" => "", "a/kept.txt" => "",
-                          "b/ignored.txt" => "", "a/deep/.gitignore" => "secret.txt\n", "a/deep/secret.txt" => "",
-                          "a/secret.txt" => "", "root.txt" => "")
-
-    assert_equal ["a/kept.txt", "a/secret.txt", "b/ignored.txt", "root.txt"], found("**/*.txt", cwd: root)
-  end
-
   def test_grep_shows_the_name_of_a_single_file
     result = grep("one", path: "a.txt")
 
@@ -147,19 +139,6 @@ module SearchCases
     assert_equal ["a.txt:1: a.c", "a.txt:2: abc"], listed(grep("a.c", cwd: root))
     assert_equal ["a.txt:1: a.c"], listed(grep("a.c", cwd: root, literal: true))
     assert_equal ["a.txt:3: (x"], listed(grep("(x", cwd: root, literal: true))
-  end
-
-  def test_grep_filters_files_by_glob
-    assert_equal ["src/b.rb:1: needle two"], listed(grep("needle", glob: "src/*.rb"))
-    assert_equal ["src/b.rb:1: needle two"], listed(grep("needle", glob: "./src/*.rb"))
-    assert_equal ["src/b.rb:1: needle two", "src/deep/c.rb:2: Needle three"],
-                 listed(grep("needle", ignoreCase: true, glob: "*.rb"))
-    assert_equal ["crlf.txt:2: needle four", "src/root_only.txt:1: needle sub-root"],
-                 listed(grep("needle", glob: "{crlf,src/root_only}.txt"))
-    assert_equal ["src/b.rb:1: needle two"], listed(grep("needle", glob: "!{*.txt,*.log}"))
-    # A file the glob names is searched even though git ignores it.
-    assert_equal ["keep.log:1: needle kept", "skip.log:1: needle log", "src/trace.log:1: needle trace"],
-                 listed(grep("needle", glob: "*.log"))
   end
 
   def test_grep_adds_context_and_stops_at_the_limit
@@ -299,43 +278,6 @@ module SearchCases
     ENV["RIPGREP_CONFIG_PATH"] = previous
   end
 
-  PATTERN_TREE = %w[
-    some/parent/child/file.ext some/parent/child/test.spec.ts src/a.spec.ts src/e.spec.ts src/nested/b.spec.ts
-    src/A.ts src/b.ts pkg/src/d.ts lib/b.ts odd/a&(1).txt odd/*.ts odd/x.ts
-  ].to_h { [_1, ""] }.freeze
-
-  def test_find_matches_path_globs_against_the_searched_directory
-    root = tree("globs", PATTERN_TREE)
-    files = %w[some/parent/child/file.ext some/parent/child/test.spec.ts]
-    {
-      "some/parent/child/**" => files,
-      "**/parent/child/*" => files,
-      "src/**/*.spec.ts" => %w[src/a.spec.ts src/e.spec.ts src/nested/b.spec.ts],
-      "src/*.spec.ts" => %w[src/a.spec.ts src/e.spec.ts],
-      "./src/*.spec.ts" => %w[src/a.spec.ts src/e.spec.ts],
-      "././*.ext" => %w[some/parent/child/file.ext],
-      "*.spec.ts" => %w[some/parent/child/test.spec.ts src/a.spec.ts src/e.spec.ts src/nested/b.spec.ts],
-      "{src,some}/**/[et]*.spec.ts" => %w[some/parent/child/test.spec.ts src/e.spec.ts],
-      "src/[!ae]*.ts" => %w[src/b.ts],
-      "a&(1).*" => %w[odd/a&(1).txt],
-      "odd/\\*.ts" => %w[odd/*.ts],
-      "**/src/?.ts" => %w[pkg/src/d.ts src/A.ts src/b.ts],
-      "app/**/*.ts" => [],
-      "#{root}/lib/*.ts" => %w[lib/b.ts],
-      "src/a.ts" => %w[src/A.ts],
-      "src/B.ts" => []
-    }.each { |pattern, expected| assert_equal expected, found(pattern, cwd: root), pattern }
-  end
-
-  def test_find_takes_glob_characters_in_the_searched_path_literally
-    root = tree("we[ir]d{1,2}*", "src/a.ts" => "")
-
-    assert_equal ["src/a.ts"], found("src/*.ts", cwd: root)
-    File.symlink(root, File.join(@dir, "alias"))
-    assert_equal ["src/a.ts"], found("src/*.ts", path: File.join(@dir, "alias"))
-    assert_equal ["a.ts:1: x"], listed(grep("x", cwd: tree("plain-a", "a.ts" => "x\n")))
-  end
-
   def test_ls_sorts_without_regard_to_case_and_marks_directories
     root = tree("ls", ".hidden-file" => "", "Beta.txt" => "", "alpha.txt" => "", ".hidden-dir/x" => "", "Gamma/x" => "")
     File.symlink("Gamma", File.join(root, "delta"))
@@ -417,6 +359,64 @@ module SearchCases
                  "first).", ls.description
     assert_equal %w[pattern path glob ignoreCase literal context limit], grep.parameters.fetch("properties").keys
     assert_equal [["pattern"], ["pattern"], nil], [grep, find, ls].map { _1.parameters["required"] }
+  end
+
+  def test_a_nested_gitignore_covers_only_its_own_directory
+    root = tree("nested", "a/.gitignore" => "ignored.txt\n", "a/ignored.txt" => "", "a/kept.txt" => "",
+                          "b/ignored.txt" => "", "a/deep/.gitignore" => "secret.txt\n", "a/deep/secret.txt" => "",
+                          "a/secret.txt" => "", "root.txt" => "")
+
+    assert_equal ["a/kept.txt", "a/secret.txt", "b/ignored.txt", "root.txt"], found("**/*.txt", cwd: root)
+  end
+
+  PATTERN_TREE = %w[
+    some/parent/child/file.ext some/parent/child/test.spec.ts src/a.spec.ts src/e.spec.ts src/nested/b.spec.ts
+    src/A.ts src/b.ts pkg/src/d.ts lib/b.ts odd/a&(1).txt odd/*.ts odd/x.ts
+  ].to_h { [_1, ""] }.freeze
+
+  def test_find_matches_path_globs_against_the_searched_directory
+    root = tree("globs", PATTERN_TREE)
+    files = %w[some/parent/child/file.ext some/parent/child/test.spec.ts]
+    {
+      "some/parent/child/**" => files,
+      "**/parent/child/*" => files,
+      "src/**/*.spec.ts" => %w[src/a.spec.ts src/e.spec.ts src/nested/b.spec.ts],
+      "src/*.spec.ts" => %w[src/a.spec.ts src/e.spec.ts],
+      "./src/*.spec.ts" => %w[src/a.spec.ts src/e.spec.ts],
+      "././*.ext" => %w[some/parent/child/file.ext],
+      "*.spec.ts" => %w[some/parent/child/test.spec.ts src/a.spec.ts src/e.spec.ts src/nested/b.spec.ts],
+      "{src,some}/**/[et]*.spec.ts" => %w[some/parent/child/test.spec.ts src/e.spec.ts],
+      "src/[!ae]*.ts" => %w[src/b.ts],
+      "a&(1).*" => %w[odd/a&(1).txt],
+      "odd/\\*.ts" => %w[odd/*.ts],
+      "**/src/?.ts" => %w[pkg/src/d.ts src/A.ts src/b.ts],
+      "app/**/*.ts" => [],
+      "#{root}/lib/*.ts" => %w[lib/b.ts],
+      "src/a.ts" => %w[src/A.ts],
+      "src/B.ts" => []
+    }.each { |pattern, expected| assert_equal expected, found(pattern, cwd: root), pattern }
+  end
+
+  def test_find_takes_glob_characters_in_the_searched_path_literally
+    root = tree("we[ir]d{1,2}*", "src/a.ts" => "")
+
+    assert_equal ["src/a.ts"], found("src/*.ts", cwd: root)
+    File.symlink(root, File.join(@dir, "alias"))
+    assert_equal ["src/a.ts"], found("src/*.ts", path: File.join(@dir, "alias"))
+    assert_equal ["a.ts:1: x"], listed(grep("x", cwd: tree("plain-a", "a.ts" => "x\n")))
+  end
+
+  def test_grep_filters_files_by_glob
+    assert_equal ["src/b.rb:1: needle two"], listed(grep("needle", glob: "src/*.rb"))
+    assert_equal ["src/b.rb:1: needle two"], listed(grep("needle", glob: "./src/*.rb"))
+    assert_equal ["src/b.rb:1: needle two", "src/deep/c.rb:2: Needle three"],
+                 listed(grep("needle", ignoreCase: true, glob: "*.rb"))
+    assert_equal ["crlf.txt:2: needle four", "src/root_only.txt:1: needle sub-root"],
+                 listed(grep("needle", glob: "{crlf,src/root_only}.txt"))
+    assert_equal ["src/b.rb:1: needle two"], listed(grep("needle", glob: "!{*.txt,*.log}"))
+    # A file the glob names is searched even though git ignores it.
+    assert_equal ["keep.log:1: needle kept", "skip.log:1: needle log", "src/trace.log:1: needle trace"],
+                 listed(grep("needle", glob: "*.log"))
   end
 end
 
