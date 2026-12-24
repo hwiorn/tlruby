@@ -1,0 +1,418 @@
+# frozen_string_literal: true
+
+require "test_helper"
+
+module TimedRun
+  def seconds
+    started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+    yield
+    Process.clock_gettime(Process::CLOCK_MONOTONIC) - started
+  end
+end
+
+# REQ-TYPE-1 and REQ-TYPE-2: the real bin/typecheck on a copy of the project.
+class TypecheckTest < Minitest::Test
+  include TimedRun
+  parallelize_me!
+
+  def assert_accepted(copy)
+    output, status = copy.typecheck
+    assert_predicate status, :success?, output
+  end
+
+  def assert_rejected(copy, message = "bin/typecheck accepted the change")
+    output, status = copy.typecheck
+    assert_equal false, status.success?, "#{message}\n#{output}"
+    output
+  end
+
+  def test_a_clean_copy_passes_within_120_seconds
+    ProjectCopy.open do |copy|
+      elapsed = seconds { assert_accepted(copy) }
+      assert_operator elapsed, :<=, 120
+    end
+  end
+
+  def test_rejects_a_method_without_a_signature
+    ProjectCopy.open do |copy|
+      copy.write("lib/tlruby/extra.rb", <<~RUBY)
+        module TLRuby
+          class Extra
+            def call = 1
+          end
+        end
+      RUBY
+      output = assert_rejected(copy, "bin/typecheck accepted an unsigned method")
+      assert_includes output, "lib/tlruby/extra.rb:3: method TLRuby::Extra#call has no RBS signature"
+      assert_includes output, "lib/tlruby/extra.rb:2: class TLRuby::Extra has no RBS signature"
+    end
+  end
+
+  def test_rejects_every_unsigned_definition_beside_a_signed_class
+    ProjectCopy.open do |copy|
+      copy.write("lib/tlruby/extra.rb", <<~RUBY)
+        module TLRuby
+          class Extra
+            attr_accessor :name
+            def self.build = new
+            class << self
+              def reset = nil
+            end
+            define_method(:later) { 1 }
+            alias_method :other, :later
+            Pair = Data.define(:left)
+          end
+          module Helpers
+          end
+        end
+      RUBY
+      copy.write("sig/tlruby/extra.rbs", "module TLRuby\n  class Extra\n  end\nend\n")
+      output = assert_rejected(copy)
+      [
+        [3, "method TLRuby::Extra#name"], [3, "method TLRuby::Extra#name="],
+        [4, "method TLRuby::Extra.build"], [6, "method TLRuby::Extra.reset"],
+        [8, "method TLRuby::Extra#later"], [9, "method TLRuby::Extra#other"],
+        [10, "class TLRuby::Extra::Pair"], [10, "method TLRuby::Extra::Pair#left"],
+        [12, "module TLRuby::Helpers"]
+      ].each do |line, name|
+        assert_includes output, "lib/tlruby/extra.rb:#{line}: #{name} has no RBS signature"
+      end
+    end
+  end
+
+  def test_rejects_untyped_without_a_reason_comment
+    ProjectCopy.open do |copy|
+      copy.write("lib/tlruby/extra.rb", <<~RUBY)
+        module TLRuby
+          module Extra
+            def self.pass(value) = value
+          end
+        end
+      RUBY
+      signature = <<~RBS
+        module TLRuby
+          module Extra
+            def self.pass: (untyped value) -> untyped
+          end
+        end
+      RBS
+      copy.write("sig/tlruby/extra.rbs", signature)
+      output = assert_rejected(copy, "bin/typecheck accepted untyped without a reason")
+      assert_includes output, "sig/tlruby/extra.rbs:3: untyped without a reason comment"
+
+      copy.write("sig/tlruby/extra.rbs", signature.sub("-> untyped", "-> untyped # any value passes through"))
+      assert_accepted(copy)
+
+      copy.write("sig/tlruby/extra.rbs", signature.sub("    def", "    # any value passes through\n    def"))
+      assert_accepted(copy)
+    end
+  end
+
+  def test_does_not_ask_vendor_signatures_for_reasons
+    ProjectCopy.open do |copy|
+      copy.write("sig/vendor/outside.rbs", "module Outside\n  def self.call: () -> untyped\nend\n")
+      assert_accepted(copy)
+    end
+  end
+
+  def test_fails_when_steep_is_not_installed
+    ProjectCopy.open do |copy|
+      copy.uninstall("steep")
+      output = assert_rejected(copy, "bin/typecheck passed without Steep")
+      assert_includes output, "typecheck: steep failed"
+      assert_match(/steep-\d/, output)
+    end
+  end
+
+  def test_rejects_a_wrong_return_type_and_accepts_the_fix
+    ProjectCopy.open do |copy|
+      copy.write("sig/tlruby/extra.rbs", "module TLRuby\n  module Extra\n    def self.label: () -> String\n  end\nend\n")
+      copy.write("lib/tlruby/extra.rb", "module TLRuby\n  module Extra\n    def self.label = 42\n  end\nend\n")
+      output = assert_rejected(copy)
+      assert_match(%r{^lib/tlruby/extra\.rb:3:\d+: \[error\]}, output)
+      assert_includes output, "Ruby::MethodBodyTypeMismatch"
+
+      copy.write("lib/tlruby/extra.rb", "module TLRuby\n  module Extra\n    def self.label = \"extra\"\n  end\nend\n")
+      assert_accepted(copy)
+    end
+  end
+
+  def test_rejects_a_possibly_nil_value_used_as_is
+    ProjectCopy.open do |copy|
+      copy.write("sig/tlruby/extra.rbs", <<~RBS)
+        module TLRuby
+          module Extra
+            def self.shout: (Array[String] words) -> String
+          end
+        end
+      RBS
+      copy.write("lib/tlruby/extra.rb", <<~RUBY)
+        module TLRuby
+          module Extra
+            def self.shout(words) = words.first.upcase
+          end
+        end
+      RUBY
+      output = assert_rejected(copy)
+      assert_match(%r{^lib/tlruby/extra\.rb:3:\d+: \[error\]}, output)
+      assert_includes output, "Ruby::NoMethod"
+    end
+  end
+
+  def test_rejects_a_gem_without_signatures_until_it_is_declared
+    ProjectCopy.open do |copy|
+      copy.write("sig/tlruby/extra.rbs", "module TLRuby\n  module Extra\n    def self.build: () -> void\n  end\nend\n")
+      copy.write("lib/tlruby/extra.rb", <<~RUBY)
+        require "concurrent/map"
+
+        module TLRuby
+          module Extra
+            def self.build
+              Concurrent::Map.new
+            end
+          end
+        end
+      RUBY
+      output = assert_rejected(copy, "bin/typecheck accepted a gem without signatures")
+      assert_match(%r{^lib/tlruby/extra\.rb:6:\d+: \[error\]}, output)
+      assert_includes output, "Ruby::UnknownConstant"
+
+      copy.write("sig/vendor/concurrent.rbs", "module Concurrent\n  class Map\n    def initialize: () -> void\n  end\nend\n")
+      assert_accepted(copy)
+    end
+  end
+
+  def test_rejects_an_invalid_signature
+    ProjectCopy.open do |copy|
+      copy.write("sig/tlruby/extra.rbs", "module TLRuby\n  class Extra < Missing\n  end\nend\n")
+      output = assert_rejected(copy)
+      assert_includes output, "typecheck: rbs validate failed"
+    end
+  end
+
+  def test_rejects_steep_ignore_without_a_reason_comment
+    ProjectCopy.open do |copy|
+      copy.write("sig/tlruby/extra.rbs", <<~RBS)
+        module TLRuby
+          module Extra
+            def self.line: () -> void
+            def self.block: () -> void
+          end
+        end
+      RBS
+      source = <<~RUBY
+        module TLRuby
+          module Extra
+            def self.line
+              42.upcase # steep:ignore NoMethod
+            end
+
+            def self.block
+              # steep:ignore:start
+              42.upcase
+              # steep:ignore:end
+            end
+          end
+        end
+      RUBY
+      copy.write("lib/tlruby/extra.rb", source)
+      output = assert_rejected(copy, "bin/typecheck accepted steep:ignore without a reason")
+      assert_includes output, "lib/tlruby/extra.rb:4: steep:ignore without a reason comment"
+      assert_includes output, "lib/tlruby/extra.rb:8: steep:ignore without a reason comment"
+      refute_includes output, "lib/tlruby/extra.rb:10:"
+
+      explained = source.sub("      42.upcase # steep", "      # upcase is added at run time\n      42.upcase # steep")
+                        .sub("      # steep:ignore:start", "      # upcase is added at run time\n      # steep:ignore:start")
+      copy.write("lib/tlruby/extra.rb", explained)
+      assert_accepted(copy)
+    end
+  end
+
+  def test_rejects_inline_untyped_without_a_reason_comment
+    ProjectCopy.open do |copy|
+      copy.write("sig/tlruby/extra.rbs", <<~RBS)
+        module TLRuby
+          module Extra
+            def self.asserted: () -> String
+            def self.annotated: () -> String
+            def self.applied: () -> Array[String]
+          end
+        end
+      RBS
+      source = <<~RUBY
+        module TLRuby
+          module Extra
+            def self.asserted
+              42 #: untyped
+            end
+
+            def self.annotated
+              # @type var first: untyped
+              # @type var second: Array[untyped]
+              first = 42
+              second = [first]
+              second.first
+            end
+
+            def self.applied
+              [1].map { _1 } #$ untyped
+            end
+          end
+        end
+      RUBY
+      copy.write("lib/tlruby/extra.rb", source)
+      output = assert_rejected(copy, "bin/typecheck accepted an inline untyped without a reason")
+      [4, 8, 9, 16].each do |line|
+        assert_includes output, "lib/tlruby/extra.rb:#{line}: untyped without a reason comment"
+      end
+
+      explained = source.sub("#: untyped", "#: untyped # the value is checked by the caller")
+                        .sub("      # @type var first", "      # both hold whatever the caller sent\n      # @type var first")
+                        .sub("      # @type var second", "      # as above\n      # @type var second")
+                        .sub("      [1].map", "      # the element type is chosen by the block\n      [1].map")
+      copy.write("lib/tlruby/extra.rb", explained)
+      assert_accepted(copy)
+    end
+  end
+end
+
+# REQ-TYPE-3: the real bin/test --rbs on a copy of the project.
+class RuntimeTypeCheckTest < Minitest::Test
+  include TimedRun
+  parallelize_me!
+
+  def write_sample(copy, signature:, body:, call:, requires: [])
+    copy.write("sig/tlruby/sample.rbs", "module TLRuby\n  module Sample\n    #{signature}\n  end\nend\n")
+    copy.write("lib/tlruby/sample.rb", "module TLRuby\n  module Sample\n    #{body}\n  end\nend\n")
+    copy.write("test/sample_test.rb", <<~RUBY)
+      require "test_helper"
+      #{[*requires, "tlruby/sample"].map { |name| "require #{name.dump}" }.join("\n")}
+
+      class SampleTest < Minitest::Test
+        def test_call
+          #{call}
+        end
+      end
+    RUBY
+  end
+
+  # The unit test passes without the check, so only the check can fail it.
+  def assert_only_the_runtime_check_fails(copy)
+    output, status = copy.run("bin/test", "test/sample_test.rb")
+    assert_predicate status, :success?, output
+
+    output, status = copy.run("bin/test", "--rbs", "test/sample_test.rb")
+    assert_equal false, status.success?, "the runtime check accepted a wrong value\n#{output}"
+    assert_match(/0 failures, 1 errors/, output)
+    output
+  end
+
+  def test_fails_on_a_return_value_that_does_not_match
+    ProjectCopy.open do |copy|
+      write_sample(copy, signature: "def self.label: () -> String", body: "def self.label = 42",
+                         call: "assert TLRuby::Sample.label")
+      output = assert_only_the_runtime_check_fails(copy)
+      assert_includes output, "TLRuby::Sample.label"
+      assert_includes output, "expected `::String`"
+    end
+  end
+
+  def test_fails_on_an_argument_that_does_not_match
+    ProjectCopy.open do |copy|
+      write_sample(copy, signature: "def self.echo: (String value) -> void", body: "def self.echo(value) = value",
+                         call: "assert TLRuby::Sample.echo(42)")
+      output = assert_only_the_runtime_check_fails(copy)
+      assert_includes output, "TLRuby::Sample.echo"
+      assert_includes output, "expected `::String`"
+    end
+  end
+
+  def test_fails_on_a_wrong_type_sent_by_an_external_server
+    ProjectCopy.open do |copy|
+      write_sample(copy, signature: "def self.label: (String body) -> String",
+                         body: "def self.label(body) = JSON.parse(body).fetch(\"name\")",
+                         requires: %w[json socket], call: <<~RUBY)
+                           server = TCPServer.new("127.0.0.1", 0)
+                           sender = Thread.new do
+                             client = server.accept
+                             client.write('{"name": 42}')
+                             client.close
+                           end
+                           body = TCPSocket.open("127.0.0.1", server.addr[1], &:read)
+                           sender.join
+                           server.close
+                           assert TLRuby::Sample.label(body)
+                         RUBY
+      output = assert_only_the_runtime_check_fails(copy)
+      assert_includes output, "TLRuby::Sample.label"
+      assert_includes output, "expected `::String`"
+    end
+  end
+
+  def test_unit_tests_with_the_check_on_finish_within_five_minutes
+    ProjectCopy.open do |copy|
+      write_sample(copy, signature: "def self.label: () -> String", body: "def self.label = \"sample\"",
+                         call: "assert_equal \"sample\", TLRuby::Sample.label")
+      # Every unit test of the project, plus the sample. This file is left out: it would run itself.
+      others = Dir["test/**/*_test.rb", base: ProjectCopy::ROOT] - ["test/typecheck_test.rb"]
+      others.each { |path| copy.write(path, File.read(File.join(ProjectCopy::ROOT, path))) }
+      elapsed = seconds do
+        output, status = copy.run("bin/test", "--rbs", "test/sample_test.rb", *others)
+        assert_predicate status, :success?, output
+      end
+      assert_operator elapsed, :<=, 300
+    end
+  end
+end
+
+# The skeleton command, so the runtime check has real TLRuby code to watch.
+class CLITest < Minitest::Test
+  def run_cli(*argv)
+    require "tlruby"
+    out = StringIO.new
+    err = StringIO.new
+    [TLRuby::CLI.run(argv, out: out, err: err), out.string, err.string]
+  end
+
+  def test_version_prints_the_name_and_version
+    assert_equal [0, "tlruby 0.1.0\n", ""], run_cli("--version")
+  end
+
+  def test_anything_else_prints_usage_and_fails
+    assert_equal [1, "", "usage: tlruby --version\n"], run_cli("--nope")
+    assert_equal [1, "", "usage: tlruby --version\n"], run_cli
+  end
+
+  def test_the_executable_answers_version
+    output, status = Open3.capture2e(File.join(ProjectCopy::ROOT, "exe/tlruby"), "--version")
+    assert_predicate status, :success?, output
+    assert_equal "tlruby 0.1.0\n", output
+  end
+end
+
+class ProofScriptTest < Minitest::Test
+  def test_an_unknown_scene_fails
+    output, status = Open3.capture2e(File.join(ProjectCopy::ROOT, "script/proof"), "99")
+    assert_equal false, status.success?, output
+    assert_includes output, "unknown scene 99"
+    refute_includes output, "PROOF OK"
+  end
+end
+
+class GemPackageTest < Minitest::Test
+  def specification = Gem::Specification.load(File.join(ProjectCopy::ROOT, "tlruby.gemspec"))
+
+  def test_ships_the_mit_license_of_the_owner
+    assert_equal "MIT", specification.license
+    assert_includes specification.files, "LICENSE"
+    license = File.read(File.join(ProjectCopy::ROOT, "LICENSE"))
+    assert_includes license, "MIT License"
+    assert_includes license, "Copyright (c) 2026 Tim Lee\n"
+  end
+
+  def test_names_the_author_without_an_email_or_homepage
+    assert_equal ["Tim Lee"], specification.authors
+    assert_nil specification.email
+    assert_nil specification.homepage
+  end
+end

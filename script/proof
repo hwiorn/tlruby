@@ -1,0 +1,30 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# Usage: script/proof N
+# Runs scene N against the real executable and prints PROOF OK.
+
+require "open3"
+
+ROOT = File.dirname(__dir__)
+
+def run_step(*command, expected_output: nil)
+  output, status = Open3.capture2e(*command, chdir: ROOT)
+  puts "$ #{command.join(" ")}", output
+  return if status.success? && (expected_output.nil? || output == expected_output)
+
+  abort "script/proof: #{command.join(" ")} did not give the expected result (#{status})"
+end
+
+SCENES = {
+  "1" => lambda do
+    run_step("exe/tlruby", "--version", expected_output: "tlruby 0.1.0\n")
+    run_step("bin/typecheck")
+  end
+}.freeze
+
+scene = SCENES[ARGV.first] if ARGV.size == 1
+abort "script/proof: unknown scene #{ARGV.join(" ")}; known scenes: #{SCENES.keys.join(", ")}" unless scene
+
+scene.call
+puts "PROOF OK"

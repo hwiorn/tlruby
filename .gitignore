@@ -1,0 +1,6 @@
+vendor/
+.bundle/
+.omnia/
+.omx/
+.scheherazade/
+handoff/

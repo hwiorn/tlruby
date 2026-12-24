@@ -1,0 +1,283 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# The type gate: rbs validate, Steep strict with zero diagnostics, and rules
+# neither of them enforces (bin/typecheck --signatures): every class, module and
+# method in lib/ has an RBS signature, and every `untyped` in sig/ outside
+# sig/vendor, every inline `untyped` annotation in lib/ and every `steep:ignore`
+# has a reason comment on its line or on the line above.
+
+require "rbconfig"
+
+ROOT = File.dirname(__dir__)
+
+Dir.chdir(ROOT)
+ENV["BUNDLE_GEMFILE"] = File.join(ROOT, "Gemfile")
+
+unless ARGV == ["--signatures"]
+  abort "usage: bin/typecheck" unless ARGV.empty?
+
+  stages = {
+    "rbs validate" => %w[bundle exec rbs -I sig validate],
+    "steep" => %w[bundle exec steep check --severity-level=hint],
+    "signature check" => [RbConfig.ruby, File.join(ROOT, "bin/typecheck"), "--signatures"]
+  }
+  # Every stage runs, so one run reports everything. A command that cannot
+  # start makes system return nil, which fails like a non-zero exit.
+  failed = stages.reject { |_, command| system(*command) }.keys
+  failed.each { |name| puts "typecheck: #{name} failed" }
+  puts "typecheck: OK" if failed.empty?
+  exit(failed.empty? ? 0 : 1)
+end
+
+require "bundler/setup"
+require "prism"
+require "rbs"
+
+# Walks one Ruby file and records [line, kind, full name] of each definition.
+class Definitions < Prism::Visitor
+  attr_reader :found
+
+  def initialize
+    super
+    @found = []
+    @namespace = ""
+    @singleton = false
+  end
+
+  def visit_module_node(node) = enter("module", node.constant_path, node) { visit_child_nodes(node) }
+
+  def visit_class_node(node)
+    enter("class", node.constant_path, node) do
+      record_members(node.superclass)
+      visit_child_nodes(node)
+    end
+  end
+
+  def visit_singleton_class_node(node)
+    record(node, "singleton class of", node.expression.slice) unless node.expression.is_a?(Prism::SelfNode)
+    outer = @singleton
+    @singleton = true
+    visit_child_nodes(node)
+    @singleton = outer
+  end
+
+  def visit_constant_write_node(node) = visit_constant(node, node.name.to_s)
+  def visit_constant_path_write_node(node) = visit_constant(node, node.target.slice)
+
+  def visit_def_node(node)
+    case node.receiver
+    when nil then record_method(node, node.name, singleton: @singleton)
+    when Prism::SelfNode then record_method(node, node.name, singleton: true)
+    else record(node, "method on an object", "#{node.receiver.slice}.#{node.name}")
+    end
+    visit_child_nodes(node)
+  end
+
+  def visit_alias_method_node(node)
+    record_named(node, node.new_name, singleton: @singleton)
+    visit_child_nodes(node)
+  end
+
+  def visit_call_node(node)
+    record_call(node) if node.receiver.nil? || node.receiver.is_a?(Prism::SelfNode)
+    visit_child_nodes(node)
+  end
+
+  private
+
+  def record_call(node)
+    arguments = node.arguments&.arguments || []
+    case node.name
+    when :attr_reader, :attr_writer, :attr_accessor
+      arguments.each do |argument|
+        record_named(node, argument, singleton: @singleton) unless node.name == :attr_writer
+        record_named(node, argument, singleton: @singleton, suffix: "=") unless node.name == :attr_reader
+      end
+    when :define_method, :alias_method
+      record_named(node, arguments.first, singleton: @singleton) unless arguments.empty?
+    when :define_singleton_method
+      record_named(node, arguments.first, singleton: true) unless arguments.empty?
+    end
+  end
+
+  # `Data.define`, `Struct.new`, `Class.new` and `Module.new` assigned to a
+  # constant define a class or module without the keyword.
+  def visit_constant(node, name)
+    kind = defined_kind(node.value)
+    return visit_child_nodes(node) unless kind
+
+    enter(kind, name, node) do
+      record_members(node.value)
+      visit_child_nodes(node)
+    end
+  end
+
+  def defined_kind(value)
+    return unless value.is_a?(Prism::CallNode) && value.receiver
+
+    case [value.receiver.slice.delete_prefix("::"), value.name]
+    in ["Data", :define] | ["Struct", :new] | ["Class", :new] then "class"
+    in ["Module", :new] then "module"
+    else nil
+    end
+  end
+
+  def record_members(value)
+    return unless value && defined_kind(value) == "class" && value.receiver.slice.match?(/\A(::)?(Data|Struct)\z/)
+
+    writable = value.receiver.slice.end_with?("Struct")
+    (value.arguments&.arguments || []).grep(Prism::SymbolNode).each do |member|
+      record_named(value, member, singleton: false)
+      record_named(value, member, singleton: false, suffix: "=") if writable
+    end
+  end
+
+  def enter(kind, name, node)
+    name = name.is_a?(String) ? name : name.slice
+    outer = @namespace
+    singleton = @singleton
+    @namespace = if name.start_with?("::") || outer.empty?
+                   name.delete_prefix("::")
+                 else
+                   "#{outer}::#{name}"
+                 end
+    @singleton = false
+    record(node, kind, @namespace)
+    yield
+    @namespace = outer
+    @singleton = singleton
+  end
+
+  def record_named(node, argument, singleton:, suffix: "")
+    case argument
+    when Prism::SymbolNode, Prism::StringNode
+      record_method(node, "#{argument.unescaped}#{suffix}", singleton: singleton)
+    else
+      record(node, "method with a computed name", argument.slice)
+    end
+  end
+
+  def record_method(node, name, singleton:)
+    owner = @namespace.empty? ? "Object" : @namespace
+    record(node, "method", "#{owner}#{singleton ? "." : "#"}#{name}")
+  end
+
+  def record(node, kind, name)
+    @found << [node.location.start_line, kind, name]
+  end
+end
+
+# Lists what lib/ defines and sig/ does not declare, and every way around the
+# type check that gives no reason.
+class SignatureCheck
+  IGNORE = /\A#\s*steep:ignore(?!:end)\b/
+  # `#:` and `#$` assert a type at the start of a comment; Steep finds `@type` anywhere in one.
+  ANNOTATION = /\A#(?:\s*[:$]|.*@type\s)/
+  DIRECTIVE = Regexp.union(/\A#\s*steep:ignore/, ANNOTATION)
+  SAME_LINE_REASON = /\A#.+#\s*\S/
+
+  def initialize
+    @types = {}
+    @methods = {}
+  end
+
+  def problems
+    Dir["sig/**/*.rbs"].sort.each { |path| declare(parse_signature(path), "") }
+    unsigned_definitions + unexplained_untyped + unexplained_comments
+  end
+
+  private
+
+  def parse_signature(path)
+    RBS::Parser.parse_signature(RBS::Buffer.new(name: path, content: File.read(path))).last
+  end
+
+  def declare(nodes, namespace)
+    nodes.each do |node|
+      case node
+      when RBS::AST::Declarations::Class, RBS::AST::Declarations::Module
+        name = node.name.absolute? ? node.name.to_s.delete_prefix("::") : qualify(namespace, node.name.to_s)
+        @types[name] = true
+        declare(node.members, name)
+      when RBS::AST::Members::MethodDefinition
+        declare_method(namespace, node.kind, node.name)
+      when RBS::AST::Members::AttrReader
+        declare_method(namespace, node.kind, node.name)
+      when RBS::AST::Members::AttrWriter
+        declare_method(namespace, node.kind, "#{node.name}=")
+      when RBS::AST::Members::AttrAccessor
+        declare_method(namespace, node.kind, node.name)
+        declare_method(namespace, node.kind, "#{node.name}=")
+      when RBS::AST::Members::Alias
+        declare_method(namespace, node.kind, node.new_name)
+      end
+    end
+  end
+
+  def declare_method(namespace, kind, name)
+    @methods["#{namespace}##{name}"] = true unless kind == :singleton
+    @methods["#{namespace}.#{name}"] = true unless kind == :instance
+  end
+
+  def qualify(namespace, name) = namespace.empty? ? name : "#{namespace}::#{name}"
+
+  def unsigned_definitions
+    Dir["lib/**/*.rb"].sort.flat_map do |path|
+      result = Prism.parse_file(path)
+      next ["#{path}: does not parse"] unless result.success?
+
+      definitions = Definitions.new
+      result.value.accept(definitions)
+      definitions.found.filter_map do |line, kind, name|
+        signed = %w[class module].include?(kind) ? @types[name] : @methods[name]
+        "#{path}:#{line}: #{kind} #{name} has no RBS signature" unless signed
+      end
+    end
+  end
+
+  def unexplained_untyped
+    Dir["sig/**/*.rbs"].sort.reject { |path| path.start_with?("sig/vendor/") }.flat_map do |path|
+      tokens = RBS::Parser.lex(File.read(path)).value
+      comments = tokens.select { |token| %i[tCOMMENT tLINECOMMENT].include?(token.type) }
+                       .reject { |token| token.location.source.delete_prefix("#").strip.empty? }
+      same_line = comments.to_h { |token| [token.location.start_line, true] }
+      line_above = comments.select { |token| token.type == :tLINECOMMENT }
+                           .to_h { |token| [token.location.start_line + 1, true] }
+      lines = tokens.select { |token| token.type == :kUNTYPED }.map { |token| token.location.start_line }
+      lines.uniq.reject { |line| same_line[line] || line_above[line] }
+           .map { |line| "#{path}:#{line}: untyped without a reason comment" }
+    end
+  end
+
+  # A `steep:ignore` with text after it is not a directive to Steep, and `@type`
+  # with text after it is a syntax error, so their reason goes on the line above.
+  def unexplained_comments
+    Dir["lib/**/*.rb"].sort.flat_map do |path|
+      comments = Prism.parse_file(path).comments.grep(Prism::InlineComment)
+      line_above = comments.reject { |comment| comment.trailing? || !reason?(comment.slice) }
+                           .to_h { |comment| [comment.location.start_line + 1, true] }
+      comments.filter_map do |comment|
+        line = comment.location.start_line
+        found = suppression(comment.slice)
+        next unless found && !line_above[line] && !comment.slice.match?(SAME_LINE_REASON)
+
+        "#{path}:#{line}: #{found} without a reason comment"
+      end
+    end
+  end
+
+  def reason?(text) = !text.match?(DIRECTIVE) && !text.delete_prefix("#").strip.empty?
+
+  def suppression(text)
+    if text.match?(IGNORE)
+      "steep:ignore"
+    elsif text.match?(ANNOTATION) && text.match?(/\buntyped\b/)
+      "untyped"
+    end
+  end
+end
+
+problems = SignatureCheck.new.problems
+puts problems
+exit(problems.empty? ? 0 : 1)

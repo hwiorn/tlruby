@@ -1,0 +1,9 @@
+module TLRuby
+  module CLI
+    interface _Output
+      def puts: (String line) -> void
+    end
+
+    def self.run: (Array[String] argv, ?out: _Output, ?err: _Output) -> Integer
+  end
+end
