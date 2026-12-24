@@ -21,7 +21,8 @@ module TLRuby
       # Every message of the conversation so far.
       attr_reader messages: Array[LLM::message]
 
-      def initialize: (client: _Client, pipeline: Tools::Pipeline, model: String) -> void
+      def initialize: (client: _Client, pipeline: Tools::Pipeline, model: String,
+                       ?messages: Array[LLM::message]) -> void
 
       # Taken before the next request, one message a turn.
       def steer: (LLM::UserMessage message) -> void

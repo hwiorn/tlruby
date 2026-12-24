@@ -5,6 +5,7 @@
 
 require "async"
 require_relative "../agent/loop"
+require_relative "../session/store"
 
 module TLRuby
   module Modes
@@ -19,15 +20,26 @@ module TLRuby
         answer ? report(answer, out, err) : 0
       end
 
-      # Returns the last answer, or nil when there was nothing to ask.
+      # Goes on with the session's conversation, recording each message as it
+      # ends. Returns the last answer, or nil when there is none.
       def self.converse(prompts, model, kernel)
+        session = kernel.service("session") #: Session::Store
+        history = session.resume
+        session.start(provider: "anthropic", model: model)
         pipeline = kernel.service("tools") #: Tools::Pipeline
-        agent = Agent::Loop.new(client: kernel.service("llm"), pipeline: pipeline, model: model)
+        agent = Agent::Loop.new(client: kernel.service("llm"), pipeline: pipeline, model: model, messages: history)
         # One reactor for every prompt, so they share a connection.
         Sync do
-          prompts.each { |prompt| agent.run([LLM::UserMessage.new(content: prompt)]) }
+          prompts.each { |prompt| ask(agent, session, prompt) }
         end
         agent.messages.filter_map { |message| message if message.is_a?(LLM::AssistantMessage) }.last
+      end
+
+      def self.ask(agent, session, prompt)
+        agent.run([LLM::UserMessage.new(content: [LLM::Text.new(prompt)])]) do |event|
+          said = event.message
+          session.record(said) if said && event.type == "message_end"
+        end
       end
 
       def self.report(answer, out, err)
@@ -46,7 +58,7 @@ module TLRuby
 
       def self.clean(text) = text.scrub("").gsub(CONTROL, "")
 
-      private_class_method :converse, :report, :clean
+      private_class_method :converse, :ask, :report, :clean
     end
   end
 end

@@ -19,11 +19,12 @@ module TLRuby
       # @dynamic messages
       attr_reader :messages
 
-      def initialize(client:, pipeline:, model:)
+      # +messages+ is a conversation to go on with.
+      def initialize(client:, pipeline:, model:, messages: [])
         @client = client
         @pipeline = pipeline
         @model = model
-        @messages = []
+        @messages = messages.dup
         @steering = []
         @follow_ups = []
         @running = false
@@ -216,7 +217,7 @@ module TLRuby
 
       def result_message(call, result)
         LLM::ToolResultMessage.new(tool_call_id: call.id, tool_name: call.name, content: result.content,
-                                   is_error: result.is_error)
+                                   is_error: result.is_error, details: result.details)
       end
     end
   end

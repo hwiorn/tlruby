@@ -33,10 +33,12 @@ module TLRuby
     end
 
     class Options
-      attr_reader model: String
+      attr_reader model: String?
       attr_reader messages: Array[String]
+      attr_reader session: String?
+      attr_reader no_session: bool
 
-      def initialize: (model: String, messages: Array[String]) -> void
+      def initialize: (model: String?, messages: Array[String], session: String?, no_session: bool) -> void
     end
 
     def self.run: (Array[String] argv, ?out: _Output, ?err: _Output, ?input: _Input, ?env: LLM::Anthropic::_Env,
@@ -48,6 +50,9 @@ module TLRuby
     def self.parse: (Array[String] argv) -> Options?
     def self.print_mode: (Options options, out: _Output, err: _Output, input: _Input, env: LLM::Anthropic::_Env,
                            tools: Array[String]) -> Integer
+    def self.open_session: (Options options, String home, _Output err) -> Session::Store
+    def self.in_folder_of: (Session::Store session) { () -> Integer } -> Integer
+    def self.model_for: (Options options, Session::Store session, _Output err) -> String
     def self.prompts: (Array[String] messages, _Input input) -> Array[String]
     def self.text: (String bytes) -> String
   end

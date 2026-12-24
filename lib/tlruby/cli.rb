@@ -35,12 +35,14 @@ module TLRuby
     end
 
     class Options
-      # @dynamic model, messages
-      attr_reader :model, :messages
+      # @dynamic model, messages, session, no_session
+      attr_reader :model, :messages, :session, :no_session
 
-      def initialize(model:, messages:)
+      def initialize(model:, messages:, session:, no_session:)
         @model = model
         @messages = messages
+        @session = session
+        @no_session = no_session
       end
     end
 
@@ -66,25 +68,28 @@ module TLRuby
 
     # Reads `-p` the way Pi does. Returns nil for what tlruby cannot do yet.
     def self.parse(argv)
-      model = DEFAULT_MODEL
+      model = nil #: String?
+      session = nil #: String?
       messages = [] #: Array[String]
       print = false
+      no_session = false
       rest = argv.map { |argument| text(argument) }
       while (argument = rest.shift)
         case argument
         when "-p", "--print" then print = true
-        when "--model"
+        when "--no-session" then no_session = true
+        when "--model", "--session"
           value = rest.shift
           return nil unless value
 
-          model = value
+          argument == "--model" ? model = value : session = value
         else
           return nil if argument.start_with?("@") || (argument.start_with?("-") && !argument.start_with?("---"))
 
           messages << argument
         end
       end
-      Options.new(model: model, messages: messages) if print
+      Options.new(model: model, messages: messages, session: session, no_session: no_session) if print
     end
 
     # A kernel with every built-in plugin loaded, +tools+ naming what the model
@@ -103,15 +108,70 @@ module TLRuby
       kernel
     end
 
+    # The session is opened first, and the rest runs in its directory, so that
+    # the tools work where the conversation did.
     def self.print_mode(options, out:, err:, input:, env:, tools:)
       require_relative "modes/print"
 
-      kernel = boot(env, warnings: err, tools: tools)
+      session = open_session(options, env["HOME"].to_s, err)
       begin
-        Modes::Print.run(prompts(options.messages, input), model: options.model, kernel: kernel, out: out, err: err)
+        in_folder_of(session) do
+          kernel = boot(env, warnings: err, tools: tools)
+          begin
+            kernel.load(Session::Plugin.new(session, warnings: err))
+            Modes::Print.run(prompts(options.messages, input), model: model_for(options, session, err),
+                                                               kernel: kernel, out: out, err: err)
+          ensure
+            kernel.plugins.reverse_each { |name| kernel.unload(name) }
+          end
+        end
       ensure
-        kernel.plugins.reverse_each { |name| kernel.unload(name) }
+        session.close
       end
+    end
+
+    # As in Pi, --no-session wins over --session.
+    def self.open_session(options, home, err)
+      cwd = Dir.pwd
+      return Session::Store.memory(cwd: cwd) if options.no_session
+
+      # An empty name is no name, as in Pi.
+      argument = options.session.to_s
+      if !argument.empty?
+        path = Session::Store.find(argument, home: home, cwd: cwd)
+        Session::Store.open(path, cwd: cwd, warnings: err)
+      elsif home.empty?
+        err.puts "warning: HOME is not set, so this conversation is not saved"
+        Session::Store.memory(cwd: cwd)
+      else
+        Session::Store.create(Session::Store.folder(home, cwd), cwd: cwd, warnings: err)
+      end
+    end
+
+    def self.in_folder_of(session)
+      folder = session.cwd
+      return yield if !folder || folder == Dir.pwd
+
+      unless File.directory?(folder)
+        raise Session::Error, "Stored session working directory does not exist: #{folder}\n" \
+                              "Session file: #{session.path}\nCurrent working directory: #{Dir.pwd}"
+      end
+
+      Dir.chdir(folder) { yield }
+    end
+
+    # A resumed conversation keeps its model unless --model names another.
+    def self.model_for(options, session, err)
+      named = options.model
+      return named if named
+
+      provider, model = session.model
+      return DEFAULT_MODEL unless provider && model
+      return model if provider == "anthropic"
+
+      err.puts "warning: the session used #{provider}/#{model}, which tlruby cannot use yet, " \
+               "so #{DEFAULT_MODEL} is used"
+      DEFAULT_MODEL
     end
 
     # Piped text goes in front of the first message, as in Pi.
@@ -125,6 +185,6 @@ module TLRuby
     # Arguments and input are UTF-8 whatever the locale says.
     def self.text(bytes) = bytes.dup.force_encoding(Encoding::UTF_8).scrub("")
 
-    private_class_method :parse, :print_mode, :prompts, :text
+    private_class_method :parse, :print_mode, :open_session, :in_folder_of, :model_for, :prompts, :text
   end
 end

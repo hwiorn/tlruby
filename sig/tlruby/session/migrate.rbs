@@ -1,0 +1,13 @@
+module TLRuby
+  module Session
+    module Migrate
+      def self.call: (Array[record] records) -> bool
+
+      private
+
+      def self.to_v2: (Array[record] records) -> void
+      def self.to_v3: (Array[record] records) -> void
+      def self.keep_by_id: (Array[record] records, record compaction) -> void
+    end
+  end
+end

@@ -69,23 +69,25 @@ class FakeLLM
     [message_start, *text_block(0, *pieces), *message_end(stop_reason)]
   end
 
-  # A reply in which the model calls tools, each given as [id, name, arguments].
   # Arguments that are a String are sent as they are, as the text of the JSON.
+  def self.tool_block(index, id, name, arguments)
+    json = arguments.is_a?(String) ? arguments : JSON.generate(arguments)
+    block(index, { type: "tool_use", id: id, name: name, input: {} }, { type: "input_json_delta", partial_json: json })
+  end
+
+  # A reply in which the model calls tools, each given as [id, name, arguments].
   def self.tool_events(*calls)
-    blocks = calls.each_with_index.flat_map do |(id, name, arguments), index|
-      json = arguments.is_a?(String) ? arguments : JSON.generate(arguments)
-      block(index, { type: "tool_use", id: id, name: name, input: {} },
-            { type: "input_json_delta", partial_json: json })
-    end
+    blocks = calls.each_with_index.flat_map { |(id, name, arguments), index| tool_block(index, id, name, arguments) }
     [message_start, *blocks, *message_end("tool_use")]
   end
 
   # Runs the real exe/tlruby against +url+ with a temporary HOME.
-  # Returns stdout, stderr and the process status.
-  def self.tlruby(url, *args, stdin: "", env: {}, home: nil, command: EXE)
+  # Returns stdout, stderr and the process status. +spawn+ takes what
+  # Process.spawn does, such as chdir.
+  def self.tlruby(url, *args, stdin: "", env: {}, home: nil, command: EXE, **spawn)
     Dir.mktmpdir("tlruby-home") do |temporary|
       out, err, status = Open3.capture3(environment(url, home || temporary, env), command, *args,
-                                        stdin_data: stdin, binmode: true)
+                                        stdin_data: stdin, binmode: true, **spawn)
       [out.force_encoding(Encoding::UTF_8), err.force_encoding(Encoding::UTF_8), status]
     end
   end
@@ -159,6 +161,9 @@ class FakeLLM
         @requests << request
         @replies.size > 1 ? @replies.shift : @replies.first
       end
+      # A reply that depends on what was asked, such as a model that repeats a
+      # call it cannot see the answer to.
+      reply = reply.call(request) if reply.respond_to?(:call)
       break unless answer(socket, reply)
     end
     socket.close unless socket.closed?

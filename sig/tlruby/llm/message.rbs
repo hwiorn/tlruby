@@ -49,6 +49,7 @@ module TLRuby
       attr_reader mime_type: String
 
       def initialize: (data: String, mime_type: String) -> void
+      def to_h: () -> Hash[Symbol, String]
     end
 
     class Usage
@@ -68,6 +69,8 @@ module TLRuby
       attr_reader timestamp: Integer
 
       def initialize: (content: String | Array[input], ?timestamp: Integer) -> void
+      # untyped: the JSON a session records.
+      def to_h: () -> Hash[Symbol, untyped]
     end
 
     class ToolResultMessage
@@ -76,9 +79,14 @@ module TLRuby
       attr_reader content: Array[input]
       attr_reader is_error: bool
       attr_reader timestamp: Integer
+      # untyped: whatever a tool tells the screen about its run.
+      attr_reader details: Hash[Symbol, untyped]
 
-      def initialize: (tool_call_id: String, tool_name: String, content: Array[input], ?is_error: bool, ?timestamp: Integer) -> void
+      # untyped: see details.
+      def initialize: (tool_call_id: String, tool_name: String, content: Array[input], ?is_error: bool, ?timestamp: Integer, ?details: Hash[Symbol, untyped]) -> void
       def with_id: (String id) -> ToolResultMessage
+      # untyped: the JSON a session records.
+      def to_h: () -> Hash[Symbol, untyped]
     end
 
     class AssistantMessage

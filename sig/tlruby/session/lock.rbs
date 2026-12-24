@@ -1,0 +1,25 @@
+module TLRuby
+  module Session
+    class Lock
+      PATIENCE: Float
+
+      @file: File?
+      @path: String
+
+      def self.acquire: (String session, warnings: Kernel::_Warnings) -> Lock
+
+      private
+
+      def self.attempt: (File file, String path, String session, Kernel::_Warnings warnings) -> Lock?
+      def self.current?: (File file, String path) -> bool
+      def self.in_use: (String session, String path) -> String
+      def self.holder: (String path) -> Integer?
+      def self.running?: (Integer pid) -> bool
+
+      public
+
+      def initialize: (File? file, String path) -> void
+      def release: () -> void
+    end
+  end
+end

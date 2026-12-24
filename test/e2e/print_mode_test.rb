@@ -2,8 +2,11 @@
 
 require "test_helper"
 require "support/fake_llm"
+require "support/session_files"
 
 class PrintModeTest < Minitest::Test
+  include SessionFiles
+
   def prints(url, *args, **options)
     out, err, status = FakeLLM.tlruby(url, *args, **options)
     assert_equal ["", 0], [err, status.exitstatus]
@@ -332,7 +335,7 @@ class PrintModeTest < Minitest::Test
   end
 
   def snapshot(directory)
-    Dir.glob("**/*", File::FNM_DOTMATCH, base: directory).sort.to_h do |path|
+    Dir.glob(File.join("**", "*"), File::FNM_DOTMATCH, base: directory).sort.to_h do |path|
       full = File.join(directory, path)
       [path, [File.lstat(full).mtime, File.file?(full) ? File.binread(full) : nil]]
     end
@@ -363,6 +366,215 @@ class PrintModeTest < Minitest::Test
       FakeLLM.run(text: "ok") do |url, server|
         assert_pi_untouched(home, url, server, env: { "PI_CODING_AGENT_DIR" => agent })
       end
+    end
+  end
+
+  def in_a_project
+    Dir.mktmpdir("tlruby-sessions") do |root|
+      home = File.join(root, "home")
+      project = File.join(root, "my:project")
+      Dir.mkdir(home)
+      Dir.mkdir(project)
+      yield home, project, root
+    end
+  end
+
+  def sent_texts(request)
+    request.json.fetch("messages").map { |message| message.fetch("content")[0]["text"] }
+  end
+
+  def test_print_mode_saves_a_session_where_pi_s_layout_puts_it
+    in_a_project do |home, project|
+      FakeLLM.run(text: "ok") do |url, _server|
+        prints(url, "-p", "hi", home: home, chdir: project)
+      end
+
+      folder = session_folder(home, project)
+      assert_equal [folder], Dir.glob(File.join(home, ".tlruby", "agent", "sessions", "*"))
+      name, = Dir.children(folder)
+      head, *rest = records(File.join(folder, name))
+      assert_equal "#{head["timestamp"].tr(":.", "-")}_#{head["id"]}.jsonl", name
+      assert_equal File.realpath(project), head["cwd"]
+      assert_equal %w[model_change thinking_level_change message message], rest.map { |record| record["type"] }
+      refute_path_exists File.join(home, ".pi")
+    end
+  end
+
+  def test_session_files_can_only_be_read_by_their_owner_under_a_wide_umask
+    [0o022, 0o000].each do |mask|
+      in_a_project do |home, project|
+        look = "find #{home}/.tlruby -printf '%y %m\\n' > modes"
+        call = FakeLLM.reply(FakeLLM.tool_events(["toolu_1", "bash", { command: look }]))
+        FakeLLM.run(call, FakeLLM.reply(FakeLLM.text_events("ok"))) do |url, _server|
+          out, err, = tlruby(url, home, "-p", "hi", chdir: project, umask: mask)
+          assert_equal ["ok\n", ""], [out, err]
+        end
+
+        while_running = File.readlines(File.join(project, "modes"), chomp: true).uniq.sort
+        assert_equal ["d 700", "f 600"], while_running
+        after = Dir.glob(File.join("**", "*"), File::FNM_DOTMATCH, base: File.join(home, ".tlruby")).map do |entry|
+          File.stat(File.join(home, ".tlruby", entry))
+        end
+        assert_equal [0o600, 0o700], after.map { |stat| stat.mode & 0o777 }.uniq.sort
+      end
+    end
+  end
+
+  def test_session_takes_a_path_and_goes_on_with_that_conversation
+    in_a_project do |home, project|
+      FakeLLM.run(text: "ok") do |url, server|
+        prints(url, "-p", "one", "--session", "talk.jsonl", home: home, chdir: project)
+        prints(url, "-p", "two", "--session", File.join(project, "talk.jsonl"), home: home, chdir: project)
+
+        assert_equal %w[one ok two], sent_texts(server.requests.last)
+      end
+      assert_equal 1, records(File.join(project, "talk.jsonl")).count { |record| record["type"] == "session" }
+      assert_empty session_files(home)
+      assert_equal ["talk.jsonl"], Dir.children(project)
+    end
+  end
+
+  def test_session_takes_an_id_or_the_start_of_one
+    in_a_project do |home, project|
+      FakeLLM.run(text: "ok") do |url, server|
+        prints(url, "-p", "one", home: home, chdir: project)
+        path, = session_files(home)
+        id = records(path).first["id"]
+        prints(url, "-p", "two", "--session", id, home: home, chdir: project)
+        prints(url, "-p", "three", "--session", id[0, 30], home: home, chdir: project)
+
+        assert_equal %w[one ok two ok three], sent_texts(server.requests.last)
+        assert_equal [path], session_files(home)
+      end
+    end
+  end
+
+  def test_an_empty_session_argument_starts_a_new_session_as_in_pi
+    in_a_project do |home, project|
+      FakeLLM.run(text: "ok") do |url, server|
+        prints(url, "-p", "one", home: home, chdir: project)
+        prints(url, "-p", "two", "--session", "", home: home, chdir: project)
+
+        assert_equal %w[two], sent_texts(server.requests.last)
+        assert_equal 2, session_files(home).size
+      end
+    end
+  end
+
+  def test_an_unknown_session_id_is_an_error_and_nothing_is_sent
+    in_a_project do |home, project|
+      FakeLLM.run(text: "ok") do |url, server|
+        assert_failure(url, "-p", "hi", "--session", "nope", home: home, chdir: project,
+                                                             stderr: "No session found matching 'nope'\n")
+        assert_empty server.requests
+      end
+    end
+  end
+
+  def test_a_session_of_another_project_is_not_opened_by_its_id
+    in_a_project do |home, project, root|
+      FakeLLM.run(text: "ok") do |url, server|
+        prints(url, "-p", "one", home: home, chdir: project)
+        path, = session_files(home)
+        id = records(path).first["id"]
+
+        assert_failure(url, "-p", "two", "--session", id, home: home, chdir: root,
+                                                          stderr: "Session found in different project: " \
+                                                                  "#{File.realpath(project)}\n" \
+                                                                  "Open it with --session #{path}\n")
+        assert_equal 1, server.requests.size
+      end
+    end
+  end
+
+  def test_a_session_opened_from_elsewhere_runs_in_its_own_directory
+    in_a_project do |home, project, root|
+      call = FakeLLM.reply(FakeLLM.tool_events(["toolu_1", "write", { path: "here.txt", content: "x" }]))
+      FakeLLM.run(FakeLLM.reply(FakeLLM.text_events("ok")), call, FakeLLM.reply(FakeLLM.text_events("ok"))) do |url, _|
+        prints(url, "-p", "one", "--session", "talk.jsonl", home: home, chdir: project)
+        prints(url, "-p", "two", "--session", File.join(project, "talk.jsonl"), home: home, chdir: root)
+
+        assert_path_exists File.join(project, "here.txt")
+      end
+    end
+  end
+
+  def test_a_session_whose_directory_is_gone_is_an_error
+    in_a_project do |home, project, root|
+      path = File.join(root, "talk.jsonl")
+      write_session(path, header("/no/such/dir"), said("a1", nil, "user", "one"))
+      FakeLLM.run(text: "ok") do |url, server|
+        assert_failure(url, "-p", "two", "--session", path, home: home, chdir: project,
+                                                            stderr: "Stored session working directory does not " \
+                                                                    "exist: /no/such/dir\nSession file: #{path}\n" \
+                                                                    "Current working directory: " \
+                                                                    "#{File.realpath(project)}\n")
+        assert_empty server.requests
+      end
+    end
+  end
+
+  def test_no_session_writes_nothing
+    in_a_project do |home, project|
+      FakeLLM.run(text: "ok") do |url, _server|
+        prints(url, "-p", "hi", "--no-session", home: home, chdir: project)
+        prints(url, "-p", "hi", "--session", "talk.jsonl", "--no-session", home: home, chdir: project)
+      end
+
+      assert_empty Dir.children(home)
+      assert_empty Dir.children(project)
+    end
+  end
+
+  def test_a_resumed_session_keeps_its_model_unless_another_is_named
+    in_a_project do |home, project|
+      FakeLLM.run(text: "ok") do |url, server|
+        prints(url, "--model", "claude-haiku-4-5", "-p", "one", "--session", "s.jsonl", home: home, chdir: project)
+        prints(url, "-p", "two", "--session", "s.jsonl", home: home, chdir: project)
+        prints(url, "--model", "claude-sonnet-5-6", "-p", "3", "--session", "s.jsonl", home: home, chdir: project)
+
+        assert_equal %w[claude-haiku-4-5 claude-haiku-4-5 claude-sonnet-5-6],
+                     server.requests.map { |request| request.json["model"] }
+      end
+    end
+  end
+
+  def test_a_second_process_on_a_session_in_use_says_so_and_changes_no_file
+    in_a_project do |home, project|
+      hang = FakeLLM.raw(FakeLLM.sse(FakeLLM.message_start), finish: :hang)
+      FakeLLM.run(hang) do |url, server|
+        pid = Process.spawn(environment(url, home), FakeLLM::EXE, "-p", "one", "--session", "talk.jsonl",
+                            chdir: project, out: File::NULL, err: File::NULL)
+        wait_until(20) { server.requests.size == 1 }
+        before = [snapshot(home), snapshot(project)]
+
+        out, err, status = tlruby(url, home, "-p", "two", "--session", "talk.jsonl", chdir: project)
+
+        path = File.join(File.realpath(project), "talk.jsonl")
+        assert_equal ["", "the session is in use by another tlruby process (PID #{pid}): #{path}\n", 1],
+                     [out, err, status.exitstatus]
+        assert_equal before, [snapshot(home), snapshot(project)]
+        assert_equal 1, server.requests.size
+      ensure
+        finish(pid) if pid
+      end
+    end
+  end
+
+  def test_processes_started_by_bash_do_not_hold_the_session
+    in_a_project do |home, project|
+      command = "sleep 30 > /dev/null 2>&1 & echo $! > sleeper; ls -l /proc/$!/fd"
+      call = FakeLLM.reply(FakeLLM.tool_events(["toolu_1", "bash", { command: command }]))
+      FakeLLM.run(call, FakeLLM.reply(FakeLLM.text_events("ok"))) do |url, server|
+        prints(url, "-p", "one", "--session", "talk.jsonl", home: home, chdir: project)
+        listed = tool_results(server.requests.last).first["content"]
+        refute_includes listed, "talk.jsonl"
+
+        prints(url, "-p", "two", "--session", "talk.jsonl", home: home, chdir: project)
+      end
+    ensure
+      sleeper = File.join(project, "sleeper")
+      Process.kill(:KILL, Integer(File.read(sleeper))) if File.exist?(sleeper)
     end
   end
 end
