@@ -18,7 +18,8 @@ class FakeLLM
   #   :truncate  the connection closes before the response ends
   #   :hang      the response never ends
   #   :drop      the connection closes without any response byte
-  Reply = Struct.new(:status, :chunks, :finish, keyword_init: true)
+  #   :silent    the server takes the request and never answers
+  Reply = Struct.new(:status, :chunks, :finish, :headers, keyword_init: true)
   Request = Struct.new(:request_line, :headers, :body, :connection, keyword_init: true) do
     def json = JSON.parse(body)
   end
@@ -40,9 +41,9 @@ class FakeLLM
     Reply.new(status: status, chunks: events.map { |event| sse(event) }, finish: finish)
   end
 
-  # A reply made of exactly these writes.
-  def self.raw(*chunks, status: 200, finish: :keep)
-    Reply.new(status: status, chunks: chunks, finish: finish)
+  # A reply made of exactly these writes, with these response headers.
+  def self.raw(*chunks, status: 200, finish: :keep, headers: {})
+    Reply.new(status: status, chunks: chunks, finish: finish, headers: headers)
   end
 
   def self.sse(event) = "event: #{event.fetch(:type)}\ndata: #{JSON.generate(event)}\n\n"
@@ -241,8 +242,10 @@ class FakeLLM
   def answer(socket, reply)
     return false if reply.finish == :drop
 
+    sleep if reply.finish == :silent
     type = reply.status == 200 ? "text/event-stream" : "application/json"
-    socket.write("HTTP/1.1 #{reply.status} Scripted\r\nContent-Type: #{type}\r\nTransfer-Encoding: chunked\r\n\r\n")
+    extra = reply.headers.to_h.map { |name, value| "#{name}: #{value}\r\n" }.join
+    socket.write("HTTP/1.1 #{reply.status} Scripted\r\nContent-Type: #{type}\r\n#{extra}Transfer-Encoding: chunked\r\n\r\n")
     reply.chunks.each do |chunk|
       socket.write("#{chunk.bytesize.to_s(16)}\r\n", chunk, "\r\n") unless chunk.empty?
       socket.flush

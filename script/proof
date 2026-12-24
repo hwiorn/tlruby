@@ -231,6 +231,47 @@ def show_results(requests)
   abort "script/proof: a protocol was not sent the result" unless told == ["비밀 단어: 노을\n"] * 3
 end
 
+# A busy server and a broken-off answer are waited out with Pi's delays, and a
+# conversation that does not fit is reported at once.
+def wait_out_a_busy_server
+  Dir.mktmpdir("tlruby-proof") do |home|
+    half = FakeLLM.reply([FakeLLM.message_start, *FakeLLM.text_block(0, "반쪽 답").take(2)], finish: :truncate)
+    replies = [FakeLLM.raw("slow down", status: 429), half, FakeLLM.reply(FakeLLM.text_events("온전한 답"))]
+    FakeLLM.run(*replies) do |url, server|
+      run_step("bundle", "exec", "exe/tlruby", "-p", "안녕", env: FakeLLM.environment(url, home),
+                                                            expected_output: "retry 1 of 3 in 2s: 429 slow down\n" \
+                                                                             "retry 2 of 3 in 4s: end of file reached\n" \
+                                                                             "온전한 답\n")
+      abort "script/proof: expected three requests" unless server.requests.size == 3
+      show_omitted(home)
+    end
+    stop_at_an_overflow(home)
+  end
+end
+
+# The session keeps what failed, and a context edit takes it out of the context.
+def show_omitted(home)
+  path, = Dir.glob(File.join(home, ".tlruby/agent/sessions/*/*.jsonl"))
+  records = File.readlines(path).map { |line| JSON.parse(line) }
+  omitted = records.filter_map { |record| record["targetId"] if record["type"] == "context_edit" }
+  replies = records.select { |record| record.dig("message", "role") == "assistant" }
+  replies.each do |record|
+    puts "session reply: #{record.dig("message", "stopReason")}#{", omitted" if omitted.include?(record["id"])}"
+  end
+  abort "script/proof: the failed replies were not omitted" unless omitted == replies.take(2).map { |one| one["id"] }
+end
+
+def stop_at_an_overflow(home)
+  body = '{"type":"error","error":{"message":"prompt is too long: 213462 tokens > 200000 maximum"}}'
+  FakeLLM.run(FakeLLM.raw(body, status: 400)) do |url, server|
+    output, status = Open3.capture2e(FakeLLM.environment(url, home), "bundle", "exec", "exe/tlruby", "-p", "긴 글",
+                                     chdir: ROOT, binmode: true)
+    puts "$ bundle exec exe/tlruby -p 긴 글", output.force_encoding(Encoding::UTF_8)
+    ended = status.exitstatus == 1 && output.include?("cannot compact it yet") && server.requests.size == 1
+    abort "script/proof: the overflow was not reported at once" unless ended
+  end
+end
+
 SCENES = {
   "1" => lambda do
     run_step("exe/tlruby", "--version", expected_output: "tlruby 0.1.0\n")
@@ -241,7 +282,8 @@ SCENES = {
   "4" => -> { change_and_run_a_file },
   "5" => -> { survive_a_kill },
   "6" => -> { stop_a_run_that_goes_in_circles },
-  "7" => -> { talk_in_three_protocols }
+  "7" => -> { talk_in_three_protocols },
+  "8" => -> { wait_out_a_busy_server }
 }.freeze
 
 scene = SCENES[ARGV.first] if ARGV.size == 1

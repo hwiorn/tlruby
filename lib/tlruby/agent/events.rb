@@ -8,11 +8,15 @@ module TLRuby
     class Event
       # @dynamic type, message, assistant_event, messages, tool_results
       # @dynamic tool_call_id, tool_name, args, partial_result, result, is_error
+      # @dynamic attempt, max_attempts, delay_ms, error_message, success, final_error
       attr_reader :type, :message, :assistant_event, :messages, :tool_results,
-                  :tool_call_id, :tool_name, :args, :partial_result, :result, :is_error
+                  :tool_call_id, :tool_name, :args, :partial_result, :result, :is_error,
+                  :attempt, :max_attempts, :delay_ms, :error_message, :success, :final_error
 
       def initialize(type:, message: nil, assistant_event: nil, messages: nil, tool_results: nil,
-                     tool_call_id: nil, tool_name: nil, args: nil, partial_result: nil, result: nil, is_error: nil)
+                     tool_call_id: nil, tool_name: nil, args: nil, partial_result: nil, result: nil, is_error: nil,
+                     attempt: nil, max_attempts: nil, delay_ms: nil, error_message: nil, success: nil,
+                     final_error: nil)
         @type = type
         @message = message
         @assistant_event = assistant_event
@@ -24,6 +28,12 @@ module TLRuby
         @partial_result = partial_result
         @result = result
         @is_error = is_error
+        @attempt = attempt
+        @max_attempts = max_attempts
+        @delay_ms = delay_ms
+        @error_message = error_message
+        @success = success
+        @final_error = final_error
       end
     end
   end

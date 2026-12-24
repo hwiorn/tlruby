@@ -19,31 +19,32 @@ module TLRuby
       VERDICT = "tlruby.verdict"
 
       # +limits+ are what the run may spend, none but the guard against
-      # repetition unless given.
-      def self.run(prompts, model:, kernel:, out:, err:, limits: nil)
-        history, agent = converse(prompts, model, kernel, limits || Agent::Limits.new, err)
+      # repetition unless given. +retries+ are the retry settings.
+      def self.run(prompts, model:, kernel:, out:, err:, limits: nil, retries: nil)
+        retries = LLM::Retry.new(retries || LLM::Retry::Settings.new)
+        history, agent = converse(prompts, model, kernel, limits || Agent::Limits.new, retries, err)
         report(agent.messages, history, agent.verdict, out, err)
       end
 
       # Goes on with the session's conversation, recording each message as it
       # ends and the verdict of each turn. Returns how many messages the session
       # had, with the loop that holds the rest.
-      def self.converse(prompts, model, kernel, limits, err)
+      def self.converse(prompts, model, kernel, limits, retries, err)
         session = kernel.service("session") #: Session::Store
         history = session.resume
         client = kernel.service("llm")
         session.start(provider: client.provider, model: model)
         pipeline = kernel.service("tools") #: Tools::Pipeline
+        # Written from a thread: in the reactor's, Ruby warns about IO::Buffer.
+        tell = ->(text) { Tools::Files.apart { err.puts(clean(text)) } }
         agent = Agent::Loop.new(client: client, pipeline: pipeline, model: model, messages: history,
                                 controller: Agent::Controller.new(limits: limits),
                                 guard: LLM::PrefixGuard.new(last_start(session)),
-                                record: ->(verdict) { keep(session, verdict) },
-                                # Written from a thread: in the reactor's, Ruby warns about IO::Buffer.
-                                notice: ->(text) { Tools::Files.apart { err.puts(clean(text)) } })
+                                record: ->(verdict) { keep(session, verdict) }, notice: tell, retries: retries)
         # One reactor for every prompt, so they share a connection.
         Sync do
           prompts.each do |prompt|
-            ask(agent, session, prompt)
+            ask(agent, session, prompt, tell)
             # A limit ends the run, not only this prompt.
             break if agent.verdict&.kind == :limit
           end
@@ -51,11 +52,22 @@ module TLRuby
         [history.size, agent]
       end
 
-      def self.ask(agent, session, prompt)
+      def self.ask(agent, session, prompt, tell)
         agent.run([LLM::UserMessage.new(content: [LLM::Text.new(prompt)])]) do |event|
           said = event.message
           session.record(said) if said && event.type == "message_end"
+          retrying(event, session, tell) if event.type == "auto_retry_start"
         end
+      end
+
+      # The failed reply stays in the session file, and Pi's context edit takes
+      # it out of what the model is sent. The user is told in one line.
+      def self.retrying(event, session, tell)
+        failed = session.branch.reverse_each.find { |entry| entry.dig("message", "role") == "assistant" }
+        session.append({ "type" => "context_edit", "targetId" => failed["id"], "replacement" => nil }) if failed
+        why = event.error_message.to_s.lines.first.to_s.chomp[0, 200]
+        seconds = format("%g", event.delay_ms.to_i / 1000.0)
+        tell.call("retry #{event.attempt} of #{event.max_attempts} in #{seconds}s: #{why}")
       end
 
       # The verdict goes into the session outside the model's context, with what
@@ -108,7 +120,7 @@ module TLRuby
 
       def self.clean(text) = text.scrub("").gsub(CONTROL, "")
 
-      private_class_method :converse, :ask, :keep, :last_start, :report, :failed, :clean
+      private_class_method :converse, :ask, :retrying, :keep, :last_start, :report, :failed, :clean
     end
   end
 end

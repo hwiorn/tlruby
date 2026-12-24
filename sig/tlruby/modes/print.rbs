@@ -6,13 +6,14 @@ module TLRuby
       VERDICT: String
 
       def self.run: (Array[String] prompts, model: String, kernel: Kernel, out: CLI::_Output, err: CLI::_Output,
-                     ?limits: Agent::Limits?) -> Integer
+                     ?limits: Agent::Limits?, ?retries: LLM::Retry::Settings?) -> Integer
 
       private
 
       def self.converse: (Array[String] prompts, String model, Kernel kernel, Agent::Limits limits,
-                          CLI::_Output err) -> [Integer, Agent::Loop]
-      def self.ask: (Agent::Loop agent, Session::Store session, String prompt) -> void
+                          LLM::Retry retries, CLI::_Output err) -> [Integer, Agent::Loop]
+      def self.ask: (Agent::Loop agent, Session::Store session, String prompt, ^(String text) -> void tell) -> void
+      def self.retrying: (Agent::Event event, Session::Store session, ^(String text) -> void tell) -> void
       def self.keep: (Session::Store session, Hash[String, LLM::json] verdict) -> void
       def self.last_start: (Session::Store session) -> Hash[String, LLM::json]?
       def self.report: (Array[LLM::message] messages, Integer before, Agent::Verdict? verdict, CLI::_Output out,

@@ -70,18 +70,13 @@ module TLRuby
 
       def receive(request, message, &emit)
         check_key
-        failure = nil #: String?
         payload = Payload.build(request)
         request.on_payload&.call(payload)
-        @http.post(@uri, headers, JSON.generate(payload)) do |response|
-          if response.code == "200"
-            emit.call(Event.new(type: "start", message: message))
-            Reply.new(message, &emit).read(response)
-          else
-            failure = http_error(response)
-          end
+        request.retries.post(@http, @uri, headers, JSON.generate(payload), signal: request.signal,
+                                                                           refusal: ->(refused) { http_error(refused) }) do |response|
+          emit.call(Event.new(type: "start", message: message))
+          Reply.new(message, &emit).read(response)
         end
-        raise failure if failure
       end
 
       # Net::HTTP quotes a header value it refuses, so the key is checked here.

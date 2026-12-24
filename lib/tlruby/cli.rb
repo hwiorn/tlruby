@@ -48,7 +48,8 @@ module TLRuby
       end
     end
 
-    def self.run(argv, out: $stdout, err: $stderr, input: $stdin, env: ENV, tools: DEFAULT_TOOLS, limits: nil)
+    def self.run(argv, out: $stdout, err: $stderr, input: $stdin, env: ENV, tools: DEFAULT_TOOLS, limits: nil,
+                 retries: nil)
       if argv == ["--version"]
         out.puts "tlruby #{VERSION}"
         return 0
@@ -60,7 +61,8 @@ module TLRuby
         return 1
       end
 
-      print_mode(options, out: out, err: err, input: input, env: env, tools: tools, limits: limits)
+      print_mode(options, out: out, err: err, input: input, env: env, tools: tools, limits: limits,
+                          retries: retries)
     rescue Interrupt
       130
     rescue StandardError => error
@@ -121,7 +123,7 @@ module TLRuby
 
     # The session is opened first, and the rest runs in its directory, so that
     # the tools work where the conversation did.
-    def self.print_mode(options, out:, err:, input:, env:, tools:, limits:)
+    def self.print_mode(options, out:, err:, input:, env:, tools:, limits:, retries:)
       require_relative "modes/print"
 
       session = open_session(options, env["HOME"].to_s, err)
@@ -132,7 +134,7 @@ module TLRuby
           begin
             kernel.load(Session::Plugin.new(session, warnings: err))
             Modes::Print.run(prompts(options.messages, input), model: model, kernel: kernel, out: out, err: err,
-                                                               limits: limits)
+                                                               limits: limits, retries: retries)
           ensure
             kernel.plugins.reverse_each { |name| kernel.unload(name) }
           end

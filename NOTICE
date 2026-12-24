@@ -12,7 +12,8 @@ handling, file mutation queue, output truncation, path handling, text print
 mode, and the session manager: the version 3 entry format, context building,
 message kinds, migrations and session lookup. Also the OpenAI Chat
 Completions and Responses clients, the history conversion between models and
-providers, and the short hash.
+providers, and the short hash. Also the retry rules and delays, the context
+overflow detection and their test cases.
 
 MIT License
 

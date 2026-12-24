@@ -9,7 +9,9 @@ require "async/semaphore"
 require_relative "controller"
 require_relative "events"
 require_relative "../llm/message"
+require_relative "../llm/overflow"
 require_relative "../llm/prefix_guard"
+require_relative "../llm/retry"
 require_relative "../tools/pipeline"
 
 module TLRuby
@@ -39,9 +41,14 @@ module TLRuby
       # +messages+ is a conversation to go on with. +controller+ decides after
       # each turn, +record+ keeps what it decided, +guard+ watches the start of
       # the requests and +notice+ is told what the user should know of it.
+      # +retries+ decides when a failed reply is asked for again.
+      # +context_window+ is the model's, from a model catalog or the settings;
+      # without it only an overflow the server reports is seen. +on_overflow+ is
+      # told of the reply that showed one, which is where compaction will go.
       def initialize(client:, pipeline:, model:, messages: [], controller: Controller.new,
                      guard: LLM::PrefixGuard.new, record: nil, notice: nil,
-                     clock: -> { Process.clock_gettime(Process::CLOCK_MONOTONIC) })
+                     clock: -> { Process.clock_gettime(Process::CLOCK_MONOTONIC) },
+                     retries: LLM::Retry.new, context_window: nil, on_overflow: nil)
         @client = client
         @pipeline = pipeline
         @model = model
@@ -51,6 +58,9 @@ module TLRuby
         @record = record
         @notice = notice
         @clock = clock
+        @retries = retries
+        @context_window = context_window
+        @on_overflow = on_overflow
         @spent = Usage::Tally.new
         @steering = []
         @follow_ups = []
@@ -107,10 +117,11 @@ module TLRuby
             prompted = opening ? !prompts.empty? : !pending.empty?
             opening = false
             pending.each { |message| add(message, emit) }
-            reply = respond(signal, emit)
-            if %w[error aborted].include?(reply.stop_reason)
+            reply, stopped = settle(signal, emit)
+            stopped ||= overflow(reply)
+            if stopped || %w[error aborted].include?(reply.stop_reason)
               emit.call(Event.new(type: "turn_end", message: reply, tool_results: []))
-              judge(reply, [], signal, prompted: prompted, queued: false)
+              stopped ? conclude(stopped) : judge(reply, [], signal, prompted: prompted, queued: false)
               return finish(first, emit)
             end
 
@@ -179,7 +190,8 @@ module TLRuby
           reply.error_message = "Request was aborted"
         else
           request = LLM::Request.new(model: @model, messages: @messages.dup, tools: @pipeline.tools,
-                                     on_payload: ->(payload) { tell(@guard.sent(payload)) })
+                                     on_payload: ->(payload) { tell(@guard.sent(payload)) },
+                                     signal: deadline(signal), retries: @retries)
           reply = @client.stream(request) do |event|
             case event.type
             when "start"
@@ -196,6 +208,62 @@ module TLRuby
         @messages << reply
         emit.call(Event.new(type: "message_end", message: reply))
         reply
+      end
+
+      # The signal of a request, a tool or a wait: the caller's, or the run's
+      # time being up.
+      def deadline(signal) = Deadline.new(signal) { @controller.overdue?(elapsed) }
+
+      # A reply, asked for again while the retry rules allow it, with the
+      # verdict of a limit that forbids one more request. All the attempts are
+      # one turn, so a retried failure is never taken for the end of a run.
+      def settle(signal, emit)
+        attempt = 0
+        loop do
+          reply = respond(signal, emit)
+          delay = @retries.delay_ms(reply, attempt + 1, context_window: @context_window) unless signal&.aborted?
+          return retried(reply, attempt, emit) unless delay
+
+          limit = @controller.admit(spent: @spent, seconds: elapsed)
+          return retried(reply, attempt, emit, limit: limit) if limit
+
+          attempt += 1
+          announce(reply, attempt, delay, emit)
+          waited = @retries.wait(delay, deadline(signal))
+          limit = @controller.admit(spent: @spent, seconds: elapsed) unless signal&.aborted?
+          return retried(reply, attempt, emit, limit: limit, cancelled: !waited) if limit || !waited
+        end
+      end
+
+      # As in Pi, the failed reply leaves what the model sees. Who keeps the
+      # session records that on this event.
+      def announce(reply, attempt, delay_ms, emit)
+        @messages.pop
+        emit.call(Event.new(type: "auto_retry_start", attempt: attempt, max_attempts: @retries.settings.max_retries,
+                            delay_ms: delay_ms, error_message: reply.error_message))
+      end
+
+      # Says how the retries of a reply ended, if there were any.
+      def retried(reply, attempt, emit, limit: nil, cancelled: false)
+        if attempt.positive?
+          failed = !limit.nil? || cancelled || %w[error aborted].include?(reply.stop_reason)
+          why = limit&.reason || (cancelled ? "Retry cancelled" : reply.error_message)
+          emit.call(Event.new(type: "auto_retry_end", success: !failed, attempt: attempt,
+                              final_error: (why if failed)))
+        end
+        [reply, limit]
+      end
+
+      # Ends the run over a conversation the model cannot take. Compacting it
+      # and asking again comes with stage 2.
+      def overflow(reply)
+        return unless LLM::Overflow.context_overflow?(reply, context_window: @context_window)
+
+        @on_overflow&.call(reply)
+        told = reply.error_message ||
+               "#{reply.usage.input + reply.usage.cache_read} tokens sent, over the window of #{@context_window}"
+        Verdict.new(:blocked, "the conversation is too long for the model's context window, " \
+                                          "and tlruby cannot compact it yet: #{told}")
       end
 
       # Before the reply is recorded, so an estimate is saved with it. A request
@@ -219,7 +287,7 @@ module TLRuby
       def answer(calls, signal, emit)
         return [] if calls.empty?
 
-        limited = Deadline.new(signal) { @controller.overdue?(elapsed) }
+        limited = deadline(signal)
         outcomes = calls.map do |call|
           started(call, emit)
           outcome = @pipeline.prepare(call, signal: limited)
