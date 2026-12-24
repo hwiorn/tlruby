@@ -3826,10 +3826,10 @@
             "kind": "test",
             "ref": "test/tui/editor_test.rb",
             "cases": [
-              "빈 입력창",
-              "한글 단어",
-              "여러 줄 글",
-              "화면보다 긴 줄"
+              "빈 입력창 -> test_every_action_leaves_an_empty_input_box_as_it_is",
+              "한글 단어 -> test_moves_deletes_and_yanks_korean_words_whole",
+              "여러 줄 글 -> test_edits_several_lines_as_pi_does",
+              "화면보다 긴 줄 -> test_wraps_and_moves_through_a_line_longer_than_the_screen"
             ]
           }
         },
@@ -3839,8 +3839,8 @@
             "kind": "test",
             "ref": "test/tui/editor_test.rb",
             "cases": [
-              "되돌리기 뒤에 새로 입력",
-              "Ctrl+7로 들어온 되돌리기"
+              "되돌리기 뒤에 새로 입력 -> test_typing_after_an_undo_can_be_undone_again",
+              "Ctrl+7로 들어온 되돌리기 -> test_ctrl_7_brings_back_a_deleted_korean_word"
             ]
           }
         },
@@ -3904,10 +3904,10 @@
             "kind": "test",
             "ref": "test/tui/keybindings_test.rb",
             "cases": [
-              "빈 목록으로 끄기",
-              "모르는 동작 이름",
-              "잘못된 키 이름",
-              "키 여러 개"
+              "빈 목록으로 끄기 -> test_an_empty_list_turns_an_action_off",
+              "모르는 동작 이름 -> test_an_unknown_action_is_reported_and_one_pi_has_is_not",
+              "잘못된 키 이름 -> test_a_bad_key_name_is_reported_and_the_action_keeps_its_keys",
+              "키 여러 개 -> test_every_key_of_a_list_does_the_action_and_the_default_keys_stop"
             ]
           }
         },
@@ -3934,7 +3934,7 @@
             "kind": "test",
             "ref": "test/tui/keybindings_test.rb",
             "cases": [
-              "배열이 아닌 값"
+              "배열이 아닌 값 -> test_a_value_that_is_neither_a_key_nor_a_list_of_keys_is_ignored"
             ]
           }
         },
@@ -4868,6 +4868,13 @@
         "REQ-TUI-1",
         "REQ-TUI-2",
         "REQ-TUI-3"
+      ]
+    },
+    {
+      "approval": "SPECCHG-20261224-TEST-NAMES",
+      "ids": [
+        "REQ-TUI-4",
+        "REQ-TUI-5"
       ]
     }
   ]
