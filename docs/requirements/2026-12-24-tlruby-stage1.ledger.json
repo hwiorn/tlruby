@@ -1328,6 +1328,90 @@
       ]
     },
     {
+      "id": "REQ-IMG-1",
+      "title": "큰 이미지를 Pi처럼 줄여서 보낸다",
+      "level": "L2",
+      "origin": "user_confirmed",
+      "source_ref": "docs/interviews/2026-12-24-tlruby-design.md#이미지 크기 조절",
+      "observation": {
+        "given": "가로세로 2,000픽셀이나 전송 크기 4.5MB를 넘는 이미지가 있다",
+        "when": "read로 읽거나 도구 결과, 첨부, 붙여넣기로 모델에 보낸다",
+        "then": "Pi와 같은 기준으로 줄여 보내고 크기가 바뀌었다는 안내를 붙이며, 한도 안의 이미지는 원본 그대로 보낸다"
+      },
+      "rows": [
+        {
+          "lens": "input_classes",
+          "closure": {
+            "kind": "test",
+            "ref": "test/image_test.rb",
+            "cases": [
+              "한도 안의 PNG",
+              "가로만 넘는 JPEG",
+              "4.5MB를 넘는 PNG",
+              "BMP 파일"
+            ]
+          }
+        },
+        {
+          "lens": "state_order",
+          "closure": {
+            "kind": "out_of_scope",
+            "reason": "이미지마다 따로 처리해 이어지는 상태가 없다"
+          }
+        },
+        {
+          "lens": "dependency_failure",
+          "closure": {
+            "kind": "test",
+            "ref": "test/image_test.rb",
+            "cases": [
+              "줄이기에 실패하면 이미지를 빼고 모델에 이유를 알림"
+            ]
+          }
+        },
+        {
+          "lens": "trust_boundary",
+          "closure": {
+            "kind": "test",
+            "ref": "test/image_test.rb",
+            "cases": [
+              "확장자와 내용이 다른 파일",
+              "크기를 속인 이미지"
+            ]
+          }
+        },
+        {
+          "lens": "cost",
+          "closure": {
+            "kind": "test",
+            "ref": "test/image_test.rb",
+            "cases": [
+              "줄이는 동안 화면과 입력이 멈추지 않음"
+            ]
+          }
+        },
+        {
+          "lens": "observability",
+          "closure": {
+            "kind": "test",
+            "ref": "test/image_test.rb",
+            "cases": [
+              "원본 크기와 보낸 크기를 안내 문구에 표시"
+            ]
+          }
+        },
+        {
+          "lens": "reach",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/print_mode_test.rb",
+            "depth": "e2e",
+            "environment": "가짜 LLM 서버와 임시 HOME에서 실제 exe/tlruby 실행"
+          }
+        }
+      ]
+    },
+    {
       "id": "REQ-KERNEL-1",
       "title": "플러그인이 도구, 훅, 서비스를 등록한다",
       "level": "L2",
@@ -4671,7 +4755,8 @@
   ],
   "contracts": [
     "docs/requirements/2026-12-24-tlruby-stage1.allium",
-    "docs/requirements/2026-12-24-tlruby-stage1-types.allium"
+    "docs/requirements/2026-12-24-tlruby-stage1-types.allium",
+    "docs/requirements/2026-12-25-tlruby-image.allium"
   ],
   "approvals": [
     {
