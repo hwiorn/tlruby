@@ -1,0 +1,1060 @@
+{
+  "design": "docs/specs/2026-12-24-tlruby-stage1-spec.md",
+  "contract": "docs/requirements/2026-12-24-tlruby-stage1.allium",
+  "plan": "docs/plans/2026-12-24-tlruby-stage1-plan.md",
+  "ledger": "docs/requirements/2026-12-24-tlruby-stage1.ledger.json",
+  "target_level": "L1",
+  "tasks": [
+    {
+      "id": "1",
+      "title": "뼈대와 타입 검사 관문",
+      "acceptance": [
+        "서명을 빼거나 타입을 틀리게 하면 실패하고, 고치면 통과한다"
+      ],
+      "depends_on": [],
+      "covers": [
+        "REQ-TYPE-1",
+        "REQ-TYPE-2",
+        "REQ-TYPE-3"
+      ],
+      "layers": [
+        "user_contract",
+        "runtime_logic",
+        "wiring"
+      ],
+      "files": [
+        "exe/tlruby",
+        "lib/tlruby/cli.rb",
+        "lib/tlruby.rb",
+        "tlruby.gemspec",
+        "Gemfile",
+        "Steepfile",
+        "bin/typecheck",
+        "bin/check",
+        "bin/test",
+        "sig/tlruby/cli.rbs",
+        "sig/vendor/async.rbs",
+        "test/typecheck_test.rb"
+      ],
+      "readiness": [
+        {
+          "command": "bin/test test/typecheck_test.rb",
+          "expect_exit": 1,
+          "expect_output": "bin/typecheck accepted an unsigned method"
+        }
+      ],
+      "verification": {
+        "boundary": {
+          "command": "bin/test test/typecheck_test.rb",
+          "expect_output": "0 failures, 0 errors"
+        },
+        "blast_radius": {
+          "command": "bin/check",
+          "expect_output": "CHECK OK"
+        },
+        "wiring": {
+          "command": "bin/test test/typecheck_test.rb",
+          "expect_output": "0 failures, 0 errors"
+        },
+        "direct_proof": {
+          "command": "script/proof 1",
+          "expect_output": "PROOF OK"
+        }
+      }
+    },
+    {
+      "id": "2",
+      "title": "커널 위에서 Anthropic으로 한 번 답한다",
+      "acceptance": [
+        "실제 명령이 가짜 서버의 답을 출력하고 ~/.pi는 그대로다"
+      ],
+      "depends_on": [
+        "1"
+      ],
+      "covers": [
+        "REQ-KERNEL-1",
+        "REQ-KERNEL-2",
+        "REQ-LLM-1",
+        "REQ-LLM-5",
+        "REQ-CLI-2",
+        "REQ-SESSION-2"
+      ],
+      "layers": [
+        "user_contract",
+        "runtime_logic",
+        "wiring"
+      ],
+      "files": [
+        "lib/tlruby/cli.rb",
+        "lib/tlruby/kernel.rb",
+        "lib/tlruby/plugin.rb",
+        "lib/tlruby/llm/http.rb",
+        "lib/tlruby/llm/sse.rb",
+        "lib/tlruby/llm/anthropic.rb",
+        "lib/tlruby/modes/print.rb",
+        "test/support/fake_llm.rb",
+        "test/kernel_test.rb",
+        "test/llm/anthropic_test.rb",
+        "test/llm/http_test.rb",
+        "test/e2e/print_mode_test.rb"
+      ],
+      "readiness": [
+        {
+          "command": "bin/test test/kernel_test.rb test/llm/anthropic_test.rb test/llm/http_test.rb",
+          "expect_exit": 1,
+          "expect_output": "expected stdout to be the answer"
+        }
+      ],
+      "verification": {
+        "boundary": {
+          "command": "bin/test test/kernel_test.rb test/llm/anthropic_test.rb test/llm/http_test.rb",
+          "expect_output": "0 failures, 0 errors"
+        },
+        "blast_radius": {
+          "command": "bin/check",
+          "expect_output": "CHECK OK"
+        },
+        "wiring": {
+          "command": "bin/test test/e2e/print_mode_test.rb",
+          "expect_output": "0 failures, 0 errors"
+        },
+        "direct_proof": {
+          "command": "script/proof 2",
+          "expect_output": "PROOF OK"
+        }
+      }
+    },
+    {
+      "id": "3",
+      "title": "도구 파이프라인과 에이전트 루프",
+      "acceptance": [
+        "모델이 부른 read의 결과가 다음 요청에 들어간다"
+      ],
+      "depends_on": [
+        "2"
+      ],
+      "covers": [
+        "REQ-PIPE-1",
+        "REQ-LOOP-1",
+        "REQ-LOOP-4",
+        "REQ-TOOL-1"
+      ],
+      "layers": [
+        "user_contract",
+        "runtime_logic",
+        "wiring"
+      ],
+      "files": [
+        "lib/tlruby/cli.rb",
+        "lib/tlruby/agent/loop.rb",
+        "lib/tlruby/agent/events.rb",
+        "lib/tlruby/tools/pipeline.rb",
+        "lib/tlruby/tools/read.rb",
+        "lib/tlruby/tools/truncate.rb",
+        "test/agent_loop_test.rb",
+        "test/tool_pipeline_test.rb",
+        "test/tools/read_test.rb",
+        "test/e2e/print_mode_test.rb"
+      ],
+      "readiness": [
+        {
+          "command": "bin/test test/agent_loop_test.rb test/tool_pipeline_test.rb test/tools/read_test.rb",
+          "expect_exit": 1,
+          "expect_output": "file content never reached the model"
+        }
+      ],
+      "verification": {
+        "boundary": {
+          "command": "bin/test test/agent_loop_test.rb test/tool_pipeline_test.rb test/tools/read_test.rb",
+          "expect_output": "0 failures, 0 errors"
+        },
+        "blast_radius": {
+          "command": "bin/check",
+          "expect_output": "CHECK OK"
+        },
+        "wiring": {
+          "command": "bin/test test/e2e/print_mode_test.rb",
+          "expect_output": "0 failures, 0 errors"
+        },
+        "direct_proof": {
+          "command": "script/proof 3",
+          "expect_output": "PROOF OK"
+        }
+      }
+    },
+    {
+      "id": "4",
+      "title": "나머지 도구 여섯 개",
+      "acceptance": [
+        "Pi와 같은 입력에 같은 결과와 오류 문구가 나온다"
+      ],
+      "depends_on": [
+        "3"
+      ],
+      "covers": [
+        "REQ-TOOL-2",
+        "REQ-TOOL-3",
+        "REQ-TOOL-4",
+        "REQ-TOOL-5",
+        "REQ-KERNEL-3"
+      ],
+      "layers": [
+        "user_contract",
+        "runtime_logic",
+        "wiring"
+      ],
+      "files": [
+        "lib/tlruby/cli.rb",
+        "lib/tlruby/tools/bash.rb",
+        "lib/tlruby/tools/edit.rb",
+        "lib/tlruby/tools/edit_diff.rb",
+        "lib/tlruby/tools/write.rb",
+        "lib/tlruby/tools/grep.rb",
+        "lib/tlruby/tools/find.rb",
+        "lib/tlruby/tools/ls.rb",
+        "lib/tlruby/tools/file_queue.rb",
+        "test/tools/bash_test.rb",
+        "test/tools/edit_test.rb",
+        "test/tools/write_test.rb",
+        "test/tools/search_test.rb",
+        "test/kernel_test.rb",
+        "test/e2e/print_mode_test.rb"
+      ],
+      "readiness": [
+        {
+          "command": "bin/test test/tools/bash_test.rb test/tools/edit_test.rb test/tools/write_test.rb test/tools/search_test.rb test/kernel_test.rb",
+          "expect_exit": 1,
+          "expect_output": "file changed after a failed edit"
+        }
+      ],
+      "verification": {
+        "boundary": {
+          "command": "bin/test test/tools/bash_test.rb test/tools/edit_test.rb test/tools/write_test.rb test/tools/search_test.rb test/kernel_test.rb",
+          "expect_output": "0 failures, 0 errors"
+        },
+        "blast_radius": {
+          "command": "bin/check",
+          "expect_output": "CHECK OK"
+        },
+        "wiring": {
+          "command": "bin/test test/e2e/print_mode_test.rb",
+          "expect_output": "0 failures, 0 errors"
+        },
+        "direct_proof": {
+          "command": "script/proof 4",
+          "expect_output": "PROOF OK"
+        }
+      }
+    },
+    {
+      "id": "5",
+      "title": "강제 종료를 견디는 Pi v3 세션",
+      "acceptance": [
+        "임의 시점에 죽여도 열리고, 원본 Pi와 서로 파일을 연다"
+      ],
+      "depends_on": [
+        "4"
+      ],
+      "covers": [
+        "REQ-SESSION-1",
+        "REQ-SESSION-3",
+        "REQ-SESSION-4",
+        "REQ-SESSION-5",
+        "REQ-PIPE-2"
+      ],
+      "layers": [
+        "user_contract",
+        "runtime_logic",
+        "wiring"
+      ],
+      "files": [
+        "lib/tlruby/cli.rb",
+        "lib/tlruby/session/store.rb",
+        "lib/tlruby/session/entry.rb",
+        "lib/tlruby/session/migrate.rb",
+        "lib/tlruby/session/lock.rb",
+        "lib/tlruby/tools/pipeline.rb",
+        "test/session_test.rb",
+        "test/durability_test.rb",
+        "test/e2e/print_mode_test.rb",
+        "test/e2e/session_interop_test.rb"
+      ],
+      "readiness": [
+        {
+          "command": "bin/test test/session_test.rb test/durability_test.rb test/e2e/print_mode_test.rb",
+          "expect_exit": 1,
+          "expect_output": "interrupted write ran again"
+        }
+      ],
+      "verification": {
+        "boundary": {
+          "command": "bin/test test/session_test.rb test/durability_test.rb test/e2e/print_mode_test.rb",
+          "expect_output": "0 failures, 0 errors"
+        },
+        "blast_radius": {
+          "command": "bin/check",
+          "expect_output": "CHECK OK"
+        },
+        "wiring": {
+          "command": "bin/test test/e2e/session_interop_test.rb",
+          "expect_output": "0 failures, 0 errors"
+        },
+        "direct_proof": {
+          "command": "script/proof 5",
+          "expect_output": "PROOF OK"
+        }
+      }
+    },
+    {
+      "id": "6",
+      "title": "루프 판정, 상한, 사용량, 캐시 안정성",
+      "acceptance": [
+        "판정과 이유가 세션에 남고 반복과 상한에서 멈춘다"
+      ],
+      "depends_on": [
+        "5"
+      ],
+      "covers": [
+        "REQ-LOOP-2",
+        "REQ-LOOP-5",
+        "REQ-LLM-6",
+        "REQ-LLM-7"
+      ],
+      "layers": [
+        "user_contract",
+        "runtime_logic",
+        "wiring"
+      ],
+      "files": [
+        "lib/tlruby/cli.rb",
+        "lib/tlruby/agent/controller.rb",
+        "lib/tlruby/agent/repetition.rb",
+        "lib/tlruby/usage.rb",
+        "lib/tlruby/llm/prefix_guard.rb",
+        "test/loop_controller_test.rb",
+        "test/usage_test.rb",
+        "test/cache_stability_test.rb",
+        "test/e2e/print_mode_test.rb"
+      ],
+      "readiness": [
+        {
+          "command": "bin/test test/loop_controller_test.rb test/usage_test.rb test/cache_stability_test.rb",
+          "expect_exit": 1,
+          "expect_output": "same tool call repeated without a stop"
+        }
+      ],
+      "verification": {
+        "boundary": {
+          "command": "bin/test test/loop_controller_test.rb test/usage_test.rb test/cache_stability_test.rb",
+          "expect_output": "0 failures, 0 errors"
+        },
+        "blast_radius": {
+          "command": "bin/check",
+          "expect_output": "CHECK OK"
+        },
+        "wiring": {
+          "command": "bin/test test/e2e/print_mode_test.rb",
+          "expect_output": "0 failures, 0 errors"
+        },
+        "direct_proof": {
+          "command": "script/proof 6",
+          "expect_output": "PROOF OK"
+        }
+      }
+    },
+    {
+      "id": "7",
+      "title": "OpenAI 두 방식",
+      "acceptance": [
+        "같은 대화가 세 방식에서 같은 모양의 메시지가 된다"
+      ],
+      "depends_on": [
+        "3"
+      ],
+      "covers": [
+        "REQ-LLM-2",
+        "REQ-LLM-3"
+      ],
+      "layers": [
+        "user_contract",
+        "runtime_logic",
+        "wiring"
+      ],
+      "files": [
+        "lib/tlruby/cli.rb",
+        "lib/tlruby/llm/openai_completions.rb",
+        "lib/tlruby/llm/openai_responses.rb",
+        "lib/tlruby/llm/transform.rb",
+        "test/llm/openai_completions_test.rb",
+        "test/llm/openai_responses_test.rb",
+        "test/e2e/print_mode_test.rb"
+      ],
+      "readiness": [
+        {
+          "command": "bin/test test/llm/openai_completions_test.rb test/llm/openai_responses_test.rb",
+          "expect_exit": 1,
+          "expect_output": "tool arguments were not joined"
+        }
+      ],
+      "verification": {
+        "boundary": {
+          "command": "bin/test test/llm/openai_completions_test.rb test/llm/openai_responses_test.rb",
+          "expect_output": "0 failures, 0 errors"
+        },
+        "blast_radius": {
+          "command": "bin/check",
+          "expect_output": "CHECK OK"
+        },
+        "wiring": {
+          "command": "bin/test test/e2e/print_mode_test.rb",
+          "expect_output": "0 failures, 0 errors"
+        },
+        "direct_proof": {
+          "command": "script/proof 7",
+          "expect_output": "PROOF OK"
+        }
+      }
+    },
+    {
+      "id": "8",
+      "title": "재시도와 문맥 초과 판별",
+      "acceptance": [
+        "일시 오류만 정한 횟수 안에서 다시 시도한다"
+      ],
+      "depends_on": [
+        "7"
+      ],
+      "covers": [
+        "REQ-LLM-4"
+      ],
+      "layers": [
+        "user_contract",
+        "runtime_logic",
+        "wiring"
+      ],
+      "files": [
+        "lib/tlruby/cli.rb",
+        "lib/tlruby/llm/retry.rb",
+        "lib/tlruby/llm/overflow.rb",
+        "test/llm/retry_test.rb",
+        "test/e2e/print_mode_test.rb"
+      ],
+      "readiness": [
+        {
+          "command": "bin/test test/llm/retry_test.rb",
+          "expect_exit": 1,
+          "expect_output": "bad request was retried"
+        }
+      ],
+      "verification": {
+        "boundary": {
+          "command": "bin/test test/llm/retry_test.rb",
+          "expect_output": "0 failures, 0 errors"
+        },
+        "blast_radius": {
+          "command": "bin/check",
+          "expect_output": "CHECK OK"
+        },
+        "wiring": {
+          "command": "bin/test test/e2e/print_mode_test.rb",
+          "expect_output": "0 failures, 0 errors"
+        },
+        "direct_proof": {
+          "command": "script/proof 8",
+          "expect_output": "PROOF OK"
+        }
+      }
+    },
+    {
+      "id": "9",
+      "title": "명령행, 설정, JSON 모드, 프로젝트 지침",
+      "acceptance": [
+        "지원하는 옵션은 Pi와 같은 뜻이고 나머지는 이름을 밝히며 실패한다"
+      ],
+      "depends_on": [
+        "6",
+        "8"
+      ],
+      "covers": [
+        "REQ-CLI-1",
+        "REQ-CLI-3",
+        "REQ-CLI-5",
+        "REQ-CLI-6"
+      ],
+      "layers": [
+        "user_contract",
+        "runtime_logic",
+        "wiring"
+      ],
+      "files": [
+        "lib/tlruby/cli.rb",
+        "lib/tlruby/cli/args.rb",
+        "lib/tlruby/config.rb",
+        "lib/tlruby/system_prompt.rb",
+        "lib/tlruby/modes/json.rb",
+        "test/cli/args_test.rb",
+        "test/cli/config_test.rb",
+        "test/system_prompt_test.rb",
+        "test/e2e/json_mode_test.rb",
+        "test/e2e/print_mode_test.rb"
+      ],
+      "readiness": [
+        {
+          "command": "bin/test test/cli/args_test.rb test/cli/config_test.rb test/system_prompt_test.rb test/e2e/json_mode_test.rb",
+          "expect_exit": 1,
+          "expect_output": "unsupported option was accepted"
+        }
+      ],
+      "verification": {
+        "boundary": {
+          "command": "bin/test test/cli/args_test.rb test/cli/config_test.rb test/system_prompt_test.rb test/e2e/json_mode_test.rb",
+          "expect_output": "0 failures, 0 errors"
+        },
+        "blast_radius": {
+          "command": "bin/check",
+          "expect_output": "CHECK OK"
+        },
+        "wiring": {
+          "command": "bin/test test/e2e/print_mode_test.rb",
+          "expect_output": "0 failures, 0 errors"
+        },
+        "direct_proof": {
+          "command": "script/proof 9",
+          "expect_output": "PROOF OK"
+        }
+      }
+    },
+    {
+      "id": "10",
+      "title": "ACP 기본 연결",
+      "acceptance": [
+        "acp-sdk 클라이언트로 대화, 도구, 승인, 중단이 된다"
+      ],
+      "depends_on": [
+        "6",
+        "8"
+      ],
+      "covers": [
+        "REQ-ACP-1",
+        "REQ-ACP-2",
+        "REQ-ACP-3",
+        "REQ-ACP-4"
+      ],
+      "layers": [
+        "user_contract",
+        "runtime_logic",
+        "wiring"
+      ],
+      "files": [
+        "lib/tlruby/cli.rb",
+        "lib/tlruby/acp/connection.rb",
+        "lib/tlruby/acp/stdio.rb",
+        "lib/tlruby/acp/messages.rb",
+        "lib/tlruby/acp/agent.rb",
+        "test/fixtures/acp/schema-v1.json",
+        "test/acp_test.rb"
+      ],
+      "readiness": [
+        {
+          "command": "bin/test test/acp_test.rb",
+          "expect_exit": 1,
+          "expect_output": "agent did not answer initialize"
+        }
+      ],
+      "verification": {
+        "boundary": {
+          "command": "bin/test test/acp_test.rb",
+          "expect_output": "0 failures, 0 errors"
+        },
+        "blast_radius": {
+          "command": "bin/check",
+          "expect_output": "CHECK OK"
+        },
+        "wiring": {
+          "command": "bin/test test/acp_test.rb",
+          "expect_output": "0 failures, 0 errors"
+        },
+        "direct_proof": {
+          "command": "script/proof 10",
+          "expect_output": "PROOF OK"
+        }
+      }
+    },
+    {
+      "id": "11",
+      "title": "전체 화면 대화와 빠른 중단",
+      "acceptance": [
+        "답변 중에도 입력이 보이고 100ms 안에 중단되며 셸이 원래대로 돌아온다"
+      ],
+      "depends_on": [
+        "9"
+      ],
+      "covers": [
+        "REQ-TUI-1",
+        "REQ-TUI-2",
+        "REQ-TUI-3",
+        "REQ-LOOP-3",
+        "REQ-CLI-4"
+      ],
+      "layers": [
+        "user_contract",
+        "runtime_logic",
+        "wiring"
+      ],
+      "files": [
+        "lib/tlruby/cli.rb",
+        "lib/tlruby/tui/app.rb",
+        "lib/tlruby/tui/input.rb",
+        "lib/tlruby/tui/transcript.rb",
+        "lib/tlruby/tui/status_line.rb",
+        "lib/tlruby/tui/markdown.rb",
+        "test/support/pty_screen.rb",
+        "test/tui/app_test.rb",
+        "test/abort_test.rb",
+        "test/e2e/tui_test.rb"
+      ],
+      "readiness": [
+        {
+          "command": "bin/test test/tui/app_test.rb test/abort_test.rb",
+          "expect_exit": 1,
+          "expect_output": "answer never appeared on screen"
+        }
+      ],
+      "verification": {
+        "boundary": {
+          "command": "bin/test test/tui/app_test.rb test/abort_test.rb",
+          "expect_output": "0 failures, 0 errors"
+        },
+        "blast_radius": {
+          "command": "bin/check",
+          "expect_output": "CHECK OK"
+        },
+        "wiring": {
+          "command": "bin/test test/e2e/tui_test.rb",
+          "expect_output": "0 failures, 0 errors"
+        },
+        "direct_proof": {
+          "command": "script/proof 11",
+          "expect_output": "PROOF OK"
+        }
+      }
+    },
+    {
+      "id": "12",
+      "title": "입력창과 단축키 설정",
+      "acceptance": [
+        "Pi의 keybindings.json을 그대로 읽고 같은 편집 결과가 나온다"
+      ],
+      "depends_on": [
+        "11"
+      ],
+      "covers": [
+        "REQ-TUI-4",
+        "REQ-TUI-5"
+      ],
+      "layers": [
+        "user_contract",
+        "runtime_logic",
+        "wiring"
+      ],
+      "files": [
+        "lib/tlruby/tui/app.rb",
+        "lib/tlruby/tui/editor.rb",
+        "lib/tlruby/tui/keybindings.rb",
+        "lib/tlruby/tui/history.rb",
+        "test/tui/editor_test.rb",
+        "test/tui/keybindings_test.rb",
+        "test/e2e/tui_test.rb"
+      ],
+      "readiness": [
+        {
+          "command": "bin/test test/tui/editor_test.rb test/tui/keybindings_test.rb",
+          "expect_exit": 1,
+          "expect_output": "undo did not restore the word"
+        }
+      ],
+      "verification": {
+        "boundary": {
+          "command": "bin/test test/tui/editor_test.rb test/tui/keybindings_test.rb",
+          "expect_output": "0 failures, 0 errors"
+        },
+        "blast_radius": {
+          "command": "bin/check",
+          "expect_output": "CHECK OK"
+        },
+        "wiring": {
+          "command": "bin/test test/e2e/tui_test.rb",
+          "expect_output": "0 failures, 0 errors"
+        },
+        "direct_proof": {
+          "command": "script/proof 12",
+          "expect_output": "PROOF OK"
+        }
+      }
+    },
+    {
+      "id": "13",
+      "title": "Esc 순서와 입력 되찾기",
+      "acceptance": [
+        "여섯 상태에서 정한 동작 하나만 일어나고 지운 글을 되찾는다"
+      ],
+      "depends_on": [
+        "12"
+      ],
+      "covers": [
+        "REQ-TUI-6",
+        "REQ-TUI-7"
+      ],
+      "layers": [
+        "user_contract",
+        "runtime_logic",
+        "wiring"
+      ],
+      "files": [
+        "lib/tlruby/tui/app.rb",
+        "lib/tlruby/tui/escape.rb",
+        "test/tui/esc_test.rb",
+        "test/e2e/tui_test.rb"
+      ],
+      "readiness": [
+        {
+          "command": "bin/test test/tui/esc_test.rb",
+          "expect_exit": 1,
+          "expect_output": "one Esc cleared the draft"
+        }
+      ],
+      "verification": {
+        "boundary": {
+          "command": "bin/test test/tui/esc_test.rb",
+          "expect_output": "0 failures, 0 errors"
+        },
+        "blast_radius": {
+          "command": "bin/check",
+          "expect_output": "CHECK OK"
+        },
+        "wiring": {
+          "command": "bin/test test/e2e/tui_test.rb",
+          "expect_output": "0 failures, 0 errors"
+        },
+        "direct_proof": {
+          "command": "script/proof 13",
+          "expect_output": "PROOF OK"
+        }
+      }
+    },
+    {
+      "id": "14",
+      "title": "글과 이미지 붙여넣기",
+      "acceptance": [
+        "표식만 보이고 모델에는 전체 글과 실제 이미지가 간다"
+      ],
+      "depends_on": [
+        "13"
+      ],
+      "covers": [
+        "REQ-TUI-8",
+        "REQ-TUI-9"
+      ],
+      "layers": [
+        "user_contract",
+        "runtime_logic",
+        "wiring"
+      ],
+      "files": [
+        "lib/tlruby/tui/app.rb",
+        "lib/tlruby/tui/paste.rb",
+        "lib/tlruby/clipboard.rb",
+        "lib/tlruby/image_type.rb",
+        "test/tui/paste_test.rb",
+        "test/e2e/tui_test.rb"
+      ],
+      "readiness": [
+        {
+          "command": "bin/test test/tui/paste_test.rb",
+          "expect_exit": 1,
+          "expect_output": "typed text was replaced by the paste"
+        }
+      ],
+      "verification": {
+        "boundary": {
+          "command": "bin/test test/tui/paste_test.rb",
+          "expect_output": "0 failures, 0 errors"
+        },
+        "blast_radius": {
+          "command": "bin/check",
+          "expect_output": "CHECK OK"
+        },
+        "wiring": {
+          "command": "bin/test test/e2e/tui_test.rb",
+          "expect_output": "0 failures, 0 errors"
+        },
+        "direct_proof": {
+          "command": "script/proof 14",
+          "expect_output": "PROOF OK"
+        }
+      }
+    },
+    {
+      "id": "15",
+      "title": "압축 스크롤백과 검색",
+      "acceptance": [
+        "새 답변이 와도 보던 자리를 지키고 10만 줄에서 기준을 지킨다"
+      ],
+      "depends_on": [
+        "11"
+      ],
+      "covers": [
+        "REQ-TUI-10",
+        "REQ-TUI-11"
+      ],
+      "layers": [
+        "user_contract",
+        "runtime_logic",
+        "wiring"
+      ],
+      "files": [
+        "lib/tlruby/tui/transcript.rb",
+        "lib/tlruby/tui/scrollback.rb",
+        "lib/tlruby/tui/search.rb",
+        "test/tui/scrollback_test.rb",
+        "test/e2e/tui_test.rb"
+      ],
+      "readiness": [
+        {
+          "command": "bin/test test/tui/scrollback_test.rb",
+          "expect_exit": 1,
+          "expect_output": "view moved when new lines arrived"
+        }
+      ],
+      "verification": {
+        "boundary": {
+          "command": "bin/test test/tui/scrollback_test.rb",
+          "expect_output": "0 failures, 0 errors"
+        },
+        "blast_radius": {
+          "command": "bin/check",
+          "expect_output": "CHECK OK"
+        },
+        "wiring": {
+          "command": "bin/test test/e2e/tui_test.rb",
+          "expect_output": "0 failures, 0 errors"
+        },
+        "direct_proof": {
+          "command": "script/proof 15",
+          "expect_output": "PROOF OK"
+        }
+      }
+    },
+    {
+      "id": "16",
+      "title": "세션, 모델, 분기 선택 화면",
+      "acceptance": [
+        "고른 세션, 모델, 분기로 바뀌고 깨진 파일이 목록을 막지 않는다"
+      ],
+      "depends_on": [
+        "13"
+      ],
+      "covers": [
+        "REQ-TUI-12"
+      ],
+      "layers": [
+        "user_contract",
+        "runtime_logic",
+        "wiring"
+      ],
+      "files": [
+        "lib/tlruby/tui/app.rb",
+        "lib/tlruby/tui/picker.rb",
+        "lib/tlruby/tui/commands.rb",
+        "test/tui/pickers_test.rb",
+        "test/e2e/tui_test.rb"
+      ],
+      "readiness": [
+        {
+          "command": "bin/test test/tui/pickers_test.rb",
+          "expect_exit": 1,
+          "expect_output": "broken session hid the others"
+        }
+      ],
+      "verification": {
+        "boundary": {
+          "command": "bin/test test/tui/pickers_test.rb",
+          "expect_output": "0 failures, 0 errors"
+        },
+        "blast_radius": {
+          "command": "bin/check",
+          "expect_output": "CHECK OK"
+        },
+        "wiring": {
+          "command": "bin/test test/e2e/tui_test.rb",
+          "expect_output": "0 failures, 0 errors"
+        },
+        "direct_proof": {
+          "command": "script/proof 16",
+          "expect_output": "PROOF OK"
+        }
+      }
+    },
+    {
+      "id": "17",
+      "title": "효과 엔진과 와인색 루비",
+      "acceptance": [
+        "쉴 때 다시 그리기가 0회이고, 끄면 정지 표시로 바뀐다"
+      ],
+      "depends_on": [
+        "11"
+      ],
+      "covers": [
+        "REQ-FX-1",
+        "REQ-FX-2",
+        "REQ-FX-3",
+        "REQ-FX-4"
+      ],
+      "layers": [
+        "user_contract",
+        "runtime_logic",
+        "wiring"
+      ],
+      "files": [
+        "lib/tlruby/tui/app.rb",
+        "lib/tlruby/tui/effects.rb",
+        "lib/tlruby/tui/gem_icon.rb",
+        "lib/tlruby/tui/motion.rb",
+        "test/tui/effects_test.rb",
+        "test/e2e/tui_test.rb"
+      ],
+      "readiness": [
+        {
+          "command": "bin/test test/tui/effects_test.rb",
+          "expect_exit": 1,
+          "expect_output": "idle screen was redrawn"
+        }
+      ],
+      "verification": {
+        "boundary": {
+          "command": "bin/test test/tui/effects_test.rb",
+          "expect_output": "0 failures, 0 errors"
+        },
+        "blast_radius": {
+          "command": "bin/check",
+          "expect_output": "CHECK OK"
+        },
+        "wiring": {
+          "command": "bin/test test/e2e/tui_test.rb",
+          "expect_output": "0 failures, 0 errors"
+        },
+        "direct_proof": {
+          "command": "script/proof 17",
+          "expect_output": "PROOF OK"
+        }
+      }
+    },
+    {
+      "id": "18",
+      "title": "고른 스트리밍과 터미널 진행 표시",
+      "acceptance": [
+        "글이 빠지거나 순서가 바뀌지 않고 끝난 뒤 300ms 안에 모두 보인다"
+      ],
+      "depends_on": [
+        "17"
+      ],
+      "covers": [
+        "REQ-FX-5",
+        "REQ-FX-6"
+      ],
+      "layers": [
+        "user_contract",
+        "runtime_logic",
+        "wiring"
+      ],
+      "files": [
+        "lib/tlruby/tui/app.rb",
+        "lib/tlruby/tui/stream_pacer.rb",
+        "lib/tlruby/tui/terminal_status.rb",
+        "test/tui/effects_test.rb",
+        "test/e2e/tui_test.rb"
+      ],
+      "readiness": [
+        {
+          "command": "bin/test test/tui/effects_test.rb",
+          "expect_exit": 1,
+          "expect_output": "lines were lost while catching up"
+        }
+      ],
+      "verification": {
+        "boundary": {
+          "command": "bin/test test/tui/effects_test.rb",
+          "expect_output": "0 failures, 0 errors"
+        },
+        "blast_radius": {
+          "command": "bin/check",
+          "expect_output": "CHECK OK"
+        },
+        "wiring": {
+          "command": "bin/test test/e2e/tui_test.rb",
+          "expect_output": "0 failures, 0 errors"
+        },
+        "direct_proof": {
+          "command": "script/proof 18",
+          "expect_output": "PROOF OK"
+        }
+      }
+    },
+    {
+      "id": "19",
+      "title": "문서와 1단계 마무리 확인",
+      "acceptance": [
+        "설치한 gem에 고지와 한계 설명이 있고 네 가지 완료 기준이 기록된다"
+      ],
+      "depends_on": [
+        "10",
+        "14",
+        "15",
+        "16",
+        "18"
+      ],
+      "covers": [
+        "REQ-DOC-1"
+      ],
+      "layers": [
+        "user_contract",
+        "runtime_logic",
+        "wiring"
+      ],
+      "files": [
+        "lib/tlruby/cli.rb",
+        "README.md",
+        "NOTICE",
+        "LICENSE",
+        "tlruby.gemspec",
+        "script/record-demo",
+        "test/release_test.rb"
+      ],
+      "readiness": [
+        {
+          "command": "bin/test test/release_test.rb",
+          "expect_exit": 1,
+          "expect_output": "NOTICE is missing"
+        }
+      ],
+      "verification": {
+        "boundary": {
+          "command": "bin/test test/release_test.rb",
+          "expect_output": "0 failures, 0 errors"
+        },
+        "blast_radius": {
+          "command": "bin/check",
+          "expect_output": "CHECK OK"
+        },
+        "wiring": {
+          "command": "bin/test test/release_test.rb",
+          "expect_output": "0 failures, 0 errors"
+        },
+        "direct_proof": {
+          "command": "script/proof 19",
+          "expect_output": "PROOF OK"
+        }
+      }
+    }
+  ]
+}

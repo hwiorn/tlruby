@@ -1,0 +1,11 @@
+# tlruby 타입 검사 requirements
+# 원장: docs/requirements/2026-12-24-tlruby-stage1.ledger.json
+
+# REQ-TYPE-1
+default rbs-complete: lib에 클래스와 메서드가 있다 AND bin/typecheck를 실행한다 → 서명이 없는 클래스, 모듈, 메서드가 하나라도 있으면 이름을 알리며 실패한다
+
+# REQ-TYPE-2
+default steep-clean: 서명과 코드가 있다 AND rbs validate와 Steep strict 검사를 실행한다 → 오류가 0개이고, 일부러 타입을 틀리게 고치면 실패한다
+
+# REQ-TYPE-3
+default rbs-runtime: 단위 시험이 있다 AND RBS 실행 중 검사를 켜고 시험을 돌린다 → 서명과 다른 값이 오가면 시험이 실패한다
