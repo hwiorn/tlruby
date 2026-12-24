@@ -1,0 +1,308 @@
+{
+  "design": "docs/specs/2026-12-24-ratatui-rb-stage0-spec.md",
+  "contract": "docs/requirements/2026-12-24-ratatui-rb-stage0.allium",
+  "plan": "docs/plans/2026-12-24-ratatui-rb-stage0-plan.md",
+  "ledger": "docs/requirements/2026-12-24-ratatui-rb-stage0.ledger.json",
+  "target_level": "L1",
+  "tasks": [
+    {
+      "id": "1",
+      "title": "터미널 모드를 켜고 닫을 때 되돌린다",
+      "acceptance": [
+        "닫거나 예외로 끝나도 PTY 출력에 켠 모드의 해제 문자가 정확히 한 번 있다"
+      ],
+      "depends_on": [],
+      "covers": [
+        "REQ-RTUI-2"
+      ],
+      "layers": [
+        "user_contract",
+        "runtime_logic",
+        "wiring"
+      ],
+      "files": [
+        "ext/ratatui_rb/src/terminal.rs",
+        "sig/ratatui.rbs",
+        "spec/terminal_modes_spec.rb"
+      ],
+      "readiness": [
+        {
+          "command": "bundle exec rspec spec/terminal_modes_spec.rb",
+          "expect_exit": 1,
+          "expect_output": "enable_bracketed_paste"
+        }
+      ],
+      "verification": {
+        "boundary": {
+          "command": "bundle exec rspec spec/terminal_modes_spec.rb",
+          "expect_output": "0 failures"
+        },
+        "blast_radius": {
+          "command": "bundle exec rake",
+          "expect_output": "0 failures"
+        },
+        "wiring": {
+          "command": "bundle exec rspec spec/interactive_spec.rb spec/terminal_spec.rb spec/events_spec.rb",
+          "expect_output": "0 failures"
+        },
+        "direct_proof": {
+          "command": "script/check-types",
+          "expect_output": "TYPES OK"
+        }
+      }
+    },
+    {
+      "id": "2",
+      "title": "붙여넣기와 Shift+Enter 이벤트",
+      "acceptance": [
+        "여러 줄 글이 이벤트 하나로 오고 Shift+Enter가 구분된다"
+      ],
+      "depends_on": [
+        "1"
+      ],
+      "covers": [
+        "REQ-RTUI-1",
+        "REQ-RTUI-3"
+      ],
+      "layers": [
+        "user_contract",
+        "runtime_logic",
+        "wiring"
+      ],
+      "files": [
+        "ext/ratatui_rb/src/events.rs",
+        "sig/ratatui.rbs",
+        "spec/terminal_input_spec.rb"
+      ],
+      "readiness": [
+        {
+          "command": "bundle exec rspec spec/terminal_input_spec.rb",
+          "expect_exit": 1,
+          "expect_output": "expected: :paste"
+        }
+      ],
+      "verification": {
+        "boundary": {
+          "command": "bundle exec rspec spec/terminal_input_spec.rb",
+          "expect_output": "0 failures"
+        },
+        "blast_radius": {
+          "command": "bundle exec rake",
+          "expect_output": "0 failures"
+        },
+        "wiring": {
+          "command": "bundle exec rspec spec/interactive_spec.rb spec/terminal_spec.rb spec/events_spec.rb",
+          "expect_output": "0 failures"
+        },
+        "direct_proof": {
+          "command": "script/check-types",
+          "expect_output": "TYPES OK"
+        }
+      }
+    },
+    {
+      "id": "3",
+      "title": "입력을 기다리는 동안 GVL을 놓는다",
+      "acceptance": [
+        "200ms 대기 중 다른 스레드가 15회 이상 돌고 Thread#raise로 멈출 수 있다"
+      ],
+      "depends_on": [
+        "2"
+      ],
+      "covers": [
+        "REQ-RTUI-4"
+      ],
+      "layers": [
+        "user_contract",
+        "runtime_logic",
+        "wiring"
+      ],
+      "files": [
+        "ext/ratatui_rb/src/events.rs",
+        "ext/ratatui_rb/Cargo.toml",
+        "spec/terminal_input_spec.rb"
+      ],
+      "readiness": [
+        {
+          "command": "bundle exec rspec spec/terminal_input_spec.rb",
+          "expect_exit": 1,
+          "expect_output": "background ticks"
+        }
+      ],
+      "verification": {
+        "boundary": {
+          "command": "bundle exec rspec spec/terminal_input_spec.rb",
+          "expect_output": "0 failures"
+        },
+        "blast_radius": {
+          "command": "bundle exec rake",
+          "expect_output": "0 failures"
+        },
+        "wiring": {
+          "command": "bundle exec rspec spec/interactive_spec.rb spec/terminal_spec.rb spec/events_spec.rb",
+          "expect_output": "0 failures"
+        },
+        "direct_proof": {
+          "command": "script/check-types",
+          "expect_output": "TYPES OK"
+        }
+      }
+    },
+    {
+      "id": "4",
+      "title": "동기화 출력",
+      "acceptance": [
+        "프레임마다 시작과 끝 문자가 한 쌍이고 기본 출력은 0.3.0과 같다"
+      ],
+      "depends_on": [
+        "1"
+      ],
+      "covers": [
+        "REQ-RTUI-5"
+      ],
+      "layers": [
+        "user_contract",
+        "runtime_logic",
+        "wiring"
+      ],
+      "files": [
+        "ext/ratatui_rb/src/terminal.rs",
+        "sig/ratatui.rbs",
+        "spec/terminal_modes_spec.rb"
+      ],
+      "readiness": [
+        {
+          "command": "bundle exec rspec spec/terminal_modes_spec.rb",
+          "expect_exit": 1,
+          "expect_output": "synchronized"
+        }
+      ],
+      "verification": {
+        "boundary": {
+          "command": "bundle exec rspec spec/terminal_modes_spec.rb",
+          "expect_output": "0 failures"
+        },
+        "blast_radius": {
+          "command": "bundle exec rake",
+          "expect_output": "0 failures"
+        },
+        "wiring": {
+          "command": "bundle exec rspec spec/interactive_spec.rb spec/terminal_spec.rb spec/events_spec.rb",
+          "expect_output": "0 failures"
+        },
+        "direct_proof": {
+          "command": "script/check-types",
+          "expect_output": "TYPES OK"
+        }
+      }
+    },
+    {
+      "id": "5",
+      "title": "그리는 중인 셀 읽기와 바꾸기",
+      "acceptance": [
+        "바꾼 색이 최종 버퍼에 있고 글자는 그대로다"
+      ],
+      "depends_on": [
+        "4"
+      ],
+      "covers": [
+        "REQ-RTUI-6"
+      ],
+      "layers": [
+        "user_contract",
+        "runtime_logic",
+        "wiring"
+      ],
+      "files": [
+        "ext/ratatui_rb/src/terminal.rs",
+        "ext/ratatui_rb/src/buffer.rs",
+        "sig/ratatui.rbs",
+        "spec/frame_buffer_spec.rb"
+      ],
+      "readiness": [
+        {
+          "command": "bundle exec rspec spec/frame_buffer_spec.rb",
+          "expect_exit": 1,
+          "expect_output": "set_cell_style"
+        }
+      ],
+      "verification": {
+        "boundary": {
+          "command": "bundle exec rspec spec/frame_buffer_spec.rb",
+          "expect_output": "0 failures"
+        },
+        "blast_radius": {
+          "command": "bundle exec rake",
+          "expect_output": "0 failures"
+        },
+        "wiring": {
+          "command": "bundle exec rspec spec/interactive_spec.rb spec/terminal_spec.rb spec/events_spec.rb",
+          "expect_output": "0 failures"
+        },
+        "direct_proof": {
+          "command": "script/check-types",
+          "expect_output": "TYPES OK"
+        }
+      }
+    },
+    {
+      "id": "6",
+      "title": "서명, 호환성, 문서",
+      "acceptance": [
+        "기존 spec이 모두 통과하고 새 메서드 전부에 맞는 서명이 있다"
+      ],
+      "depends_on": [
+        "1",
+        "2",
+        "3",
+        "4",
+        "5"
+      ],
+      "covers": [
+        "REQ-RTUI-7",
+        "REQ-RTUI-8"
+      ],
+      "layers": [
+        "user_contract",
+        "runtime_logic",
+        "wiring"
+      ],
+      "files": [
+        "lib/ratatui.rb",
+        "sig/ratatui.rbs",
+        "README.md",
+        "docs/concepts/event-handling.md",
+        "docs/concepts/backends.md",
+        ".github/workflows/ci.yml",
+        "spec/rbs_runtime_spec.rb",
+        "spec/release_spec.rb",
+        "spec/interactive_spec.rb"
+      ],
+      "readiness": [
+        {
+          "command": "bundle exec rspec spec/rbs_runtime_spec.rb spec/release_spec.rb spec/interactive_spec.rb",
+          "expect_exit": 1,
+          "expect_output": "new methods without RBS"
+        }
+      ],
+      "verification": {
+        "boundary": {
+          "command": "bundle exec rspec spec/rbs_runtime_spec.rb spec/release_spec.rb spec/interactive_spec.rb",
+          "expect_output": "0 failures"
+        },
+        "blast_radius": {
+          "command": "bundle exec rake",
+          "expect_output": "0 failures"
+        },
+        "wiring": {
+          "command": "bundle exec rspec spec/interactive_spec.rb spec/terminal_spec.rb spec/events_spec.rb",
+          "expect_output": "0 failures"
+        },
+        "direct_proof": {
+          "command": "script/check-types",
+          "expect_output": "TYPES OK"
+        }
+      }
+    }
+  ]
+}
