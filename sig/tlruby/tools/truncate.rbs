@@ -1,0 +1,35 @@
+module TLRuby
+  module Tools
+    # What a long output is cut to: whole lines, up to a count and a size.
+    module Truncate
+      MAX_LINES: Integer
+      MAX_BYTES: Integer
+
+      class Truncation
+        attr_reader content: String
+        attr_reader truncated_by: String?
+        attr_reader total_lines: Integer
+        attr_reader total_bytes: Integer
+        attr_reader output_lines: Integer
+        attr_reader first_line_exceeds_limit: bool
+        attr_reader max_lines: Integer
+        attr_reader max_bytes: Integer
+
+        def initialize: (content: String, truncated_by: String?, total_lines: Integer, total_bytes: Integer,
+                         output_lines: Integer, first_line_exceeds_limit: bool, max_lines: Integer,
+                         max_bytes: Integer) -> void
+        def truncated: () -> bool
+        def to_h: () -> Hash[Symbol, (String | Integer | bool)?]
+      end
+
+      def self.format_size: (Integer bytes) -> String
+
+      # +total_lines+ and +total_bytes+ are given when +content+ is only the
+      # start of a text too long to hold.
+      def self.head: (String content, ?max_lines: Integer, ?max_bytes: Integer, ?total_lines: Integer?,
+                      ?total_bytes: Integer?) -> Truncation
+
+      def self.lines: (String content) -> Array[String]
+    end
+  end
+end

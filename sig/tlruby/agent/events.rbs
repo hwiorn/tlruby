@@ -1,0 +1,23 @@
+module TLRuby
+  module Agent
+    # One of Pi's agent events. Only the fields of its type are set.
+    class Event
+      attr_reader type: String
+      attr_reader message: LLM::message?
+      attr_reader assistant_event: LLM::Event?
+      attr_reader messages: Array[LLM::message]?
+      attr_reader tool_results: Array[LLM::ToolResultMessage]?
+      attr_reader tool_call_id: String?
+      attr_reader tool_name: String?
+      attr_reader args: Hash[String, LLM::json]?
+      attr_reader partial_result: Tools::Result?
+      attr_reader result: Tools::Result?
+      attr_reader is_error: bool?
+
+      def initialize: (type: String, ?message: LLM::message?, ?assistant_event: LLM::Event?,
+                       ?messages: Array[LLM::message]?, ?tool_results: Array[LLM::ToolResultMessage]?,
+                       ?tool_call_id: String?, ?tool_name: String?, ?args: Hash[String, LLM::json]?,
+                       ?partial_result: Tools::Result?, ?result: Tools::Result?, ?is_error: bool?) -> void
+    end
+  end
+end

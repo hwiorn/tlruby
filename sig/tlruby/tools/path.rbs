@@ -1,0 +1,16 @@
+module TLRuby
+  module Tools
+    # Turns the path a model wrote into the file it means.
+    module Path
+      UNICODE_SPACES: Regexp
+
+      def self.resolve: (String input, String cwd) -> String
+
+      # The spelling that names an existing file, and its absolute path.
+      def self.find: (String input, String cwd) -> [String, String]
+
+      def self.variants: (String path) -> Array[String]
+      def self.exist?: (String path) -> bool
+    end
+  end
+end

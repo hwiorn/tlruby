@@ -101,13 +101,44 @@ class PrintModeTest < Minitest::Test
     end
   end
 
-  def test_a_tool_call_is_not_run_and_is_not_a_success
-    events = [FakeLLM.message_start,
-              *FakeLLM.block(0, { type: "tool_use", id: "t", name: "bash", input: {} }),
-              *FakeLLM.message_end("tool_use")]
-    FakeLLM.run(FakeLLM.reply(events)) do |url, server|
-      assert_failure url, "-p", "hi", stderr: "The model asked for a tool, and tools are not supported yet.\n"
-      assert_equal 1, server.requests.size
+  def results_of(request) = request.json["messages"].last.fetch("content")
+
+  def test_a_read_call_is_run_and_its_result_is_sent_back
+    Dir.mktmpdir do |dir|
+      path = File.join(dir, "메모.txt")
+      File.write(path, "첫 줄\n둘째 줄\n")
+      call = FakeLLM.reply(FakeLLM.tool_events(["t1", "read", { path: path }]))
+      FakeLLM.run(call, FakeLLM.reply(FakeLLM.text_events("두 줄입니다"))) do |url, server|
+        assert_equal "두 줄입니다\n", prints(url, "-p", "몇 줄이야?")
+        answer = results_of(server.requests.last).first
+
+        assert_equal ["tool_result", "t1", "첫 줄\n둘째 줄\n", false],
+                     answer.values_at("type", "tool_use_id", "content", "is_error")
+        assert_equal 1, server.connections
+      end
+    end
+  end
+
+  def test_the_model_is_offered_read_with_the_same_list_on_every_turn
+    call = FakeLLM.reply(FakeLLM.tool_events(["t1", "read", { path: "/nonexistent/file" }]))
+    FakeLLM.run(call, FakeLLM.reply(FakeLLM.text_events("없네요"))) do |url, server|
+      prints(url, "-p", "hi")
+      lists = server.requests.map { |request| JSON.generate(request.json.fetch("tools")) }
+
+      assert_equal ["read"], server.requests.first.json["tools"].map { |tool| tool["name"] }
+      assert_equal 1, lists.uniq.size
+      server.requests.each { |request| assert_includes request.body.b, lists.first.b }
+      assert_equal ["ENOENT: No such file or directory, access '/nonexistent/file'", true],
+                   results_of(server.requests.last).first.values_at("content", "is_error")
+    end
+  end
+
+  def test_a_call_of_an_unknown_tool_is_answered_with_an_error_and_the_run_goes_on
+    call = FakeLLM.reply(FakeLLM.tool_events(["t", "bash", {}]))
+    FakeLLM.run(call, FakeLLM.reply(FakeLLM.text_events("done"))) do |url, server|
+      assert_equal "done\n", prints(url, "-p", "hi")
+      assert_equal 2, server.requests.size
+      assert_equal ["Tool bash not found", true], results_of(server.requests.last).first.values_at("content", "is_error")
     end
   end
 

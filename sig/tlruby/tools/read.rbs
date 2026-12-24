@@ -1,0 +1,69 @@
+module TLRuby
+  module Tools
+    # Pi's read tool: text by lines, and images as attachments.
+    class Read
+      DESCRIPTION: String
+      PARAMETERS: Hash[String, LLM::json]
+      CHUNK_BYTES: Integer
+      SNIFF_BYTES: Integer
+      MAX_IMAGE_BASE64_BYTES: Integer
+      PNG_SIGNATURE: String
+
+      # Picks the lines a read shows out of a file fed to it in chunks, holding
+      # no more of them than truncation can use.
+      class Lines
+        attr_reader kept: Array[String]
+        # The number of lines seen, which is the file's line count at the end.
+        attr_reader index: Integer
+        # The number of lines chosen, and their size in bytes.
+        attr_reader count: Integer
+        attr_reader bytes: Integer
+        attr_reader first_bytes: Integer
+        attr_reader last_empty: bool
+
+        @start: Integer
+        @stop: Integer?
+        @kept_bytes: Integer
+        @line: String
+        @size: Integer
+
+        def initialize: (Integer start, Integer? stop) -> void
+        def feed: (String chunk) -> void
+        def finish: () -> void
+
+        private
+
+        def chosen?: () -> bool
+        def take: (String chunk, Integer position, Integer length) -> void
+        def keep: () -> void
+      end
+
+      class Plugin
+        def name: () -> String
+        def apply: (TLRuby::Plugin::Context context) -> void
+      end
+
+      @cwd: String
+
+      def initialize: (?cwd: String) -> void
+      def name: () -> String
+      def description: () -> String
+      def parameters: () -> Hash[String, LLM::json]
+      def changed_path: (Hash[String, LLM::json] arguments) -> nil
+      def execute: (Hash[String, LLM::json] arguments, signal: _Signal?) ?{ (Result partial) -> void } -> Result
+
+      def self.image_type: (String head) -> String?
+      def self.png?: (String head) -> bool
+      def self.bmp?: (String head) -> bool
+
+      private
+
+      def apart: () { () -> Result } -> Result
+      def read: (String path, Integer? offset, Integer? limit, _Signal? signal) -> Result
+      def image: (String path, String spelling, String type) -> Result
+      def page: (String path, String spelling, Integer? offset, Integer? limit, _Signal? signal) -> Result
+      def scan: (String path, Lines lines, _Signal? signal) -> void
+      def note: (String spelling, Integer start, Integer? limit, Lines lines, Truncate::Truncation cut) -> String
+    end
+  end
+end

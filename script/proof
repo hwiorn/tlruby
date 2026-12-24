@@ -34,12 +34,32 @@ def ask_once
   end
 end
 
+# The model calls read, the real command runs it and sends the file back.
+def read_through_a_tool
+  Dir.mktmpdir("tlruby-proof") do |home|
+    note = File.join(home, "note.txt")
+    File.write(note, "첫 줄\n둘째 줄\n")
+    call = FakeLLM.reply(FakeLLM.tool_events(["toolu_1", "read", { path: note }]))
+    FakeLLM.run(call, FakeLLM.reply(FakeLLM.text_events("두 줄입니다"))) do |url, server|
+      run_step("bundle", "exec", "exe/tlruby", "-p", "몇 줄이야?",
+               env: FakeLLM.environment(url, home), expected_output: "두 줄입니다\n")
+      abort "script/proof: expected two requests" unless server.requests.size == 2
+      result = server.requests.last.json.fetch("messages").last.fetch("content").first
+      puts "tool_result sent back: #{result.values_at("tool_use_id", "content", "is_error").inspect}"
+      unless result.values_at("content", "is_error") == ["첫 줄\n둘째 줄\n", false]
+        abort "script/proof: the file content never reached the model"
+      end
+    end
+  end
+end
+
 SCENES = {
   "1" => lambda do
     run_step("exe/tlruby", "--version", expected_output: "tlruby 0.1.0\n")
     run_step("bin/typecheck")
   end,
-  "2" => -> { ask_once }
+  "2" => -> { ask_once },
+  "3" => -> { read_through_a_tool }
 }.freeze
 
 scene = SCENES[ARGV.first] if ARGV.size == 1

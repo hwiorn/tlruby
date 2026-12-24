@@ -1,0 +1,275 @@
+# frozen_string_literal: true
+
+# Adapted from Pi's read tool and image sniffing
+# (packages/coding-agent/src/core/tools/read.ts and utils/mime.ts at 9d2e941),
+# MIT License, Copyright (c) 2026 Earendil Inc. See NOTICE.
+
+require_relative "path"
+require_relative "pipeline"
+require_relative "truncate"
+
+module TLRuby
+  module Tools
+    class Read
+      DESCRIPTION = "Read the contents of a file. Supports text files and images (jpg, png, gif, webp, bmp). " \
+                    "Images are sent as attachments. For text files, output is truncated to " \
+                    "#{Truncate::MAX_LINES} lines or #{Truncate::MAX_BYTES / 1024}KB (whichever is hit first). " \
+                    "Use offset/limit for large files. When you need the full file, continue with offset " \
+                    "until complete.".freeze
+      PARAMETERS = {
+        "type" => "object",
+        "properties" => {
+          "path" => { "type" => "string", "description" => "Path to the file to read (relative or absolute)" },
+          "offset" => { "type" => "number", "description" => "Line number to start reading from (1-indexed)" },
+          "limit" => { "type" => "number", "description" => "Maximum number of lines to read" }
+        },
+        "required" => ["path"]
+      }.freeze
+      CHUNK_BYTES = 64 * 1024
+      SNIFF_BYTES = 4100
+      # Pi's inline image limit. Without an image library a larger one cannot be resized.
+      MAX_IMAGE_BASE64_BYTES = 4_718_592
+      PNG_SIGNATURE = "\x89PNG\r\n\x1A\n".b
+
+      class Lines
+        # @dynamic kept, index, count, bytes, first_bytes, last_empty
+        attr_reader :kept, :index, :count, :bytes, :first_bytes, :last_empty
+
+        # Chooses lines +start+ up to but not including +stop+, counted from 0.
+        def initialize(start, stop)
+          @start = start
+          @stop = stop
+          @kept = []
+          @kept_bytes = 0
+          @index = @count = @bytes = @first_bytes = @size = 0
+          @line = "".b
+          @last_empty = false
+        end
+
+        def feed(chunk)
+          newlines = chunk.count("\n")
+          stop = @stop
+          # A chunk with nothing to choose is only counted.
+          return @index += newlines if (stop && @index >= stop) || @index + newlines < @start
+
+          position = 0
+          while (newline = chunk.byteindex("\n", position))
+            take(chunk, position, newline - position)
+            finish
+            position = newline + 1
+          end
+          take(chunk, position, chunk.bytesize - position)
+        end
+
+        # Ends the current line. The text after the last newline is a line too.
+        def finish
+          keep if chosen?
+          @line.clear
+          @size = 0
+          @index += 1
+        end
+
+        private
+
+        def chosen?
+          stop = @stop
+          @index >= @start && (!stop || @index < stop)
+        end
+
+        # A line over the size limit is held only far enough to show that it is.
+        def take(chunk, position, length)
+          return unless chosen?
+
+          @size += length
+          room = Truncate::MAX_BYTES + 1 - @line.bytesize
+          @line << chunk.byteslice(position, length < room ? length : room).to_s if room.positive?
+        end
+
+        def keep
+          text = @line.dup.force_encoding(Encoding::UTF_8).scrub("\uFFFD")
+          size = @size > @line.bytesize ? @size : text.bytesize
+          @bytes += size + (@count.zero? ? 0 : 1)
+          @first_bytes = size if @count.zero?
+          @count += 1
+          @last_empty = size.zero?
+          return if @kept.size > Truncate::MAX_LINES + 1 || @kept_bytes > Truncate::MAX_BYTES
+
+          @kept << text
+          @kept_bytes += size + 1
+        end
+      end
+
+      class Plugin
+        def name = "read"
+
+        def apply(context)
+          context.tool(Read.new)
+        end
+      end
+
+      def initialize(cwd: Dir.pwd)
+        @cwd = cwd
+      end
+
+      def name = "read"
+
+      def description = DESCRIPTION
+
+      def parameters = PARAMETERS
+
+      def changed_path(_arguments) = nil
+
+      def execute(arguments, signal:)
+        raise "Operation aborted" if signal&.aborted?
+
+        path = arguments.fetch("path") #: String
+        offset = arguments["offset"]
+        limit = arguments["limit"]
+        # A fraction is cut off; the schema has already made both of them numbers.
+        first = offset.to_int if offset.is_a?(Numeric)
+        most = limit.to_int if limit.is_a?(Numeric)
+        apart { read(path, first, most, signal) }
+      end
+
+      # The image type a file's first bytes show, whatever its name says.
+      def self.image_type(head)
+        if head.start_with?("\xFF\xD8\xFF".b)
+          head.getbyte(3) == 0xF7 ? nil : "image/jpeg"
+        elsif head.start_with?(PNG_SIGNATURE)
+          png?(head) ? "image/png" : nil
+        elsif head.start_with?("GIF87a", "GIF89a") then "image/gif"
+        elsif head.start_with?("RIFF") && head.byteslice(8, 4) == "WEBP" then "image/webp"
+        elsif head.start_with?("BM") && bmp?(head) then "image/bmp"
+        end
+      end
+
+      # A still PNG: an animation says so before its first image data.
+      def self.png?(head)
+        return false unless head.bytesize >= 16 && head.unpack1("N", offset: 8) == 13 && head.byteslice(12, 4) == "IHDR"
+
+        position = PNG_SIGNATURE.bytesize
+        while position + 8 <= head.bytesize
+          case head.byteslice(position + 4, 4)
+          when "acTL" then return false
+          when "IDAT" then break
+          end
+          length = head.unpack1("N", offset: position) #: Integer
+          position += 12 + length
+        end
+        true
+      end
+
+      def self.bmp?(head)
+        return false if head.bytesize < 26
+
+        size, pixels, header = head.unpack("Vx4VV", offset: 2) #: [Integer, Integer, Integer]
+        return false if size != 0 && (size < 26 || pixels >= size)
+        return false if pixels < 14 + header
+
+        at = if header == 12 then 22
+             elsif header.between?(40, 124) && head.bytesize >= 30 then 26
+             end
+        return false unless at
+
+        planes, bits = head.unpack("vv", offset: at) #: [Integer, Integer]
+        planes == 1 && [1, 4, 8, 16, 24, 32].include?(bits)
+      end
+
+      private
+
+      # File work runs in a thread of its own, so a large or slow file does not
+      # hold up the event loop. Reading in the reactor's own thread also makes
+      # Ruby warn about IO::Buffer on stderr.
+      def apart
+        worker = Thread.new do
+          # The caller raises it, so Ruby need not report it too.
+          Thread.current.report_on_exception = false
+          yield
+        end
+        begin
+          worker.value
+        ensure
+          # Stops the work when the caller is interrupted.
+          worker.kill
+        end
+      end
+
+      def read(path, offset, limit, signal)
+        spelling, found = Path.find(path, @cwd)
+        type = Read.image_type(File.binread(found, SNIFF_BYTES).to_s)
+        type ? image(found, spelling, type) : page(found, spelling, offset, limit, signal)
+      rescue SystemCallError => error
+        # Pi's wording: the code, what it means and the file.
+        raise "#{error.class.name.to_s.split("::").last}: #{SystemCallError.new(nil, error.errno).message}, " \
+              "access '#{Path.resolve(path, @cwd)}'"
+      end
+
+      def image(path, spelling, type)
+        note = "Read image file #{spelling} [#{type}]"
+        if type == "image/bmp"
+          return Result.text("#{note}\n[Image omitted: could not be converted to a supported inline image format.]")
+        end
+        if (File.size(path) + 2) / 3 * 4 >= MAX_IMAGE_BASE64_BYTES
+          return Result.text("#{note}\n[Image omitted: could not be resized below the inline image size limit.]")
+        end
+
+        data = [File.binread(path)].pack("m0")
+        Result.new([LLM::Text.new(note), LLM::Image.new(data: data, mime_type: type)])
+      end
+
+      def page(path, spelling, offset, limit, signal)
+        start = offset && offset > 1 ? offset - 1 : 0
+        limit = 0 if limit && limit.negative?
+        lines = Lines.new(start, limit && start + limit)
+        scan(path, lines, signal)
+        raise "Offset #{offset} is beyond end of file (#{lines.index} lines total)" if start >= lines.index
+
+        total = lines.bytes.zero? ? 0 : lines.count - (lines.last_empty ? 1 : 0)
+        cut = Truncate.head(lines.kept.join("\n"), total_lines: total, total_bytes: lines.bytes)
+        details = {} #: Hash[Symbol, untyped] # untyped: see Result#details
+        details[:truncation] = cut.to_h if cut.truncated
+        Result.text(note(spelling, start, limit, lines, cut), details: details)
+      end
+
+      # Reads a regular file up to its size when opened, so a growing one ends.
+      # A file that reports no size is read to its end.
+      def scan(path, lines, signal)
+        File.open(path, "rb") do |file|
+          left = file.stat.file? && file.size.positive? ? file.size : nil
+          loop do
+            raise "Operation aborted" if signal&.aborted?
+
+            chunk = file.read(left ? [left, CHUNK_BYTES].min : CHUNK_BYTES)
+            break if chunk.nil? || chunk.empty?
+
+            lines.feed(chunk)
+            left -= chunk.bytesize if left
+            # Lets the event loop's thread run between chunks.
+            Thread.pass
+          end
+        end
+        lines.finish
+      end
+
+      # The text the model sees, with how to go on when the file has more.
+      def note(spelling, start, limit, lines, cut)
+        first = start + 1
+        if cut.first_line_exceeds_limit
+          return "[Line #{first} is #{Truncate.format_size(lines.first_bytes)}, exceeds " \
+                 "#{Truncate.format_size(Truncate::MAX_BYTES)} limit. Use bash: sed -n '#{first}p' #{spelling} " \
+                 "| head -c #{Truncate::MAX_BYTES}]"
+        end
+        if cut.truncated
+          last = start + cut.output_lines
+          size = " (#{Truncate.format_size(Truncate::MAX_BYTES)} limit)" if cut.truncated_by == "bytes"
+          return "#{cut.content}\n\n[Showing lines #{first}-#{last} of #{lines.index}#{size}. " \
+                 "Use offset=#{last + 1} to continue.]"
+        end
+        return cut.content unless limit && start + lines.count < lines.index
+
+        "#{cut.content}\n\n[#{lines.index - start - lines.count} more lines in file. " \
+          "Use offset=#{start + lines.count + 1} to continue.]"
+      end
+    end
+  end
+end

@@ -64,14 +64,16 @@ module TLRuby
     def self.print_mode(options, out:, err:, input:, env:)
       require_relative "llm/anthropic"
       require_relative "modes/print"
+      require_relative "tools/read"
 
       kernel = Kernel.new(warnings: err)
-      plugin = LLM::Anthropic::Plugin.new(env)
-      kernel.load(plugin)
       begin
+        kernel.load(LLM::Anthropic::Plugin.new(env))
+        kernel.load(Tools::Pipeline::Plugin.new)
+        kernel.load(Tools::Read::Plugin.new)
         Modes::Print.run(prompts(options.messages, input), model: options.model, kernel: kernel, out: out, err: err)
       ensure
-        kernel.unload(plugin.name)
+        kernel.plugins.reverse_each { |name| kernel.unload(name) }
       end
     end
 

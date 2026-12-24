@@ -69,6 +69,17 @@ class FakeLLM
     [message_start, *text_block(0, *pieces), *message_end(stop_reason)]
   end
 
+  # A reply in which the model calls tools, each given as [id, name, arguments].
+  # Arguments that are a String are sent as they are, as the text of the JSON.
+  def self.tool_events(*calls)
+    blocks = calls.each_with_index.flat_map do |(id, name, arguments), index|
+      json = arguments.is_a?(String) ? arguments : JSON.generate(arguments)
+      block(index, { type: "tool_use", id: id, name: name, input: {} },
+            { type: "input_json_delta", partial_json: json })
+    end
+    [message_start, *blocks, *message_end("tool_use")]
+  end
+
   # Runs the real exe/tlruby against +url+ with a temporary HOME.
   # Returns stdout, stderr and the process status.
   def self.tlruby(url, *args, stdin: "", env: {}, home: nil, command: EXE)

@@ -2,3 +2,17 @@
 module Kernel
   private def Sync: [T] () { (untyped task) -> T } -> T
 end
+
+module Async
+  class Barrier
+    def initialize: () -> void
+    def async: () { () -> void } -> void
+    def wait: () -> Integer?
+    def cancel: () -> void
+  end
+
+  class Semaphore
+    def initialize: (?Integer limit) -> void
+    def acquire: [T] () { () -> T } -> T
+  end
+end

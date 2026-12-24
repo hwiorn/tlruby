@@ -1,0 +1,340 @@
+# frozen_string_literal: true
+
+# The steps of a tool call, the error texts and the argument coercion are adapted
+# from Pi (packages/agent/src/agent-loop.ts, packages/ai/src/utils/validation.ts
+# and packages/schema/src/coerce.ts at 9d2e941), MIT License,
+# Copyright (c) 2026 Earendil Inc. See NOTICE.
+
+require "async"
+require "async/semaphore"
+require "json"
+require_relative "../llm/message"
+
+module TLRuby
+  module Tools
+    class Result
+      # @dynamic content, details, is_error
+      attr_reader :content, :details, :is_error
+
+      def self.text(text, details: {}, is_error: false)
+        new([LLM::Text.new(text)], details: details, is_error: is_error)
+      end
+
+      def initialize(content, details: {}, is_error: false)
+        @content = content
+        @details = details
+        @is_error = is_error
+      end
+    end
+
+    # Checks the keywords type, properties, required, items, enum and
+    # additionalProperties. Other keywords are left to the tool.
+    module Arguments
+      class Invalid < StandardError
+      end
+
+      NUMBER = /\A\s*[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?\s*\z/
+
+      # The arguments to run with: a coerced copy, so the call in the
+      # transcript stays as the model sent it.
+      def self.validate(schema, call)
+        if (problem = call.arguments_error)
+          raise Invalid, "Invalid arguments for tool \"#{call.name}\": #{problem}"
+        end
+
+        value = coerce(schema, Marshal.load(Marshal.dump(call.arguments)))
+        found = errors(schema, value)
+        return value if found.empty?
+
+        raise Invalid, "Validation failed for tool \"#{call.name}\":\n#{found.join("\n")}\n\n" \
+                       "Received arguments:\n#{JSON.pretty_generate(call.arguments)}"
+      end
+
+      # What cannot be coerced is left as it is, for the check to report.
+      def self.coerce(schema, value)
+        return value unless schema.is_a?(Hash)
+
+        types = Array(schema["type"])
+        value = convert(types.first, value) if types.size < 2
+        if types.size > 1 && types.none? { |type| type?(type, value) }
+          value = types.lazy.map { |type| convert(type, value) }.find { |made| types.any? { type?(_1, made) } } || value
+        end
+        coerce_members(schema, value)
+      end
+
+      def self.coerce_members(schema, value)
+        case value
+        when Hash then coerce_object(schema, value)
+        when Array then value.map { |item| coerce(schema["items"], item) }
+        else value
+        end
+      end
+
+      # A null in an optional property that does not take one means "omitted".
+      def self.coerce_object(schema, value)
+        properties = schema["properties"] || {}
+        required = schema["required"] || []
+        made = {} #: Hash[String, untyped] # untyped: parsed JSON, see coerce
+        value.each do |name, member|
+          property = properties.fetch(name) { schema["additionalProperties"] }
+          next if member.nil? && !required.include?(name) && !errors(property, member).empty?
+
+          made[name] = coerce(property, member)
+        end
+        made
+      end
+
+      def self.convert(type, value)
+        case type
+        when "string" then to_text(value)
+        when "number" then to_number(value)
+        when "integer" then to_number(value).then { |number| number.is_a?(Numeric) ? number.to_int : number }
+        when "boolean" then to_boolean(value)
+        when "null" then to_null(value)
+        when "array" then value.is_a?(Array) ? value : [value]
+        else value
+        end
+      end
+
+      def self.to_text(value)
+        case value
+        when nil then "null"
+        when true, false, Integer then value.to_s
+        when Float then value == value.to_i ? value.to_i.to_s : value.to_s
+        else value
+        end
+      end
+
+      def self.to_number(value)
+        case value
+        when nil, false then 0
+        when true then 1
+        when NUMBER then value.match?(/[.eE]/) ? Float(value) : Integer(value, 10)
+        when /\Atrue\z/i then 1
+        when /\Afalse\z/i then 0
+        else value
+        end
+      end
+
+      def self.to_boolean(value)
+        case value
+        when nil, 0, "0", /\Afalse\z/i then false
+        when 1, "1", /\Atrue\z/i then true
+        else value
+        end
+      end
+
+      def self.to_null(value)
+        [false, 0, "", "0", "null", "undefined"].include?(value) ? nil : value
+      end
+
+      # One line for each thing wrong, with the dotted path the model sees.
+      def self.errors(schema, value, path = [])
+        return [line(path, "no value is allowed here")] if schema == false
+        return [] unless schema.is_a?(Hash)
+
+        types = Array(schema["type"])
+        unless types.empty? || types.any? { |type| type?(type, value) }
+          return [line(path, "expected #{types.join(" or ")}, got #{type_name(value)}")]
+        end
+
+        found = [] #: Array[String]
+        choices = schema["enum"]
+        found << line(path, "expected one of #{JSON.generate(choices)}") if choices && !choices.include?(value)
+        case value
+        when Hash then found.concat(object_errors(schema, value, path))
+        when Array
+          value.each_with_index { |item, index| found.concat(errors(schema["items"], item, [*path, index.to_s])) }
+        end
+        found
+      end
+
+      def self.object_errors(schema, value, path)
+        properties = schema["properties"] || {}
+        missing = (schema["required"] || []).reject { |name| value.key?(name) }
+        found = missing.map { |name| line([*path, name], "missing") }
+        value.each do |name, member|
+          property = properties.fetch(name) { schema["additionalProperties"] }
+          found.concat(errors(property, member, [*path, name]))
+        end
+        found
+      end
+
+      def self.type?(type, value)
+        case type
+        when "string" then value.is_a?(String)
+        when "number" then value.is_a?(Numeric)
+        when "integer" then value.is_a?(Integer) || (value.is_a?(Float) && (value % 1).zero?)
+        when "boolean" then value == true || value == false
+        when "null" then value.nil?
+        when "array" then value.is_a?(Array)
+        when "object" then value.is_a?(Hash)
+        else false
+        end
+      end
+
+      def self.type_name(value)
+        case value
+        when nil then "null"
+        when Array then "array"
+        when Hash then "object"
+        when String then "string"
+        when true, false then "boolean"
+        when Integer then "integer"
+        else type?("integer", value) ? "integer" : "number"
+        end
+      end
+
+      def self.line(path, message) = "  - #{path.empty? ? "root" : path.join(".")}: #{message}"
+    end
+
+    # Runs a tool call: the arguments are checked, the tool_call hooks decide,
+    # the tool runs and the tool_result hooks see what it answered.
+    #
+    # A tool_call hook returns :allow (or nil), [:deny, reason],
+    # [:ask, question] or the arguments to run with instead. A tool_result hook
+    # returns a Result to answer with instead, or anything else to leave it.
+    class Pipeline
+      BLOCKED = "Tool execution was blocked"
+
+      class Prepared
+        # @dynamic call, tool, arguments, changed_path
+        attr_reader :call, :tool, :arguments, :changed_path
+
+        def initialize(call:, tool:, arguments:, changed_path:)
+          @call = call
+          @tool = tool
+          @arguments = arguments
+          @changed_path = changed_path
+        end
+      end
+
+      class Outcome
+        # @dynamic call, result
+        attr_reader :call, :result
+
+        def initialize(call:, result:)
+          @call = call
+          @result = result
+        end
+      end
+
+      class Plugin
+        def initialize(asker: nil)
+          @asker = asker
+        end
+
+        def name = "tools"
+
+        def apply(context)
+          context.service("tools", Pipeline.new(context, asker: @asker))
+        end
+      end
+
+      def initialize(registry, asker: nil)
+        @registry = registry
+        @asker = asker
+        @locks = {}
+      end
+
+      def tools = @registry.tools
+
+      def call(tool_call, signal: nil, &on_update)
+        prepared = prepare(tool_call, signal: signal)
+        prepared.is_a?(Result) ? prepared : execute(prepared, signal: signal, &on_update)
+      end
+
+      # Everything before the tool runs. A Result is the answer of a call that
+      # will not run.
+      def prepare(tool_call, signal: nil)
+        return refusal("Operation aborted") if signal&.aborted?
+
+        found = tools.find { |tool| tool.name == tool_call.name }
+        return refusal("Tool #{tool_call.name} not found") unless found
+
+        tool = found #: _Runnable
+        arguments = gate(tool_call, Arguments.validate(tool.parameters, tool_call))
+        return refusal("Operation aborted") if signal&.aborted?
+        return arguments if arguments.is_a?(Result)
+
+        path = tool.changed_path(arguments)
+        Prepared.new(call: tool_call, tool: tool, arguments: arguments, changed_path: path && key(path))
+      rescue StandardError, ScriptError, SystemStackError => error
+        refusal(error.message)
+      end
+
+      # Calls that change the same file run one after another, in the order
+      # they were started.
+      def execute(prepared, signal: nil, &on_update)
+        one_at_a_time(prepared.changed_path) do
+          next refusal("Operation aborted") if signal&.aborted?
+
+          review(prepared.call, run(prepared, signal, &on_update))
+        end
+      end
+
+      private
+
+      # Every hook is heard before anyone is asked, so that a denial wins.
+      def gate(call, arguments)
+        questions = [] #: Array[String]
+        @registry.hooks("tool_call").each do |hook|
+          verdict = hook.call(LLM::ToolCall.new(id: call.id, name: call.name, arguments: arguments))
+          next if verdict.nil? || verdict == :allow
+
+          if verdict.is_a?(Hash)
+            arguments = verdict
+            next
+          end
+
+          kind, text = verdict if verdict.is_a?(Array) && verdict.size == 2
+          if kind == :deny && text.is_a?(String) then return refusal(text)
+          elsif kind == :ask && text.is_a?(String) then questions << text
+          else return refusal("A tool_call hook returned an unknown verdict: #{verdict.inspect}")
+          end
+        end
+        questions.each do |question|
+          asked = LLM::ToolCall.new(id: call.id, name: call.name, arguments: arguments)
+          return refusal(question) unless @asker&.call(question, asked)
+        end
+        arguments
+      end
+
+      def run(prepared, signal)
+        running = true
+        answer = prepared.tool.execute(prepared.arguments, signal: signal) do |partial|
+          # What a tool reports after it has answered is dropped.
+          yield partial if running && block_given?
+        end
+        # A plugin's tool may break its contract, which must not end the run.
+        answer.respond_to?(:is_error) ? answer : refusal("Tool #{prepared.call.name} returned no result")
+      rescue StandardError, ScriptError, SystemStackError => error
+        refusal(error.message)
+      ensure
+        running = false
+      end
+
+      def review(call, result)
+        @registry.hooks("tool_result").reduce(result) do |current, hook|
+          replacement = hook.call(Outcome.new(call: call, result: current))
+          replacement.is_a?(Result) ? replacement : current
+        end
+      rescue StandardError, ScriptError, SystemStackError => error
+        refusal(error.message)
+      end
+
+      def one_at_a_time(path, &block)
+        return block.call unless path
+
+        (@locks[path] ||= Async::Semaphore.new(1)).acquire(&block)
+      end
+
+      # One name for a file however a call spells it.
+      def key(path)
+        File.exist?(path) ? File.realpath(path) : File.expand_path(path)
+      end
+
+      def refusal(text) = Result.text(text.empty? ? BLOCKED : text, is_error: true)
+    end
+  end
+end
