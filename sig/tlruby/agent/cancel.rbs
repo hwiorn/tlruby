@@ -1,0 +1,14 @@
+module TLRuby
+  module Agent
+    # A request to stop a run, from outside it.
+    class Cancel
+      @aborted: bool
+      @listeners: Array[^() -> void]
+
+      def initialize: () -> void
+      def aborted?: () -> bool
+      def abort!: () -> void
+      def on_abort: () { () -> void } -> (^() -> void)
+    end
+  end
+end

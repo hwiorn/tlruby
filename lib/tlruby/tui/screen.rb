@@ -1,0 +1,180 @@
+# frozen_string_literal: true
+
+# Suspending and the external editor follow Pi's interactive mode
+# (packages/coding-agent/src/modes/interactive at 9d2e941), MIT License,
+# Copyright (c) 2026 Earendil Inc. See NOTICE.
+
+require "io/console"
+require "ratatui"
+require "tmpdir"
+
+module TLRuby
+  module TUI
+    # The terminal of the screen: opened, closed, lent to another program and
+    # given back. Closing it leaves the shell as it was.
+    class Screen
+      # A terminal that never answers is given up on by the gem after 2 s; one
+      # that answers half hangs the call for good, which this ends.
+      WATCHDOG_SECONDS = 5.0
+      SKIP_VARIABLE = "TLRUBY_NO_KEYBOARD_QUERY"
+      UNANSWERED = "Error: the terminal did not answer the keyboard query.\n" \
+                   "Set #{SKIP_VARIABLE}=1 to start without it; Shift+Enter is then not told from Enter.".freeze
+      SIGNALS = %w[INT TERM HUP TSTP CONT].freeze
+
+      def initialize(env)
+        @env = env
+        @terminal = nil #: Ratatui::Terminal?
+        @lost = false
+      end
+
+      def open? = !@terminal.nil?
+
+      # Whether the terminal was found gone, as after its window is closed.
+      def lost? = @lost
+
+      # Yields a reader of the names of the signals that come, one a line.
+      def trapping
+        reader, writer = IO.pipe
+        before = SIGNALS.to_h { |name| [name, trap(name) { writer.write_nonblock("#{name}\n") }] }
+        begin
+          yield reader
+        ensure
+          before.each { |name, handler| trap(name, handler) }
+          writer.close
+          reader.close
+        end
+      end
+
+      def open
+        cooked = IO.console&.console_mode
+        terminal = @terminal = Ratatui::Terminal.new
+        opened = false
+        begin
+          # Before anything else reads or draws.
+          ask_keyboard(terminal, cooked) if @env[SKIP_VARIABLE].to_s.empty?
+          terminal.enable_bracketed_paste
+          opened = true
+        ensure
+          close unless opened
+        end
+      end
+
+      def close
+        terminal = @terminal or return
+        @terminal = nil
+        discard_output if gone?
+        begin
+          terminal.show_cursor
+        ensure
+          terminal.close
+        end
+      rescue RuntimeError, IOError, SystemCallError
+        # The terminal is gone, as after a hang-up: nothing is left to restore.
+      end
+
+      # One synchronized frame, or nothing while the terminal is lent.
+      def draw(synchronized: true, &block)
+        @terminal&.draw(synchronized: synchronized, &block)
+      end
+
+      # Gives a stopped and continued terminal its modes again.
+      def reopen
+        close
+        open
+      end
+
+      # Stops the job, as Ctrl+Z does in a shell, and comes back with it.
+      def suspend
+        outside do
+          Process.kill(:TSTP, 0)
+          # The stop takes hold before this returns.
+          sleep 0.05
+        end
+      end
+
+      # Has the user change +text+ in their editor. Returns the text they left
+      # and nil, or nil and why there is none.
+      def edit(text)
+        command = [@env["VISUAL"], @env["EDITOR"]].compact.reject(&:empty?).first || "nano"
+        Dir.mktmpdir("tlruby-editor") do |folder|
+          path = File.join(folder, "prompt.md")
+          File.write(path, text)
+          ran = nil #: bool?
+          outside do
+            IO.console&.write("Launching external editor: #{command}\ntlruby will resume when the editor exits.\n")
+            # With the path there are always two words or more, so no shell reads them.
+            ran = system(*command.split, path)
+          end
+          next [nil, "Failed to launch external editor: #{command}"] if ran.nil?
+          next [nil, "External editor exited with code #{Process.last_status&.exitstatus}; prompt unchanged"] unless ran
+
+          [File.read(path).scrub.delete_prefix("\uFEFF").chomp, nil]
+        end
+      rescue SystemCallError => error
+        [nil, "External editor failed: #{error.message}; prompt unchanged"]
+      end
+
+      private
+
+      # A terminal whose other end has closed answers nothing any more.
+      def gone?
+        IO.console&.winsize
+        false
+      rescue SystemCallError
+        true
+      end
+
+      # The gem says on stderr what it could not restore, and ends the process
+      # with a crash when that cannot be written either.
+      def discard_output
+        @lost = true
+        STDERR.reopen(File::NULL)
+        STDOUT.reopen(File::NULL)
+      end
+
+      # Lends the terminal: an interrupt at it is then the other program's, and
+      # a stop takes both.
+      def outside
+        close
+        before = { "INT" => trap("INT") { nil }, "TSTP" => trap("TSTP", "SYSTEM_DEFAULT"),
+                   "CONT" => trap("CONT", "SYSTEM_DEFAULT") }
+        begin
+          yield
+        ensure
+          before.each { |name, handler| trap(name, handler) }
+          open
+        end
+      end
+
+      # Asks for the extended keyboard protocol, under a watch that gives the
+      # shell its terminal back should the question never return.
+      def ask_keyboard(terminal, cooked)
+        answered = Thread::Queue.new
+        lock = Thread::Mutex.new
+        returned = false
+        watchdog = Thread.new do
+          next if answered.pop(timeout: WATCHDOG_SECONDS)
+
+          lock.synchronize { give_up(cooked) unless returned }
+        end
+        begin
+          terminal.enable_keyboard_enhancement
+        ensure
+          # Set under the lock, so the watch cannot fire into a running screen.
+          lock.synchronize { returned = true }
+          answered << true
+          watchdog.join
+        end
+      end
+
+      def give_up(cooked)
+        console = IO.console
+        console&.write("\e[?2004l\e[?1049l\e[?25h")
+        console.console_mode = cooked if console && cooked
+        $stderr.puts(UNANSWERED)
+        # The thread that asked is stuck in the gem and runs no exit handler.
+        exit!(1)
+      end
+    end
+  end
+end

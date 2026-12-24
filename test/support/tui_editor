@@ -1,0 +1,6 @@
+#!/bin/sh
+# Plays an external editor: says it runs, shows how the terminal is set and adds
+# to the file it was given.
+printf 'EDITOR-RUNNING\n'
+stty -g
+printf ' edited\n' >>"$1"

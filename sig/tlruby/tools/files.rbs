@@ -2,7 +2,11 @@ module TLRuby
   module Tools
     # File work the built-in tools share.
     module Files
+      DROP_POLL_SECONDS: Float
+
       def self.apart: [T] () { () -> T } -> T
+
+      def self.droppable: [T] (_Signal? signal) { () -> T } -> T
 
       def self.code: (SystemCallError error) -> String
 

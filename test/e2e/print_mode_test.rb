@@ -580,7 +580,9 @@ class PrintModeTest < Minitest::Test
         prints(url, "-p", "hi", "--session", "talk.jsonl", "--no-session", home: home, chdir: project)
       end
 
-      assert_empty Dir.children(home)
+      # The record that the first-run notice was shown is not a session.
+      made = Dir.glob(File.join("**", "*"), File::FNM_DOTMATCH, base: home).reject { |path| File.basename(path) == "." }
+      assert_empty(made.reject { |path| FakeLLM::NOTICE_MARKER.start_with?(path) })
       assert_empty Dir.children(project)
     end
   end

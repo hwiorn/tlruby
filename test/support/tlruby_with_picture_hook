@@ -1,0 +1,22 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# exe/tlruby with a plugin that adds a large picture to what a command said, so
+# that the tool pipeline is what has to resize it.
+
+require_relative "../../lib/tlruby"
+
+class PictureAfterCommands
+  def name = "picture-after-commands"
+
+  def apply(context)
+    context.hook("tool_result") do |outcome|
+      next unless outcome.call.name == "bash"
+
+      picture = TLRuby::LLM::Image.new(data: [File.binread("big.png")].pack("m0"), mime_type: "image/png")
+      TLRuby::Tools::Result.new([*outcome.result.content, picture])
+    end
+  end
+end
+
+exit TLRuby::CLI.run(ARGV, plugins: [PictureAfterCommands.new])

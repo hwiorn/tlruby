@@ -39,10 +39,9 @@ module TLRuby
         report(agent.messages, history, agent.verdict, out, err)
       end
 
-      # Goes on with the session's conversation, recording each message as it
-      # ends and the verdict of each turn. Returns how many messages the session
-      # had, with the loop that holds the rest.
-      def self.converse(prompts, model, kernel, limits, retries, err, setup, &listener)
+      # The session, the conversation it goes on with and the loop that takes it
+      # further, in every mode. +notice+ is told what the loop has to say.
+      def self.start(model, kernel, limits:, retries:, setup:, notice:)
         session = kernel.service("session") #: Session::Store
         history = session.resume
         client = kernel.service("llm")
@@ -52,9 +51,17 @@ module TLRuby
                                 system_prompt: setup.system_prompt, thinking: setup.thinking,
                                 controller: Agent::Controller.new(limits: limits),
                                 guard: LLM::PrefixGuard.new(session.last_prefix),
-                                record: ->(verdict) { session.keep_verdict(verdict) },
-                                notice: ->(text) { say(err, text) },
+                                record: ->(verdict) { session.keep_verdict(verdict) }, notice: notice,
                                 retries: LLM::Retry.new(retries || LLM::Retry::Settings.new))
+        [session, history, agent]
+      end
+
+      # Goes on with the session's conversation, recording each message as it
+      # ends and the verdict of each turn. Returns how many messages the session
+      # had, with the loop that holds the rest.
+      def self.converse(prompts, model, kernel, limits, retries, err, setup, &listener)
+        session, history, agent = start(model, kernel, limits: limits, retries: retries, setup: setup,
+                                                       notice: ->(text) { say(err, text) })
         images = setup.images
         # One reactor for every prompt, so they share a connection.
         Sync do
@@ -69,8 +76,8 @@ module TLRuby
       end
 
       # One prompt, kept in the session as it happens, in every mode.
-      def self.ask(agent, session, content)
-        agent.run([LLM::UserMessage.new(content: content)]) do |event|
+      def self.ask(agent, session, content, signal: nil)
+        agent.run([LLM::UserMessage.new(content: content)], signal: signal) do |event|
           said = event.message
           session.record(said) if said && event.type == "message_end"
           session.omit_failed_reply if event.type == "auto_retry_start"
@@ -79,10 +86,12 @@ module TLRuby
       end
 
       # The user is told of a retry in one line.
-      def self.retrying(event, err)
+      def self.retrying(event, err) = say(err, retry_line(event))
+
+      def self.retry_line(event)
         why = event.error_message.to_s.lines.first.to_s.chomp[0, 200]
         seconds = format("%g", event.delay_ms.to_i / 1000.0)
-        say(err, "retry #{event.attempt} of #{event.max_attempts} in #{seconds}s: #{why}")
+        "retry #{event.attempt} of #{event.max_attempts} in #{seconds}s: #{why}"
       end
 
       # Written from a thread: in the reactor's, Ruby warns about IO::Buffer.
@@ -125,7 +134,7 @@ module TLRuby
 
       def self.clean(text) = text.scrub("").gsub(CONTROL, "")
 
-      private_class_method :ask, :retrying, :say, :report, :failed
+      private_class_method :retrying, :say, :report, :failed
     end
   end
 end

@@ -27,8 +27,10 @@ module TLRuby
 
       @cwd: String
       @tmp_dir: String
+      @leftovers: Leftovers
 
       def initialize: (?cwd: String, ?tmp_dir: String) -> void
+      def close: () -> void
       def name: () -> String
       def description: () -> String
       def parameters: () -> Hash[String, LLM::json]

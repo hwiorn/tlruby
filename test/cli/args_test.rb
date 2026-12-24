@@ -6,11 +6,10 @@
 require "pty"
 require "test_helper"
 require "support/fake_llm"
+require "support/pty_screen"
 require "tlruby"
 
 class ArgsTest < Minitest::Test
-  NO_SCREEN = "Error: tlruby has no interactive screen yet. Run it with -p, for example: " \
-              "tlruby -p \"your question\"\n"
   # Options and commands Pi has and tlruby does not.
   LATER = [["-r"], ["--resume"], ["--models", "a,b"], ["--list-models"], ["--export", "x.jsonl"], ["-e", "x.ts"],
            ["--extension", "x.ts"], ["--skill", "x"], ["--prompt-template", "x"], ["--theme", "dark"],
@@ -76,20 +75,12 @@ class ArgsTest < Minitest::Test
     end
   end
 
-  # The command with a terminal on both sides: what the screen shows and the
-  # exit status.
+  # Yields the screen of the command with a terminal on both sides.
   def at_a_terminal(url, *argv)
-    screen = +""
-    status = nil
-    PTY.spawn(FakeLLM.environment(url, Dir.tmpdir), FakeLLM::EXE, *argv) do |reader, _writer, pid|
-      begin
-        loop { screen << reader.readpartial(4096) }
-      rescue EOFError, Errno::EIO
-        # The command has ended and closed the terminal.
-      end
-      status = Process.wait2(pid).last.exitstatus
+    Dir.mktmpdir("tlruby-args") do |home|
+      env = FakeLLM.environment(url, home, { "TERM" => "xterm-256color" })
+      PTYScreen.run([FakeLLM::EXE, *argv], env: env, chdir: home) { |screen| yield screen }
     end
-    [screen.force_encoding(Encoding::UTF_8), status]
   end
 
   def test_no_option_at_a_terminal_needs_print_mode
@@ -97,11 +88,26 @@ class ArgsTest < Minitest::Test
 
     assert_equal [false, false, nil, nil, [], []],
                  [args.print?, args.continue?, args.mode, args.model, args.messages, args.file_args]
-    FakeLLM.run(text: "unused") do |url, server|
-      [[], ["hi"], ["--mode", "text", "hi"]].each do |argv|
-        assert_equal [NO_SCREEN.sub("\n", "\r\n"), 1], at_a_terminal(url, *argv), argv.inspect
+    # At a terminal, print mode is only what -p asks for: without it the screen opens.
+    FakeLLM.run(text: "answered") do |url, server|
+      [[], ["--mode", "text"]].each do |argv|
+        at_a_terminal(url, *argv) do |screen|
+          screen.wait_until("the screen never opened for #{argv}") do
+            screen.alternate? && screen.output.include?("───")
+          end
+        end
       end
       assert_empty server.requests
+      at_a_terminal(url, "hi") do |screen|
+        screen.wait_for("answered")
+        assert screen.alternate?
+      end
+      at_a_terminal(url, "-p", "hi") do |screen|
+        screen.wait_for("DONE")
+        assert_includes screen.text, "answered"
+        refute_includes screen.output, "\e[?1049h"
+      end
+      assert_equal 2, server.requests.size
     end
   end
 
@@ -120,11 +126,13 @@ class ArgsTest < Minitest::Test
     FakeLLM.run(text: "ok") do |url, _server|
       terminal, keyboard = PTY.open
       reader, writer = IO.pipe
-      pid = Process.spawn(FakeLLM.environment(url, Dir.tmpdir), FakeLLM::EXE, "--no-session", "hi",
-                          in: keyboard, out: writer, err: writer)
-      writer.close
+      Dir.mktmpdir("tlruby-args") do |home|
+        pid = Process.spawn(FakeLLM.environment(url, home), FakeLLM::EXE, "--no-session", "hi",
+                            in: keyboard, out: writer, err: writer)
+        writer.close
 
-      assert_equal ["ok\n", 0], [reader.read, Process.wait2(pid).last.exitstatus]
+        assert_equal ["ok\n", 0], [reader.read, Process.wait2(pid).last.exitstatus]
+      end
     ensure
       terminal&.close
       keyboard&.close

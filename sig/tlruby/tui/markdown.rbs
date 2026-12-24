@@ -1,0 +1,22 @@
+module TLRuby
+  module TUI
+    # The Markdown of an answer, one source line at a time.
+    class Markdown
+      FENCE: Regexp
+      HEADING: Regexp
+      ITEM: Regexp
+      CODE: Regexp
+
+      @fenced: bool
+
+      def initialize: () -> void
+      def line: (String source) -> [Array[Cells::run], Integer]
+
+      private
+
+      def heading_line: (MatchData found) -> [Array[Cells::run], Integer]
+      def item_line: (MatchData found) -> [Array[Cells::run], Integer]
+      def inline: (String text) -> Array[Cells::run]
+    end
+  end
+end

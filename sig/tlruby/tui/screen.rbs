@@ -1,0 +1,34 @@
+module TLRuby
+  module TUI
+    # The terminal of the screen.
+    class Screen
+      WATCHDOG_SECONDS: Float
+      SKIP_VARIABLE: String
+      UNANSWERED: String
+      SIGNALS: Array[String]
+
+      @env: LLM::Anthropic::_Env
+      @terminal: Ratatui::Terminal?
+      @lost: bool
+
+      def initialize: (LLM::Anthropic::_Env env) -> void
+      def open?: () -> bool
+      def lost?: () -> bool
+      def trapping: [T] () { (IO reader) -> T } -> T
+      def open: () -> void
+      def close: () -> void
+      def draw: (?synchronized: bool) { (Ratatui::Frame frame) -> void } -> void
+      def reopen: () -> void
+      def suspend: () -> void
+      def edit: (String text) -> [String?, String?]
+
+      private
+
+      def gone?: () -> bool
+      def discard_output: () -> void
+      def outside: () { () -> void } -> void
+      def ask_keyboard: (Ratatui::Terminal terminal, untyped cooked) -> void # untyped: the console mode of io-console
+      def give_up: (untyped cooked) -> void # untyped: the console mode of io-console
+    end
+  end
+end

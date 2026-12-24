@@ -11,6 +11,7 @@ module Async
   class Task
     def self.current: () -> Task
     def wait: () -> untyped # the value of the task's block, whatever it is
+    def async: () { () -> void } -> Task
     def stop: () -> void
     def with_timeout: [T] (Numeric seconds) { () -> T } -> T
   end

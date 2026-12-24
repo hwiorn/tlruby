@@ -35,32 +35,6 @@ module TLRuby
       def to_h = { code: code, message: message, data: data }.compact
     end
 
-    # A request to stop. It is a signal for the loop and the tools, and it calls
-    # back who waits for something it should end.
-    class Cancel
-      def initialize
-        @aborted = false
-        @listeners = [] #: Array[^() -> void]
-      end
-
-      def aborted? = @aborted
-
-      def abort!
-        return if @aborted
-
-        @aborted = true
-        @listeners.shift&.call until @listeners.empty?
-      end
-
-      # Calls the block on #abort!, or now if that happened. Returns what stops
-      # waiting for it.
-      def on_abort(&block)
-        listener = -> { block.call }
-        @aborted ? listener.call : @listeners << listener
-        -> { @listeners.delete(listener) }
-      end
-    end
-
     # JSON-RPC 2.0 over a Stdio, seen from the agent.
     class Connection
       def initialize(stdio, log)

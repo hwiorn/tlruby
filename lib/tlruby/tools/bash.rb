@@ -52,14 +52,20 @@ module TLRuby
         def name = "bash"
 
         def apply(context)
-          context.tool(Bash.new(cwd: @cwd))
+          tool = Bash.new(cwd: @cwd)
+          context.tool(tool)
+          context.on_dispose { tool.close }
         end
       end
 
       def initialize(cwd: Dir.pwd, tmp_dir: Dir.tmpdir)
         @cwd = cwd
         @tmp_dir = tmp_dir
+        @leftovers = Leftovers.new
       end
+
+      # Kills what cancelled commands left running.
+      def close = @leftovers.close
 
       def name = "bash"
 
@@ -143,12 +149,19 @@ module TLRuby
           status = group.status
           code = status ? status.exitstatus || (128 + status.termsig.to_i) : nil
           exit_after = group.exit_after
-          group.terminate(&take) unless ending == :exited
+          # A cancelled command is ended in the background, and what it still
+          # writes is dropped.
+          case ending
+          when :timed_out then group.terminate(&take)
+          when :aborted
+            @leftovers.take(group)
+            group = nil
+          end
           output.finish
           partials&.push(partial(output)) if changed
           Run.new(ending, code, exit_after)
         ensure
-          group.close
+          group&.close
         end
       end
 

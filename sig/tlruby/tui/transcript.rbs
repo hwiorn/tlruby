@@ -1,0 +1,94 @@
+module TLRuby
+  module TUI
+    STYLES: Hash[Symbol, Ratatui::Style]
+
+    def self.clean: (String text) -> String
+
+    # Widths as ratatui counts them, and wrapping by them.
+    module Cells
+      type run = [String, Symbol]
+
+      self.@widths: Hash[String, Integer]
+
+      def self.width: (String cluster) -> Integer
+      def self.sum: (Array[String] clusters) -> Integer
+      def self.at_least: (Integer value, Integer floor) -> Integer
+      def self.rows: (Array[String] clusters, Integer wide) -> Array[Range[Integer]]
+      def self.fit: (String text, Integer wide) -> String
+      def self.line: (Array[run] runs) -> Ratatui::Line
+      def self.wrap: (Array[run] runs, Integer wide, ?indent: Integer) -> Array[Array[run]]
+    end
+
+    # The conversation, as rows for the screen.
+    class Transcript
+      # One thing in the conversation.
+      class Entry
+        @width: Integer?
+        @rows: Array[Ratatui::Line]
+
+        def initialize: () -> void
+        def forget: () -> void
+        def last: (Integer width, Integer count) -> Array[Ratatui::Line]
+
+        private
+
+        def wrap_for: (Integer width) -> void
+      end
+
+      # Text of one kind, which may still be coming.
+      class Said < Entry
+        LINE_BYTES: Integer
+
+        @kind: Symbol
+        @lines: Array[String]
+        @tail: String
+        @seen: Integer
+        @done: Integer
+        @markdown: Markdown
+        @tail_rows: Array[Ratatui::Line]?
+
+        def initialize: (Symbol kind) -> void
+        def update: (String text) -> void
+        def forget: () -> void
+        def last: (Integer width, Integer count) -> Array[Ratatui::Line]
+
+        private
+
+        def rest: (Integer width) -> Array[Ratatui::Line]
+        def wrap_for: (Integer width) -> void
+        def line_end: () -> Integer?
+        def render: (String source, Markdown markdown, Integer width) -> Array[Ratatui::Line]
+        def user_rows: (String source, Integer inner) -> Array[Ratatui::Line]
+      end
+
+      # A tool call: what it does, how it stands and a part of what it said.
+      class Tool < Entry
+        SHOWN_LINES: Integer
+
+        @name: String
+        @arguments: Hash[String, LLM::json]
+        @state: String
+        @output: String
+
+        def initialize: (String name, Hash[String, LLM::json] arguments) -> void
+        def show: (Tools::Result result) -> void
+        def finish: (Tools::Result result, bool failed) -> void
+
+        private
+
+        def wrap_for: (Integer width) -> void
+        def build: (Integer width) -> Array[Ratatui::Line]
+        def call: () -> String
+        def preview: () -> Array[String]
+      end
+
+      @entries: Array[Entry]
+      @oldest: Integer
+
+      def initialize: () -> void
+      def said: (Symbol kind, ?String text) -> Said
+      def tool: (String name, Hash[String, LLM::json] arguments) -> Tool
+      def visible: (Integer width, Integer height) -> Array[Ratatui::Line]
+    end
+  end
+end

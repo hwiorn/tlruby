@@ -1,0 +1,15 @@
+module TLRuby
+  module CLI
+    # Says once that tools run without asking, and keeps a file that says it
+    # did.
+    class FirstRun
+      NOTICE: String
+
+      @path: String?
+
+      def initialize: (String home) -> void
+      def due?: () -> bool
+      def record: () -> String?
+    end
+  end
+end

@@ -5,7 +5,6 @@ module TLRuby
     PROVIDERS: Array[String]
     MODEL_NAMES: Hash[String, Regexp]
     DEFAULT_TOOLS: Array[String]
-    NO_SCREEN: String
 
     # Something wrong with what was asked for, found before anything is sent.
     class Refused < StandardError
@@ -43,7 +42,7 @@ module TLRuby
       def apply: (TLRuby::Plugin::Context context) -> void
     end
 
-    # One run of the command in print or JSON mode.
+    # One run of the command on the screen, in print mode or in JSON mode.
     class Start
       @args: Args
       @out: _Output
@@ -54,13 +53,20 @@ module TLRuby
       @limits: Agent::Limits?
       @retries: LLM::Retry::Settings?
       @home: String
+      @plugins: Array[TLRuby::Plugin::_Plugin]
+      @app: TUI::App?
+      @notices: TUI::Notices?
 
       def initialize: (Args args, out: _Output, err: _Output, input: _Input, env: LLM::Anthropic::_Env,
-                       tools: Array[String], limits: Agent::Limits?, retries: LLM::Retry::Settings?) -> void
+                       tools: Array[String], limits: Agent::Limits?, retries: LLM::Retry::Settings?,
+                       ?plugins: Array[TLRuby::Plugin::_Plugin], ?screen: bool) -> void
       def call: () -> Integer
 
       private
 
+      def introduce: () -> void
+      def show: (Array[String] prompts, String model, Kernel kernel, Modes::Print::Setup setup, limits: Agent::Limits,
+                 retries: LLM::Retry::Settings?) -> Integer
       def load_config: () -> Config
       def run: (Config config, Session::Store session, Array[String] prompts, Array[LLM::Image] images,
                 String? custom, Array[String] append) -> Integer

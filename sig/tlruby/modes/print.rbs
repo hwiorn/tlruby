@@ -21,9 +21,14 @@ module TLRuby
                           LLM::Retry::Settings? retries, CLI::_Output err, Setup setup) ?{ (Agent::Event) -> void } -> [Integer, Agent::Loop]
       def self.clean: (String text) -> String
 
+      def self.start: (String model, Kernel kernel, limits: Agent::Limits, retries: LLM::Retry::Settings?, setup: Setup,
+                       notice: ^(String text) -> void) -> [Session::Store, Array[LLM::message], Agent::Loop]
+      def self.ask: (Agent::Loop agent, Session::Store session, Array[LLM::Text | LLM::Image] content,
+                     ?signal: Tools::_Signal?) ?{ (Agent::Event) -> void } -> void
+      def self.retry_line: (Agent::Event event) -> String
+
       private
 
-      def self.ask: (Agent::Loop agent, Session::Store session, Array[LLM::Text | LLM::Image] content) ?{ (Agent::Event) -> void } -> void
       def self.retrying: (Agent::Event event, CLI::_Output err) -> void
       def self.say: (CLI::_Output err, String text) -> void
       def self.report: (Array[LLM::message] messages, Integer before, Agent::Verdict? verdict, CLI::_Output out,
