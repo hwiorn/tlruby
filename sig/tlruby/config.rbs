@@ -29,7 +29,7 @@ module TLRuby
       attr_reader path: String
 
       def initialize: (String path) -> void
-      def read: () -> record?
+      def read: (?encoding: String) -> record?
       def string: (record from, String key, ?String name) -> String?
       def object: (record from, String key, ?String name) -> record
       def invalid: (String problem) -> bot
@@ -56,6 +56,8 @@ module TLRuby
       def ended: (Integer pid, Float deadline) -> Process::Status?
       def now: () -> Float
     end
+
+    def self.agent_dir: (String home) -> String?
 
     DEFAULT_URLS: Hash[String, String]
     APIS: Hash[String, Array[String]]

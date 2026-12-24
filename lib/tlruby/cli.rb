@@ -171,7 +171,8 @@ module TLRuby
 
       # The full screen, until the user leaves it.
       def show(prompts, model, kernel, setup, limits:, retries:)
-        app = @app = TUI::App.new(cwd: Dir.pwd, model: model, thinking: setup.thinking, home: @home)
+        app = @app = TUI::App.new(cwd: Dir.pwd, model: model, thinking: setup.thinking, home: @home,
+                                keys: TUI::Keybindings.load(@home, @env))
         session, history, agent = Modes::Print.start(model, kernel, limits: limits, retries: retries, setup: setup,
                                                                     notice: ->(text) { app.notice(text) })
         contents = prompts.map { |prompt| [LLM::Text.new(prompt)] } #: Array[Array[LLM::Text | LLM::Image]]

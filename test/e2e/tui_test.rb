@@ -264,4 +264,131 @@ class TUIEndToEndTest < Minitest::Test
       quit(screen)
     end
   end
+
+  # ledger: REQ-TUI-4 reach
+  def test_the_input_box_edits_korean_text_and_finds_earlier_input
+    with_screen(says("첫 답")) do |screen, server|
+      ready(screen)
+      screen.type("안녕 세상")
+      input_shows(screen, "안녕 세상")
+      # Ctrl+- from the enhanced keyboard, then the byte older terminals send.
+      ["\e[45;5u", "\x1f"].each do |undo|
+        screen.type("\x17")
+        screen.wait_until("ctrl+w did not delete the word") { screen.input_lines == ["안녕"] }
+        screen.type(undo)
+        screen.wait_until("#{undo.inspect} did not bring the word back") { screen.input_lines == ["안녕 세상"] }
+      end
+      screen.key(:shift_enter)
+      ask(screen, "둘째 줄")
+      answered(screen, "첫 답")
+      assert_equal "안녕 세상\n둘째 줄", said(server.requests.last)
+
+      screen.type("\e[A")
+      screen.wait_until("up did not show the earlier input") { screen.input_lines == ["안녕 세상", "둘째 줄"] }
+      screen.key(:ctrl_c)
+      screen.type("draft\x12")
+      screen.wait_for("search:", "ctrl+r did not start a search")
+      screen.type("둘")
+      screen.wait_until("the search found nothing") { screen.input_lines == ["search: 둘", "안녕 세상", "둘째 줄"] }
+      screen.key(:enter)
+      screen.wait_until("enter did not take what was found") { screen.input_lines == ["안녕 세상", "둘째 줄"] }
+      # Past the time in which a second Ctrl+C quits.
+      sleep 0.6
+      screen.key(:ctrl_c)
+      screen.type("kept\x12둘")
+      screen.wait_for("search: 둘")
+      screen.key(:esc)
+      screen.wait_until("esc did not bring the draft back") { screen.input_lines == ["kept"] }
+      screen.type("\x12\e[200~없는 것\e[201~")
+      screen.wait_until("a paste was not searched for") { screen.input_lines == ["search: 없는 것"] }
+      screen.key(:esc)
+      screen.wait_until("esc did not end the search") { screen.input_lines == ["kept"] }
+      # Any other key takes what was found and then does its own.
+      screen.type("\x12둘")
+      screen.wait_for("search: 둘")
+      screen.key(:left)
+      screen.type("X")
+      screen.wait_until("left did not act on what was found") { screen.input_lines == ["안녕 세상", "둘째 X줄"] }
+      assert_equal 1, server.requests.size
+      quit(screen)
+    end
+  end
+
+  def test_up_shows_what_was_asked_before_the_session_was_continued
+    Dir.mktmpdir("tlruby-resume") do |base|
+      home, project = %w[home project].map { |name| File.join(base, name).tap { |path| Dir.mkdir(path) } }
+      FakeLLM.run(text: "earlier answer") do |url, _server|
+        FakeLLM.tlruby(url, "-p", "earlier question", home: home, chdir: project)
+      end
+      with_screen(args: ["-c"], home: home, project: project) do |screen, _server|
+        answered(screen, "earlier answer")
+        screen.type("\e[A")
+        screen.wait_until("up did not show the earlier question") { screen.input_lines == ["earlier question"] }
+        quit(screen)
+      end
+    end
+  end
+
+  # ledger: REQ-TUI-5 reach
+  def test_keybindings_json_changes_a_key_and_a_question_mark_shows_the_keys
+    with_home do |home|
+      FileUtils.mkdir_p(File.join(home, ".tlruby", "agent"))
+      File.write(File.join(home, ".tlruby", "agent", "keybindings.json"),
+                 JSON.generate("tui.editor.undo" => "ctrl+y", "tui.editor.yank" => [], "tui.editor.fly" => "ctrl+t"))
+      with_screen(home: home, cols: 120, rows: 40) do |screen, server|
+        screen.wait_for("unknown action \"tui.editor.fly\"", "the unknown action was not reported")
+        screen.type("?")
+        screen.wait_for("ctrl+y undo", "? did not show the changed key")
+        screen.type("가나 다라\x17")
+        screen.wait_until("ctrl+w did not delete the word") { screen.input_lines == ["가나"] }
+        screen.type("\x19")
+        screen.wait_until("the changed key did not undo") { screen.input_lines == ["가나 다라"] }
+        assert_empty server.requests
+        quit(screen)
+      end
+    end
+  end
+
+  def test_alt_enter_sends_after_the_run_and_alt_up_takes_it_back
+    with_screen(long_answer(60, pause: 0.05), says("followed")) do |screen, server|
+      ready(screen)
+      screen.type("\e[1;3A")
+      screen.wait_for("No queued messages to restore", "alt+up said nothing")
+      # With nothing running Alt+Enter sends at once.
+      screen.type("go\e\r")
+      screen.wait_for("word1 ")
+      screen.type("and then\e\r")
+      screen.wait_for("Follow-up: and then", "alt+enter did not queue a follow-up")
+      screen.type("also\e\r")
+      screen.wait_for("Follow-up: also")
+      screen.type("\e[1;3A")
+      screen.wait_until("alt+up did not take the queued text back") do
+        screen.input_lines == ["and then", "", "also"] && !screen.text.include?("Follow-up:")
+      end
+      screen.type("\e\r")
+      answered(screen, "followed")
+
+      assert_equal(%W[go and\ then\n\nalso], server.requests.map { |request| said(request) })
+      quit(screen)
+    end
+  end
+
+  def test_cancelling_gives_a_queued_follow_up_back
+    with_screen(long_answer(60, pause: 0.05)) do |screen, server|
+      ready(screen)
+      ask(screen, "go")
+      screen.wait_for("word1 ")
+      screen.type("later\e\r")
+      screen.wait_for("Follow-up: later")
+      screen.key(:esc)
+      screen.wait_for("Operation aborted")
+      screen.wait_until("the follow-up was lost") { screen.input_lines == ["later"] }
+
+      assert_equal 1, server.requests.size
+      quit(screen)
+    end
+  end
+
+  # The text of the message a request ends with.
+  def said(request) = request.json.fetch("messages").last.fetch("content").filter_map { |block| block["text"] }.join
 end

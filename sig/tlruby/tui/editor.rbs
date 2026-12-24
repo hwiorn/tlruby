@@ -1,0 +1,110 @@
+module TLRuby
+  module TUI
+    # The text being written.
+    class Editor
+      # A line and a character of it, or a row of that line.
+      type place = [Integer, Integer]
+
+      ACTIONS: Hash[String, Symbol]
+      UNDO_LIMIT: Integer
+      SPACE: Regexp
+      CJK: Regexp
+
+      # Where words start and end in a line.
+      module Words
+        def self.backward: (String line, Integer col) -> Integer
+        def self.forward: (String line, Integer col) -> Integer
+        def self.kind: (String cluster) -> Symbol
+      end
+
+      @history: History
+      @lines: Array[String]
+      @row: Integer
+      @col: Integer
+      @undo: Array[[Array[String], Integer, Integer]]
+      @kills: Array[String]
+      @last: Symbol?
+      @yanked: [place, place]?
+      @jump: Symbol?
+      @preferred: Integer?
+      @snapped: Integer?
+      @browsing: Integer
+      @draft: [Array[String], Integer, Integer]?
+      @width: Integer
+      @page: Integer
+
+      def self.normalize: (String text) -> String
+
+      def initialize: (?String text, ?history: History) -> void
+      def text: () -> String
+      def empty?: () -> bool
+      def cursor: () -> place
+      def jumping?: () -> bool
+      def cancel_jump: () -> void
+      def after_backslash?: () -> bool
+      def perform: (String action) -> void
+      def type: (String character) -> void
+      def insert_paste: (String text) -> void
+      def replace: (String text) -> void
+      def submit: () -> String?
+      def resize: (Integer width, ?Integer rows) -> void
+      def window: (Integer most) -> [Array[String], [Integer, Integer]]
+
+      private
+
+      def line: () -> String
+      def save: () -> void
+      def change: () -> void
+      def snapshot: () -> [Array[String], Integer, Integer]
+      def restore: ([Array[String], Integer, Integer] state) -> void
+      def move_to: (Integer row, Integer col) -> void
+      def boundary: (String text, Integer col) -> Integer
+      def splice: (String text) -> place
+      def cut: (place from, place to) -> String
+      def here: () -> place
+      def above: () -> place?
+      def below: () -> place?
+      def previous_column: () -> Integer
+      def next_column: () -> Integer
+      def delete_char_backward: () -> void
+      def delete_char_forward: () -> void
+      def delete_word_backward: () -> void
+      def delete_word_forward: () -> void
+      def delete_to_line_start: () -> void
+      def delete_to_line_end: () -> void
+      def remove: (place? from, place? to) -> void
+      def kill: (place? from, place? to, prepend: bool) -> void
+      def yank: () -> void
+      def yank_pop: () -> void
+      def put_back: (String text) -> void
+      def undo: () -> void
+      def new_line: () -> void
+      def cursor_left: () -> void
+      def cursor_right: () -> void
+      def cursor_word_left: () -> void
+      def cursor_word_right: () -> void
+      def cursor_line_start: () -> void
+      def cursor_line_end: () -> void
+      def cursor_up: () -> void
+      def cursor_down: () -> void
+      def page_up: () -> void
+      def page_down: () -> void
+      def jump_forward: () -> void
+      def jump_backward: () -> void
+      def start_jump: (Symbol direction) -> void
+      def jump: (String character) -> void
+      def found: (String text, String character, Integer? from, Symbol direction) -> Integer?
+      def history_previous: () -> void
+      def history_next: () -> void
+      def browse: (Integer direction) -> void
+      def leave_history: () -> void
+      def wrap: (String text) -> Array[Range[Integer]]
+      def row_of: (Array[Range[Integer]] rows, Integer col) -> Integer
+      def visual: () -> place
+      def step: (place at, Integer direction) -> place?
+      def move_rows: (Integer count) -> void
+      def land: (place from, place to) -> void
+      def column: (Integer current, Integer source, Integer target) -> Integer
+    end
+  end
+end

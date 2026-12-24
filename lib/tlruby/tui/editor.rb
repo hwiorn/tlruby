@@ -1,0 +1,600 @@
+# frozen_string_literal: true
+
+# The input box's editing, adapted from Pi's editor
+# (packages/tui/src/components/editor.ts, word-navigation.ts, kill-ring.ts and
+# undo-stack.ts at 9d2e941), MIT License, Copyright (c) 2026 Earendil Inc. See
+# NOTICE.
+
+require_relative "history"
+require_relative "transcript"
+
+module TLRuby
+  module TUI
+    # The text being written and the cursor in it. It knows nothing of the
+    # screen: it moves by Pi's action names and is told how wide its box is.
+    # A place is a line and a character of it, never inside a grapheme.
+    class Editor
+      ACTIONS = {
+        "tui.editor.cursorUp" => :cursor_up, "tui.editor.cursorDown" => :cursor_down,
+        "tui.editor.cursorLeft" => :cursor_left, "tui.editor.cursorRight" => :cursor_right,
+        "tui.editor.cursorWordLeft" => :cursor_word_left, "tui.editor.cursorWordRight" => :cursor_word_right,
+        "tui.editor.cursorLineStart" => :cursor_line_start, "tui.editor.cursorLineEnd" => :cursor_line_end,
+        "tui.editor.jumpForward" => :jump_forward, "tui.editor.jumpBackward" => :jump_backward,
+        "tui.editor.pageUp" => :page_up, "tui.editor.pageDown" => :page_down,
+        "tui.editor.historyPrevious" => :history_previous, "tui.editor.historyNext" => :history_next,
+        "tui.editor.deleteCharBackward" => :delete_char_backward,
+        "tui.editor.deleteCharForward" => :delete_char_forward,
+        "tui.editor.deleteWordBackward" => :delete_word_backward,
+        "tui.editor.deleteWordForward" => :delete_word_forward,
+        "tui.editor.deleteToLineStart" => :delete_to_line_start,
+        "tui.editor.deleteToLineEnd" => :delete_to_line_end,
+        "tui.editor.yank" => :yank, "tui.editor.yankPop" => :yank_pop, "tui.editor.undo" => :undo,
+        "tui.input.newLine" => :new_line
+      }.freeze
+      UNDO_LIMIT = 1000
+      SPACE = /\A[[:space:]]/
+      # Where a line may wrap without a space, U+3000 to U+303F being the
+      # punctuation these scripts share.
+      CJK = /[\p{Han}\p{Hiragana}\p{Katakana}\p{Hangul}\p{Bopomofo}\u3000-\u303F]/
+
+      # Where words start and end in a line. Ruby has no dictionary for words of
+      # Han characters, so a run of them is one word.
+      module Words
+        def self.backward(line, col)
+          clusters = line[0, col].to_s.grapheme_clusters
+          clusters.pop while clusters.last&.match?(SPACE)
+          last = clusters.last
+          if last
+            run = kind(last)
+            clusters.pop while (before = clusters.last) && kind(before) == run
+          end
+          clusters.sum(&:length)
+        end
+
+        def self.forward(line, col)
+          clusters = line[col..].to_s.grapheme_clusters
+          at = clusters.index { |cluster| !cluster.match?(SPACE) } || clusters.size
+          first = clusters[at]
+          if first
+            run = kind(first)
+            at += 1 while (cluster = clusters[at]) && kind(cluster) == run
+          end
+          col + clusters.take(at).sum(&:length)
+        end
+
+        def self.kind(cluster)
+          case cluster
+          when SPACE then :space
+          when /\A\p{Han}/ then :han
+          when /\A\p{Hiragana}/ then :hiragana
+          when /\A\p{Katakana}/ then :katakana
+          when /\A[\p{L}\p{M}\p{N}_]/ then :word
+          else :other
+          end
+        end
+      end
+
+      # Text from outside as the editor keeps it: one kind of line break, no tab
+      # and nothing a terminal obeys.
+      def self.normalize(text)
+        TUI.clean(CLI.text(text).gsub(/\r\n?/, "\n").gsub("\t", "    "))
+      end
+
+      def initialize(text = "", history: History.new)
+        @history = history
+        @lines = [""]
+        @row = @col = 0
+        @undo = [] #: Array[[Array[String], Integer, Integer]]
+        @kills = [] #: Array[String]
+        # What the last edit was, for what is undone and killed together.
+        @last = nil #: Symbol?
+        @yanked = nil #: [place, place]?
+        @jump = nil #: Symbol?
+        # The column vertical moves keep, and where the cursor would be had it
+        # not been moved off the middle of a grapheme.
+        @preferred = @snapped = nil #: Integer?
+        # The place in the history shown, -1 for none, and what was there before.
+        @browsing = -1
+        @draft = nil #: [Array[String], Integer, Integer]?
+        # Pi's sizes before it has drawn.
+        @width = 79
+        @page = 7
+        splice(Editor.normalize(text))
+      end
+
+      def text = @lines.join("\n")
+
+      def empty? = @lines.size == 1 && line.empty?
+
+      def cursor = [@row, @col]
+
+      def jumping? = !@jump.nil?
+
+      def cancel_jump
+        @jump = nil
+      end
+
+      def after_backslash? = @col.positive? && line[@col - 1] == "\\"
+
+      def perform(action)
+        name = ACTIONS.fetch(action)
+        jump = name == :jump_forward || name == :jump_backward
+        waiting = @jump
+        @jump = nil
+        # Either jump key ends the wait for a character.
+        send(name) unless waiting && jump
+      end
+
+      # One typed character, which may be what a jump waits for.
+      def type(character)
+        return jump(character) if @jump
+
+        leave_history
+        save if character.match?(SPACE) || @last != :type
+        @last = :type
+        splice(character)
+      end
+
+      # Pasted text, put in at the cursor as one step.
+      def insert_paste(text)
+        @jump = nil
+        change
+        splice(Editor.normalize(text))
+      end
+
+      # All of the text, with the cursor at its end.
+      def replace(text)
+        text = Editor.normalize(text)
+        leave_history
+        @last = nil
+        save if text != self.text
+        @lines = [""]
+        @row = @col = 0
+        splice(text)
+      end
+
+      # The text to send, after which the editor is empty; nil when a backslash
+      # before the cursor made a new line instead.
+      def submit
+        if after_backslash?
+          delete_char_backward
+          new_line
+          return
+        end
+
+        sent = History.trim(text)
+        @lines = [""]
+        move_to(0, 0)
+        @undo.clear
+        @last = @jump = nil
+        leave_history
+        sent
+      end
+
+      # +width+ is that of the box, whose last cell is the cursor's.
+      def resize(width, rows = 24)
+        @width = Cells.at_least(width - 1, 1)
+        @page = Cells.at_least((rows * 0.3).floor, 5)
+      end
+
+      # At most +most+ rows that end at the cursor's, or start the text, and the
+      # cursor's cell and row in them.
+      def window(most)
+        cursor = visual
+        first = cursor
+        above = 0
+        while above < most - 1 && (higher = step(first, -1))
+          first = higher
+          above += 1
+        end
+        rows = [] #: Array[String]
+        # @type var at: place?
+        at = first
+        while at && rows.size < most
+          rows << @lines.fetch(at[0])[wrap(@lines.fetch(at[0])).fetch(at[1])].to_s
+          at = step(at, 1)
+        end
+        start = wrap(line).fetch(cursor[1]).begin
+        [rows, [Cells.sum(line[start...@col].to_s.grapheme_clusters), above]]
+      end
+
+      private
+
+      def line = @lines.fetch(@row)
+
+      def snapshot = [@lines.dup, @row, @col]
+
+      def save
+        @undo.shift if @undo.size >= UNDO_LIMIT
+        @undo << snapshot
+      end
+
+      # The start of an edit that is a step of its own.
+      def change
+        leave_history
+        @last = nil
+        save
+      end
+
+      def restore(state)
+        lines, row, col = state
+        @lines = lines
+        move_to(row, col)
+      end
+
+      def move_to(row, col)
+        @row = row
+        @col = boundary(line, col)
+        @preferred = @snapped = nil
+      end
+
+      # The first grapheme boundary at or after +col+.
+      def boundary(text, col)
+        return col if text.ascii_only?
+
+        at = 0
+        text.each_grapheme_cluster do |cluster|
+          break if at >= col
+
+          at += cluster.length
+        end
+        at
+      end
+
+      # Puts +text+ in at the cursor and returns where it ends.
+      def splice(text)
+        pieces = text.split("\n", -1)
+        pieces = [""] if pieces.empty?
+        pieces[0] = line[0, @col].to_s + pieces.fetch(0)
+        col = pieces.fetch(-1).length
+        pieces[-1] = pieces.fetch(-1) + line[@col..].to_s
+        row = @row + pieces.size - 1
+        @lines.delete_at(@row)
+        @lines.insert(@row, *pieces)
+        move_to(row, col)
+        [row, col]
+      end
+
+      # Takes out what lies between two places and returns it.
+      def cut(from, to)
+        first, start = from
+        last, stop = to
+        head = @lines.fetch(first)
+        tail = @lines.fetch(last)
+        removed = if first == last then head[start...stop].to_s
+                  else [head[start..], *@lines[(first + 1)...last], tail[0, stop]].join("\n")
+                  end
+        @lines.slice!(first, last - first + 1)
+        @lines.insert(first, head[0, start].to_s + tail[stop..].to_s)
+        move_to(first, start)
+        removed
+      end
+
+      def here = [@row, @col]
+
+      # The end of the line above and the start of the one below.
+      def above
+        [@row - 1, @lines.fetch(@row - 1).length] if @row.positive?
+      end
+
+      def below
+        [@row + 1, 0] if @row < @lines.size - 1
+      end
+
+      # The column a grapheme back or on in the line, which has one there.
+      def previous_column = @col - line[0, @col].to_s.grapheme_clusters.fetch(-1).length
+
+      def next_column = @col + line[@col..].to_s.grapheme_clusters.fetch(0).length
+
+      def delete_char_backward
+        remove(@col.positive? ? [@row, previous_column] : above, here)
+      end
+
+      def delete_char_forward
+        remove(here, @col < line.length ? [@row, next_column] : below)
+      end
+
+      def remove(from, to)
+        leave_history
+        @last = nil
+        return unless from && to
+
+        save
+        cut(from, to)
+      end
+
+      def delete_word_backward
+        kill(@col.positive? ? [@row, Words.backward(line, @col)] : above, here, prepend: true)
+      end
+
+      def delete_word_forward
+        kill(here, @col < line.length ? [@row, Words.forward(line, @col)] : below, prepend: false)
+      end
+
+      def delete_to_line_start
+        kill(@col.positive? ? [@row, 0] : above, here, prepend: true)
+      end
+
+      def delete_to_line_end
+        kill(here, @col < line.length ? [@row, line.length] : below, prepend: false)
+      end
+
+      # Deletes into the kill ring, where kills in a row make one entry.
+      def kill(from, to, prepend:)
+        leave_history
+        return unless from && to
+
+        save
+        removed = cut(from, to)
+        if @last == :kill && (latest = @kills.pop)
+          removed = prepend ? removed + latest : latest + removed
+        end
+        @kills << removed
+        @last = :kill
+      end
+
+      def yank
+        text = @kills.last or return
+        leave_history
+        save
+        put_back(text)
+      end
+
+      # Puts the entry before the yanked one in its place.
+      def yank_pop
+        yanked = @yanked
+        return unless @last == :yank && yanked && @kills.size > 1
+
+        leave_history
+        save
+        cut(yanked[0], yanked[1])
+        @kills.unshift(@kills.fetch(-1))
+        @kills.pop
+        put_back(@kills.fetch(-1))
+      end
+
+      def put_back(text)
+        from = here
+        @yanked = [from, splice(text)]
+        @last = :yank
+      end
+
+      def undo
+        leave_history
+        state = @undo.pop or return
+        restore(state)
+        @last = nil
+      end
+
+      def new_line
+        change
+        splice("\n")
+      end
+
+      def cursor_left
+        @last = nil
+        if @col.positive? then move_to(@row, previous_column)
+        elsif (place = above) then move_to(place[0], place[1])
+        end
+      end
+
+      def cursor_right
+        @last = nil
+        if @col < line.length then move_to(@row, next_column)
+        elsif (place = below) then move_to(place[0], place[1])
+        else
+          # At the very end the column is kept for the moves up from there.
+          @preferred = @col - wrap(line).fetch(visual[1]).begin
+        end
+      end
+
+      def cursor_word_left
+        @last = nil
+        if @col.positive? then move_to(@row, Words.backward(line, @col))
+        elsif (place = above) then move_to(place[0], place[1])
+        end
+      end
+
+      def cursor_word_right
+        @last = nil
+        if @col < line.length then move_to(@row, Words.forward(line, @col))
+        elsif (place = below) then move_to(place[0], place[1])
+        end
+      end
+
+      def cursor_line_start
+        @last = nil
+        move_to(@row, 0)
+      end
+
+      def cursor_line_end
+        @last = nil
+        move_to(@row, line.length)
+      end
+
+      # On the first row Up goes through the history once the text is empty, the
+      # history is shown or the cursor is at the line's start.
+      def cursor_up
+        if step(visual, -1) then move_rows(-1)
+        elsif empty? || @browsing > -1 || @col.zero? then browse(-1)
+        else cursor_line_start
+        end
+      end
+
+      def cursor_down
+        if step(visual, 1) then move_rows(1)
+        elsif @browsing > -1 then browse(1)
+        else cursor_line_end
+        end
+      end
+
+      def page_up = move_rows(-@page)
+
+      def page_down = move_rows(@page)
+
+      def jump_forward = start_jump(:forward)
+
+      def jump_backward = start_jump(:backward)
+
+      def start_jump(direction)
+        @jump = direction
+      end
+
+      # To the next +character+ that way, staying when there is none.
+      def jump(character)
+        direction = @jump or return
+        @jump = @last = nil
+        forward = direction == :forward
+        rows = forward ? @row.upto(@lines.size - 1) : @row.downto(0)
+        rows.each do |row|
+          # As in Pi, a jump back from a line's start still looks at its first character.
+          from = (forward ? @col + 1 : Cells.at_least(@col - 1, 0) if row == @row)
+          col = found(@lines.fetch(row), character, from, direction)
+          return move_to(row, col) if col
+        end
+      end
+
+      # Where +character+ starts a grapheme of +text+, at or past +from+.
+      def found(text, character, from, direction)
+        # @type var at: Integer?
+        at = direction == :forward ? text.index(character, from || 0) : text.rindex(character, from || -1)
+        while at && boundary(text, at) != at
+          at = if direction == :forward then text.index(character, at + 1)
+               elsif at.positive? then text.rindex(character, at - 1)
+               end
+        end
+        at
+      end
+
+      def history_previous = browse(-1)
+
+      def history_next = browse(1)
+
+      # -1 goes to older input and 1 to newer, and past the newest is what was
+      # being written.
+      def browse(direction)
+        @last = nil
+        place = @browsing - direction
+        return if place < -1 || place >= @history.size
+
+        if @browsing == -1
+          save
+          @draft = snapshot
+        end
+        @browsing = place
+        if place == -1
+          draft = @draft or return
+          @draft = nil
+          restore(draft)
+        else
+          @lines = [""]
+          @row = @col = 0
+          splice(Editor.normalize(@history[place].to_s))
+          # Going up the text is read from its start, going down from its end.
+          move_to(0, 0) if direction == -1
+        end
+      end
+
+      def leave_history
+        @browsing = -1
+        @draft = nil
+      end
+
+      # The characters of each row +text+ takes, wrapped as Pi wraps.
+      def wrap(text)
+        # No grapheme takes more than two cells for each of its characters.
+        return [0...text.length] if text.length * 2 <= @width
+
+        rows = [] #: Array[Range[Integer]]
+        start = used = at = 0
+        break_at = nil #: Integer?
+        break_used = 0
+        clusters = text.grapheme_clusters
+        clusters.each_with_index do |cluster, index|
+          cells = Cells.width(cluster)
+          if used + cells > @width
+            if break_at && used - break_used + cells <= @width
+              rows << (start...break_at)
+              start = break_at
+              used -= break_used
+            elsif start < at
+              rows << (start...at)
+              start = at
+              used = 0
+            end
+            break_at = nil
+          end
+          used += cells
+          at += cluster.length
+          following = clusters[index + 1]
+          next unless following && !following.match?(SPACE)
+          next unless cluster.match?(SPACE) || cluster.match?(CJK) || following.match?(CJK)
+
+          break_at = at
+          break_used = used
+        end
+        rows << (start...text.length)
+      end
+
+      # The row that holds +col+: the last one that starts at or before it.
+      def row_of(rows, col) = (rows.bsearch_index { |row| row.begin > col } || rows.size) - 1
+
+      # The line of the cursor and its row within that line.
+      def visual = [@row, row_of(wrap(line), @col)]
+
+      # The row above or below +at+, or nil past an end of the text.
+      def step(at, direction)
+        row, part = at
+        part += direction
+        return [row, part] if part >= 0 && part < wrap(@lines.fetch(row)).size
+
+        row += direction
+        return if row.negative? || row >= @lines.size
+
+        [row, direction.negative? ? wrap(@lines.fetch(row)).size - 1 : 0]
+      end
+
+      def move_rows(count)
+        @last = nil
+        from = visual
+        to = from #: place
+        count.abs.times { to = step(to, count <=> 0) || break }
+        land(from, to)
+      end
+
+      # Puts the cursor on the row +to+, in the column it had on the row +from+.
+      def land(from, to)
+        sources = wrap(@lines.fetch(from[0]))
+        source = sources.fetch(from[1])
+        snapped = @snapped
+        current = snapped ? snapped - sources.fetch(row_of(sources, snapped)).begin : @col - source.begin
+        targets = wrap(@lines.fetch(to[0]))
+        target = targets.fetch(to[1])
+        # Past a row that wraps, the next one starts where this one would end.
+        most = ->(rows, row, index) { index == rows.size - 1 ? row.size : Cells.at_least(row.size - 1, 0) }
+        moved = column(current, most.call(sources, source, from[1]), most.call(targets, target, to[1]))
+        @row = to[0]
+        wanted = target.begin + moved
+        wanted = line.length if wanted > line.length
+        start = boundary(line, wanted)
+        start -= line[0, start].to_s.grapheme_clusters.fetch(-1).length if start != wanted
+        @snapped = (wanted if start != wanted)
+        @col = start
+      end
+
+      # Pi's rule for the column that vertical moves keep.
+      def column(current, source, target)
+        preferred = @preferred
+        if !preferred || current < source
+          @preferred = (current if target < current)
+          target < current ? target : current
+        elsif target < current || target < preferred
+          target
+        else
+          @preferred = nil
+          preferred
+        end
+      end
+    end
+  end
+end

@@ -45,11 +45,11 @@ module TLRuby
 
       # The object in the file, or nil when there is no file. An error never
       # quotes the content, which may be a key.
-      def read
+      def read(encoding: "UTF-8")
         return unless File.exist?(@path)
 
         invalid("is not a regular file") unless File.file?(@path)
-        found = JSON.parse(File.read(@path, encoding: Encoding::UTF_8))
+        found = JSON.parse(File.read(@path, encoding: encoding))
         invalid("must hold a JSON object") unless found.is_a?(Hash)
         found
       rescue JSON::ParserError => error
@@ -205,6 +205,9 @@ module TLRuby
       end
     end
 
+    # The folder of the user's own files under +home+, if there is a home.
+    def self.agent_dir(home) = (File.join(home, ".tlruby", "agent") unless home.empty?)
+
     def self.load(home:, cwd:, env:, project: true, command_seconds: COMMAND_SECONDS)
       new(home: home, cwd: cwd, env: env, command_seconds: command_seconds).read(project: project)
     end
@@ -216,7 +219,7 @@ module TLRuby
 
     def initialize(home:, cwd:, env:, command_seconds:)
       @home = home
-      @agent = File.join(home, ".tlruby", "agent") unless home.empty?
+      @agent = Config.agent_dir(home)
       @cwd = cwd
       @env = env
       @secret = Secret.new(env, folder: (home unless home.empty?), seconds: command_seconds)

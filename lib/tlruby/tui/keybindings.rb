@@ -1,0 +1,263 @@
+# frozen_string_literal: true
+
+# Pi's action names, default keys, key names and keybindings.json
+# (packages/tui/src/keybindings.ts and keys.ts and
+# packages/coding-agent/src/core/keybindings.ts and key-id-schema.ts at
+# 9d2e941), MIT License, Copyright (c) 2026 Earendil Inc. See NOTICE.
+
+require_relative "../config"
+require_relative "transcript"
+
+module TLRuby
+  module TUI
+    # Which keys do what: Pi's defaults and the user's keybindings.json.
+    class Keybindings
+      FILE = "keybindings.json"
+      NONE = [] #: Array[String]
+
+      # What tlruby does with a key and the keys it has when nothing is set, in
+      # the order in which a key with several actions goes to them, which is
+      # Pi's. The history search and the view of the keys are tlruby's own.
+      DEFAULTS = {
+        "app.interrupt" => %w[escape], "app.exit" => %w[ctrl+d], "tui.editor.historyPrevious" => NONE,
+        "tui.editor.historyNext" => NONE, "app.message.followUp" => %w[alt+enter], "app.clear" => %w[ctrl+c],
+        "app.suspend" => %w[ctrl+z], "app.editor.external" => %w[ctrl+g], "app.message.dequeue" => %w[alt+up],
+        "app.history.search" => %w[ctrl+r], "app.help.show" => %w[?], "tui.editor.undo" => %w[ctrl+- ctrl+7],
+        "tui.editor.deleteToLineEnd" => %w[ctrl+k], "tui.editor.deleteToLineStart" => %w[ctrl+u],
+        "tui.editor.deleteWordBackward" => %w[ctrl+w alt+backspace],
+        "tui.editor.deleteWordForward" => %w[alt+d alt+delete],
+        "tui.editor.deleteCharBackward" => %w[backspace shift+backspace],
+        "tui.editor.deleteCharForward" => %w[delete shift+delete ctrl+d], "tui.editor.yank" => %w[ctrl+y],
+        "tui.editor.yankPop" => %w[alt+y], "tui.editor.cursorLineStart" => %w[home ctrl+a],
+        "tui.editor.cursorLineEnd" => %w[end ctrl+e],
+        "tui.editor.cursorWordLeft" => %w[alt+left ctrl+left alt+b],
+        "tui.editor.cursorWordRight" => %w[alt+right ctrl+right alt+f],
+        "tui.input.newLine" => %w[shift+enter ctrl+j], "tui.input.submit" => %w[enter],
+        "tui.editor.cursorUp" => %w[up], "tui.editor.cursorDown" => %w[down],
+        "tui.editor.cursorRight" => %w[right ctrl+f], "tui.editor.cursorLeft" => %w[left ctrl+b],
+        "tui.editor.pageUp" => %w[pageUp ctrl+pageUp], "tui.editor.pageDown" => %w[pageDown ctrl+pageDown],
+        "tui.editor.jumpForward" => ["ctrl+]"], "tui.editor.jumpBackward" => ["ctrl+alt+]"]
+      }.freeze
+
+      # Pi's actions that tlruby does not have yet. A file may name them.
+      LATER = %w[
+        tui.input.tab tui.input.copy tui.select.up tui.select.down tui.select.pageUp tui.select.pageDown
+        tui.select.confirm tui.select.cancel tui.altScreen.pageUp tui.altScreen.pageDown tui.altScreen.halfPageUp
+        tui.altScreen.halfPageDown tui.altScreen.lineUp tui.altScreen.lineDown tui.altScreen.previousPrompt
+        tui.altScreen.nextPrompt tui.altScreen.search tui.altScreen.searchNext tui.altScreen.searchPrevious
+        tui.altScreen.searchClose tui.altScreen.top tui.altScreen.bottom app.thinking.cycle app.thinking.save
+        app.model.cycleForward app.model.cycleBackward app.model.select app.tools.expand app.thinking.toggle
+        app.session.toggleNamedFilter app.message.copy app.clipboard.pasteImage app.session.new app.session.tree
+        app.session.fork app.session.resume app.tree.foldOrUp app.tree.unfoldOrDown app.tree.editLabel
+        app.tree.toggleLabelTimestamp app.session.togglePath app.session.toggleSort app.session.rename
+        app.session.delete app.session.deleteNoninvasive app.models.save app.models.enableAll app.models.clearAll
+        app.models.toggleProvider app.models.reorderUp app.models.reorderDown app.tree.filter.default
+        app.tree.filter.noTools app.tree.filter.userOnly app.tree.filter.labeledOnly app.tree.filter.all
+        app.tree.filter.cycleForward app.tree.filter.cycleBackward
+      ].freeze
+
+      # The names Pi used before its actions had dots, which its files may hold.
+      RENAMED = {
+        **%w[cursorUp cursorDown cursorLeft cursorRight cursorWordLeft cursorWordRight cursorLineStart cursorLineEnd
+             jumpForward jumpBackward pageUp pageDown deleteCharBackward deleteCharForward deleteWordBackward
+             deleteWordForward deleteToLineStart deleteToLineEnd yank yankPop undo]
+          .to_h { |name| [name, "tui.editor.#{name}"] },
+        **%w[newLine submit tab copy].to_h { |name| [name, "tui.input.#{name}"] },
+        "selectUp" => "tui.select.up", "selectDown" => "tui.select.down", "selectPageUp" => "tui.select.pageUp",
+        "selectPageDown" => "tui.select.pageDown", "selectConfirm" => "tui.select.confirm",
+        "selectCancel" => "tui.select.cancel", "interrupt" => "app.interrupt", "clear" => "app.clear",
+        "exit" => "app.exit", "suspend" => "app.suspend", "cycleThinkingLevel" => "app.thinking.cycle",
+        "cycleModelForward" => "app.model.cycleForward", "cycleModelBackward" => "app.model.cycleBackward",
+        "selectModel" => "app.model.select", "expandTools" => "app.tools.expand",
+        "toggleThinking" => "app.thinking.toggle", "toggleSessionNamedFilter" => "app.session.toggleNamedFilter",
+        "externalEditor" => "app.editor.external", "followUp" => "app.message.followUp",
+        "dequeue" => "app.message.dequeue", "pasteImage" => "app.clipboard.pasteImage",
+        "newSession" => "app.session.new", "tree" => "app.session.tree", "fork" => "app.session.fork",
+        "resume" => "app.session.resume", "treeFoldOrUp" => "app.tree.foldOrUp",
+        "treeUnfoldOrDown" => "app.tree.unfoldOrDown", "treeEditLabel" => "app.tree.editLabel",
+        "treeToggleLabelTimestamp" => "app.tree.toggleLabelTimestamp",
+        "toggleSessionPath" => "app.session.togglePath", "toggleSessionSort" => "app.session.toggleSort",
+        "renameSession" => "app.session.rename", "deleteSession" => "app.session.delete",
+        "deleteSessionNoninvasive" => "app.session.deleteNoninvasive"
+      }.freeze
+
+      # How the view of the keys names what each does.
+      HELP = {
+        "Send" => { "tui.input.submit" => "send", "tui.input.newLine" => "new line",
+                    "app.message.followUp" => "send after this run",
+                    "app.message.dequeue" => "take back what waits" },
+        "Input" => { "tui.editor.historyPrevious" => "older input", "tui.editor.historyNext" => "newer input",
+                     "app.history.search" => "search history", "app.editor.external" => "external editor",
+                     "app.help.show" => "show these keys" },
+        "Move" => { "tui.editor.cursorUp" => "cursor up", "tui.editor.cursorDown" => "cursor down",
+                    "tui.editor.cursorLeft" => "cursor left", "tui.editor.cursorRight" => "cursor right",
+                    "tui.editor.cursorWordLeft" => "word left", "tui.editor.cursorWordRight" => "word right",
+                    "tui.editor.cursorLineStart" => "line start", "tui.editor.cursorLineEnd" => "line end",
+                    "tui.editor.pageUp" => "page up", "tui.editor.pageDown" => "page down",
+                    "tui.editor.jumpForward" => "jump to a character",
+                    "tui.editor.jumpBackward" => "jump back to one" },
+        "Edit" => { "tui.editor.deleteCharBackward" => "delete", "tui.editor.deleteCharForward" => "delete ahead",
+                    "tui.editor.deleteWordBackward" => "delete word",
+                    "tui.editor.deleteWordForward" => "delete word ahead",
+                    "tui.editor.deleteToLineStart" => "delete to line start",
+                    "tui.editor.deleteToLineEnd" => "delete to line end", "tui.editor.yank" => "yank",
+                    "tui.editor.yankPop" => "older yank", "tui.editor.undo" => "undo" },
+        "Run" => { "app.interrupt" => "stop the run", "app.clear" => "clear, twice quits",
+                   "app.exit" => "quit when empty", "app.suspend" => "suspend" }
+      }.freeze
+
+      MODIFIERS = %w[ctrl shift alt super].freeze
+      SYMBOLS = %q(`-=[]\;',./!@#$%^&*()_+|~{}:<>?).chars.freeze
+      NAMED = (%w[escape esc enter return tab space backspace delete insert clear home end pageUp pageDown up down
+                  left right] + (1..12).map { |number| "f#{number}" }).freeze
+      # A key name as Pi's schema has it: modifiers, none twice, then the key.
+      KEY_ID = /\A(?!.*(?:ctrl\+.*ctrl\+|shift\+.*shift\+|alt\+.*alt\+|super\+.*super\+))
+                (?:(?:ctrl|shift|alt|super)\+){0,4}(?:[a-z0-9]|#{Regexp.union(SYMBOLS + NAMED).source})\z/x
+      # Where the terminal's name of a key is not Pi's.
+      TERMINAL_NAMES = { esc: "escape", page_up: "pageup", page_down: "pagedown", back_tab: "tab",
+                         keypad_begin: "clear" }.freeze
+      # Without the enhanced keyboard a terminal sends one byte for Ctrl and a
+      # symbol, read as Ctrl and a digit, and may send Ctrl+H for Backspace.
+      CONTROL_BYTES = { "4" => ["\\"], "5" => ["]"], "6" => ["^"], "7" => %w[- _], "h" => ["backspace"] }.freeze
+
+      # @dynamic problems
+      # What of the file was ignored, to be shown.
+      attr_reader :problems
+
+      # The keys with the keybindings.json of the agent folder under +home+. A
+      # file that cannot be read leaves the defaults.
+      def self.load(home, env)
+        folder = Config.agent_dir(home)
+        return new(env: env) unless folder
+
+        user = Config::Source.new(File.join(folder, FILE)).read(encoding: "BOM|UTF-8") || {}
+        new(user, env: env)
+      rescue Config::Invalid => error
+        new(env: env, problems: ["#{error.message}; the default keys are used"])
+      end
+
+      def self.id(modifiers, base) = [*(MODIFIERS & modifiers), base].join("+")
+
+      # A key name in one spelling.
+      def self.parse(key)
+        base = key.downcase
+        modifiers = [] #: Array[String]
+        while (modifier = MODIFIERS.find { |name| base.start_with?("#{name}+") })
+          modifiers << modifier
+          base = base.delete_prefix("#{modifier}+")
+        end
+        id(modifiers, { "esc" => "escape", "return" => "enter" }.fetch(base, base))
+      end
+
+      def initialize(user = {}, env: nil, problems: [])
+        @problems = problems.map { |problem| TUI.clean(problem).delete("\n") }
+        @keys = defaults(env)
+        take(user)
+        @actions = index
+      end
+
+      # The keys of an action, as they are written.
+      def keys(action) = @keys.fetch(action, NONE)
+
+      # What the key the terminal reports does, the first being the one that
+      # goes before the others.
+      def actions(name, modifiers)
+        base, held = pressed(name, modifiers)
+        return [] unless (held - MODIFIERS).empty?
+
+        found = @actions[Keybindings.id(held, base)]
+        # A symbol that takes Shift to type is named by itself.
+        found ||= @actions[base] if held == ["shift"] && SYMBOLS.include?(base)
+        found ||= control_byte(held, base) if held.include?("ctrl")
+        found || NONE
+      end
+
+      # Pi's way out for a file that sends with Shift+Enter: there a backslash
+      # before Enter sends.
+      def submits_after_backslash?(name, modifiers)
+        base, held = pressed(name, modifiers)
+        Keybindings.id(held, base) == "enter" &&
+          keys("tui.input.submit").any? { |key| %w[shift+enter shift+return].include?(key) }
+      end
+
+      # One line for each group of actions that have keys.
+      def help
+        HELP.filter_map do |group, labels|
+          entries = labels.filter_map do |action, label|
+            "#{keys(action).join(", ")} #{label}" unless keys(action).empty?
+          end
+          "#{group}: #{entries.join(" · ")}" unless entries.empty?
+        end
+      end
+
+      private
+
+      # What an old terminal means by Ctrl and this digit or letter.
+      def control_byte(held, base)
+        held -= ["ctrl"] if base == "h"
+        CONTROL_BYTES[base]&.filter_map { |symbol| @actions[Keybindings.id(held, symbol)] }&.first
+      end
+
+      def defaults(env)
+        keys = DEFAULTS.dup
+        # As in Pi, Windows Terminal keeps Ctrl+- for itself.
+        if env && %w[WSL_DISTRO_NAME WSL_INTEROP WSLENV].any? { |name| !env[name].to_s.empty? }
+          keys["tui.editor.undo"] = %w[alt+z ctrl+7]
+        end
+        keys
+      end
+
+      def take(user)
+        user.each do |name, value|
+          next if name == "$schema"
+
+          action = RENAMED.fetch(name, name)
+          next if action != name && user.key?(action)
+          next refuse("unknown action \"#{name}\"; ignored") unless DEFAULTS.key?(action) || LATER.include?(action)
+
+          keys = checked(name, value)
+          @keys[action] = keys if keys
+        end
+      end
+
+      def checked(action, value)
+        keys = value.is_a?(Array) ? value : [value]
+        unless keys.all?(String)
+          return refuse("\"#{action}\" must be a key or a list of keys; its default keys are used")
+        end
+
+        bad = keys.find { |key| !(key.valid_encoding? && KEY_ID.match?(key)) }
+        return refuse("\"#{action}\" has a bad key name \"#{bad}\"; its default keys are used") if bad
+
+        keys.uniq
+      end
+
+      def refuse(problem)
+        @problems << TUI.clean("#{FILE}: #{problem}").delete("\n")
+        nil
+      end
+
+      def index
+        actions = {} #: Hash[String, Array[String]]
+        DEFAULTS.each_key do |action|
+          keys(action).each { |key| (actions[Keybindings.parse(key)] ||= []) << action }
+        end
+        actions
+      end
+
+      # The terminal's key in Pi's words: its name and the modifiers held.
+      def pressed(name, modifiers)
+        held = modifiers.map(&:to_s)
+        if name.is_a?(Symbol)
+          held |= ["shift"] if name == :back_tab
+          return [TERMINAL_NAMES.fetch(name, name.to_s), held]
+        end
+        return ["space", held] if name == " "
+
+        base = name.downcase
+        held |= ["shift"] if base != name
+        [base, held]
+      end
+    end
+  end
+end
