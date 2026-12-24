@@ -12,8 +12,9 @@ module TLRuby
       def parameters: () -> Hash[String, LLM::json]
     end
 
-    # A hook's payload depends on its event, so the kernel cannot name its type.
-    type hook = ^(untyped payload) -> void
+    # A hook's payload and answer depend on its event, so the kernel cannot name
+    # their types.
+    type hook = ^(untyped payload) -> untyped
 
     class Context
       @tools: Hash[String, _Tool]
@@ -30,7 +31,9 @@ module TLRuby
       def initialize: (Hash[String, _Tool] tools, Hash[String, Array[hook]] hooks, Hash[String, untyped] services) -> void
 
       def tool: (_Tool tool) -> void
-      def hook: (String event) { (untyped payload) -> void } -> void # payload: see `hook`
+      def tools: () -> Array[_Tool]
+      def hooks: (String event) -> Array[hook]
+      def hook: (String event) { (untyped payload) -> untyped } -> void # payload and answer: see `hook`
       def service: (String name, untyped object) -> void # object: see @services
       def inject: (String name) -> untyped # see @services
       def on_dispose: () { () -> void } -> void

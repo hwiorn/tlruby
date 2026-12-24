@@ -1,0 +1,126 @@
+module TLRuby
+  module Tools
+    # What a tool answers with. +details+ is for the screen and the session,
+    # not for the model, and each tool gives it its own shape.
+    class Result
+      attr_reader content: Array[LLM::input]
+      attr_reader details: Hash[Symbol, untyped] # untyped: each tool has its own details
+      attr_reader is_error: bool
+
+      # +details+ is untyped for the reason given at its reader.
+      def initialize: (Array[LLM::input] content, ?details: Hash[Symbol, untyped], ?is_error: bool) -> void
+      def self.text: (String text, ?details: Hash[Symbol, untyped], ?is_error: bool) -> Result # untyped: see details
+    end
+
+    # Anything with +aborted?+ can cancel a run and the tools it started.
+    interface _Signal
+      def aborted?: () -> bool
+    end
+
+    # A tool the pipeline can run. +changed_path+ names the file a call changes,
+    # or nil for a call that only reads.
+    interface _Runnable
+      def name: () -> String
+      def description: () -> String
+      def parameters: () -> Hash[String, LLM::json]
+      def changed_path: (Hash[String, LLM::json] arguments) -> String?
+      def execute: (Hash[String, LLM::json] arguments, signal: _Signal?) ?{ (Result partial) -> void } -> Result
+    end
+
+    # Where the tools and their hooks are looked up. A plugin's context is one.
+    interface _Registry
+      def tools: () -> Array[Plugin::_Tool]
+      def hooks: (String event) -> Array[Plugin::hook]
+    end
+
+    interface _Asker
+      def call: (String question, LLM::ToolCall call) -> bool
+    end
+
+    # The JSON Schema check of a call's arguments, with Pi's coercion.
+    module Arguments
+      class Invalid < StandardError
+      end
+
+      NUMBER: Regexp
+
+      def self.validate: (Hash[String, LLM::json] schema, LLM::ToolCall call) -> Hash[String, LLM::json]
+
+      # +schema+ and +value+ are parsed JSON, whose shape the schema decides.
+      def self.coerce: (untyped schema, untyped value) -> untyped
+      # untyped: parsed JSON, see coerce
+      def self.coerce_members: (Hash[String, untyped] schema, untyped value) -> untyped
+      # untyped: parsed JSON, see coerce
+      def self.coerce_object: (Hash[String, untyped] schema, Hash[String, untyped] value) -> Hash[String, untyped]
+      # untyped: parsed JSON, see coerce
+      def self.convert: (String? type, untyped value) -> untyped
+      # untyped: parsed JSON, see coerce
+      def self.to_text: (untyped value) -> untyped
+      # untyped: parsed JSON, see coerce
+      def self.to_number: (untyped value) -> untyped
+      # untyped: parsed JSON, see coerce
+      def self.to_boolean: (untyped value) -> untyped
+      # untyped: parsed JSON, see coerce
+      def self.to_null: (untyped value) -> untyped
+      # untyped: parsed JSON, see coerce
+      def self.errors: (untyped schema, untyped value, ?Array[String] path) -> Array[String]
+      # untyped: parsed JSON, see coerce
+      def self.object_errors: (Hash[String, untyped] schema, Hash[String, untyped] value, Array[String] path) -> Array[String]
+      # untyped: parsed JSON, see coerce
+      def self.type?: (String type, untyped value) -> bool
+      # untyped: parsed JSON, see coerce
+      def self.type_name: (untyped value) -> String
+      def self.line: (Array[String] path, String message) -> String
+    end
+
+    class Pipeline
+      BLOCKED: String
+
+      # A call that passed the checks and may run.
+      class Prepared
+        attr_reader call: LLM::ToolCall
+        attr_reader tool: _Runnable
+        attr_reader arguments: Hash[String, LLM::json]
+        attr_reader changed_path: String?
+
+        def initialize: (call: LLM::ToolCall, tool: _Runnable, arguments: Hash[String, LLM::json],
+                         changed_path: String?) -> void
+      end
+
+      # What a tool_result hook is given.
+      class Outcome
+        attr_reader call: LLM::ToolCall
+        attr_reader result: Result
+
+        def initialize: (call: LLM::ToolCall, result: Result) -> void
+      end
+
+      class Plugin
+        @asker: _Asker?
+
+        def initialize: (?asker: _Asker?) -> void
+        def name: () -> String
+        def apply: (TLRuby::Plugin::Context context) -> void
+      end
+
+      @registry: _Registry
+      @asker: _Asker?
+      @locks: Hash[String, Async::Semaphore]
+
+      def initialize: (_Registry registry, ?asker: _Asker?) -> void
+      def tools: () -> Array[TLRuby::Plugin::_Tool]
+      def call: (LLM::ToolCall tool_call, ?signal: _Signal?) ?{ (Result partial) -> void } -> Result
+      def prepare: (LLM::ToolCall tool_call, ?signal: _Signal?) -> (Prepared | Result)
+      def execute: (Prepared prepared, ?signal: _Signal?) ?{ (Result partial) -> void } -> Result
+
+      private
+
+      def gate: (LLM::ToolCall call, Hash[String, LLM::json] arguments) -> (Hash[String, LLM::json] | Result)
+      def run: (Prepared prepared, _Signal? signal) ?{ (Result partial) -> void } -> Result
+      def review: (LLM::ToolCall call, Result result) -> Result
+      def one_at_a_time: (String? path) { () -> Result } -> Result
+      def key: (String path) -> String
+      def refusal: (String text) -> Result
+    end
+  end
+end

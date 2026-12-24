@@ -4,7 +4,7 @@
 # 9d2e941), MIT License, Copyright (c) 2026 Earendil Inc. See NOTICE.
 
 require "async"
-require_relative "../llm/anthropic"
+require_relative "../agent/loop"
 
 module TLRuby
   module Modes
@@ -21,18 +21,13 @@ module TLRuby
 
       # Returns the last answer, or nil when there was nothing to ask.
       def self.converse(prompts, model, kernel)
-        client = kernel.service("llm")
-        history = [] #: Array[LLM::message]
-        answer = nil #: LLM::AssistantMessage?
+        pipeline = kernel.service("tools") #: Tools::Pipeline
+        agent = Agent::Loop.new(client: kernel.service("llm"), pipeline: pipeline, model: model)
+        # One reactor for every prompt, so they share a connection.
         Sync do
-          prompts.each do |prompt|
-            history << LLM::UserMessage.new(content: prompt)
-            reply = client.stream(LLM::Request.new(model: model, messages: history, tools: kernel.tools)) #: LLM::AssistantMessage
-            history << reply
-            answer = reply
-          end
+          prompts.each { |prompt| agent.run([LLM::UserMessage.new(content: prompt)]) }
         end
-        answer
+        agent.messages.filter_map { |message| message if message.is_a?(LLM::AssistantMessage) }.last
       end
 
       def self.report(answer, out, err)
@@ -43,11 +38,9 @@ module TLRuby
 
         answer.content.each { |block| out.write("#{clean(block.text)}\n") if block.is_a?(LLM::Text) }
         out.flush
-        case answer.stop_reason
-        when "length" then err.puts("Response was truncated: the model reached its output token limit.")
-        when "toolUse" then err.puts("The model asked for a tool, and tools are not supported yet.")
-        else return 0
-        end
+        return 0 unless answer.stop_reason == "length"
+
+        err.puts("Response was truncated: the model reached its output token limit.")
         1
       end
 

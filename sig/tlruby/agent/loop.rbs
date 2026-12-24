@@ -1,0 +1,52 @@
+module TLRuby
+  module Agent
+    # Asks the model, runs the tools it calls and sends their results back,
+    # until it answers without calling one.
+    class Loop
+      READERS: Integer
+
+      interface _Client
+        def stream: (LLM::Request request) ?{ (LLM::Event event) -> void } -> LLM::AssistantMessage
+      end
+
+      type listener = ^(Event event) -> void
+
+      @client: _Client
+      @pipeline: Tools::Pipeline
+      @model: String
+      @steering: Array[LLM::UserMessage]
+      @follow_ups: Array[LLM::UserMessage]
+      @running: bool
+
+      # Every message of the conversation so far.
+      attr_reader messages: Array[LLM::message]
+
+      def initialize: (client: _Client, pipeline: Tools::Pipeline, model: String) -> void
+
+      # Taken before the next request, one message a turn.
+      def steer: (LLM::UserMessage message) -> void
+      # Taken when the loop would otherwise stop, one message at a time.
+      def follow_up: (LLM::UserMessage message) -> void
+
+      # Adds +prompts+ to the conversation and returns every message this run added.
+      def run: (Array[LLM::UserMessage] prompts, ?signal: Tools::_Signal?) ?{ (Event event) -> void } -> Array[LLM::message]
+
+      private
+
+      def turns: (Array[LLM::UserMessage] prompts, Tools::_Signal? signal, listener emit) -> Array[LLM::message]
+      def finish: (Integer first, listener emit) -> Array[LLM::message]
+      def respond: (Tools::_Signal? signal, listener emit) -> LLM::AssistantMessage
+      def add: (LLM::message message, listener emit) -> void
+      def answer: (Array[LLM::ToolCall] calls, Tools::_Signal? signal, listener emit) -> Array[LLM::ToolResultMessage]
+      def refuse: (Array[LLM::ToolCall] calls, listener emit) -> Array[LLM::ToolResultMessage]
+      def run_together: (Array[LLM::ToolCall] calls, Array[Tools::Pipeline::Prepared | Tools::Result] outcomes,
+                         Tools::_Signal? signal, listener emit) -> Array[Tools::Result]
+      # Sends the call's index, then its result or a partial one.
+      def report: (Tools::Pipeline::Prepared prepared, Integer index, Async::Semaphore readers, Tools::_Signal? signal,
+                   Thread::Queue reports) -> void
+      def started: (LLM::ToolCall call, listener emit) -> void
+      def ended: (LLM::ToolCall call, Tools::Result result, listener emit) -> void
+      def result_message: (LLM::ToolCall call, Tools::Result result) -> LLM::ToolResultMessage
+    end
+  end
+end

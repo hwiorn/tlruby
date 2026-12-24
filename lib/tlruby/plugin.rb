@@ -25,6 +25,12 @@ module TLRuby
         @disposers << -> { @tools.delete(name) }
       end
 
+      # Everything registered so far, by any plugin, for whoever runs tools.
+      def tools = @tools.values
+
+      # A copy, so a hook may load or unload plugins.
+      def hooks(event) = @hooks.fetch(event, []).dup
+
       def hook(event, &block)
         # One lambda per registration, so the same block can be registered twice.
         entry = ->(payload) { block.call(payload) }
