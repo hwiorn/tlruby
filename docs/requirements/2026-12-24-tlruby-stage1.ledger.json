@@ -1741,10 +1741,10 @@
             "kind": "test",
             "ref": "test/llm/openai_completions_test.rb",
             "cases": [
-              "글만 있는 응답",
-              "도구 인자가 여러 조각으로 옴",
-              "이미지가 든 입력",
-              "빈 응답"
+              "글만 있는 응답 -> test_a_text_only_answer_streams_as_pi_events_and_a_session_message",
+              "도구 인자가 여러 조각으로 옴 -> test_tool_arguments_that_arrive_in_pieces_are_joined",
+              "이미지가 든 입력 -> test_an_image_in_the_input_is_sent_as_a_data_url",
+              "빈 응답 -> test_an_empty_answer_is_a_finished_message_with_no_content"
             ]
           }
         },
@@ -1754,7 +1754,7 @@
             "kind": "test",
             "ref": "test/llm/openai_completions_test.rb",
             "cases": [
-              "결과가 없는 도구 호출이 대화에 남아 있음"
+              "결과가 없는 도구 호출이 대화에 남아 있음 -> test_a_tool_call_left_without_a_result_is_answered_before_the_next_turn"
             ]
           }
         },
@@ -1776,8 +1776,8 @@
             "kind": "test",
             "ref": "test/llm/openai_completions_test.rb",
             "cases": [
-              "깨진 JSON 조각",
-              "조각 경계에서 잘린 한글"
+              "깨진 JSON 조각 -> test_broken_json_fragments_end_in_an_error_or_a_marked_argument",
+              "조각 경계에서 잘린 한글 -> test_hangul_cut_between_network_pieces_arrives_whole"
             ]
           }
         },
@@ -1830,10 +1830,10 @@
             "kind": "test",
             "ref": "test/llm/openai_responses_test.rb",
             "cases": [
-              "글만 있는 응답",
-              "도구 인자가 여러 조각으로 옴",
-              "이미지가 든 입력",
-              "빈 응답"
+              "글만 있는 응답 -> test_a_text_only_answer_streams_as_pi_events_and_a_session_message",
+              "도구 인자가 여러 조각으로 옴 -> test_tool_arguments_that_arrive_in_pieces_are_joined",
+              "이미지가 든 입력 -> test_an_image_in_the_input_is_sent_as_a_data_url",
+              "빈 응답 -> test_an_empty_answer_is_a_finished_message_with_no_content"
             ]
           }
         },
@@ -1843,7 +1843,7 @@
             "kind": "test",
             "ref": "test/llm/openai_responses_test.rb",
             "cases": [
-              "결과가 없는 도구 호출이 대화에 남아 있음"
+              "결과가 없는 도구 호출이 대화에 남아 있음 -> test_a_tool_call_left_without_a_result_is_answered_before_the_next_turn"
             ]
           }
         },
@@ -1865,8 +1865,8 @@
             "kind": "test",
             "ref": "test/llm/openai_responses_test.rb",
             "cases": [
-              "깨진 JSON 조각",
-              "조각 경계에서 잘린 한글"
+              "깨진 JSON 조각 -> test_broken_json_fragments_end_in_an_error_or_a_marked_argument",
+              "조각 경계에서 잘린 한글 -> test_hangul_cut_between_network_pieces_arrives_whole"
             ]
           }
         },
@@ -4821,6 +4821,13 @@
         "REQ-LOOP-5",
         "REQ-LLM-6",
         "REQ-LLM-7"
+      ]
+    },
+    {
+      "approval": "SPECCHG-20261224-TEST-NAMES",
+      "ids": [
+        "REQ-LLM-2",
+        "REQ-LLM-3"
       ]
     }
   ]
