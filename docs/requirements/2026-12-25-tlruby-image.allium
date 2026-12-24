@@ -1,0 +1,5 @@
+# tlruby 이미지 크기 조절 requirements
+# 원장: docs/requirements/2026-12-24-tlruby-stage1.ledger.json
+
+# REQ-IMG-1
+default image-resize: 가로세로 2,000픽셀이나 전송 크기 4.5MB를 넘는 이미지가 있다 AND read로 읽거나 도구 결과, 첨부, 붙여넣기로 모델에 보낸다 → Pi와 같은 기준으로 줄여 보내고 크기가 바뀌었다는 안내를 붙이며, 한도 안의 이미지는 원본 그대로 보낸다

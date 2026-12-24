@@ -520,3 +520,13 @@ end
 3. 실제 모델로 작은 수정 작업을 한 번 마친다. 비용이 들므로 사용자에게 먼저 묻는다.
 4. 화면 녹화를 사용자가 보고 움직임을 확인한다.
 5. 실제 Happier의 Custom ACP로 대화, 도구 실행, 중단을 확인한다.
+
+### 작업 20: 큰 이미지를 Pi처럼 줄여서 보낸다
+
+- 요구사항: REQ-IMG-1 (2026-12-25 추가)
+- 순서: ratatui-rb 작업 7 다음, 작업 14(이미지 붙여넣기) 전
+- 파일: `lib/tlruby/image.rb`, `lib/tlruby/tools/read.rb`, `test/image_test.rb`, `test/e2e/print_mode_test.rb`
+- 만들 것: `TLRuby::Image.prepare(bytes, mime_type)`이 `Ratatui::ImageData.fit`으로 줄이고 Pi와 같은 안내 문구를 만든다. read, 도구 결과, 첨부, 붙여넣기가 모두 이것을 쓴다. 이벤트 루프를 막지 않도록 스레드에서 돌린다.
+- 완료 조건: 한도를 넘는 이미지는 줄여서, 한도 안의 이미지는 그대로 모델에 전달된다
+- 먼저 실패할 시험의 문구: `image was sent at its original size`
+- 검증: `bin/test test/image_test.rb`, `bin/check`, `bin/test test/e2e/print_mode_test.rb`, `script/proof 20`
