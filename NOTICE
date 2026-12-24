@@ -21,7 +21,9 @@ thinking levels and the copying of a session. Also the limits, hints and
 order of attempts for images sent to a model, and the handling of images in
 tool results. Also, of the interactive mode, the default keys, what they and a
 queued message do, the footer, the parts of tool output that are shown,
-suspending and the external editor.
+suspending and the external editor. Also the input box's editing, word
+movement, kill ring, undo and history, the action names, key names and the
+keybindings.json format, and the test cases of the editor.
 
 MIT License
 

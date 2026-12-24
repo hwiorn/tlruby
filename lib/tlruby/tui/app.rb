@@ -15,7 +15,9 @@ require_relative "../cli/first_run"
 require_relative "../llm/message"
 require_relative "../modes/print"
 require_relative "../tools/pipeline"
-require_relative "input"
+require_relative "editor"
+require_relative "history"
+require_relative "keybindings"
 require_relative "screen"
 require_relative "status_line"
 require_relative "transcript"
@@ -74,16 +76,24 @@ module TLRuby
       QUIT_TWICE_SECONDS = 0.5
       REFUSED = "Not run: the user did not approve it."
       HINTS = "enter send · shift+enter or ctrl+j new line · esc interrupt · ctrl+c twice quit"
+      # The keys that quit and show the keys act on an empty input box only.
+      EMPTY_ONLY = %w[app.exit app.help.show].freeze
+      NO_MODIFIERS = [] #: Array[Symbol]
 
-      def initialize(cwd:, model:, thinking:, home: nil)
+      def initialize(cwd:, model:, thinking:, home: nil, keys: Keybindings.new)
         @transcript = Transcript.new
         @status = StatusLine.new(cwd: cwd, model: model, thinking: thinking, home: home)
-        @input = Input.new
+        @keys = keys
+        @history = History.new
+        @editor = Editor.new(history: @history)
+        @search = nil #: History::Search?
         # The entries of the answer being received, by the place of the block.
         @parts = {} #: Hash[Integer, Transcript::Said]
         @tools = {} #: Hash[String, Transcript::Tool]
         @busy = {} #: Hash[String, String]
         @steering = [] #: Array[String]
+        # What is sent once the run is over.
+        @follow_ups = [] #: Array[String]
         @user = nil #: LLM::UserMessage?
         @question = nil #: Question?
         @running = @retrying = @dirty = false
@@ -97,6 +107,7 @@ module TLRuby
         @run = nil #: Async::Task?
         @failure = nil #: StandardError?
         @transcript.said(:dim, "tlruby #{VERSION} · #{HINTS}")
+        keys.problems.each { |problem| notice(problem) }
       end
 
       # Runs the screen until the user leaves it or a signal ends it, and
@@ -107,6 +118,7 @@ module TLRuby
         @agent = agent
         @session = session
         replay(history)
+        @history.load(session.branch)
         status = 0
         stderr = $stderr
         begin
@@ -149,7 +161,7 @@ module TLRuby
       def handle(event)
         case event[:type]
         when :key then key(event[:key], event[:modifiers]) unless event[:kind] == :release
-        when :paste then @input.insert(TUI.clean(event[:text].gsub(/\r\n?/, "\n"))) unless @question
+        when :paste then paste(event[:text]) unless @question
         end
         changed
       end
@@ -285,32 +297,101 @@ module TLRuby
       def key(name, modifiers)
         return reply(name, modifiers) if @question
 
-        action = Input::KEYS[[name, modifiers]]
-        if action then perform(action)
-        elsif name.is_a?(String) && (modifiers - [:shift]).empty? then @input.insert(TUI.clean(name))
+        typed = typed_text(name, modifiers)
+        # A jump waits for a character, whatever that key does otherwise.
+        return @editor.type(typed) if typed && @editor.jumping? && !@search
+
+        action = bound(name, modifiers)
+        return if searched(action, typed)
+
+        if action then perform(action, name, modifiers)
+        elsif typed then @editor.type(typed)
         end
+      end
+
+      # The text the key puts in, if it puts any in.
+      def typed_text(name, modifiers)
+        return unless name.is_a?(String) && (modifiers - [:shift]).empty?
+
+        text = TUI.clean(name)
+        text unless text.empty?
+      end
+
+      # The first action of the key that does something now.
+      def bound(name, modifiers)
+        found = @keys.actions(name, modifiers)
+        found -= EMPTY_ONLY unless @editor.empty?
+        found.first
+      end
+
+      def paste(text)
+        search = @search
+        return search.type(Editor.normalize(text).tr("\n", " ")) if search
+
+        @editor.insert_paste(text)
       end
 
       # Only y approves; Enter and everything typed do not.
       def reply(name, modifiers)
         question = @question or return
         case [name, modifiers]
-        when ["y", Input::NONE] then question.answer << true
-        when ["n", Input::NONE], ["c", Input::CTRL] then question.answer << false
-        when [:esc, Input::NONE] then @cancel&.abort!
+        when ["y", NO_MODIFIERS] then question.answer << true
+        when ["n", NO_MODIFIERS] then question.answer << false
+        else
+          actions = @keys.actions(name, modifiers)
+          if actions.include?("app.clear") then question.answer << false
+          elsif actions.include?("app.interrupt") then @cancel&.abort!
+          end
         end
       end
 
-      def perform(action)
+      def perform(action, name, modifiers)
+        @editor.cancel_jump unless Editor::ACTIONS.key?(action)
         case action
-        when :submit then submit
-        when :interrupt then @cancel&.abort! if @running
-        when :clear then clear
-        when :exit then @input.empty? ? quit(0) : @input.delete_right
-        when :external_editor then edit
-        when :suspend then @screen&.suspend
-        else @input.public_send(action)
+        when "tui.input.submit" then submit
+        when "tui.input.newLine" then new_line(name, modifiers)
+        when "app.message.followUp" then follow_up
+        when "app.message.dequeue" then dequeue
+        when "app.interrupt" then @cancel&.abort! if @running
+        when "app.clear" then clear
+        when "app.exit" then quit(0)
+        when "app.editor.external" then edit
+        when "app.suspend" then @screen&.suspend
+        when "app.history.search" then @search = History::Search.new(@history)
+        when "app.help.show" then notice(@keys.help.join("\n"))
+        else @editor.perform(action)
         end
+      end
+
+      # Whether the key was for the search that is open. Keys that are not take
+      # what was found first, but Enter only takes it, so nothing is sent unseen.
+      def searched(action, typed)
+        search = @search or return false
+        if typed
+          search.type(typed)
+          return true
+        end
+
+        case action
+        when "app.history.search" then search.older
+        when "tui.editor.deleteCharBackward" then search.erase
+        when "app.interrupt", "app.clear" then @search = nil
+        when String
+          found = search.found
+          @editor.replace(found) if found
+          @search = nil
+          return action == "tui.input.submit"
+        end
+        true
+      end
+
+      def new_line(name, modifiers)
+        unless @keys.submits_after_backslash?(name, modifiers) && @editor.after_backslash?
+          return @editor.perform("tui.input.newLine")
+        end
+
+        @editor.perform("tui.editor.deleteCharBackward")
+        submit
       end
 
       # As in Pi, Ctrl+C clears the line, and twice in a row quits.
@@ -319,26 +400,61 @@ module TLRuby
         return quit(0) if at - @cleared < QUIT_TWICE_SECONDS
 
         @cleared = at
-        @input.clear
+        @editor.replace("")
       end
 
       def edit
         screen = @screen or return
-        text, failed = screen.edit(@input.text)
-        text ? @input.replace(TUI.clean(text)) : notice(failed.to_s, :error)
+        text, failed = screen.edit(@editor.text)
+        text ? @editor.replace(text) : notice(failed.to_s, :error)
       end
 
-      # Sends the line, or during a run queues it to steer, as in Pi.
       def submit
-        text = @input.text
-        agent = @agent
-        return if text.strip.empty? || !agent
+        return unless @agent
 
-        @input.clear
+        text = @editor.submit
+        send_off(text) if text && !text.empty?
+      end
+
+      # Sends the text, or during a run queues it to steer, as in Pi.
+      def send_off(text)
+        agent = @agent or return
+        @history.add(text)
         return start([[LLM::Text.new(text)]]) unless @running
 
         @steering << text
         agent.steer(LLM::UserMessage.new(content: [LLM::Text.new(text)]))
+      end
+
+      # As in Pi, during a run the text waits until the run is over, and
+      # otherwise it is sent at once.
+      def follow_up
+        text = History.trim(@editor.text)
+        return if text.empty? || !@agent
+
+        @editor.replace("")
+        return send_off(text) unless @running
+
+        @history.add(text)
+        @follow_ups << text
+      end
+
+      # Takes back what waits to be sent, as Pi does.
+      def dequeue
+        agent = @agent or return
+        steering = agent.unqueue.map do |message|
+          message.content #: Array[LLM::Text | LLM::Image]
+        end
+        steering.each { |content| unqueued(words(content)) }
+        taken = steering + @follow_ups.shift(@follow_ups.size)
+        return notice("No queued messages to restore") if taken.empty?
+
+        give_back(taken)
+      end
+
+      def unqueued(text)
+        at = @steering.index(text)
+        @steering.delete_at(at) if at
       end
 
       def start(contents)
@@ -352,7 +468,7 @@ module TLRuby
       def converse(contents, cancel)
         agent = @agent or return
         session = @session or return
-        while (content = contents.shift)
+        while (content = contents.shift || next_follow_up)
           size = agent.messages.size
           Modes::Print.ask(agent, session, content, signal: cancel) do |event|
             receive(event)
@@ -364,7 +480,7 @@ module TLRuby
           verdict = agent.verdict
           if cancel.aborted? || verdict&.stops?
             unsent.unshift(content) if agent.messages.size == size
-            give_back(unsent + contents)
+            give_back(unsent + contents + @follow_ups.shift(@follow_ups.size))
             contents.clear
             stopped(cancel, verdict)
           else
@@ -377,6 +493,11 @@ module TLRuby
         changed
       end
 
+      def next_follow_up
+        text = @follow_ups.shift
+        [LLM::Text.new(text)] if text
+      end
+
       def stopped(cancel, verdict)
         if cancel.aborted? then notice("Operation aborted", :error)
         elsif verdict && verdict.kind == :limit then notice(verdict.reason, :error)
@@ -386,8 +507,8 @@ module TLRuby
       # What was not sent goes back to the input box, before what is there.
       def give_back(contents)
         texts = contents.map { |content| words(content) } #: Array[String]
-        texts << @input.text
-        @input.replace(texts.reject(&:empty?).join("\n\n"))
+        texts << @editor.text
+        @editor.replace(texts.reject(&:empty?).join("\n\n"))
         left_behind(contents)
       end
 
@@ -424,8 +545,7 @@ module TLRuby
         @user = message
         text = words(message.content)
         @transcript.said(:user, "#{text}\n")
-        at = @steering.index(text)
-        @steering.delete_at(at) if at
+        unqueued(text)
       end
 
       def ended(message)
@@ -503,7 +623,8 @@ module TLRuby
         @status.activity = activity
         frame.render_widget(@status.line(width), Ratatui::Rect.new(0, height - 1, width, 1))
         bottom = box(frame, width, height - 1)
-        queued = @steering.map { |text| Cells.line([[Cells.fit(" Steering: #{text.tr("\n", " ")}", width), :dim]]) }
+        waiting = @steering.map { |text| " Steering: #{text}" } + @follow_ups.map { |text| " Follow-up: #{text}" }
+        queued = waiting.map { |text| Cells.line([[Cells.fit(text.tr("\n", " "), width), :dim]]) }
         rows = @transcript.visible(width, Cells.at_least(bottom - queued.size, 0)) + queued
         rows.last(bottom).each_with_index { |row, y| frame.render_widget(row, Ratatui::Rect.new(0, y, width, 1)) }
       end
@@ -528,11 +649,21 @@ module TLRuby
 
       # The rows of the input box around the cursor, and where it is in them.
       def input_rows(width, under)
-        rows, (column, row) = @input.rows(width)
         most = (under / 3).clamp(1, 8)
-        first = Cells.at_least(row.to_i - most + 1, 0)
-        shown = rows[first, most].to_a.map { |text| Cells.line([[text, :text]]) }
-        [shown, [column.to_i, row.to_i - first]]
+        search = @search
+        return search_rows(search, width, most) if search
+
+        @editor.resize(width, under + 1)
+        rows, cursor = @editor.window(most)
+        [rows.map { |text| Cells.line([[text, :text]]) }, cursor]
+      end
+
+      # What is searched for, with the cursor after it, and what was found.
+      def search_rows(search, width, most)
+        label = Cells.fit("search: #{search.query}", Cells.at_least(width - 1, 1))
+        found = Editor.normalize(search.found.to_s).split("\n").first(most - 1)
+        rows = found.map { |text| Cells.line([[Cells.fit(text, width), :text]]) }
+        [[Cells.line([[label, :note]]), *rows], [Cells.sum(label.grapheme_clusters), 0]]
       end
 
       def question_rows(width, room)

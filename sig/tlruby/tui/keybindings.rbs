@@ -1,0 +1,48 @@
+module TLRuby
+  module TUI
+    # The keys of each action.
+    class Keybindings
+      FILE: String
+      NONE: Array[String]
+      DEFAULTS: Hash[String, Array[String]]
+      LATER: Array[String]
+      RENAMED: Hash[String, String]
+      HELP: Hash[String, Hash[String, String]]
+      MODIFIERS: Array[String]
+      SYMBOLS: Array[String]
+      NAMED: Array[String]
+      KEY_ID: Regexp
+      TERMINAL_NAMES: Hash[Symbol, String]
+      CONTROL_BYTES: Hash[String, Array[String]]
+
+      @problems: Array[String]
+      @keys: Hash[String, Array[String]]
+      @actions: Hash[String, Array[String]]
+
+      attr_reader problems: Array[String]
+
+      def self.load: (String home, Config::_Env env) -> Keybindings
+      def self.id: (Array[String] modifiers, String base) -> String
+      def self.parse: (String key) -> String
+
+      # untyped: parsed JSON of any shape, checked entry by entry here.
+      def initialize: (?Hash[String, untyped] user, ?env: Config::_Env?, ?problems: Array[String]) -> void
+      def keys: (String action) -> Array[String]
+      def actions: (Symbol | String name, Array[Symbol] modifiers) -> Array[String]
+      def submits_after_backslash?: (Symbol | String name, Array[Symbol] modifiers) -> bool
+      def help: () -> Array[String]
+
+      private
+
+      def control_byte: (Array[String] held, String base) -> Array[String]?
+      def defaults: (Config::_Env? env) -> Hash[String, Array[String]]
+      # untyped: parsed JSON of any shape, checked entry by entry here.
+      def take: (Hash[String, untyped] user) -> void
+      # untyped: parsed JSON of any shape, checked here before it is used.
+      def checked: (String action, untyped value) -> Array[String]?
+      def refuse: (String problem) -> nil
+      def index: () -> Hash[String, Array[String]]
+      def pressed: (Symbol | String name, Array[Symbol] modifiers) -> [String, Array[String]]
+    end
+  end
+end

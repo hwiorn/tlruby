@@ -406,6 +406,50 @@ def talk_on_the_screen
   end
 end
 
+# On the full screen a Korean line is edited and undone, keybindings.json
+# changes the undo key, and "?" shows the keys that are set.
+def edit_the_input_box
+  exec("bundle", "exec", "ruby", __FILE__, "12", chdir: ROOT) unless defined?(Bundler)
+  require_relative "../test/support/pty_screen"
+  Dir.mktmpdir("tlruby-proof") do |home|
+    FileUtils.mkdir_p(File.join(home, ".tlruby", "agent"))
+    changed = JSON.generate("tui.editor.undo" => "ctrl+x", "tui.editor.fly" => "ctrl+t")
+    File.write(File.join(home, ".tlruby", "agent", "keybindings.json"), changed)
+    puts "keybindings.json: #{changed}"
+    FakeLLM.run(text: "받았어요") do |url, server|
+      env = FakeLLM.environment(url, home, { "TERM" => "xterm-256color" })
+      PTYScreen.run(["bundle", "exec", "exe/tlruby"], env: env, chdir: ROOT, cols: 100, rows: 40) do |screen|
+        screen.wait_for("───")
+        screen.type("안녕 세상")
+        show_input(screen, "typed", ["안녕 세상"])
+        screen.type("\x17")
+        show_input(screen, "after ctrl+w", ["안녕"])
+        screen.type("\x18")
+        show_input(screen, "after ctrl+x, the undo key of the file", ["안녕 세상"])
+        screen.key(:enter)
+        screen.wait_for("받았어요")
+        screen.type("?")
+        screen.wait_for("show these keys")
+        puts "--- after ? in the empty input box"
+        puts screen.lines.map(&:rstrip)
+        screen.key(:ctrl_d)
+        screen.wait_for("DONE")
+        status = screen.output[/EXIT (\d+)/, 1]
+        puts "exit status #{status}; terminal restored: #{screen.restored?}"
+        abort "script/proof: the screen did not end as it should" unless status == "0" && screen.restored?
+      end
+      sent = server.requests.map { |request| request.json.fetch("messages").last.fetch("content") }
+      puts "sent to the model: #{sent.map { |content| content.filter_map { |block| block["text"] }.join }.inspect}"
+      abort "script/proof: expected one request" unless server.requests.size == 1
+    end
+  end
+end
+
+def show_input(screen, what, lines)
+  screen.wait_until("#{what}: the input box never showed #{lines.inspect}") { screen.input_lines == lines }
+  puts "--- #{what}", screen.input_lines
+end
+
 def show_images(messages)
   attached = messages.first.fetch("content")
   results = messages.last.fetch("content").map { |result| result.fetch("content") }
@@ -438,6 +482,7 @@ SCENES = {
   "9" => -> { settings_instructions_and_json_mode },
   "10" => -> { serve_an_editor },
   "11" => -> { talk_on_the_screen },
+  "12" => -> { edit_the_input_box },
   "20" => -> { send_large_images }
 }.freeze
 
