@@ -168,7 +168,7 @@ class ToolPipelineTest < Minitest::Test
 
   def test_the_denial_reason_reaches_the_model_in_the_tool_result
     require "support/fake_llm"
-    require "tlruby/llm/anthropic"
+    require "tlruby/llm/plugin"
     require "tlruby/agent/loop"
     replies = [FakeLLM.reply(FakeLLM.tool_events(["t1", "echo", { text: "hi" }])),
                FakeLLM.reply(FakeLLM.text_events("끝"))]
@@ -176,7 +176,7 @@ class ToolPipelineTest < Minitest::Test
       tools = pipeline(before: [hook([:deny, "이 폴더는 안 됩니다"])])
       kernel = TLRuby::Kernel.new
       env = { "ANTHROPIC_API_KEY" => "test-key", "ANTHROPIC_BASE_URL" => url }
-      kernel.load(TLRuby::LLM::Anthropic::Plugin.new(env))
+      kernel.load(TLRuby::LLM::ClientPlugin.new(env))
       agent = TLRuby::Agent::Loop.new(client: kernel.service("llm"), pipeline: tools, model: "claude-opus-5-5")
       agent.run([TLRuby::LLM::UserMessage.new(content: "go")])
       kernel.unload("anthropic")

@@ -38,7 +38,8 @@ module TLRuby
       # @dynamic api, path, payload, read, status_error
 
       # +images+ is false for a model that cannot read them.
-      def initialize(api_key:, http:, base_url: DEFAULT_BASE_URL, images: true)
+      def initialize(api_key:, http:, base_url: DEFAULT_BASE_URL, images: true, provider: "openai")
+        @provider = provider
         @api_key = api_key.to_s.strip
         @base_url = base_url.chomp("/")
         @uri = URI.parse("#{@base_url}/#{path}")
@@ -46,7 +47,8 @@ module TLRuby
         @images = images
       end
 
-      def provider = "openai"
+      # @dynamic provider
+      attr_reader :provider
 
       # An answer of this provider with nothing in it yet.
       def blank(model) = AssistantMessage.new(model: model, provider: provider, api: api)
@@ -83,7 +85,7 @@ module TLRuby
 
       def check_key
         raise "No API key for provider: #{provider}" if @api_key.empty?
-        raise "OPENAI_API_KEY must be a single line" if @api_key.match?(/[\r\n]/)
+        raise "#{provider.upcase}_API_KEY must be a single line" if @api_key.match?(/[\r\n]/)
       end
 
       # An uncompressed stream arrives as the server writes it.
@@ -157,6 +159,23 @@ module TLRuby
       def mix(one, other)
         (((one ^ (one >> 16)) * 2_246_822_507) ^ ((other ^ (other >> 13)) * 3_266_489_909)) & 0xffffffff
       end
+
+      def reasons?(request)
+        spec = request.listed
+        spec ? spec.reasoning? : OpenAIModels.reasoning?(request.model)
+      end
+
+      # The effort to ask for, or nil to say nothing.
+      def effort_of(request)
+        level = request.thinking or return
+        spec = request.listed
+        spec ? spec.effort(level) : Effort.openai(level, request.model)
+      end
+
+      # A listed model's limit is its own; another's goes by its name.
+      def limit_of(request)
+        request.listed ? request.max_tokens : OpenAIModels.output_limit(request.model, request.max_tokens)
+      end
     end
 
     # A client of the Chat Completions protocol, which most servers speak.
@@ -198,17 +217,17 @@ module TLRuby
       def payload(request)
         system = request.system_prompt.to_s
         # Only OpenAI's own server is sure to know the developer role.
-        role = OpenAIModels.reasoning?(request.model) && at?(["api.openai.com"]) ? "developer" : "system"
+        role = reasons?(request) && at?(["api.openai.com"]) ? "developer" : "system"
         messages = system.empty? ? [] : [{ role: role, content: clean(system) }] #: Array[Hash[Symbol, json]]
         messages.concat(messages_of(history(request) { |id, _| call_id(id) }))
         body = {
           model: request.model, messages: messages, stream: true, stream_options: { include_usage: true },
           store: at?(NO_STORE) ? nil : false, tools: request.tools.empty? ? nil : tools(request.tools)
         }.compact
-        level = request.thinking
-        body[:reasoning_effort] = Effort.openai(level, request.model) if level
+        effort = effort_of(request)
+        body[:reasoning_effort] = effort if effort
         field = at?(OLD_TOKEN_FIELD) ? :max_tokens : :max_completion_tokens
-        body.merge(field => OpenAIModels.output_limit(request.model, request.max_tokens))
+        body.merge(field => limit_of(request))
       end
 
       # At most 40 characters, and one id per call also for ids of the Responses

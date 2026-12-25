@@ -45,6 +45,7 @@ module TLRuby
                   ?{ (Result partial) -> void } -> Run
       def run: (String command, Float? timeout, OutputAccumulator output, ^() -> bool stopped,
                 Thread::Queue? partials) -> Run
+      def command_environment: () -> Hash[String, String?]?
       def partial: (OutputAccumulator output) -> Result
       def details: (Truncate::Truncation cut, OutputAccumulator output) -> Hash[Symbol, untyped] # untyped: see Result
       def report: (OutputAccumulator output, empty: String) -> [String, Hash[Symbol, untyped]] # untyped: see Result

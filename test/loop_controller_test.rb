@@ -3,7 +3,7 @@
 require "test_helper"
 require "stringio"
 require "tlruby"
-require "tlruby/llm/anthropic"
+require "tlruby/llm/plugin"
 require "tlruby/agent/loop"
 require "tlruby/session/store"
 require "support/fake_llm"
@@ -367,7 +367,7 @@ class LoopControllerTest < Minitest::Test
       kernel = TLRuby::Kernel.new
       begin
         env = { "ANTHROPIC_API_KEY" => "test-key", "ANTHROPIC_BASE_URL" => url }
-        [TLRuby::LLM::Anthropic::Plugin.new(env), TLRuby::Tools::Pipeline::Plugin.new,
+        [TLRuby::LLM::ClientPlugin.new(env), TLRuby::Tools::Pipeline::Plugin.new,
          ProbePlugin.new(tools)].each { |plugin| kernel.load(plugin) }
         yield TLRuby::Agent::Loop.new(client: kernel.service("llm"), pipeline: kernel.service("tools"), model: MODEL,
                                       **settings), server

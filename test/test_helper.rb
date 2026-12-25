@@ -5,13 +5,18 @@ require "fileutils"
 require "open3"
 require "stringio"
 require "tmpdir"
+# No test, and no program a test starts, reaches another machine.
+require_relative "support/network_guard"
 
 # A throwaway copy of the project, so a test can break it and run the real gates.
 class ProjectCopy
   ROOT = File.dirname(__dir__)
   ENTRIES = %w[.bundle Gemfile Gemfile.lock Steepfile bin exe lib script sig tlruby.gemspec].freeze
   # The copy must not inherit this process's bundle or runtime-check settings.
-  ENVIRONMENT = Bundler.unbundled_env.reject { |key, _| key.start_with?("RBS_TEST_") }.freeze
+  # It keeps the guard of the tests against other machines.
+  ENVIRONMENT = Bundler.unbundled_env.reject { |key, _| key.start_with?("RBS_TEST_") }.tap do |env|
+    env["RUBYOPT"] = [env["RUBYOPT"], NetworkGuard::OPTION].compact.join(" ")
+  end.freeze
 
   def self.open
     Dir.mktmpdir("tlruby-copy") do |root|

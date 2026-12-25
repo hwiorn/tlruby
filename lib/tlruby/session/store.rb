@@ -207,6 +207,16 @@ module TLRuby
         append(*fields) unless fields.empty?
       end
 
+      # A change of model, as Pi records it: the model, and the level when it
+      # changes.
+      def change_model(provider:, model:, thinking:)
+        fields = [Entry.model_change(provider, model)]
+        level = thinking || "off"
+        fields << Entry.thinking_level(level) unless level == (self.thinking || "off")
+        append(*fields)
+        nil
+      end
+
       # Gives the session the name it is listed by.
       def rename(name)
         append({ "type" => "session_info", "name" => name })

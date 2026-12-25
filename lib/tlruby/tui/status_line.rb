@@ -44,10 +44,12 @@ module TLRuby
       def cells(parts) = Cells.sum(parts.values.join("  ").grapheme_clusters)
 
       def tokens
-        return if @tokens.input.zero? && @tokens.output.zero?
+        cost = format("$%.3f", @tokens.cost) if @tokens.cost.positive?
+        return cost if @tokens.input.zero? && @tokens.output.zero?
 
         shown = { "↑" => @tokens.input, "↓" => @tokens.output, "R" => @tokens.cache_read, "W" => @tokens.cache_write }
-        shown.filter_map { |mark, count| "#{mark}#{short(count)}" if count.positive? }.join(" ")
+        counts = shown.filter_map { |mark, count| "#{mark}#{short(count)}" if count.positive? }
+        [*counts, cost].compact.join(" ")
       end
 
       def short(count)

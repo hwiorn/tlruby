@@ -113,11 +113,15 @@ module TLRuby
       def to_h = { type: "image", data: @data, mimeType: @mime_type }
     end
 
-    # Token counts. There is no price list yet, so every cost is zero.
+    # Token counts, and what they cost where the price of the model is known.
     class Usage
       # @dynamic input, input=, output, output=, cache_read, cache_read=, cache_write, cache_write=
       # @dynamic cache_write_1h, cache_write_1h=, reasoning, reasoning=
       attr_accessor :input, :output, :cache_read, :cache_write, :cache_write_1h, :reasoning
+
+      # In dollars, as Pi records it; nil when the price is not known.
+      # @dynamic cost, cost=
+      attr_accessor :cost
 
       # @dynamic estimated, estimated=
       # Set when the provider sent no counts and these are guessed.
@@ -130,7 +134,7 @@ module TLRuby
       def to_h
         { input: input, output: output, cacheRead: cache_read, cacheWrite: cache_write, cacheWrite1h: cache_write_1h,
           reasoning: reasoning, estimated: estimated, totalTokens: input + output + cache_read + cache_write,
-          cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } }.compact
+          cost: cost || { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } }.compact
       end
     end
 
@@ -232,7 +236,11 @@ module TLRuby
     end
 
     class Request
-      # @dynamic model, messages, system_prompt, tools, max_tokens, on_payload, thinking, signal, retries
+      # What a reply may take where nothing says more: the smallest output
+      # limit of current Claude models.
+      MAX_TOKENS = 64_000
+
+      # @dynamic model, messages, system_prompt, tools, max_tokens, on_payload, thinking, signal, retries, spec
       attr_reader :model, :messages, :system_prompt, :tools, :max_tokens
       # A client calls this with the body it is about to send.
       attr_reader :on_payload
@@ -240,10 +248,12 @@ module TLRuby
       attr_reader :thinking
       # What cancels the request, and whether a refused one is sent again.
       attr_reader :signal, :retries
+      # What the model catalog says of the model, or nil.
+      attr_reader :spec
 
-      # 64,000 is the smallest output limit of the current Claude models.
-      def initialize(model:, messages:, system_prompt: nil, tools: [], max_tokens: 64_000, on_payload: nil,
-                     thinking: nil, signal: nil, retries: Retry.new)
+      def initialize(model:, messages:, system_prompt: nil, tools: [], max_tokens: MAX_TOKENS, on_payload: nil,
+                     thinking: nil, signal: nil, retries: Retry.new, spec: nil)
+        @spec = spec
         @model = model
         @messages = messages
         @system_prompt = system_prompt
@@ -253,6 +263,13 @@ module TLRuby
         @thinking = thinking
         @signal = signal
         @retries = retries
+      end
+
+      # The spec of a model the catalog lists. One it does not list keeps the
+      # rules of its name.
+      def listed
+        spec = @spec
+        spec if spec && !spec.note
       end
     end
 

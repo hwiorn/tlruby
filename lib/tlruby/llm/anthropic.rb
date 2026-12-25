@@ -22,30 +22,16 @@ module TLRuby
       # ANTHROPIC_BASE_URL is the variable the Anthropic SDKs read.
       DEFAULT_BASE_URL = "https://api.anthropic.com"
 
-      # The built-in plugin that provides the "llm" service.
-      class Plugin
-        def initialize(env)
-          @env = env
-        end
-
-        def name = "anthropic"
-
-        def apply(context)
-          http = HTTP.new
-          context.on_dispose { http.close }
-          base_url = @env["ANTHROPIC_BASE_URL"].to_s
-          base_url = DEFAULT_BASE_URL if base_url.empty?
-          context.service("llm", Anthropic.new(api_key: @env["ANTHROPIC_API_KEY"], http: http, base_url: base_url))
-        end
-      end
-
-      def initialize(api_key:, http:, base_url: DEFAULT_BASE_URL)
+      def initialize(api_key:, http:, base_url: DEFAULT_BASE_URL, provider: "anthropic", images: true)
+        @provider = provider
+        @images = images
         @api_key = api_key.to_s.strip
         @uri = URI.parse("#{base_url.chomp("/")}/v1/messages")
         @http = http
       end
 
-      def provider = "anthropic"
+      # @dynamic provider
+      attr_reader :provider
 
       # An answer of this provider with nothing in it yet.
       def blank(model) = AssistantMessage.new(model: model, provider: provider, api: API)
@@ -71,7 +57,7 @@ module TLRuby
 
       def receive(request, message, &emit)
         check_key
-        payload = Payload.build(request)
+        payload = Payload.build(request, provider: @provider, images: @images)
         request.on_payload&.call(payload)
         request.retries.post(@http, @uri, headers, JSON.generate(payload), signal: request.signal,
                                                                            refusal: ->(refused) { http_error(refused) }) do |response|
@@ -82,8 +68,8 @@ module TLRuby
 
       # Net::HTTP quotes a header value it refuses, so the key is checked here.
       def check_key
-        raise "No API key for provider: anthropic" if @api_key.empty?
-        raise "ANTHROPIC_API_KEY must be a single line" if @api_key.match?(/[\r\n]/)
+        raise "No API key for provider: #{@provider}" if @api_key.empty?
+        raise "#{@provider.upcase}_API_KEY must be a single line" if @api_key.match?(/[\r\n]/)
       end
 
       def headers
@@ -256,8 +242,9 @@ module TLRuby
 
         # Not sent yet: Pi's interleaved-thinking beta header for the models
         # that are given a token budget.
-        def self.build(request)
-          history = Transform.history(request.messages, provider: "anthropic", api: API, model: request.model) do |id, _|
+        def self.build(request, provider: "anthropic", images: true)
+          history = Transform.history(request.messages, provider: provider, api: API, model: request.model,
+                                                       images: images) do |id, _|
             id.gsub(/[^a-zA-Z0-9_-]/, "_")[0, 64].to_s
           end
           messages = messages(history)
@@ -267,7 +254,8 @@ module TLRuby
             model: request.model, messages: messages, max_tokens: request.max_tokens, stream: true,
             system: system.empty? ? nil : [{ type: "text", text: clean(system), cache_control: CACHE }],
             tools: request.tools.empty? ? nil : tools(request.tools)
-          }.compact.merge(Effort.anthropic(request.thinking, request.model))
+          }.compact.merge(Effort.anthropic(request.thinking, request.model, spec: request.listed,
+                                                                          max_tokens: request.max_tokens))
         end
 
         def self.messages(history)

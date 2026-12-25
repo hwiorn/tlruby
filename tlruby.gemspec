@@ -9,7 +9,7 @@ Gem::Specification.new do |spec|
   spec.summary = "A terminal coding agent written in Ruby"
   spec.license = "MIT"
   spec.required_ruby_version = ">= 4.0"
-  spec.files = Dir["LICENSE", "NOTICE", "exe/*","lib/**/*.rb", "sig/**/*.rbs", base: __dir__].grep_v(%r{\Asig/vendor/})
+  spec.files = Dir["LICENSE", "NOTICE", "exe/*","lib/**/*.rb", "lib/tlruby/models/*.json", "sig/**/*.rbs", base: __dir__].grep_v(%r{\Asig/vendor/})
   spec.bindir = "exe"
   spec.executables = ["tlruby"]
   spec.add_dependency "async", "~> 2.46"

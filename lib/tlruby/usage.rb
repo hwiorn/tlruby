@@ -16,14 +16,17 @@ module TLRuby
 
     # The four kinds of tokens, added up.
     class Tally
-      # @dynamic input, output, cache_read, cache_write
+      # @dynamic input, output, cache_read, cache_write, cost
       attr_reader :input, :output, :cache_read, :cache_write
+      # In dollars, of the replies whose price is known.
+      attr_reader :cost
 
       def initialize
         @input = 0
         @output = 0
         @cache_read = 0
         @cache_write = 0
+        @cost = 0.0
         @estimated = false
       end
 
@@ -32,6 +35,7 @@ module TLRuby
         @output += usage.output
         @cache_read += usage.cache_read
         @cache_write += usage.cache_write
+        @cost += usage.cost&.fetch(:total, 0) || 0
         @estimated ||= usage.estimated == true
       end
 
@@ -49,6 +53,13 @@ module TLRuby
         "#{"about " if estimated?}#{total} tokens used#{", partly estimated" if estimated?} (input #{input}, " \
           "output #{output}, cache read #{cache_read}, cache write #{cache_write})"
       end
+    end
+
+    # The cost a session's file records, or nil.
+    def self.cost_said(said)
+      return unless said.is_a?(Hash) && said["total"].is_a?(Numeric)
+
+      said.transform_keys(&:to_sym)
     end
 
     # Whether the provider counted anything for this reply.
@@ -121,6 +132,7 @@ module TLRuby
       usage.cache_read = said["cacheRead"].to_i
       usage.cache_write = said["cacheWrite"].to_i
       usage.estimated = said["estimated"] == true
+      usage.cost = cost_said(said["cost"])
       usage
     end
 

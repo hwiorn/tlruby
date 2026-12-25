@@ -36,27 +36,26 @@ module TLRuby
 
       # --model, then the +previous+ one of the session, then the settings'.
       def model(previous)
-        named = @args.model
-        return reference(named, @args.provider, @config.default_provider) if named
-
-        provider, model = previous
-        if provider && model
-          return [provider, model, nil] if PROVIDERS.include?(provider)
-
-          say("warning: the session used #{provider}/#{model}, which tlruby cannot use yet, " \
-              "so #{DEFAULT_MODEL} is used")
-          return ["anthropic", DEFAULT_MODEL, nil]
-        end
-        configured
+        chosen = chosen_model(previous)
+        @started ||= chosen.first
+        chosen
       end
 
-      def connection(provider, keyed: true)
-        @config.connection(provider, api_key: @args.api_key, keyed: keyed)
+      # What the catalog says of +chosen+, nil of a provider it knows nothing
+      # of.
+      def spec(chosen) = @config.catalog.model(chosen[0], chosen[1].to_s)
+
+      # --api-key is for the provider the run started with only.
+      def connection(provider, keyed: true, model: nil)
+        key = @args.api_key if @started.nil? || provider == @started
+        @config.connection(provider, api_key: key, keyed: keyed, model: model)
       end
 
       def missing_key(provider)
-        "No API key for provider: #{provider}. Set #{Config::KEY_VARIABLES.fetch(provider)}, add it to " \
-          "~/.tlruby/agent/auth.json, or pass --api-key with --model."
+        variable = Config::KEY_VARIABLES[provider]
+        where = variable ? "Set #{variable}, add it to ~/.tlruby/agent/auth.json" : "Add it as apiKey to " \
+          "~/.tlruby/agent/models.json or to auth.json"
+        "No API key for provider: #{provider}. #{where}, or pass --api-key with --model."
       end
 
       # What the provider's plugin reads in place of the environment. ENV itself
@@ -65,7 +64,7 @@ module TLRuby
       def environment(provider, connection)
         prefix = provider.upcase
         { "#{prefix}_API_KEY" => connection.key.to_s, "#{prefix}_BASE_URL" => connection.base_url,
-          "OPENAI_API" => (connection.api if provider == "openai") }
+          "#{prefix}_API" => connection.api }
       end
 
       # Pi's order: the settings, --no-tools, --tools, then --exclude-tools.
@@ -87,13 +86,14 @@ module TLRuby
       def thinking(connection, chosen, used: nil, asked_before: nil)
         provider, model, suffix = chosen
         asked = @args.thinking || suffix
-        known = connection.official? &&
-                (provider == "openai" ? LLM::OpenAIModels.reasoning?(model) : LLM::Effort.claude_reasons?(model))
+        listed = listed(chosen)
+        known = connection.official? && reasons?(listed, provider, model)
         level = if known
                   asked || used || @config.default_thinking || "medium"
                 else
                   asked || asked_before || @config.user_thinking
                 end
+        level = listed.clamp_thinking(level) if listed && level
         [level, asked]
       end
 
@@ -129,9 +129,38 @@ module TLRuby
 
       private
 
+      def chosen_model(previous)
+        named = @args.model
+        return reference(named, @args.provider, @config.default_provider) if named
+
+        provider, model = previous
+        if provider && model
+          return [provider, model, nil] if providers.include?(provider)
+
+          say("warning: the session used #{provider}/#{model}, which tlruby cannot use yet, " \
+              "so #{DEFAULT_MODEL} is used")
+          return ["anthropic", DEFAULT_MODEL, nil]
+        end
+        configured
+      end
+
+      def providers = @config.catalog.providers
+
+      # The spec of +chosen+ when the catalog lists it.
+      def listed(chosen)
+        found = spec(chosen)
+        found if found && !found.note
+      end
+
+      def reasons?(listed, provider, model)
+        return listed.reasoning? if listed
+
+        provider == "openai" ? LLM::OpenAIModels.reasoning?(model.to_s) : LLM::Effort.claude_reasons?(model.to_s)
+      end
+
       def configured
         provider = @config.default_provider
-        if provider && !PROVIDERS.include?(provider)
+        if provider && !providers.include?(provider)
           say("Warning: the defaultProvider #{provider} is not supported yet, so it is ignored")
           provider = nil
         end
@@ -139,7 +168,10 @@ module TLRuby
         return reference(model, provider, nil) if model
 
         provider ||= "anthropic"
-        [provider, DEFAULT_MODELS.fetch(provider), nil]
+        id = @config.catalog.default_id(provider)
+        raise Refused, "models.json gives the provider #{provider} no model. Name one with --model." unless id
+
+        [provider, id, nil]
       end
 
       # "openai/gpt-6.2-sol:high" is that model of that provider at that level.
@@ -153,20 +185,34 @@ module TLRuby
         end
         return named(model, provider, suffix) if provider
 
-        first, rest = model.split("/", 2)
-        return [first, rest, suffix] if first && rest && PROVIDERS.include?(first)
+        first, id = @config.catalog.split(model)
+        return [first.to_s, id.to_s, suffix] if first
 
-        found = MODEL_NAMES.find { |_, pattern| pattern.match?(model) }&.first || fallback
-        unless found
+        found = listed_as(model)
+        return [found.provider, found.id, suffix] if found
+
+        guessed = MODEL_NAMES.find { |_, pattern| pattern.match?(model) }&.first || fallback
+        unless guessed
           raise Refused, "Cannot tell which provider serves \"#{model}\". Write it as anthropic/#{model} or " \
                          "openai/#{model}, or add --provider."
         end
-        named(model, found, suffix)
+        named(model, guessed, suffix)
+      end
+
+      # The listed model that +name+ means, or nil. A name of several providers
+      # that each have a key is refused.
+      def listed_as(name)
+        found = @config.catalog.resolve(name) { |provider| @config.key?(provider, api_key: @args.api_key) }
+        return found.first if found.size <= 1
+
+        raise Refused, "\"#{name}\" names a model of several providers: #{found.map(&:reference).join(", ")}. " \
+                       "Write the one you mean, or add --provider."
       end
 
       def named(model, provider, suffix)
-        unless PROVIDERS.include?(provider)
-          raise Refused, "Unknown provider \"#{provider}\". tlruby supports anthropic and openai."
+        unless providers.include?(provider)
+          *others, last = providers
+          raise Refused, "Unknown provider \"#{provider}\". tlruby supports #{others.join(", ")} and #{last}."
         end
 
         [provider, model.delete_prefix("#{provider}/"), suffix]

@@ -1,0 +1,47 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# Usage: script/models PI_AI_DIR COMMIT [OUT_DIR]
+#
+# Writes lib/tlruby/models/{anthropic,openai}.json from Pi's model data.
+# PI_AI_DIR is the pi-ai package (the published one, or packages/ai of a
+# checkout after `npm run generate-models`), COMMIT the commit of that Pi.
+# Only the chat models of the APIs tlruby asks these providers with are kept,
+# and only the fields it reads.
+
+require "fileutils"
+require "json"
+
+PROVIDERS = { "anthropic" => "anthropic-messages", "openai" => "openai-responses" }.freeze
+FIELDS = %w[id name api contextWindow maxTokens input reasoning thinkingLevelMap cost compat].freeze
+COMPAT = %w[forceAdaptiveThinking].freeze
+
+pi, commit, out = ARGV
+abort "Usage: script/models PI_AI_DIR COMMIT [OUT_DIR]" unless pi && commit
+
+out ||= File.expand_path("../lib/tlruby/models", __dir__)
+data = %w[dist/providers/data src/providers/data].map { |folder| File.join(pi, folder) }.find { Dir.exist?(it) }
+abort "script/models: no provider data under #{pi}" unless data
+
+def read(path) = JSON.parse(File.read(path, encoding: "UTF-8"))
+
+source = { "package" => "@earendil-works/pi-ai", "version" => read(File.join(pi, "package.json")).fetch("version"),
+           "generatedAt" => read(File.join(data, ".manifest.json")).fetch("generatedAt"), "commit" => commit }
+
+PROVIDERS.each do |provider, api|
+  models = read(File.join(data, "#{provider}.json")).fetch(api).values.select { it["type"] == "chat" }
+  records = models.sort_by { it.fetch("id") }.map do |model|
+    record = model.slice(*FIELDS)
+    compat = record.delete("compat").to_h.slice(*COMPAT)
+    compat.empty? ? record : record.merge("compat" => compat)
+  end
+  abort "script/models: no #{api} models of #{provider}" if records.empty?
+
+  FileUtils.mkdir_p(out)
+  path = File.join(out, "#{provider}.json")
+  before = File.exist?(path) ? read(path).fetch("models").map { it["id"] } : []
+  after = records.map { it["id"] }
+  lines = records.map { JSON.generate(it) }.join(",\n")
+  File.write(path, %({"source":#{JSON.generate(source)},\n"models":[\n#{lines}\n]}\n))
+  puts "#{path}: #{records.size} models, added #{(after - before).join(" ")}, removed #{(before - after).join(" ")}"
+end

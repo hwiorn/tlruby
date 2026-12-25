@@ -14,35 +14,6 @@ module TLRuby
       ENCRYPTED = ["reasoning.encrypted_content"].freeze
       PHASES = %w[commentary final_answer].freeze
 
-      # Loads the client of the protocol OPENAI_API names, with Pi's names for
-      # them, as the service "llm".
-      class Plugin
-        def initialize(env)
-          @env = env
-        end
-
-        def name = "openai"
-
-        def apply(context)
-          client = client_class
-          http = HTTP.new
-          context.on_dispose { http.close }
-          base_url = @env["OPENAI_BASE_URL"].to_s
-          base_url = OpenAIClient::DEFAULT_BASE_URL if base_url.empty?
-          context.service("llm", client.new(api_key: @env["OPENAI_API_KEY"], http: http, base_url: base_url))
-        end
-
-        private
-
-        def client_class
-          protocol = @env["OPENAI_API"].to_s
-          return OpenAIResponses if protocol.empty? || protocol == API
-          return OpenAICompletions if protocol == OpenAICompletions::API
-
-          raise "OPENAI_API must be #{API} or #{OpenAICompletions::API}, not #{protocol}"
-        end
-      end
-
       def api = API
 
       private
@@ -65,11 +36,11 @@ module TLRuby
 
       def payload(request)
         system = request.system_prompt.to_s
-        reasons = OpenAIModels.reasoning?(request.model)
+        reasons = reasons?(request)
         role = reasons ? "developer" : "system"
         input = system.empty? ? [] : [{ role: role, content: clean(system) }] #: Array[json]
         input.concat(items(history(request) { |id, turn| item_id(id, turn) }, request.model))
-        limit = [OpenAIModels.output_limit(request.model, request.max_tokens), 16].max
+        limit = [limit_of(request), 16].max
         effort = reasoning(request)
         {
           model: request.model, input: input, stream: true, store: false, max_output_tokens: limit,
@@ -80,8 +51,7 @@ module TLRuby
       end
 
       def reasoning(request)
-        level = request.thinking or return
-        effort = Effort.openai(level, request.model)
+        effort = effort_of(request) or return
         effort == "none" ? { effort: effort } : { effort: effort, summary: "auto" }
       end
 

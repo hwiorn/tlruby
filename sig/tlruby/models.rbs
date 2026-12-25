@@ -1,0 +1,48 @@
+module TLRuby
+  # What is known of the models that can be asked.
+  module Models
+    # A models.json entry that cannot be used.
+    class Invalid < StandardError
+    end
+
+    # untyped: parsed JSON of any shape, checked key by key before use.
+    type record = Hash[String, untyped]
+    # untyped: a model's fields, of the kinds Custom checked or script/models wrote.
+    type definition = Hash[String, untyped]
+
+    def self.key?: (Array[untyped] values, Config::Secret secret) -> bool # untyped: what a settings file holds
+    def self.shown: (String text) -> String
+
+    # The models of the built-in providers and those models.json adds or changes.
+    class Catalog
+      DEFAULTS: Hash[String, String]
+      APIS: Hash[String, String]
+      DATA: String
+
+      @custom: Custom
+      @built_in: Hash[String, Array[definition]]
+      @definitions: Hash[String, Array[definition]]
+      @models: Hash[String, Array[Model]]
+
+      def initialize: (?record providers) -> void
+      def notices: () -> Array[String]
+      def providers: () -> Array[String]
+      def models: (String provider) -> Array[Model]
+      def all: () -> Array[Model]
+      def available: () { (String provider) -> boolish } -> Array[Model]
+      def model: (String provider, String id) -> Model?
+      def default_id: (String provider) -> String?
+      def split: (String reference) -> [String, String]?
+      def resolve: (String reference) ?{ (String provider) -> boolish } -> Array[Model]
+
+      private
+
+      def named_by: (String reference, Array[Model] raw) -> Model?
+      def definitions: (String provider) -> Array[definition]
+      def built_in: (String provider) -> Array[definition]
+      def unlisted: (String provider, String id) -> Model
+      def built_in_like: (String provider, String like) -> definition
+      def bare: (String provider) -> definition
+    end
+  end
+end

@@ -1,0 +1,57 @@
+module TLRuby
+  module Models
+    # One model of one provider.
+    class Model
+      # What cost_of reads of the tokens of an answer.
+      interface _Usage
+        def input: () -> Integer
+        def output: () -> Integer
+        def cache_read: () -> Integer
+        def cache_write: () -> Integer
+        def cache_write_1h: () -> Integer?
+      end
+
+      # Dollars, under the names a session records them with.
+      type cost = { input: Float, output: Float, cacheRead: Float, cacheWrite: Float, total: Float }
+
+      LEVELS: Array[String]
+      NAMED_ONLY: Array[String]
+      CLAUDE_EFFORTS: Hash[String, String]
+      SAFETY_TOKENS: Integer
+      SAFETY_RATIO: Float
+      MIN_OUTPUT_WITH_RATIO: Integer
+
+      attr_reader provider: String
+      attr_reader id: String
+      attr_reader name: String
+      attr_reader api: String
+      attr_reader base_url: String?
+      attr_reader context_window: Integer?
+      attr_reader max_tokens: Integer
+      attr_reader input: Array[String]
+      attr_reader compat: record
+      attr_reader note: String?
+
+      @reasoning: bool
+      @efforts: Hash[String, String?]
+      @price: record?
+
+      def initialize: (String provider, definition definition, ?note: String?) -> void
+      def reference: () -> String
+      def images?: () -> bool
+      def reasoning?: () -> bool
+      def adaptive_thinking?: () -> bool
+      def can_stop_thinking?: () -> bool
+      def thinking_levels: () -> Array[String]
+      def clamp_thinking: (String level) -> String
+      def effort: (String level) -> String?
+      def output_limit: (?Integer? asked, ?input_tokens: Integer?) -> Integer
+      def cost_of: (_Usage usage) -> cost?
+
+      private
+
+      def off_effort: () -> String?
+      def rates_for: (record price, Integer sent) -> record
+    end
+  end
+end

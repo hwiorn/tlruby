@@ -18,8 +18,10 @@ module TLRuby
       @http: HTTP
       @images: bool
 
-      def initialize: (api_key: String?, http: HTTP, ?base_url: String, ?images: bool) -> void
-      def provider: () -> String
+      @provider: String
+
+      def initialize: (api_key: String?, http: HTTP, ?base_url: String, ?images: bool, ?provider: String) -> void
+      attr_reader provider: String
       def blank: (String model) -> AssistantMessage
       def stream: (Request request) ?{ (Event event) -> void } -> AssistantMessage
 
@@ -44,6 +46,9 @@ module TLRuby
       # untyped: what a server put under "error".
       def failure_text: (untyped error) -> String
       def history: (Request request) ?{ (String id, AssistantMessage turn) -> String } -> Array[message]
+      def reasons?: (Request request) -> bool
+      def effort_of: (Request request) -> String?
+      def limit_of: (Request request) -> Integer
       def clean: (String text) -> String
       def data_url: (Image image) -> String
       def short_hash: (String text) -> String

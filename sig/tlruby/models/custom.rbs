@@ -1,0 +1,61 @@
+module TLRuby
+  module Models
+    NONE: record
+
+    # The "providers" of models.json, checked, to lay over the catalog.
+    class Custom
+      APIS: Array[String]
+      CONTEXT_WINDOW: Integer
+      MAX_TOKENS: Integer
+      FREE: Hash[String, Integer]
+      REPLACED: Array[String]
+      NOT_YET: Array[String]
+      APPLIED_COMPAT: Array[String]
+
+      # One provider of the file.
+      class Entry
+        attr_reader api: String?
+        attr_reader base_url: String?
+        attr_reader compat: record
+        attr_reader models: Array[definition]
+        attr_reader overrides: Hash[String, record]
+
+        def initialize: (api: String?, base_url: String?, compat: record, models: Array[definition], overrides: Hash[String, record]) -> void
+      end
+
+      attr_reader notices: Array[String]
+      attr_reader names: Array[String]
+
+      @built_in: Hash[String, String]
+      @entries: Hash[String, Entry]
+
+      def initialize: (record providers, Hash[String, String] built_in) -> void
+      def apply: (String provider, Array[definition] definitions) -> Array[definition]
+      def connection: (String provider, definition? first) -> definition
+
+      private
+
+      def usable?: (String name) -> bool
+      # untyped: parsed JSON of any shape.
+      def entry: (String name, untyped value) -> Entry
+      def definition: (String provider, Entry entry, untyped value, String path) -> definition? # untyped: parsed JSON of any shape
+      def filled: (record from, String api, String? url, record compat) -> definition
+      def left_out: (String path, String reason) -> nil
+      def overrides: (record from, String path) -> Hash[String, record]
+      def moved: (definition definition, Entry entry) -> definition
+      def overridden: (definition definition, record? override) -> definition
+      def checked: (record from, String path, ?whole_cost: bool) -> record
+      def compat_said: (untyped value, String path) -> record # untyped: parsed JSON of any shape
+      def string: (record from, String key, String path) -> String?
+      def count: (record from, String key, String path) -> void
+      def input: (record from, String path) -> void
+      def efforts: (record from, String path) -> void
+      def cost: (record from, String path, whole: bool) -> void
+      def numbers: (record from, Array[String] keys, String path, all: bool) -> void
+      # untyped: parsed JSON of any shape.
+      def list: (record from, String key, String path) -> Array[untyped]
+      def object: (untyped value, String path) -> record # untyped: parsed JSON of any shape
+      def invalid: (String path, String problem) -> bot
+    end
+  end
+end

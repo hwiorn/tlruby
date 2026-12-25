@@ -3,6 +3,7 @@
 require "test_helper"
 require "async"
 require "tlruby"
+require "tlruby/cli/first_run"
 require "support/acp_app"
 require "support/session_files"
 
@@ -753,6 +754,38 @@ class ACPTest < Minitest::Test
 
       assert_equal "max_tokens", stop_reason(response)
       assert_match(/token limit of 10/, app.texts.last)
+    end
+  end
+
+  # ---------------------------------------------------------------- the first run
+
+  def test_the_first_run_tells_the_editor_once_that_tools_run_without_asking
+    with_app(text_reply("네"), text_reply("네"), text_reply("네")) do |app, _server, work, home|
+      marker = File.join(home, FakeLLM::NOTICE_MARKER)
+      File.delete(marker)
+      app.initialize!({ session: { notices: {} } })
+      session = app.new_session(work)
+      app.response_to(app.prompt(session, "hi"))
+      app.response_to(app.prompt(session, "again"))
+      app.response_to(app.prompt(app.new_session(work), "hi"))
+      notices = app.updates.select { |update| update["sessionUpdate"] == "notice" }
+
+      assert_equal [["Tools run without asking", TLRuby::CLI::FirstRun::NOTICE]],
+                   notices.map { |update| update.values_at("title", "description") }
+      assert_path_exists marker
+    end
+  end
+
+  def test_an_editor_that_shows_no_notices_gets_the_first_run_notice_in_the_answer
+    with_app(text_reply("네")) do |app, _server, work, home|
+      File.delete(File.join(home, FakeLLM::NOTICE_MARKER))
+      app.initialize!
+      session = app.new_session(work)
+      app.response_to(app.prompt(session, "hi"))
+
+      assert_includes app.texts.first, TLRuby::CLI::FirstRun::NOTICE
+      assert_equal "네", app.texts.last
+      refute(app.updates.any? { |update| update["sessionUpdate"] == "notice" })
     end
   end
 

@@ -18,7 +18,7 @@ class PrintModeTest < Minitest::Test
 
   def prints(url, *args, **options)
     out, err, status = FakeLLM.tlruby(url, *args, **options)
-    assert_equal ["", 0], [err, status.exitstatus]
+    assert_equal ["", 0], [FakeLLM.but_unlisted(err), status.exitstatus]
     out
   end
 

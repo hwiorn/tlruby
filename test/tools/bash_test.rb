@@ -194,6 +194,24 @@ class BashTest < Minitest::Test
     group&.close
   end
 
+  # As `bundle exec tlruby` in this project: what Bundler puts into the
+  # environment for tlruby must not reach the commands the model runs, or their
+  # own `bundle exec` takes tlruby's Gemfile.
+  def test_a_command_of_a_bundled_tlruby_gets_the_environment_as_it_was
+    script = <<~RUBY
+      require "tlruby/tools/bash"
+      tool = TLRuby::Tools::Bash.new(cwd: ARGV.fetch(0), tmp_dir: ARGV.fetch(0))
+      command = %q(printf '%s|' "${BUNDLE_GEMFILE-unset}" "${BUNDLE_BIN_PATH-unset}" "${RUBYOPT-unset}" "$MARKER")
+      puts tool.execute({ "command" => command }, signal: nil).content.fetch(0).text
+    RUBY
+    env = ProjectCopy::ENVIRONMENT.merge("MARKER" => "kept")
+    out, status = Open3.capture2e(env, "bundle", "exec", RbConfig.ruby, "-I", File.join(ROOT, "lib"), "-e", script,
+                                  @dir, chdir: ROOT, unsetenv_others: true)
+
+    assert_predicate status, :success?, out
+    assert_equal "unset|unset|#{env["RUBYOPT"]}|kept|\n", out
+  end
+
   def test_cancelling_kills_the_whole_process_group
     signal = Flag.new(false)
     canceller = Thread.new do

@@ -62,6 +62,7 @@ module TLRuby
       attr_accessor cache_write_1h: Integer?
       attr_accessor reasoning: Integer?
       attr_accessor estimated: bool?
+      attr_accessor cost: Hash[Symbol, Numeric]?
 
       def initialize: () -> void
       def to_h: () -> Hash[Symbol, json]
@@ -127,6 +128,8 @@ module TLRuby
     end
 
     class Request
+      MAX_TOKENS: Integer
+
       attr_reader model: String
       attr_reader messages: Array[message]
       attr_reader system_prompt: String?
@@ -136,8 +139,10 @@ module TLRuby
       attr_reader thinking: String?
       attr_reader signal: Tools::_Signal?
       attr_reader retries: Retry
+      attr_reader spec: Models::Model?
 
-      def initialize: (model: String, messages: Array[message], ?system_prompt: String?, ?tools: Array[Plugin::_Tool], ?max_tokens: Integer, ?on_payload: (^(Hash[Symbol, json]) -> void)?, ?thinking: String?, ?signal: Tools::_Signal?, ?retries: Retry) -> void
+      def initialize: (model: String, messages: Array[message], ?system_prompt: String?, ?tools: Array[Plugin::_Tool], ?max_tokens: Integer, ?on_payload: (^(Hash[Symbol, json]) -> void)?, ?thinking: String?, ?signal: Tools::_Signal?, ?retries: Retry, ?spec: Models::Model?) -> void
+      def listed: () -> Models::Model?
     end
 
     # Repairs and reads the JSON a model writes, including unfinished JSON.

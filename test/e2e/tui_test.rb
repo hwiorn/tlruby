@@ -487,6 +487,41 @@ class TUIEndToEndTest < Minitest::Test
     end
   end
 
+  # ledger: REQ-TUI-12 reach
+  def test_a_model_of_models_json_answers_on_the_screen
+    Dir.mktmpdir("tlruby-lab") do |base|
+      home = File.join(base, "home")
+      FileUtils.mkdir_p(File.join(home, ".tlruby", "agent"), mode: 0o700)
+      reply = FakeLLM.completion([FakeLLM.chunk({ content: "from the lab" }), FakeLLM.chunk(finish: "stop")])
+      FakeLLM.run(reply) do |url, server|
+        lab = { "baseUrl" => "#{url}/v1", "api" => "openai-completions", "apiKey" => "lab-key",
+                "models" => [{ "id" => "local" }] }
+        File.write(File.join(home, ".tlruby", "agent", "models.json"), JSON.generate({ providers: { lab: lab } }),
+                   perm: 0o600)
+        env = FakeLLM.environment(url, home, { "TERM" => "xterm-256color" })
+        PTYScreen.run([FakeLLM::EXE, "--model", "lab/local"], env: env, chdir: base) do |screen|
+          ready(screen)
+          ask(screen, "go")
+          answered(screen, "from the lab")
+          quit(screen)
+        end
+        sent = server.requests.fetch(0)
+
+        assert_equal ["local", "Bearer lab-key"], [sent.json["model"], sent.headers["authorization"]]
+      end
+    end
+  end
+
+  def test_the_status_line_shows_what_the_replies_cost
+    with_screen(says("answered")) do |screen, _server|
+      ready(screen)
+      ask(screen, "go")
+      answered(screen, "answered")
+      screen.wait_until("the cost is not shown") { screen.lines.last.match?(/\$\d+\.\d{3}/) }
+      quit(screen)
+    end
+  end
+
   # The five cells of the icon at the start of the status row.
   def icon(screen) = screen.styled.last[1, 5]
 

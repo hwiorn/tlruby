@@ -3,7 +3,7 @@
 require "test_helper"
 require "stringio"
 require "tlruby"
-require "tlruby/llm/anthropic"
+require "tlruby/llm/plugin"
 require "tlruby/agent/loop"
 require "tlruby/session/store"
 require "support/fake_llm"
@@ -28,7 +28,6 @@ class UsageTest < Minitest::Test
   end
 
   def test_a_reply_without_usage_from_an_openai_compatible_server_is_estimated
-    require "tlruby/llm/openai_responses"
     silent = { "openai-completions" => FakeLLM.completion(FakeLLM.completion_text("a" * 35)),
                "openai-responses" => FakeLLM.response(
                  FakeLLM.message_item(0, "a" * 35),
@@ -38,7 +37,7 @@ class UsageTest < Minitest::Test
       FakeLLM.run(reply) do |url, _server|
         env = { "OPENAI_API_KEY" => "test-openai-key", "OPENAI_BASE_URL" => url, "OPENAI_API" => api }
         kernel = TLRuby::Kernel.new
-        [TLRuby::LLM::OpenAIResponses::Plugin.new(env),
+        [TLRuby::LLM::ClientPlugin.new(env, provider: "openai"),
          TLRuby::Tools::Pipeline::Plugin.new].each { |plugin| kernel.load(plugin) }
         agent = TLRuby::Agent::Loop.new(client: kernel.service("llm"), pipeline: kernel.service("tools"),
                                         model: "gpt-test")
@@ -163,7 +162,7 @@ class UsageTest < Minitest::Test
       kernel = TLRuby::Kernel.new
       begin
         env = { "ANTHROPIC_API_KEY" => "test-key", "ANTHROPIC_BASE_URL" => url }
-        [TLRuby::LLM::Anthropic::Plugin.new(env),
+        [TLRuby::LLM::ClientPlugin.new(env),
          TLRuby::Tools::Pipeline::Plugin.new].each { |plugin| kernel.load(plugin) }
         yield TLRuby::Agent::Loop.new(client: kernel.service("llm"), pipeline: kernel.service("tools"), model: MODEL),
               server

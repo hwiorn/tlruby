@@ -266,6 +266,7 @@ module TLRuby
         usage.cache_read = read || 0
         usage.cache_write = write || 0
         usage.cache_write_1h = long
+        usage.cost = Usage.cost_said(counts["cost"])
         usage.reasoning = reasoning
       end
 

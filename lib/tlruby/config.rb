@@ -9,6 +9,7 @@
 require "json"
 require_relative "agent/controller"
 require_relative "instructions"
+require_relative "models"
 require_relative "llm/retry"
 
 module TLRuby
@@ -180,7 +181,9 @@ module TLRuby
     # where files are written.
     NOT_FOR_A_PROJECT = %w[providers apiKey baseUrl headers api authHeader shellPath shellCommandPrefix
                            npmCommand httpProxy hooks sessionDir].freeze
-    NOT_YET = %w[headers compat models modelOverrides authHeader].freeze
+    # What the catalog does not take of a provider yet, beside what it names
+    # itself.
+    NOT_YET = %w[headers authHeader].freeze
     LIMITS = %w[tokens seconds repeats].freeze
     # Pi's defaults under its names: what a project may only go below.
     standard = LLM::Retry::Settings.new
@@ -217,9 +220,9 @@ module TLRuby
     end
 
     # @dynamic default_provider, default_model, default_thinking, user_thinking, default_tools, session_dir
-    # @dynamic retry, limits, motion, notices, context_files
+    # @dynamic retry, limits, motion, notices, context_files, catalog
     attr_reader :default_provider, :default_model, :default_thinking, :user_thinking, :default_tools,
-                :session_dir, :retry, :limits, :motion, :notices, :context_files
+                :session_dir, :retry, :limits, :motion, :notices, :context_files, :catalog
 
     def initialize(home:, cwd:, env:, command_seconds:)
       @home = home
@@ -234,6 +237,7 @@ module TLRuby
       @limits = Agent::Limits.new
       @motion = DEFAULT_MOTION
       @context_files = SystemPrompt::Instructions::Settings.new
+      @catalog = Models::Catalog.new
     end
 
     # A broken file of the user's stops the run, where Pi warns and goes on:
@@ -248,14 +252,24 @@ module TLRuby
       self
     end
 
-    # Pi's order: --api-key, auth.json, models.json, then the environment.
-    def connection(provider, api_key: nil, keyed: true)
-      entry = @providers.fetch(provider) { {} } #: record
-      url = entry["baseUrl"] || present(@env[URL_VARIABLES.fetch(provider)]) || DEFAULT_URLS.fetch(provider)
-      api = entry["api"] || (present(@env["OPENAI_API"]) if provider == "openai") || APIS.fetch(provider).first.to_s
+    # The address, protocol and key that +provider+ is asked with for +model+.
+    # The key is taken in Pi's order: --api-key, auth.json, models.json, then
+    # the environment.
+    def connection(provider, api_key: nil, keyed: true, model: nil)
+      entry = section(@providers, provider)
+      official = DEFAULT_URLS[provider]
+      url = model&.base_url || entry["baseUrl"] || environment(URL_VARIABLES[provider]) || official.to_s
+      given = entry["api"] || (environment("OPENAI_API") if provider == "openai")
+      api = DEFAULT_URLS.key?(provider) ? given || model&.api || APIS.fetch(provider).first : model&.api || given
       key, source = keyed ? key_of(provider, api_key) : []
-      Connection.new(base_url: url, api: api, key: key, key_source: source,
-                     official: url.chomp("/") == DEFAULT_URLS.fetch(provider))
+      Connection.new(base_url: url, api: api.to_s, key: key, key_source: source, official: url.chomp("/") == official)
+    end
+
+    # Whether there is a key for +provider+. No key command is run to find out.
+    def key?(provider, api_key: nil)
+      return true if present(api_key) || environment(KEY_VARIABLES[provider])
+
+      Models.key?([@keys[provider], @providers.dig(provider, "apiKey")], @secret)
     end
 
     private
@@ -268,12 +282,14 @@ module TLRuby
         found = present(value) && @secret.resolve(value.to_s)
         return [found, "~/.tlruby/agent/#{file}"] if found
       end
-      variable = KEY_VARIABLES.fetch(provider)
-      found = present(@env[variable])
+      variable = KEY_VARIABLES[provider]
+      found = environment(variable)
       [found, (variable if found)]
     end
 
     def present(value) = (value unless value.to_s.empty?)
+
+    def environment(variable) = (present(@env[variable]) if variable)
 
     def section(from, key)
       none = {} #: record
@@ -475,21 +491,28 @@ module TLRuby
         model_provider(source, name, entry)
       end
       private_file(source, providers.values.map { |entry| entry["apiKey"] })
+      @catalog = catalog_of(source, providers)
+    end
+
+    def catalog_of(source, providers)
+      catalog = Models::Catalog.new(providers)
+      catalog.notices.each { |notice| warn("#{source.path}: #{notice}") }
+      catalog
+    rescue Models::Invalid => error
+      source.invalid(error.message)
     end
 
     def model_provider(source, name, entry)
-      unless APIS.key?(name)
-        warn("#{source.path}: the provider #{name} is not supported yet, so it is ignored")
-        return
-      end
-
       (entry.keys & NOT_YET).each do |key|
         warn("#{source.path}: providers.#{name}.#{key} is not supported yet, so it is ignored")
       end
       kept = %w[baseUrl apiKey api].to_h { |key| [key, source.string(entry, key, "providers.#{name}.#{key}")] }
+      # A provider of tlruby's own keeps to its protocols; the catalog checks
+      # those of the providers a user adds.
       api = kept["api"]
-      if api && !APIS.fetch(name).include?(api)
-        source.invalid("providers.#{name}.api must be #{APIS.fetch(name).join(" or ")}, not #{api}")
+      own = APIS[name]
+      if api && own && !own.include?(api)
+        source.invalid("providers.#{name}.api must be #{own.join(" or ")}, not #{api}")
       end
       @providers[name] = kept.compact
     end

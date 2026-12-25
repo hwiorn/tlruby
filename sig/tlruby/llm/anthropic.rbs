@@ -9,21 +9,14 @@ module TLRuby
         def []: (String name) -> String?
       end
 
-      # The built-in plugin that provides the "llm" service.
-      class Plugin
-        @env: _Env
-
-        def initialize: (_Env env) -> void
-        def name: () -> String
-        def apply: (TLRuby::Plugin::Context context) -> void
-      end
-
+      @provider: String
+      @images: bool
       @api_key: String
       @uri: URI::Generic
       @http: HTTP
 
-      def initialize: (api_key: String?, http: HTTP, ?base_url: String) -> void
-      def provider: () -> String
+      def initialize: (api_key: String?, http: HTTP, ?base_url: String, ?provider: String, ?images: bool) -> void
+      attr_reader provider: String
       def blank: (String model) -> AssistantMessage
       def stream: (Request request) ?{ (Event event) -> void } -> AssistantMessage
 
@@ -72,7 +65,7 @@ module TLRuby
       module Payload
         CACHE: Hash[Symbol, json]
 
-        def self.build: (Request request) -> Hash[Symbol, json]
+        def self.build: (Request request, ?provider: String, ?images: bool) -> Hash[Symbol, json]
 
         private
 

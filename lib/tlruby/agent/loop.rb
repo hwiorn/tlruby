@@ -43,13 +43,14 @@ module TLRuby
       # each turn, +record+ keeps what it decided, +guard+ watches the start of
       # the requests and +notice+ is told what the user should know of it.
       # +retries+ decides when a failed reply is asked for again.
-      # +context_window+ is the model's, from a model catalog or the settings;
-      # without it only an overflow the server reports is seen. +on_overflow+ is
+      # +spec+ is what the model catalog says of the model, and +context_window+
+      # its window when there is no spec; without either only an overflow the
+      # server reports is seen. +on_overflow+ is
       # told of the reply that showed one, which is where compaction will go.
       def initialize(client:, pipeline:, model:, messages: [], controller: Controller.new,
                      guard: LLM::PrefixGuard.new, record: nil, notice: nil, system_prompt: nil, thinking: nil,
                      clock: -> { Process.clock_gettime(Process::CLOCK_MONOTONIC) },
-                     retries: LLM::Retry.new, context_window: nil, on_overflow: nil)
+                     retries: LLM::Retry.new, context_window: nil, on_overflow: nil, spec: nil)
         @client = client
         @pipeline = pipeline
         @model = model
@@ -62,7 +63,10 @@ module TLRuby
         @notice = notice
         @clock = clock
         @retries = retries
-        @context_window = context_window
+        @spec = spec
+        @context_window = context_window || spec&.context_window
+        # The tokens of the conversation as the last reply told them.
+        @sent = nil
         @on_overflow = on_overflow
         @spent = Usage::Tally.new
         @steering = []
@@ -70,6 +74,18 @@ module TLRuby
         @running = false
         # Set from the start of a turn until its verdict is in.
         @open = false
+      end
+
+      # Another model, from the next request on. What is being asked for now is
+      # answered by the model it went to.
+      def change(client:, model:, thinking:, spec: nil)
+        @client = client
+        @model = model
+        @thinking = thinking
+        @spec = spec
+        @context_window = spec&.context_window
+        # The cache holds nothing of this model, which is no news.
+        @guard = LLM::PrefixGuard.new
       end
 
       def steer(message)
@@ -191,14 +207,16 @@ module TLRuby
 
       def respond(signal, emit)
         started = false
+        client = @client
         if signal&.aborted?
-          reply = aborted(@client.blank(@model))
+          reply = aborted(client.blank(@model))
         else
           request = LLM::Request.new(model: @model, messages: @messages.dup, tools: @pipeline.tools,
+                                     spec: @spec, max_tokens: output_limit,
                                      system_prompt: @system_prompt, thinking: @thinking,
                                      on_payload: ->(payload) { tell(@guard.sent(payload)) },
                                      signal: deadline(signal), retries: @retries)
-          reply = ask(request, signal) do |event|
+          reply = ask(client, request, signal) do |event|
             case event.type
             when "start"
               started = true
@@ -219,17 +237,24 @@ module TLRuby
       # Asks the model. Under a Cancel the request runs in a task of its own,
       # which a cancel stops wherever it waits; what had arrived of the reply is
       # kept. What the request raises reaches the caller as it was.
-      def ask(request, signal, &block)
+      def ask(client, request, signal, &block)
         case signal
-        when Cancel then stoppable(request, signal, &block)
-        else @client.stream(request, &block)
+        when Cancel then stoppable(client, request, signal, &block)
+        else client.stream(request, &block)
         end
       end
 
-      def stoppable(request, cancel, &block)
+      # The model's output limit, less what the conversation leaves of its
+      # window.
+      def output_limit
+        spec = @spec
+        spec ? spec.output_limit(nil, input_tokens: @sent) : LLM::Request::MAX_TOKENS
+      end
+
+      def stoppable(client, request, cancel, &block)
         partial = nil #: LLM::AssistantMessage?
         asking = Async do
-          reply = @client.stream(request) do |event|
+          reply = client.stream(request) do |event|
             partial = event.message
             block.call(event)
           end
@@ -242,7 +267,7 @@ module TLRuby
           reply, failure = asking.wait
           raise failure if failure
 
-          reply || aborted(partial || @client.blank(request.model))
+          reply || aborted(partial || client.blank(request.model))
         ensure
           forget.call
         end
@@ -316,7 +341,10 @@ module TLRuby
         reported = Usage.reported?(reply.usage)
         failed = %w[error aborted].include?(reply.stop_reason)
         Usage.estimate!(request, reply) unless reported || (failed && reply.content.empty?)
+        reply.usage.cost = request.spec&.cost_of(reply.usage)
         @spent.add(reply.usage)
+        usage = reply.usage
+        @sent = usage.input + usage.cache_read + usage.cache_write + usage.output if reported
         tell(@guard.answered(reply.usage)) if reported
       end
 

@@ -98,15 +98,18 @@ module TLRuby
     attr_reader motion: String
     attr_reader notices: Array[String]
     attr_reader context_files: SystemPrompt::Instructions::Settings
+    attr_reader catalog: Models::Catalog
 
     def initialize: (home: String, cwd: String, env: _Env, command_seconds: Float | Integer) -> void
     def read: (project: bool) -> self
-    def connection: (String provider, ?api_key: String?, ?keyed: bool) -> Connection
+    def connection: (String provider, ?api_key: String?, ?keyed: bool, ?model: Models::Model?) -> Connection
+    def key?: (String provider, ?api_key: String?) -> bool
 
     private
 
     def key_of: (String provider, String? api_key) -> [String?, String?]
     def present: (String? value) -> String?
+    def environment: (String? variable) -> String?
     def section: (record from, String key) -> record
     def user_source: (String name) -> Source?
     def settings_of: (Source source) -> record
@@ -125,6 +128,7 @@ module TLRuby
     def tightened: (record mine, record theirs) -> Agent::Limits
     def read_keys: () -> void
     def read_models: () -> void
+    def catalog_of: (Source source, record providers) -> Models::Catalog
     def model_provider: (Source source, String name, record entry) -> void
     def private_file: (Source source, Array[String?] keys) -> void
     def warn: (String problem) -> void

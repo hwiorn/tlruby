@@ -48,6 +48,7 @@ module TLRuby
       def thinking: () -> String?
       def asked_thinking: () -> String?
       def start: (provider: String, model: String, ?thinking: String?, ?asked: String?) -> void
+      def change_model: (provider: String, model: String, thinking: String?) -> void
       def rename: (String name) -> void
       def omit_failed_reply: () -> void
       def resume: () -> Array[LLM::message]

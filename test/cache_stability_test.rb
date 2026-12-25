@@ -3,7 +3,7 @@
 require "test_helper"
 require "stringio"
 require "tlruby"
-require "tlruby/llm/anthropic"
+require "tlruby/llm/plugin"
 require "tlruby/session/store"
 require "support/fake_llm"
 require "support/session_files"
@@ -168,7 +168,7 @@ class CacheStabilityTest < Minitest::Test
   def with_loop(url)
     kernel = TLRuby::Kernel.new
     env = { "ANTHROPIC_API_KEY" => "test-key", "ANTHROPIC_BASE_URL" => url }
-    [TLRuby::LLM::Anthropic::Plugin.new(env),
+    [TLRuby::LLM::ClientPlugin.new(env),
      TLRuby::Tools::Pipeline::Plugin.new].each { |plugin| kernel.load(plugin) }
     yield TLRuby::Agent::Loop.new(client: kernel.service("llm"), pipeline: kernel.service("tools"),
                                   model: "claude-opus-5-5")
@@ -355,11 +355,11 @@ class CacheStabilityProtocolsTest < Minitest::Test
 
   def with_client(api, url)
     require "tlruby/tools/pipeline"
-    require "tlruby/llm/openai_responses"
+    require "tlruby/llm/plugin"
     env = { "ANTHROPIC_API_KEY" => "test-key", "ANTHROPIC_BASE_URL" => url }.merge(settings(api, url))
-    plugin = api == "anthropic-messages" ? TLRuby::LLM::Anthropic::Plugin : TLRuby::LLM::OpenAIResponses::Plugin
+    provider = api == "anthropic-messages" ? "anthropic" : "openai"
     kernel = TLRuby::Kernel.new
-    [plugin.new(env), TLRuby::Tools::Pipeline::Plugin.new].each { |each| kernel.load(each) }
+    [TLRuby::LLM::ClientPlugin.new(env, provider: provider), TLRuby::Tools::Pipeline::Plugin.new].each { |each| kernel.load(each) }
     yield kernel
   ensure
     kernel&.plugins&.reverse_each { |name| kernel.unload(name) }
@@ -372,7 +372,8 @@ class CacheStabilityProtocolsTest < Minitest::Test
   end
 
   def tlruby_in(api, url, home, *args, command: FakeLLM::EXE)
-    FakeLLM.tlruby(url, *args, env: settings(api, url), home: home, command: command, chdir: home)
+    out, err, status = FakeLLM.tlruby(url, *args, env: settings(api, url), home: home, command: command, chdir: home)
+    [out, FakeLLM.but_unlisted(err), status]
   end
 
   # Everything but the conversation is the same byte for byte, and so is every

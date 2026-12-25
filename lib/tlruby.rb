@@ -5,6 +5,7 @@ module TLRuby
 
   # Loaded on first use, so that --help and --version need neither.
   autoload :Config, "#{__dir__}/tlruby/config"
+  autoload :Models, "#{__dir__}/tlruby/models"
   autoload :SystemPrompt, "#{__dir__}/tlruby/system_prompt"
 end
 
