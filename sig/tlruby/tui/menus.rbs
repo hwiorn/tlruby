@@ -4,11 +4,12 @@ module TLRuby
       class Window
         attr_reader picker: Picker | SessionBrowser
         attr_reader choose: ^(untyped value) -> void # untyped: what an item of the list stands for
+        attr_reader again: String?
 
-        def initialize: (Picker | SessionBrowser picker, ^(untyped value) -> void choose) -> void # untyped: as above
+        def initialize: (Picker | SessionBrowser picker, ^(untyped value) -> void choose, String? again) -> void # untyped: as above
       end
 
-      @reading: SessionBrowser?
+      @browsing: SessionBrowser?
 
       WINDOW_KEYS: Array[String]
       SUGGESTION_KEYS: Array[String]
@@ -38,7 +39,8 @@ module TLRuby
       def close_menu: () -> void
       def leave_window: () -> void
       def send_held_prompts: () -> void
-      def choose: (Picker | SessionBrowser picker) { (untyped value) -> void } -> void # untyped: what an item stands for
+      def open_history: () -> void
+      def choose: (Picker | SessionBrowser picker, ?again: String?) { (untyped value) -> void } -> void # untyped: what an item stands for
       def window_key: (Symbol | String name, Array[Symbol] modifiers, String? typed) -> void
       def chosen: (Window window) -> void
       def attempt: () { () -> void } -> void
@@ -53,8 +55,7 @@ module TLRuby
       def fork_from: (String id) -> void
       def go_back_to: (String id, String? current, ?rewinding: bool) -> void
       def go_to_session: () { () -> Session::Store } -> void
-      def take_up_session: (Session::Store session, Array[LLM::message] history, Agent::Loop agent,
-                            Array[Transcript::entry] kept) -> void
+      def take_up_session: (Session::Store session, Agent::Loop agent, Array[Transcript::entry] kept) -> void
     end
   end
 end

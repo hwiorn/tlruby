@@ -6,8 +6,12 @@
 require "test_helper"
 require "json"
 require "rbconfig"
+require "tlruby"
+require "support/session_files"
 require "support/timing"
+require "support/tui_session"
 require "tlruby/fuzzy"
+require "tlruby/tui/pickers"
 
 class FuzzyTest < Minitest::Test
   include Timing
@@ -351,5 +355,128 @@ class FuzzyTest < Minitest::Test
     puts "hardest key: #{hardest[1].inspect}, #{hardest[0]}, #{hardest[2].round(1)} ms"
 
     assert_operator hardest[2], :<=, 10, hardest.inspect
+  end
+end
+
+# Ctrl+R: the window of earlier input that the search narrows.
+class FuzzyHistoryTest < Minitest::Test
+  include TUISession
+  include SessionFiles
+
+  LIST = "Search history"
+
+  # The list over +entries+, the latest first, after +query+ was typed.
+  def window(entries, query = "")
+    picker = TLRuby::TUI::Pickers.history(entries)
+    picker.type(query) unless query.empty?
+    picker.resize(80, 20)
+    picker
+  end
+
+  # The rows of the items, without the heading and the search line.
+  def listed(picker) = picker.rows.drop(2)
+
+  def read(row) = row.map(&:first).join.rstrip
+
+  def marked(row) = row.filter_map { |text, style| text if style == :match }.join
+
+  def test_the_history_window_lists_matches_best_first_with_the_matched_letters_marked
+    picker = window(["sort all the data", "git push", "git status"], "stat")
+
+    assert_equal ["→ git status", "  sort all the data"], listed(picker).map { read(it) }
+    assert_equal "stat", marked(listed(picker).first)
+    assert_equal "git status", picker.selected.value
+  end
+
+  def test_before_anything_is_typed_every_earlier_input_is_listed_the_latest_first
+    picker = window(["the latest", "the one before", "the first"])
+
+    assert_equal ["→ the latest", "  the one before", "  the first"], listed(picker).map { read(it) }
+  end
+
+  def test_an_input_of_several_lines_is_one_row_with_its_breaks_marked_and_comes_back_whole
+    picker = window(["첫 줄\n둘째 줄\n\n넷째"], "둘")
+
+    assert_equal ["→ 첫 줄 ⏎ 둘째 줄 ⏎  ⏎ 넷째"], listed(picker).map { read(it) }
+    assert_equal "둘", marked(listed(picker).first)
+    assert_equal "첫 줄\n둘째 줄\n\n넷째", picker.selected.value
+  end
+
+  def test_a_very_long_input_is_shown_by_its_start_and_searched_in_full
+    long = "#{"a" * 5_000} needle"
+    picker = window([long], "needle")
+
+    assert_operator read(listed(picker).first).length, :<=, 80
+    assert_equal long, picker.selected.value
+  end
+
+  # The real program, going on with a session in which +texts+ were sent.
+  def with_earlier(*texts)
+    Dir.mktmpdir("tlruby-history") do |made|
+      project = File.realpath(made)
+      records = texts.each_with_index.flat_map do |text, at|
+        [said("u#{at}", at.zero? ? nil : "a#{at - 1}", "user", text), said("a#{at}", "u#{at}", "assistant", "ok")]
+      end
+      path = write_session(File.join(project, "talk.jsonl"), header(project, id: "talk"), *records)
+      with_screen(args: ["--session", path], project: project) do |screen, server|
+        ready(screen)
+        yield screen, server
+      end
+    end
+  end
+
+  def open_list(screen)
+    screen.type("\x12")
+    screen.wait_for(LIST, "ctrl+r did not open the list")
+  end
+
+  def test_an_input_with_a_paste_is_listed_by_the_name_of_the_paste_and_comes_back_with_it
+    with_screen do |screen, server|
+      ready(screen)
+      screen.type("see \e[200~#{(1..11).map { "line #{it}" }.join("\n")}\e[201~")
+      input_shows(screen, "see [paste #1 +11 lines]")
+      screen.key(:enter)
+      answered(screen, "ok")
+      open_list(screen)
+      screen.wait_for("→ see [paste #1 +11 lines]", "the list did not name the paste")
+      screen.key(:enter)
+      screen.wait_until("the input did not come back with its paste") do
+        screen.input_lines == ["see [paste #1 +11 lines]"] && !screen.text.include?(LIST)
+      end
+
+      assert_equal 1, server.requests.size
+    end
+  end
+
+  # ledger: REQ-FUZZY-1 "Esc로 닫으면 쓰던 글이 돌아옴"
+  def test_escape_closes_the_history_window_and_brings_the_draft_back
+    with_earlier("deploy the database", "git status") do |screen, server|
+      screen.type("half written")
+      input_shows(screen, "half written")
+      open_list(screen)
+      screen.type("dtb")
+      screen.wait_for("> dtb")
+      screen.key(:esc)
+      screen.wait_until("esc did not bring the draft back") do
+        screen.input_lines == ["half written"] && !screen.text.include?(LIST)
+      end
+
+      assert_empty server.requests
+    end
+  end
+
+  def test_ctrl_r_again_moves_on_and_enter_puts_the_choice_in_the_box_without_sending_it
+    with_earlier("first\nsecond line", "git status") do |screen, server|
+      open_list(screen)
+      screen.wait_for("→ git status", "the latest input was not chosen first")
+      screen.type("\x12")
+      screen.wait_for("→ first ⏎ second line", "ctrl+r did not move to the next input")
+      screen.key(:enter)
+      screen.wait_until("enter did not put the input in the box") do
+        screen.input_lines == ["first", "second line"] && !screen.text.include?(LIST)
+      end
+
+      assert_empty server.requests
+    end
   end
 end

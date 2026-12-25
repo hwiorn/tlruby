@@ -100,6 +100,14 @@ module TLRuby
       # Gives back the steering messages no request has carried.
       def unqueue = @steering.slice!(0, @steering.size).to_a
 
+      # Takes +messages+ into the conversation between two runs, as what a shell
+      # line of the user gave.
+      def remember(messages)
+        raise "the loop is running; what it is told comes after the run" if @running
+
+        @messages.concat(messages)
+      end
+
       def run(prompts, signal: nil, &listener)
         raise "the loop is already running; use steer or follow_up" if @running
 

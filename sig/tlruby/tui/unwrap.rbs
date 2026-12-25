@@ -1,0 +1,113 @@
+module TLRuby
+  module TUI
+    # Takes out the line breaks that the width of a screen put into copied text.
+    module Unwrap
+      # +breaks+ is how many line breaks were taken out of the text.
+      class Joined < Data
+        attr_reader text: String
+        attr_reader breaks: Integer
+
+        def initialize: (text: String, breaks: Integer) -> void
+        def self.new: (text: String, breaks: Integer) -> instance
+      end
+
+      NARROWEST: Integer
+      NARROWEST_ALONE: Integer
+      COLUMN_BREAKS: Integer
+      MOST_LINES: Integer
+      CODE_INDENT: Integer
+      WIDE: Regexp
+      NOT_HANGUL: Regexp
+      NO_WIDTH: Regexp
+      HANGUL: Regexp
+      DIFF: Regexp
+      FENCE: Regexp
+      ITEM: Regexp
+      SHAPED_START: Regexp
+      BOX: Regexp
+      BARS: Regexp
+      ALIGNED: Regexp
+      LEADERS: Regexp
+      BEGINNING: Regexp
+      ASSIGNMENT: Regexp
+      CLOSING: Regexp
+      KEY: Regexp
+      CAPITAL_KEY: Regexp
+      CODE_START: Regexp
+      FLAG: Regexp
+      COMMAND: Regexp
+      GOES_ON: Regexp
+      SENTENCE_END: Regexp
+      WORD_ENDS: Regexp
+      BOUND: Regexp
+
+      # One line of the text.
+      class Row
+        @shaped: bool?
+
+        attr_reader line: String
+        attr_reader indent: Integer
+        attr_reader body: String
+        attr_reader width: Integer
+        attr_reader trailing: Integer
+
+        def initialize: (String line) -> void
+        def blank?: () -> bool
+        def first_word: () -> String
+        def last_word: () -> String
+        def item: () -> String?
+        def shaped?: () -> bool
+      end
+
+      # The joining of one text.
+      class Join
+        type mode = :words | :column | :unknown
+
+        @command: bool
+        @rows: Array[Row]
+        @margin: Integer
+        @padded: bool
+        @fenced: Hash[Integer, bool]
+        @wide: Integer
+        @modes: Hash[bool, mode]
+
+        def initialize: (String text, bool command) -> void
+        def result: () -> Joined?
+
+        private
+
+        def margin: () -> Integer
+        def width_of: (Integer at) -> Integer
+        def widest: () -> Integer
+        def blank_at?: (Integer at) -> bool
+        def fenced: () -> Hash[Integer, bool]
+        def found: () -> Array[Integer]
+        def judged: (Array[Integer] block) -> Array[Integer]
+        def explained?: (Integer at) -> bool
+        def verse?: (Array[Integer] block) -> bool
+        def mostly_kept?: (Array[Integer] cut, Array[Integer] kept) -> bool
+        def joinable?: (Integer at) -> bool
+        def prose?: (String before, String body) -> bool
+        def code_end?: (String before) -> bool
+        def both?: (Regexp shape, String before, String body) -> bool
+        def space_carried?: (Integer at) -> bool
+        def level: (Integer at) -> Integer
+        def indented_alike?: (Integer at) -> bool
+        def alone?: (Array[Integer] breaks) -> bool
+        def written: (Array[Integer] breaks) -> String
+        def separator: (Integer at, Array[Integer] breaks) -> String
+        def full_line: (Row before, Row row, Integer slack, Array[Integer] breaks) -> String
+        def too_long?: (Row before, Row row) -> bool
+        def mode_of: (Row row, Array[Integer] breaks) -> mode
+        def hangul: (Row before, Row row, mode mode) -> String
+        def cut_address?: (Row before, Row row) -> bool
+        def cut_command?: (Row row, Integer slack) -> bool
+      end
+
+      def self.join: (String text, ?command: bool) -> Joined?
+      def self.json?: (String text) -> bool
+      def self.cells: (String text) -> Integer
+      def self.notice: (Integer breaks, String? key) -> String
+    end
+  end
+end

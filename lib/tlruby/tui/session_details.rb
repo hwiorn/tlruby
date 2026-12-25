@@ -6,6 +6,7 @@
 
 require_relative "../llm/message"
 require_relative "../session/details"
+require_relative "../shell_line"
 require_relative "../tools/pipeline"
 require_relative "conversation"
 require_relative "picker"
@@ -190,7 +191,7 @@ module TLRuby
         return unless said.is_a?(Hash)
 
         case said["role"]
-        when "user" then say(:user, text(said["content"]))
+        when "user" then say(:user, text(without_images(said["content"])))
         when "assistant" then reply(said)
         when "toolResult" then answered(said)
         when "bashExecution" then command(said)
@@ -208,6 +209,14 @@ module TLRuby
         return unless text.is_a?(String) && !text.strip.empty?
 
         @transcript.said(kind, "#{text.scrub.chomp}\n")
+      end
+
+      # As in the conversation, a picture of the user's is told by its marker in
+      # the text alone.
+      def without_images(content)
+        return content unless content.is_a?(Array)
+
+        content.reject { |block| block.is_a?(Hash) && block["type"] == "image" }
       end
 
       # The text of a message's content, which is a string or blocks.
@@ -263,10 +272,9 @@ module TLRuby
 
       # A command the user ran with "!" in Pi.
       def command(said)
-        tool = @transcript.tool("bash", { "command" => said["command"].to_s })
-        code = said["exitCode"]
-        failed = said["cancelled"] == true || (code.is_a?(Integer) && code != 0)
-        result(tool, said["output"].to_s, failed)
+        execution = ShellLine::Execution.read(said) or return
+        finished = execution.result
+        @transcript.tool("bash", { "command" => execution.command }).finish(finished, finished.is_error)
       end
 
       def result(tool, text, failed)

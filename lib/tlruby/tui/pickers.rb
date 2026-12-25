@@ -69,6 +69,22 @@ module TLRuby
                           note: "Files on disk are not changed.")
       end
 
+      # How much of an earlier input its row shows: more than any screen is wide,
+      # so that a long one costs no more to draw than a short one.
+      SHOWN_OF_INPUT = 1000
+
+      # Earlier input, +entries+ the latest first: each on one row with its breaks
+      # marked, searched as it reads and given back as it was. The block says how
+      # an entry that holds pasted things reads.
+      def self.history(entries)
+        items = entries.map do |entry|
+          text = block_given? ? yield(entry) : entry
+          row = text[0, SHOWN_OF_INPUT].to_s.gsub("\n", " ⏎ ")
+          Picker::Item.new(value: entry, title: Picker.line(row), search: text)
+        end
+        Picker.new(items, heading: "Search history", empty: "No earlier input")
+      end
+
       # The model +by+ places from +current+, around the ends.
       def self.cycle(models, current, by)
         return if models.empty?
