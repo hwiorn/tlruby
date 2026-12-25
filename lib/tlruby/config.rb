@@ -11,6 +11,7 @@ require_relative "agent/controller"
 require_relative "compaction"
 require_relative "instructions"
 require_relative "key_mask"
+require_relative "mods/status_area/options"
 require_relative "models"
 require_relative "profile"
 require_relative "llm/retry"
@@ -239,6 +240,8 @@ module TLRuby
     # The theme of the screen, one of ThemeName::ALL.
     # @dynamic theme
     attr_reader :theme
+    # @dynamic status_area
+    attr_reader :status_area
     # Whether the terminal is told the title and the progress of the work.
     # @dynamic terminal_title, terminal_progress
     attr_reader :terminal_title, :terminal_progress
@@ -246,6 +249,7 @@ module TLRuby
     def initialize(home:, cwd:, env:, folder:, command_seconds:)
       @compaction = Compaction::Settings.new
       @todo = Todo::Settings.new
+      @status_area = Mods::StatusArea::DEFAULTS
       @home = home
       @folder = folder
       @cwd = cwd
@@ -382,6 +386,7 @@ module TLRuby
       problem = Todo::Settings.problem(found["todo"])
       source.invalid(problem) if problem
       settings["todo"] = found["todo"] if found["todo"]
+      settings["statusArea"] = found["statusArea"] unless found["statusArea"].nil?
       problem = SkillSettings.problem(found)
       source.invalid(problem) if problem
       settings.merge!(found.slice(*SKILL_KEYS))
@@ -520,8 +525,15 @@ module TLRuby
       merge_context_files(mine["contextFiles"], theirs["contextFiles"], path)
       @compaction = Compaction::Settings.read(mine["compaction"], theirs["compaction"])
       @todo = Todo::Settings.read(mine["todo"], theirs["todo"])
+      merge_status_area(theirs.fetch("statusArea") { mine["statusArea"] })
       @project_skill_settings = theirs.slice(*SKILL_KEYS)
       @skill_settings = SkillSettings.read(mine, theirs, home: @home, cwd: @cwd, env: @env, agent_dir: @folder)
+    end
+
+    # How the status area looks is no reason to stop either.
+    def merge_status_area(value)
+      @status_area, problems = Mods::StatusArea.options(value)
+      problems.each { warn(it) }
     end
 
     # The files of other tools under the home folder are the user's to turn on.

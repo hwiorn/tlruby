@@ -1,0 +1,76 @@
+module TLRuby
+  module Mods
+    class StatusArea
+      # What the mod asks of the reader of git.
+      interface _Git
+        def snapshot: () -> GitState::Snapshot?
+        def refresh: () -> void
+        def busy?: () -> bool
+        def close: () -> void
+      end
+
+      # The variables of the environment the mod looks at.
+      interface _Env
+        def []: (String name) -> String?
+      end
+
+      NAME: String
+      TOP: Array[Symbol]
+      LOW_SCREEN_ROWS: Integer
+      WAIT_SECONDS: Float
+      READ_ONLY: Array[String]
+      BLANK_RUN: TUI::Runs::run
+      BLANK: Array[TUI::Runs::row]
+
+      @profile: String?
+      @options: Options
+      @git: _Git
+      @clock: ^() -> Time
+      @motion: TUI::Motion
+      @words: bool
+      @values: Hash[Symbol, untyped] # untyped: what an event carried, checked where read
+      @rate: Array[LLM::Window]
+      @drawn_rate: Array[LLM::Window]
+      @waiting: LLM::Window?
+      @handle: TUI::Slots::Handle?
+      @unreported: StandardError?
+      @broken: bool
+      @seen: [bool, Integer]?
+      @stale: bool
+      @poke: bool
+      @low: bool
+
+      def initialize: (cwd: String, motion: TUI::Motion, ?profile: String?, ?options: Options,
+                       ?env: _Env, ?git: _Git, ?clock: ^() -> Time) -> void
+      def name: () -> String
+      def apply: (Plugin::Context context) -> void
+      def draw: (TUI::Parts::StatusGiven given) -> TUI::Parts::Drawn
+
+      private
+
+      def marks?: (_Env env) -> bool
+      def listen: (Plugin::Context context) -> void
+      def event: () { () -> void } -> void
+      def guarded: [T] () { () -> T } -> T
+      def broken?: () -> bool
+      def built_in: (TUI::Parts::StatusGiven given) -> TUI::Parts::Drawn
+      def below: (TUI::Slots::View view, Integer width) -> Array[TUI::Runs::row]
+      def fit: (TUI::Runs::row lead, Array[Symbol] items, String? model, Integer width) -> TUI::Runs::row
+      def follow: (TUI::Slots::View view) -> void
+      def tick: (Float seconds) -> Float
+      def stale: () -> void
+      def changed: () -> void
+      def take: (untyped values) -> void # untyped: the payload of an event, checked where read
+      def forget_limits: () -> void
+      def answered: (untyped response) -> void # untyped: see take
+      def waiting: (untyped resets_at) -> LLM::Window? # untyped: see take
+      def live: (Time now) -> Array[LLM::Window]
+      def chosen: (Array[Symbol] items) -> Array[Symbol]
+      def facts: (String? model) -> Rows::Facts
+      def named: (String model) -> String
+      def count: (untyped value) -> Integer? # untyped: see take
+      def money: (untyped value) -> Numeric? # untyped: see take
+      def hit: (untyped usage) -> Float? # untyped: see take
+    end
+  end
+end

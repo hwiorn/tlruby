@@ -35,11 +35,13 @@ module TLRuby
         attr_reader folder: String?
         attr_reader model: String?
         attr_reader tokens: String?
+        attr_reader screen_height: Integer?
 
         def initialize: (width: Integer, height: Integer, lead: Runs::row, folder: String?, model: String?,
-                         tokens: String?) -> void
+                         tokens: String?, ?screen_height: Integer?) -> void
         def self.new: (width: Integer, height: Integer, lead: Runs::row, folder: String?, model: String?,
-                       tokens: String?) -> instance
+                       tokens: String?, ?screen_height: Integer?) -> instance
+        def with: (?screen_height: Integer?) -> StatusGiven
       end
 
       class Drawn < Data

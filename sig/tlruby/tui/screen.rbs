@@ -23,7 +23,10 @@ module TLRuby
       @background: Symbol?
       @how: Symbol
       @typed: String
+      @returns: Integer
       @farewell: ^() -> String
+
+      attr_reader returns: Integer
 
       def initialize: (LLM::Anthropic::_Env env, ?mouse: bool, ?log: ErrorLog?) -> void
       def open?: () -> bool
@@ -50,6 +53,7 @@ module TLRuby
       def gone?: () -> bool
       def discard_output: () -> void
       def outside: () { () -> void } -> void
+      def forget_answer: () -> void
       def ask_keyboard: (Ratatui::Terminal terminal, untyped cooked) -> bool # untyped: the console mode of io-console
       def give_up: (untyped cooked) -> void # untyped: the console mode of io-console
       def ask_background: (untyped cooked) -> void # untyped: the console mode of io-console

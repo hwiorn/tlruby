@@ -33,22 +33,38 @@ module TLRuby
       LIGHT_PLAIN: Hash[Symbol, Integer]
       LIGHT_NAMED: Hash[Symbol, Symbol]
       BAND: Hash[Symbol, [Integer, Symbol]]
+      TONES: Hash[Symbol?, Hash[Symbol, GemIcon::colour?]]
+      STRONG: Array[Symbol]
+      # [words, ground]
+      type block = Array[GemIcon::colour]
+      DARK_RIBBON: Array[block]
+      RIBBONS: Hash[Symbol?, Array[block]]
+      ALERT: block
+      RAMP: Hash[Symbol?, Array[GemIcon::colour]]
+      RAMP_ROLE: Regexp
+      LEVELS: Array[Integer]
 
       class Set
         @ground: Symbol?
         @depth: Symbol
         @roles: Hash[Symbol, Ratatui::Style]
+        @ramps: Hash[Symbol, Ratatui::Style]
 
         attr_reader ground: Symbol?
         attr_reader roles: Hash[Symbol, Ratatui::Style]
 
         def initialize: (Symbol? ground, Symbol depth, ?Symbol? terminal) -> void
-        def fetch: (Symbol role) -> Ratatui::Style
+        def fetch: (untyped role) -> Ratatui::Style # untyped: a role a line was written with
         def key?: (untyped role) -> bool # untyped: what a plugin named
         def plain: (Symbol colour) -> GemIcon::letter
 
         private
 
+        def toned: () -> Hash[Symbol, Ratatui::Style]
+        def painted: (GemIcon::colour? front, ?GemIcon::colour? back) -> Ratatui::Style
+        def at_depth: (GemIcon::colour parts) -> Ratatui::Color
+        def share: (untyped role) -> Float? # untyped: what a plugin named
+        def ramp: (untyped role) -> Ratatui::Style # untyped: what a plugin named
         def base: () -> Hash[Symbol, Ratatui::Style]
         def lightened: (Hash[Symbol, Ratatui::Style] styles) -> Hash[Symbol, Ratatui::Style]
         def band: (Hash[Symbol, Ratatui::Style] styles, Symbol? terminal) -> Hash[Symbol, Ratatui::Style]
@@ -64,6 +80,8 @@ module TLRuby
       self.@sets: Hash[[Symbol?, Symbol, Symbol?], Set]
       self.@current: Set?
 
+      def self.nearest: (GemIcon::colour parts) -> Integer
+      def self.distance: (Array[Integer] one, Array[Integer] two) -> Integer
       def self.of: (Symbol? ground, Symbol depth, ?Symbol? terminal) -> Set
       def self.for: (Motion motion) -> Set
       def self.use: (Set set) -> void

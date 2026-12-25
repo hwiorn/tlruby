@@ -1,0 +1,27 @@
+module TLRuby
+  module LLM
+    class Window < Data
+      attr_reader name: String
+      attr_reader used: Float
+      attr_reader resets_at: Time
+
+      def initialize: (name: String, used: Float, resets_at: Time) -> void
+      def self.new: (name: String, used: Float, resets_at: Time) -> instance
+      def self.members: () -> Array[Symbol]
+
+      COUNTED: Array[String]
+      MAX_AHEAD: Integer
+      NUMBER: Regexp
+      STAMP: Regexp
+
+      # untyped: headers as a provider sent them, checked here
+      def self.of_headers: (Hash[String, untyped] headers, now: Time) -> Array[Window]
+
+      private
+
+      def self.read: (untyped limit, untyped remaining, untyped reset, Time now) -> Window? # untyped: see of_headers
+      def self.number: (untyped value) -> Integer? # untyped: see of_headers
+      def self.stamp: (untyped value) -> Time? # untyped: see of_headers
+    end
+  end
+end

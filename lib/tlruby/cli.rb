@@ -147,6 +147,14 @@ module TLRuby
           kernel.load(Session::Plugin.new(session, warnings: @err))
           require_relative "tools/todo"
           kernel.load(Tools::Todo::Plugin.new)
+          # Only a screen has a status area. It is a plugin like any other, loaded
+          # before the caller's so that theirs take its places.
+          motion = TUI::Motion.new(@env, strength: config.motion) if @notices
+          if motion
+            require_relative "mods/status_area"
+            kernel.load(Mods::StatusArea.new(cwd: Dir.pwd, motion: motion, profile: @profile.label,
+                                             options: config.status_area, env: @env))
+          end
           # These come from whoever called. Hooks or mods read from a project are
           # loaded only once ProjectTrust says its folder is trusted.
           @plugins.each { |plugin| kernel.load(plugin) }
@@ -155,8 +163,7 @@ module TLRuby
           setup = setup(choice, session, kernel, connection, chosen, custom, append, images)
           limits = @limits || config.limits
           retries = @retries || config.retry
-          if @notices
-            motion = TUI::Motion.new(@env, strength: config.motion)
+          if motion
             show(prompts, chosen[1], setup, motion: motion, config: config, registry: kernel.registry) do |notice|
               Live.new(@args, config: config, choice: choice, kernel: kernel, chosen: chosen, setup: setup,
                               folder: @folder, custom: custom, append: append, limits: limits, retries: retries,

@@ -38,6 +38,7 @@ require_relative "plugged"
 require_relative "screen"
 require_relative "skills_screen"
 require_relative "status_line"
+require_relative "status_values"
 require_relative "summaries"
 require_relative "theme_menu"
 require_relative "todo_command"
@@ -376,6 +377,7 @@ module TLRuby
       def draw(terminal)
         act_on_waiting
         report_copies
+        tell_status_values
         @dirty = @typed = false
         began = now
         @conversation.tick(began)
@@ -443,7 +445,7 @@ module TLRuby
         at = now
         since = kept && %i[working waiting].include?(kept.phase) ? kept.since : at
         @activity = Effects::Activity.new(phase: phase, phrase: phrase, key: key, since: since, changed: at,
-                                          before: kept&.phrase)
+                                          before: kept&.phrase, late: !kept.nil? && kept.key != key)
       end
 
       # The phase, the words and the key that stops it, or nil with nothing to say.
@@ -565,7 +567,9 @@ module TLRuby
           Fiber.blocking { signals.read_nonblock(256) }.each_line(chomp: true) do |name|
             case name
             when "TSTP" then suspend_screen
-            when "CONT" then screen.reopen
+            when "CONT"
+              screen.reopen
+              take_up(screen)
             when "WINCH" then next changed(typed: true)
             else quit(128 + Signal.list.fetch(name))
             end
@@ -902,6 +906,8 @@ module TLRuby
         screen = @screen or return
         text, failed = unwatched { screen.edit(@editor.exported) }
         text ? @editor.import(text) : notice(failed.to_s, :error)
+        # After the text, so that what was typed meanwhile is not replaced.
+        take_up(screen)
       end
 
       def submit

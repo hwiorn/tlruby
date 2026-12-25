@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
-# Usage: ruby -Ilib -Itest support/frame_times.rb
-#          (long_answer | many_messages | effects | long_input | banner | banner_large | theme_change)
+# Usage: ruby -Ilib -Itest support/frame_times.rb (long_answer | many_messages | effects | long_input | banner
+#          | banner_large | theme_change | status_area)
 # Times frames of the screen and prints what it saw as JSON. It is a process of
 # its own, so that no runtime type check is measured with the frames.
 
@@ -155,6 +155,21 @@ def banner_large(_app)
   art = TLRuby::TUI::GemArt.new(grid: grid, palette: TLRuby::TUI::Logo::RUBY.palette,
                                 highlight: TLRuby::TUI::Logo::RUBY.highlight)
   { times: banner_frames(art, 80, 40), shown: "" }
+end
+
+# The same answer with the built-in status area under the input box, as the
+# program has it by default, and every figure of it there to be drawn.
+def status_area(_app)
+  require "tlruby/mods/status_area"
+  kernel = TLRuby::Kernel.new
+  kernel.load(TLRuby::Mods::StatusArea.new(cwd: Dir.pwd, motion: COLOUR, env: { "LANG" => "C.UTF-8" }))
+  usage = TLRuby::LLM::Usage.new
+  usage.input = 10
+  usage.cache_read = 990
+  kernel.emit("status_values", { provider: "anthropic", context_tokens: 483_000, context_window: 1_000_000,
+                                 last: usage, cost: 0.42 })
+  long_answer(TLRuby::TUI::App.new(cwd: "/tmp/project", model: MODEL, thinking: "high", motion: COLOUR,
+                                   registry: kernel.registry))
 end
 
 COLOUR = TLRuby::TUI::Motion.new({ "COLORTERM" => "truecolor" })

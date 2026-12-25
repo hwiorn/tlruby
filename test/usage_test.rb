@@ -14,6 +14,18 @@ class UsageTest < Minitest::Test
 
   MODEL = "claude-opus-5-5"
 
+  def test_the_last_reply_of_a_branch_is_told_until_a_summary_follows_it
+    said = lambda do |reason, input, cache_read|
+      usage = { "input" => input, "output" => 1, "cacheRead" => cache_read, "cacheWrite" => 0 }
+      { "type" => "message", "message" => { "role" => "assistant", "stopReason" => reason, "usage" => usage } }
+    end
+    branch = [said.call("stop", 10, 90), said.call("error", 7, 0)]
+
+    assert_equal [10, 90], TLRuby::Usage.last_reply(branch).then { [it.input, it.cache_read] }
+    assert_equal 101, TLRuby::Usage.in_context(branch)
+    assert_nil TLRuby::Usage.last_reply(branch + [{ "type" => "compaction" }])
+  end
+
   def test_a_reply_without_usage_is_estimated
     silent = FakeLLM.reply([FakeLLM.message_start({}), *FakeLLM.text_block(0, "a" * 35),
                             *FakeLLM.message_end("end_turn", {})])

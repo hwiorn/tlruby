@@ -1,0 +1,13 @@
+module TLRuby
+  module Mods
+    class StatusArea
+      # Which roles of the theme the rows take where one is not enough.
+      module Colors
+        BLOCKS: Array[Symbol]
+
+        def self.block: (Integer place) -> Symbol
+        def self.shade: (Integer at, Integer size) -> Symbol
+      end
+    end
+  end
+end

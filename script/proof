@@ -395,7 +395,7 @@ def talk_on_the_screen
         screen.type("인사해 줘")
         screen.key(:enter)
         screen.wait_for("안녕하세요")
-        screen.wait_for("↓5")
+        screen.wait_for("cache 0%")
         puts screen.lines.map(&:rstrip)
         screen.key(:ctrl_d)
         screen.wait_for("DONE")
@@ -477,7 +477,7 @@ def read_the_files_of_other_tools
         puts screen.lines.map(&:rstrip)
         screen.type("안녕")
         screen.key(:enter)
-        screen.wait_for("↓5")
+        screen.wait_for("cache 0%")
         screen.key(:ctrl_d)
         screen.wait_for("DONE")
         abort "script/proof: the screen did not end as it should" unless screen.restored?
@@ -573,7 +573,8 @@ def move_while_working
   watch_a_run("subtle", "sleep 1.5") do |screen|
     frames = Array.new(3) do |frame|
       sleep(frame.zero? ? 0.3 : 0.35)
-      [screen.styled.last, screen.styled.fetch(screen.row_of("$ sleep 1.5"))]
+      # The status row is above the second row of the status area.
+      [screen.styled[-2], screen.styled.fetch(screen.row_of("$ sleep 1.5"))]
     end
     frames.each do |status, tool|
       puts "#{status.map(&:first).join.rstrip}   ruby #{ruby_shades(status).join(" ")}"
@@ -589,7 +590,7 @@ def move_while_working
     sleep 1.0
     tool = screen.styled.fetch(screen.row_of("$ sleep 1.5"))
     puts "#{tool.map(&:first).join.rstrip}   small gem #{small_gem(tool)}"
-    puts screen.lines.last.rstrip, "ruby #{ruby_shades(screen.styled.last).join(" ")}"
+    puts screen.lines[-2].rstrip, "ruby #{ruby_shades(screen.styled[-2]).join(" ")}"
     before = screen.bytes
     sleep 2.0
     puts "bytes written while idle for 2 s: #{screen.bytes - before}"
@@ -599,7 +600,7 @@ def move_while_working
     sleep 0.5
     before = screen.bytes
     sleep 1.0
-    puts screen.lines.last.rstrip, "motion off, bytes written in 1 s of the run: #{screen.bytes - before}"
+    puts screen.lines[-2].rstrip, "motion off, bytes written in 1 s of the run: #{screen.bytes - before}"
     abort "script/proof: something moved with motion off" unless screen.bytes == before
     screen.wait_for("Done")
   end
@@ -827,8 +828,18 @@ end
 
 def wait_for_theme(screen, name)
   colour = { "dark" => 8, "light" => 241 }.fetch(name)
-  screen.wait_until("the #{name} theme was not drawn") { rule_colour(screen) == colour }
-  puts "--- #{name}: rule colour #{colour}, heading colour #{heading_colour(screen).inspect}"
+  mark = { "dark" => [211, 98, 117], "light" => [168, 36, 63] }.fetch(name)
+  screen.wait_until("the #{name} theme was not drawn") do
+    rule_colour(screen) == colour && mark_colour(screen) == mark
+  end
+  puts "--- #{name}: rule colour #{colour}, status area mark #{mark}, heading #{heading_colour(screen).inspect}"
+end
+
+# The colour of the mark of the model in the status area, one of its two rows
+# at the bottom of the screen.
+def mark_colour(screen)
+  row = screen.lines.rindex { it.include?("◆") } or return
+  screen.styled.fetch(row)[screen.lines.fetch(row).index("◆")][1].fg
 end
 
 def heading_colour(screen)
@@ -1541,6 +1552,53 @@ def use_plugins
   end
 end
 
+# The status area under the input box: the model, the branch with its changed
+# lines, the context, the cost, a request limit and the cache share of a real
+# exe/tlruby in a repository, on a wide and a narrow screen; then the plain row
+# once the setting turns it off.
+def show_the_status_area
+  exec("bundle", "exec", "ruby", __FILE__, "36", chdir: ROOT) unless defined?(Bundler)
+  require_relative "../test/support/pty_screen"
+  require_relative "../test/support/git_repo"
+  Dir.mktmpdir("tlruby-proof") do |base|
+    repo = Repo.new(base).start
+    repo.git("checkout", "--quiet", "-b", "feature/stage1")
+    repo.write("a.txt", "one\ntwo\nthree\nfour\n")
+    usage = { input_tokens: 5_000, cache_read_input_tokens: 478_000, output_tokens: 1 }
+    events = [FakeLLM.message_start(usage), *FakeLLM.text_block(0, "네"), *FakeLLM.message_end]
+    headers = { "anthropic-ratelimit-tokens-limit" => "100", "anthropic-ratelimit-tokens-remaining" => "8",
+                "anthropic-ratelimit-tokens-reset" => (Time.now + 7980).utc.strftime("%Y-%m-%dT%H:%M:%SZ") }
+    reply = FakeLLM.raw(*events.map { |event| FakeLLM.sse(event) }, headers: headers)
+    [[120, nil], [80, nil], [50, nil], [80, { "statusArea" => { "enabled" => false } }]].each do |cols, settings|
+      show_status_at(repo, cols, settings, reply)
+    end
+  end
+end
+
+def show_status_at(repo, cols, settings, reply)
+  Dir.mktmpdir("tlruby-proof-home") do |home|
+    if settings
+      FileUtils.mkdir_p(File.join(home, ".tlruby", "agent"))
+      File.write(File.join(home, ".tlruby", "agent", "settings.json"), JSON.generate(settings))
+    end
+    FakeLLM.run(reply) do |url, _server|
+      env = FakeLLM.environment(url, home, { "TERM" => "xterm-256color", "COLORTERM" => "truecolor" })
+      PTYScreen.run([FakeLLM::EXE], env: env, chdir: repo.dir, rows: 30, cols: cols) do |screen|
+        screen.wait_for(settings ? "───" : "feature/stage1")
+        send_line(screen, "안녕", "네")
+        screen.wait_for(settings ? "↓5" : "nearly used up")
+        screen.wait_for("Done")
+        puts "--- #{cols} columns#{", statusArea off" if settings}", screen.lines.last(5).map(&:rstrip)
+        abort_unless(settings.nil? == screen.lines.last(2).any? { |line| line.include?("◆") },
+                     "the status area was not as the setting says")
+        screen.key(:ctrl_d)
+        screen.wait_for("DONE")
+        abort_unless(screen.restored?, "the screen did not end as it should")
+      end
+    end
+  end
+end
+
 SCENES = {
   "1" => lambda do
     run_step("exe/tlruby", "--version", expected_output: "tlruby 0.1.0\n")
@@ -1579,6 +1637,7 @@ SCENES = {
   "33" => -> { wait_out_a_usage_limit },
   "34" => -> { import_from_pi },
   "35" => -> { use_a_profile },
+  "36" => -> { show_the_status_area },
   "37" => -> { read_a_saved_session },
   "38" => -> { change_the_theme }
 }.freeze

@@ -5,6 +5,8 @@ require "json"
 require "tmpdir"
 require "fileutils"
 require_relative "../support/clocked_app"
+require_relative "../support/status_scene"
+require "tlruby/mods/status_area"
 require_relative "../support/system_motion"
 require_relative "../support/timing"
 require_relative "../support/tui_session"
@@ -149,35 +151,63 @@ end
 class ThemeColourTest < Minitest::Test
   include ThemeScene
 
-  GROUNDS = { dark: BLACK, light: WHITE }.freeze
+  # The grounds each theme is judged on: black or white, and the grey of a
+  # common terminal.
+  PAGES = { dark: [BLACK, [0x1E, 0x1E, 0x1E]], light: [WHITE, [0xFA, 0xFA, 0xFA]] }.freeze
+  # What the dark theme keeps as it was, which reads under 4.5 to 1 on the grey:
+  # these are judged on black alone.
+  ROLES_UNDER_ON_GREY = %i[mark_running mark_done word_done private_shell].freeze
+  PARTS_UNDER_ON_GREY = %i[wave marks name stone].freeze
+  # The part of a bar that is not filled is drawn, not read.
+  DRAWN = %i[track].freeze
 
   # ledger: REQ-THEME-1 "두 테마의 글자 대비가 4.5 대 1 이상"
   def test_every_role_reads_on_its_ground_in_both_themes
-    GROUNDS.each do |ground, behind|
+    PAGES.each_key do |ground|
       %i[truecolor indexed].each do |depth|
         set = TLRuby::TUI::Theme.of(ground, depth)
         refute_empty set.roles
-        set.roles.each { |role, style| assert_reads(ground, behind, role, style) }
+        set.roles.except(*DRAWN).each { |role, style| assert_reads(ground, role, style) }
       end
     end
   end
 
   def test_the_colours_that_are_no_role_read_on_their_ground
-    GROUNDS.each do |ground, behind|
+    PAGES.each_key do |ground|
       TLRuby::TUI::Theme.text_colours(ground).merge(name: logo_name(ground)).each do |name, colours|
         refute_empty colours, name.to_s
-        colours.each do |colour|
-          assert_operator contrast(colour, behind), :>=, 4.5, "#{ground} #{name} #{colour}"
+        colours.product(pages(ground, PARTS_UNDER_ON_GREY.include?(name))).each do |colour, page|
+          assert_operator contrast(colour, page), :>=, 4.5, "#{ground} #{name} #{colour} on #{page}"
         end
       end
-      TLRuby::TUI::Theme.mark_colours(ground).each do |colour|
-        assert_operator contrast(colour, behind), :>=, 3.0, "#{ground} stone #{colour}"
+      TLRuby::TUI::Theme.mark_colours(ground).product(pages(ground, true)).each do |colour, page|
+        assert_operator contrast(colour, page), :>=, 3.0, "#{ground} stone #{colour} on #{page}"
       end
     end
   end
 
+  # A bar is drawn, which 3 to 1 is asked of; the dark one is the drawing's.
+  def test_the_shades_of_a_bar_stand_out_on_a_light_ground
+    %i[truecolor indexed].each do |depth|
+      (0..15).each do |at|
+        colour = parts(TLRuby::TUI::Theme.of(:light, depth).fetch(:"ramp_#{at}_of_15").fg.to_s)
+        PAGES[:light].each { assert_operator contrast(colour, it), :>=, 3.0, "#{depth} #{at} #{colour}" }
+      end
+    end
+  end
+
+  def test_the_roles_of_the_ruby_are_every_plugin_s_to_name
+    row = %i[body muted accent accent_strong ruby ruby_strong added removed warning warning_strong strong track
+             ribbon_1 ribbon_4 alert ramp_0_of_15 ramp_9_of_9].map { ["x", it] }
+
+    assert_nil TLRuby::TUI::Runs.problem([row], 80, 1)
+    [:ramp_16_of_15, :ramp_0_of_0, :ribbon_5, "ramp_1_of_2"].each do |other|
+      refute_nil TLRuby::TUI::Runs.problem([[["x", other]]], 80, 1), other.inspect
+    end
+  end
+
   def test_the_word_on_a_flash_reads_on_its_colour
-    GROUNDS.each_key do |ground|
+    PAGES.each_key do |ground|
       theme = TLRuby::TUI::Theme
       [theme::SUCCESS.fetch(ground), theme::WARNING.fetch(ground)].each do |colour|
         assert_operator contrast(theme::INK.fetch(ground), colour), :>=, 4.5, "#{ground} #{colour}"
@@ -222,7 +252,10 @@ class ThemeColourTest < Minitest::Test
     TLRuby::TUI::Theme::NAME_LEVELS.fetch(ground).map { TLRuby::TUI::Logo::RUBY.color(it) }
   end
 
-  def assert_reads(ground, behind, role, style)
+  # The grounds +of+ a theme: black or white alone for what keeps to it.
+  def pages(of, under) = of == :dark && under ? PAGES[of].take(1) : PAGES[of]
+
+  def assert_reads(ground, role, style)
     front = style.fg&.to_s
     back = style.bg&.to_s
     return if front.nil? && back.nil?
@@ -231,12 +264,14 @@ class ThemeColourTest < Minitest::Test
     return if ground == :dark && front && !parts(front)
 
     refute front && !parts(front), "#{ground} #{role} names one of the terminal's sixteen: #{front}"
-    # A role with a ground of its own is the band of what the user said: it is
-    # read on the theme of its name.
-    shade = back ? parts(back) : behind
-    words = front ? parts(front) : [WHITE, BLACK].max_by { contrast(it, shade) }
     # A mark of a call is a drawn sign, which 3 to 1 is asked of.
-    assert_operator contrast(words, shade), :>=, role.start_with?("mark_") ? 3.0 : 4.5, "#{ground} #{role}"
+    least = role.start_with?("mark_") ? 3.0 : 4.5
+    pages(ground, ROLES_UNDER_ON_GREY.include?(role)).each do |page|
+      # A role with a ground of its own carries its words there.
+      shade = back ? parts(back) : page
+      words = front ? parts(front) : [WHITE, BLACK].max_by { contrast(it, shade) }
+      assert_operator contrast(words, shade), :>=, least, "#{ground} #{role} on #{shade}"
+    end
   end
 end
 
@@ -354,6 +389,47 @@ class ThemeAppTest < Minitest::Test
     motion.background = :dark
     assert_equal ["#010203", "#129666"], [mark.(own), mark.(default)]
   end
+
+  # The status area, a plugin, is coloured by the roles it names: it changes
+  # with the theme in the frame that shows the change.
+  def test_the_status_area_changes_with_the_theme_in_the_same_frame
+    clocked, kernel = with_status_area(themed_app: ->(registry) { themed(fgbg: "15;0", registry: registry) })
+    colours = -> { [clocked.cells_of("◆")[0][1], clocked.cells_of("$0.42")[0][2]] }
+    dark = %w[#D36275 #921230]
+    light = %w[#A8243F #E8A0AC]
+    assert_equal dark, colours.()
+
+    clocked.app.background(:light, :reported)
+    clocked.draw
+    assert_equal light, colours.(), "the system's change did not reach the status area"
+
+    theme_command(clocked)
+    press(clocked, :down)
+    press(clocked, :down)
+    assert_equal dark, colours.(), "the preview did not reach the status area"
+    press(clocked, :esc)
+    assert_equal light, colours.()
+
+    once, other = with_status_area(themed_app: ->(registry) { themed("light", fgbg: "15;0", flag: true, registry:) })
+    assert_equal light, [once.cells_of("◆")[0][1], once.cells_of("$0.42")[0][2]], "--use-theme"
+  ensure
+    [kernel, other].compact.each { it.unload("status-area") }
+  end
+
+  private
+
+  # An app with the built-in status area loaded and a cost to show, drawn once.
+  def with_status_area(themed_app:)
+    kernel = TLRuby::Kernel.new
+    clocked = themed_app.(kernel.registry)
+    kernel.load(TLRuby::Mods::StatusArea.new(cwd: Dir.pwd, motion: clocked.motion, git: FakeGit.new,
+                                             env: { "LANG" => "C.UTF-8" }))
+    kernel.emit("status_values", { provider: "anthropic", cost: 0.42 })
+    clocked.draw
+    [clocked, kernel]
+  end
+
+  public
 
   # ledger: REQ-THEME-1 "테마를 바꾸는 데 100ms 이하이고 한 프레임이 16ms 이하"
   def test_ten_thousand_rows_change_their_theme_in_time
@@ -739,6 +815,22 @@ class ThemeTerminalTest < Minitest::Test
       screen.key(:ctrl_c)
       screen.key(:ctrl_d)
       screen.wait_for("DONE")
+    end
+  end
+
+  # Stopped and continued from outside, as `kill -STOP` and `fg` do.
+  def test_after_a_stop_from_outside_the_background_is_asked_again
+    answers = terminal(DARK)
+    on(answers) do |screen, _|
+      themed_as(screen, :dark)
+      pid = screen.command_pid
+      Process.kill(:STOP, pid)
+      answers["11?"] = LIGHT
+      Process.kill(:CONT, pid)
+
+      themed_as(screen, :light)
+      assert_equal 2, screen.output.scan("\e]11;?").size
+      quit(screen)
     end
   end
 

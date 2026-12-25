@@ -376,6 +376,14 @@ class SlotsTest < Minitest::Test
     end
   end
 
+  # A part that draws fewer rows on a low screen asks the given how low it is.
+  def test_the_status_line_given_carries_the_rows_of_the_screen
+    given = Parts::StatusGiven.new(width: 10, height: 1, lead: [], folder: "project", model: "m", tokens: "")
+
+    assert_nil given.screen_height, "a given made without it says nothing of the screen"
+    assert_equal 12, given.with(screen_height: 12).screen_height
+  end
+
   # ledger: REQ-SLOT-1 "규약 버전이 맞지 않으면 등록을 거부"
   def test_another_version_of_a_contract_is_refused_with_the_reason
     error = assert_raises(TLRuby::Kernel::PluginError) do
