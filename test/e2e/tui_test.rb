@@ -2545,6 +2545,173 @@ class TUIEndToEndTest < Minitest::Test
     end
   end
 
+  WITH_MODS = File.expand_path("../support/tlruby_with_mods", __dir__)
+
+  # The real program with the plugins of test/support/mods.rb named in +mods+.
+  def with_mods(mods, *replies, env: {}, **terminal, &block)
+    with_screen(*replies, command: WITH_MODS, env: { "TLRUBY_TEST_MODS" => mods }.merge(env), **terminal, &block)
+  end
+
+  def quit_by_two_presses(screen)
+    screen.key(:ctrl_c)
+    screen.key(:ctrl_c)
+    assert_equal 0, left(screen)
+  end
+
+  # A prompt a hook takes starts no run, so nothing says that one is under way.
+  def test_the_title_and_the_progress_say_nothing_of_a_prompt_that_a_hook_takes
+    with_mods("taker", says("answered", pause: 0.3), env: TerminalEnv::WINDOWS) do |screen, server|
+      ready(screen)
+      ask(screen, "take me")
+      screen.wait_until("the prompt never left the box") { !screen.input_lines.join.include?("take me") }
+      ask(screen, "go")
+      answered(screen, "answered")
+      wait_for_progress(screen, TerminalEnv::CLEAR)
+
+      assert_equal [TerminalEnv::WORKING, TerminalEnv::CLEAR], progress(screen)
+      assert_equal ["tlruby - project"], titles(screen).uniq
+      assert_equal 1, server.requests.size
+      quit(screen)
+    end
+  end
+
+  # ledger: REQ-SLOT-1 reach
+  def test_plugins_fill_places_around_the_input_box_and_beside_the_conversation
+    with_mods("notes", says("answer-one"), cols: 100, rows: 30) do |screen, _server|
+      ready(screen)
+      screen.wait_for("placed by a plugin", "the row above the input box was not drawn")
+      screen.wait_for("under: claude-opus-5-5", "the row below the status line was not drawn")
+      screen.wait_for("side panel", "the side panel was not drawn")
+      ask(screen, "hi")
+      answered(screen, "answer-one")
+      screen.wait_for("turns 1", "the status item never counted the turn")
+      top, bottom = screen.lines.each_index.select { |row| screen.lines[row].start_with?("───") }.last(2)
+
+      assert_equal top - 1, screen.row_of("placed by a plugin")
+      assert_operator screen.row_of("turns 1"), :>, bottom
+      assert_operator screen.row_of("under: claude"), :>, screen.row_of("turns 1")
+      quit(screen)
+    end
+  end
+
+  # ledger: REQ-SLOT-1 reach
+  def test_a_replaced_input_box_and_conversation_still_stop_and_quit
+    with_mods("boxed,talk", long_answer(400, pause: 0.02), says("never"), cols: 100) do |screen, _server|
+      screen.wait_for("» ", "the input box of the plugin was not drawn")
+      screen.type("count")
+      screen.wait_for("» count")
+      screen.key(:enter)
+      screen.wait_for("user> count", "the conversation of the plugin was not drawn")
+      screen.wait_for("esc to interrupt")
+      screen.key(:esc)
+      screen.wait_for("Operation aborted", "Esc did not stop the run")
+      quit_by_two_presses(screen)
+    end
+  end
+
+  # ledger: REQ-SLOT-1 reach
+  def test_a_replaced_input_box_that_fails_gives_the_screens_own_box_back
+    with_mods("crashbox", says("answer-one"), cols: 120) do |screen, _server|
+      ready(screen)
+      screen.wait_for("Plugin crashbox failed: input_box: no box", "the failure was never told")
+      screen.type("hello")
+      input_shows(screen, "hello")
+      screen.key(:enter)
+      answered(screen, "answer-one")
+      quit(screen)
+    end
+  end
+
+  # A hook that waits far past any patience is ended by Esc.
+  def test_escape_ends_a_hook_that_is_waited_for
+    with_mods("slow", calls(["c1", "bash", { command: "echo ran" }]), says("never")) do |screen, server|
+      ready(screen)
+      ask(screen, "go")
+      screen.wait_for("$ echo ran", "the call never showed")
+      screen.wait_for("esc to interrupt")
+      screen.key(:esc)
+      screen.wait_for("Operation aborted", "Esc did not end the hook", within: 10)
+      quit(screen)
+
+      assert_equal 1, server.requests.size
+    end
+  end
+
+  # ledger: REQ-SLOT-2 reach
+  def test_effects_of_a_plugin_change_the_banner_the_words_and_the_tool_rows
+    with_mods("shine", calls(["c1", "bash", { command: "echo ran" }]), long_answer(80, pause: 0.03),
+              cols: 100, rows: 30) do |screen, _server|
+      screen.wait_for("a banner of a plugin", "the banner of the plugin was not drawn")
+      ask(screen, "go")
+      screen.wait_for("polishing: ", "the words of the plugin never showed")
+      screen.wait_for("seen bash", "nothing showed under the tool result")
+      answered(screen, "the-end")
+      quit(screen)
+    end
+  end
+
+  # ledger: REQ-SLOT-2 reach
+  def test_a_place_that_fails_is_told_once_and_the_screen_goes_on
+    with_kept_folders do |home, project|
+      with_mods("broken", says("answer-one"), says("answer-two"), home: home, project: project,
+                                                                   cols: 120) do |screen, _server|
+        ready(screen)
+        screen.wait_for("Plugin broken failed: above_input: cannot draw (RuntimeError)")
+        ask(screen, "one")
+        answered(screen, "answer-one")
+        ask(screen, "two")
+        answered(screen, "answer-two")
+
+        assert_equal 1, screen.text.scan("Plugin broken failed").size
+        quit(screen)
+      end
+      lines = logged(home).select { |line| line["where"] == "plugin.screen" }
+
+      assert_equal(["broken"], lines.map { |line| line.dig("plugin", "name") })
+    end
+  end
+
+  # ledger: REQ-HOOK-2 reach
+  def test_slash_hooks_shows_who_hooked_what_and_where_it_was_written
+    with_mods("guard", cols: 120, rows: 40) do |screen, _server|
+      ready(screen)
+      ask(screen, "/hooks")
+      screen.wait_for("All events", "the window of the hooks did not open")
+      screen.wait_until("tool_call was not listed") { screen.text.include?("tool_call") }
+      choose_row(screen, "tool_call")
+      screen.wait_for("1. guard")
+      screen.key(:enter)
+      screen.wait_for("Plugin: guard")
+
+      ["mods.rb:", "Blocks: yes", "Tools: bash", "Last run: not run yet", "Last error: none",
+       "errors.jsonl", "State: on"].each { |part| assert_includes screen.text, part }
+      3.times { screen.key(:esc) }
+      screen.wait_until("the window never closed") { !screen.text.include?("All events") }
+      quit(screen)
+    end
+  end
+
+  # ledger: REQ-HOOK-2 reach
+  def test_disabled_hooks_are_told_at_the_start_and_in_the_window
+    with_kept_folders do |home, project|
+      write_settings(home, { "disableAllHooks" => true })
+      with_mods("guard", calls(["c1", "bash", { command: "rm -r nothing" }]), says("answer-one"),
+                home: home, project: project, cols: 120) do |screen, server|
+        ready(screen)
+        screen.wait_for("disableAllHooks is set in your settings", "the start never said the hooks are off")
+        ask(screen, "go")
+        answered(screen, "answer-one")
+        ask(screen, "/hooks")
+        screen.wait_for("All hooks of plugins are off")
+
+        refute_includes conversation(server.requests.last), "removing is not allowed"
+        screen.key(:esc)
+        screen.wait_until("the window never closed") { !screen.text.include?("All events") }
+        quit(screen)
+      end
+    end
+  end
+
   def test_suspending_takes_the_title_and_the_progress_back_and_coming_back_sets_them_again
     with_screen(shell: PTYScreen::JOB_SHELL, env: TerminalEnv::WINDOWS) do |screen, _server|
       ready(screen)
@@ -2609,6 +2776,134 @@ class TUIEndToEndTest < Minitest::Test
           assert_equal [titled, told], [!titles(screen).empty?, !progress(screen).empty?], terminal.inspect
           assert_equal terminal.value?("no"), screen.output.include?("terminal.showTerminalTitle must be true or false")
         end
+      end
+    end
+  end
+
+  # Moves the choice of a list down to the row that begins with +name+.
+  def choose_row(screen, name)
+    20.times do
+      break if screen.text.include?("→ #{name}")
+
+      before = screen.text
+      screen.type("\e[B")
+      screen.wait_until("the choice never moved") { screen.text != before }
+    end
+    screen.key(:enter)
+  end
+
+  def test_a_hook_can_keep_the_session_from_being_left_moved_in_or_summarized
+    with_kept_folders do |home, project|
+      write_settings(home, { "compaction" => { "keepRecentTokens" => 100 } })
+      with_mods("keeper", says("one-done"), says("two-done"), home: home, project: project,
+                                                              cols: 120) do |screen, server|
+        ready(screen)
+        ask(screen, "first ask #{"word " * 200}")
+        answered(screen, "one-done")
+        ask(screen, "second ask #{"word " * 200}")
+        answered(screen, "two-done")
+        ask(screen, "/new")
+        screen.wait_for("A plugin hook kept the session as it is", "/new was not kept")
+        ask(screen, "/fork")
+        screen.wait_for("Fork from message")
+        screen.key(:enter)
+        screen.wait_until("the fork was not kept") { screen.text.scan("kept the session").size == 2 }
+        ask(screen, "/tree")
+        screen.wait_for("Session tree")
+        screen.type(UP)
+        screen.key(:enter)
+        screen.wait_until("the move was not kept") { screen.text.scan("kept the session").size == 3 }
+        ask(screen, "/compact")
+        screen.wait_for("a plugin hook cancelled the summary", "the summary was not left out")
+
+        assert_equal 2, server.requests.size
+        assert_includes screen.text, "two-done"
+        quit(screen)
+      end
+      assert_equal 1, session_files(home).size
+    end
+  end
+
+  def test_hooks_hear_a_fork_a_move_in_the_tree_a_resume_and_a_new_thinking_level
+    with_kept_folders do |home, project|
+      Dir.mktmpdir("tlruby-hooks") do |dir|
+        heard = File.join(dir, "events")
+        with_mods("recorder", says("one-done"), says("two-done"), home: home, project: project, cols: 120,
+                                                                   env: { "TLRUBY_TEST_EVENTS" => heard }) do |screen, _|
+          ready(screen)
+          ask(screen, "first ask")
+          answered(screen, "one-done")
+          ask(screen, "second ask")
+          answered(screen, "two-done")
+          ask(screen, "/tree")
+          screen.wait_for("Session tree")
+          screen.type(UP)
+          screen.key(:enter)
+          screen.wait_for("Navigated to selected point")
+          screen.key(:ctrl_c)
+          ask(screen, "/fork")
+          screen.wait_for("Fork from message")
+          screen.key(:enter)
+          screen.wait_for("Forked to new session")
+          screen.key(:ctrl_c)
+          ask(screen, "/resume")
+          screen.wait_for("Resume session")
+          screen.key(:enter)
+          screen.wait_for("Resumed session")
+          screen.type("/thinking low")
+          screen.key(:enter)
+          screen.key(:enter)
+          screen.wait_for("Thinking level: low")
+          screen.type("/model claude-opus-4-8")
+          screen.key(:enter)
+          screen.key(:enter)
+          screen.wait_for("Model: anthropic/claude-opus-4-8")
+          quit(screen)
+        end
+        names = File.readlines(heard, chomp: true)
+
+        ["session_before_tree", "session_tree", "session_before_fork", "session_shutdown fork", "session_start fork",
+         "session_before_switch resume", "session_shutdown resume", "session_start resume",
+         "thinking_level_select", "model_select set"].each { |line| assert_includes names, line }
+      end
+    end
+  end
+
+  def test_a_status_line_and_a_notice_of_a_plugin_are_drawn_and_a_hidden_message_is_only_sent
+    with_mods("bar", says("answer-one"), cols: 100) do |screen, server|
+      ready(screen)
+      screen.wait_for("BAR claude-opus-5-5 · high", "the status line of the plugin was not drawn")
+      screen.wait_for("a notice of a plugin", "the notice was not drawn")
+      ask(screen, "hi")
+      answered(screen, "answer-one")
+
+      assert_includes conversation(server.requests.last), "a hidden word"
+      refute_includes screen.text, "a hidden word"
+      quit(screen)
+    end
+  end
+
+  def test_hooks_hear_the_session_being_named_left_and_a_shell_line_answered
+    Dir.mktmpdir("tlruby-hooks") do |dir|
+      heard = File.join(dir, "events")
+      with_mods("recorder,guard", says("answer-one"), env: { "TLRUBY_TEST_EVENTS" => heard },
+                                                      cols: 120) do |screen, _server|
+        ready(screen)
+        ask(screen, "one")
+        answered(screen, "answer-one")
+        ask(screen, "!secret")
+        screen.wait_for("answered by a hook", "the hook did not answer the shell line")
+        ask(screen, "/name later")
+        screen.wait_for("Session name set: later")
+        ask(screen, "/new")
+        screen.wait_for("New session started")
+        quit(screen)
+      end
+      names = File.readlines(heard, chomp: true)
+
+      ["session_start startup", "input interactive", "agent_settled", "session_info_changed later",
+       "session_before_switch new", "session_shutdown new", "session_start new", "session_shutdown quit"].each do |line|
+        assert_includes names, line
       end
     end
   end

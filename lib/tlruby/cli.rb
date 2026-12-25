@@ -48,7 +48,8 @@ module TLRuby
 
       def apply(context)
         context.service("tools", Tools::Pipeline.new(Registry.new(context, @names), asker: @asker,
-                                                                                    reporter: @reporter))
+                                                                                    reporter: @reporter,
+                                                                                    events: context.events))
       end
     end
 
@@ -139,17 +140,24 @@ module TLRuby
                                                                      images: !spec || spec.images?,
                                                                      reporter: @reporter)
         begin
+          if config.disable_all_hooks
+            kernel.registry.disable_plugin_hooks
+            choice.say("Warning: #{Hooks::DISABLED}")
+          end
           kernel.load(Session::Plugin.new(session, warnings: @err))
           require_relative "tools/todo"
           kernel.load(Tools::Todo::Plugin.new)
+          # These come from whoever called. Hooks or mods read from a project are
+          # loaded only once ProjectTrust says its folder is trusted.
           @plugins.each { |plugin| kernel.load(plugin) }
+          kernel.registry.pi.fire("session_start") { { reason: "startup" } }
           resources = resources_of(config, choice)
           setup = setup(choice, session, kernel, connection, chosen, custom, append, images)
           limits = @limits || config.limits
           retries = @retries || config.retry
           if @notices
             motion = TUI::Motion.new(@env, strength: config.motion)
-            show(prompts, chosen[1], setup, motion: motion, config: config) do |notice|
+            show(prompts, chosen[1], setup, motion: motion, config: config, registry: kernel.registry) do |notice|
               Live.new(@args, config: config, choice: choice, kernel: kernel, chosen: chosen, setup: setup,
                               folder: @folder, custom: custom, append: append, limits: limits, retries: retries,
                               home: @home, agent: @profile.folder, warnings: @err, notice: notice,
@@ -161,6 +169,7 @@ module TLRuby
             sent.include?(nil) ? 1 : converse(sent.compact, chosen[1], kernel, setup, limits: limits, retries: retries)
           end
         ensure
+          kernel.registry.pi.fire("session_shutdown") { { reason: "quit" } }
           kernel.plugins.reverse_each { |plugin| kernel.unload(plugin) }
         end
       end
@@ -222,12 +231,12 @@ module TLRuby
       end
 
       # The full screen, until the user leaves it.
-      def show(prompts, model, setup, motion:, config:)
+      def show(prompts, model, setup, motion:, config:, registry:)
         mouse = config.mouse
         app = @app = TUI::App.new(cwd: Dir.pwd, model: model, thinking: setup.thinking, home: @home,
                                 keys: TUI::Keybindings.load(@home, @env, folder: @profile.folder),
                                 motion: motion, mouse: mouse, profile: @profile.label,
-                                join_pasted_lines: config.join_pasted_lines, reporter: @reporter,
+                                join_pasted_lines: config.join_pasted_lines, reporter: @reporter, registry: registry,
                                 progress: TUI::TerminalProgress.new(@env, title: config.terminal_title,
                                                                           progress: config.terminal_progress))
         live = yield ->(text) { app.notice(text) }

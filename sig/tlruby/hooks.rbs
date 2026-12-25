@@ -1,0 +1,155 @@
+module TLRuby
+  class Hooks
+    # A hook's value and answer depend on its point, so the registry cannot
+    # name their types: +untyped+ here is whatever the point carries.
+    type following = ^(?untyped changed) -> untyped
+    type wrapper = ^(untyped value, following after) -> untyped # untyped: see above
+    type accept = ^(untyped answer) -> bool # untyped: see above
+
+    class Last
+      attr_accessor seconds: Float?
+      attr_accessor error: String?
+
+      def initialize: () -> void
+    end
+
+    class Listed
+      attr_reader serial: Integer
+      attr_reader point: String
+      attr_reader plugin: String
+      attr_reader order: Integer
+      attr_reader guard: bool
+      attr_reader only: Array[String]?
+      attr_reader at: String
+      attr_reader seconds: Float?
+      attr_reader error: String?
+      attr_reader off: String?
+      attr_reader built_in: bool
+
+      def initialize: (serial: Integer, point: String, plugin: String, order: Integer, guard: bool,
+                       only: Array[String]?, at: String, seconds: Float?, error: String?, off: String?,
+                       built_in: bool) -> void
+    end
+
+    DISABLED: String
+
+    class Entry < Data
+      attr_reader plugin: String
+      attr_reader at: String
+      attr_reader last: Last
+      attr_reader point: String
+      attr_reader order: Integer
+      attr_reader serial: Integer
+      attr_reader only: Array[String]?
+      attr_reader limit: Watch::limit?
+      attr_reader guard: bool
+      # untyped: a wrapper takes (value, following), an observer its payload.
+      attr_reader handler: untyped
+
+      def initialize: (plugin: String, point: String, order: Integer, serial: Integer, only: Array[String]?,
+                       limit: Watch::limit?, guard: bool, handler: untyped, at: String, last: Last) -> void # untyped: see handler
+      def self.new: (plugin: String, point: String, order: Integer, serial: Integer, only: Array[String]?,
+                     limit: Watch::limit?, guard: bool, handler: untyped, at: String, last: Last) -> instance # untyped: see handler
+    end
+
+    class Refused < StandardError
+    end
+
+    class AlreadyRun < StandardError
+    end
+
+    class Hung < StandardError
+    end
+
+    class Interrupted < StandardError
+    end
+
+    class Run
+      attr_reader entries: Array[Entry]
+      attr_reader core: ^(untyped value) -> untyped # untyped: whatever the point carries
+      attr_reader accept: accept?
+      attr_reader repeatable: bool
+      attr_accessor refused: Refused?
+      attr_accessor interrupted: bool
+
+      # untyped: as the reader of core
+      def initialize: (Array[Entry] entries, ^(untyped value) -> untyped core, accept? accept,
+                       bool repeatable) -> void
+    end
+
+    class ToolRequest < Data
+      attr_reader id: String
+      attr_reader name: String
+      attr_reader arguments: Hash[String, LLM::json]
+
+      def initialize: (id: String, name: String, arguments: Hash[String, LLM::json]) -> void
+      def self.new: (id: String, name: String, arguments: Hash[String, LLM::json]) -> instance
+      def with: (**untyped changes) -> ToolRequest # untyped: any of the members above
+    end
+
+    LIMIT: Float
+
+    @watch: Watch
+    @around: Hash[String, Array[Entry]]
+    @observers: Hash[String, Array[Entry]]
+    @disabled: bool
+    @built_in: Hash[String, bool]
+    @serial: Integer
+
+    def self.within: [T] (Watch::limit seconds) { () -> T } -> T
+
+    SIGNAL: Symbol
+    POLL: Float
+
+    # The signal of a run, which says whether it was stopped.
+    interface _Signal
+      def aborted?: () -> bool
+    end
+
+    def self.interrupted_by: [T] (_Signal? signal) { () -> T } -> T
+    def self.current_signal: () -> _Signal?
+    def self.masked: (String text) -> String
+    def self.wait: (Thread worker, Watch::limit seconds) -> void
+
+    def unmark: (String plugin) -> untyped # untyped: nothing reads it
+
+    def hooked?: (String point) -> bool
+
+    def self.frozen: (untyped value) -> untyped # untyped: see above
+
+    def initialize: (Watch watch) -> void
+    def around: (String point, plugin: String, ?order: Integer, ?only: (String | Array[String])?, ?limit: Watch::limit?,
+                 ?guard: bool, ?at: Array[untyped]?) # untyped: what source_location gives
+        { (untyped value, following after) -> untyped } -> (^() -> void) # untyped: see above
+    def call: (String point, untyped value, ?subject: String?, ?accept: accept?, ?repeatable: bool) # untyped: see above
+        { (untyped value) -> untyped } # untyped: see above
+        -> untyped # untyped: see above
+    def observe: (String event, Plugin::hook handler, ?plugin: String, ?at: Array[untyped]?, ?blocks: bool) # untyped: see at
+        -> (^() -> void) # untyped: what source_location gives
+    def built_in: (*String plugins) -> untyped # untyped: nothing reads it
+    def disable: () -> void
+    def disabled?: () -> bool
+    def catalog: () -> Array[Listed]
+    def observers: (String event) -> Array[Plugin::hook]
+    def emit: (String event, untyped payload) -> void # untyped: see above
+    def list: () -> Array[[String, String, Integer]]
+
+    private
+
+    def list_of: (String point) -> Array[Entry]
+    def watching: (String event) -> Array[Entry]
+    def runs?: (Entry entry) -> bool
+    def place: (Array[untyped]? location) -> String # untyped: what source_location gives
+    def timed: (Plugin::hook handler, Last last) -> Plugin::hook
+    def listed: (Entry entry, Integer order) -> Listed
+    def step: (Run run, Integer index, untyped value) -> untyped # untyped: see above
+    def ask: (Run run, Integer index, Entry entry, untyped value) -> untyped # untyped: see above
+    def without: (Run run, Integer index, untyped value, [untyped]? passed, Exception? below) # untyped: see above
+        -> untyped # untyped: see above
+    def over?: (Entry entry, Float seconds) -> bool
+    def late: (Entry entry, Float seconds) -> String
+    # untyped: the value the hook was given
+    def failure: (Entry entry, String problem, Exception? error, untyped value) -> String
+    def refuse: (Run run, Entry entry, String reason, ran: boolish) -> bot
+  end
+end

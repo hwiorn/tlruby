@@ -1,0 +1,59 @@
+module TLRuby
+  module TUI
+    # /hooks: the hooks that are set, to be looked at and nothing else.
+    class HooksWindow
+      ALL: String
+      NONE: String
+      NONE_HERE: String
+      GONE: String
+      OFF: String
+
+      # One screen: its heading, its list and what it says of an empty list.
+      class Screen
+        attr_reader heading: String
+        attr_reader items: Array[Picker::Item]
+        attr_reader empty: String
+
+        def initialize: (heading: String, items: Array[Picker::Item], empty: String) -> void
+      end
+
+      # A screen of the window: its kind and the event's name or hook's serial.
+      type at = [Symbol, String | Integer | nil]
+
+      @hooks: Hooks
+      @log: String
+      @path: Array[at]
+      @places: Array[Integer]
+      @width: Integer
+      @height: Integer
+      @shown: Screen?
+      @picker: Picker
+
+      def initialize: (hooks: Hooks, log: String) -> void
+      def selected: () -> Picker::Item?
+      def perform: (String action) -> Picker::outcome?
+      def type: (String text) -> :handled
+      def resize: (Integer width, Integer height) -> void
+      def rows: () -> Array[Array[Picker::run]]
+      def cursor: () -> [Integer, Integer]?
+
+      private
+
+      def back: () -> (:handled | :cancelled)
+      def open: () -> :handled
+      def place: () -> Integer
+      def refresh: () -> void
+      def same?: (Screen one, Screen other) -> bool
+      def screen_of: (Symbol kind, String | Integer | nil subject) -> Screen
+      def heading: (String title) -> String
+      def by_event: () -> Hash[String, Array[Hooks::Listed]]
+      def top: () -> Screen
+      def all: () -> Screen
+      def event: (String name) -> Screen
+      def hook: (Integer serial) -> Screen
+      def detail: (String name, Hooks::Listed found, Array[Hooks::Listed] held) -> String
+      def count: (Integer number) -> String
+      def item: (String title, String description, at value, ?marks: Array[String]) -> Picker::Item
+    end
+  end
+end

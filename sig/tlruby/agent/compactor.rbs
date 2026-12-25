@@ -33,6 +33,7 @@ module TLRuby
       @stuck: bool
       @failed: bool
       @reporter: Reporter?
+      @events: PiHooks
 
       # What the error log is told of a summary that failed.
       class SummaryFailed < StandardError
@@ -42,7 +43,8 @@ module TLRuby
       # what the summary comes to.
       type wait = ^(Compaction::Result result) -> (Context | Symbol)
 
-      def initialize: (session: Session::Store, ?settings: Compaction::Settings, ?now: ^() -> Time, ?reporter: Reporter?) -> void
+      def initialize: (session: Session::Store, ?settings: Compaction::Settings, ?now: ^() -> Time, ?reporter: Reporter?,
+                       ?events: PiHooks) -> void
       def prompted: () -> void
       def halted?: () -> bool
       def check: (LLM::AssistantMessage reply, Context context) -> Symbol
@@ -55,6 +57,7 @@ module TLRuby
 
       private
 
+      def skipped: (Compaction::Plan plan) -> Compaction::Result
       def asked_until_it_stands: (Compaction::Plan plan, Context context, String reason, Cancel signal, String? instructions,
                                   Array[String] queued, wait? wait) ?{ (Event event) -> void } -> Compaction::Result
       def add_counts: (LLM::Usage spent, LLM::Usage usage) -> void

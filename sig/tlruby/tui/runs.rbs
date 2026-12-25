@@ -1,0 +1,20 @@
+module TLRuby
+  module TUI
+    module Runs
+      type style = Symbol | Ratatui::Style
+      type run = [String, style]
+      type row = Array[run]
+
+      EMPTY: Array[bot]
+
+      def self.cells: (row row) -> Integer
+      # untyped: what a plugin answered, not yet known to be rows.
+      def self.problem: (untyped rows, Integer width, Integer room) -> String?
+      def self.row?: (untyped row) -> bool # untyped: as problem
+      def self.clean: (row row) -> row
+      def self.plain: (row row) -> row
+      def self.rgb?: (Ratatui::Color? color) -> bool
+      def self.line: (row row) -> Ratatui::Line
+    end
+  end
+end

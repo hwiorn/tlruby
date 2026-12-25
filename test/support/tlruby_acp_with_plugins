@@ -30,6 +30,16 @@ class Noisy
   end
 end
 
+# Hooks under Pi's names: changes what the editor sends and blocks every write.
+class Hooked
+  def name = "hooked"
+
+  def apply(context)
+    context.on("input") { |event| { action: "transform", text: "#{event[:text]} (#{event[:source]})" } }
+    context.on("tool_call", tool: "write") { |_event| { block: true, reason: "no writing here" } }
+  end
+end
+
 asked = ENV.fetch("TLRUBY_TEST_PLUGINS", "").split(",")
-plugins = { "ask" => AskBeforeWriting, "noisy" => Noisy }.values_at(*asked).map(&:new)
+plugins = { "ask" => AskBeforeWriting, "noisy" => Noisy, "hooked" => Hooked }.values_at(*asked).map(&:new)
 exit TLRuby::CLI.run(ARGV, plugins: plugins)

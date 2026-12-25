@@ -1,0 +1,40 @@
+module TLRuby
+  class Watch
+    STRIKES: Integer
+    MONOTONIC: ^() -> Float
+
+    class Problem < StandardError
+    end
+
+    # A time limit in seconds, as a plugin writes it.
+    type limit = Integer | Float
+
+    # untyped: what the plugin was given, which the error log takes apart.
+    type report = ^(String owner, String text, Exception? error, untyped data) -> void
+
+    @report: report
+    @clock: ^() -> Float
+    @strikes: Hash[[String, String], Integer]
+    @off: Hash[[String, String], bool]
+    @said: Hash[[String, String, String], bool]
+
+    def initialize: (report report, ?clock: ^() -> Float) -> void
+    def now: () -> Float
+    def off?: (String owner, Symbol | String point) -> bool
+    def took: (String owner, Symbol | String point, Float seconds, limit? limit) -> void
+    def late: (String owner, Symbol | String point, Float seconds, limit limit) -> String
+    # untyped: as in report
+    def failed: (String owner, Symbol | String point, String problem, ?off: bool, ?error: Exception?,
+                 ?data: untyped) -> void # untyped: as in report
+    # untyped: what the plugin's code gave, which the caller checks
+    def run: (String owner, Symbol | String point, limit? limit) { () -> untyped } -> [bool, untyped]
+    def forget: (String owner) -> void
+
+    private
+
+    # untyped: as in report
+    def say: (String owner, Symbol | String point, String kind, String text, ?error: Exception?,
+              ?data: untyped) -> void # untyped: as in report
+    def one_line: (String text) -> String
+  end
+end

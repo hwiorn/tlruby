@@ -20,25 +20,33 @@ module TLRuby
 
     class Context
       @tools: Hash[String, _Tool]
-      @hooks: Hash[String, Array[hook]]
+      @registry: Registry
       # Each service has its own interface; whoever asks for it names it.
       @services: Hash[String, untyped]
-      @owner: String?
+      @owner: String
       @reporter: Reporter?
       @disposers: Array[^() -> void]
       @provided: Array[String]
       @injected: Array[String]
+      @screen: Screen?
 
       attr_reader provided: Array[String]
 
       # The values of +services+ are untyped for the reason given at @services.
-      def initialize: (Hash[String, _Tool] tools, Hash[String, Array[hook]] hooks, Hash[String, untyped] services,
-                       ?owner: String?, ?reporter: Reporter?) -> void
+      def initialize: (Hash[String, _Tool] tools, Registry registry, Hash[String, untyped] services,
+                       owner: String, ?reporter: Reporter?) -> void
 
       def tool: (_Tool tool) -> void
       def tools: () -> Array[_Tool]
       def hooks: (String event) -> Array[hook]
       def hook: (String event) { (untyped payload) -> untyped } -> void # payload and answer: see `hook`
+      def screen: () -> Screen
+      def around: (String point, ?order: Integer, ?only: (String | Array[String])?, ?limit: Watch::limit?, ?guard: bool)
+          { (untyped value, Hooks::following after) -> untyped } -> void # untyped: see Hooks
+      def events: () -> PiHooks
+      # untyped: a hook may return anything, and only a Hash is read.
+      def on: (String name, ?tool: String | Array[String] | nil, ?guard: bool, ?limit: Watch::limit)
+              { (PiHooks::fields event) -> untyped } -> (^() -> void) # untyped: as above
       def service: (String name, untyped object) -> void # object: see @services
       def inject: (String name) -> untyped # see @services
       def on_dispose: () { () -> void } -> void

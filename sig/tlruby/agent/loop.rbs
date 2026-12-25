@@ -52,6 +52,8 @@ module TLRuby
       @todo: TodoGuard?
       @first: Integer
       @replaced: Array[LLM::message]
+      @events: PiHooks
+      @run_prompt: String?
 
       # The Pause the last run stopped with, or nil.
       attr_reader paused: LLM::Pause?
@@ -75,7 +77,7 @@ module TLRuby
                        ?system_prompt: String?, ?thinking: String?, ?clock: ^() -> Float, ?retries: LLM::Retry,
                        ?context_window: Integer?, ?on_overflow: (^(LLM::AssistantMessage reply) -> void)?, ?spec: Models::Model?,
                        ?gate: LLM::Limit::Gate?, ?keep_pause: (^(LLM::Pause? pause) -> void)?,
-                       ?compactor: Compactor?, ?todo: TodoGuard?) -> void
+                       ?compactor: Compactor?, ?todo: TodoGuard?, ?events: PiHooks) -> void
 
       # What the last run added to the conversation.
       def run_messages: () -> Array[LLM::message]
@@ -139,7 +141,7 @@ module TLRuby
       def overflow: (LLM::AssistantMessage reply, Tools::_Signal? signal, listener emit) -> (Verdict | Symbol)?
       def recover: (LLM::AssistantMessage reply, Tools::_Signal? signal, listener emit) -> (Verdict | Symbol)?
       def too_long: (LLM::AssistantMessage reply, String why) -> Verdict
-      def add: (LLM::message message, listener emit) -> void
+      def add: (LLM::message message, listener emit) -> LLM::message
       def answer: (Array[LLM::ToolCall] calls, Tools::_Signal? signal, listener emit) -> Array[Tools::Result]
       def refuse: (Array[LLM::ToolCall] calls, listener emit) -> Array[Tools::Result]
       def deliver: (Array[LLM::ToolCall] calls, Array[Tools::Result] results, String? warning,
@@ -152,6 +154,9 @@ module TLRuby
       def conclude: (Verdict verdict) -> Verdict
       def break_off: (Verdict::kind kind, String reason) -> void
       def tell: (String? notice) -> void
+      def before_start: (Array[LLM::UserMessage] prompts) -> [Array[PiHooks::Values::CustomMessage], String?, Verdict?]
+      def sending: (Hash[Symbol, untyped] payload) -> void # untyped: the body in the provider's own shape
+      def failed: (LLM::AssistantMessage reply, String why) -> LLM::AssistantMessage
       def run_together: (Array[LLM::ToolCall] calls, Array[Tools::Pipeline::Prepared | Tools::Result] outcomes,
                          Tools::_Signal? signal, listener emit) -> Array[Tools::Result]
       # Sends the call's index, then its result or a partial one.

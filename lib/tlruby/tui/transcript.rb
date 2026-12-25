@@ -12,6 +12,7 @@ require_relative "../modes/print"
 require_relative "markdown"
 require_relative "scrollback_places"
 require_relative "selection"
+require_relative "tool_shown"
 
 module TLRuby
   module TUI
@@ -233,6 +234,7 @@ module TLRuby
           @block = block
           @tail = +"".b
           @seen = 0
+          @text = +""
           # The complete lines written, and whether the last one was cut where
           # it had no end.
           @complete = 0
@@ -246,9 +248,17 @@ module TLRuby
           added = text.byteslice(@seen, text.bytesize).to_s
           @tail << added.b
           @seen = text.bytesize
+          @text = text
           write
           added
         end
+
+        # Whether +text+ begins with all that was read, so that the rest of it
+        # can be added.
+        def continued_by?(text) = !!text && text.byteslice(0, @seen).to_s.b == @text.byteslice(0, @seen).to_s.b
+
+        # Takes all that was written of the block off the screen.
+        def clear = @page.write(self, 0, [])
 
         # The last +count+ rows as they are on the screen.
         def last(_width, count, _at = nil) = @page.rows_of(self, count)
@@ -359,12 +369,12 @@ module TLRuby
                  else
                    preview.map { |line| Scrollback::Line.new(runs: [[line, :output]], kind: :preview) }
                  end
-          [Scrollback::Line.new(kind: :blank), header(nil), *said]
+          [Scrollback::Line.new(kind: :blank), header(nil), *said, *plugin_lines]
         end
 
         # The line that says what is called and how it stands at +at+.
         def header(at)
-          marker = @effects.marker(@state, at: at, began: @began, ended: @ended).map do |span|
+          marker = @effects.marker(@state, at: at, began: @began, ended: @ended, tool: shown_to_plugins).map do |span|
             [span.content, span.style || STYLES.fetch(:text)] #: Cells::run
           end
           Scrollback::Line.new(runs: [[title, :tool], ["  ", :text], *marker], kind: :title)
@@ -376,6 +386,26 @@ module TLRuby
         def still?(at) = @state != :running && !moving?(at)
 
         private
+
+        # The call as plugins are told of it, one for each state, or nil with
+        # no plugins to tell.
+        def shown_to_plugins
+          return unless @effects.plugins
+
+          shown = @shown_to_plugins
+          return shown if shown && shown.state == @state
+
+          @shown_to_plugins = ToolShown.new(name: @name, arguments: @arguments, state: @state,
+                                            failed: @state == :failed)
+        end
+
+        def plugin_lines
+          plugins = @effects.plugins
+          tool = shown_to_plugins
+          return [] unless plugins && tool
+
+          plugins.plugin_rows_under(tool).map { |runs| Scrollback::Line.new(runs: runs, kind: :output) }
+        end
 
         def title
           @title ||= begin

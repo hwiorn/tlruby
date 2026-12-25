@@ -70,7 +70,12 @@ module TLRuby
         nil
       end
 
-      def self.message(said) = { "type" => "message", "message" => said.to_h }
+      # A message a plugin's hook added says itself what is kept of it.
+      def self.message(said)
+        return said.public_send(:record) if said.respond_to?(:record)
+
+        { "type" => "message", "message" => said.to_h }
+      end
 
       def self.model_change(provider, model) = { "type" => "model_change", "provider" => provider, "modelId" => model }
 

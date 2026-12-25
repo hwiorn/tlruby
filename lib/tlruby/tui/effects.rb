@@ -74,6 +74,10 @@ module TLRuby
 
       def moves? = @motion.moves?
 
+      # Who changes the marks and adds rows for plugins (TUI::App), or nil.
+      # @dynamic plugins, plugins=
+      attr_accessor :plugins
+
       def background = @motion.background
 
       # Takes up what the terminal has said since the start.
@@ -88,10 +92,14 @@ module TLRuby
         head + phrase(activity, at) + note(activity, at, timed)
       end
 
+      # The icon alone, as #frame puts it at the head.
+      def icon(activity, at) = gem(activity.phase, (at - activity.since if moves?))
+
       # The small stone and the word of a tool call that is :running, :done or
       # :failed. It began at +began+ and ended at +ended+, each nil when it was
-      # not seen to happen. A nil +at+ gives the still picture.
-      def marker(state, at:, began:, ended:)
+      # not seen to happen. A nil +at+ gives the still picture. +tool+ is the
+      # call as plugins are told of it.
+      def marker(state, at:, began:, ended:, tool: nil)
         live = at if at && marker_moves?(state, at: at, began: began, ended: ended)
         age = live - ended if live && ended
         stone = if age
@@ -100,7 +108,11 @@ module TLRuby
                 else
                   small(state, live, began)
                 end
-        [stone, SPACE, Ratatui::Span.styled(WORDS.fetch(state), age ? flash(state, age) : @quiet.fetch(state))]
+        built = [stone, SPACE, Ratatui::Span.styled(WORDS.fetch(state), age ? flash(state, age) : @quiet.fetch(state))]
+        plugins = @plugins
+        return built unless plugins && tool
+
+        plugins.plugin_marker(built, state, at: at, began: began, ended: ended, tool: tool)
       end
 
       def marker_width(state) = WORDS.fetch(state).size + 2
@@ -300,6 +312,9 @@ module TLRuby
         colour = GemIcon.rgb(state == :failed ? GemIcon::AMBER : GemIcon::EMERALD)
         early ? style.fg(GemIcon.rgb(DARK)).bg(colour) : style.fg(colour)
       end
+
+      # A plugin's words or icon stand beside these.
+      public :phrase, :note
     end
   end
 end

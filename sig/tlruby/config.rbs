@@ -100,6 +100,7 @@ module TLRuby
     attr_reader join_pasted_lines: bool
     attr_reader terminal_title: bool
     attr_reader terminal_progress: bool
+    attr_reader disable_all_hooks: bool
     attr_reader notices: Array[String]
     attr_reader context_files: SystemPrompt::Instructions::Settings
     attr_reader catalog: Models::Catalog

@@ -78,6 +78,11 @@ module TLRuby
       # +resent+ counts the requests the client sent again.
       # @dynamic settings, resent
       attr_reader :settings, :resent
+      # @dynamic listener=, rewriter=
+      # Who is told of each response of #post, refused ones too, or nil.
+      attr_writer :listener
+      # What changes the headers #post sends, or nil.
+      attr_writer :rewriter
 
       def self.retryable?(message)
         text = message.error_message
@@ -90,6 +95,8 @@ module TLRuby
       def initialize(settings = Settings.new, clock: -> { Process.clock_gettime(Process::CLOCK_MONOTONIC) },
                      pause: ->(seconds) { sleep(seconds) }, random: -> { rand }, now: -> { Time.now }, resends: nil)
         @settings = settings
+        @listener = nil
+        @rewriter = nil
         @clock = clock
         @pause = pause
         @random = random
@@ -151,6 +158,8 @@ module TLRuby
       def post(http, uri, headers, body, signal:, refusal:)
         allowed = [settings.provider_max_retries, @resends].compact.min.to_i
         retries_made = 0
+        rewriter = @rewriter
+        headers = rewriter.call(headers) if rewriter
         loop do
           response = nil #: Net::HTTPResponse?
           accepted = false
@@ -158,6 +167,7 @@ module TLRuby
           begin
             http.post(uri, headers, body) do |received|
               response = received
+              @listener&.call(received)
               if received.code == "200"
                 accepted = true
                 yield received

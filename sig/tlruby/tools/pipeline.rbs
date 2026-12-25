@@ -118,9 +118,10 @@ module TLRuby
       @registry: _Registry
       @asker: _Asker?
       @reporter: Reporter?
+      @events: PiHooks
       @files: FileQueue
 
-      def initialize: (_Registry registry, ?asker: _Asker?, ?reporter: Reporter?) -> void
+      def initialize: (_Registry registry, ?asker: _Asker?, ?reporter: Reporter?, ?events: PiHooks) -> void
       def tools: () -> Array[TLRuby::Plugin::_Tool]
       def call: (LLM::ToolCall tool_call, ?signal: _Signal?) ?{ (Result partial) -> void } -> Result
       def prepare: (LLM::ToolCall tool_call, ?signal: _Signal?) -> (Prepared | Result)
@@ -131,7 +132,7 @@ module TLRuby
       def prepared_call: (_Runnable tool, LLM::ToolCall call) -> LLM::ToolCall
       def gate: (LLM::ToolCall call, Hash[String, LLM::json] arguments) -> (Hash[String, LLM::json] | Result)
       def run: (Prepared prepared, _Signal? signal) ?{ (Result partial) -> void } -> Result
-      def review: (LLM::ToolCall call, Result result) -> Result
+      def review: (Prepared prepared, Result result) -> Result
       def sendable: (Prepared prepared, Result result, _Signal? signal) -> Result
       def traced: [T] (String where, _Runnable tool, Hash[String, LLM::json] arguments) { () -> T } -> T
       def expected?: (_Runnable tool, Exception error) -> bool
