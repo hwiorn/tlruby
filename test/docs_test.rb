@@ -1,0 +1,189 @@
+# frozen_string_literal: true
+
+require "test_helper"
+require "support/fake_host"
+require "tlruby/cli/args"
+require "tlruby/config"
+require "tlruby/tui/builtin_commands"
+require "tlruby/tui/keybindings"
+require "tlruby/tui/todo_command"
+
+# The README and the user guide against the code: what tlruby takes is written
+# down, and what is written down is there.
+class DocsTest < Minitest::Test
+  ROOT = File.dirname(__dir__)
+  PAGES = ["README.md", *Dir["docs/guide/*.md", base: ROOT].sort].freeze
+  # Named only where the README says what comes later.
+  LATER_COMMANDS = %w[mcp].freeze
+
+  # The part of the screen /todo works with.
+  class TodoHost
+    def todo_board = raise(NotImplementedError)
+
+    def open_todos(_editor) = nil
+
+    def notice(_text, _kind = :note) = nil
+  end
+
+  def self.page(name) = (@pages ||= {})[name] ||= File.read(File.join(ROOT, name), encoding: Encoding::UTF_8)
+
+  def self.source(name) = File.read(File.join(ROOT, name), encoding: Encoding::UTF_8)
+
+  def page(name)
+    assert_includes PAGES, name, "#{name} is not written"
+    self.class.page(name)
+  end
+
+  def all = PAGES.map { self.class.page(it) }.join("\n")
+
+  # The rows of the tables of +name+ whose first cell is one code span.
+  def rows(name)
+    page(name).scan(/^\| `([^`]+)` \|(.*)\|$/).map { |first, rest| [first, rest.split("|").map(&:strip)] }
+  end
+
+  def help_options
+    TLRuby::CLI::Args::HELP.scan(/^  (-\S.*?)(?:\s{2,}|$)/).flatten.flat_map { it.scan(/(?<![\w<])--?[a-z][a-z-]*/) }
+  end
+
+  # In some page, and in the table of all options.
+  def test_every_option_of_help_is_in_the_documents
+    table = page("docs/guide/usage.md").split(/^## All options$/).fetch(1)
+    missing = help_options.reject { |option| table.match?(/(?<![\w-])#{Regexp.escape(option)}(?![\w-])/) }
+
+    refute_empty help_options
+    assert_empty missing, "options of --help that the table of all options does not name"
+  end
+
+  def test_every_option_in_the_documents_is_one_tlruby_knows
+    named = all.scan(/(?<![\w-])--[a-z][a-z-]+/).uniq
+    # IGNORED are accepted and do nothing, LATER are refused by name.
+    args = TLRuby::CLI::Args
+    known = help_options + args::IGNORED + args::LATER + args::LATER_WITH_VALUE
+
+    assert_empty named - known, "options the pages name that tlruby does not take"
+  end
+
+  def commands
+    registry = TLRuby::TUI::Commands.new { nil }
+    TLRuby::TUI::BuiltinCommands.register(registry, FakeHost.new)
+    TLRuby::TUI::TodoCommand.register(registry, TodoHost.new)
+    registry.names
+  end
+
+  def test_every_slash_command_is_in_the_documents_and_every_one_there_exists
+    named = all.scan(%r{`/([a-z]+)(?=[` ])}).flatten.uniq
+
+    assert_empty commands - named, "commands no page names"
+    assert_empty named - commands - LATER_COMMANDS, "commands the pages name that there are not"
+  end
+
+  # The settings tlruby reads, a nested one with a dot, taken from the code.
+  def settings_read
+    code = self.class.source("lib/tlruby/config.rb")
+    reading = code[/def settings_of.*?(?=def project_settings)/m]
+    top = reading[/%w\[([\w ]+)\]\.each do \|key\|\n\s+value = source\.string/, 1].split
+    top += reading.scan(/(?:found\["|source\.object\(found, ")(\w+)"/).flatten
+    top += TLRuby::Config::SKILL_KEYS
+    top.uniq.flat_map { |key| nested(key)&.map { "#{key}.#{it}" } || [key] }
+  end
+
+  def nested(key)
+    retried = TLRuby::Config::DEFAULT_RETRY
+    case key
+    when "terminal" then TLRuby::Config::TERMINAL_SWITCHES
+    when "limits" then TLRuby::Config::LIMITS
+    when "todo" then TLRuby::Todo::Settings::KEYS
+    when "retry"
+      ["enabled", *(retried.keys - ["provider"]), *retried.fetch("provider").keys.map { "provider.#{it}" }]
+    when "compaction"
+      code = self.class.source("lib/tlruby/compaction.rb")[/def self\.problem\(found\).*?(?=def self\.read)/m]
+      code.scan(/found\["(\w+)"\]/).flatten + code[/%w\[([\w ]+)\]/, 1].split
+    when "statusArea"
+      self.class.source("lib/tlruby/mods/status_area/options.rb").scan(/value(?:\.fetch\(|\[)"(\w+)"/).flatten
+    when "contextFiles"
+      self.class.source("lib/tlruby/instructions.rb")[/value\.keys - %w\[([\w ]+)\]/, 1].split
+    end
+  end
+
+  def setting_rows = rows("docs/guide/settings.md").reject { |key, _| key.match?(/\A[A-Z]/) }.to_h
+
+  def test_every_setting_tlruby_reads_is_documented_and_every_documented_one_is_read
+    read = settings_read
+    written = setting_rows.keys
+
+    assert_operator read.size, :>, 30, "the keys could not be read from the code"
+    assert_empty read - written, "settings with no row in docs/guide/settings.md"
+    assert_empty written - read, "rows of docs/guide/settings.md that tlruby does not read"
+  end
+
+  def test_the_documented_defaults_and_project_limits_are_those_of_the_code
+    table = setting_rows
+    default = ->(key) { table.fetch(key).fetch(1).delete("`") }
+    retried = TLRuby::Config::DEFAULT_RETRY
+
+    %w[maxRetries baseDelayMs maxAgentDelayMs].each do |key|
+      assert_equal retried.fetch(key).to_s, default.call("retry.#{key}"), "retry.#{key}"
+    end
+    retried.fetch("provider").each do |key, value|
+      assert_equal value.to_s, default.call("retry.provider.#{key}"), "retry.provider.#{key}"
+    end
+    assert_equal TLRuby::Config::DEFAULT_MOTION, default.call("motion")
+    assert_equal TLRuby::Config::DEFAULT_TOOLS.join(", "), default.call("defaultTools")
+    assert_equal TLRuby::Agent::Limits::DEFAULT_REPEATS.to_s, default.call("limits.repeats")
+    (TLRuby::Config::NOT_FOR_A_PROJECT & table.keys).each do |key|
+      assert_equal "no", table.fetch(key).fetch(2), "a project cannot set #{key}"
+    end
+  end
+
+  def test_every_key_action_is_documented_with_its_default_keys
+    written = rows("docs/guide/keys.md").to_h { |action, cells| [action, cells.fetch(0).scan(/`([^`]+)`/).flatten] }
+
+    assert_equal TLRuby::TUI::Keybindings::DEFAULTS.to_h { |action, keys| [action, keys.to_a] }, written
+  end
+
+  def program = @program ||= (Dir["lib/**/*.rb", base: ROOT] + ["bin/tlruby"]).map { self.class.source(it) }.join
+
+  def test_every_environment_variable_in_the_documents_is_read_and_those_of_tlruby_are_documented
+    named = all.scan(/(?<![$\w])[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+(?![\w.])/).uniq
+
+    assert_empty(named.reject { program.include?(it) }, "variables the pages name that nothing reads")
+    assert_empty program.scan(/"(TLRUBY_[A-Z_]+)"/).flatten.uniq - named - ["TLRUBY_VERSION"],
+                 "variables of tlruby that no page names"
+  end
+
+  # The anchor of a heading, as Git hosts make them.
+  def anchors(name)
+    self.class.page(name).scan(/^#+ (.+)$/).flatten.map { it.downcase.gsub(/[^\w\- ]/, "").tr(" ", "-") }
+  end
+
+  def test_every_link_in_the_documents_leads_to_a_file_and_a_heading
+    PAGES.each do |name|
+      page(name).scan(/\]\(([^)]+)\)/).flatten.grep_v(%r{\Ahttps?://}).each do |link|
+        path, anchor = link.split("#", 2)
+        target = path.empty? ? name : File.expand_path(path, "/#{File.dirname(name)}").delete_prefix("/")
+
+        assert File.file?(File.join(ROOT, target)), "#{name}: #{link} leads to no file"
+        assert_includes anchors(target), anchor, "#{name}: #{link} leads to no heading" if anchor
+      end
+    end
+  end
+
+  def test_every_file_the_documents_name_is_in_the_project_or_known_to_the_program
+    named = all.scan(%r{`([^`\s*]+\.(?:jsonl|json|md|rb)|(?:bin|exe|lib)/[\w./-]+)`}).flatten.uniq
+    # A name with a placeholder such as <id> in it is of no one file.
+    named.reject! { File.basename(it).include?("<") }
+
+    refute_empty named
+    named.each do |path|
+      next if File.exist?(File.join(ROOT, path))
+
+      refute_match(%r{\A(?:bin|exe|lib|docs)/}, path, "#{path} is not in the project")
+      assert_includes program, File.basename(path), "no part of tlruby knows a file named #{path}"
+    end
+  end
+
+  def test_no_page_marks_something_as_not_there_yet
+    assert_operator PAGES.size, :>, 1, "there is no user guide"
+    PAGES.each { refute_match(/NOT YET|TODO:|TBD/, self.class.page(it), it) }
+  end
+end

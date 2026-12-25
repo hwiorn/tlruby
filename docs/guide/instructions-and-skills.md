@@ -1,0 +1,70 @@
+# Instructions and skills
+
+## Instruction files
+
+tlruby adds instructions from files to the system prompt, and names them at the
+start. Your own file comes from the profile folder. Then come the files of each
+folder from the top of the disk down to the folder you are in.
+
+In one folder, the first of these that is there is read:
+`AGENTS.override.md`, `AGENTS.md`, `AGENTS.MD`, `CLAUDE.md`, `CLAUDE.MD`,
+`GEMINI.md`. `CLAUDE.local.md` is read too.
+
+A project folder that has none of them may have one of these, which is then
+read: `.github/copilot-instructions.md`, `.cursor/rules` (the rules that always
+apply), `.cursorrules`, `.windsurfrules`, `.clinerules`.
+
+The `contextFiles` setting changes these names. With
+`contextFiles.global` you can add your files of other tools: `claude`
+(`~/.claude/CLAUDE.md`), `codex` (`~/.codex/AGENTS.md`) or `gemini`
+(`~/.gemini/GEMINI.md`).
+
+- A line with `@path` brings that file in too, up to five deep.
+- A file is read up to 256 KiB, all of them up to 512 KiB.
+- Files that look like secrets, such as `.env` or key files, are not read.
+- A link that leads out of the project is followed only to an instruction file.
+- `-nc` leaves all of them out.
+
+`SYSTEM.md` in the profile folder replaces the system prompt, and
+`APPEND_SYSTEM.md` adds to it. A project's copies in `.tlruby/` are not loaded,
+and tlruby says so.
+
+## Skills
+
+A skill is a folder with a `SKILL.md` file: a name, a description and steps. The
+model sees the name and the description, and reads the rest when it needs it.
+Skills are offered only when the `read` tool is on.
+
+| Where | Whose |
+|---|---|
+| `<profile>/skills/` | yours |
+| `~/.agents/skills/` | yours, shared with other tools |
+| `.tlruby/skills/` | the project's |
+| `.agents/skills/` and `.claude/skills/`, from here up to the repository | the project's |
+| `~/.claude/skills/` | yours, only with the `claudeSkills` setting |
+
+Run a skill with `/skill:<name>`. `/skills` lists them. There Space switches a
+skill between on, name only, only by you, and off. Enter reads it, `d` deletes
+it. The `skills` setting adds more folders.
+
+## Prompt templates
+
+A Markdown file in `<profile>/prompts/` or `.tlruby/prompts/` is a command named
+after the file. A file review.md gives the command /review. Words after the
+command fill the template's arguments.
+
+## Trust
+
+Skills and templates of a project can tell the model to do anything, and tools
+run without asking. So tlruby asks once before it uses those of a folder. The
+answer is kept in `trust.json` in your profile. Where it cannot ask, as with
+`-p`, they are not used, and tlruby says so.
+
+Instruction files such as `AGENTS.md` are read without that question. Look at
+them in a project you do not know.
+
+## Leave them out
+
+`-ns` starts without skills and `-np` without prompt templates. A name of one is
+then sent as you typed it. tlruby asks about a project only when something of it
+would be used.

@@ -2,7 +2,7 @@
 
 # The setting's names and the "light/dark" form are those of Pi's theme
 # setting (packages/coding-agent/src/modes/interactive/theme/theme.ts),
-# MIT License, Copyright (c) 2025 Mario Zechner. See NOTICE.
+# MIT License, Copyright (c) 2026 Earendil Inc. See NOTICE.
 
 module TLRuby
   # The names the theme of the screen is asked for by. They are read where no

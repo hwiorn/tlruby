@@ -57,6 +57,8 @@ and reports by which a terminal says it is dark or light, mode 2031
 (packages/tui/src/terminal-colors.ts and tui.ts, lib/tlruby/tui/screen.rb and
 background_query.rb).
 Also the test cases of the footer's branch lookup (test/git_state_test.rb).
+Also the estimate of tokens from characters, and the floor and lifetime by
+which a lost prompt cache is told.
 
 MIT License
 

@@ -1,5 +1,9 @@
 # frozen_string_literal: true
 
+# What the slash commands and the list windows do follows Pi's interactive mode
+# (packages/coding-agent/src/modes/interactive/interactive-mode.ts at 9d2e941),
+# MIT License, Copyright (c) 2026 Earendil Inc. See NOTICE.
+
 require_relative "../session/branches"
 require_relative "completion"
 require_relative "picker"
@@ -9,8 +13,7 @@ require_relative "session_details"
 module TLRuby
   module TUI
     # The part of App with the list windows, the suggestions under the input box
-    # and what the slash commands do there. Adapted from Pi's interactive mode
-    # (commit 9d2e941, MIT), modes/interactive/interactive-mode.ts.
+    # and what the slash commands do there.
     class App
       # A list that stands in place of the input box, and what choosing in it
       # does; +left+ is what leaving it with nothing chosen does, +quits+
