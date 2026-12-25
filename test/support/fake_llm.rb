@@ -86,6 +86,10 @@ class FakeLLM
     [message_start, *blocks, *message_end("tool_use")]
   end
 
+  # Standard error without the line that names a model the catalog does not
+  # list, which a test with a made-up model name does not ask about.
+  def self.but_unlisted(err) = err.lines.grep_v(/\AWarning: tlruby knows nothing of /).join
+
   # Runs the real exe/tlruby against +url+ with a temporary HOME.
   # Returns stdout, stderr and the process status. +spawn+ takes what
   # Process.spawn does, such as chdir.

@@ -19,10 +19,11 @@ module TLRuby
       # What a run starts with, besides its prompts. +images+ go with the first
       # of them.
       class Setup
-        # @dynamic system_prompt, thinking, asked, images
-        attr_reader :system_prompt, :thinking, :asked, :images
+        # @dynamic system_prompt, thinking, asked, images, spec
+        attr_reader :system_prompt, :thinking, :asked, :images, :spec
 
-        def initialize(system_prompt: nil, thinking: nil, asked: nil, images: [])
+        def initialize(system_prompt: nil, thinking: nil, asked: nil, images: [], spec: nil)
+          @spec = spec
           @system_prompt = system_prompt
           @thinking = thinking
           @asked = asked
@@ -48,7 +49,7 @@ module TLRuby
         session.start(provider: client.provider, model: model, thinking: setup.thinking, asked: setup.asked)
         pipeline = kernel.service("tools") #: Tools::Pipeline
         agent = Agent::Loop.new(client: client, pipeline: pipeline, model: model, messages: history,
-                                system_prompt: setup.system_prompt, thinking: setup.thinking,
+                                system_prompt: setup.system_prompt, thinking: setup.thinking, spec: setup.spec,
                                 controller: Agent::Controller.new(limits: limits),
                                 guard: LLM::PrefixGuard.new(session.last_prefix),
                                 record: ->(verdict) { session.keep_verdict(verdict) }, notice: notice,

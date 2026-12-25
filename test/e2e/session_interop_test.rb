@@ -183,7 +183,7 @@ class SessionInteropTest < Minitest::Test
       env = { "OPENAI_API_KEY" => "test-openai-key", "OPENAI_BASE_URL" => url }
       tlruby_says = lambda do |*args|
         out, err, status = FakeLLM.tlruby(url, *args, "--session", path, env: env, home: @home, chdir: @project)
-        assert_equal ["", 0], [err, status.exitstatus]
+        assert_equal ["", 0], [FakeLLM.but_unlisted(err), status.exitstatus]
         out
       end
       assert_equal "첫째\n", tlruby_says.call("-p", "하나", "--model", model)

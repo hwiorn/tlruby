@@ -5,18 +5,6 @@ module TLRuby
       ENCRYPTED: Array[String]
       PHASES: Array[String]
 
-      class Plugin
-        @env: Anthropic::_Env
-
-        def initialize: (Anthropic::_Env env) -> void
-        def name: () -> String
-        def apply: (TLRuby::Plugin::Context context) -> void
-
-        private
-
-        def client_class: () -> (singleton(OpenAIResponses) | singleton(OpenAICompletions))
-      end
-
       def api: () -> String
 
       private

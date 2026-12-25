@@ -1,0 +1,4 @@
+# The part of Bundler that tlruby uses, where it is loaded.
+module Bundler
+  def self.original_env: () -> Hash[String, String]
+end

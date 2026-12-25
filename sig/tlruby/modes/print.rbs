@@ -10,8 +10,9 @@ module TLRuby
         attr_reader thinking: String?
         attr_reader asked: String?
         attr_reader images: Array[LLM::Image]
+        attr_reader spec: Models::Model?
 
-        def initialize: (?system_prompt: String?, ?thinking: String?, ?asked: String?, ?images: Array[LLM::Image]) -> void
+        def initialize: (?system_prompt: String?, ?thinking: String?, ?asked: String?, ?images: Array[LLM::Image], ?spec: Models::Model?) -> void
       end
 
       def self.run: (Array[String] prompts, model: String, kernel: Kernel, out: CLI::_Output, err: CLI::_Output,

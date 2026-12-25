@@ -5,6 +5,8 @@
 # Runs scene N against the real executable and prints PROOF OK.
 
 require "open3"
+# No scene, and no program a scene starts, reaches another machine.
+require_relative "../test/support/network_guard"
 require_relative "../test/support/fake_llm"
 require_relative "../test/support/images"
 
@@ -489,6 +491,38 @@ def read_the_files_of_other_tools
   end
 end
 
+# A provider of models.json is asked at its address with its key, a name two
+# providers give is refused, and the cost of an answer is kept with it.
+def know_the_models
+  Dir.mktmpdir("tlruby-proof") do |home|
+    agent = File.join(home, ".tlruby", "agent")
+    FileUtils.mkdir_p(agent, mode: 0o700)
+    reply = FakeLLM.completion([FakeLLM.chunk({ content: "네" }), FakeLLM.chunk(finish: "stop")])
+    FakeLLM.run(reply) do |url, server|
+      lab = { "baseUrl" => "#{url}/v1", "api" => "openai-completions", "apiKey" => "lab-key",
+              "models" => [{ "id" => "local" }, { "id" => "claude-opus-5-5" }] }
+      File.write(File.join(agent, "models.json"), JSON.generate({ providers: { lab: lab } }), perm: 0o600)
+      env = FakeLLM.environment(url, home).merge("BUNDLE_GEMFILE" => File.join(ROOT, "Gemfile"))
+      command = ["bundle", "exec", File.join(ROOT, "exe/tlruby"), "-p", "안녕"]
+      run_step(*command, "--model", "lab/local", env: env, chdir: home, expected_output: "네\n")
+      sent = server.requests.fetch(0)
+      puts "sent with #{sent.headers["authorization"]}, model #{sent.json["model"]}"
+      run_step(*command, "--model", "claude-opus-5-5", env: env, chdir: home, exit_status: 1)
+    end
+  end
+  Dir.mktmpdir("tlruby-proof") do |home|
+    FakeLLM.run(text: "두 번째") do |url, _server|
+      env = FakeLLM.environment(url, home).merge("BUNDLE_GEMFILE" => File.join(ROOT, "Gemfile"))
+      run_step("bundle", "exec", File.join(ROOT, "exe/tlruby"), "-p", "안녕", env: env, chdir: home,
+                                                                                 expected_output: "두 번째\n")
+      session = Dir[File.join(home, ".tlruby/agent/sessions/**/*.jsonl")].fetch(0)
+      usage = File.foreach(session).filter_map { |line| JSON.parse(line).dig("message", "usage") }.fetch(0)
+      puts "usage kept: #{JSON.generate(usage)}"
+      abort "script/proof: no cost was kept" unless usage.dig("cost", "total").to_f.positive?
+    end
+  end
+end
+
 # On the full screen a Korean line is edited and undone, keybindings.json
 # changes the undo key, and "?" shows the keys that are set.
 def edit_the_input_box
@@ -709,7 +743,8 @@ SCENES = {
   "17" => -> { move_while_working },
   "20" => -> { send_large_images },
   "21" => -> { open_with_the_banner },
-  "22" => -> { read_the_files_of_other_tools }
+  "22" => -> { read_the_files_of_other_tools },
+  "30" => -> { know_the_models }
 }.freeze
 
 scene = SCENES[ARGV.first] if ARGV.size == 1

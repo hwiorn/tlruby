@@ -12,6 +12,7 @@ module TLRuby
       attr_reader output: Integer
       attr_reader cache_read: Integer
       attr_reader cache_write: Integer
+      attr_reader cost: Float
 
       def initialize: () -> void
       def add: (LLM::Usage usage) -> void
@@ -21,6 +22,7 @@ module TLRuby
       def to_s: () -> String
     end
 
+    def self.cost_said: (untyped said) -> Hash[Symbol, Numeric]? # untyped: what a session file holds
     def self.reported?: (LLM::Usage usage) -> bool
     def self.of_entries: (Array[Session::record] entries) -> Tally
     def self.estimate!: (LLM::Request request, LLM::AssistantMessage reply) -> void

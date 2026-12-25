@@ -27,10 +27,11 @@ module TLRuby
       # @dynamic status, exit_after
       attr_reader :status, :exit_after
 
-      def initialize(argv, cwd:)
+      # +env+, when given, is the whole environment of the command.
+      def initialize(argv, cwd:, env: nil)
         reader, writer = IO.pipe
         begin
-          @pid = start(argv, cwd, writer)
+          @pid = start(argv, cwd, writer, env)
           # Reaps the command the moment it ends, whoever is looking.
           @waiter = Process.detach(@pid)
         rescue StandardError
@@ -106,12 +107,13 @@ module TLRuby
       # Ruby's spawn can open no session, so this forks, and the child only calls
       # setsid and exec. Returns once the command runs: the child then leads its
       # group, so that no signal sent to it can be missed.
-      def start(argv, cwd, writer)
+      def start(argv, cwd, writer, env)
         started, failed = IO.pipe
         begin
           pid = fork do
             Process.setsid
-            exec(*argv, chdir: cwd, in: File::NULL, out: writer, err: writer, close_others: true)
+            exec(env || ENV.to_h, *argv, chdir: cwd, in: File::NULL, out: writer, err: writer, close_others: true,
+                                         unsetenv_others: true)
           rescue SystemCallError => error
             failed.write(error.errno.to_s)
           ensure

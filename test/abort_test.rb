@@ -17,7 +17,7 @@ class AbortTest < Minitest::Test
 
   # The loop with the real client, pipeline and bash tool in +folder+.
   def with_loop(folder, *replies, **options)
-    require "tlruby/llm/anthropic"
+    require "tlruby/llm/plugin"
     require "tlruby/agent/loop"
     require "tlruby/tools/read"
     require "tlruby/tools/bash"
@@ -25,7 +25,7 @@ class AbortTest < Minitest::Test
       kernel = TLRuby::Kernel.new
       begin
         env = { "ANTHROPIC_API_KEY" => "test-key", "ANTHROPIC_BASE_URL" => url }
-        [TLRuby::LLM::Anthropic::Plugin.new(env), TLRuby::Tools::Pipeline::Plugin.new,
+        [TLRuby::LLM::ClientPlugin.new(env), TLRuby::Tools::Pipeline::Plugin.new,
          TLRuby::Tools::Read::Plugin.new(cwd: folder), TLRuby::Tools::Bash::Plugin.new(cwd: folder)]
           .each { |plugin| kernel.load(plugin) }
         yield TLRuby::Agent::Loop.new(client: kernel.service("llm"), pipeline: kernel.service("tools"), model: MODEL,

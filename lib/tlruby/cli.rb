@@ -13,11 +13,8 @@ module TLRuby
   module CLI
     # Pi's default models.
     DEFAULT_MODEL = "claude-opus-5-5"
-    DEFAULT_MODELS = { "anthropic" => DEFAULT_MODEL, "openai" => "gpt-6.2-sol" }.freeze
-    # The providers a model reference may name, as in Pi's "provider/model".
-    PROVIDERS = %w[anthropic openai].freeze
-    # Pi finds a bare model name in its catalog. tlruby has none: these starts
-    # name the provider, and any other name needs one.
+    # A bare model name the catalog does not list goes to the provider its start
+    # names.
     MODEL_NAMES = { "anthropic" => /\Aclaude/, "openai" => /\A(?:gpt-|chatgpt-|o\d)/ }.freeze
     # The tools the model is offered unless another choice is made, as in Pi.
     DEFAULT_TOOLS = %w[read bash edit write].freeze
@@ -112,7 +109,9 @@ module TLRuby
         provider, = chosen
         # The screen is not opened only to fail at the first message.
         needed = !@notices.nil? || !prompts.empty?
-        connection = choice.connection(provider, keyed: needed)
+        spec = choice.spec(chosen)
+        choice.say("Warning: #{spec.note}") if spec&.note
+        connection = choice.connection(provider, keyed: needed, model: spec)
         if needed && !connection.key
           choice.say(choice.missing_key(provider))
           return 1
@@ -120,7 +119,8 @@ module TLRuby
 
         asker = ->(question, call) { @app&.ask(question, call) || false } if @notices
         kernel = CLI.boot(choice.environment(provider, connection), warnings: @err, tools: choice.tools,
-                                                                     provider: provider, asker: asker)
+                                                                     provider: provider, asker: asker,
+                                                                     images: !spec || spec.images?)
         begin
           kernel.load(Session::Plugin.new(session, warnings: @err))
           @plugins.each { |plugin| kernel.load(plugin) }
@@ -146,7 +146,8 @@ module TLRuby
         choice.tell(chosen, connection, prompt)
         # The full screen lists them itself, unless --verbose has said them.
         @listing = SystemPrompt::Instructions.listing(prompt.files) unless @args.verbose?
-        Modes::Print::Setup.new(system_prompt: prompt.text, thinking: level, asked: asked, images: images)
+        Modes::Print::Setup.new(system_prompt: prompt.text, thinking: level, asked: asked, images: images,
+                                spec: choice.spec(chosen))
       end
 
       def converse(prompts, model, kernel, setup, limits:, retries:)
@@ -341,27 +342,19 @@ module TLRuby
     # A kernel with every built-in plugin loaded, +tools+ naming what the model
     # is offered and working in +cwd+. +asker+ answers a plugin's questions
     # about a call. Loaded here, so `--version` needs none of it.
-    def self.boot(env, warnings:, tools: DEFAULT_TOOLS, provider: "anthropic", cwd: Dir.pwd, asker: nil)
+    def self.boot(env, warnings:, tools: DEFAULT_TOOLS, provider: "anthropic", cwd: Dir.pwd, asker: nil,
+                  images: true)
       require_relative "tools/pipeline"
       # In the order the tools are registered and offered.
       %w[read bash edit write grep find ls].each { |tool| require_relative "tools/#{tool}" }
 
       kernel = Kernel.new(warnings: warnings)
-      kernel.load(llm_plugin(provider, env))
+      require_relative "llm/plugin"
+      kernel.load(LLM::ClientPlugin.new(env, provider: provider, images: images))
       kernel.load(ChosenTools.new(tools, asker: asker))
       [Tools::Read::Plugin, Tools::Bash::Plugin, Tools::Edit::Plugin, Tools::Write::Plugin,
        Tools::Grep::Plugin, Tools::Find::Plugin, Tools::Ls::Plugin].each { |plugin| kernel.load(plugin.new(cwd: cwd)) }
       kernel
-    end
-
-    def self.llm_plugin(provider, env)
-      if provider == "openai"
-        require_relative "llm/openai_responses"
-        LLM::OpenAIResponses::Plugin.new(env)
-      else
-        require_relative "llm/anthropic"
-        LLM::Anthropic::Plugin.new(env)
-      end
     end
 
     def self.about(args, out)
@@ -374,7 +367,7 @@ module TLRuby
     # Arguments and input are UTF-8 whatever the locale says.
     def self.text(bytes) = bytes.dup.force_encoding(Encoding::UTF_8).scrub("")
 
-    private_class_method :serve_acp, :beside_acp, :llm_plugin, :about, :terminal?
+    private_class_method :serve_acp, :beside_acp, :about, :terminal?
   end
 end
 

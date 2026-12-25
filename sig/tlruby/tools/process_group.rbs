@@ -24,7 +24,7 @@ module TLRuby
       # The seconds from the start to that exit.
       attr_reader exit_after: Float?
 
-      def initialize: (Array[String] argv, cwd: String) -> void
+      def initialize: (Array[String] argv, cwd: String, ?env: Hash[String, String?]?) -> void
       def follow: (Float? timeout, ^() -> bool stopped) { (String? chunk) -> void } -> (:exited | :timed_out | :aborted)
       def stop: () -> void
       def terminate: (?^() -> bool hurry) { (String? chunk) -> void } -> void
@@ -32,7 +32,7 @@ module TLRuby
 
       private
 
-      def start: (Array[String] argv, String cwd, IO writer) -> Integer
+      def start: (Array[String] argv, String cwd, IO writer, Hash[String, String?]? env) -> Integer
       def now: () -> Float
       def finished?: () -> bool
       def drain: () { (String chunk) -> void } -> void

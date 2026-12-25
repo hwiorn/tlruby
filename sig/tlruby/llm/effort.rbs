@@ -4,17 +4,19 @@ module TLRuby
     module Effort
       LEVELS: Array[String]
       BUDGETS: Hash[String, Integer]
+      MIN_ANSWER: Integer
       CLAUDE_REASONS: Regexp
       ADAPTIVE: Regexp
       ALWAYS_THINKS: Regexp
       HAS_XHIGH: Regexp
 
       def self.claude_reasons?: (String model) -> bool
-      def self.anthropic: (String? level, String model) -> Hash[Symbol, json]
+      def self.anthropic: (String? level, String model, ?spec: Models::Model?, ?max_tokens: Integer?) -> Hash[Symbol, json]
       def self.openai: (String level, String model) -> String
 
       private
 
+      def self.budget: (String level, Integer? max_tokens) -> Hash[Symbol, json]
       def self.claude_effort: (String level, String model) -> String
       def self.openai_off: (String model) -> String
       def self.openai_minimal: (String model) -> String

@@ -46,9 +46,11 @@ module TLRuby
       @client: _Client
       @guard: LLM::PrefixGuard
       @model: String
+      @spec: Models::Model?
       @system_prompt: String
       @thinking: String?
       @missing: String?
+      @first_run: CLI::FirstRun?
       @watch: Watch
 
       def initialize: (String cwd, connection: Connection, log: Kernel::_Warnings, notices: bool, args: CLI::Args, env: LLM::Anthropic::_Env, tools: Array[String], limits: TLRuby::Agent::Limits?, retries: LLM::Retry::Settings?, plugins: Array[Plugin::_Plugin]) -> void
@@ -84,6 +86,7 @@ module TLRuby
       def tool_ended: (TLRuby::Agent::Event event) -> void
       def ask: (String question, LLM::ToolCall call) -> (bool | String)
       def approval: (String question, LLM::ToolCall call, TLRuby::Agent::Cancel cancel) -> (LLM::json | :cancelled)
+      def introduce: () -> void
       def warn_client: () -> void
       def tell: (String title, String description) -> void
       def send_update: (Messages::payload update, ?key: String?) -> void

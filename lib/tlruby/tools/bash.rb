@@ -129,7 +129,7 @@ module TLRuby
 
       def run(command, timeout, output, stopped, partials)
         partials&.push(Result.new([]))
-        group = ProcessGroup.new([SHELL, "-c", command], cwd: @cwd)
+        group = ProcessGroup.new([SHELL, "-c", command], cwd: @cwd, env: command_environment)
         begin
           shown = 0.0
           changed = false
@@ -164,6 +164,11 @@ module TLRuby
           group&.close
         end
       end
+
+      # The environment as it was before Bundler changed it for tlruby, so that
+      # a command's own `bundle exec` finds its own Gemfile; nil, for tlruby's
+      # environment as it is, when Bundler is not loaded.
+      def command_environment = (Bundler.original_env if defined?(Bundler))
 
       def partial(output)
         cut = output.snapshot

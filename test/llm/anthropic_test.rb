@@ -3,7 +3,7 @@
 require "test_helper"
 require "support/fake_llm"
 require "tlruby/kernel"
-require "tlruby/llm/anthropic"
+require "tlruby/llm/plugin"
 
 # The one test that goes through the real command.
 class AnthropicCommandTest < Minitest::Test
@@ -517,7 +517,7 @@ class AnthropicTest < Minitest::Test
     FakeLLM.run(text: "ok") do |url, server|
       kernel = TLRuby::Kernel.new
       env = { "ANTHROPIC_API_KEY" => "test-key", "ANTHROPIC_BASE_URL" => url }
-      kernel.load(LLM::Anthropic::Plugin.new(env))
+      kernel.load(LLM::ClientPlugin.new(env))
       client = kernel.service("llm")
       request = LLM::Request.new(model: "m", messages: [user("hi")])
       2.times { client.stream(request) }

@@ -23,7 +23,11 @@ tool results. Also, of the interactive mode, the default keys, what they and a
 queued message do, the footer, the parts of tool output that are shown,
 suspending and the external editor. Also the input box's editing, word
 movement, kill ring, undo and history, the action names, key names and the
-keybindings.json format, and the test cases of the editor.
+keybindings.json format, and the test cases of the editor. Also the model
+catalog and the data under lib/tlruby/models, made from Pi's by
+script/models, the finding of a model by its name, the models and
+modelOverrides of models.json, thinking levels, output limits, prices and
+their test cases.
 
 MIT License
 

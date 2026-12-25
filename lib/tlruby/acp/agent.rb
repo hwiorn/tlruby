@@ -4,6 +4,7 @@ require "async"
 require "securerandom"
 require_relative "../agent/loop"
 require_relative "../cli/choice"
+require_relative "../cli/first_run"
 require_relative "../session/store"
 require_relative "../tools/files"
 require_relative "../tools/path"
@@ -85,6 +86,8 @@ module TLRuby
         @connection = connection
         @log = log
         @notices = notices
+        # Until it has been said.
+        @first_run = CLI::FirstRun.new(env["HOME"].to_s) #: CLI::FirstRun?
         @tool_ids = {} #: Hash[String, String]
         @shown = {} #: Hash[String, bool]
         @warnings = [] #: Array[String]
@@ -99,6 +102,8 @@ module TLRuby
         provider, @model, = chosen
         # Told when a prompt needs it, so that the session can be opened.
         @missing = (choice.missing_key(provider) unless link.key)
+        spec = @spec = choice.spec(chosen)
+        @log.puts("warning: #{spec.note}") if spec&.note
         @store = Tools::Files.apart { open_store(args, env["HOME"].to_s, choice.session_folder) }
         @kernel = boot(choice, provider, link, plugins)
         @client = @kernel.service("llm") #: Conversation::_Client
@@ -165,7 +170,7 @@ module TLRuby
         choice = CLI::Choice.new(args, config: config, home: home, cwd: @cwd, tools: tools, warnings: @log)
         config.notices.each { |notice| choice.say(notice) }
         chosen = choice.model(nil)
-        [choice, config, chosen, choice.connection(chosen.first)]
+        [choice, config, chosen, choice.connection(chosen.first, model: choice.spec(chosen))]
       end
 
       def open_store(args, home, folder)
@@ -181,7 +186,8 @@ module TLRuby
       def boot(choice, provider, link, plugins)
         asker = ->(question, call) { ask(question, call) }
         kernel = CLI.boot(choice.environment(provider, link), warnings: @log, tools: choice.tools, provider: provider,
-                                                              cwd: @cwd, asker: asker)
+                                                              cwd: @cwd, asker: asker,
+                                                              images: @spec&.images? != false)
         @watch = Watch.new(@cwd) { |call| send_update(Messages.tool_update(tool_id(call.id), "in_progress")) }
         [Session::Plugin.new(@store, warnings: @log), *plugins, @watch].each { |plugin| kernel.load(plugin) }
         kernel
@@ -203,6 +209,7 @@ module TLRuby
       end
 
       def run(content, cancel)
+        introduce
         warn_client
         return finished("end_turn", "the prompt is empty") if content.all? { |block| block.text.strip.empty? }
 
@@ -213,7 +220,7 @@ module TLRuby
         pipeline = @kernel.service("tools") #: Tools::Pipeline
         agent = TLRuby::Agent::Loop.new(
           client: @client, pipeline: pipeline, model: @model,
-          system_prompt: @system_prompt, thinking: @thinking,
+          system_prompt: @system_prompt, thinking: @thinking, spec: @spec,
           messages: @store.resume, controller: TLRuby::Agent::Controller.new(limits: @limits), guard: @guard,
           record: ->(verdict) { @store.keep_verdict(verdict) }, notice: ->(text) { @log.puts(text) },
           retries: @retries, on_overflow: ->(_reply) { overflowed = true }
@@ -357,6 +364,19 @@ module TLRuby
           forget.call
           @connection.forget(request)
         end
+      end
+
+      # The first run says once that tools run without asking. It is said with
+      # the first prompt, when the client knows the session.
+      def introduce
+        first = @first_run or return
+        @first_run = nil
+        return unless first.due?
+
+        title = "Tools run without asking"
+        tell(title, CLI::FirstRun::NOTICE)
+        failed = first.record
+        tell(title, failed) if failed
       end
 
       def warn_client

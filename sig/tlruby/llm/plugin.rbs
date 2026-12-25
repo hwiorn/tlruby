@@ -1,0 +1,32 @@
+module TLRuby
+  module LLM
+    def self.client: (provider: String, api: String, key: String?, base_url: String?, http: HTTP, ?images: bool) -> Agent::Loop::_Client
+
+    # Makes clients that share the connections of one HTTP.
+    class Clients
+      @http: HTTP
+
+      def initialize: (HTTP http) -> void
+      def build: (provider: String, api: String, key: String?, base_url: String?, ?images: bool) -> Agent::Loop::_Client
+    end
+
+    # The built-in plugin that provides the "llm" and "llm_clients" services.
+    class ClientPlugin
+      DEFAULT_APIS: Hash[String, String]
+
+      @env: Anthropic::_Env
+      @provider: String
+      @images: bool
+
+      def initialize: (Anthropic::_Env env, ?provider: String, ?images: bool) -> void
+      def name: () -> String
+      def apply: (TLRuby::Plugin::Context context) -> void
+
+      private
+
+      def check_api: () -> void
+      def variable: (String name) -> String
+      def api: () -> String
+    end
+  end
+end
