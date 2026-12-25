@@ -728,3 +728,12 @@ end
 - 사용자의 같은 이름 스킬이 먼저이고 /skills에서 끌 수 있다
 - 파일: `lib/tlruby/skills/review/SKILL.md`, `lib/tlruby/skills/init/SKILL.md`, `lib/tlruby/skills/commit/SKILL.md`, `lib/tlruby/skills.rb`, `lib/tlruby/resource_files.rb`, `lib/tlruby/skill_manager.rb`, `lib/tlruby/tui/skills_window.rb`, `tlruby.gemspec`, `NOTICE`, `docs/guide/instructions-and-skills.md`, `test/builtin_skills_test.rb`, `test/e2e/builtin_skills_test.rb`
 - 실패하는 시험을 먼저 쓰고 `script/proof 41`로 끝낸다.
+
+### Task 42: diff 표시
+
+- 요구사항: REQ-TUI-15 (2026-12-26 추가)
+- edit과 write의 결과가 줄 번호와 색이 있는 diff로 보인다
+- 명령 출력과 답 안의 diff에 색이 있다
+- 색이 없는 터미널, 좁은 창, 다시 연 대화에서도 읽힌다
+- 파일: `lib/tlruby/tui/diff_view.rb`, `lib/tlruby/tui/transcript.rb`, `lib/tlruby/tui/markdown.rb`, `lib/tlruby/tui/theme.rb`, `lib/tlruby/tools/line_diff.rb`, `lib/tlruby/tools/edit_diff.rb`, `lib/tlruby/tools/write.rb`, `lib/tlruby/session/export/page.rb`, `sig/tlruby/tui/diff_view.rbs`, `docs/guide/screen.md`, `test/tui/diff_view_test.rb`, `test/e2e/diff_view_test.rb`
+- 실패하는 시험을 먼저 쓰고 `script/proof 42`로 끝낸다.
