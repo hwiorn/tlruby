@@ -2164,6 +2164,62 @@
           "expect_output": "PROOF OK"
         }
       }
+    },
+    {
+      "id": "41",
+      "title": "빌트인 스킬",
+      "acceptance": [
+        "/review, /init, /commit이 들어 있고 부를 때만 프롬프트에 들어간다",
+        "사용자의 같은 이름 스킬이 먼저이고 /skills에서 끌 수 있다"
+      ],
+      "depends_on": [],
+      "covers": [
+        "REQ-SKILL-7"
+      ],
+      "layers": [
+        "user_contract",
+        "runtime_logic",
+        "wiring"
+      ],
+      "files": [
+        "lib/tlruby/skills/review/SKILL.md",
+        "lib/tlruby/skills/init/SKILL.md",
+        "lib/tlruby/skills/commit/SKILL.md",
+        "lib/tlruby/skills.rb",
+        "lib/tlruby/resource_files.rb",
+        "lib/tlruby/skill_manager.rb",
+        "lib/tlruby/tui/skills_window.rb",
+        "tlruby.gemspec",
+        "NOTICE",
+        "docs/guide/instructions-and-skills.md",
+        "test/builtin_skills_test.rb",
+        "test/e2e/builtin_skills_test.rb"
+      ],
+      "readiness": [
+        {
+          "command": "bin/test test/builtin_skills_test.rb",
+          "expect_exit": 1,
+          "expect_output": "the built-in skill is missing"
+        }
+      ],
+      "verification": {
+        "boundary": {
+          "command": "bin/test test/builtin_skills_test.rb",
+          "expect_output": "0 failures, 0 errors"
+        },
+        "blast_radius": {
+          "command": "bin/check",
+          "expect_output": "CHECK OK"
+        },
+        "wiring": {
+          "command": "bin/test test/e2e/builtin_skills_test.rb",
+          "expect_output": "0 failures, 0 errors"
+        },
+        "direct_proof": {
+          "command": "script/proof 41",
+          "expect_output": "PROOF OK"
+        }
+      }
     }
   ]
 }
