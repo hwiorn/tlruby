@@ -32,9 +32,14 @@ module TLRuby
         @lost = @asked = @enhanced = false
         @background = nil #: Symbol?
         @typed = ""
+        @returns = 0
       end
 
       def open? = !@terminal.nil?
+
+      # How often the terminal came back from another program or a stop.
+      # @dynamic returns
+      attr_reader :returns
 
       # :dark or :light as the terminal said when it was opened first, else nil.
       # @dynamic background
@@ -115,6 +120,7 @@ module TLRuby
 
       # Gives a stopped and continued terminal its modes again.
       def reopen
+        @returns += 1
         close
         open
       end
@@ -178,6 +184,7 @@ module TLRuby
           yield
         ensure
           before.each { |name, handler| trap(name, handler) }
+          @returns += 1
           open
         end
       end

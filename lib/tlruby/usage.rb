@@ -122,9 +122,15 @@ module TLRuby
     end
 
     # How many tokens the conversation of +branch+ holds, as its last reply
-    # counted them, or nil when no reply says so. After a summary the older
-    # counts say nothing of what is sent next.
+    # counted them, or nil when no reply says so.
     def self.in_context(branch)
+      usage = last_reply(branch) or return
+      usage.input + usage.output + usage.cache_read + usage.cache_write
+    end
+
+    # The usage of the last reply of +branch+ that counted any, or nil. After a
+    # summary the older counts say nothing of what is sent next.
+    def self.last_reply(branch)
       branch.reverse_each do |entry|
         return if entry["type"] == "compaction"
 
@@ -133,7 +139,7 @@ module TLRuby
         next if %w[error aborted].include?(message["stopReason"])
 
         usage = restored(message["usage"])
-        return usage.input + usage.output + usage.cache_read + usage.cache_write if reported?(usage)
+        return usage if reported?(usage)
       end
       nil
     end

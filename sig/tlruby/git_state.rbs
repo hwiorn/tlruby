@@ -1,0 +1,62 @@
+module TLRuby
+  class GitState
+    class Snapshot < Data
+      attr_reader branch: String?
+      attr_reader commit: String?
+      attr_reader added: Integer?
+      attr_reader removed: Integer?
+
+      def initialize: (branch: String?, commit: String?, added: Integer?, removed: Integer?) -> void
+      def self.new: (branch: String?, commit: String?, added: Integer?, removed: Integer?) -> instance
+      def self.members: () -> Array[Symbol]
+      def to_h: () -> Hash[Symbol, String | Integer | nil]
+    end
+
+    TIMEOUT: Float
+    OUTPUT_LIMIT: Integer
+    READ_BYTES: Integer
+    SAFE: Array[String]
+    DIFF: Array[String]
+    ENVIRONMENT: Hash[String, String]
+    FILTER_OFF: Hash[String, String]
+    OWN_SCOPES: Array[String]
+    KEPT: Array[String]
+
+    @cwd: String
+    @env: Hash[String, String]
+    @timeout: Float | Integer
+    @git: String?
+    @lock: Thread::Mutex
+    @thread: Thread?
+    @pid: Integer?
+    @asked: bool
+    @closed: bool
+
+    attr_reader snapshot: Snapshot?
+
+    def initialize: (String cwd, ?env: Hash[String, String], ?timeout: Float | Integer) -> void
+    def refresh: () -> void
+    def busy?: () -> bool
+    def close: () -> void
+    def read: () -> Snapshot?
+
+    private
+
+    def head: (Float deadline) -> [String?, String?]?
+    def counted: (Float deadline) -> [Integer, Integer]?
+    def program: (String path) -> String?
+    def work: () -> void
+    def wanted?: () -> bool
+    def commit_of: (Float deadline) -> String?
+    def changes: (Float deadline) -> [Integer, Integer]?
+    def both: ([Integer, Integer]? staged, [Integer, Integer]? changed) -> [Integer, Integer]?
+    def diff: (Float deadline, Array[String] off, *String revisions) -> [Integer, Integer]?
+    def filters_off: (Float deadline) -> Array[String]?
+    def git: (Float deadline, *String args) -> [Integer?, String]?
+    def finish: (Integer pid, IO reader, Float deadline) -> [Integer?, String]?
+    def collect: (IO reader, Float deadline) -> String?
+    def left: (Float deadline) -> Float
+    def now: () -> Float
+    def kill: (Integer pid) -> void
+  end
+end

@@ -37,6 +37,7 @@ require_relative "plugged"
 require_relative "screen"
 require_relative "skills_screen"
 require_relative "status_line"
+require_relative "status_values"
 require_relative "summaries"
 require_relative "todo_command"
 require_relative "todos"
@@ -376,6 +377,7 @@ module TLRuby
       def draw(terminal)
         act_on_waiting
         report_copies
+        tell_status_values
         @dirty = @typed = false
         began = now
         @conversation.tick(began)

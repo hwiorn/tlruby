@@ -16,6 +16,9 @@ module TLRuby
       @asked: bool
       @background: Symbol?
       @typed: String
+      @returns: Integer
+
+      attr_reader returns: Integer
 
       def initialize: (LLM::Anthropic::_Env env, ?mouse: bool, ?log: ErrorLog?) -> void
       def open?: () -> bool

@@ -195,7 +195,8 @@ module TLRuby
           run = [span.content, span.style || :text] #: Runs::run
           run.freeze
         end
-        given = Parts::StatusGiven.new(width: width, height: 1, lead: led.freeze, **@status.shown)
+        given = Parts::StatusGiven.new(width: width, height: 1, screen_height: @size.fetch(1), lead: led.freeze,
+                                       **@status.shown)
         Runs.line(registry.parts.draw(:status_line, given).rows.first || Runs::EMPTY)
       end
 

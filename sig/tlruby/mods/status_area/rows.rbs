@@ -1,0 +1,68 @@
+module TLRuby
+  module Mods
+    class StatusArea
+      module Rows
+        class Facts < Data
+          attr_reader profile: String?
+          attr_reader model: String
+          attr_reader branch: GitState::Snapshot?
+          attr_reader context_tokens: Integer?
+          attr_reader context_window: Integer?
+          attr_reader cache_hit: Float?
+          attr_reader cost: Numeric?
+          attr_reader windows: Array[LLM::Window]
+          attr_reader now: Time
+
+          def initialize: (profile: String?, model: String, branch: GitState::Snapshot?, context_tokens: Integer?,
+                           context_window: Integer?, cache_hit: Float?, cost: Numeric?, windows: Array[LLM::Window],
+                           now: Time) -> void
+          def self.new: (profile: String?, model: String, branch: GitState::Snapshot?, context_tokens: Integer?,
+                         context_window: Integer?, cache_hit: Float?, cost: Numeric?, windows: Array[LLM::Window],
+                         now: Time) -> instance
+          def self.members: () -> Array[Symbol]
+        end
+
+        # Runs that are never parted from one another.
+        type group = TUI::Runs::row
+        # A block of the ribbon: what it says and whether it runs low.
+        type block = [String, bool]
+
+        DROP: Array[Symbol]
+        RIBBON: Array[Symbol]
+        LOW: Integer
+        LONG_BAR: Integer
+        SHORT_BAR: Integer
+        LONG_BRANCH: Integer
+        SHORT_BRANCH: Integer
+
+        def self.fit: (TUI::Runs::row lead, Array[Symbol] items, Facts facts, Integer width, colors: Colors,
+                       depth: Symbol, words: bool) -> TUI::Runs::row
+        def self.shown: (String text) -> String
+        def self.left: (Integer | Float seconds) -> String
+        def self.short: (Integer count) -> String
+
+        private
+
+        def self.compose: (TUI::Runs::row lead, Array[Symbol] items, Facts facts, Array[Symbol] dropped, Paint paint)
+            -> TUI::Runs::row
+        def self.run: (String said, TUI::Runs::style style) -> TUI::Runs::run
+        def self.space: (Paint paint, ?Integer cells) -> TUI::Runs::run
+        def self.group: (Symbol item, Facts facts, Array[Symbol] dropped, Paint paint) -> group
+        def self.word: (String said, Paint paint) -> TUI::Runs::run
+        def self.profile: (Facts facts, Paint paint) -> group
+        def self.model: (Facts facts, Array[Symbol] dropped, Paint paint) -> group
+        def self.branch: (Facts facts, Array[Symbol] dropped, Paint paint) -> group
+        def self.cut: (String name, Array[Symbol] dropped, Paint paint) -> String
+        def self.lines: (GitState::Snapshot head, Array[Symbol] dropped, Paint paint) -> group
+        def self.context: (Facts facts, Array[Symbol] dropped, Paint paint) -> group
+        def self.unsized: (Integer tokens, Array[Symbol] dropped, Paint paint) -> group
+        def self.bar: (Integer share, Array[Symbol] dropped, Paint paint, bool low) -> group
+        def self.blocks: (Symbol item, Facts facts, Array[Symbol] dropped, Paint paint) -> Array[block]
+        def self.ribbon: (Array[block] blocks, Paint paint) -> group
+        def self.limits: (Facts facts, Array[Symbol] dropped, Paint paint) -> Array[block]
+        def self.limit: (LLM::Window window, Time now, Array[Symbol] dropped, Paint paint) -> block
+        def self.percent: (Integer | Float part, Integer | Float whole) -> Integer
+      end
+    end
+  end
+end

@@ -28,7 +28,14 @@ module TLRuby
       # arrived below what is shown. It gives at most +height+ rows.
       ConversationGiven = Data.define(:width, :height, :entries, :rows, :top_line, :unseen)
       # The status row: +lead+ is the runs of what is running. It gives one row.
-      StatusGiven = Data.define(:width, :height, :lead, :folder, :model, :tokens)
+      # +screen_height+ is the rows of the whole screen, or nil when not said.
+      StatusGiven = Data.define(:width, :height, :lead, :folder, :model, :tokens, :screen_height)
+
+      class StatusGiven
+        # @dynamic with, width, height, lead, folder, model, tokens, screen_height
+        def initialize(width:, height:, lead:, folder:, model:, tokens:, screen_height: nil) = super
+      end
+
       Drawn = Data.define(:rows, :cursor)
 
       # +version+ changes when what is given or must be given does.
