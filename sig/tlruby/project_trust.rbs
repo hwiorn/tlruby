@@ -4,6 +4,7 @@ module TLRuby
   class ProjectTrust
     LOCK_TRIES: Integer
     LOCK_PAUSE: Float
+    KINDS: Array[Symbol]
 
     class Unreadable < StandardError
     end
@@ -28,14 +29,14 @@ module TLRuby
     @user: Integer
 
     def initialize: (home: String?, agent_dir: String?, ?user: Integer) -> void
-    def required?: (String cwd, ?skills: SkillSettings) -> bool
+    def required?: (String cwd, ?skills: SkillSettings, ?kinds: Array[Symbol]) -> bool
     def decision: (String cwd) -> bool?
     def save: (String cwd, bool? value) -> void
     def resolve: (String cwd, ?skills: SkillSettings) ?{ (String folder, Array[String] used) -> bool? } -> Answer
 
     private
 
-    def used_folders: (String cwd, SkillSettings settings) -> Array[String]
+    def used_folders: (String cwd, SkillSettings settings, ?Array[Symbol] kinds) -> Array[String]
 
     def remember: (String cwd, bool value) -> Answer
     def read: (String file) -> Hash[String, bool?]

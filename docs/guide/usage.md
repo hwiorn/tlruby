@@ -176,6 +176,8 @@ turns off the hooks that are not built in.
 | `--system-prompt <text>` | Replace the system prompt with a text or a file |
 | `--append-system-prompt <text>` | Add a text or a file to it. Can be repeated |
 | `-nc`, `--no-context-files` | Leave out `AGENTS.md`, `CLAUDE.md` and such |
+| `-ns`, `--no-skills` | Use no skills, those of the `skills` setting included. `/skills` says they are off |
+| `-np`, `--no-prompt-templates` | Use no prompt templates |
 | `-t`, `--tools <names>` | Offer only these tools, or `+name` and `-name` |
 | `-xt`, `--exclude-tools <names>` | Do not offer these tools |
 | `-nt`, `--no-tools` | Offer no tools |

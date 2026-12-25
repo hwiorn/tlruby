@@ -1408,6 +1408,36 @@ def show_the_list_again(screen)
   show_screen(screen, "the session opened again")
 end
 
+# The gem is built and installed into a temporary folder, as the release test
+# does it: the notices and the documents are in it, and the installed command
+# shows its help.
+def read_the_installed_gem
+  require "rbconfig"
+  require_relative "../test/support/installed_gem"
+  Dir.mktmpdir("tlruby-proof") do |temporary|
+    folder = InstalledGem.install(temporary)
+    files = InstalledGem.files(folder)
+    wanted = ["LICENSE", "NOTICE", "README.md", *Dir["docs/guide/*.md", base: ROOT].sort]
+    puts "#{File.basename(folder)}: #{files.size} files, among them", wanted.map { "  #{it}" }
+    held = wanted.size > 3 && (wanted - files).empty?
+    abort "script/proof: the gem lacks a notice or a page of the guide" unless held
+
+    foreign = files.grep(/_test\.rb\z|handoff|requirements|ledger|allium/)
+    abort "script/proof: the gem holds files of the work on tlruby" unless foreign.empty?
+
+    ask_for_help(temporary, folder)
+  end
+end
+
+def ask_for_help(temporary, folder)
+  environment = InstalledGem.environment(temporary, NetworkGuard::OPTION)
+  output, status = Open3.capture2e(environment, RbConfig.ruby, File.join(folder, "exe/tlruby"), "--help",
+                                   chdir: folder, unsetenv_others: true)
+  puts "$ tlruby --help (the installed one)", output.lines.first(6)
+  helped = status.success? && output.start_with?("Usage: tlruby [options]")
+  abort "script/proof: the installed command did not show its help" unless helped
+end
+
 # A streamed answer is shown whole and in order, the terminal is told the title
 # and the progress of the work and gets them back, and print mode writes neither.
 def show_the_work_to_the_terminal
@@ -1548,6 +1578,7 @@ SCENES = {
   "16" => -> { choose_in_windows },
   "17" => -> { move_while_working },
   "18" => -> { show_the_work_to_the_terminal },
+  "19" => -> { read_the_installed_gem },
   "20" => -> { send_large_images },
   "21" => -> { open_with_the_banner },
   "22" => -> { read_the_files_of_other_tools },

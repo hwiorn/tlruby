@@ -1,5 +1,9 @@
 # frozen_string_literal: true
 
+# The floor below which a shortfall counts as noise, and the lifetime of a
+# cache, are Pi's (packages/coding-agent/src/core/cache-stats.ts at 9d2e941),
+# MIT License, Copyright (c) 2026 Earendil Inc. See NOTICE.
+
 require "json"
 require "openssl"
 require_relative "message"
