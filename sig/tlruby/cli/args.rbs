@@ -41,6 +41,7 @@ module TLRuby
       def profile: () -> String?
       def import_pi?: () -> bool
       def thinking: () -> String?
+      def use_theme: () -> String?
       def append_system_prompt: () -> Array[String]
       def tools: () -> Array[String]?
       def exclude_tools: () -> Array[String]?
@@ -75,6 +76,7 @@ module TLRuby
       def mode_option: () -> void
       def name_option: (String option) -> void
       def thinking_option: () -> void
+      def theme_option: () -> void
       def tools_option: (String option, Symbol list) -> void
       def later: (String option) -> void
       def check: () -> void

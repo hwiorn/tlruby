@@ -40,6 +40,7 @@ require_relative "skills_screen"
 require_relative "status_line"
 require_relative "status_values"
 require_relative "summaries"
+require_relative "theme_menu"
 require_relative "todo_command"
 require_relative "todos"
 require_relative "unwrap"
@@ -117,19 +118,11 @@ module TLRuby
                    "length" => %i[failed Failed] }.freeze #: Hash[String, [Symbol, Symbol]]
       # What an App that is told nothing of its terminal knows of it.
       NO_ENVIRONMENT = { "TERM" => "dumb" }.freeze
-      # The colours of the input box while it holds a shell line: the one the
-      # model is told and the private one, on a dark, a light and an unknown
-      # background, each in 24 bits and out of 256.
-      SHELL_COLOURS = {
-        dark: { shell: [[86, 194, 236], 81], private_shell: [[112, 146, 166], 67] }.freeze,
-        light: { shell: [[0, 102, 153], 24], private_shell: [[82, 118, 138], 66] }.freeze,
-        nil => { shell: [[18, 136, 196], 32], private_shell: [[104, 128, 144], 66] }.freeze
-      }.freeze #: Hash[Symbol?, Hash[ShellLine::state, [Array[Integer], Integer]]]
 
       def initialize(cwd:, model:, thinking:, home: nil, keys: Keybindings.new, motion: Motion.new(NO_ENVIRONMENT),
                      clock: -> { Process.clock_gettime(Process::CLOCK_MONOTONIC) }, mouse: true,
                      clipboard: Clipboard.new, profile: nil, join_pasted_lines: true, reporter: nil,
-                     progress: TerminalProgress.new(NO_ENVIRONMENT), registry: nil)
+                     progress: TerminalProgress.new(NO_ENVIRONMENT), registry: nil, theme: Theme::Choice.new)
         # What plugins put on the screen, see plugged.rb.
         @registry = registry
         @reporter = reporter
@@ -149,6 +142,14 @@ module TLRuby
         @pending_shell = ShellLine::Pending.new { |execution| remember_shell(execution) } #: ShellLine::Pending
         @motion = motion
         @clock = clock
+        # Before anything is drawn: the theme gives every colour.
+        @appearance = Appearance.new(motion, theme)
+        # A late answer of the terminal about its background; when it was last
+        # asked while reading, and until when the answer is waited for.
+        @answers = OscAnswer.new(clock)
+        @asked_at = @awaited_until = 0.0
+        @checks = 0
+        @keyed = @replaying = false
         @effects = Effects.new(motion)
         # Whether the pointer is asked for, for the views of other sessions.
         @pointer = mouse
@@ -239,15 +240,6 @@ module TLRuby
         banner = @banner = Logo::Banner.new(motion: @motion, version: VERSION, model: @model, folder: @folder, at: now)
         banner.plugins = @effects.plugins
         @transcript.open_with(banner, @keys.hint)
-        changed
-      end
-
-      # Takes the background the terminal turns out to have, :dark or :light,
-      # and draws everything anew with it.
-      def background(value)
-        @motion.background = value
-        @effects.repaint
-        @transcript.repaint
         changed
       end
 
@@ -453,7 +445,7 @@ module TLRuby
         at = now
         since = kept && %i[working waiting].include?(kept.phase) ? kept.since : at
         @activity = Effects::Activity.new(phase: phase, phrase: phrase, key: key, since: since, changed: at,
-                                          before: kept&.phrase)
+                                          before: kept&.phrase, late: !kept.nil? && kept.key != key)
       end
 
       # The phase, the words and the key that stops it, or nil with nothing to say.
@@ -517,8 +509,7 @@ module TLRuby
       # typed meanwhile, which goes into the input box.
       def take_up(screen)
         @escape.plain_repeats = !screen.enhanced?
-        found = screen.background
-        background(found) if found
+        take_theme(screen)
         typed = screen.take_typed
         @editor.insert_paste(typed) unless typed.empty?
       end
@@ -539,12 +530,13 @@ module TLRuby
         loop do
           # A resize makes nothing readable. Its signal draws the new size at
           # once, and the wait has a limit for what else the terminal holds.
-          ready = input.wait_readable(KEY_WAIT_SECONDS)
+          ready = input.wait_readable(@checks.positive? ? CONFIRM_SECONDS : KEY_WAIT_SECONDS)
           taken = 0
           while screen.open? && Ratatui::Events.poll(0)
             handle(Ratatui::Events.read)
             taken += 1
           end
+          ask_theme(input, held: ready ? taken.zero? : false)
           # A terminal that is gone stays readable.
           sleep(0.01) if ready && taken.zero?
         end
@@ -574,8 +566,10 @@ module TLRuby
         while signals.wait_readable
           Fiber.blocking { signals.read_nonblock(256) }.each_line(chomp: true) do |name|
             case name
-            when "TSTP" then unwatched { screen.suspend }
-            when "CONT" then screen.reopen
+            when "TSTP" then suspend_screen
+            when "CONT"
+              screen.reopen
+              take_up(screen)
             when "WINCH" then next changed(typed: true)
             else quit(128 + Signal.list.fetch(name))
             end
@@ -595,6 +589,9 @@ module TLRuby
       # A key that went down, or one that the terminal says is held.
       def pressed(event)
         name, modifiers = event.values_at(:key, :modifiers)
+        return if answer_key?(name, modifiers)
+
+        @keyed = true
         action = bound(name, modifiers)
         twice = action if PRESSED_TWICE.include?(action)
         # A held Ctrl+C or Esc is one press.
@@ -837,7 +834,7 @@ module TLRuby
         when "app.clear" then clear
         when "app.exit" then quit(0)
         when "app.editor.external" then edit
-        when "app.suspend" then unwatched { @screen&.suspend }
+        when "app.suspend" then suspend_screen
         when "app.history.search" then open_history
         when "app.clipboard.pasteImage" then paste_clipboard
         when "app.todo.toggle" then toggle_todo
@@ -909,6 +906,8 @@ module TLRuby
         screen = @screen or return
         text, failed = unwatched { screen.edit(@editor.exported) }
         text ? @editor.import(text) : notice(failed.to_s, :error)
+        # After the text, so that what was typed meanwhile is not replaced.
+        take_up(screen)
       end
 
       def submit
@@ -1338,11 +1337,7 @@ module TLRuby
         state && shell_colour(state)
       end
 
-      def shell_colour(state)
-        bits, index = SHELL_COLOURS.fetch(@motion.background).fetch(state)
-        colour = @motion.truecolor? ? Ratatui::Color.rgb(bits.fetch(0), bits.fetch(1), bits.fetch(2)) : nil
-        Ratatui::Style.new.fg(colour || Ratatui::Color.indexed(index))
-      end
+      def shell_colour(state) = STYLES.fetch(state)
 
       # Keeps the newest characters of the answer that is arriving bright for a
       # moment. Its rows end at row +ending+.

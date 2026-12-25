@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
-# Usage: ruby -Ilib -Itest support/frame_times.rb (long_answer | many_messages | effects | long_input | banner | banner_large
-# | status_area)
+# Usage: ruby -Ilib -Itest support/frame_times.rb (long_answer | many_messages | effects | long_input | banner
+#          | banner_large | theme_change | status_area)
 # Times frames of the screen and prints what it saw as JSON. It is a process of
 # its own, so that no runtime type check is measured with the frames.
 
@@ -132,6 +132,22 @@ def banner_frames(art, width, height)
 end
 
 def banner(_app) = { times: banner_frames(TLRuby::TUI::Logo::RUBY, 80, 24), shown: "" }
+
+# Changes of the theme under 10,000 rows of answers, and the frames after them.
+def theme_change(app)
+  text = (1..50).map { |number| "line #{number} 한글 and `code` words" }.join("\n\n")
+  102.times { app.receive(event("message_end", assistant(text))) }
+  terminal = Ratatui::Terminal.test(120, 40)
+  app.draw(terminal)
+  switches = Array.new(21) do |number|
+    timed(FRAME_CLOCK) do
+      app.background(number.even? ? :light : :dark)
+      app.draw(terminal)
+    end
+  end
+  { times: { switches: switches, frames: Array.new(200) { timed(FRAME_CLOCK) { app.draw(terminal) } } },
+    shown: shown(terminal) }
+end
 
 # The same with a stone of the largest size.
 def banner_large(_app)

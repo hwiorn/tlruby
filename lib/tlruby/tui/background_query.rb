@@ -5,16 +5,32 @@ require "io/console"
 module TLRuby
   module TUI
     # Asks the terminal for its background colour before the screen's own
-    # reader exists, which would take the answer for keys. The question is
-    # followed by the one for the device attributes, which every terminal
-    # answers, and answers come in order: with the attributes, the colour has
-    # come or never will.
+    # reader exists, which would take the answer for keys. With it goes the
+    # question whether it is set to dark or light (mode 2031), which a terminal
+    # that tells of changes answers. Both are followed by the one for the device
+    # attributes, which every terminal answers, and answers come in order: with
+    # the attributes, the others have come or never will.
     module BackgroundQuery
-      # What the terminal said, :dark, :light or nil, and what was typed while
-      # it was asked.
-      Answer = Data.define(:background, :typed)
+      # What the terminal said: +colour+ is that of its background, +scheme+
+      # what it says it is set to, each :dark, :light or nil. +typed+ is what was
+      # typed while it was asked.
+      Answer = Data.define(:colour, :scheme, :typed)
 
-      QUESTION = "\e]11;?\a\e[c"
+      class Answer
+        # @dynamic initialize, colour, scheme, typed
+        # The ground, by the colour where it came.
+        def background = colour || scheme
+
+        def how = colour ? :asked : :reported
+
+        # Whether the terminal can tell of changes.
+        def reports? = !scheme.nil?
+      end
+
+      # The report of the colour scheme, 1 for dark and 2 for light, as Pi
+      # reads it (packages/tui/src/terminal-colors.ts, MIT, see NOTICE).
+      SCHEMES = { "\e[?997;1n" => :dark, "\e[?997;2n" => :light }.freeze
+      QUESTION = "\e]11;?\a\e[?996n\e[c"
       ATTRIBUTES = /\e\[\?[0-9;]*c/n
       COLOR = %r{\A11;rgba?:(\h{1,4})/(\h{1,4})/(\h{1,4})(?:/\h{1,4})?\z}
       # A sequence of the terminal or of a special key, or what was typed.
@@ -88,16 +104,17 @@ module TLRuby
       end
 
       def self.understood(heard)
-        background = nil #: Symbol?
+        colour = scheme = nil #: Symbol?
         typed = +"".b
         heard.each do |bytes|
           bytes.scan(TOKEN) do
             token = Regexp.last_match or next
-            background ||= shade(token[:command].to_s) if token[:ending]
+            colour ||= shade(token[:command].to_s) if token[:ending]
+            scheme ||= SCHEMES[token[0].to_s]
             typed << token[:typed].to_s
           end
         end
-        Answer.new(background: background, typed: typed.force_encoding(Encoding::UTF_8).scrub(""))
+        Answer.new(colour: colour, scheme: scheme, typed: typed.force_encoding(Encoding::UTF_8).scrub(""))
       end
 
       # :dark or :light for a well formed colour, by its relative luminance.
@@ -113,7 +130,7 @@ module TLRuby
 
       def self.now = Process.clock_gettime(Process::CLOCK_MONOTONIC)
 
-      private_class_method :foreground?, :exchange, :read, :understood, :shade, :now
+      private_class_method :foreground?, :exchange, :read, :understood, :now
     end
   end
 end

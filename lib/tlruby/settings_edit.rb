@@ -33,36 +33,72 @@ module TLRuby
 
     # A link stays a link, and the file it leads to is changed.
     def self.set(path, key, name, value)
+      rewrite(path) { |old| changed(old, key, name, value) }
+    end
+
+    # The same for +name+ of the file's own object.
+    def self.set_top(path, name, value)
+      rewrite(path) { |old| topped(old, name, value) }
+    end
+
+    # Puts in place what the block makes of the file's text, nil with no file.
+    def self.rewrite(path)
       target = File.symlink?(path) ? File.realpath(path) : path
       found = File.exist?(target)
       raise Failed, "cannot be written (it is not a regular file)" if found && !File.file?(target)
       raise Failed, "cannot be written (it is read-only)" if found && !File.writable?(target)
 
       old = File.binread(target).force_encoding(Encoding::UTF_8) if found
-      write(target, changed(old, key, name, value), old ? File.stat(target).mode & 0o777 : 0o600)
+      write(target, yield(old), old ? File.stat(target).mode & 0o777 : 0o600)
     rescue SystemCallError => error
       raise Failed, "cannot be written (#{error.class})"
     rescue JSON::ParserError, EncodingError, ArgumentError
       raise Failed, "cannot be written (it is not valid JSON)"
     end
+    private_class_method :rewrite
 
     def self.changed(old, key, name, value)
       return "#{JSON.pretty_generate({ key => { name => value } })}\n" unless old
 
-      before = JSON.parse(old)
-      raise Failed, "cannot be written (it does not hold a JSON object)" unless before.is_a?(Hash)
-
+      before = object(old)
       inner = before[key]
       members = {} #: Hash[untyped, untyped] # untyped: what the file holds
       members = inner if inner.is_a?(Hash)
-      wanted = before.merge(key => members.merge(name => value))
-      text = edit(old, key, name, value)
-      # What is written must say what was asked and nothing else that is new.
+      checked(edit(old, key, name, value), before.merge(key => members.merge(name => value)))
+    end
+    private_class_method :changed
+
+    def self.topped(old, name, value)
+      return "#{JSON.pretty_generate({ name => value })}\n" unless old
+
+      before = object(old)
+      open = old.byteindex("{").to_i
+      top, close = members(old, open)
+      member = top.reverse.find { |one| one.name == name }
+      text = if member
+               splice(old, member.from, member.to, JSON.generate(value))
+             else
+               put(old, open, close, top, name) { JSON.generate(value) }
+             end
+      checked(text, before.merge(name => value))
+    end
+    private_class_method :topped
+
+    def self.object(text)
+      found = JSON.parse(text)
+      raise Failed, "cannot be written (it does not hold a JSON object)" unless found.is_a?(Hash)
+
+      found
+    end
+    private_class_method :object
+
+    # What is written must say what was asked and nothing else that is new.
+    def self.checked(text, wanted)
       raise Failed, "cannot be written (other settings would change)" unless JSON.parse(text) == wanted
 
       text
     end
-    private_class_method :changed
+    private_class_method :checked
 
     def self.edit(text, key, name, value)
       scanner = StringScanner.new(text)

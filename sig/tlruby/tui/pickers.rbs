@@ -1,6 +1,8 @@
 module TLRuby
   module TUI
     module Pickers
+      THEMES: Hash[String, String]
+
       class Model
         attr_reader provider: String
         attr_reader id: String
@@ -10,6 +12,8 @@ module TLRuby
 
       def self.models: (Array[Model] models, ?current: Model?, ?query: String) -> Picker
       def self.thinking: (Array[String] levels, ?current: String?) -> Picker
+      def self.themes: (String current) -> Picker
+      def self.theme_items: (String? current) -> Array[Picker::Item]
       def self.branches: (Array[Session::Branches::Row] rows) -> Picker
       def self.forks: (Array[[String, String]] messages) -> Picker
       def self.rewind: (Array[[String, String]] messages) -> Picker

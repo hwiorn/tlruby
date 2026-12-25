@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative "../../tui/runs"
+require_relative "colors"
 require_relative "paint"
 
 module TLRuby
@@ -30,10 +31,10 @@ module TLRuby
         SHORT_BRANCH = 16
 
         # +lead+, the runs of what is running, and +items+ of +facts+ as one row
-        # of at most +width+ cells, in +colors+ as far as +depth+ allows, with
-        # +words+ where the marks would be.
-        def self.fit(lead, items, facts, width, colors:, depth:, words:)
-          paint = Paint.new(colors:, depth:, words:)
+        # of at most +width+ cells, with blocks where the terminal is +coloured+
+        # and +words+ where the marks would be.
+        def self.fit(lead, items, facts, width, coloured:, words:)
+          paint = Paint.new(coloured:, words:)
           dropped = [] #: Array[Symbol]
           row = compose(lead, items, facts, dropped, paint)
           DROP.each do |step|
@@ -57,10 +58,10 @@ module TLRuby
           first, *rest = groups
           return [] unless first
 
-          row = [space(paint), *first]
+          row = [space, *first]
           rest.each.with_index do |group, at|
             closed = at.zero? && !lead.empty? && dropped.include?(:gap)
-            row.push(space(paint, closed ? 2 : 3), *group)
+            row.push(space(closed ? 2 : 3), *group)
           end
           row
         end
@@ -70,35 +71,34 @@ module TLRuby
           made.freeze
         end
 
-        def self.space(paint, cells = 1) = run(" " * cells, paint.style(nil))
+        def self.space(cells = 1) = run(" " * cells, :text)
 
         def self.group(item, facts, dropped, paint)
           case item
-          when :profile then profile(facts, paint)
+          when :profile then profile(facts)
           when :model then model(facts, dropped, paint)
           when :branch then branch(facts, dropped, paint)
           else context(facts, dropped, paint)
           end
         end
 
-        def self.word(said, paint) = run("#{said} ", paint.style(paint.colors.dim))
+        def self.word(said) = run("#{said} ", :muted)
 
-        def self.profile(facts, paint)
+        def self.profile(facts)
           name = facts.profile
           return [] unless name
 
-          [word("profile", paint), run(name, paint.style(paint.colors.text))]
+          [word("profile"), run(name, :body)]
         end
 
         def self.model(facts, dropped, paint)
           return [] if dropped.include?(:model)
 
-          colors = paint.colors
           name, split, level = facts.model.rpartition(" · ")
           name, level = level, "" if split.empty?
-          head = paint.words? ? [word("model", paint)] : [run("◆", paint.style(colors.ruby, bold: true)), space(paint)]
-          runs = [*head, run(name, paint.style(colors.accent, bold: true))]
-          runs.push(space(paint), run(level, paint.style(colors.dim))) unless level.empty?
+          head = paint.words? ? [word("model")] : [run("◆", :ruby_strong), space]
+          runs = [*head, run(name, :accent_strong)]
+          runs.push(space, run(level, :muted)) unless level.empty?
           runs
         end
 
@@ -106,10 +106,10 @@ module TLRuby
           head = facts.branch
           return [] if !head || dropped.include?(:branch)
 
-          mark = paint.words? ? [word("branch", paint)] : [run("⎇", paint.style(paint.colors.ruby)), space(paint)]
+          mark = paint.words? ? [word("branch")] : [run("⎇", :ruby), space]
           name = head.branch
           name = name ? shown(name) : "#{shown(head.commit.to_s)} (detached)"
-          [*mark, run(cut(name, dropped, paint), paint.style(paint.colors.text)), *lines(head, dropped, paint)]
+          [*mark, run(cut(name, dropped, paint), :body), *lines(head, dropped, paint)]
         end
 
         def self.cut(name, dropped, paint)
@@ -123,8 +123,7 @@ module TLRuby
           return [] if dropped.include?(:lines) || (head.added.to_i.zero? && head.removed.to_i.zero?)
 
           minus = paint.words? ? "-" : "−"
-          [space(paint), run("+#{head.added}", paint.style(paint.colors.added)),
-           space(paint), run("#{minus}#{head.removed}", paint.style(paint.colors.removed))]
+          [space, run("+#{head.added}", :added), space, run("#{minus}#{head.removed}", :removed)]
         end
 
         # The bar, the share in percent and the tokens; the tokens alone when
@@ -138,15 +137,12 @@ module TLRuby
           low = share >= LOW
           return [] if dropped.include?(:context) && !low
 
-          colors = paint.colors
           runs = [] #: TUI::Runs::row
-          runs << word("context", paint) if paint.words?
-          runs.push(*bar(share, dropped, paint, low), space(paint)) unless dropped.include?(:bar)
-          runs << run("#{share}%", paint.style(low ? colors.warn : colors.accent))
-          unless dropped.include?(:tokens)
-            runs.push(space(paint), run("#{short(tokens)}/#{short(window)}", paint.style(colors.dim)))
-          end
-          runs << run(" nearly full", paint.style(colors.warn, bold: true)) if low
+          runs << word("context") if paint.words?
+          runs.push(*bar(share, dropped, paint, low), space) unless dropped.include?(:bar)
+          runs << run("#{share}%", low ? :warning : :accent)
+          runs.push(space, run("#{short(tokens)}/#{short(window)}", :muted)) unless dropped.include?(:tokens)
+          runs << run(" nearly full", :warning_strong) if low
           runs
         end
 
@@ -154,17 +150,15 @@ module TLRuby
           return [] if dropped.include?(:context)
 
           said = paint.words? ? "context #{short(tokens)}" : "#{short(tokens)} context"
-          [run(said, paint.style(paint.colors.dim))]
+          [run(said, :muted)]
         end
 
         def self.bar(share, dropped, paint, low)
           size = dropped.include?(:long_bar) ? SHORT_BAR : LONG_BAR
           full = (share.clamp(0, 100) * size / 100.0).round
           filled, empty = paint.words? ? %w[= -] : %w[━ ╌]
-          runs = Array.new(full) do |at|
-            run(filled, paint.style(low ? paint.colors.warn : paint.shade(at, size)))
-          end
-          runs << run(empty * (size - full), paint.style(paint.colors.empty)) if full < size
+          runs = Array.new(full) { |at| run(filled, low ? :warning : Colors.shade(at, size)) }
+          runs << run(empty * (size - full), :track) if full < size
           runs
         end
 
@@ -185,18 +179,12 @@ module TLRuby
         # The blocks side by side, each in the next shade and the last shade
         # for all beyond; without colour, divided by bars.
         def self.ribbon(blocks, paint)
-          colors = paint.colors
           unless paint.coloured?
-            runs = blocks.flat_map { |text, low| [run(" | ", paint.style(nil)), run(text, paint.style(nil, bold: low))] }
+            runs = blocks.flat_map { |text, low| [run(" | ", :text), run(text, low ? :strong : :text)] }
             return runs.drop(1)
           end
 
-          blocks.map.with_index do |(text, low), at|
-            next run(" #{text} ", paint.style(colors.alert_text, colors.alert)) if low
-
-            place = at.clamp(0, colors.ribbon.size - 1).to_i
-            run(" #{text} ", paint.style(colors.ribbon_text.fetch(place), colors.ribbon.fetch(place)))
-          end
+          blocks.map.with_index { |(text, low), at| run(" #{text} ", low ? :alert : Colors.block(at)) }
         end
 
         # The fullest first; what is not low gives way as the room does.

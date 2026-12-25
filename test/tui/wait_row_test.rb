@@ -76,16 +76,33 @@ class WaitRowTest < Minitest::Test
 
   def test_the_key_stays_while_the_words_of_a_longer_row_are_still_on_their_way_out
     clocked = ClockedApp.new(cols: 60, profile: "work")
-    %w[read bash grep find edit write].each do |name|
-      clocked.start_tool(name, name, { "command" => "a", "path" => "a", "pattern" => "a" })
-    end
+    run_prompt(clocked)
+    tools = %w[read bash grep find edit write]
+    tools.each { |name| clocked.start_tool(name, name, { "command" => "a", "path" => "a", "pattern" => "a" }) }
     clocked.settle
-    clocked.app.receive(TLRuby::Agent::CompactionEvent.new(type: "compaction_start", reason: "manual"))
+    clocked.end_tool("read", said: "a")
     clocked.draw
 
-    ["Running read", "esc to cancel", "profile work"].each do |said|
+    ["Running read", "esc to interrupt", "profile work"].each do |said|
       assert(clocked.lines.any? { |line| line.include?(said) }, "no #{said.inspect}:\n#{screen(clocked)}")
     end
+  end
+
+  # Words on their way out would else stand beside the key of what follows.
+  def test_the_words_and_the_key_of_a_row_belong_together_in_every_frame
+    clocked = ClockedApp.new(cols: 80)
+    run_prompt(clocked)
+    clocked.settle
+    clocked.app.receive(TLRuby::Agent::Event.new(type: "limit_wait_start", resets_at: Time.now + 3600))
+    shown = Array.new(40) do
+      clocked.draw
+      clocked.jump(0.01)
+      clocked.lines.find { |line| line.include?("▀▀▀") && (line.include?("Think") || line.include?("esc to ")) }
+    end.compact
+
+    assert_includes shown.first, "Thinking", "the old words went at once"
+    shown.grep(/Thinking/).each { |line| refute_includes line, "esc to stop", "old words beside the new key" }
+    assert_includes shown.last, "esc to stop waiting"
   end
 
   def test_a_row_of_work_with_room_keeps_its_words_and_key_on_one_row

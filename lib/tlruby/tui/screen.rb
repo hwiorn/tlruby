@@ -21,6 +21,10 @@ module TLRuby
       UNANSWERED = "Error: the terminal did not answer the keyboard query.\n" \
                    "Set #{SKIP_VARIABLE}=1 to start without it; Shift+Enter is then not told from Enter.".freeze
       SIGNALS = %w[INT TERM HUP TSTP CONT WINCH].freeze
+      # Mode 2031: whether the terminal says when it turns dark or light. Pi
+      # sets it too (packages/tui/src/tui.ts, MIT, see NOTICE).
+      REPORTS_ON = "\e[?2031h"
+      REPORTS_OFF = "\e[?2031l"
 
       # +mouse+ is whether the pointer is asked for, as the settings say, and
       # +log+ the error log, told when the terminal does not answer.
@@ -29,8 +33,9 @@ module TLRuby
         @mouse = mouse
         @log = log
         @terminal = nil #: Ratatui::Terminal?
-        @lost = @asked = @enhanced = false
+        @lost = @asked = @enhanced = @answered = @reports = @follow = @owed = false
         @background = nil #: Symbol?
+        @how = :asked
         @typed = ""
         @returns = 0
         @farewell = -> { "" } #: ^() -> String
@@ -47,9 +52,27 @@ module TLRuby
       # @dynamic returns
       attr_reader :returns
 
-      # :dark or :light as the terminal said when it was opened first, else nil.
-      # @dynamic background
-      attr_reader :background
+      # :dark or :light as the terminal said when it was last asked, else nil,
+      # and whether that was its colour (:asked) or its setting (:reported).
+      # @dynamic background, how
+      attr_reader :background, :how
+
+      # Whether an answer about the background may still come, given once.
+      def take_owed
+        owed = @owed
+        @owed = false
+        owed
+      end
+
+      # Has the terminal say when it turns dark or light, where it can, until it
+      # is closed.
+      def follow
+        @follow = true
+        write(REPORTS_ON) if @reports
+      end
+
+      # Whether changes of the terminal are being told.
+      def following? = @follow && @reports && open?
 
       # What was typed while the terminal was asked, given once.
       def take_typed
@@ -87,6 +110,7 @@ module TLRuby
           # Before anything else reads or draws.
           ask_keyboard(terminal, cooked) if @env[SKIP_VARIABLE].to_s.empty?
           terminal.enable_bracketed_paste
+          write(REPORTS_ON) if @follow && @reports
           # Not every ratatui-rb can ask; closing the terminal undoes it.
           terminal.enable_mouse(motion: :drag) if @mouse && terminal.respond_to?(:enable_mouse)
           opened = true
@@ -98,7 +122,7 @@ module TLRuby
       def close
         terminal = @terminal or return
         # With the fiber blocking, as Ruby warns about IO::Buffer otherwise.
-        Fiber.blocking { write(@farewell.call) }
+        Fiber.blocking { write("#{REPORTS_OFF if @follow && @reports}#{@farewell.call}") }
         @terminal = nil
         discard_output if gone?
         begin
@@ -115,8 +139,11 @@ module TLRuby
       # Sends +sequence+ to the terminal as it is, such as one that sets its
       # clipboard.
       def write(sequence)
-        IO.console&.write(sequence)
-        IO.console&.flush
+        # With the fiber blocking, as Ruby warns about IO::Buffer otherwise.
+        Fiber.blocking do
+          IO.console&.write(sequence)
+          IO.console&.flush
+        end
       rescue SystemCallError, IOError
         # A terminal that is gone takes nothing.
       end
@@ -126,10 +153,12 @@ module TLRuby
         @terminal&.draw(synchronized: synchronized, &block)
       end
 
-      # Gives a stopped and continued terminal its modes again.
+      # Gives a stopped and continued terminal its modes again, and asks for
+      # its background again.
       def reopen
         @returns += 1
         close
+        forget_answer
         open
       end
 
@@ -193,8 +222,15 @@ module TLRuby
         ensure
           before.each { |name, handler| trap(name, handler) }
           @returns += 1
+          forget_answer
           open
         end
+      end
+
+      # A terminal that answered before is asked again when it is opened next:
+      # its theme may have changed while it was away.
+      def forget_answer
+        @asked = false if @answered
       end
 
       # Asks for the extended keyboard protocol.
@@ -202,8 +238,8 @@ module TLRuby
         @enhanced = watched(cooked) { terminal.enable_keyboard_enhancement }
       end
 
-      # Asks for the background, once in the life of the program and before the
-      # gem's reader can take the answer for keys.
+      # Asks for the background, before the gem's reader can take the answer
+      # for keys: at first, and again when the terminal comes back.
       def ask_background(cooked)
         @asked = true
         tty = IO.console or return
@@ -211,8 +247,15 @@ module TLRuby
         answer = watched(cooked) { Fiber.blocking { BackgroundQuery.ask(tty) } }
         return unless answer
 
-        @background = answer.background
-        @typed = answer.typed
+        @typed += answer.typed
+        @owed = answer.colour.nil?
+        return unless (background = answer.background)
+
+        # A terminal that is slow to answer this time can still tell of changes.
+        @reports = answer.reports?
+        @answered = true
+        @background = background
+        @how = answer.how
       rescue SystemCallError, IOError
         # A terminal that cannot be asked keeps the colours of an unknown one.
       end
@@ -240,7 +283,7 @@ module TLRuby
 
       def give_up(cooked)
         console = IO.console
-        console&.write("\e[?2004l\e[?1049l\e[?25h")
+        console&.write("#{REPORTS_OFF if @follow && @reports}\e[?2004l\e[?1049l\e[?25h")
         console.console_mode = cooked if console && cooked
         $stderr.puts(UNANSWERED)
         @log&.note("screen", "the terminal did not answer; tlruby ended")

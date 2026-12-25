@@ -17,6 +17,7 @@ require_relative "profile"
 require_relative "llm/retry"
 require_relative "todo"
 require_relative "skill_settings"
+require_relative "theme_name"
 
 module TLRuby
   # The settings of a profile's folder and of the project's .tlruby folder. A
@@ -188,7 +189,7 @@ module TLRuby
     # Settings that say where requests go, which key they carry, what is run or
     # where files are written.
     NOT_FOR_A_PROJECT = %w[providers apiKey baseUrl headers api authHeader shellPath shellCommandPrefix
-                           npmCommand httpProxy hooks sessionDir disableAllHooks].freeze
+                           npmCommand httpProxy hooks sessionDir disableAllHooks theme].freeze
     # What the catalog does not take of a provider yet, beside what it names
     # itself.
     NOT_YET = %w[headers authHeader].freeze
@@ -236,6 +237,9 @@ module TLRuby
                 :session_dir, :retry, :limits, :motion, :mouse, :join_pasted_lines, :notices, :context_files, :catalog,
                 :folder, :skill_settings, :project_skill_settings
     attr_reader :compaction, :todo, :disable_all_hooks
+    # The theme of the screen, one of ThemeName::ALL.
+    # @dynamic theme
+    attr_reader :theme
     # @dynamic status_area
     attr_reader :status_area
     # Whether the terminal is told the title and the progress of the work.
@@ -257,6 +261,7 @@ module TLRuby
       @retry = LLM::Retry::Settings.new
       @limits = Agent::Limits.new
       @motion = DEFAULT_MOTION
+      @theme = ThemeName::DEFAULT
       @mouse = true
       @join_pasted_lines = true
       @terminal_title = @terminal_progress = true
@@ -360,6 +365,8 @@ module TLRuby
       settings["defaultTools"] = tools if tools
       motion = checked_motion(source, found)
       settings["motion"] = motion if motion
+      theme = checked_theme(source, found)
+      settings["theme"] = theme if theme
       mouse = checked_mouse(source, found)
       settings["mouse"] = mouse unless mouse.nil?
       joined = checked_join(source, found)
@@ -401,6 +408,15 @@ module TLRuby
       return motion if motion.nil? || MOTIONS.include?(motion)
 
       warn("#{source.path}: motion must be #{MOTIONS.join(", ")}; using #{DEFAULT_MOTION}")
+      nil
+    end
+
+    def checked_theme(source, found)
+      theme = found["theme"]
+      name = ThemeName.read(theme)
+      return name if name || theme.nil?
+
+      warn("#{source.path}: theme must be #{ThemeName::ALL.join(", ")}; using #{ThemeName::DEFAULT}")
       nil
     end
 
@@ -497,6 +513,8 @@ module TLRuby
       @motion = theirs["motion"] || mine["motion"] || DEFAULT_MOTION
       @mouse = theirs.fetch("mouse") { mine.fetch("mouse", true) }
       @join_pasted_lines = theirs.fetch("joinPastedLines") { mine.fetch("joinPastedLines", true) }
+      # The user's alone: what reads on their terminal is theirs to say.
+      @theme = mine.fetch("theme", ThemeName::DEFAULT)
       terminal = section(mine, "terminal").merge(section(theirs, "terminal"))
       @terminal_title = terminal.fetch("showTerminalTitle", true)
       @terminal_progress = terminal.fetch("showTerminalProgress", true)

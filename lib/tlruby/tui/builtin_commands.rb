@@ -45,6 +45,9 @@ module TLRuby
         plain("status", "Show version, model, session and context files") { show(status_report) }
         plain("skills", "Show, switch and delete skills") { @host.open_skills }
         plain("hooks", "Show the hooks and where they come from") { @host.open_hooks }
+        add("theme", "Choose the theme", hint: "<theme>", completions: ->(typed) { themes(typed) }) do |name|
+          @host.open_theme(name)
+        end
         plain("fork", "Create a new fork from a previous user message") { @host.open_forks }
         plain("rewind", "Go back to before an earlier message of yours") { @host.open_rewind }
         plain("new", "Start a new session") { @host.new_session }
@@ -123,6 +126,10 @@ module TLRuby
         Fuzzy::Search.new(@host.thinking_levels) { |level| level }.filter(typed).map do |found|
           Picker::Item.new(value: found.item, title: found.item)
         end
+      end
+
+      def themes(typed)
+        Pickers.theme_items(nil).select { |item| item.value.start_with?(typed) }
       end
 
       def copy
@@ -223,7 +230,7 @@ module TLRuby
         session = @host.session
         ["tlruby #{VERSION}", ("Profile: #{@host.profile}" if @host.profile), "Provider: #{about.provider}",
          "Model: #{about.model}", "Thinking: #{about.thinking || "off"}",
-         "API key: #{about.key_source || "unknown"}", "Folder: #{about.folder}",
+         "API key: #{about.key_source || "unknown"}", "Folder: #{about.folder}", @host.theme_report,
          "Session name: #{session_name || "none"}", "Session id: #{session.id}",
          "Session file: #{session.path || "not saved"}",
          about.instructions || "Context files: none", about.skills].compact.join("\n")

@@ -1,0 +1,97 @@
+module TLRuby
+  module TUI
+    # Every colour of the screen, by its role or as parts.
+    module Theme
+      class Choice < Data
+        attr_reader name: String
+        attr_reader file: String?
+        attr_reader flag: bool
+
+        def initialize: (?name: String, ?file: String?, ?flag: bool) -> void
+        def self.new: (?name: String, ?file: String?, ?flag: bool) -> instance
+      end
+
+      WINE: GemIcon::shades
+      GREEN: GemIcon::shades
+      ORANGE: GemIcon::shades
+      STONE_GREY: GemIcon::shades
+      SUCCESS: Hash[Symbol?, GemIcon::colour]
+      WARNING: Hash[Symbol?, GemIcon::colour]
+      FLASH_WHITE: GemIcon::colour
+      INK: Hash[Symbol?, GemIcon::colour]
+      GLOW: Hash[Symbol?, Array[GemIcon::colour]]
+      WAVE: Hash[Symbol?, Array[GemIcon::colour]]
+      STONE: Hash[Symbol?, { dim: GemIcon::colour, bright: GemIcon::colour, flare: GemIcon::colour,
+                             still: GemIcon::colour }]
+      NAME_LEVELS: Hash[Symbol?, Array[Float]]
+      LETTERS: Symbol
+      CUT_PLAIN: Hash[Symbol, Symbol]
+      STONE_PLAIN: Hash[Symbol, Symbol]
+      SHELL: Hash[Symbol?, Hash[Symbol, [GemIcon::colour, Integer]]]
+      SHELL_NAMED: Hash[Symbol, Symbol]
+      LIGHT: Hash[Symbol, [Integer, Symbol]]
+      LIGHT_PLAIN: Hash[Symbol, Integer]
+      LIGHT_NAMED: Hash[Symbol, Symbol]
+      BAND: Hash[Symbol, [Integer, Symbol]]
+      TONES: Hash[Symbol?, Hash[Symbol, GemIcon::colour?]]
+      STRONG: Array[Symbol]
+      # [words, ground]
+      type block = Array[GemIcon::colour]
+      DARK_RIBBON: Array[block]
+      RIBBONS: Hash[Symbol?, Array[block]]
+      ALERT: block
+      RAMP: Hash[Symbol?, Array[GemIcon::colour]]
+      RAMP_ROLE: Regexp
+      LEVELS: Array[Integer]
+
+      class Set
+        @ground: Symbol?
+        @depth: Symbol
+        @roles: Hash[Symbol, Ratatui::Style]
+        @ramps: Hash[Symbol, Ratatui::Style]
+
+        attr_reader ground: Symbol?
+        attr_reader roles: Hash[Symbol, Ratatui::Style]
+
+        def initialize: (Symbol? ground, Symbol depth, ?Symbol? terminal) -> void
+        def fetch: (untyped role) -> Ratatui::Style # untyped: a role a line was written with
+        def key?: (untyped role) -> bool # untyped: what a plugin named
+        def plain: (Symbol colour) -> GemIcon::letter
+
+        private
+
+        def toned: () -> Hash[Symbol, Ratatui::Style]
+        def painted: (GemIcon::colour? front, ?GemIcon::colour? back) -> Ratatui::Style
+        def at_depth: (GemIcon::colour parts) -> Ratatui::Color
+        def share: (untyped role) -> Float? # untyped: what a plugin named
+        def ramp: (untyped role) -> Ratatui::Style # untyped: what a plugin named
+        def base: () -> Hash[Symbol, Ratatui::Style]
+        def lightened: (Hash[Symbol, Ratatui::Style] styles) -> Hash[Symbol, Ratatui::Style]
+        def band: (Hash[Symbol, Ratatui::Style] styles, Symbol? terminal) -> Hash[Symbol, Ratatui::Style]
+        def marks: (Hash[Symbol, Ratatui::Style] styles) -> Hash[Symbol, Ratatui::Style]
+        def running: () -> Ratatui::Style
+        def finished: (Hash[Symbol?, GemIcon::colour] colours, Symbol state) -> Ratatui::Style
+        def word: (Hash[Symbol?, GemIcon::colour] colours, Ratatui::Style without) -> Ratatui::Style
+        def shell: () -> Hash[Symbol, Ratatui::Style]
+        def shell_colour: (Symbol role, GemIcon::colour parts, Integer number) -> GemIcon::letter
+        def rgb: (GemIcon::colour parts) -> Ratatui::Color
+      end
+
+      self.@sets: Hash[[Symbol?, Symbol, Symbol?], Set]
+      self.@current: Set?
+
+      def self.nearest: (GemIcon::colour parts) -> Integer
+      def self.distance: (Array[Integer] one, Array[Integer] two) -> Integer
+      def self.of: (Symbol? ground, Symbol depth, ?Symbol? terminal) -> Set
+      def self.for: (Motion motion) -> Set
+      def self.use: (Set set) -> void
+      def self.current: () -> Set
+      def self.fetch: (untyped role) -> Ratatui::Style # untyped: a role a line was written with
+      def self.key?: (untyped role) -> bool # untyped: what a plugin named
+      def self.text_colours: (Symbol? ground) -> Hash[Symbol, Array[GemIcon::colour]]
+      def self.mark_colours: (Symbol? ground) -> Array[GemIcon::colour]
+    end
+
+    STYLES: singleton(Theme)
+  end
+end

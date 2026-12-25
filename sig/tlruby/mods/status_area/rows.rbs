@@ -35,8 +35,8 @@ module TLRuby
         LONG_BRANCH: Integer
         SHORT_BRANCH: Integer
 
-        def self.fit: (TUI::Runs::row lead, Array[Symbol] items, Facts facts, Integer width, colors: Colors,
-                       depth: Symbol, words: bool) -> TUI::Runs::row
+        def self.fit: (TUI::Runs::row lead, Array[Symbol] items, Facts facts, Integer width, coloured: bool,
+                       words: bool) -> TUI::Runs::row
         def self.shown: (String text) -> String
         def self.left: (Integer | Float seconds) -> String
         def self.short: (Integer count) -> String
@@ -46,10 +46,10 @@ module TLRuby
         def self.compose: (TUI::Runs::row lead, Array[Symbol] items, Facts facts, Array[Symbol] dropped, Paint paint)
             -> TUI::Runs::row
         def self.run: (String said, TUI::Runs::style style) -> TUI::Runs::run
-        def self.space: (Paint paint, ?Integer cells) -> TUI::Runs::run
+        def self.space: (?Integer cells) -> TUI::Runs::run
         def self.group: (Symbol item, Facts facts, Array[Symbol] dropped, Paint paint) -> group
-        def self.word: (String said, Paint paint) -> TUI::Runs::run
-        def self.profile: (Facts facts, Paint paint) -> group
+        def self.word: (String said) -> TUI::Runs::run
+        def self.profile: (Facts facts) -> group
         def self.model: (Facts facts, Array[Symbol] dropped, Paint paint) -> group
         def self.branch: (Facts facts, Array[Symbol] dropped, Paint paint) -> group
         def self.cut: (String name, Array[Symbol] dropped, Paint paint) -> String

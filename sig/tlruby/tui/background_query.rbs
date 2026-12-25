@@ -2,16 +2,22 @@ module TLRuby
   module TUI
     # Asks the terminal for its background before the screen's reader exists.
     module BackgroundQuery
-      # What the terminal said, :dark, :light or nil, and what was typed while
-      # it was asked.
+      # What the terminal said, the colour of its background and what it is set
+      # to, :dark, :light or nil, and what was typed while it was asked.
       class Answer < Data
-        attr_reader background: Symbol?
+        attr_reader colour: Symbol?
+        attr_reader scheme: Symbol?
         attr_reader typed: String
 
-        def initialize: (background: Symbol?, typed: String) -> void
-        def self.new: (background: Symbol?, typed: String) -> instance
+        def initialize: (colour: Symbol?, scheme: Symbol?, typed: String) -> void
+        def self.new: (colour: Symbol?, scheme: Symbol?, typed: String) -> instance
+
+        def background: () -> Symbol?
+        def how: () -> (:asked | :reported)
+        def reports?: () -> bool
       end
 
+      SCHEMES: Hash[String, Symbol]
       QUESTION: String
       ATTRIBUTES: Regexp
       COLOR: Regexp

@@ -42,7 +42,6 @@ module TLRuby
         @profile = (Rows.shown(profile) if profile && profile != "default")
         @options = options
         @motion = motion
-        @depth = Paint.depth(motion, env)
         @words = options.look ? options.look == :words : !marks?(env)
         @git = git
         @clock = clock
@@ -55,7 +54,6 @@ module TLRuby
         @broken = false
         @seen = nil #: [bool, Integer]?
         @stale = @poke = @low = false
-        @background = nil #: Symbol?
         @drawn_rate = @rate
       end
 
@@ -71,21 +69,20 @@ module TLRuby
       end
 
       # The status line part. It has the place below the input drawn again when
-      # the screen's height or the terminal's background is no longer what it
-      # was, or something told the mod of is: the place keeps its row until it
-      # is told. It is said here and not where it was heard, which may be a
-      # hook's own thread.
+      # the screen's height is no longer what it was, or something told the mod
+      # of is: the place keeps its row until it is told. It is said here and not
+      # where it was heard, which may be a hook's own thread. A change of theme
+      # needs none of that: the rows name roles, which are coloured as they are
+      # drawn.
       def draw(given)
         return built_in(given) if broken?
 
         guarded do
           height = given.screen_height
           low = !height.nil? && height < LOW_SCREEN_ROWS
-          background = @motion.background
-          changed if @poke || low != @low || background != @background || !@rate.equal?(@drawn_rate)
+          changed if @poke || low != @low || !@rate.equal?(@drawn_rate)
           @poke = false
           @low = low
-          @background = background
           @drawn_rate = @rate
           items = low ? TOP + Rows::RIBBON : TOP
           row = fit(given.lead, items, given.model, given.width)
@@ -163,10 +160,9 @@ module TLRuby
         end
       end
 
-      # One row of +items+ in the colours of the background as it is now.
+      # One row of +items+, its colours named as roles of the theme.
       def fit(lead, items, model, width)
-        Rows.fit(lead, chosen(items), facts(model), width, colors: Colors.of(@motion.background), depth: @depth,
-                                                           words: @words)
+        Rows.fit(lead, chosen(items), facts(model), width, coloured: @motion.depth != :basic, words: @words)
       end
 
       # Reads git again at the start and the end of a run, after each turn, after

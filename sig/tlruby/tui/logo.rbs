@@ -54,7 +54,6 @@ module TLRuby
       PLAIN_SHADES: Array[[Float, String]]
       LETTERS: Array[String]
       BLOCKS: Hash[String, String]
-      NAME_LEVELS: Hash[Symbol?, Array[Float]]
       DIGITS: String
       TABLE: Array[String]
       RUBY: GemArt
