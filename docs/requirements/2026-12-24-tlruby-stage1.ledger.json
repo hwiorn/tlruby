@@ -2082,6 +2082,98 @@
       ]
     },
     {
+      "id": "REQ-HOOK-1",
+      "title": "플러그인 훅이 Pi의 이벤트 이름과 값을 따른다",
+      "level": "L2",
+      "origin": "user_confirmed",
+      "source_ref": "docs/interviews/2026-12-24-tlruby-design.md#docs/interviews/2026-12-24-tlruby-design.md#Pi-훅",
+      "observation": {
+        "given": "Ruby 플러그인이 Pi의 이벤트 이름으로 훅을 건다",
+        "when": "그 일이 일어난다",
+        "then": "Pi 문서와 같은 이름, 순서, 값으로 불리고 돌려준 값이 Pi와 같은 뜻으로 쓰이며, 아직 없는 기능의 이벤트는 이름을 밝히며 거절한다"
+      },
+      "rows": [
+        {
+          "lens": "input_classes",
+          "closure": {
+            "kind": "test",
+            "ref": "test/pi_hooks_test.rb",
+            "cases": [
+              "세션과 턴과 메시지 이벤트",
+              "input을 바꾸거나 스스로 처리",
+              "tool_call을 막거나 인자를 바꿈",
+              "tool_result를 바꿈",
+              "context와 before_agent_start로 문맥을 더함",
+              "model_select와 thinking_level_select",
+              "Pi에 없는 이벤트 이름",
+              "아직 없는 기능의 이벤트"
+            ]
+          }
+        },
+        {
+          "lens": "state_order",
+          "closure": {
+            "kind": "test",
+            "ref": "test/pi_hooks_test.rb",
+            "cases": [
+              "같은 이벤트에 훅 여러 개",
+              "플러그인을 내린 뒤"
+            ]
+          }
+        },
+        {
+          "lens": "dependency_failure",
+          "closure": {
+            "kind": "test",
+            "ref": "test/pi_hooks_test.rb",
+            "cases": [
+              "훅이 오류를 냄",
+              "훅이 끝나지 않음"
+            ]
+          }
+        },
+        {
+          "lens": "trust_boundary",
+          "closure": {
+            "kind": "test",
+            "ref": "test/pi_hooks_test.rb",
+            "cases": [
+              "막는 훅이 실패하면 막은 것으로 본다"
+            ]
+          }
+        },
+        {
+          "lens": "cost",
+          "closure": {
+            "kind": "test",
+            "ref": "test/pi_hooks_test.rb",
+            "cases": [
+              "훅이 없을 때 이벤트마다 드는 시간이 늘지 않는다"
+            ]
+          }
+        },
+        {
+          "lens": "observability",
+          "closure": {
+            "kind": "test",
+            "ref": "test/pi_hooks_test.rb",
+            "cases": [
+              "실패한 훅의 플러그인과 이벤트 이름을 알린다"
+            ]
+          }
+        },
+        {
+          "lens": "reach",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/print_mode_test.rb",
+            "depth": "e2e",
+            "environment": "가짜 LLM 서버와 임시 HOME에서 실제 exe/tlruby 실행"
+          }
+        }
+      ]
+    },
+    {
       "id": "REQ-IMG-1",
       "title": "큰 이미지를 Pi처럼 줄여서 보낸다",
       "level": "L2",
@@ -3977,6 +4069,264 @@
       ]
     },
     {
+      "id": "REQ-PI-1",
+      "title": "Pi의 설정 폴더도 읽는다",
+      "level": "L2",
+      "origin": "user_confirmed",
+      "source_ref": "docs/interviews/2026-12-24-tlruby-design.md#docs/interviews/2026-12-24-tlruby-design.md#Pi-폴더",
+      "observation": {
+        "given": "~/.pi/agent와 ~/.tlruby/agent가 있거나 한쪽만 있다",
+        "when": "tlruby를 시작한다",
+        "then": "settings, models, keybindings는 Pi 것 위에 tlruby 것을 겹쳐 쓰고, 스킬, 템플릿, 시스템 프롬프트, 지침은 tlruby 것이 먼저이며, 프로젝트의 .pi는 신뢰한 뒤에만 읽고, Pi의 폴더는 바이트까지 그대로다"
+      },
+      "rows": [
+        {
+          "lens": "input_classes",
+          "closure": {
+            "kind": "test",
+            "ref": "test/pi_folder_test.rb",
+            "cases": [
+              "Pi 폴더만 있음",
+              "양쪽에 같은 설정이 있음",
+              "Pi에만 있는 스킬과 템플릿",
+              "tlruby가 모르는 Pi 설정",
+              "Pi의 TypeScript 확장이 있음",
+              "PI_CODING_AGENT_DIR로 옮긴 Pi 폴더"
+            ]
+          }
+        },
+        {
+          "lens": "state_order",
+          "closure": {
+            "kind": "test",
+            "ref": "test/pi_folder_test.rb",
+            "cases": [
+              "Pi 폴더를 읽지 않게 끔",
+              "화면에서 바꾼 설정은 tlruby 쪽에만 저장됨"
+            ]
+          }
+        },
+        {
+          "lens": "dependency_failure",
+          "closure": {
+            "kind": "test",
+            "ref": "test/pi_folder_test.rb",
+            "cases": [
+              "깨진 Pi settings.json",
+              "읽을 권한이 없는 Pi 폴더"
+            ]
+          }
+        },
+        {
+          "lens": "trust_boundary",
+          "closure": {
+            "kind": "test",
+            "ref": "test/pi_folder_test.rb",
+            "cases": [
+              "신뢰하지 않은 프로젝트의 .pi",
+              "Pi 폴더 밖을 가리키는 링크"
+            ]
+          }
+        },
+        {
+          "lens": "cost",
+          "closure": {
+            "kind": "out_of_scope",
+            "reason": "작은 설정 파일 몇 개를 더 읽는 일이고 시작 시간은 시작 시간 요구사항의 시험이 잰다"
+          }
+        },
+        {
+          "lens": "observability",
+          "closure": {
+            "kind": "test",
+            "ref": "test/pi_folder_test.rb",
+            "cases": [
+              "/status와 --verbose가 Pi에서 읽은 것을 표시한다"
+            ]
+          }
+        },
+        {
+          "lens": "reach",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/print_mode_test.rb",
+            "depth": "e2e",
+            "environment": "가짜 LLM 서버와 임시 HOME에서 실제 exe/tlruby 실행"
+          }
+        }
+      ]
+    },
+    {
+      "id": "REQ-PI-2",
+      "title": "Pi의 세션을 사본으로 이어 간다",
+      "level": "L2",
+      "origin": "user_confirmed",
+      "source_ref": "docs/interviews/2026-12-24-tlruby-design.md#docs/interviews/2026-12-24-tlruby-design.md#Pi-폴더",
+      "observation": {
+        "given": "이 폴더에서 Pi로 하던 세션이 있다",
+        "when": "/resume이나 --resume으로 그 세션을 고른다",
+        "then": "목록에 Pi 세션이라고 표시되고, 고르면 tlruby 폴더의 사본으로 이어지며 Pi의 파일은 그대로다"
+      },
+      "rows": [
+        {
+          "lens": "input_classes",
+          "closure": {
+            "kind": "test",
+            "ref": "test/pi_sessions_test.rb",
+            "cases": [
+              "Pi 세션만 있음",
+              "양쪽 세션이 섞인 목록",
+              "id로 연 Pi 세션"
+            ]
+          }
+        },
+        {
+          "lens": "state_order",
+          "closure": {
+            "kind": "test",
+            "ref": "test/pi_sessions_test.rb",
+            "cases": [
+              "사본을 만든 뒤 같은 Pi 세션을 다시 고름",
+              "Pi가 쓰고 있는 세션을 고름"
+            ]
+          }
+        },
+        {
+          "lens": "dependency_failure",
+          "closure": {
+            "kind": "test",
+            "ref": "test/pi_sessions_test.rb",
+            "cases": [
+              "깨진 Pi 세션 파일"
+            ]
+          }
+        },
+        {
+          "lens": "trust_boundary",
+          "closure": {
+            "kind": "test",
+            "ref": "test/pi_sessions_test.rb",
+            "cases": [
+              "제어 문자가 든 Pi 세션 이름"
+            ]
+          }
+        },
+        {
+          "lens": "cost",
+          "closure": {
+            "kind": "test",
+            "ref": "test/pi_sessions_test.rb",
+            "cases": [
+              "양쪽 세션 1,000개 목록이 500ms 이하"
+            ]
+          }
+        },
+        {
+          "lens": "observability",
+          "closure": {
+            "kind": "test",
+            "ref": "test/pi_sessions_test.rb",
+            "cases": [
+              "사본으로 이어 간다고 알린다"
+            ]
+          }
+        },
+        {
+          "lens": "reach",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/tui_test.rb",
+            "depth": "e2e",
+            "environment": "가짜 LLM 서버와 PTY에서 실제 exe/tlruby 실행"
+          }
+        }
+      ]
+    },
+    {
+      "id": "REQ-PI-3",
+      "title": "tlruby에 키가 없으면 Pi의 API 키를 쓴다",
+      "level": "L2",
+      "origin": "user_confirmed",
+      "source_ref": "docs/interviews/2026-12-24-tlruby-design.md#docs/interviews/2026-12-24-tlruby-design.md#Q49",
+      "observation": {
+        "given": "tlruby에는 키가 없고 Pi의 auth.json에 있다",
+        "when": "tlruby를 실행한다",
+        "then": "Pi의 API 키로 요청하고 출처를 보여 주며, 구독 로그인 정보는 쓰지 않고 키를 다른 곳에 옮겨 적지 않는다"
+      },
+      "rows": [
+        {
+          "lens": "input_classes",
+          "closure": {
+            "kind": "test",
+            "ref": "test/pi_auth_test.rb",
+            "cases": [
+              "API 키",
+              "구독 로그인만 있음",
+              "환경 변수와 양쪽 파일에 모두 있음",
+              "명령으로 얻는 키"
+            ]
+          }
+        },
+        {
+          "lens": "state_order",
+          "closure": {
+            "kind": "test",
+            "ref": "test/pi_auth_test.rb",
+            "cases": [
+              "Pi 폴더를 읽지 않게 끔"
+            ]
+          }
+        },
+        {
+          "lens": "dependency_failure",
+          "closure": {
+            "kind": "test",
+            "ref": "test/pi_auth_test.rb",
+            "cases": [
+              "깨진 auth.json"
+            ]
+          }
+        },
+        {
+          "lens": "trust_boundary",
+          "closure": {
+            "kind": "test",
+            "ref": "test/pi_auth_test.rb",
+            "cases": [
+              "키가 화면, 세션, 로그, 오류에 나오지 않음",
+              "다른 사용자의 auth.json"
+            ]
+          }
+        },
+        {
+          "lens": "cost",
+          "closure": {
+            "kind": "out_of_scope",
+            "reason": "작은 파일 하나를 읽는 일이라 따로 재지 않는다"
+          }
+        },
+        {
+          "lens": "observability",
+          "closure": {
+            "kind": "test",
+            "ref": "test/pi_auth_test.rb",
+            "cases": [
+              "키의 출처를 /status에 표시한다"
+            ]
+          }
+        },
+        {
+          "lens": "reach",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/print_mode_test.rb",
+            "depth": "e2e",
+            "environment": "가짜 LLM 서버와 임시 HOME에서 실제 exe/tlruby 실행"
+          }
+        }
+      ]
+    },
+    {
       "id": "REQ-PIPE-1",
       "title": "도구 실행 앞뒤에 끼어들 수 있다",
       "level": "L2",
@@ -4851,6 +5201,93 @@
             "ref": "test/prompt_templates_test.rb",
             "cases": [
               "건너뛴 파일과 이유를 화면에 표시"
+            ]
+          }
+        },
+        {
+          "lens": "reach",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/tui_test.rb",
+            "depth": "e2e",
+            "environment": "가짜 LLM 서버와 PTY에서 실제 exe/tlruby 실행"
+          }
+        }
+      ]
+    },
+    {
+      "id": "REQ-SKILL-5",
+      "title": "Claude Code의 스킬 폴더를 읽는다",
+      "level": "L2",
+      "origin": "user_confirmed",
+      "source_ref": "docs/interviews/2026-12-24-tlruby-design.md#docs/interviews/2026-12-24-tlruby-design.md#Q48",
+      "observation": {
+        "given": "프로젝트의 .claude/skills나 ~/.claude/skills에 스킬이 있다",
+        "when": "tlruby를 시작한다",
+        "then": "신뢰한 프로젝트의 .claude/skills는 저절로, ~/.claude/skills는 설정에서 켰을 때만 인식하고, 엄격한 YAML이 아닌 설명도 읽는다"
+      },
+      "rows": [
+        {
+          "lens": "input_classes",
+          "closure": {
+            "kind": "test",
+            "ref": "test/skills_test.rb",
+            "cases": [
+              "콜론이 든 따옴표 없는 설명",
+              "Claude 전용 항목이 있는 스킬",
+              "여러 줄 설명",
+              "settings의 skills에 적은 폴더",
+              "같은 이름이 여러 곳에 있음"
+            ]
+          }
+        },
+        {
+          "lens": "state_order",
+          "closure": {
+            "kind": "test",
+            "ref": "test/skills_test.rb",
+            "cases": [
+              "홈 폴더의 Claude 스킬을 켬과 끔"
+            ]
+          }
+        },
+        {
+          "lens": "dependency_failure",
+          "closure": {
+            "kind": "test",
+            "ref": "test/skills_test.rb",
+            "cases": [
+              "읽을 수 없는 스킬 파일"
+            ]
+          }
+        },
+        {
+          "lens": "trust_boundary",
+          "closure": {
+            "kind": "test",
+            "ref": "test/skills_test.rb",
+            "cases": [
+              "신뢰하지 않은 프로젝트의 .claude/skills"
+            ]
+          }
+        },
+        {
+          "lens": "cost",
+          "closure": {
+            "kind": "test",
+            "ref": "test/skills_test.rb",
+            "cases": [
+              "스킬 200개를 읽는 데 200ms 이하"
+            ]
+          }
+        },
+        {
+          "lens": "observability",
+          "closure": {
+            "kind": "test",
+            "ref": "test/skills_test.rb",
+            "cases": [
+              "빠진 스킬과 이유를 알린다"
             ]
           }
         },
@@ -6739,6 +7176,82 @@
       ]
     },
     {
+      "id": "REQ-TUI-13",
+      "title": "Windows와 WSL에서 Pi의 Windows 단축키를 쓴다",
+      "level": "L2",
+      "origin": "user_confirmed",
+      "source_ref": "docs/interviews/2026-12-24-tlruby-design.md#docs/interviews/2026-12-24-tlruby-design.md#기본-단축키",
+      "observation": {
+        "given": "Windows나 WSL에서 실행한다",
+        "when": "단축키를 누르거나 ?로 단축키를 본다",
+        "then": "검색 Ctrl+F처럼 Pi가 Windows에서 쓰는 키로 동작하고 안내도 그 키를 보여 준다"
+      },
+      "rows": [
+        {
+          "lens": "input_classes",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/keybindings_test.rb",
+            "cases": [
+              "Windows의 기본 키 전부",
+              "WSL의 기본 키 전부",
+              "Linux와 macOS의 기본 키"
+            ]
+          }
+        },
+        {
+          "lens": "state_order",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/keybindings_test.rb",
+            "cases": [
+              "사용자가 바꾼 키가 우선한다"
+            ]
+          }
+        },
+        {
+          "lens": "dependency_failure",
+          "closure": {
+            "kind": "out_of_scope",
+            "reason": "로컬 값만 읽고 외부 서비스에 기대지 않는다"
+          }
+        },
+        {
+          "lens": "trust_boundary",
+          "closure": {
+            "kind": "out_of_scope",
+            "reason": "환경 변수로 WSL인지만 보고 그 값을 화면이나 명령에 쓰지 않는다"
+          }
+        },
+        {
+          "lens": "cost",
+          "closure": {
+            "kind": "out_of_scope",
+            "reason": "시작할 때 한 번 정하는 값이라 비용이 없다"
+          }
+        },
+        {
+          "lens": "observability",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/keybindings_test.rb",
+            "cases": [
+              "시작 안내가 실제로 쓰는 키를 보여 준다"
+            ]
+          }
+        },
+        {
+          "lens": "reach",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/tui_test.rb",
+            "depth": "e2e",
+            "environment": "가짜 LLM 서버와 PTY에서 실제 exe/tlruby 실행"
+          }
+        }
+      ]
+    },
+    {
       "id": "REQ-TYPE-1",
       "title": "모든 코드에 RBS 서명이 있다",
       "level": "L1",
@@ -6979,7 +7492,8 @@
     "docs/requirements/2026-12-25-tlruby-mouse.allium",
     "docs/requirements/2026-12-25-tlruby-todo.allium",
     "docs/requirements/2026-12-25-tlruby-limit.allium",
-    "docs/requirements/2026-12-25-tlruby-commands.allium"
+    "docs/requirements/2026-12-25-tlruby-commands.allium",
+    "docs/requirements/2026-12-25-tlruby-pi.allium"
   ],
   "approvals": [
     {
