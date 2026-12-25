@@ -18,12 +18,12 @@
       "approval": null
     },
     "docs/requirements/2026-12-24-tlruby-stage1.ledger.json": {
-      "bytes": 268647,
+      "bytes": 268795,
       "kind": "ledger",
-      "sha256": "545746e3a6c0d7eeb089de4bb6593dd605689bf9ea4477bfe21348b82e605a2a",
-      "updated_at": "2026-12-25T10:32:03Z",
-      "writer_action": "apply",
-      "approval": null
+      "sha256": "7024c9e7308871836a2bd71fbff5e1999e91fd24d7a8fd88124e71a1eef306fc",
+      "updated_at": "2026-12-25T10:32:04Z",
+      "writer_action": "contract",
+      "approval": "SPECCHG-20261225-SKILLS-CLAUDE"
     },
     "docs/requirements/2026-12-25-tlruby-pi.allium": {
       "bytes": 1917,
@@ -32,6 +32,14 @@
       "updated_at": "2026-12-25T09:42:16Z",
       "writer_action": "contract",
       "approval": "SPECCHG-20261225-PI-IMPORT"
+    },
+    "docs/requirements/2026-12-25-tlruby-skills.allium": {
+      "bytes": 936,
+      "kind": "contract",
+      "sha256": "889c1ddb4e00cdcc44e5b8fb83910f6864d77a85e78b093b45b82c6ead8d9fee",
+      "updated_at": "2026-12-25T10:32:04Z",
+      "writer_action": "contract",
+      "approval": "SPECCHG-20261225-SKILLS-CLAUDE"
     },
     "docs/requirements/2026-12-25-tlruby-status.allium": {
       "bytes": 826,
