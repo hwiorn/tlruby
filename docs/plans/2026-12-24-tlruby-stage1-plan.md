@@ -20,8 +20,8 @@
 - LLM은 ruby_llm 2.3.0, ACP는 acp-sdk 0.16.0에서 필요한 코드만 가져온다. 가져온 코드도 RBS와 Steep을 통과해야 한다.
 - 도구, 세션, 입력창은 Pi 소스를 읽고 Ruby답게 다시 쓰며, Pi의 시험 사례를 먼저 옮긴다.
 - 저장소는 JSONL 파일만 쓴다. 데이터베이스와 백그라운드 데몬은 없다.
-- 플러그인 DSL, 외부 플러그인 적재, 압축, MCP, RPC는 2단계다. 1단계 커널은 내장 플러그인만 적재한다.
-- 화면 요소는 앱이 직접 부른다. 화면용 추상 계층을 따로 만들지 않는다.
+- 플러그인 DSL, mod와 외부 플러그인 적재, MCP, RPC는 2단계다. 요약, 스킬, 프롬프트 템플릿은 Q38로 1단계에 들어왔다. 1단계 커널은 내장 플러그인만 적재한다.
+- 화면 요소는 작업 27에서 플러그인이 교체할 수 있는 자리로 옮긴다(Q41). 그 전 작업은 앱이 직접 부르되, 그릴 내용과 그리는 일을 나눠 둔다.
 
 ## 순서
 
@@ -530,3 +530,73 @@ end
 - 완료 조건: 한도를 넘는 이미지는 줄여서, 한도 안의 이미지는 그대로 모델에 전달된다
 - 먼저 실패할 시험의 문구: `image was sent at its original size`
 - 검증: `bin/test test/image_test.rb`, `bin/check`, `bin/test test/e2e/print_mode_test.rb`, `script/proof 20`
+
+### 작업 21: 시작 배너와 배경에 맞는 색
+
+- 요구사항: REQ-LOGO-2 (2026-12-25 추가)
+- 먼저 끝나야 하는 작업: 17
+- 파일: `lib/tlruby/tui/app.rb`, `lib/tlruby/tui/logo.rb`, `lib/tlruby/tui/gem_art.rb`, `test/tui/logo_test.rb`, `test/e2e/tui_test.rb`
+- 만들 것: `Logo`와 `GemArt`를 대화의 첫 항목으로 연결한다. 시작할 때 제한 시간을 두고 터미널 배경색을 묻고, 모르면 와인·장미색 안에서 양쪽 배경에 읽히는 색을 쓴다. 밝은 배경에서 내 메시지가 읽히게 한다.
+- 완료 조건: 새 대화에 큰 루비가 나오고 빛이 지나가며, 배경색을 알면 와인색 계열만 쓴다
+- 먼저 실패할 시험의 문구: `banner is missing`
+- 검증: `bin/test test/tui/logo_test.rb`, `bin/check`, `bin/test test/e2e/tui_test.rb`, `script/proof 21`
+
+### 작업 22: 다른 도구의 지침 파일
+
+- 요구사항: REQ-CTX-1 (2026-12-25 추가)
+- 먼저 끝나야 하는 작업: 9
+- 파일: `lib/tlruby/instructions.rb`, `lib/tlruby/system_prompt.rb`, `lib/tlruby/config.rb`, `lib/tlruby/cli/choice.rb`, `lib/tlruby/tui/app.rb`, `test/instructions_test.rb`, `test/e2e/tui_test.rb`
+- 만들 것: `Instructions`를 따로 떼어 확장한다. 프로젝트 밖의 비밀 파일을 가리키는 링크는 이름과 상관없이 읽지 않는다.
+- 완료 조건: GEMINI.md와 비슷한 파일을 정한 순서로 읽고 읽은 파일을 화면에 보여 준다
+- 먼저 실패할 시험의 문구: `GEMINI.md was not read`
+- 검증: `bin/test test/instructions_test.rb`, `bin/check`, `bin/test test/e2e/tui_test.rb`, `script/proof 22`
+
+### 작업 23: 명령 목록과 퍼지 검색 창
+
+- 요구사항: REQ-CMD-1, REQ-CMD-2, REQ-FUZZY-1 (2026-12-25 추가)
+- 먼저 끝나야 하는 작업: 16
+- 파일: `lib/tlruby/fuzzy.rb`, `lib/tlruby/tui/app.rb`, `lib/tlruby/tui/commands.rb`, `lib/tlruby/tui/picker.rb`, `test/tui/commands_test.rb`, `test/tui/fuzzy_test.rb`, `test/e2e/tui_test.rb`
+- 만들 것: 명령을 등록하는 곳 하나를 두고 내장 명령, 스킬, 템플릿, 나중의 mod가 같이 쓴다. 목록 화면은 작업 16의 것을 쓴다.
+- 완료 조건: /로 명령을 고르고 Ctrl+R로 이전 입력을 띄엄띄엄 쳐서 찾는다
+- 먼저 실패할 시험의 문구: `the command list did not open`
+- 검증: `bin/test test/tui/commands_test.rb test/tui/fuzzy_test.rb`, `bin/check`, `bin/test test/e2e/tui_test.rb`, `script/proof 23`
+
+### 작업 24: 스킬, 프롬프트 템플릿, 프로젝트 신뢰
+
+- 요구사항: REQ-SKILL-3, REQ-SKILL-4, REQ-TRUST-1 (2026-12-25 추가)
+- 먼저 끝나야 하는 작업: 23
+- 파일: `lib/tlruby/skills.rb`, `lib/tlruby/prompt_templates.rb`, `lib/tlruby/project_trust.rb`, `lib/tlruby/resource_files.rb`, `lib/tlruby/cli/choice.rb`, `lib/tlruby/tui/app.rb`, `test/skills_test.rb`, `test/prompt_templates_test.rb`, `test/project_trust_test.rb`, `test/e2e/tui_test.rb`
+- 만들 것: 신뢰를 묻는 창에는 실제로 읽을 폴더를 보여 준다. print와 JSON, ACP에서는 묻지 않고 쓰지 않는다.
+- 완료 조건: Pi 형식의 스킬과 템플릿이 목록에 나오고, 프로젝트의 것은 신뢰한 뒤에만 쓴다
+- 먼저 실패할 시험의 문구: `the skill was not offered`
+- 검증: `bin/test test/skills_test.rb test/prompt_templates_test.rb test/project_trust_test.rb`, `bin/check`, `bin/test test/e2e/tui_test.rb`, `script/proof 24`
+
+### 작업 25: 대화 요약과 이어 가기
+
+- 요구사항: REQ-COMPACT-4, REQ-COMPACT-5 (2026-12-25 추가)
+- 먼저 끝나야 하는 작업: 23
+- 파일: `lib/tlruby/compaction.rb`, `lib/tlruby/agent/loop.rb`, `lib/tlruby/config.rb`, `lib/tlruby/tui/app.rb`, `test/compaction_test.rb`, `test/e2e/tui_test.rb`
+- 만들 것: 요약해도 기준을 계속 넘으면 되풀이하지 않고 알린다. 요약 뒤에는 캐시 검사 기준을 새로 잡는다.
+- 완료 조건: /compact와 자동 요약이 동작하고, 할 일이 남았으면 이어 간다
+- 먼저 실패할 시험의 문구: `the conversation was not compacted`
+- 검증: `bin/test test/compaction_test.rb`, `bin/check`, `bin/test test/e2e/tui_test.rb`, `script/proof 25`
+
+### 작업 26: 오류 기록과 멈춤 감지
+
+- 요구사항: REQ-LOG-1, REQ-LOG-2 (2026-12-25 추가)
+- 먼저 끝나야 하는 작업: 17
+- 파일: `lib/tlruby/error_log.rb`, `lib/tlruby/kernel.rb`, `lib/tlruby/tui/app.rb`, `lib/tlruby/cli.rb`, `test/error_log_test.rb`, `test/e2e/tui_test.rb`
+- 만들 것: 감시 스레드가 5초 넘게 멈춘 화면의 호출 경로를 남긴다. 키와 대화 내용은 기록하지 않는다.
+- 완료 조건: 오류의 호출 경로가 파일에 남고 화면에는 이유와 위치가 영어로 나온다
+- 먼저 실패할 시험의 문구: `the error was not written to the log`
+- 검증: `bin/test test/error_log_test.rb`, `bin/check`, `bin/test test/e2e/tui_test.rb`, `script/proof 26`
+
+### 작업 27: 화면 자리와 효과의 교체 구조
+
+- 요구사항: REQ-SLOT-1, REQ-SLOT-2 (2026-12-25 추가)
+- 먼저 끝나야 하는 작업: 21, 23
+- 파일: `lib/tlruby/plugin.rb`, `lib/tlruby/kernel.rb`, `lib/tlruby/tui/app.rb`, `lib/tlruby/tui/slots.rb`, `lib/tlruby/tui/effects.rb`, `test/tui/slots_test.rb`, `test/e2e/tui_test.rb`
+- 만들 것: 내장 입력창, 대화, 상태 줄, 효과도 같은 방법으로 등록한다. 교체한 것과 상관없이 Esc 중단과 Ctrl+C 두 번 종료가 동작한다. mod 파일 읽기는 2단계다.
+- 완료 조건: 플러그인이 자리, 내장 화면, 효과, 루비를 바꾸고 내리면 원래대로 돌아온다
+- 먼저 실패할 시험의 문구: `the slot was not drawn`
+- 검증: `bin/test test/tui/slots_test.rb`, `bin/check`, `bin/test test/e2e/tui_test.rb`, `script/proof 27`
