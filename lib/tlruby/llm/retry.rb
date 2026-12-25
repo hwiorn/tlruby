@@ -107,9 +107,6 @@ module TLRuby
       # The clock +since+ is read on.
       def time = @clock.call
 
-      # The wall clock a reset time is compared with.
-      def now = @now.call
-
       # The wall clock that reset times are told by.
       def now = @now.call
 

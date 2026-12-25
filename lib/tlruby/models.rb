@@ -35,8 +35,9 @@ module TLRuby
       DATA = File.join(__dir__.to_s, "models")
 
       # +providers+ is the "providers" object of models.json. Raises Invalid.
-      def initialize(providers = {})
+      def initialize(providers = {}, file: "~/.tlruby/agent/models.json")
         @custom = Custom.new(providers, APIS)
+        @file = file
         @built_in = {} #: Hash[String, Array[definition]]
         @definitions = {} #: Hash[String, Array[definition]]
         @models = {} #: Hash[String, Array[Model]]
@@ -125,7 +126,7 @@ module TLRuby
         traits = like ? "think and read images as #{like} does" : "read text only and not to think"
         note = "tlruby knows nothing of #{Models.shown("#{provider}/#{id}")}: it takes it to #{traits}, asks for " \
                "at most #{definition.fetch("maxTokens")} tokens, does not know its context window and counts " \
-               "no cost. ~/.tlruby/agent/models.json can describe it."
+               "no cost. #{@file} can describe it."
         Model.new(provider, definition.merge("id" => id, "name" => id), note: note)
       end
 

@@ -13,7 +13,10 @@ require "tlruby/session/list"
 require "tlruby/tui/commands"
 require "tlruby/tui/completion"
 require "tlruby/tui/editor"
-require "tlruby/tui/pickers"
+require "tlruby/tui/effects"
+require "tlruby/tui/keybindings"
+require "tlruby/tui/motion"
+require "tlruby/tui/session_details"
 
 def cpu_milliseconds
   started = Process.clock_gettime(Process::CLOCK_PROCESS_CPUTIME_ID)
@@ -55,17 +58,18 @@ def key_times
 end
 
 def session_times(folder)
-  now = Time.now
-  fill = lambda do |count|
-    list = TLRuby::Session::List.new(folder, cwd: "/work")
-    picker = TLRuby::TUI::Pickers.sessions
-    TLRuby::TUI::Pickers.load(picker, list, count || list.total, now: now)
-    picker.rows
-    picker.items.size
+  source = ->(_everywhere, _order) { TLRuby::Session::List.new(folder, cwd: "/work") }
+  effects = TLRuby::TUI::Effects.new(TLRuby::TUI::Motion.new({ "TERM" => "dumb" }))
+  fill = lambda do |all|
+    browser = TLRuby::TUI::SessionBrowser.new(source, effects: effects, keys: TLRuby::TUI::Keybindings.new)
+    browser.step
+    browser.step while all && browser.busy?
+    browser.rows
+    browser.picker.items.size
   end
-  first = cpu_milliseconds { fill.call(50) }
+  first = cpu_milliseconds { fill.call(false) }
   listed = 0
-  all = cpu_milliseconds { listed = fill.call(nil) }
+  all = cpu_milliseconds { listed = fill.call(true) }
   { "first" => first, "all" => all, "listed" => listed }
 end
 

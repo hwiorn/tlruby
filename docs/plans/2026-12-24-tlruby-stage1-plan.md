@@ -694,3 +694,13 @@ end
 - 완료 조건: /resume 목록에서 세션을 펼쳐 정보와 마지막 대화를 보고, 전체 기록을 스크롤하고 검색한 뒤 열지 정한다
 - 먼저 실패할 시험의 문구: `the session's details were not shown`
 - 검증: `bin/test test/tui/session_details_test.rb`, `bin/check`, `bin/test test/e2e/tui_test.rb`, `script/proof 37`
+
+### 작업 38: 밝은, 어두운, 시스템 테마
+
+- 요구사항: REQ-THEME-1, REQ-THEME-2 (2026-12-25 추가)
+- 파일: `lib/tlruby/tui/theme.rb`, `lib/tlruby/tui/background_query.rb`, `lib/tlruby/tui/screen.rb`, `lib/tlruby/tui/transcript.rb`, `lib/tlruby/tui/effects.rb`, `lib/tlruby/tui/markdown.rb`, `lib/tlruby/tui/app.rb`, `lib/tlruby/config.rb`, `lib/tlruby/cli/args.rb`, `test/tui/theme_test.rb`, `test/e2e/tui_test.rb`
+- 만들 것: 작업 36 뒤, 작업 19 앞에 한다. 화면 파일마다 흩어진 색을 이름 붙은 색 한 벌로 모으고 mod도 그 이름으로 색을 쓴다. 어두운 테마의 색은 지금 보이는 것을 그대로 둔다.
+- 완료 조건: theme 설정과 --use-theme으로 system, light, dark를 고르고, system은 쓰는 도중의 변화도 따라가며, 모든 색이 함께 바뀐다
+- 먼저 실패할 시험의 문구: `the theme did not follow the terminal`
+- 검증: `bin/test test/tui/theme_test.rb`, `bin/check`, `bin/test test/e2e/tui_test.rb`, `script/proof 38`
+- 함께: /theme로 화면을 보면서 테마를 골라 저장하고 Esc로 되돌린다. 더하는 파일: `lib/tlruby/tui/builtin_commands.rb`, `lib/tlruby/tui/menus.rb`, `lib/tlruby/settings_edit.rb`

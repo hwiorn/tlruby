@@ -1,0 +1,144 @@
+module TLRuby
+  # A line of input that starts with `!` runs as a command, without the model.
+  module ShellLine
+    # A command that cannot be run. Its message is for the user.
+    class Error < StandardError
+    end
+
+    # +excluded+ for `!!`: the model is not told.
+    class Line < Data
+      attr_reader command: String
+      attr_reader excluded: bool
+
+      def initialize: (command: String, excluded: bool) -> void
+      def self.new: (command: String, excluded: bool) -> instance
+    end
+
+    type state = :shell | :private_shell
+
+    LEAD: Regexp
+    LABELS: Hash[Symbol, String]
+    BUSY: String
+    FULL_SCREEN_SECONDS: Float
+    FULL_SCREEN: String
+    PASSWORD: String
+    ASKS_PASSWORD: Regexp
+
+    def self.state: (String text) -> state?
+    def self.label: (state? state) -> String?
+    def self.parse: (String text) -> Line?
+
+    # The output of a command as Pi keeps it.
+    class Output < Tools::OutputAccumulator
+      CSI_START: Regexp
+      OPERATING_SYSTEM: Regexp
+      ESCAPE: Regexp
+      UNFINISHED: Regexp
+      CONTROLS: Regexp
+      HELD_CHARACTERS: Integer
+      SCREEN: Regexp
+
+      @partial: String
+      @sequence: String
+      @full_screen: bool
+      @wrote: Float
+
+      alias accumulate append
+
+      def initialize: (dir: String, prefix: String) -> void
+      def append: (String bytes) -> void
+      def finish: () -> void
+      def stuck?: (Float seconds) -> bool
+
+      private
+
+      def clean: (String bytes, ?last: bool) -> String
+      def unfinished: (String text) -> Integer?
+      def now: () -> Float
+    end
+
+    # Cancels for the user, and for a program that only waits.
+    class Watch
+      @signal: Tools::_Signal?
+      @output: Output
+      @stall: Float
+
+      def initialize: (Tools::_Signal? signal, Output output, Float stall) -> void
+      def aborted?: () -> bool
+      def cancelled?: () -> bool
+      def stuck?: () -> bool
+    end
+
+    class Command < Tools::Bash
+      def stream: (String command, Output output, Tools::_Signal? signal) { (Tools::Result partial) -> void }
+                  -> Tools::Bash::Run
+    end
+
+    # A command that was run, as the session keeps it.
+    class Execution
+      attr_reader command: String
+      attr_reader output: String
+      attr_reader exit_code: Integer?
+      attr_reader cancelled: bool
+      attr_reader truncated: bool
+      attr_reader full_output_path: String?
+      attr_reader full_output_error: String?
+      # Milliseconds since 1970; nil in a record that has none.
+      attr_reader timestamp: Integer?
+      attr_reader excluded: bool
+      attr_reader hints: Array[String]
+
+      # untyped: a message of a session file, which nothing has checked.
+      def self.read: (untyped message) -> Execution?
+
+      def initialize: (command: String, output: String, exit_code: Integer?, cancelled: bool, truncated: bool,
+                       full_output_path: String?, full_output_error: String?, timestamp: Integer?,
+                       excluded: bool, ?hints: Array[String]) -> void
+      # untyped: the JSON values of the fields.
+      def to_h: () -> Hash[String, untyped]
+      def entry: () -> Session::record
+      def messages: () -> Array[LLM::message]
+      def title: () -> String
+      def shown: () -> String
+      def result: () -> Tools::Result
+      def notes: () -> Array[String]
+
+      private
+
+      def ending: () -> String?
+      def cut: () -> String?
+    end
+
+    # Runs one command at a time.
+    class Runner
+      @cwd: String
+      @tmp_dir: String
+      @stall: Float
+      @command: Command
+      @running: bool
+
+      def initialize: (?cwd: String, ?tmp_dir: String, ?stall: Float) -> void
+      def running?: () -> bool
+      def run: (Line line, ?signal: Tools::_Signal?) ?{ (String text) -> void } -> Execution
+      def close: () -> void
+
+      private
+
+      def refuse: (String command) -> void
+      def execute: (Line line, Tools::_Signal? signal) ?{ (String text) -> void } -> Execution
+      def record: (Line line, Tools::Bash::Run run, Output output, Watch watch) -> Execution
+      def hints: (String command, Integer? code, bool stopped) -> Array[String]
+    end
+
+    # What ran while the model was working is held until the run ends.
+    class Pending
+      @record: ^(Execution) -> void
+      @held: Array[Execution]
+
+      def initialize: () { (Execution execution) -> void } -> void
+      def add: (Execution execution, busy: bool) -> void
+      def flush: () -> void
+      def empty?: () -> bool
+    end
+  end
+end

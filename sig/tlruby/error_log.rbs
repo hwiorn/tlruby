@@ -58,6 +58,8 @@ module TLRuby
     attr_accessor session_id: String?
 
     @home: String?
+    @max_bytes: Integer
+    @later: bool
     @redactor: Redactor
     @sink: Sink?
     @terminal: Hash[Symbol, String?]
@@ -67,7 +69,9 @@ module TLRuby
     @tallies: Hash[Array[String?], Tally]
 
     def initialize: (String? agent_dir, ?home: String?, ?env: _Env, ?secrets: Array[String?], ?max_bytes: Integer,
-                     ?terminal_size: (^() -> [Integer, Integer]?)?, ?notify: (^(String) -> void)?) -> void
+                     ?terminal_size: (^() -> [Integer, Integer]?)?, ?notify: (^(String) -> void)?, ?later: bool) -> void
+
+    def place_under: (String? agent_dir) -> void
 
     def add_secret: (String? value) -> void
 
@@ -83,6 +87,8 @@ module TLRuby
     def fail_with: (Exception error) -> bool
 
     private
+
+    def settle_in: (String? agent_dir) -> void
 
     def entry: (String where, Exception error, String handled, (String | _Named)? plugin,
                 Hash[Symbol, untyped] data) -> Hash[Symbol, untyped] # untyped: see Tally#line

@@ -1993,6 +1993,65 @@
           "expect_output": "PROOF OK"
         }
       }
+    },
+    {
+      "id": "38",
+      "title": "밝은, 어두운, 시스템 테마",
+      "acceptance": [
+        "theme 설정과 --use-theme으로 system, light, dark를 고르고, system은 쓰는 도중의 변화도 따라가며, 모든 색이 함께 바뀐다",
+        "/theme로 화면을 보면서 테마를 골라 저장하고 Esc로 되돌린다"
+      ],
+      "depends_on": [],
+      "covers": [
+        "REQ-THEME-1",
+        "REQ-THEME-2"
+      ],
+      "layers": [
+        "user_contract",
+        "runtime_logic",
+        "wiring"
+      ],
+      "files": [
+        "lib/tlruby/tui/theme.rb",
+        "lib/tlruby/tui/background_query.rb",
+        "lib/tlruby/tui/screen.rb",
+        "lib/tlruby/tui/transcript.rb",
+        "lib/tlruby/tui/effects.rb",
+        "lib/tlruby/tui/markdown.rb",
+        "lib/tlruby/tui/app.rb",
+        "lib/tlruby/config.rb",
+        "lib/tlruby/cli/args.rb",
+        "test/tui/theme_test.rb",
+        "test/e2e/tui_test.rb",
+        "lib/tlruby/tui/builtin_commands.rb",
+        "lib/tlruby/tui/menus.rb",
+        "lib/tlruby/settings_edit.rb"
+      ],
+      "readiness": [
+        {
+          "command": "bin/test test/tui/theme_test.rb",
+          "expect_exit": 1,
+          "expect_output": "the theme did not follow the terminal"
+        }
+      ],
+      "verification": {
+        "boundary": {
+          "command": "bin/test test/tui/theme_test.rb",
+          "expect_output": "0 failures, 0 errors"
+        },
+        "blast_radius": {
+          "command": "bin/check",
+          "expect_output": "CHECK OK"
+        },
+        "wiring": {
+          "command": "bin/test test/e2e/tui_test.rb",
+          "expect_output": "0 failures, 0 errors"
+        },
+        "direct_proof": {
+          "command": "script/proof 38",
+          "expect_output": "PROOF OK"
+        }
+      }
     }
   ]
 }

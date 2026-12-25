@@ -15,10 +15,11 @@ module TLRuby
       # Options that take the next argument.
       VALUES = { "--provider" => :provider, "--model" => :model, "--api-key" => :api_key,
                  "--system-prompt" => :system_prompt, "--session" => :session, "--session-id" => :session_id,
-                 "--fork" => :fork, "--session-dir" => :session_dir }.freeze
+                 "--fork" => :fork, "--session-dir" => :session_dir, "--profile" => :profile }.freeze
       LISTS = { "--tools" => :tools, "-t" => :tools, "--exclude-tools" => :exclude_tools,
                 "-xt" => :exclude_tools }.freeze
-      FLAGS = { "--acp" => :acp, "--continue" => :continue, "-c" => :continue, "--help" => :help, "-h" => :help,
+      FLAGS = { "--acp" => :acp, "--import-pi" => :import_pi, "--continue" => :continue, "-c" => :continue,
+                "--help" => :help, "-h" => :help,
                 "--version" => :version, "-v" => :version, "--no-session" => :no_session,
                 "--no-context-files" => :no_context_files, "-nc" => :no_context_files, "--offline" => :offline,
                 "--verbose" => :verbose, "--no-approve" => :no_approve, "-na" => :no_approve,
@@ -46,11 +47,15 @@ module TLRuby
           --fork <path|id>                Copy a session into this folder and go on with the copy
           --session-dir <dir>             Keep and look for sessions in this folder
           --no-session                    Do not save the session
+          --profile <name>                Use that profile's settings, keys and sessions (or TLRUBY_PROFILE)
+          --import-pi                     Choose what to import from Pi's folder, then exit; not with -p,
+                                          --mode, --acp, -c, -r, --session, --session-id, --fork,
+                                          --name, messages or @files
           -n, --name <name>               Name the session
           --provider <name>               anthropic or openai (needs --model)
           --model <pattern>               Model id, "provider/id", with an optional ":<thinking>"
           --api-key <key>                 API key; others can see it in the process list, so prefer
-                                          the environment or ~/.tlruby/agent/auth.json
+                                          the environment or the profile's auth.json
           --thinking <level>              #{THINKING_LEVELS.join(", ")}
           --system-prompt <text>          Replace the system prompt with a text or a file
           --append-system-prompt <text>   Add a text or a file to the system prompt (repeatable)
@@ -109,6 +114,8 @@ module TLRuby
       def session_id = @values[:session_id]
       def fork = @values[:fork]
       def session_dir = @values[:session_dir]
+      def profile = @values[:profile]
+      def import_pi? = flag?(:import_pi)
       def thinking = @values[:thinking]
       def append_system_prompt = @lists.fetch(:append_system_prompt, [])
       def tools = @lists[:tools]
@@ -264,6 +271,7 @@ module TLRuby
                                   ("--no-session" if no_session?)]) if fork
         check_together("--session-id", [("--session" if session), ("--continue" if continue?)]) if session_id
         check_resume if resume?
+        check_import if import_pi?
         id = session_id
         if id && !SESSION_ID.match?(id)
           @errors << "Session id must be non-empty, contain only alphanumeric characters, '-', '_', and '.', " \
@@ -285,6 +293,15 @@ module TLRuby
         return if resume
 
         check_together("--resume without a session", [("--print" if print?), ("--mode json" if mode == "json")])
+      end
+
+      # --import-pi asks, takes and ends: nothing of a run or a session goes with
+      # it.
+      def check_import
+        check_together("--import-pi", [("--print" if print?), ("--mode" if mode), ("--acp" if acp?),
+                                       ("--continue" if continue?), ("--resume" if resume?), ("--session" if session),
+                                       ("--session-id" if session_id), ("--fork" if fork), ("--name" if name),
+                                       ("messages" unless messages.empty?), ("@files" unless file_args.empty?)])
       end
 
       def check_together(option, others)

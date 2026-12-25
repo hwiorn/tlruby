@@ -3,6 +3,7 @@
 require "test_helper"
 require "tlruby"
 require "tlruby/session/store"
+require "tlruby/tui/escape"
 require "support/saved_sessions"
 require "support/system_motion"
 require "support/tui_session"
@@ -278,6 +279,7 @@ class TUIEndToEndTest < Minitest::Test
   end
 
   # ledger: REQ-TUI-4 reach
+  # ledger: REQ-FUZZY-1 reach
   def test_the_input_box_edits_korean_text_and_finds_earlier_input
     with_screen(says("첫 답")) do |screen, server|
       ready(screen)
@@ -299,27 +301,23 @@ class TUIEndToEndTest < Minitest::Test
       screen.wait_until("up did not show the earlier input") { screen.input_lines == ["안녕 세상", "둘째 줄"] }
       screen.key(:ctrl_c)
       screen.type("draft\x12")
-      screen.wait_for("search:", "ctrl+r did not start a search")
-      screen.type("둘")
-      screen.wait_until("the search found nothing") { screen.input_lines == ["search: 둘", "안녕 세상", "둘째 줄"] }
+      screen.wait_for("Search history", "ctrl+r did not open the list")
+      # Letters that are apart in what was asked before, on one row of the list.
+      screen.type("녕둘")
+      screen.wait_for("→ 안녕 세상 ⏎ 둘째 줄", "the search found nothing")
       screen.key(:enter)
       screen.wait_until("enter did not take what was found") { screen.input_lines == ["안녕 세상", "둘째 줄"] }
       # The keys since the first Ctrl+C make this one a first press again.
       screen.key(:ctrl_c)
       screen.type("kept\x12둘")
-      screen.wait_for("search: 둘")
+      screen.wait_for("> 둘")
       screen.key(:esc)
       screen.wait_until("esc did not bring the draft back") { screen.input_lines == ["kept"] }
       screen.type("\x12\e[200~없는 것\e[201~")
-      screen.wait_until("a paste was not searched for") { screen.input_lines == ["search: 없는 것"] }
+      screen.wait_for("> 없는 것", "a paste was not searched for")
+      screen.wait_for("No matches")
       screen.key(:esc)
-      screen.wait_until("esc did not end the search") { screen.input_lines == ["kept"] }
-      # Any other key takes what was found and then does its own.
-      screen.type("\x12둘")
-      screen.wait_for("search: 둘")
-      screen.key(:left)
-      screen.type("X")
-      screen.wait_until("left did not act on what was found") { screen.input_lines == ["안녕 세상", "둘째 X줄"] }
+      screen.wait_until("esc did not close the list") { screen.input_lines == ["kept"] }
       assert_equal 1, server.requests.size
       quit(screen)
     end
@@ -1363,6 +1361,140 @@ class TUIEndToEndTest < Minitest::Test
     end
   end
 
+  def test_looking_at_a_paused_session_asks_nothing_and_shows_no_record_and_choosing_it_with_r_asks
+    with_kept_folders do |home, project|
+      stop_for_billing(home, project)
+      with_screen(home: home, project: project, args: ["-r"]) do |screen, server|
+        screen.wait_for("Resume session", "no list of sessions")
+        screen.wait_for("hello")
+        screen.type("\x05")
+        screen.wait_for("Messages:", "the details were not opened")
+        refute_includes screen.text, "tlruby.pause"
+        screen.type("\x14")
+        screen.wait_for("Read only", "the transcript was not opened")
+        refute_includes screen.text, "tlruby.pause"
+        refute_includes screen.text, "Go on from where it stopped?"
+        screen.key(:esc)
+        screen.wait_for("Resume session")
+        screen.wait_gone("Read only")
+        screen.key(:enter)
+        screen.wait_for("Go on from where it stopped?")
+        screen.key(:enter)
+        screen.wait_gone("Go on from where it stopped?")
+
+        assert_empty server.requests
+        quit(screen)
+      end
+    end
+  end
+
+  # An Esc on the heels of one that stopped something belongs to it.
+  def settle_after_esc = sleep(TLRuby::TUI::Escape::SETTLE_SECONDS + 0.2)
+
+  def bang(screen, command)
+    screen.type("!#{command}")
+    screen.key(:enter)
+  end
+
+  def test_one_esc_stops_the_run_and_the_next_the_shell_command_beside_it
+    with_screen(long_answer(400, pause: 0.05)) do |screen, _server|
+      ready(screen)
+      ask(screen, "go")
+      screen.wait_for("word1", "the answer never began")
+      bang(screen, "sleep 30; echo wo''ke")
+      screen.wait_for("$ sleep 30", "the command was not shown")
+      screen.key(:esc)
+      screen.wait_for("Operation aborted")
+      screen.wait_for("Running your command", "the command did not go on alone")
+
+      refute_includes screen.text, "(cancelled)"
+      settle_after_esc
+      screen.key(:esc)
+      screen.wait_for("(cancelled)")
+
+      refute_includes screen.text, "woke"
+      quit(screen)
+    end
+  end
+
+  def test_during_a_wait_for_a_limit_one_esc_ends_the_wait_and_the_next_the_shell_command
+    with_screen(limited(3600)) do |screen, server|
+      ready(screen)
+      ask(screen, "hello")
+      screen.wait_for("esc to stop waiting")
+      bang(screen, "sleep 30; echo wo''ke")
+      screen.wait_for("$ sleep 30", "the command was not shown")
+      screen.key(:esc)
+      screen.wait_for("Operation aborted")
+      screen.wait_for("Running your command", "the command did not go on alone")
+
+      refute_includes screen.text, "(cancelled)"
+      settle_after_esc
+      screen.key(:esc)
+      screen.wait_for("(cancelled)")
+
+      assert_equal 1, server.requests.size
+      quit(screen)
+    end
+  end
+
+  def test_a_shell_line_and_the_earlier_input_work_during_a_wait_and_the_result_follows_the_run
+    with_screen(limited(6), says("after-the-limit"), says("noted")) do |screen, server|
+      ready(screen)
+      ask(screen, "hello")
+      screen.wait_for("esc to stop waiting")
+      screen.type("\x12")
+      screen.wait_for("Search history", "Ctrl+R did not open during the wait")
+      screen.key(:esc)
+      screen.wait_gone("Search history")
+      bang(screen, "printf 'while''-waiting'")
+      screen.wait_for("while-waiting", "the command did not run during the wait")
+
+      answered(screen, "after-the-limit")
+      refute_includes server.requests.last.json.to_json, "while-waiting"
+      screen.wait_gone("esc to interrupt")
+      ask(screen, "next")
+      answered(screen, "noted")
+
+      assert_includes server.requests.last.json.to_json, "while-waiting"
+      quit(screen)
+    end
+  end
+
+  def test_the_list_of_sessions_a_paste_and_another_model_work_during_a_wait
+    with_screen(limited(3600), says("from-the-other-model")) do |screen, server|
+      ready(screen)
+      ask(screen, "hello")
+      screen.wait_for("esc to stop waiting")
+      screen.type("\e[200~pasted words\e[201~")
+      input_shows(screen, "pasted words")
+      screen.key(:ctrl_c)
+      ask(screen, "/resume")
+      screen.wait_for("Resume session", "no list of sessions")
+      screen.type("\x05")
+      screen.wait_for("Messages:", "the details were not opened")
+      screen.type("\x14")
+      screen.wait_for("Read only", "the transcript was not opened")
+      sleep 1.5 # long enough for the count to be drawn again behind the view
+      refute_includes screen.text, "esc to stop waiting"
+      screen.key(:esc)
+      screen.wait_for("Resume session")
+      screen.wait_gone("Read only")
+      screen.key(:esc)
+      screen.wait_gone("Resume session")
+      screen.wait_for("esc to stop waiting", "closing the list ended the wait")
+
+      assert_equal 1, server.requests.size
+      # The first Enter takes the completion, the second sends the command.
+      ask(screen, "/model claude-opus-4-8")
+      screen.key(:enter)
+      answered(screen, "from-the-other-model")
+
+      assert_equal "claude-opus-4-8", server.requests.last.json.fetch("model")
+      quit(screen)
+    end
+  end
+
   def test_a_retry_says_why_which_it_is_and_the_time_left
     busy = FakeLLM.raw("busy", status: 503, headers: { "Retry-After" => "3" })
     with_screen(busy, says("at-last"), command: SHORT_RETRIES) do |screen, _server|
@@ -1444,6 +1576,323 @@ class TUIEndToEndTest < Minitest::Test
         refute_includes screen.text, "ended unexpectedly"
         quit(screen)
       end
+    end
+  end
+
+  # ledger: REQ-PROFILE-2 reach
+  def test_a_profile_that_is_not_there_is_asked_about_made_and_used
+    with_saved_session do |home, project|
+      with_screen(args: ["--profile", "work"], home: home, project: project) do |screen, _server|
+        screen.wait_for('There is no profile "work".', "the missing profile was not asked about")
+        screen.wait_for("Create it?")
+        screen.type("y")
+        screen.wait_for("Start work with", "no choice of how to start the profile")
+        screen.key(:enter)
+        ready(screen)
+        screen.wait_for("profile work", "the status line does not name the profile")
+        saved_in_profile(home, project, "work", id: OTHER, asked: "work question", answer: "work answer")
+        ask(screen, "hi")
+        answered(screen, "ok")
+        ask(screen, "/status")
+        screen.wait_for("Profile: work")
+        ask(screen, "/resume #{OTHER}")
+        answered(screen, "work answer")
+        quit(screen)
+
+        assert_includes screen.output, "tlruby --profile work --resume"
+      end
+      assert_path_exists File.join(home, ".tlruby", "profiles", "work", "sessions")
+    end
+  end
+
+  # ledger: REQ-PROFILE-2 reach
+  def test_declining_a_new_profile_makes_nothing_and_ends
+    with_home do |home|
+      with_screen(args: ["--profile", "play"], home: home) do |screen, server|
+        screen.wait_for("Create it?")
+        screen.key(:enter)
+
+        assert_equal 1, left(screen)
+        assert_includes screen.output, "Profile play was not made."
+        assert_empty server.requests
+      end
+      refute_path_exists File.join(home, ".tlruby", "profiles", "play")
+    end
+  end
+
+  # A Pi folder with settings, a key and one session of +project+.
+  def pi_folder(home, project)
+    pi = File.join(home, ".pi", "agent")
+    real = File.realpath(project)
+    sessions = File.join(pi, "sessions", TLRuby::Profile.session_folder_name(real))
+    FileUtils.mkdir_p(sessions, mode: 0o700)
+    File.write(File.join(pi, "settings.json"), JSON.generate(defaultModel: "claude-haiku-4-5"))
+    File.write(File.join(pi, "auth.json"), JSON.generate(anthropic: { type: "api_key", key: "sk-from-pi" }),
+               perm: 0o600)
+    write_session(File.join(sessions, "2025-01-01T00-00-00-000Z_#{OTHER}.jsonl"), header(real, id: OTHER),
+                  entry("message", "u1", nil, message: spoken_by("user", "pi question")),
+                  entry("message", "a1", "u1", message: spoken_by("assistant", "pi answer", stopReason: "stop",
+                                                                 provider: "anthropic", model: MODEL,
+                                                                 api: "anthropic-messages")))
+  end
+
+  def with_pi_folder
+    with_home do |home|
+      Dir.mktmpdir("tlruby-project") do |project|
+        pi_folder(home, project)
+        yield home, project
+      end
+    end
+  end
+
+  # ledger: REQ-TUI-8 reach
+  def test_a_long_paste_shows_as_a_marker_and_the_model_gets_all_of_it
+    text = (1..11).map { |number| "line #{number}" }.join("\n")
+    with_screen do |screen, server|
+      ready(screen)
+      screen.type("see \e[200~#{text}\e[201~")
+      screen.wait_until("the paste was not folded") { screen.input_lines == ["see [paste #1 +11 lines]"] }
+      screen.key(:enter)
+      answered(screen, "ok")
+
+      assert_equal "see #{text}", said(server.requests.last)
+      quit(screen)
+    end
+  end
+
+  # Yields the variables of a system whose clipboard holds +picture+.
+  def with_picture_on_the_clipboard(picture)
+    Dir.mktmpdir("tlruby-picture") do |dir|
+      file = File.join(dir, "picture.png")
+      File.binwrite(file, picture)
+      script = "#!/bin/sh\ncase \"$1\" in\n--list-types) echo image/png ;;\n*) cat '#{file}' ;;\nesac\n"
+      File.write(File.join(dir, "wl-paste"), script, perm: 0o755)
+      yield TUISession::NO_CLIPBOARD.merge("WAYLAND_DISPLAY" => "test", "PATH" => "#{dir}:#{ENV.fetch("PATH")}")
+    end
+  end
+
+  # ledger: REQ-TUI-9 reach
+  def test_ctrl_v_shows_a_marker_and_sends_and_saves_the_picture_of_the_clipboard
+    picture = png(4, 4)
+    data = [picture].pack("m0")
+    with_home do |home|
+      with_picture_on_the_clipboard(picture) do |env|
+        with_screen(env: env, home: home) do |screen, server|
+          ready(screen)
+          screen.type("what is this \x16")
+          input_shows(screen, "what is this [image #1]")
+          screen.key(:enter)
+          answered(screen, "ok")
+
+          sent = server.requests.last.json.fetch("messages").last.fetch("content")
+          assert_equal data, sent.find { it["type"] == "image" }&.dig("source", "data")
+          saved = Dir[File.join(home, ".tlruby/agent/sessions/**/*.jsonl")].map { File.read(it) }.join
+          assert_includes saved, data
+          quit(screen)
+        end
+      end
+    end
+  end
+
+  # ledger: REQ-PI-1 reach
+  # ledger: REQ-PI-2 reach
+  # ledger: REQ-PI-3 reach
+  def test_the_first_run_imports_what_is_marked_from_pi
+    with_pi_folder do |home, project|
+      with_screen(home: home, project: project) do |screen, server|
+        screen.wait_for("Import from Pi's folder ~/.pi/agent?", "the first run did not ask about Pi")
+        screen.type("y")
+        screen.wait_for("[ ] keys", "the keys are not offered apart")
+        screen.type(DOWN)
+        screen.type(" ")
+        screen.wait_for("[x] keys")
+        screen.key(:enter)
+        screen.wait_for("Import sessions too?")
+        screen.type(DOWN)
+        screen.key(:enter)
+        ready(screen)
+        screen.wait_for("Imported: settings.json defaultModel")
+        ask(screen, "hi")
+        answered(screen, "ok")
+
+        assert_equal "claude-haiku-4-5", server.requests.last.json["model"]
+        assert_equal "sk-from-pi", server.requests.last.headers["x-api-key"]
+        ask(screen, "/resume #{OTHER}")
+        answered(screen, "pi answer")
+        quit(screen)
+
+        refute_includes screen.output, "sk-from-pi"
+      end
+      with_screen(home: home, project: project) do |screen, _server|
+        ready(screen)
+        refute_includes screen.output, "Import from Pi"
+        quit(screen)
+      end
+    end
+  end
+
+  def test_import_pi_asks_reports_and_ends
+    with_pi_folder do |home, project|
+      with_screen(args: ["--import-pi"], home: home, project: project) do |screen, server|
+        screen.wait_for("[x] settings", "--import-pi did not ask what to take")
+        screen.key(:enter)
+        screen.wait_for("Import sessions too?")
+        screen.key(:enter)
+
+        assert_equal 0, left(screen)
+        assert_includes screen.output, "Imported: settings.json defaultModel"
+        assert_empty server.requests
+      end
+      assert_path_exists File.join(home, ".tlruby", "agent", "settings.json")
+      refute_path_exists File.join(home, ".tlruby", "agent", "auth.json")
+    end
+  end
+
+  # ledger: REQ-TUI-13 reach
+  def test_wsl_has_the_windows_keys_and_the_start_hint_shows_the_keys_in_use
+    with_home do |home|
+      FileUtils.mkdir_p(File.join(home, ".tlruby", "agent"), mode: 0o700)
+      File.write(File.join(home, ".tlruby", "agent", "keybindings.json"),
+                 JSON.generate("tui.input.newLine" => "ctrl+j"))
+      with_screen(home: home, env: { "WSL_DISTRO_NAME" => "Ubuntu" }) do |screen, _server|
+        ready(screen)
+        screen.wait_for("enter send · ctrl+j new line · esc interrupt", "the hint does not show the keys in use")
+        screen.type("\x06")
+        screen.wait_for("Find:", "ctrl+f did not search the conversation under WSL")
+        screen.key(:esc)
+        screen.wait_gone("Find:")
+        quit(screen)
+      end
+    end
+  end
+
+  # ledger: REQ-TUI-9 "이미지를 못 읽는 모델이면 보내기 전에 알림"
+  def test_a_model_without_image_input_is_named_when_a_picture_is_pasted
+    with_home do |home|
+      FileUtils.mkdir_p(File.join(home, ".tlruby", "agent"), mode: 0o700)
+      blind = { anthropic: { modelOverrides: { "claude-opus-5-5" => { input: ["text"] } } } }
+      File.write(File.join(home, ".tlruby", "agent", "models.json"), JSON.generate({ providers: blind }), perm: 0o600)
+      with_picture_on_the_clipboard(png(4, 4)) do |env|
+        with_screen(env: env, home: home, cols: 120) do |screen, server|
+          ready(screen)
+          screen.type("\x16")
+          screen.wait_for("The model claude-opus-5-5 cannot read images. Delete [image #1]")
+
+          assert_empty server.requests
+          quit(screen)
+        end
+      end
+    end
+  end
+
+  # ledger: REQ-SH-1 reach
+  def test_a_bang_line_runs_in_the_shell_and_the_model_is_told_with_the_next_message
+    with_home do |home|
+      with_screen(home: home) do |screen, server|
+        ready(screen)
+        ask(screen, "!printf 'pub''lic-out'")
+        screen.wait_for("public-out")
+        ask(screen, "!!printf 'pri''vate-out'")
+        screen.wait_for("private-out")
+        assert_empty server.requests
+        ask(screen, "what did it print?")
+        answered(screen, "ok")
+
+        told = server.requests.last.json.fetch("messages").to_json
+        assert_includes told, "public-out"
+        refute_includes told, "private-out"
+        saved = Dir[File.join(home, ".tlruby/agent/sessions/**/*.jsonl")].flat_map { File.readlines(it) }
+        records = saved.filter_map { JSON.parse(it)["message"] }.select { it["role"] == "bashExecution" }
+        assert_equal [["public-out", false], ["private-out", true]],
+                     records.map { it.values_at("output", "excludeFromContext") }
+        quit(screen)
+      end
+    end
+  end
+
+  # ledger: REQ-TUI-14 reach
+  def test_the_details_and_the_transcript_of_a_saved_session_are_shown
+    with_saved_session do |home, project|
+      FileUtils.mkdir_p(File.join(project, ".git"))
+      File.write(File.join(project, ".git", "HEAD"), "ref: refs/heads/feature/details\n")
+      with_screen(says("new-answer"), home: home, project: project) do |screen, server|
+        ready(screen)
+        ask(screen, "new question")
+        answered(screen, "new-answer")
+        ask(screen, "/new")
+        screen.wait_gone("new-answer")
+        ask(screen, "/resume")
+        screen.wait_for("new question", "the session's details were not shown")
+        screen.type("\x05")
+        screen.wait_for("Branch", "the session's details were not shown")
+        screen.wait_for("feature/details")
+        screen.type("\x14")
+        screen.wait_for("Read only", "the transcript was not opened")
+        screen.wait_for("new-answer")
+        screen.key(:esc)
+        screen.wait_for("Resume session", "esc did not go back to the list")
+        screen.key(:esc)
+        screen.wait_gone("Resume session")
+        quit(screen)
+
+        assert_equal 1, server.requests.size
+      end
+    end
+  end
+
+  def test_nothing_typed_or_pasted_in_a_session_view_reaches_the_input_box
+    with_saved_session do |home, project|
+      with_screen(home: home, project: project, env: TUISession::NO_CLIPBOARD) do |screen, server|
+        ready(screen)
+        ask(screen, "/resume")
+        screen.wait_for("parser work")
+        screen.type("\x14")
+        screen.wait_for("Read only", "the transcript was not opened")
+        screen.type("\e[200~pasted words\e[201~")
+        screen.type("\x16")
+        screen.type("!echo")
+        screen.key(:esc)
+        screen.wait_for("Resume session", "esc did not leave the view first")
+        screen.key(:esc)
+        screen.wait_gone("Resume session")
+
+        assert_equal "", screen.input_lines.join.strip
+        refute_includes screen.text, "clipboard"
+        assert_empty server.requests
+        quit(screen)
+      end
+    end
+  end
+
+  def saved_in_profile(home, project, name, id:, asked:, answer:)
+    real = File.realpath(project)
+    folder = File.join(home, ".tlruby", "profiles", name, "sessions", TLRuby::Profile.session_folder_name(real))
+    FileUtils.mkdir_p(folder, mode: 0o700)
+    write_session(File.join(folder, "2025-01-01T00-00-00-000Z_#{id}.jsonl"), header(real, id: id),
+                  entry("message", "u1", nil, message: spoken_by("user", asked)),
+                  entry("message", "a1", "u1", message: spoken_by("assistant", answer, stopReason: "stop",
+                                                                 provider: "anthropic", model: MODEL,
+                                                                 api: "anthropic-messages")))
+  end
+
+  # ledger: REQ-SH-2 reach
+  def test_a_pasted_sentence_cut_by_the_screen_is_joined_and_undo_brings_the_cut_back
+    cut = ["Every pull request is built on a clean machine, and the build fails when a test",
+           "leaves a file behind in the working folder, so that nothing depends on what ran", "before it."]
+    paste = "\e[200~#{cut.join("\n")}\e[201~"
+    with_screen do |screen, server|
+      ready(screen)
+      screen.type(paste)
+      screen.wait_for("cut by the screen width", "the joining was not said")
+      screen.key(:enter)
+      answered(screen, "ok")
+      assert_equal cut.join(" "), said(server.requests.last)
+
+      screen.type(paste)
+      input_shows(screen, "before it.")
+      screen.type("\x1f")
+      screen.wait_until("undo did not bring the pasted lines back") { screen.input_lines == cut }
+      quit(screen)
     end
   end
 

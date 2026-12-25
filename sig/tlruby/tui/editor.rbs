@@ -9,6 +9,13 @@ module TLRuby
       UNDO_LIMIT: Integer
       SPACE: Regexp
       CJK: Regexp
+      # What a mark stands for.
+      type held = Paste::Folded | Paste::Picture
+
+      MARKS: Regexp
+      FIRST_MARK: Integer
+
+      @held: Hash[String, held]
 
       # Where words start and end in a line.
       module Words
@@ -45,6 +52,15 @@ module TLRuby
       def perform: (String action) -> void
       def type: (String character) -> void
       def insert_paste: (String text) -> void
+      def insert_joined: (String raw, String joined) -> void
+      def head: () -> String
+      def put: (Array[String | held] pieces) -> void
+      def hold: (held held) -> String
+      def numbered: (?String marked) -> Hash[String, [held, Integer]]
+      def shown: (?String marked) -> String
+      def expanded: (?String marked) -> String
+      def exported: (?String marked) -> String
+      def import: (String returned) -> void
       def replace: (String text) -> void
       def submit: () -> String?
       def resize: (Integer width, ?Integer rows) -> void
@@ -98,6 +114,13 @@ module TLRuby
       def history_next: () -> void
       def browse: (Integer direction) -> void
       def leave_history: () -> void
+      def written: (String part, Hash[String, [held, Integer]] found) -> String
+      def own: (String text) -> String
+      def pasted: (String text) -> String
+      def put_mark: (String edited, String mark, String name, Integer nth) -> String
+      def labels: (String marked) -> Hash[String, String]
+      def drawn: (String row, Hash[String, String] names) -> String
+      def cells: (String cluster, Hash[String, String] names) -> Integer
       def wrap: (String text) -> Array[Range[Integer]]
       def row_of: (Array[Range[Integer]] rows, Integer col) -> Integer
       def visual: () -> place

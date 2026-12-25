@@ -49,16 +49,19 @@ module TLRuby
         [:working, words, "esc to cancel"]
       end
 
-      def countdown_due = (@shown + COUNTDOWN_SECONDS if @limit_until || @retrying)
+      # A view of another session fills the screen: nothing of the row shows.
+      def countdown_due = (@shown + COUNTDOWN_SECONDS if (@limit_until || @retrying) && !session_view)
 
       # Takes the time left to the status row. The words change in place: a
       # count that faded over at every second would flicker.
       def count_down
         activity = @activity or return
-        row = waiting_row
-        return if @question || !row || activity.phrase == row[1]
+        return unless @limit_until || @retrying
 
-        @activity = Effects::Activity.new(phase: activity.phase, phrase: row[1], key: activity.key,
+        _, phrase = doing
+        return if @question || !phrase || activity.phrase == phrase
+
+        @activity = Effects::Activity.new(phase: activity.phase, phrase: phrase, key: activity.key,
                                           since: activity.since, changed: activity.changed, before: activity.before)
       end
 
@@ -66,9 +69,9 @@ module TLRuby
       # error. No is the first choice, so a key typed ahead sends nothing.
       def offer_to_go_on
         session = @session or return
-        return if @running || @window
+        return if @running || @window || @reading
 
-        pause = Session::Paused.find(session, warnings: $stderr) or return
+        pause = Session::Paused.find(session, warnings: @warnings) or return
         choices = [Picker::Item.new(value: false, title: "No", key: "n"),
                    Picker::Item.new(value: true, title: "Yes", key: "y")]
         choose(Picker.question(pause.question, choices)) { |yes| yes ? go_on_from(pause) : give_up(session) }

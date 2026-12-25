@@ -55,6 +55,17 @@ class SessionListTest < Minitest::Test
     assert_equal "kept", only.name
   end
 
+  # As the details of a session count: a shell line is no message of the talk.
+  def test_a_shell_line_is_not_counted_as_a_message
+    write(spoken("u1", nil, "user", words("first")),
+          record("message", "b1", "u1", message: { "role" => "bashExecution", "command" => "ls", "output" => "a" }),
+          spoken("u2", "b1", "user", words("what is \"role\":\"bashExecution\"?")),
+          record("message", "c1", "u2", message: { "role" => "assistant", "content" =>
+                 [{ "type" => "toolCall", "arguments" => { "role" => "bashExecution" } }] }))
+
+    assert_equal 3, only.messages
+  end
+
   def test_a_session_without_a_message_has_no_title_of_its_own
     write(record("model_change", "m1", nil, provider: "a", modelId: "b"))
 

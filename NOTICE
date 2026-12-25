@@ -33,11 +33,25 @@ typed, the list windows and their selectors, the session list and the branch
 tree. Also, of the full screen mode, the keys and page overlap of scrolling the
 conversation, the matching and choice of match of its search, the speed of the
 mouse wheel, the selecting of words and lines and the scrolling at the edges
-while selecting, and their test cases; and the writing of the clipboard.
+while selecting, and their test cases; and the writing of the clipboard. Also
+its reading, the handling of a paste and the paste markers of the input box.
+Also the commands typed with ! and !!, the record kept of them, the cleaning of
+their output and test cases for it. Also the folder an import reads and its
+credential entries (config.ts and core/auth-storage.ts), and the Windows and
+WSL default keys and how WSL is told (core/keybindings.ts and utils/wsl.ts).
 
 MIT License
 
 Copyright (c) 2026 Earendil Inc.
+
+----------------------------------------------------------------------------
+
+ansi-regex, by way of Pi: the patterns of terminal escape sequences in
+lib/tlruby/shell_line.rb.
+
+MIT License
+
+Copyright (c) Sindre Sorhus
 
 ----------------------------------------------------------------------------
 
@@ -61,7 +75,8 @@ Copyright (c) 2026 Jake Bottrall
 
 ----------------------------------------------------------------------------
 
-Pi, ruby_llm and acp-sdk are distributed under the following terms.
+Pi, ruby_llm, acp-sdk and ansi-regex are distributed under the following
+terms.
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
