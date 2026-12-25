@@ -15,6 +15,10 @@ module TLRuby
       def waiting_row: () -> [Symbol, String, String]?
       def countdown_due: () -> Float?
       def count_down: () -> void
+      def running: (Integer width, Float at, Integer used) -> [Array[Ratatui::Line], Array[Ratatui::Span]]
+      def waiting_spans: (Effects::Activity activity, Float at, Integer width, Integer used)
+                         -> [Array[Ratatui::Line], Array[Ratatui::Span]]
+      def wait_words: (String phrase) -> Array[String]
       def offer_to_go_on: (?Array[Array[String | Paste::found]] prompts) -> void
       def found_pause: () -> LLM::Pause?
       def send_first: (Array[Array[String | Paste::found]] prompts) -> void

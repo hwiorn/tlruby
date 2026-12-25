@@ -81,10 +81,11 @@ module TLRuby
         @wheel = wheel
       end
 
-      # The icon, the words and what goes with them.
-      def frame(activity, at:, icon: true)
+      # The icon, the words and what goes with them. +timed+ false leaves out the
+      # time that work still going on has taken, for a row with little room.
+      def frame(activity, at:, icon: true, timed: true)
         head = icon ? gem(activity.phase, (at - activity.since if moves?)) + [SPACE] : [] #: Array[Ratatui::Span]
-        head + phrase(activity, at) + note(activity, at)
+        head + phrase(activity, at) + note(activity, at, timed)
       end
 
       # The small stone and the word of a tool call that is :running, :done or
@@ -250,15 +251,16 @@ module TLRuby
 
       # The time the work has taken and the key that stops it. A still screen
       # does not count the time, which it would not keep up to date.
-      def note(activity, at)
+      def note(activity, at, timed)
+        counted = timed && moves?
         said = case activity.phase
-               when :working then [(elapsed(at - activity.since) if moves?), activity.key].compact.join(" · ")
+               when :working then [(elapsed(at - activity.since) if counted), activity.key].compact.join(" · ")
                when :done then elapsed(activity.changed - activity.since)
                else ""
                end
         return [] if said.empty?
 
-        said = "· #{said}" if activity.phase == :working && !moves?
+        said = "· #{said}" if activity.phase == :working && !counted
         [Ratatui::Span.styled(" #{said}", STYLES.fetch(:dim))]
       end
 

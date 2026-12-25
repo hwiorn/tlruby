@@ -1,13 +1,17 @@
 #!/usr/bin/env ruby
 # frozen_string_literal: true
 
-# Usage: bin/test [--rbs] [--exclude=NAME] [files]
+# Usage: bin/test [--rbs] [--exclude=NAME] [--spare=FILE] [files]
 # Runs the given test files (default: test/**/*_test.rb), each in its own
-# process. --rbs turns on the RBS runtime type check for TLRuby. --exclude
-# leaves out the test of that name.
+# process, MAX_PROCESSES at a time and test/typecheck_test.rb beside them.
+# --rbs turns on the RBS runtime type check for TLRuby. --exclude leaves out
+# the test of that name. Once FILE is there, as many files again run at a time:
+# the run inside typecheck_test.rb is given the file that says the others of
+# this run are done, named to it in TLRUBY_TEST_FREED.
 
 require "open3"
 require "rbconfig"
+require "tmpdir"
 require_relative "rbs_libraries"
 
 ROOT = File.dirname(__dir__)
@@ -16,14 +20,13 @@ COUNT_NAMES = %w[runs assertions failures errors skips].freeze
 SUMMARY = /^#{COUNT_NAMES.map { |name| "(\\d+) #{name}" }.join(", ")}/
 
 runtime_check = !ARGV.delete("--rbs").nil?
-excluded, names = ARGV.partition { |argument| argument.start_with?("--exclude=") }
+excluded, rest = ARGV.partition { |argument| argument.start_with?("--exclude=") }
+spares, names = rest.partition { |argument| argument.start_with?("--spare=") }
+spare = spares.last&.delete_prefix("--spare=")
 # What Minitest is told in each file's process.
 options = excluded.flat_map { |argument| ["--exclude", argument.delete_prefix("--exclude=")] }
 files = names.map { |file| File.expand_path(file) }
-# typecheck_test.rb runs the whole suite again and takes by far the longest:
-# started last, it would run alone after the others had ended.
-longest = File.join(ROOT, "test/typecheck_test.rb")
-files = Dir[File.join(ROOT, "test/**/*_test.rb")].sort_by { |file| [file == longest ? 0 : 1, file] } if files.empty?
+files = Dir[File.join(ROOT, "test/**/*_test.rb")].sort if files.empty?
 abort "bin/test: no test files" if files.empty?
 missing = files.reject { |file| File.file?(file) }
 abort "bin/test: no such test file: #{missing.join(", ")}" unless missing.empty?
@@ -37,30 +40,50 @@ if runtime_check
 end
 command.push("-Ilib", "-Itest")
 
+# typecheck_test.rb runs the whole suite again and takes by far the longest, most
+# of it waiting for that run: it starts at once and holds none of the others up.
+own, others = files.partition { |file| file == File.join(ROOT, "test/typecheck_test.rb") }
 queue = Queue.new
-files.each { |file| queue << file }
+others.each { |file| queue << file }
 queue.close
 output_lock = Mutex.new
 
-workers = Array.new([MAX_PROCESSES, files.size].min) do
-  Thread.new do
-    counts_per_file = []
-    while (file = queue.pop)
-      output, status = Open3.capture2e(env, *command, file, *options, chdir: ROOT)
-      counts = output.scan(SUMMARY).last&.map(&:to_i)
-      # A process that fails without reporting a failure must still count as one.
-      unless counts && (status.success? || counts[2] + counts[3] > 0)
-        output << "bin/test: #{file} did not finish cleanly (#{status})\n"
-        counts ||= [0, 0, 0, 0, 0]
-        counts[3] += 1
-      end
-      output_lock.synchronize { puts output }
-      counts_per_file << counts
-    end
-    counts_per_file
+# Runs one file, prints what it wrote and returns its counts.
+run = lambda do |file, variables|
+  output, status = Open3.capture2e(variables, *command, file, *options, chdir: ROOT)
+  counts = output.scan(SUMMARY).last&.map(&:to_i)
+  # A process that fails without reporting a failure must still count as one.
+  unless counts && (status.success? || counts[2] + counts[3] > 0)
+    output << "bin/test: #{file} did not finish cleanly (#{status})\n"
+    counts ||= [0, 0, 0, 0, 0]
+    counts[3] += 1
   end
+  output_lock.synchronize { puts output }
+  counts
+end
+drain = lambda do
+  counts_per_file = []
+  while (file = queue.pop)
+    counts_per_file << run.call(file, env)
+  end
+  counts_per_file
 end
 
-totals = workers.flat_map(&:value).transpose.map(&:sum)
+counts_per_file = Dir.mktmpdir("tlruby-test") do |folder|
+  freed = File.join(folder, "freed")
+  alone = own.map { |file| Thread.new { run.call(file, env.merge("TLRUBY_TEST_FREED" => freed)) } }
+  workers = Array.new(MAX_PROCESSES) { Thread.new(&drain) }
+  workers += Array.new(spare ? MAX_PROCESSES : 0) do
+    Thread.new do
+      sleep 0.1 until queue.empty? || File.exist?(spare)
+      drain.call
+    end
+  end
+  counts = workers.flat_map(&:value)
+  File.write(freed, "")
+  counts + alone.map(&:value)
+end
+
+totals = counts_per_file.transpose.map(&:sum)
 puts "TOTAL #{totals.zip(COUNT_NAMES).map { |count, name| "#{count} #{name}" }.join(", ")}"
 exit(totals[2] + totals[3] == 0 ? 0 : 1)

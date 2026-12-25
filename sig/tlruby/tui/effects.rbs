@@ -68,7 +68,7 @@ module TLRuby
       def moves?: () -> bool
       def background: () -> Symbol?
       def repaint: () -> void
-      def frame: (Activity activity, at: Float, ?icon: bool) -> Array[Ratatui::Span]
+      def frame: (Activity activity, at: Float, ?icon: bool, ?timed: bool) -> Array[Ratatui::Span]
       def marker: (Symbol state, at: Float?, began: Float?, ended: Float?) -> Array[Ratatui::Span]
       def marker_width: (Symbol state) -> Integer
       def stone: (at: Float?, began: Float?) -> Ratatui::Span
@@ -88,7 +88,7 @@ module TLRuby
       def gem: (Symbol phase, Float? at) -> Array[Ratatui::Span]
       def small: (Symbol state, Float? at, Float? began) -> Ratatui::Span
       def phrase: (Activity activity, Float at) -> Array[Ratatui::Span]
-      def note: (Activity activity, Float at) -> Array[Ratatui::Span]
+      def note: (Activity activity, Float at, bool timed) -> Array[Ratatui::Span]
       def elapsed: (Float seconds) -> String
       def waved: (String text, Float seconds) -> Array[Ratatui::Span]
       def letters: (String text) -> Array[[String, Integer]]
