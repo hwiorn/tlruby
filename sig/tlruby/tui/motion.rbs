@@ -1,0 +1,36 @@
+module TLRuby
+  module TUI
+    # How things move on this terminal, decided once at the start.
+    class Motion
+      FRAMES_PER_SECOND: Integer
+      SSH_FRAMES_PER_SECOND: Integer
+      FRAME_SECONDS: Float
+      LOAD: Integer
+      TRUECOLOR: Array[String]
+      TRUECOLOR_TERMS: Array[String]
+      SSH_VARIABLES: Array[String]
+      SYSTEM: [Array[String], String]
+      SYSTEM_SECONDS: Float
+
+      @strength: String
+      @truecolor: bool
+      @background: Symbol?
+      @remote: bool
+      @reduced: bool
+
+      def initialize: (LLM::Anthropic::_Env env, ?strength: String) -> void
+      def truecolor?: () -> bool
+      attr_reader background: Symbol?
+      def moves?: () -> bool
+      def change_seconds: () -> Float
+      def frame_seconds: (Float cost) -> Float
+      def ask_system: (?seconds: Float) -> void
+
+      private
+
+      def truecolor_in?: (LLM::Anthropic::_Env env) -> bool
+      def background_in: (LLM::Anthropic::_Env env) -> Symbol?
+      def answer: (Array[String] command, Float seconds) -> String?
+    end
+  end
+end

@@ -66,7 +66,7 @@ module TLRuby
 
       def introduce: () -> void
       def show: (Array[String] prompts, String model, Kernel kernel, Modes::Print::Setup setup, limits: Agent::Limits,
-                 retries: LLM::Retry::Settings?) -> Integer
+                 retries: LLM::Retry::Settings?, motion: TUI::Motion) -> Integer
       def load_config: () -> Config
       def run: (Config config, Session::Store session, Array[String] prompts, Array[LLM::Image] images,
                 String? custom, Array[String] append) -> Integer

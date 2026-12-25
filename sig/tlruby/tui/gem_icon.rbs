@@ -1,0 +1,85 @@
+module TLRuby
+  module TUI
+    # The rubies of the screen: the large one of the status row and the small
+    # one of a tool line. Their grids, shades and timing are data.
+    module GemIcon
+      # :working, :done, :failed or :waiting.
+      type state = Symbol
+
+      type colour = Array[Integer]
+
+      type shades = Array[[Float, colour]]
+
+      # A stone of half blocks and how light lies and moves on it.
+      class Cut < Data
+        attr_reader rows: Array[Array[Float?]]
+        attr_reader shades: Hash[state, shades]
+        attr_reader plain: String
+        attr_reader plain_colors: Hash[state, Symbol]
+        attr_reader period: Float
+        attr_reader travel: Integer
+        attr_reader first: Integer
+        attr_reader rest: Float
+        attr_reader depth: Float
+        attr_reader ripple: Float
+        attr_reader twist: Float
+        attr_reader shine: Float
+        attr_reader reach: Float
+        attr_reader slope: Float
+        attr_reader still_light: Float
+
+        def initialize: (rows: Array[Array[Float?]], shades: Hash[state, shades], plain: String,
+                         plain_colors: Hash[state, Symbol], period: Float, travel: Integer, first: Integer,
+                         rest: Float, depth: Float, ripple: Float, twist: Float, shine: Float, reach: Float,
+                         slope: Float, still_light: Float) -> void
+        def self.new: (rows: Array[Array[Float?]], shades: Hash[state, shades], plain: String,
+                       plain_colors: Hash[state, Symbol], period: Float, travel: Integer, first: Integer,
+                       rest: Float, depth: Float, ripple: Float, twist: Float, shine: Float, reach: Float,
+                       slope: Float, still_light: Float) -> instance
+        def with: (**untyped changes) -> Cut # untyped: any of the members above
+      end
+
+      # A stone of one cell that breathes and sparkles.
+      class Stone < Data
+        attr_reader symbol: String
+        attr_reader spark: String
+        attr_reader period: Float
+        attr_reader sparkle: Range[Float]
+        attr_reader dim: colour
+        attr_reader bright: colour
+        attr_reader flare: colour
+        attr_reader still: colour
+        attr_reader colors: Hash[Symbol, colour]
+        attr_reader plain_colors: Hash[Symbol, Symbol]
+        attr_reader scatter: Float
+
+        def initialize: (symbol: String, spark: String, period: Float, sparkle: Range[Float], dim: colour,
+                         bright: colour, flare: colour, still: colour, colors: Hash[Symbol, colour],
+                         plain_colors: Hash[Symbol, Symbol], scatter: Float) -> void
+        def self.new: (symbol: String, spark: String, period: Float, sparkle: Range[Float], dim: colour,
+                       bright: colour, flare: colour, still: colour, colors: Hash[Symbol, colour],
+                       plain_colors: Hash[Symbol, Symbol], scatter: Float) -> instance
+        def with: (**untyped changes) -> Stone # untyped: any of the members above
+      end
+
+      EMERALD: colour
+      AMBER: colour
+      WINE: shades
+      GREEN: shades
+      ORANGE: shades
+      STONE_GREY: shades
+      RUBY: Cut
+      SMALL: Stone
+
+      def self.width: (truecolor: bool, ?ruby: Cut) -> Integer
+      def self.spans: (state state, at: Float?, truecolor: bool, ?ruby: Cut) -> Array[Ratatui::Span]
+      def self.small: (Symbol state, at: Float?, truecolor: bool, ?lift: Float, ?stone: Stone) -> Ratatui::Span
+      def self.plain: (Cut ruby, state state, Float? at) -> Ratatui::Span
+      def self.color: (Cut ruby, state state, Float facet, Integer x, Integer y, Float? at) -> Ratatui::Color
+      def self.light: (Cut ruby, Float facet, Integer x, Integer y, Float? at) -> Float
+      def self.ramp: (shades stops, Float value) -> colour
+      def self.mix: (colour from, colour to, Float share) -> colour
+      def self.rgb: (colour parts) -> Ratatui::Color
+    end
+  end
+end

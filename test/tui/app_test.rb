@@ -662,19 +662,19 @@ class AppTest < Minitest::Test
 
   # ledger: REQ-TUI-3 "스트리밍과 도구 출력이 동시에 진행"
   def test_typing_stays_quick_while_text_streams_and_a_command_prints
-    first = [FakeLLM.message_start, *FakeLLM.text_block(0, *Array.new(200) { |number| "piece#{number} " }),
+    first = [FakeLLM.message_start, *FakeLLM.text_block(0, *Array.new(400) { |number| "piece#{number} " }),
              *FakeLLM.tool_block(1, "c1", "bash",
-                                 { command: "for i in $(seq 1 150); do echo out$i; sleep 0.01; done" }),
+                                 { command: "for i in $(seq 1 300); do echo out$i; sleep 0.01; done" }),
              *FakeLLM.message_end("tool_use")]
     with_screen(FakeLLM.reply(first, pause: 0.01), long_answer(100, pause: 0.01)) do |screen, _server|
       ready(screen)
       ask(screen, "work")
       answered(screen, "piece20 ")
-      streaming = keystrokes(screen, "while-streaming")
+      streaming = keystrokes(screen, "abcdefghij" * 4, every: 0.03)
       answered(screen, /out\d+/)
       screen.key(:ctrl_c)
       screen.wait_until("the input was not cleared") { screen.input_lines == [""] }
-      printing = keystrokes(screen, "while-printing")
+      printing = keystrokes(screen, "klmnopqrst" * 4, every: 0.03)
       answered(screen, "the-end", within: 20.0)
 
       assert_operator timing("keys while streaming", streaming).p95, :<=, 50.0

@@ -28,7 +28,7 @@ module TLRuby
 
         def initialize: () -> void
         def forget: () -> void
-        def last: (Integer width, Integer count) -> Array[Ratatui::Line]
+        def last: (Integer width, Integer count, ?Float? at) -> Array[Ratatui::Line]
 
         private
 
@@ -48,9 +48,9 @@ module TLRuby
         @tail_rows: Array[Ratatui::Line]?
 
         def initialize: (Symbol kind) -> void
-        def update: (String text) -> void
+        def update: (String text) -> String
         def forget: () -> void
-        def last: (Integer width, Integer count) -> Array[Ratatui::Line]
+        def last: (Integer width, Integer count, ?Float? at) -> Array[Ratatui::Line]
 
         private
 
@@ -67,28 +67,37 @@ module TLRuby
 
         @name: String
         @arguments: Hash[String, LLM::json]
-        @state: String
+        @effects: Effects
+        @began: Float?
+        @ended: Float?
+        @state: Symbol
         @output: String
+        @title: String?
 
-        def initialize: (String name, Hash[String, LLM::json] arguments) -> void
+        def initialize: (String name, Hash[String, LLM::json] arguments, Effects effects, ?began: Float?) -> void
         def show: (Tools::Result result) -> void
-        def finish: (Tools::Result result, bool failed) -> void
+        def finish: (Tools::Result result, bool failed, ?ended: Float?) -> void
+        def last: (Integer width, Integer count, ?Float? at) -> Array[Ratatui::Line]
 
         private
 
         def wrap_for: (Integer width) -> void
         def build: (Integer width) -> Array[Ratatui::Line]
+        def header: (Integer width, Float? at) -> Ratatui::Line
+        def title: () -> String
         def call: () -> String
         def preview: () -> Array[String]
       end
 
+      @effects: Effects
       @entries: Array[Entry]
       @oldest: Integer
 
-      def initialize: () -> void
+      def initialize: (Effects effects) -> void
+      def newest: () -> Entry?
       def said: (Symbol kind, ?String text) -> Said
-      def tool: (String name, Hash[String, LLM::json] arguments) -> Tool
-      def visible: (Integer width, Integer height) -> Array[Ratatui::Line]
+      def tool: (String name, Hash[String, LLM::json] arguments, ?began: Float?) -> Tool
+      def visible: (Integer width, Integer height, ?at: Float?) -> Array[Ratatui::Line]
     end
   end
 end

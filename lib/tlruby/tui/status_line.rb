@@ -9,35 +9,39 @@ require_relative "../usage"
 
 module TLRuby
   module TUI
-    # One row: the folder, the model and its thinking level, the tokens used
-    # and what is running. There is no price list yet, so no cost.
+    # One row: what is running, the folder, the model and its thinking level
+    # and the tokens used. There is no price list yet, so no cost.
     class StatusLine
-      # What is running now, or nil.
-      # @dynamic activity=
-      attr_writer :activity
-
       def initialize(cwd:, model:, thinking:, home: nil)
         @folder = TUI.clean(cwd == home ? "~" : File.basename(cwd))
         @model = TUI.clean(thinking ? "#{model} · #{thinking}" : model)
         @tokens = Usage::Tally.new
-        @activity = nil #: String?
       end
 
       def add(usage) = @tokens.add(usage)
 
+      # With +lead+, the spans of what is running, at the left, the rest stands
+      # at the right, so that it stays put while the words at the left change.
       # Leaves out the folder, then the tokens, then the model, until the rest
       # fits in +width+.
-      def line(width)
-        parts = { folder: @folder, model: @model, tokens: tokens, activity: @activity }.compact
+      def line(width, lead = [])
+        taken = lead.empty? ? 0 : lead.sum(&:width) + 3
+        parts = { folder: @folder, model: @model, tokens: tokens }.compact
         %i[folder tokens model].each do |part|
-          break if Cells.sum(parts.values.join("  ").grapheme_clusters) <= width
+          break if taken + cells(parts) <= width
 
-          parts.delete(part) unless parts.size == 1
+          parts.delete(part) if parts.size > 1 || !lead.empty?
         end
-        Cells.line([[Cells.fit(parts.values.join("  "), width), :dim]])
+        return Cells.line([[Cells.fit(parts.values.join("  "), width), :dim]]) if lead.empty?
+
+        gap = Cells.at_least(width - taken - cells(parts) + 2, 0)
+        rest = parts.empty? ? "" : "#{" " * gap}#{parts.values.join("  ")}"
+        Ratatui::Line.new([Ratatui::Span.raw(" "), *lead, Ratatui::Span.styled(rest, STYLES.fetch(:dim))])
       end
 
       private
+
+      def cells(parts) = Cells.sum(parts.values.join("  ").grapheme_clusters)
 
       def tokens
         return if @tokens.input.zero? && @tokens.output.zero?

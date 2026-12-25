@@ -2,11 +2,13 @@
 
 require "test_helper"
 require "tlruby"
+require "support/system_motion"
 require "support/tui_session"
 
 # exe/tlruby from start to end: in a pseudo terminal, against the fake model
 # server.
 class TUIEndToEndTest < Minitest::Test
+  include SystemMotion
   include TUISession
 
   NOTICE = "without asking for approval"
@@ -386,6 +388,176 @@ class TUIEndToEndTest < Minitest::Test
 
       assert_equal 1, server.requests.size
       quit(screen)
+    end
+  end
+
+  # The five cells of the icon at the start of the status row.
+  def icon(screen) = screen.styled.last[1, 5]
+
+  # The 24 bit colours of +cells+.
+  def shades(cells) = cells.flat_map { |_, pen| [pen.fg, pen.bg] }.grep(Array)
+
+  def sleeping = calls(["c1", "bash", { command: "sleep 30" }])
+
+  def running(screen)
+    ready(screen)
+    ask(screen, "wait")
+    screen.wait_for("Running bash")
+    screen.wait_for(/sleep 30 .*running/)
+  end
+
+  def abort_and_quit(screen)
+    screen.key(:esc)
+    screen.wait_for("Operation aborted")
+    quit(screen)
+  end
+
+  def write_settings(home, settings)
+    FileUtils.mkdir_p(File.join(home, ".tlruby", "agent"), mode: 0o700)
+    File.write(File.join(home, ".tlruby", "agent", "settings.json"), JSON.generate(settings))
+  end
+
+  # How the cells of +text+ are drawn in the row that holds it.
+  def pens(screen, text)
+    row = screen.styled.fetch(screen.row_of(text))
+    start = row.map(&:first).join.index(text)
+    row[start, text.size].map(&:last)
+  end
+
+  # The cell of the small gem in the row of the running tool.
+  def small_gem(screen)
+    screen.styled.fetch(screen.row_of("sleep 30")).find { |character, _| %w[♦ ✦].include?(character) }
+  end
+
+  # ledger: REQ-FX-1 reach
+  def test_the_status_row_and_the_running_tool_move_while_a_command_runs
+    with_moving_terminal do |env|
+      with_screen(sleeping, env: env) do |screen, _server|
+        running(screen)
+        seen = Array.new(6) do
+          sleep 0.2
+          [pens(screen, "Running bash"), small_gem(screen), icon(screen)]
+        end
+
+        refute_includes screen.lines.fetch(screen.row_of("sleep 30")), "▀", "the tool line has the ruby"
+        assert_equal 1, pens(screen, "running").uniq.size, "light passes over the word of the tool"
+        assert_operator pens(screen, "Running bash").map(&:fg).uniq.size, :>=, 3, "the words have one colour"
+        ["the words of the status row", "the gem of the running tool", "the ruby"].each_with_index do |what, part|
+          assert_operator seen.map { |one| one[part] }.uniq.size, :>=, 4, "#{what} stands still"
+        end
+        screen.wait_until("the elapsed time never moved on") { screen.lines.last.include?("2s") }
+        abort_and_quit(screen)
+      end
+    end
+  end
+
+  def test_keys_show_at_once_while_the_effects_move
+    with_moving_terminal do |env|
+      with_screen(sleeping, env: env) do |screen, _server|
+        running(screen)
+        times = keystrokes(screen, "typedwhilemoving", every: 0.03)
+
+        assert_operator timing("keys while effects move", times).p95, :<=, 50.0
+        screen.key(:ctrl_c)
+        abort_and_quit(screen)
+      end
+    end
+  end
+
+  def test_over_ssh_no_more_than_fifteen_frames_a_second_reach_the_terminal
+    with_moving_terminal("SSH_CONNECTION" => "10.0.0.1 1 10.0.0.2 22") do |env|
+      with_screen(sleeping, env: env) do |screen, _server|
+        running(screen)
+        sleep 0.5
+        before = screen.output.scan("\e[?2026h").size
+        sleep 2.0
+        frames = screen.output.scan("\e[?2026h").size - before
+
+        assert_operator frames, :<=, 31
+        assert_operator frames, :>=, 20, "nothing moves over SSH"
+        abort_and_quit(screen)
+      end
+    end
+  end
+
+  # ledger: REQ-FX-2 reach
+  def test_nothing_is_written_to_an_idle_terminal_after_a_turn_whose_tool_failed
+    with_moving_terminal do |env|
+      with_screen(calls(["c1", "bash", { command: "exit 1" }]), says("it failed"), env: env) do |screen, _server|
+        ready(screen)
+        ask(screen, "go")
+        screen.wait_for("Done")
+        sleep 1.0
+        before = screen.bytes
+        sleep 2.0
+
+        assert_equal before, screen.bytes, "an idle screen was redrawn"
+        quit(screen)
+      end
+    end
+  end
+
+  def assert_still_while_running(env, **options)
+    with_screen(sleeping, env: env, **options) do |screen, _server|
+      running(screen)
+      sleep 0.5
+      before = screen.bytes
+      sleep 1.0
+
+      assert_equal before, screen.bytes, "something moved"
+      assert_includes screen.lines.last, "esc to interrupt"
+      abort_and_quit(screen)
+    end
+  end
+
+  # ledger: REQ-FX-3 reach
+  def test_off_and_a_system_that_asks_for_less_motion_give_a_still_screen
+    with_home do |home|
+      write_settings(home, { "motion" => "off" })
+      with_moving_terminal { |env| assert_still_while_running(env, home: home) }
+    end
+    with_stilled_terminal { |env| assert_still_while_running(env) }
+  end
+
+  def test_a_terminal_without_24_bit_colour_gets_one_letter_and_an_unknown_motion_is_said
+    with_home do |home|
+      write_settings(home, { "motion" => "wild" })
+      with_moving_terminal("COLORTERM" => nil) do |env|
+        with_screen(sleeping, env: env, home: home) do |screen, _server|
+          screen.wait_for("motion must be", "the unknown value was not said")
+          running(screen)
+
+          assert_match(/\A ⬥ /, screen.lines.last)
+          refute_includes screen.output, "38;2;"
+          abort_and_quit(screen)
+        end
+      end
+    end
+  end
+
+  # ledger: REQ-FX-4 reach
+  def test_the_ruby_is_wine_at_work_emerald_after_success_and_amber_after_failure
+    error = JSON.generate(type: "error", error: { type: "invalid_request_error", message: "refused" })
+    refusal = FakeLLM.raw(error, status: 400, finish: :close)
+    with_moving_terminal do |env|
+      with_screen(calls(["c1", "bash", { command: "sleep 1" }]), says("fine"), refusal, env: env) do |screen, _server|
+        ready(screen)
+        ask(screen, "one")
+        screen.wait_for("Running bash")
+
+        assert_equal ["▀"] * 5, icon(screen).map(&:first)
+        shades(icon(screen)).each { |red, green, blue| assert red > green && red > blue, "not wine" }
+
+        screen.wait_for("Done")
+        sleep 0.5
+        shades(icon(screen)).each { |red, green, _| assert_operator green, :>, red, "not emerald" }
+
+        ask(screen, "two")
+        screen.wait_for("Failed")
+        sleep 0.5
+        shades(icon(screen)).each { |red, green, blue| assert red > green && green > blue, "not amber" }
+        quit(screen)
+      end
     end
   end
 

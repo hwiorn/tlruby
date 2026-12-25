@@ -31,6 +31,11 @@ class PTYScreen
   JOB_SHELL = 'set -m; stty -g; "$@"; echo STOPPED; stty -g; read line; fg >/dev/null; ' \
               'echo "EXIT $?"; stty -g; echo DONE; read line'
 
+  # How a cell is drawn: colours are nil (the terminal's own), a palette number
+  # or [red, green, blue].
+  Pen = Data.define(:fg, :bg, :bold, :dim, :reverse)
+  PLAIN = Pen.new(fg: nil, bg: nil, bold: false, dim: false, reverse: false)
+
   # The interpreter of the output.
   class Grid
     attr_reader :cols, :rows, :x, :y, :cursor_visible, :alternate, :paste, :keyboard_pushes, :osc, :clears
@@ -48,19 +53,23 @@ class PTYScreen
       @osc = []
       @clears = 0
       @pending = +"".b
+      @pen = PLAIN
     end
 
     def resize(cols, rows)
-      @cells = Array.new(rows) { |row| Array.new(cols) { |col| @cells.dig(row, col) || " " } }
+      @cells = Array.new(rows) { |row| Array.new(cols) { |col| @cells.dig(row, col) || [" ", PLAIN] } }
       @cols = cols
       @rows = rows
       @x = [@x, cols - 1].min
       @y = [@y, rows - 1].min
     end
 
-    def line(row) = @cells.fetch(row).join
+    def line(row) = @cells.fetch(row).map(&:first).join
 
     def lines = (0...@rows).map { |row| line(row) }
+
+    # Every row as cells of [character, Pen].
+    def styled = @cells.map(&:dup)
 
     # Yields what the terminal is asked, such as "c" or "?u".
     def feed(bytes, &asked)
@@ -77,7 +86,9 @@ class PTYScreen
 
     private
 
-    def blank = Array.new(@rows) { Array.new(@cols, " ") }
+    def blank = Array.new(@rows) { blank_row }
+
+    def blank_row = Array.new(@cols) { [" ", PLAIN] }
 
     # Takes one token, or answers false for one that is not complete yet.
     def step(scanner, &asked)
@@ -112,28 +123,34 @@ class PTYScreen
       return @y += 1 if @y < @rows - 1
 
       @cells.shift
-      @cells << Array.new(@cols, " ")
+      @cells << blank_row
     end
 
     def put(cluster)
       width = cluster.ascii_only? ? 1 : Ratatui::Span.raw(cluster).width
-      return @cells[@y][[@x - 1, 0].max] += cluster if width.zero?
+      return join(cluster) if width.zero?
 
       if @x + width > @cols
         @x = 0
         down
       end
       blank_halves(@cells[@y], width)
-      @cells[@y][@x] = cluster
-      (1...width).each { |offset| @cells[@y][@x + offset] = "" }
+      @cells[@y][@x] = [cluster, @pen]
+      (1...width).each { |offset| @cells[@y][@x + offset] = ["", @pen] }
       @x += width
+    end
+
+    # A mark of no width belongs to the character before the cursor.
+    def join(mark)
+      character, pen = @cells[@y][[@x - 1, 0].max]
+      @cells[@y][[@x - 1, 0].max] = [character + mark, pen]
     end
 
     # As a terminal does, writing over one half of a wide character blanks the
     # other.
     def blank_halves(row, width)
-      row[@x - 1] = " " if @x.positive? && row[@x] == ""
-      row[@x + width] = " " if @x + width < @cols && row[@x + width] == ""
+      row[@x - 1] = [" ", PLAIN] if @x.positive? && row[@x].first == ""
+      row[@x + width] = [" ", PLAIN] if @x + width < @cols && row[@x + width].first == ""
     end
 
     def control(prefix, given, final, &asked)
@@ -154,9 +171,37 @@ class PTYScreen
       in ["<", "u"] then @keyboard_pushes -= first
       in ["?", "u"] then asked.call("?u")
       in ["", "c"] then asked.call("c")
+      in ["", "m"] then select_pen(numbers.empty? ? [0] : numbers)
       else true
       end
     end
+
+    def select_pen(numbers)
+      until numbers.empty?
+        number = numbers.shift
+        @pen = case number
+               when 0 then PLAIN
+               when 1 then @pen.with(bold: true)
+               when 2 then @pen.with(dim: true)
+               when 7 then @pen.with(reverse: true)
+               when 22 then @pen.with(bold: false, dim: false)
+               when 27 then @pen.with(reverse: false)
+               when 30..37 then @pen.with(fg: number - 30)
+               when 90..97 then @pen.with(fg: number - 82)
+               when 38 then @pen.with(fg: extended(numbers))
+               when 39 then @pen.with(fg: nil)
+               when 40..47 then @pen.with(bg: number - 40)
+               when 100..107 then @pen.with(bg: number - 92)
+               when 48 then @pen.with(bg: extended(numbers))
+               when 49 then @pen.with(bg: nil)
+               when 58 then extended(numbers) && @pen
+               else @pen
+               end
+      end
+    end
+
+    # What follows 38, 48 or 58: a palette number or three parts of a colour.
+    def extended(numbers) = numbers.shift == 5 ? numbers.shift : numbers.shift(3)
 
     def place(row, col)
       @y = row.clamp(0, @rows - 1)
@@ -168,13 +213,13 @@ class PTYScreen
       return @cells = blank if part >= 2
 
       rows = part.zero? ? (@y + 1...@rows) : (0...@y)
-      rows.each { |row| @cells[row] = Array.new(@cols, " ") }
+      rows.each { |row| @cells[row] = blank_row }
       erase_line(part)
     end
 
     def erase_line(part)
       cols = { 0 => (@x...@cols), 1 => (0..@x) }.fetch(part) { (0...@cols) }
-      cols.each { |col| @cells[@y][col] = " " }
+      cols.each { |col| @cells[@y][col] = [" ", PLAIN] }
     end
 
     def private_mode(mode, on)
@@ -229,6 +274,9 @@ class PTYScreen
   def lines = @lock.synchronize { @grid.lines }
 
   def text = lines.join("\n")
+
+  # Every row as cells of [character, Pen].
+  def styled = @lock.synchronize { @grid.styled }
 
   def output = @lock.synchronize { @output.dup.force_encoding(Encoding::UTF_8) }
 

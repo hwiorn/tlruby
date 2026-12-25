@@ -277,7 +277,14 @@ class ConfigTest < Minitest::Test
     assert_equal [nil, nil], key_of(load_config(command_seconds: 0.3))
     assert_operator Process.clock_gettime(Process::CLOCK_MONOTONIC) - started, :<, 5
     child = File.read(pids).to_i
-    wait_until(2) { !File.exist?("/proc/#{child}/stat") || File.read("/proc/#{child}/stat").include?(") Z ") }
+    wait_until(2) { ended?(child) }
+  end
+
+  # Gone, or waiting only to be reaped. A process may go while it is looked at.
+  def ended?(pid)
+    File.read("/proc/#{pid}/stat").include?(") Z ")
+  rescue Errno::ENOENT, Errno::ESRCH
+    true
   end
 
   def test_keys_and_addresses_from_files_and_flags_are_not_in_a_command_s_environment

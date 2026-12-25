@@ -16,8 +16,10 @@ require_relative "../llm/message"
 require_relative "../modes/print"
 require_relative "../tools/pipeline"
 require_relative "editor"
+require_relative "effects"
 require_relative "history"
 require_relative "keybindings"
+require_relative "motion"
 require_relative "screen"
 require_relative "status_line"
 require_relative "transcript"
@@ -69,8 +71,11 @@ module TLRuby
       # A question of a plugin that waits for an answer.
       Question = Struct.new(:text, :call, :answer)
 
-      # The least time between two frames.
-      FRAME_SECONDS = 0.016
+      # A narrower screen has no room for the ruby beside the words.
+      ICON_COLUMNS = 30
+      # How often the keys are looked at when nothing comes: rarely, since each
+      # look wakes an idle program.
+      KEY_WAIT_SECONDS = 0.5
       # How long an answer that keeps coming may hold the event loop.
       YIELD_SECONDS = 0.004
       QUIT_TWICE_SECONDS = 0.5
@@ -79,9 +84,18 @@ module TLRuby
       # The keys that quit and show the keys act on an empty input box only.
       EMPTY_ONLY = %w[app.exit app.help.show].freeze
       NO_MODIFIERS = [] #: Array[Symbol]
+      # What the status row says of a run that ended as its last answer did.
+      OUTCOMES = { "stop" => %i[done Done], "error" => %i[failed Failed],
+                   "length" => %i[failed Failed] }.freeze #: Hash[String, [Symbol, Symbol]]
+      # What an App that is told nothing of its terminal knows of it.
+      NO_ENVIRONMENT = { "TERM" => "dumb" }.freeze
 
-      def initialize(cwd:, model:, thinking:, home: nil, keys: Keybindings.new)
-        @transcript = Transcript.new
+      def initialize(cwd:, model:, thinking:, home: nil, keys: Keybindings.new, motion: Motion.new(NO_ENVIRONMENT),
+                     clock: -> { Process.clock_gettime(Process::CLOCK_MONOTONIC) })
+        @motion = motion
+        @clock = clock
+        @effects = Effects.new(motion)
+        @transcript = Transcript.new(@effects)
         @status = StatusLine.new(cwd: cwd, model: model, thinking: thinking, home: home)
         @keys = keys
         @history = History.new
@@ -96,8 +110,14 @@ module TLRuby
         @follow_ups = [] #: Array[String]
         @user = nil #: LLM::UserMessage?
         @question = nil #: Question?
-        @running = @retrying = @dirty = false
-        @cleared = @drawn = @yielded = 0.0
+        @running = @retrying = @dirty = @typed = @writing = false
+        @cleared = @drawn = @yielded = @shown = @cost = @flashed = 0.0
+        # What the status row says, how the last answer ended, and the newest
+        # characters of the answer that is arriving.
+        @activity = nil #: Effects::Activity?
+        @outcome = nil #: [Symbol, Symbol]?
+        @glow = [] #: Array[Effects::arrival]
+        @glowing = nil #: Transcript::Said?
         @wake = Thread::Queue.new
         @quit = Thread::Queue.new
         @screen = nil #: Screen?
@@ -144,11 +164,13 @@ module TLRuby
       def receive(event)
         case event.type
         when "message_start" then started(event.message)
-        when "message_update" then said(event.message)
+        when "message_update" then said(event.message, live: true)
         when "message_end" then ended(event.message)
-        when "tool_execution_start" then calling(event.tool_call_id.to_s, event.tool_name.to_s, event.args)
+        when "tool_execution_start"
+          calling(event.tool_call_id.to_s, event.tool_name.to_s, event.args, began: now)
         when "tool_execution_update" then partly(event.tool_call_id.to_s, event.partial_result)
-        when "tool_execution_end" then called(event.tool_call_id.to_s, event.result, event.is_error == true)
+        when "tool_execution_end"
+          called(event.tool_call_id.to_s, event.result, event.is_error == true, ended: now)
         when "auto_retry_start"
           @retrying = true
           notice(Modes::Print.retry_line(event))
@@ -163,7 +185,7 @@ module TLRuby
         when :key then key(event[:key], event[:modifiers]) unless event[:kind] == :release
         when :paste then paste(event[:text]) unless @question
         end
-        changed
+        changed(typed: true)
       end
 
       def notice(text, kind = :note)
@@ -188,18 +210,59 @@ module TLRuby
       end
 
       def draw(terminal)
-        terminal.draw(synchronized: true) { |frame| render(frame) }
+        @dirty = @typed = false
+        began = now
+        terminal.draw(synchronized: true) { |frame| render(frame, began) }
+        @shown = began
+        @drawn = now
+        @cost = @drawn - began
+      end
+
+      # When the next frame is due: soon after a change and later for an effect,
+      # or nil when nothing has changed and nothing moves.
+      def due
+        return @drawn + (@typed ? Motion::FRAME_SECONDS : @motion.change_seconds) if @dirty
+
+        @drawn + @motion.frame_seconds(@cost) if @shown < @effects.settles(@activity, @glow, @flashed)
       end
 
       private
 
-      def now = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+      def now = @clock.call
 
-      def changed
-        return if @dirty
+      def changed(typed: false)
+        follow
+        @typed ||= typed
+        # A key does not wait for the slower pace of what the run shows.
+        return if @dirty && !typed
 
         @dirty = true
         @wake << true
+      end
+
+      # Keeps what is running and since when, so that a change of it shows.
+      def follow
+        phase, phrase, key = doing
+        return @activity = nil unless phase && phrase
+
+        kept = @activity
+        return if kept && kept.phase == phase && kept.phrase == phrase
+
+        at = now
+        since = kept && %i[working waiting].include?(kept.phase) ? kept.since : at
+        @activity = Effects::Activity.new(phase: phase, phrase: phrase, key: key, since: since, changed: at,
+                                          before: kept&.phrase)
+      end
+
+      # The phase, the words and the key that stops it, or nil with nothing to say.
+      def doing
+        return [:waiting, "Waiting for your answer", nil] if @question
+        return [:working, "Retrying", "esc to cancel"] if @retrying
+        return [:working, "Running #{@busy.values.uniq.join(", ")}", "esc to interrupt"] unless @busy.empty?
+        return [:working, @writing ? "Writing" : "Thinking", "esc to interrupt"] if @running
+
+        phase, word = @outcome
+        [phase, word.to_s, nil] if phase
       end
 
       def quit(status) = @quit << status
@@ -213,7 +276,7 @@ module TLRuby
             introduce(screen, first_run)
             @task = task
             tasks = [task.async { watched { read(input) } }, task.async { watched { paint(screen) } },
-                     task.async { watched { hear(signals) } }]
+                     task.async { watched { hear(signals) } }, task.async { watched { still_if_asked } }]
             start(prompts) unless prompts.empty?
             changed
             @quit.pop
@@ -248,8 +311,9 @@ module TLRuby
       def read(input)
         screen = @screen or return
         loop do
-          # A resize makes nothing readable, so the wait has a limit.
-          ready = input.wait_readable(0.1)
+          # A resize makes nothing readable. Its signal draws the new size at
+          # once, and the wait has a limit for what else the terminal holds.
+          ready = input.wait_readable(KEY_WAIT_SECONDS)
           taken = 0
           while screen.open? && Ratatui::Events.poll(0)
             handle(Ratatui::Events.read)
@@ -260,25 +324,33 @@ module TLRuby
         end
       end
 
+      # Draws what has changed and what moves. With neither there is no timer.
       def paint(screen)
         loop do
-          @wake.pop
-          pause = @drawn + FRAME_SECONDS - now
-          sleep(pause) if pause.positive?
-          @dirty = false
+          due = self.due
+          wait = due - now if due
+          next @wake.pop(timeout: wait) if !wait || wait.positive?
+
           draw(screen)
-          @drawn = now
         end
+      end
+
+      # Asks whether the system wants less motion, beside what else starts.
+      def still_if_asked
+        @motion.ask_system
+        changed
       end
 
       def hear(signals)
         screen = @screen or return
-        # Read without the reactor's own reads, which warn about IO::Buffer.
+        # A read on the reactor warns about IO::Buffer, even one that does not
+        # wait.
         while signals.wait_readable
-          signals.read_nonblock(256).each_line(chomp: true) do |name|
+          Fiber.blocking { signals.read_nonblock(256) }.each_line(chomp: true) do |name|
             case name
             when "TSTP" then screen.suspend
             when "CONT" then screen.reopen
+            when "WINCH" then next changed(typed: true)
             else quit(128 + Signal.list.fetch(name))
             end
             changed
@@ -460,6 +532,7 @@ module TLRuby
       def start(contents)
         task = @task or return
         @running = true
+        @outcome = nil
         cancel = @cancel = Agent::Cancel.new
         @run = task.async { watched { converse(contents, cancel) } }
       end
@@ -540,6 +613,7 @@ module TLRuby
 
       def started(message)
         @parts = {}
+        @writing = false
         return unless message.is_a?(LLM::UserMessage)
 
         @user = message
@@ -554,44 +628,68 @@ module TLRuby
         when LLM::AssistantMessage
           said(message)
           @parts = {}
+          @writing = false
           @status.add(message.usage)
           outcome(message)
         end
       end
 
-      def said(message)
+      # +live+ says that the message is arriving now.
+      def said(message, live: false)
         return unless message.is_a?(LLM::AssistantMessage)
 
         message.content.each_with_index do |block, place|
           case block
-          when LLM::Text then part(place, :assistant).update(block.text)
-          when LLM::Thinking then part(place, :thinking).update(block.thinking)
+          when LLM::Text
+            entry = part(place, :assistant)
+            added = entry.update(block.text)
+            arrived(entry, added) if live
+          when LLM::Thinking
+            @writing = false unless part(place, :thinking).update(block.thinking).empty?
           end
         end
+      end
+
+      def arrived(entry, text)
+        count = text.scrub.each_grapheme_cluster.count { |cluster| !cluster.match?(/\A\s/) }
+        return if count.zero?
+
+        at = now
+        @writing = true
+        @glow.clear unless entry.equal?(@glowing)
+        @glow.reject! { |came, _| at - came >= Effects::GLOW_SECONDS }
+        @glowing = entry
+        @glow << [at, count]
       end
 
       def part(place, kind) = @parts[place] ||= @transcript.said(kind)
 
       def outcome(message)
+        @outcome = OUTCOMES[message.stop_reason]
         case message.stop_reason
         when "error" then notice("Error: #{message.error_message || "the request failed"}", :error)
         when "length" then notice(Agent::Controller::TRUNCATED, :error)
         end
       end
 
-      def calling(id, name, arguments)
+      # +began+ and +ended+ are nil for a call read from a saved conversation.
+      def calling(id, name, arguments, began: nil)
+        @writing = false
         @busy[id] = name
-        @tools[id] = @transcript.tool(name, arguments || {})
+        @tools[id] = @transcript.tool(name, arguments || {}, began: began)
       end
 
       def partly(id, result)
         @tools[id]&.show(result) if result
       end
 
-      def called(id, result, failed)
+      def called(id, result, failed, ended: nil)
         @busy.delete(id)
         tool = @tools.delete(id)
-        tool.finish(result, failed) if tool && result
+        return unless tool && result
+
+        tool.finish(result, failed, ended: ended)
+        @flashed = ended + Effects::FLASH_SECONDS if ended
       end
 
       # Puts a conversation gone on with on the screen.
@@ -606,6 +704,8 @@ module TLRuby
           end
         end
         @busy.clear
+        # How a run of the saved conversation ended is no news.
+        @outcome = nil
       end
 
       def recall(message)
@@ -613,20 +713,43 @@ module TLRuby
         notice("Operation aborted", :error) if message.stop_reason == "aborted"
       end
 
-      def render(frame)
+      def render(frame, at)
         area = frame.area
         width = area.width
         height = area.height
         # A terminal may report no size at all, as one does while it closes.
         return if width.zero? || height.zero?
 
-        @status.activity = activity
-        frame.render_widget(@status.line(width), Ratatui::Rect.new(0, height - 1, width, 1))
+        frame.render_widget(@status.line(width, lead(width, at)), Ratatui::Rect.new(0, height - 1, width, 1))
         bottom = box(frame, width, height - 1)
         waiting = @steering.map { |text| " Steering: #{text}" } + @follow_ups.map { |text| " Follow-up: #{text}" }
         queued = waiting.map { |text| Cells.line([[Cells.fit(text.tr("\n", " "), width), :dim]]) }
-        rows = @transcript.visible(width, Cells.at_least(bottom - queued.size, 0)) + queued
-        rows.last(bottom).each_with_index { |row, y| frame.render_widget(row, Ratatui::Rect.new(0, y, width, 1)) }
+        # While a question waits the calls above it stand still.
+        rows = @transcript.visible(width, Cells.at_least(bottom - queued.size, 0), at: (at unless @question)) + queued
+        shown = rows.last(bottom)
+        shown.each_with_index { |row, y| frame.render_widget(row, Ratatui::Rect.new(0, y, width, 1)) }
+        freshen(frame, width, shown.size - queued.size, at)
+      end
+
+      # The spans of the status row that say what is running or how it ended.
+      def lead(width, at)
+        activity = @activity
+        return Array.new unless activity
+
+        @effects.frame(activity, at: at, icon: width >= ICON_COLUMNS)
+      end
+
+      # Keeps the newest characters of the answer that is arriving bright for a
+      # moment. Its rows end at row +ending+.
+      def freshen(frame, width, ending, at)
+        entry = @glowing
+        return unless entry && ending.positive? && entry.equal?(@transcript.newest)
+
+        glow = @effects.glow(@glow, at: at)
+        return if glow.empty?
+
+        first = ending - entry.last(width, ending).size
+        @effects.light(frame, glow, rows: first..(ending - 1), width: width)
       end
 
       # Draws the input box, or the question that waits, above row +under+ and
@@ -685,14 +808,6 @@ module TLRuby
         kept = rows.first(most - 1)
         left = clean.length - kept.sum { |row| row.sum { |part, _| part.length } }
         kept.map { |row| Cells.line(row) } + [Cells.line([[Cells.fit("… #{left} characters not shown", width), :note]])]
-      end
-
-      def activity
-        return "waiting for your answer" if @question
-        return "retrying (esc to cancel)" if @retrying
-        return "#{@busy.values.uniq.join(", ")} (esc to interrupt)" unless @busy.empty?
-
-        "Working (esc to interrupt)" if @running
       end
     end
   end
