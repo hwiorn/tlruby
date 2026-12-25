@@ -1,0 +1,136 @@
+module TLRuby
+  module SystemPrompt
+    class Instructions
+      class Settings
+        NAMES: Array[String]
+        FALLBACKS: Array[String]
+        GLOBALS: Hash[String, String]
+
+        def self.problem: (untyped value) -> String? # untyped: whatever JSON the settings file holds
+
+        private
+
+        def self.name?: (untyped name) -> bool # untyped: whatever JSON the settings file holds
+
+        public
+
+        attr_reader names: Array[String]
+        attr_reader fallbacks: Array[String]
+        attr_reader project_names: Array[String]
+        attr_reader project_fallbacks: Array[String]
+        attr_reader global_files: Array[String]
+        attr_reader home: String?
+
+        @names: Array[String]
+        @fallbacks: Array[String]
+        @project_names: Array[String]
+        @project_fallbacks: Array[String]
+        @global_files: Array[String]
+        @home: String?
+
+        # untyped: the checked contextFiles objects of the two settings files
+        def initialize: (?Hash[String, untyped]? mine, ?Hash[String, untyped]? theirs, ?home: String?) -> void
+      end
+
+      class Entry
+        attr_reader path: String
+        attr_reader real: String
+        attr_reader text: String
+        attr_reader bound: String
+        attr_reader size: Integer
+        attr_reader depth: Integer
+        attr_reader shown: String
+        attr_reader own: bool
+        attr_reader children: Array[Entry]
+        attr_accessor included: String?
+        attr_accessor imports: Array[String]?
+
+        @path: String
+        @real: String
+        @cut: bool
+        @text: String
+        @bound: String
+        @size: Integer
+        @depth: Integer
+        @children: Array[Entry]
+        @included: String?
+        @imports: Array[String]?
+        @shown: String
+        @own: bool
+
+        def initialize: (String path, String text, real: String, shown: String, bound: String, own: bool, size: Integer, depth: Integer) -> void
+        def cut?: () -> bool
+      end
+
+      LOCAL: String
+      FILE_LIMIT: Integer
+      TOTAL_LIMIT: Integer
+      MAX_DEPTH: Integer
+      MAX_IMPORTS: Integer
+      MAX_PATHS: Integer
+      OPEN_FILES: String
+      CUT: String
+      FRONT_MATTER: Regexp
+      IMPORT: Regexp
+      MARKS: Regexp
+      FENCE: Regexp
+      LIST_ITEM: Regexp
+      ALWAYS_APPLY: Regexp
+      SECRET_NAME: Regexp
+      SECRET_PLACE: Regexp
+      PRIVATE_KEY: Regexp
+      CLOSING_TAG: Regexp
+
+      def self.listing: (Array[String] files) -> String?
+      def self.clean: (String text) -> String
+      def self.head: (String text, Integer bytes) -> String
+
+      @notices: Array[String]
+      @settings: Settings
+      @left: Integer
+      @seen: Hash[String, bool]
+      @imports: Integer
+
+      attr_reader notices: Array[String]
+
+      def initialize: (Array[String] notices, ?Settings settings) -> void
+      def found: (String cwd, String? agent_dir) -> Array[[String, String, String]]
+      def section: (Array[[String, String, String]] files) -> String?
+      def read: (String path, ?Integer? bytes) -> String?
+
+      private
+
+      def direct: (String cwd, String? agent_dir) -> Array[Array[Entry]]
+      def user_files: (String? agent_dir) -> Array[Entry]
+      def folder_files: (String folder, String root, String? hidden) -> Array[Entry]
+      def main_file: (String folder, Array[String] names, bound: String, ?inside: String, ?own: bool) -> Entry?
+      def fallback: (String path, String bound) -> Array[Entry]
+      def rule_files: (String folder, String bound) -> Array[Entry]
+      def load: (String path, bound: String, ?inside: String, ?own: bool, ?from: String?, ?depth: Integer) -> Entry?
+      def opened: [T] (String path) { (File file, String target) -> T } -> T?
+      def location: (File file, String path) -> String
+      def text_of: (File file, Integer? bytes) -> String
+      def special: (String path) -> nil
+      def stored?: (String path, String target, String place) -> bool
+      def secret: (String path, String? from) -> nil
+      def refuse: (String path, String? from, String reason) -> nil
+      def without_copies: (Array[Entry] entries) -> Array[Entry]
+      def charge: (Entry entry) -> void
+      def follow: (Entry entry) -> void
+      def import: (String path, Entry from) -> Entry?
+      def targets: (Entry entry) -> Array[String]
+      def named_paths: (Entry entry) -> Array[String]
+      def prose: (String text) -> String
+      def without_spans: (String text) -> String
+      def marks_of: (String text) -> Array[[Integer, String]]
+      def stops_of: (Array[[Integer, String]] marks, Integer size) -> Array[Integer?]
+      def flat: (Entry entry) -> Array[Entry]
+      def shadowed: (String cwd) -> String?
+      def git_of: (String folder) -> [String, String]?
+      def real: (String path) -> String
+      def within?: (String path, String folder) -> bool
+      def notify: (String notice) -> nil
+      def block: (String path, String content) -> String
+    end
+  end
+end

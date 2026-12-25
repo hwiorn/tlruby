@@ -1,0 +1,83 @@
+module TLRuby
+  module TUI
+    class Escape
+      # App's clock is a lambda.
+      interface _Clock
+        def call: () -> Float
+      end
+
+      class State
+        attr_reader menu: bool
+        attr_reader subagent: bool
+        attr_reader compacting: bool
+        attr_reader retrying: bool
+        attr_reader working: bool
+        attr_reader draft: String
+        attr_reader branches: bool
+
+        def initialize: (?menu: bool, ?subagent: bool, ?compacting: bool, ?retrying: bool, ?working: bool,
+                         ?draft: String, ?branches: bool) -> void
+      end
+
+      class Restored
+        attr_reader text: String
+        attr_reader images: Integer
+
+        def initialize: (String text, Integer images) -> void
+      end
+
+      class Note
+        attr_reader offer: offer?
+        attr_reader cleared: bool
+        attr_reader draft: String
+        attr_reader expires: Float
+
+        def initialize: (expires: Float, ?offer: offer?, ?cleared: bool, ?draft: String) -> void
+      end
+
+      type offer = :quit | :clear_draft | :open_branches
+
+      type action = :close_menu | :leave_subagent | :cancel_compaction | :cancel_retry | :interrupt | :clear_draft
+                  | :open_branches | :hint_clear | :hint_branches | :ignore
+
+      TWICE_SECONDS: Float
+      QUIT_SECONDS: Float
+      SETTLE_SECONDS: Float
+      HOLD_SECONDS: Float
+      OFFERS: Hash[offer, [String, String]]
+      LABELS: Hash[String, String]
+
+      @clock: _Clock
+      @note: Note?
+      @stopped: Float?
+      @plain_repeats: bool
+      @last: [String, Float]?
+      @waiting: [String, Float]?
+      @pressed: Float?
+
+      attr_writer plain_repeats: bool
+
+      def self.clear_draft: (Editor editor, History history) -> void
+      def self.restore: (Array[String | Array[LLM::Text | LLM::Image]] contents, String draft) -> Restored
+
+      def initialize: (clock: _Clock) -> void
+      def admit: (String? action) -> bool
+      def waits_until: () -> Float?
+      def release: (?now: bool) { () -> void } -> void
+      def next_action: (State state) -> action
+      def clear_action: (?menu: bool, ?draft: String) -> (:close_menu | :clear_draft | :quit)
+      def forget: () -> void
+      def expires: () -> Float?
+      def hint: (Keybindings keys, ?Float at) -> Array[String]?
+
+      private
+
+      def pressed_at: () -> Float
+      def live: (Float at) -> Note?
+      def label: (Keybindings keys, String action) -> String?
+      def settling?: (Float at) -> bool
+      def stopping: (State state) -> (:cancel_compaction | :cancel_retry | :interrupt)?
+      def pair: (Note? note, State state, Float at) -> action
+    end
+  end
+end

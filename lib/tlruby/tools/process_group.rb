@@ -20,6 +20,9 @@ module TLRuby
       POLL_SECONDS = 0.01
       # How long a cancel gives the command itself to end before it goes on.
       SETTLE_SECONDS = 0.02
+      # The most that is still taken of what waits when a cancel comes. A command
+      # that keeps writing fills the pipe again as fast as it is read.
+      DRAIN_BYTES = 256 * 1024
 
       # @dynamic status, exit_after
       attr_reader :status, :exit_after
@@ -48,7 +51,10 @@ module TLRuby
       def follow(timeout, stopped)
         deadline = timeout && (@started + timeout)
         until finished?
-          return :aborted if stopped.call
+          if stopped.call
+            drain { |chunk| yield chunk }
+            return :aborted
+          end
           return :timed_out if deadline && now >= deadline
 
           yield read(@eof ? 0.005 : POLL_SECONDS)
@@ -87,6 +93,15 @@ module TLRuby
       end
 
       private
+
+      # Yields what is already in the pipe, without waiting for more.
+      def drain
+        taken = 0
+        while taken < DRAIN_BYTES && !@eof && (chunk = read(0.0))
+          taken += chunk.bytesize
+          yield chunk
+        end
+      end
 
       # Ruby's spawn can open no session, so this forks, and the child only calls
       # setsid and exec. Returns once the command runs: the child then leads its

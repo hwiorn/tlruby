@@ -146,6 +146,54 @@ class BashTest < Minitest::Test
     refute_path_exists File.join(@dir, "ran")
   end
 
+  # A cancel that the thread that reads the command sees once +file+ is
+  # written, and not before: nothing has been read by then. The test's own
+  # thread, which looks before the command is started, sees none.
+  def cancelled_once_written(file)
+    test = Thread.current
+    signal = Object.new
+    signal.define_singleton_method(:aborted?) do
+      next false if Thread.current == test
+
+      sleep 0.001 until File.exist?(file) && File.read(file).end_with?("\n")
+      true
+    end
+    signal
+  end
+
+  def test_what_a_command_wrote_before_it_was_cancelled_is_in_the_result
+    signal = cancelled_once_written(File.join(@dir, "pids"))
+    result = run_command("echo started; echo $$ > pids; sleep 30", signal: signal)
+
+    assert_equal ["started\n\n\nCommand aborted", true], [text_of(result), result.is_error]
+    wait_until(2) { !alive?(started_pids(1).first) }
+  end
+
+  def test_a_command_that_keeps_writing_does_not_hold_its_cancel
+    # The empty line waits in the pipe by the time the file is written.
+    command = "echo; echo $$ > pids; exec yes"
+    group = TLRuby::Tools::ProcessGroup.new([TLRuby::Tools::Bash::SHELL, "-c", command], cwd: @dir)
+    started_pids(1)
+    taken = 0
+    paused = 0.0
+    before = now
+    ending = group.follow(nil, -> { true }) do |chunk|
+      taken += chunk.to_s.bytesize
+      flunk "what a command keeps writing is read without end" if taken > 8 * 1024 * 1024
+      # Long enough for the command to fill the pipe again.
+      from = now
+      sleep 0.005
+      paused += now - from
+    end
+    held = now - before - paused
+
+    assert_equal :aborted, ending
+    assert_includes 1..(TLRuby::Tools::ProcessGroup::DRAIN_BYTES + TLRuby::Tools::ProcessGroup::READ_BYTES), taken
+    assert_operator held, :<, 0.1
+  ensure
+    group&.close
+  end
+
   def test_cancelling_kills_the_whole_process_group
     signal = Flag.new(false)
     canceller = Thread.new do

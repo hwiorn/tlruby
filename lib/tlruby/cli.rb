@@ -144,6 +144,8 @@ module TLRuby
         level, asked = choice.thinking(connection, chosen, used: session.thinking,
                                                            asked_before: session.asked_thinking)
         choice.tell(chosen, connection, prompt)
+        # The full screen lists them itself, unless --verbose has said them.
+        @listing = SystemPrompt::Instructions.listing(prompt.files) unless @args.verbose?
         Modes::Print::Setup.new(system_prompt: prompt.text, thinking: level, asked: asked, images: images)
       end
 
@@ -182,7 +184,8 @@ module TLRuby
         keys = @input #: untyped
         notices = @notices #: TUI::Notices
         app.run(TUI::Screen.new(@env), keys, agent: agent, session: session, history: history, prompts: contents,
-                                             notices: notices, first_run: FirstRun.new(@home))
+                                             notices: notices, first_run: FirstRun.new(@home),
+                                             context: @listing)
       rescue StandardError => error
         # The terminal is restored by now, and the text may come from anywhere.
         raise Refused, TUI.clean(error.message)

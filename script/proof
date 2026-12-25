@@ -406,6 +406,89 @@ def talk_on_the_screen
   end
 end
 
+def show_foot(screen, what, hint)
+  screen.wait_until("#{what}: #{hint.inspect} never showed") { screen.lines.last(2).any? { |line| line.include?(hint) } }
+  puts "--- #{what}", screen.lines.last(5).map(&:rstrip)
+end
+
+# On the full screen Ctrl+C and Esc say at once what a second press does, up
+# brings a cleared draft back, and an Esc during a run gives the queued message
+# back.
+def leave_one_step_at_a_time
+  exec("bundle", "exec", "ruby", __FILE__, "13", chdir: ROOT) unless defined?(Bundler)
+  require_relative "../test/support/pty_screen"
+  Dir.mktmpdir("tlruby-proof") do |home|
+    FakeLLM.run(FakeLLM.reply(FakeLLM.tool_events(["c1", "bash", { command: "sleep 30" }]))) do |url, server|
+      env = FakeLLM.environment(url, home, { "TERM" => "xterm-256color" })
+      PTYScreen.run(["bundle", "exec", "exe/tlruby"], env: env, chdir: ROOT) do |screen|
+        screen.wait_for("───")
+        screen.type("draft")
+        screen.key(:ctrl_c)
+        show_foot(screen, "one Ctrl+C on a draft", "Cleared · ↑ to restore · Press Ctrl+C again to exit")
+        screen.type("\e[A")
+        show_input(screen, "after up", ["draft"])
+        screen.key(:esc)
+        show_foot(screen, "one Esc on a draft", "Press Esc again to clear")
+        screen.key(:esc)
+        show_foot(screen, "the second Esc", "Cleared · ↑ to restore")
+        screen.type("\e[A")
+        show_input(screen, "after up", ["draft"])
+        screen.key(:enter)
+        screen.wait_for("Running bash")
+        screen.type("later\e\r")
+        screen.wait_for("Follow-up: later")
+        screen.key(:ctrl_c)
+        show_foot(screen, "one Ctrl+C during a run", "Press Ctrl+C again to exit")
+        screen.key(:esc)
+        screen.wait_for("Operation aborted")
+        show_input(screen, "after esc, the queued message is back", ["later"])
+        screen.key(:ctrl_c)
+        show_foot(screen, "one Ctrl+C", "Press Ctrl+C again to exit")
+        screen.key(:ctrl_c)
+        screen.wait_for("DONE")
+        status = screen.output[/EXIT (\d+)/, 1]
+        puts "exit status #{status} after the second Ctrl+C; terminal restored: #{screen.restored?}"
+        abort "script/proof: the screen did not end as it should" unless status == "0" && screen.restored?
+      end
+      abort "script/proof: expected one request" unless server.requests.size == 1
+    end
+  end
+end
+
+# In a project with only a GEMINI.md the full screen names it at the start, the
+# model gets it, and a link that leads out of the project is refused.
+def read_the_files_of_other_tools
+  exec("bundle", "exec", "ruby", __FILE__, "22", chdir: ROOT) unless defined?(Bundler)
+  require_relative "../test/support/pty_screen"
+  Dir.mktmpdir("tlruby-proof") do |base|
+    project = File.join(File.realpath(base), "project")
+    home = File.join(base, "home")
+    FileUtils.mkdir_p([File.join(project, ".git"), home])
+    File.write(File.join(project, "GEMINI.md"), "Answer in haiku.\n")
+    File.write(File.join(base, "outside.md"), "private words\n")
+    File.symlink(File.join(base, "outside.md"), File.join(project, "CLAUDE.local.md"))
+    FakeLLM.run(text: "네") do |url, server|
+      env = FakeLLM.environment(url, home, { "TERM" => "xterm-256color" })
+      PTYScreen.run([FakeLLM::EXE], env: env, chdir: project, rows: 30) do |screen|
+        screen.wait_for("Context files:")
+        screen.wait_for("outside")
+        puts screen.lines.map(&:rstrip)
+        screen.type("안녕")
+        screen.key(:enter)
+        screen.wait_for("↓5")
+        screen.key(:ctrl_d)
+        screen.wait_for("DONE")
+        abort "script/proof: the screen did not end as it should" unless screen.restored?
+      end
+      sent = server.requests.fetch(0).json.fetch("system").map { |block| block.fetch("text") }.join
+      context = sent[%r{<project_context>.*</project_context>}m]
+      puts "sent to the model:", context
+      abort "script/proof: GEMINI.md was not sent" unless context&.include?("Answer in haiku.")
+      abort "script/proof: a file outside the project was sent" if sent.include?("private words")
+    end
+  end
+end
+
 # On the full screen a Korean line is edited and undone, keybindings.json
 # changes the undo key, and "?" shows the keys that are set.
 def edit_the_input_box
@@ -622,9 +705,11 @@ SCENES = {
   "10" => -> { serve_an_editor },
   "11" => -> { talk_on_the_screen },
   "12" => -> { edit_the_input_box },
+  "13" => -> { leave_one_step_at_a_time },
   "17" => -> { move_while_working },
   "20" => -> { send_large_images },
-  "21" => -> { open_with_the_banner }
+  "21" => -> { open_with_the_banner },
+  "22" => -> { read_the_files_of_other_tools }
 }.freeze
 
 scene = SCENES[ARGV.first] if ARGV.size == 1

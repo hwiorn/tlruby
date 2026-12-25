@@ -10,33 +10,12 @@ module TLRuby
       def initialize: (String text, Array[String] files, Array[String] notices) -> void
     end
 
-    class Instructions
-      NAMES: Array[String]
-      CLOSING_TAG: Regexp
-
-      @notices: Array[String]
-
-      attr_reader notices: Array[String]
-
-      def initialize: (Array[String] notices) -> void
-      def found: (String cwd, String? agent_dir) -> Array[[String, String]]
-      def section: (Array[[String, String]] files) -> String?
-      def read: (String path) -> String?
-
-      private
-
-      def in_folder: (String folder) -> [String, String]?
-      def shadowed: (String cwd) -> String?
-      def git_of: (String folder) -> [String, String]?
-      def block: (String path, String content) -> String
-    end
-
     PREAMBLE: String
     SNIPPETS: Hash[String, String]
     GUIDELINES: Hash[String, Array[String]]
     PROJECT_FILES: Array[String]
 
-    def self.build: (cwd: String, agent_dir: String?, tools: Array[String], model: String, provider: String, ?custom: String?, ?append: Array[String], ?context_files: bool) -> Prompt
+    def self.build: (cwd: String, agent_dir: String?, tools: Array[String], model: String, provider: String, ?custom: String?, ?append: Array[String], ?context_files: bool, ?settings: Instructions::Settings) -> Prompt
 
     private
 

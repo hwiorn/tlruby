@@ -50,7 +50,7 @@ module TLRuby
           --thinking <level>              #{THINKING_LEVELS.join(", ")}
           --system-prompt <text>          Replace the system prompt with a text or a file
           --append-system-prompt <text>   Add a text or a file to the system prompt (repeatable)
-          -nc, --no-context-files         Leave AGENTS.md and CLAUDE.md files out
+          -nc, --no-context-files         Leave AGENTS.md, CLAUDE.md, GEMINI.md and such out
           -t, --tools <names>             Offer only these tools (* matches), or +name and -name
           -xt, --exclude-tools <names>    Do not offer these tools (* matches)
           -nt, --no-tools                 Offer no tools

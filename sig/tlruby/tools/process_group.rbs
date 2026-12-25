@@ -7,6 +7,7 @@ module TLRuby
       KILL_AFTER_SECONDS: Float
       POLL_SECONDS: Float
       SETTLE_SECONDS: Float
+      DRAIN_BYTES: Integer
 
       @pid: Integer
       @waiter: Process::Waiter
@@ -34,6 +35,7 @@ module TLRuby
       def start: (Array[String] argv, String cwd, IO writer) -> Integer
       def now: () -> Float
       def finished?: () -> bool
+      def drain: () { (String chunk) -> void } -> void
       def read: (Float wait) -> String?
       def reap: () -> void
       def alive?: () -> bool
