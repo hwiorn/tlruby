@@ -1,0 +1,143 @@
+module TLRuby
+  module TUI
+    module SessionDetails
+      MARKS: Hash[String, String]
+
+      def self.rows: (Session::Details::Report report, now: Time, home: String?) -> Array[Array[Picker::run]]
+      def self.folder: (String path, String? home) -> String
+
+      private
+
+      def self.fields: (Session::Details::Report report, Time now, String? home) -> Array[[String, String?]]
+      def self.talk: (Array[[String, String]] said) -> Array[String]
+      def self.stamp: (Time? time, Time now) -> String
+      def self.place: (Session::Details::Report report, String? home) -> String
+      def self.times: (Integer count) -> String?
+      def self.dollars: (Usage::Tally tally) -> String
+    end
+
+    class SessionView
+      STEP: Integer
+      LINES: Hash[String, Symbol]
+      CHANGED: String
+
+      @details: Session::Details
+      @title: String
+      @transcript: Transcript
+      @next: Integer
+      @calls: Hash[String, Transcript::Tool]
+      @finished: bool
+      @trouble: String?
+
+      attr_reader conversation: Conversation
+
+      def initialize: (Session::Details details, String title, effects: Effects, mouse: bool) -> void
+      def busy?: () -> bool
+      def step: () -> void
+      def key: (Array[String] actions, String? typed) -> Conversation::Request?
+      def rows: (Integer width, Integer height, Array[Array[Cells::run]] hints) -> Array[Array[Cells::run]]
+
+      private
+
+      def check: () -> void
+      def status: (Integer width) -> Array[Cells::run]
+      def percent: () -> Integer
+      def introduce: (Array[String] others) -> void
+      def finish: () -> void
+      def show: (Session::record entry) -> void
+      # untyped in these: parsed JSON of any shape, checked before it is used.
+      def message: (untyped said) -> void
+      def summary: (String heading, untyped text) -> void # untyped: as read from a file
+      def say: (Symbol kind, untyped text) -> void # untyped: as read from a file
+      def text: (untyped content) -> String # untyped: as read from a file
+      def reply: (Session::record said) -> void
+      def answer: (untyped text) -> void # untyped: as read from a file
+      def call: (Session::record block) -> void
+      def answered: (Session::record said) -> void
+      def command: (Session::record said) -> void
+      def result: (Transcript::Tool tool, String text, bool failed) -> void
+    end
+
+    class SessionBrowser
+      LOADED_AT_ONCE: Integer
+      MOVES: Array[String]
+      SIDEWAYS: Array[String]
+      CLOSING: Array[String]
+      SCOPES: Array[String]
+      ORDERS: Array[String]
+      KEY_NAMES: Hash[String, String]
+
+      type source = ^(bool, Symbol) -> Session::List?
+      type outcome = Picker::outcome | Conversation::Request
+      type free = ^(String, String, LLM::Usage) -> bool?
+
+      @source: source
+      @effects: Effects
+      @keys: Keybindings
+      @current: String?
+      @home: String?
+      @clock: ^() -> Time
+      @free: free?
+      @mouse: bool
+      @everywhere: bool
+      @order: Symbol
+      @focus: Symbol
+      @known: Hash[String, Session::List::Info]
+      @items: Array[Picker::Item]
+      @list: Session::List?
+      @wanted: String?
+      @opened: String?
+      @details: Session::Details?
+      @view: SessionView?
+      @width: Integer
+      @height: Integer
+
+      attr_reader picker: Picker
+
+      def initialize: (source source, effects: Effects, keys: Keybindings, ?current: String?, ?home: String?,
+                       ?clock: ^() -> Time, ?free: free?, ?mouse: bool) -> void
+      def selected: () -> Picker::Item?
+      def full?: () -> bool
+      def busy?: () -> bool
+      def step: () -> void
+      def tick: (Float now) -> bool
+      def due: (Float now) -> Float?
+      def mouse: (Mouse::event event, Float now) -> Conversation::Request?
+      def copied: (Buttons::Press press, Float now, ?reason: String?) -> void
+      def key: (Array[String] actions, String? typed) -> outcome?
+      def type: (String text) -> void
+      def back: () -> bool
+      def resize: (Integer width, Integer height) -> void
+      def rows: () -> Array[Array[Cells::run]]
+      def cursor: () -> [Integer, Integer]?
+
+      private
+
+      def list_key: (Array[String] actions, String? typed) -> Picker::outcome
+      def read_key: (Array[String] actions, String? typed) -> outcome
+      def confirm: () -> Picker::outcome
+      def toggle: () -> :handled
+      def show: () -> :handled
+      def read: (String path) -> Session::Details
+      def collapse: () -> void
+      def follow: () -> void
+      def focus: () -> :handled
+      def change: () -> :handled
+      def relist: () -> void
+      def load: () -> void
+      def item: (Session::List::Info info) -> Picker::Item
+      def detail_rows: () -> Array[Array[Picker::run]]
+      def head_rows: () -> Array[Array[Cells::run]]
+      def toolbar: () -> Array[Cells::run]
+      def choice: (Symbol control, Array[String] names, Integer at) -> Array[Cells::run]
+      def chosen: (Symbol control, String name) -> Cells::run
+      def list_keys: () -> Array[String]
+      def view_keys: () -> Array[String?]
+      def hint: (String action, String text) -> String?
+      def pair: (String one, String other, String between) -> String
+      def label: (String key) -> String
+      def hints: (Array[String?] entries, Integer most) -> Array[Array[Cells::run]]
+      def cells: (String text) -> Integer
+    end
+  end
+end

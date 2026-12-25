@@ -4,6 +4,7 @@ require_relative "../session/branches"
 require_relative "completion"
 require_relative "picker"
 require_relative "pickers"
+require_relative "session_details"
 
 module TLRuby
   module TUI
@@ -23,8 +24,6 @@ module TLRuby
         end
       end
 
-      # How many session files are read between two frames.
-      LOADED_AT_ONCE = 50
       # What a key does in a list window, and under the input box.
       WINDOW_KEYS = %w[tui.select.up tui.select.down tui.select.pageUp tui.select.pageDown tui.select.confirm
                        tui.select.cancel tui.editor.cursorLineStart tui.editor.cursorLineEnd
@@ -35,6 +34,8 @@ module TLRuby
       # What the slash commands ask of the program.
 
       def session = @session #: Session::Store
+
+      def profile = @profile
 
       def models
         live = @live
@@ -92,10 +93,12 @@ module TLRuby
       end
 
       def open_sessions
-        list = @live&.saved
-        picker = Pickers.sessions
-        choose(picker) { |path| resume_at(path) }
-        list ? read_sessions(picker, list) : picker.loading = false
+        source = ->(everywhere, order) { @live&.saved(everywhere: everywhere, order: order) }
+        free = ->(provider, id, usage) { @live&.free_reply?(provider, id, usage) }
+        browser = SessionBrowser.new(source, effects: @effects, keys: @keys, current: @session&.path, home: @home,
+                                             free: free, mouse: @pointer)
+        choose(browser) { |path| resume_at(path) }
+        read_browser(browser)
       end
 
       def open_forks
@@ -134,12 +137,20 @@ module TLRuby
       def menu_open? = !!(@search || @window || @completion.picker)
 
       def close_menu
-        if @window then leave_window
+        if @window then close_window
         elsif @search then @search = nil
         elsif @completion.picker then @completion.perform("tui.select.cancel", @editor)
         # The search of the conversation, or what is selected in it.
         else @conversation.dismiss
         end
+      end
+
+      # A view inside the list of sessions is left before the list is.
+      def close_window
+        browser = @window&.picker
+        return leave_window unless browser.is_a?(SessionBrowser) && browser.back
+
+        changed(typed: true)
       end
 
       # --resume asks for a session before anything else: without one there is
@@ -173,15 +184,29 @@ module TLRuby
         found = @keys.actions(name, modifiers)
         return @screen&.suspend if found.include?("app.suspend")
         return leave_window if @picking && found.include?("app.exit")
+        picker = window.picker
+        return browse(window, picker, found, typed) if picker.is_a?(SessionBrowser)
 
         action = found.find { |one| WINDOW_KEYS.include?(one) }
-        result = if action then window.picker.perform(action)
-                 elsif typed then window.picker.type(typed)
+        result = if action then picker.perform(action)
+                 elsif typed then picker.type(typed)
                  end
         case result
         when :chosen then chosen(window)
         when :cancelled then leave_window
         end
+      end
+
+      # A press in the list of sessions, which has views of its own.
+      def browse(window, browser, found, typed)
+        case (outcome = browser.key(found, typed))
+        when :chosen then chosen(window)
+        when :cancelled then leave_window
+        # A copy in the transcript: no notice in the running conversation.
+        when Conversation::Request then take(outcome, nil)
+        end
+        read_browser(browser) if @window.equal?(window)
+        changed(typed: true)
       end
 
       def chosen(window)
@@ -243,25 +268,28 @@ module TLRuby
         @status.show(model: live.model.id, thinking: live.thinking)
       end
 
-      # The list is shown at once, and filled while the screen goes on.
-      def read_sessions(picker, list)
-        load_sessions(picker, list)
-        return unless picker.loading
+      # The list is shown at once, and filled while the screen goes on; so is
+      # what one of its views reads. With the fiber blocking, as in Live: reading
+      # must not warn on the screen.
+      def read_browser(browser)
+        return if @reading.equal?(browser) || !browser.busy?
 
-        @task&.async do
+        Fiber.blocking { browser.step }
+        task = @task
+        return unless browser.busy? && task
+
+        @reading = browser
+        task.async do
           watched do
-            while picker.loading && @window&.picker.equal?(picker)
+            while browser.busy? && @window&.picker.equal?(browser)
               sleep(0)
-              load_sessions(picker, list)
+              Fiber.blocking { browser.step }
               changed
             end
+          ensure
+            @reading = nil if @reading.equal?(browser)
           end
         end
-      end
-
-      # With the fiber blocking, as in Live: reading must not warn on the screen.
-      def load_sessions(picker, list)
-        Fiber.blocking { Pickers.load(picker, list, LOADED_AT_ONCE, now: Time.now, current: @session&.path) }
       end
 
       def resume_at(path)

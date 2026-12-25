@@ -1,0 +1,27 @@
+module TLRuby
+  module TUI
+    # A list in which several things are marked with space, and enter takes the
+    # marked ones.
+    class Checklist
+      type choice = [String, Symbol, bool]
+
+      @heading: String
+      @choices: Array[choice]
+      @marked: Hash[Symbol, bool]
+      @width: Integer
+      @height: Integer
+      @picker: Picker
+
+      def initialize: (String heading, Array[choice] choices) -> void
+      def marked: () -> Array[Symbol]
+      def type: (String text) -> Picker::outcome
+      def perform: (String action) -> Picker::outcome?
+      def resize: (Integer width, Integer height) -> void
+      def rows: () -> Array[Array[Picker::run]]
+
+      private
+
+      def build: (Integer selected) -> void
+    end
+  end
+end

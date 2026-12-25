@@ -16,6 +16,7 @@ module TLRuby
       @prompt: String?
       @folder: String?
       @home: String
+      @profile_folder: String?
       @name: String?
       @choosing: bool
       @cwd: String
@@ -34,7 +35,7 @@ module TLRuby
       def initialize: (Args args, config: Config, choice: Choice, kernel: Kernel, chosen: chosen,
                        setup: Modes::Print::Setup, folder: String?, custom: String?, append: Array[String],
                        limits: Agent::Limits, retries: LLM::Retry::Settings?, home: String, warnings: Kernel::_Warnings,
-                       notice: ^(String text) -> void, key_source: String?, instructions: String?) -> void
+                       notice: ^(String text) -> void, key_source: String?, instructions: String?, ?agent: String?) -> void
       def about: () -> TUI::BuiltinCommands::About
       def free_reply?: (String provider, String id, LLM::Usage usage) -> bool
       def start: () -> [Session::Store, Array[LLM::message], Agent::Loop]
@@ -45,7 +46,7 @@ module TLRuby
       def fresh: () -> Session::Store
       def open: (String path) -> Session::Store
       def fork: (String id) -> [Session::Store, String]
-      def saved: () -> Session::List?
+      def saved: (?everywhere: bool, ?order: Symbol) -> Session::List?
       def sessions: () -> Array[Session::List::Info]
       def find: (String argument) -> String
       def switch: (Session::Store store) -> [Session::Store, Array[LLM::message], Agent::Loop]

@@ -41,9 +41,11 @@ module TLRuby
 
       attr_accessor loading: bool
       attr_writer note: String
+      attr_writer detail: Array[Array[run]]
 
       @query: String
       @note: String
+      @detail: Array[Array[run]]
 
       def self.line: (String text) -> String
       def self.question: (String heading, Array[Item] choices, ?selected: Integer) -> Picker
@@ -54,6 +56,8 @@ module TLRuby
       def items: () -> Array[Item]
       def selected: () -> Item?
       def add: (Array[Item] items) -> void
+      def replace: (Array[Item] items) -> void
+      def select: (untyped value) -> bool # untyped: as Item#value
       def type: (String text) -> outcome
       def perform: (String action) -> outcome?
       def resize: (Integer width, Integer height) -> void
@@ -68,7 +72,8 @@ module TLRuby
       def room: (Integer head) -> Integer
       def capped: (Integer count) -> Integer
       def page: () -> Integer
-      def item_rows: (Integer shown) -> Array[Array[run]]
+      def shares: (Integer head) -> [Integer, Array[Array[run]]]
+      def item_rows: (Integer shown, Array[Array[run]] under) -> Array[Array[run]]
       def nothing: () -> String
       def status_row: (Integer shown) -> Array[run]?
       def row: (Item item, Fuzzy::Found[Item]? found, bool chosen) -> Array[run]

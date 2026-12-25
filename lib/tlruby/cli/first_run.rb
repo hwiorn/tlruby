@@ -9,9 +9,9 @@ module TLRuby
     class FirstRun
       NOTICE = "tlruby runs tools without asking for approval: commands run and files change at once."
 
-      # +home+ is empty when there is no HOME to keep the file in.
-      def initialize(home)
-        @path = File.join(home, ".tlruby", "agent", "tools-notice-shown") unless home.empty?
+      # +folder+ is the profile's, nil when there is no HOME to keep the file in.
+      def initialize(folder)
+        @path = File.join(folder, "tools-notice-shown") if folder
       end
 
       def due?

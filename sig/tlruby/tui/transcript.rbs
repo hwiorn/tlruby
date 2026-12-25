@@ -61,7 +61,11 @@ module TLRuby
       # A tool call: what it does, how it stands and a part of what it said.
       class Tool
         SHOWN_LINES: Integer
+        WHOLE_LINES: Integer
+        PIECE: Regexp
+        ROW_CALL: Integer
 
+        @whole: bool
         @name: String
         @arguments: Hash[String, LLM::json]
         @page: Transcript
@@ -74,7 +78,7 @@ module TLRuby
 
         attr_accessor block: Integer
 
-        def initialize: (String name, Hash[String, LLM::json] arguments, Transcript page, Effects effects, Integer block, ?began: Float?) -> void
+        def initialize: (String name, Hash[String, LLM::json] arguments, Transcript page, Effects effects, Integer block, ?began: Float?, ?whole: bool) -> void
         def show: (Tools::Result result) -> void
         def finish: (Tools::Result result, bool failed, ?ended: Float?) -> void
         def lines: () -> Array[Scrollback::Line]
@@ -87,12 +91,15 @@ module TLRuby
         def title: () -> String
         def call: () -> String
         def preview: () -> Array[String]
+        def whole_call: () -> Array[Scrollback::Line]
+        def whole_lines: (Array[String] lines, Symbol style) -> Array[Scrollback::Line]
       end
 
       type entry = [Symbol, String]
 
       BANNER_ROOM: Integer
 
+      @whole: bool
       @effects: Effects
       @open: Array[Said | Tool]
       @moving: Array[Tool]
@@ -108,7 +115,7 @@ module TLRuby
       attr_reader view: Scrollback
       attr_reader last_answer: (^() -> String)?
 
-      def initialize: (Effects effects) -> void
+      def initialize: (Effects effects, ?whole: bool) -> void
       def on_source: () { (Integer block, Symbol kind, ^() -> String source) -> void } -> void
       def newest: () -> (Said | Tool)?
       def mark: () -> Integer

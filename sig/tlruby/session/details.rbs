@@ -1,0 +1,121 @@
+module TLRuby
+  module Session
+    class Details
+      CHUNK: Integer
+      LINE_LIMIT: Integer
+      LAST: Integer
+      SNIPPET: Integer
+      RESTARTS: Integer
+      GONE: String
+
+      class Node
+        attr_reader parent: String?
+        attr_reader offset: Integer
+        attr_reader length: Integer
+        attr_reader role: String?
+        attr_reader said: String?
+
+        def self.new: (parent: String?, offset: Integer, length: Integer, role: String?, said: String?) -> Node
+
+        def initialize: (parent: String?, offset: Integer, length: Integer, role: String?, said: String?) -> void
+      end
+
+      class Report
+        attr_reader id: String
+        attr_reader cwd: String
+        attr_reader gone: bool
+        attr_reader branch: String?
+        attr_reader created: Time?
+        attr_reader used: Time
+        attr_reader name: String?
+        attr_reader models: Array[String]
+        attr_reader messages: Integer
+        attr_reader cost: Usage::Tally
+        attr_reader last: Array[[String, String]]
+        attr_reader others: Array[String]
+        attr_reader summaries: Integer
+        attr_reader damaged: Integer
+
+        def self.new: (id: String, cwd: String, gone: bool, branch: String?, created: Time?, used: Time,
+                       name: String?, models: Array[String], messages: Integer, cost: Usage::Tally,
+                       last: Array[[String, String]], others: Array[String], summaries: Integer,
+                       damaged: Integer) -> Report
+
+        def initialize: (id: String, cwd: String, gone: bool, branch: String?, created: Time?, used: Time,
+                         name: String?, models: Array[String], messages: Integer, cost: Usage::Tally,
+                         last: Array[[String, String]], others: Array[String], summaries: Integer,
+                         damaged: Integer) -> void
+      end
+
+      type free = ^(String, String, LLM::Usage) -> bool
+
+      @path: String
+      @error: String?
+      @report: Report?
+      @free: free
+      @restarts: Integer
+      @stat: File::Stat?
+      @offset: Integer
+      @carry: String
+      @base: Integer
+      @skipping: bool
+      @header: record?
+      @nodes: Hash[String, Node]
+      @leaf: String?
+      @chain: Array[String]
+      @name: String?
+      @changed_models: Array[String]
+      @answered: Array[record]
+      @labels: Hash[String, String]
+      @messages: Integer
+      @summaries: Integer
+      @damaged: Integer
+      @linked: bool
+
+      attr_reader error: String?
+      attr_reader report: Report?
+
+      def initialize: (String path) ?{ (String provider, String model, LLM::Usage usage) -> bool } -> void
+      def done?: () -> bool
+      def percent: () -> Integer
+      def step: () -> void
+      def changed?: () -> bool
+      def gone?: () -> bool
+      def chain: () -> Array[String]
+      def records: (Integer from, Integer bytes) -> [Array[record], Integer]?
+
+      private
+
+      def start: () -> void
+      def follow: (File::Stat stat) -> Integer
+      def read: (Integer size) -> void
+      def consume: (String data) -> void
+      def drop_long: () -> void
+      def parse: (String line) -> record?
+      def take: (String line, Integer offset, ?last: bool) -> void
+      def head: (record entry) -> void
+      def keep: (record entry, Integer offset, Integer length) -> void
+      def note: (record entry) -> [String?, String?]
+      # untyped: parsed JSON of any shape, checked before it is used.
+      def message: (untyped said) -> void
+      def counts: (untyped usage) -> record? # untyped: as read from a file
+      # untyped: parsed JSON of any shape, checked before it is used.
+      def number?: (untyped value) -> bool # as read from a file
+      # untyped: as read from a file.
+      def used: (untyped provider, untyped model, Array[String] models) -> void
+      def label: (untyped target, untyped text) -> void # untyped: as read from a file
+      def spoken: (record said) -> [String?, String?]
+      def one_line: (untyped text) -> String? # as read from a file
+      def link: () -> void
+      def summary: () -> Report
+      def gone_folder?: (String cwd) -> bool
+      def time: (untyped stamp) -> Time? # as read from a file
+      def path_to: (String? id, Hash[String, bool] known) -> Array[String]
+      def climb: (String? id) { (String here) -> String? } -> void
+      def last_said: () -> Array[[String, String]]
+      def others: () -> Array[String]
+      def branch_name: (Array[String] ids) -> String
+      def fail_with: (String message) -> nil
+    end
+  end
+end

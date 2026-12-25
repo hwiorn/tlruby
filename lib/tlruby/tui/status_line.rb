@@ -9,11 +9,13 @@ require_relative "../usage"
 
 module TLRuby
   module TUI
-    # One row: what is running, the folder, the model and its thinking level
-    # and the tokens used. There is no price list yet, so no cost.
+    # One row: what is running, the folder, the profile when it is not the
+    # default one, the model and its thinking level and the tokens used. There
+    # is no price list yet, so no cost.
     class StatusLine
-      def initialize(cwd:, model:, thinking:, home: nil)
+      def initialize(cwd:, model:, thinking:, home: nil, profile: nil)
         @folder = TUI.clean(cwd == home ? "~" : File.basename(cwd))
+        @profile = TUI.clean("profile #{profile}") if profile
         show(model: model, thinking: thinking)
         @tokens = Usage::Tally.new
       end
@@ -33,10 +35,10 @@ module TLRuby
       # With +lead+, the spans of what is running, at the left, the rest stands
       # at the right, so that it stays put while the words at the left change.
       # Leaves out the folder, then the tokens, then the model, until the rest
-      # fits in +width+.
+      # fits in +width+. The profile is never left out.
       def line(width, lead = [])
         taken = lead.empty? ? 0 : lead.sum(&:width) + 3
-        parts = { folder: @folder, model: @model, tokens: tokens }.compact
+        parts = { folder: @folder, profile: @profile, model: @model, tokens: tokens }.compact
         %i[folder tokens model].each do |part|
           break if taken + cells(parts) <= width
 

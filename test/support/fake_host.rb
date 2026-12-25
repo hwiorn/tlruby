@@ -9,8 +9,9 @@ require "tlruby/tui/pickers"
 
 class FakeHost
   attr_reader :calls, :notices, :opened
-  # +about+ is what /status and /usage are told of the program.
-  attr_accessor :session, :about
+  # +about+ is what /status and /usage are told of the program, +profile+ the
+  # name of a profile that is not the default.
+  attr_accessor :session, :about, :profile
 
   def initialize(session = TLRuby::Session::Store.memory(cwd: "/work"))
     @session = session

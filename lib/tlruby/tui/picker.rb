@@ -54,9 +54,11 @@ module TLRuby
       COLUMN = (12..32)
 
       # Whether more items are still to come, and what is said under the list.
-      # @dynamic loading, loading=, note=
+      # +detail+ is the rows shown under the chosen item, as of an entry that
+      # was opened.
+      # @dynamic loading, loading=, note=, detail=
       attr_accessor :loading
-      attr_writer :note
+      attr_writer :note, :detail
 
       # +side+ is where the descriptions go, :column after the titles or :right
       # at the edge. +highlight+ marks what the caller has searched for itself
@@ -73,6 +75,7 @@ module TLRuby
         @most = most
         @loading = loading
         @note = note
+        @detail = [] #: Array[Array[run]]
         @query = +""
         @width = 80
         @height = 24
@@ -129,13 +132,30 @@ module TLRuby
       # :text, :dim, :note, :selected and :match.
       def rows
         head = heading_rows
-        shown = room(head.size)
+        shown, under = shares(head.size)
         rows = head.dup
         rows << clip([["> ", :dim], [typed, :text]], @width) if search_row?
-        rows.concat(item_rows(shown))
+        rows.concat(item_rows(shown, under))
         status = status_row(shown)
         rows << status if status
         rows.first(@height)
+      end
+
+      # Puts +items+ in place of those listed; the chosen one stays chosen.
+      def replace(items)
+        kept = selected&.value
+        @all = items.dup
+        @finder = nil
+        refilter
+        @selected = 0
+        select(kept)
+      end
+
+      # Chooses the item of +value+, if it is listed, and says whether it is.
+      def select(value)
+        at = @matches.index { |item, _| item.value == value }
+        @selected = at if at
+        !at.nil?
       end
 
       # The column and row of the cursor in the search line, where an input
@@ -180,13 +200,26 @@ module TLRuby
 
       def page = room(heading_rows.size)
 
-      def item_rows(shown)
+      # How many items are shown, and the rows under the chosen one: those take
+      # what is left, but always leave that item to be seen.
+      def shares(head)
+        return [room(head), []] if @detail.empty? || @matches.empty?
+
+        free = @height - head - (search_row? ? 1 : 0)
+        under = @detail.first(Cells.at_least(free - 2, 0))
+        status = @loading || !@note.empty? || @matches.size > capped(free - under.size)
+        [Cells.at_least(capped(free - under.size - (status ? 1 : 0)), 1), under]
+      end
+
+      def item_rows(shown, under)
         return [clip([["  #{nothing}", :dim]], @width)] if @matches.empty?
 
         first = (@selected - (shown / 2)).clamp(0, Cells.at_least(@matches.size - shown, 0))
-        @matches[first, shown].to_a.map.with_index(first) do |(item, found), place|
-          row(item, found, place == @selected)
+        listed = @matches[first, shown].to_a.map.with_index(first) do |(item, found), place|
+          line = row(item, found, place == @selected)
+          place == @selected ? [line, *under.map { |runs| clip(runs, @width) }] : [line]
         end
+        listed.flat_map { |lines| lines }
       end
 
       def nothing

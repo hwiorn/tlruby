@@ -2,10 +2,13 @@
 
 # Pi's action names, default keys, key names and keybindings.json
 # (packages/tui/src/keybindings.ts and keys.ts and
-# packages/coding-agent/src/core/keybindings.ts and key-id-schema.ts at
-# 9d2e941), MIT License, Copyright (c) 2026 Earendil Inc. See NOTICE.
+# packages/coding-agent/src/core/keybindings.ts, key-id-schema.ts and
+# utils/wsl.ts at 9d2e941), MIT License, Copyright (c) 2026 Earendil Inc. See
+# NOTICE.
 
+require "rbconfig"
 require_relative "../config"
+require_relative "../profile"
 require_relative "transcript"
 
 module TLRuby
@@ -48,8 +51,28 @@ module TLRuby
         "tui.select.pageUp" => %w[pageUp], "tui.select.pageDown" => %w[pageDown],
         "tui.select.confirm" => %w[enter], "tui.select.cancel" => %w[escape ctrl+c],
         "app.model.select" => %w[ctrl+l],
-        "app.model.cycleForward" => %w[ctrl+p], "app.model.cycleBackward" => %w[shift+ctrl+p]
+        "app.model.cycleForward" => %w[ctrl+p], "app.model.cycleBackward" => %w[shift+ctrl+p],
+        # tlruby's own, in the list of sessions.
+        "app.session.expand" => %w[ctrl+e], "app.session.transcript" => %w[ctrl+t]
       }.freeze
+
+      # Where Pi's keys on Windows and under WSL differ, as its
+      # core/keybindings.ts sets them. Those of actions that are not bound yet
+      # take effect once DEFAULTS names them.
+      PI_WINDOWS = {
+        "app.model.cycleBackward" => %w[alt+p], "app.message.followUp" => %w[ctrl+q],
+        "app.message.dequeue" => %w[alt+q], "app.clipboard.pasteImage" => %w[alt+v ctrl+v],
+        "tui.altScreen.previousPrompt" => %w[ctrl+up], "tui.altScreen.nextPrompt" => %w[ctrl+down],
+        "tui.altScreen.search" => %w[ctrl+f]
+      }.freeze
+      # Native Windows cannot suspend, so Ctrl+Z undoes there; Windows Terminal
+      # keeps Ctrl+- for itself, so WSL has Alt+Z. Ctrl+7 stays for undo.
+      PLATFORM_KEYS = {
+        windows: PI_WINDOWS.merge("tui.editor.undo" => %w[ctrl+z ctrl+7], "app.suspend" => NONE).freeze,
+        wsl: PI_WINDOWS.merge("tui.editor.undo" => %w[alt+z ctrl+7]).freeze,
+        unix: {} #: Hash[String, Array[String]]
+      }.freeze
+      WSL_VARIABLES = %w[WSL_DISTRO_NAME WSL_INTEROP WSLENV].freeze
 
       # Pi's actions that tlruby does not have yet. A file may name them.
       LATER = %w[
@@ -115,7 +138,8 @@ module TLRuby
         "Lists" => { "tui.input.tab" => "complete", "tui.select.up" => "item above",
                      "tui.select.down" => "item below", "tui.select.pageUp" => "items above",
                      "tui.select.pageDown" => "items below", "tui.select.confirm" => "choose",
-                     "tui.select.cancel" => "close the list" },
+                     "tui.select.cancel" => "close the list", "app.session.expand" => "session details",
+                     "app.session.transcript" => "session transcript" },
         "Conversation" => { "tui.altScreen.pageUp" => "scroll up", "tui.altScreen.pageDown" => "scroll down",
                             "tui.altScreen.top" => "to the start", "tui.altScreen.bottom" => "to the end",
                             "tui.altScreen.search" => "search", "app.message.copy" => "copy the last answer" },
@@ -143,17 +167,34 @@ module TLRuby
       # What of the file was ignored, to be shown.
       attr_reader :problems
 
-      # The keys with the keybindings.json of the agent folder under +home+. A
-      # file that cannot be read leaves the defaults.
-      def self.load(home, env)
-        folder = Config.agent_dir(home)
-        return new(env: env) unless folder
+      # The keys with the keybindings.json of the profile's +folder+. A file
+      # that cannot be read leaves the defaults.
+      def self.load(home, env, folder: Profile.select(home: home, env: env).folder)
+        platform = platform(env)
+        return new(env: env, platform: platform) unless folder
 
         user = Config::Source.new(File.join(folder, FILE)).read(encoding: "BOM|UTF-8") || {}
-        new(user, env: env)
+        new(user, env: env, platform: platform)
       rescue Config::Invalid => error
-        new(env: env, problems: ["#{error.message}; the default keys are used"])
+        new(env: env, platform: platform, problems: ["#{error.message}; the default keys are used"])
       end
+
+      # Whose default keys apply: :windows, :wsl or :unix. +release+ is what
+      # the kernel says about itself, read from /proc/version when not given.
+      def self.platform(env, host: RbConfig::CONFIG.fetch("host_os"), release: nil)
+        return :windows if host.match?(/mswin|mingw/)
+        return :unix unless host.start_with?("linux")
+        return :wsl if WSL_VARIABLES.any? { |name| !env[name].to_s.empty? }
+
+        (release || kernel_release).match?(/microsoft|wsl/i) ? :wsl : :unix
+      end
+
+      def self.kernel_release
+        File.read("/proc/version")
+      rescue SystemCallError
+        ""
+      end
+      private_class_method :kernel_release
 
       def self.id(modifiers, base) = [*(MODIFIERS & modifiers), base].join("+")
 
@@ -168,11 +209,17 @@ module TLRuby
         id(modifiers, { "esc" => "escape", "return" => "enter" }.fetch(base, base))
       end
 
-      def initialize(user = {}, env: nil, problems: [])
+      def initialize(user = {}, env: nil, problems: [], platform: nil)
         @problems = problems.map { |problem| TUI.clean(problem).delete("\n") }
-        @keys = defaults(env)
+        @keys = defaults(platform || (env ? Keybindings.platform(env) : :unix))
         take(user)
         @actions = index
+      end
+
+      # What the start of a conversation says about the keys, with those in use.
+      def hint
+        [hint_of("tui.input.submit", "send"), hint_of("tui.input.newLine", "new line"),
+         hint_of("app.interrupt", "interrupt"), hint_of("app.clear", "twice quit", 1)].compact.join(" · ")
       end
 
       # The keys of an action, as they are written.
@@ -217,13 +264,14 @@ module TLRuby
         CONTROL_BYTES[base]&.filter_map { |symbol| @actions[Keybindings.id(held, symbol)] }&.first
       end
 
-      def defaults(env)
-        keys = DEFAULTS.dup
-        # As in Pi, Windows Terminal keeps Ctrl+- for itself.
-        if env && %w[WSL_DISTRO_NAME WSL_INTEROP WSLENV].any? { |name| !env[name].to_s.empty? }
-          keys["tui.editor.undo"] = %w[alt+z ctrl+7]
-        end
-        keys
+      def defaults(platform)
+        DEFAULTS.merge(PLATFORM_KEYS.fetch(platform).slice(*DEFAULTS.keys))
+      end
+
+      # "shift+enter or ctrl+j new line", or nil for an action with no key.
+      def hint_of(action, what, count = 2)
+        shown = keys(action).first(count).map { |key| key == "escape" ? "esc" : key }
+        "#{shown.join(" or ")} #{what}" unless shown.empty?
       end
 
       def take(user)

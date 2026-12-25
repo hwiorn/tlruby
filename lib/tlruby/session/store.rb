@@ -7,7 +7,9 @@
 require "json"
 require "securerandom"
 require_relative "../usage"
+require_relative "../profile"
 require_relative "entry"
+require_relative "git_branch"
 require_relative "lock"
 require_relative "migrate"
 
@@ -31,9 +33,10 @@ module TLRuby
       # @dynamic path, header, entries
       attr_reader :path, :header, :entries
 
-      # Where the sessions of +cwd+ are kept.
-      def self.folder(home, cwd)
-        File.join(home, ".tlruby", "agent", "sessions", "--#{cwd.sub(%r{\A[/\\]}, "").tr("/\\\\:", "-")}--")
+      # Where the sessions of +cwd+ are kept in the profile folder +agent+, the
+      # default profile's when nil.
+      def self.folder(home, cwd, agent: nil)
+        File.join(agent || File.join(home, ".tlruby", "agent"), "sessions", Profile.session_folder_name(cwd))
       end
 
       # A new session in a file of its own in +folder+.
@@ -70,22 +73,22 @@ module TLRuby
       # The file `--session` names, as Pi reads it: a path, or a session's id or
       # the start of one. A +folder+ the user chose holds the sessions of every
       # directory.
-      def self.find(argument, home:, cwd:, folder: nil)
+      def self.find(argument, home:, cwd:, folder: nil, agent: nil)
         return File.expand_path(argument, cwd) if argument.match?(PATH)
 
-        local = folder || self.folder(home, cwd)
+        local = folder || self.folder(home, cwd, agent: agent)
         found = match(local, argument)
         return found.first if found && (!folder || found.last["cwd"] == cwd)
 
-        path, header = found || elsewhere(home, argument)
+        path, header = found || elsewhere(agent || File.join(home, ".tlruby", "agent"), argument)
         raise Error, "No session found matching '#{argument}'" unless path && header
 
         raise Error, "Session found in different project: #{header["cwd"]}\nOpen it with --session #{path}"
       end
 
       # The session of another directory that +argument+ names, and its header.
-      def self.elsewhere(home, argument)
-        root = File.join(home, ".tlruby", "agent", "sessions")
+      def self.elsewhere(agent, argument)
+        root = File.join(agent, "sessions")
         names = Dir.exist?(root) ? Dir.children(root) : [] #: Array[String]
         found = names.filter_map { |name| match(File.join(root, name), argument) }
         found.find { |_, header| header["id"] == argument } || found.first
@@ -142,6 +145,9 @@ module TLRuby
         @torn = false
         @mutex = Thread::Mutex.new
         path ||= folder && File.join(folder, "#{@header["timestamp"].tr(":.", "-")}_#{self.id}.jsonl")
+        # Pi records no branch, and keeps a member of the header it does not know.
+        branch = path && GitBranch.of(cwd)
+        @header["gitBranch"] = branch if branch
         take(path) if path
         entries.each do |entry|
           @entries << entry

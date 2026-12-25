@@ -48,8 +48,8 @@ module TLRuby
       # @dynamic transcript
       attr_reader :transcript
 
-      def initialize(effects, mouse: true)
-        @transcript = Transcript.new(effects)
+      def initialize(effects, mouse: true, whole: false)
+        @transcript = Transcript.new(effects, whole: whole)
         @view = @transcript.view
         @mouse = Mouse.new(@view, width: ->(cluster) { Cells.width(cluster) }, enabled: mouse)
         @transcript.on_source { |block, kind, source| @mouse.buttons.attach(block, kind, &source) }

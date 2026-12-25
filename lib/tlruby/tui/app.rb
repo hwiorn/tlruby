@@ -89,7 +89,6 @@ module TLRuby
       # How long an answer that keeps coming may hold the event loop.
       YIELD_SECONDS = 0.004
       REFUSED = "Not run: the user did not approve it."
-      HINTS = "enter send · shift+enter or ctrl+j new line · esc interrupt · ctrl+c twice quit"
       # The keys that quit and show the keys act on an empty input box only.
       EMPTY_ONLY = %w[app.exit app.help.show].freeze
       # The keys whose second press does something the first did not.
@@ -108,10 +107,14 @@ module TLRuby
 
       def initialize(cwd:, model:, thinking:, home: nil, keys: Keybindings.new, motion: Motion.new(NO_ENVIRONMENT),
                      clock: -> { Process.clock_gettime(Process::CLOCK_MONOTONIC) }, mouse: true,
-                     clipboard: Clipboard.new)
+                     clipboard: Clipboard.new, profile: nil)
+        # The name of a profile that is not the default, for /status.
+        @profile = profile
         @motion = motion
         @clock = clock
         @effects = Effects.new(motion)
+        # Whether the pointer is asked for, for the views of other sessions.
+        @pointer = mouse
         @conversation = Conversation.new(@effects, mouse: mouse)
         @transcript = @conversation.transcript
         @clipboard = clipboard
@@ -119,7 +122,7 @@ module TLRuby
         @copied = Thread::Queue.new
         @copying = nil #: Agent::Cancel?
         @copier = nil #: Thread?
-        @status = StatusLine.new(cwd: cwd, model: model, thinking: thinking, home: home)
+        @status = StatusLine.new(cwd: cwd, model: model, thinking: thinking, home: home, profile: profile)
         @home = home.to_s
         @keys = keys
         @history = History.new
@@ -166,7 +169,7 @@ module TLRuby
         @banner = nil #: Logo::Banner?
         @model = TUI.clean(model)
         @folder = TUI.clean(home && !home.empty? && "#{cwd}/".start_with?("#{home}/") ? "~#{cwd.delete_prefix(home)}" : cwd)
-        @transcript.said(:dim, "tlruby #{VERSION} · #{HINTS}")
+        @transcript.said(:dim, "tlruby #{VERSION} · #{keys.hint}")
         keys.problems.each { |problem| notice(problem) }
       end
 
@@ -174,7 +177,7 @@ module TLRuby
       # it without naming the program again.
       def greet
         banner = @banner = Logo::Banner.new(motion: @motion, version: VERSION, model: @model, folder: @folder, at: now)
-        @transcript.open_with(banner, HINTS)
+        @transcript.open_with(banner, @keys.hint)
         changed
       end
 
@@ -310,6 +313,7 @@ module TLRuby
         @dirty = @typed = false
         began = now
         @conversation.tick(began)
+        session_view&.tick(began)
         terminal.draw(synchronized: true) { |frame| render(frame, began) }
         @shown = began
         @drawn = now
@@ -322,7 +326,7 @@ module TLRuby
         return now unless @copied.empty?
         return @drawn + (@typed ? Motion::FRAME_SECONDS : @motion.change_seconds) if @dirty
 
-        [effect_due, banner_due, hint_due, @escape.waits_until, @conversation.due(now)].compact.min
+        [effect_due, banner_due, hint_due, @escape.waits_until, @conversation.due(now), session_view&.due(now)].compact.min
       end
 
       private
@@ -551,7 +555,7 @@ module TLRuby
       # A pointer that changes nothing draws nothing. A selection stays marked,
       # and nothing is added under it unless copying it went wrong.
       def point(event)
-        request = @conversation.mouse(event, now) or return
+        request = (session_view || @conversation).mouse(event, now) or return
         take(request, nil)
         changed(typed: true)
       end
@@ -570,7 +574,7 @@ module TLRuby
           if problem then notice(problem, written.failure ? :error : :note)
           elsif said && !press then notice(said)
           end
-          @conversation.copied(press, now, reason: written.failure && "copy failed") if press
+          (session_view || @conversation).copied(press, now, reason: written.failure && "copy failed") if press
         end
       end
 
@@ -958,12 +962,27 @@ module TLRuby
         notice("Operation aborted", :error) if message.stop_reason == "aborted"
       end
 
+      # The list of sessions while one of its views takes the whole screen.
+      def session_view
+        browser = @window&.picker
+        browser if !@question && browser.is_a?(SessionBrowser) && browser.full?
+      end
+
+      def full_view(frame, browser)
+        width = frame.area.width
+        browser.resize(width, frame.area.height)
+        browser.rows.each_with_index { |runs, y| frame.render_widget(Cells.line(runs), Ratatui::Rect.new(0, y, width, 1)) }
+      end
+
       def render(frame, at)
         area = frame.area
         width = area.width
         height = area.height
         # A terminal may report no size at all, as one does while it closes.
         return if width.zero? || height.zero?
+
+        view = session_view
+        return full_view(frame, view) if view
 
         foot_rows = foot(width, at).last(height)
         under = height - foot_rows.size

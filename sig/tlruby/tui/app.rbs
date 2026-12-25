@@ -43,7 +43,6 @@ module TLRuby
       KEY_WAIT_SECONDS: Float
       YIELD_SECONDS: Float
       REFUSED: String
-      HINTS: String
       PRESSED_TWICE: Array[String]
       ANSWER_KEYS: Array[String]
       HINT_STYLE: Ratatui::Style
@@ -61,6 +60,7 @@ module TLRuby
       @copying: Agent::Cancel?
       @copier: Thread?
       @status: StatusLine
+      @profile: String?
       @keys: Keybindings
       @history: History
       @editor: Editor
@@ -74,6 +74,7 @@ module TLRuby
       @question: Question?
       @home: String
       @window: Window?
+      @pointer: bool
       @live: CLI::Live?
       @picking: Array[Array[LLM::Text | LLM::Image]]?
       @unpicked: bool
@@ -113,7 +114,7 @@ module TLRuby
       @failure: StandardError?
 
       def initialize: (cwd: String, model: String, thinking: String?, ?home: String?, ?keys: Keybindings,
-                       ?motion: Motion, ?clock: ^() -> Float, ?mouse: bool, ?clipboard: Clipboard) -> void
+                       ?motion: Motion, ?clock: ^() -> Float, ?mouse: bool, ?clipboard: Clipboard, ?profile: String?) -> void
       def run: (Screen screen, _Keys input, agent: Agent::Loop, session: Session::Store, history: Array[LLM::message],
                 prompts: Array[Array[LLM::Text | LLM::Image]], notices: Notices, first_run: CLI::FirstRun,
                 ?context: String?, ?live: CLI::Live?, ?pick_session: bool) -> Integer
@@ -193,6 +194,8 @@ module TLRuby
       def called: (String id, Tools::Result? result, bool failed, ?ended: Float?) -> void
       def replay: (Array[LLM::message] history) -> void
       def recall: (LLM::AssistantMessage message) -> void
+      def session_view: () -> SessionBrowser?
+      def full_view: (Ratatui::Frame frame, SessionBrowser browser) -> void
       def render: (Ratatui::Frame frame, Float at) -> void
       def foot: (Integer width, Float at) -> Array[Ratatui::Line]
       def hint_due: () -> Float?

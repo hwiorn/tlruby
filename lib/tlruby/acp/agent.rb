@@ -5,6 +5,7 @@ require "securerandom"
 require_relative "../agent/loop"
 require_relative "../cli/choice"
 require_relative "../cli/first_run"
+require_relative "../profile"
 require_relative "../session/store"
 require_relative "../tools/files"
 require_relative "../tools/path"
@@ -86,8 +87,9 @@ module TLRuby
         @connection = connection
         @log = log
         @notices = notices
+        @profile = profile_of(args, env)
         # Until it has been said.
-        @first_run = CLI::FirstRun.new(env["HOME"].to_s) #: CLI::FirstRun?
+        @first_run = CLI::FirstRun.new(@profile.folder) #: CLI::FirstRun?
         @tool_ids = {} #: Hash[String, String]
         @shown = {} #: Hash[String, bool]
         @warnings = [] #: Array[String]
@@ -104,7 +106,7 @@ module TLRuby
         @missing = (choice.missing_key(provider) unless link.key)
         spec = @spec = choice.spec(chosen)
         @log.puts("warning: #{spec.note}") if spec&.note
-        @store = Tools::Files.apart { open_store(args, env["HOME"].to_s, choice.session_folder) }
+        @store = Tools::Files.apart { open_store(args, choice.session_folder) }
         @kernel = boot(choice, provider, link, plugins)
         @client = @kernel.service("llm") #: Conversation::_Client
         start_session(args, choice, chosen, link)
@@ -164,19 +166,29 @@ module TLRuby
         @cancel = nil
       end
 
+      # The profile of the command line or of TLRUBY_PROFILE. An editor is not
+      # asked anything, so one that is not there is refused.
+      def profile_of(args, env)
+        profile = Profile.select(home: env["HOME"].to_s, env: env, option: args.profile, cwd: @cwd)
+        raise Profile::Refused, profile.missing(screen: false) unless profile.exist?
+
+        profile.notices.each { @log.puts("warning: #{it}") }
+        profile
+      end
+
       def chosen_for(args, env, tools)
-        home = env["HOME"].to_s
-        config = Config.load(home: home, cwd: @cwd, env: env, project: !args.no_approve?)
-        choice = CLI::Choice.new(args, config: config, home: home, cwd: @cwd, tools: tools, warnings: @log)
+        config = Config.load(home: env["HOME"].to_s, cwd: @cwd, env: env, folder: @profile.folder,
+                             project: !args.no_approve?)
+        choice = CLI::Choice.new(args, config: config, cwd: @cwd, tools: tools, warnings: @log)
         config.notices.each { |notice| choice.say(notice) }
         chosen = choice.model(nil)
         [choice, config, chosen, choice.connection(chosen.first, model: choice.spec(chosen))]
       end
 
-      def open_store(args, home, folder)
+      def open_store(args, folder)
         return Session::Store.memory(cwd: @cwd) if args.no_session?
 
-        folder ||= Session::Store.folder(home, @cwd) unless home.empty?
+        folder ||= @profile.session_folder(@cwd)
         return Session::Store.create(folder, cwd: @cwd, warnings: @log) if folder
 
         @log.puts("warning: HOME is not set, so this conversation is not saved")

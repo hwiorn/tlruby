@@ -6,6 +6,7 @@
 # Copyright (c) 2026 Earendil Inc. See NOTICE.
 
 require "shellwords"
+require "time"
 require_relative "store"
 
 module TLRuby
@@ -17,10 +18,10 @@ module TLRuby
     class List
       # What a list shows of one session.
       class Info
-        # @dynamic path, id, cwd, name, first_message, modified, messages
-        attr_reader :path, :id, :cwd, :name, :first_message, :modified, :messages
+        # @dynamic path, id, cwd, name, first_message, modified, messages, created
+        attr_reader :path, :id, :cwd, :name, :first_message, :modified, :messages, :created
 
-        def initialize(path:, id:, cwd:, name:, first_message:, modified:, messages:)
+        def initialize(path:, id:, cwd:, name:, first_message:, modified:, messages:, created:)
           @path = path
           @id = id
           @cwd = cwd
@@ -28,6 +29,7 @@ module TLRuby
           @first_message = first_message
           @modified = modified
           @messages = messages
+          @created = created
         end
 
         def title = @name || @first_message || "(no messages)"
@@ -43,6 +45,8 @@ module TLRuby
       SHORT_ID = 8
       # An id that reads as one word after --resume.
       TYPED_ID = /\A[A-Za-z0-9][A-Za-z0-9._-]*\z/
+      # How the name of a session file starts: when the session was made.
+      MADE = /\A\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d-\d{3}Z/
 
       # +time+ as Pi shows how long ago it was.
       def self.age(time, now)
@@ -62,25 +66,35 @@ module TLRuby
       # @dynamic total, broken
       attr_reader :total, :broken
 
-      # With +cwd+, only the sessions of that folder's work are listed.
-      def initialize(folder, cwd: nil)
+      # With +cwd+, only the sessions of that folder's work are listed. With
+      # +nested+, +folder+ holds the folders of the sessions. +order+ is :used,
+      # the last used first, or :created, the last made first.
+      def initialize(folder, cwd: nil, nested: false, order: :used)
         @cwd = cwd
         @broken = 0
-        @waiting = files(folder)
+        found = nested ? subfolders(folder).flat_map { |one| files(one) } : files(folder)
+        @waiting = sorted(found, order)
         @total = @waiting.size + @broken
+      end
+
+      # The sessions to choose from: those of +cwd+'s work, or of every folder.
+      # +folder+ holds this folder's or, when the user +chosen+ it, everyone's.
+      def self.browse(folder, cwd:, chosen:, everywhere: false, order: :used)
+        nested = everywhere && !chosen
+        new(nested ? File.dirname(folder) : folder, cwd: (cwd unless everywhere), nested: nested, order: order)
       end
 
       # The file of the session +argument+ names: a file path, a full or partial
       # id, or the exact name of a session of this folder. An id is looked up as
       # --session looks it up, but one that several sessions fit is refused.
-      def self.find(argument, home:, cwd:, folder: nil)
+      def self.find(argument, home:, cwd:, folder: nil, agent: nil)
         return file_at(argument, cwd) if argument.match?(Store::PATH)
 
         # As in Store.find, a folder the user chose holds the sessions of every
         # directory, and only those of this one count.
-        sessions = new(folder || Store.folder(home, cwd), cwd: (cwd if folder)).all
+        sessions = new(folder || Store.folder(home, cwd, agent: agent), cwd: (cwd if folder)).all
         matches = matching(sessions, argument)
-        return elsewhere(argument, home, cwd, folder) if matches.empty?
+        return elsewhere(argument, home: home, cwd: cwd, folder: folder, agent: agent) if matches.empty?
         raise Error, several(argument, matches) if matches.size > 1
 
         matches.fetch(0).path
@@ -89,12 +103,13 @@ module TLRuby
       # The command that opens +session+ again, or nil for one with nothing said
       # in it or no file. +folder+ is where --resume looks from the directory
       # tlruby was started in; a session elsewhere is named by its path.
-      def self.command_to_reopen(session, folder:)
+      # +profile+ is Profile#reopen_arguments.
+      def self.command_to_reopen(session, folder:, profile: nil)
         path = session.path
         return unless path && spoken?(session.entries) && File.file?(path)
 
         name = short_id(session.id, path, folder) || Shellwords.escape(path)
-        printable("tlruby --resume #{name}")
+        printable(["tlruby", profile, "--resume", name].compact.join(" "))
       end
 
       def self.file_at(argument, cwd)
@@ -114,8 +129,8 @@ module TLRuby
       end
 
       # No session of this folder fits: what --session says of that is said.
-      def self.elsewhere(argument, home, cwd, folder)
-        Store.find(argument, home: home, cwd: cwd, folder: folder)
+      def self.elsewhere(argument, home:, cwd:, folder:, agent:)
+        Store.find(argument, home: home, cwd: cwd, folder: folder, agent: agent)
       rescue Error => error
         raise Error, error.message.lines.map { |line| printable(line.chomp) }.join("\n")
       end
@@ -149,24 +164,55 @@ module TLRuby
 
       def done? = @waiting.empty?
 
-      # The sessions of the next +count+ files.
-      def read(count)
-        @waiting.shift(count).filter_map { |path, modified| info(path, modified) }
+      # The sessions of the next +count+ files. A file that is +known+ and has
+      # not changed since is not read again.
+      def read(count, known: {})
+        @waiting.shift(count).filter_map do |path, modified|
+          seen = known[path]
+          next info(path, modified) unless seen && seen.modified == modified
+
+          seen if !@cwd || seen.cwd == @cwd
+        end
       end
 
       def all = read(@waiting.size)
 
       private
 
-      # [path, time of the last change] of every session file, newest first.
+      # [path, time of the last change] of every session file in +folder+.
       def files(folder)
-        names = Dir.children(folder).select { |name| name.end_with?(".jsonl") }
-        found = names.filter_map { |name| file(File.join(folder, name)) }
-        found.sort_by { |path, modified| [-modified.to_r, path] }
+        names = children(folder).select { |name| name.end_with?(".jsonl") }
+        names.filter_map { |name| file(File.join(folder, name)) }
+      end
+
+      def subfolders(folder)
+        children(folder).map { |name| File.join(folder, name) }.select { |path| File.directory?(path) }
+      end
+
+      def children(folder)
+        Dir.children(folder)
       rescue Errno::ENOENT
         []
       rescue SystemCallError => error
         raise Error, "Cannot read the session folder #{folder}: #{error.message}"
+      end
+
+      def sorted(found, order)
+        return found.sort_by { |path, modified| [-modified.to_r, path] } if order == :used
+
+        found.sort_by { |path, modified| [made(path, modified), path] }.reverse
+      end
+
+      # When the session of +path+ was made, as Pi names its files: from the
+      # name, else from the header, else the time of the last change.
+      def made(path, modified)
+        named = File.basename(path)[MADE]
+        return named if named
+
+        stamp = header(File.binread(path, Store::HEADER_LIMIT).to_s)&.fetch("timestamp", nil)
+        stamp.is_a?(String) ? stamp.tr(":.", "-") : modified.utc.strftime("%Y-%m-%dT%H-%M-%S-%LZ")
+      rescue SystemCallError
+        modified.utc.strftime("%Y-%m-%dT%H-%M-%S-%LZ")
       end
 
       def file(path)
@@ -191,7 +237,8 @@ module TLRuby
         return if @cwd && cwd != @cwd
 
         Info.new(path: path, id: header.fetch("id").to_s, cwd: cwd.to_s, name: name(data),
-                 first_message: first_message(data), modified: modified, messages: count(data))
+                 first_message: first_message(data), modified: modified, messages: count(data),
+                 created: created(header["timestamp"]) || modified)
       rescue SystemCallError
         @broken += 1
         nil
@@ -209,6 +256,12 @@ module TLRuby
       end
 
       def parse(line) = Entry.parse(line.dup.force_encoding(Encoding::UTF_8).scrub)
+
+      def created(stamp)
+        Time.iso8601(stamp.to_s)
+      rescue ArgumentError
+        nil
+      end
 
       # The line that starts after the newline at +at+.
       def line_after(data, at)
