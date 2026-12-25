@@ -1413,4 +1413,32 @@ class PrintModeTest < Minitest::Test
       end
     end
   end
+
+  WITH_MODS = File.expand_path("../support/tlruby_with_mods", __dir__)
+
+  # ledger: REQ-HOOK-1 reach
+  def test_plugin_hooks_hear_a_run_in_pis_order_and_can_block_a_tool_call
+    Dir.mktmpdir("tlruby-hooks") do |dir|
+      heard = File.join(dir, "events")
+      env = { "TLRUBY_TEST_MODS" => "recorder,guard", "TLRUBY_TEST_EVENTS" => heard }
+      FakeLLM.run(FakeLLM.reply(FakeLLM.tool_events(["c1", "bash", { command: "rm -r x" }],
+                                                    ["c2", "bash", { command: "echo ran" }])),
+                  FakeLLM.reply(FakeLLM.text_events("stopped"))) do |url, server|
+        out, err, status = FakeLLM.tlruby(url, "-p", "clean", command: WITH_MODS, env: env)
+        assert_equal ["stopped\n", "", 0], [out, FakeLLM.but_unlisted(err), status.exitstatus]
+        blocked, ran = server.requests.last.json.fetch("messages").last.fetch("content")
+
+        assert_equal ["removing is not allowed", true], [blocked.fetch("content"), blocked["is_error"]]
+        assert_includes ran.fetch("content").to_s, "ran"
+      end
+      names = File.readlines(heard, chomp: true)
+
+      assert_equal ["session_start startup", "input interactive", "before_agent_start", "agent_start"], names.take(4)
+      assert_equal ["agent_end", "agent_settled", "session_shutdown quit"], names.last(3)
+      order = %w[turn_start context before_provider_request after_provider_response message_start
+                 tool_execution_start tool_call tool_result tool_execution_end turn_end]
+      firsts = order.map { |name| names.index { |line| line.split.first == name } }
+      assert_equal firsts.compact, firsts, "not every event of a turn was heard: #{names.join(", ")}"
+    end
+  end
 end

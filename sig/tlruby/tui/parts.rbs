@@ -1,0 +1,123 @@
+module TLRuby
+  module TUI
+    class Parts
+      class InputGiven < Data
+        attr_reader width: Integer
+        attr_reader height: Integer
+        attr_reader rows: Array[Runs::row]
+        attr_reader cursor: [Integer, Integer]
+        attr_reader text: String
+
+        def initialize: (width: Integer, height: Integer, rows: Array[Runs::row], cursor: [Integer, Integer],
+                         text: String) -> void
+        def self.new: (width: Integer, height: Integer, rows: Array[Runs::row], cursor: [Integer, Integer],
+                       text: String) -> instance
+      end
+
+      class ConversationGiven < Data
+        attr_reader width: Integer
+        attr_reader height: Integer
+        attr_reader entries: Array[[Symbol, String]]
+        attr_reader rows: Array[Runs::row]
+        attr_reader top_line: Integer
+        attr_reader unseen: bool
+
+        def initialize: (width: Integer, height: Integer, entries: Array[[Symbol, String]], rows: Array[Runs::row],
+                         top_line: Integer, unseen: bool) -> void
+        def self.new: (width: Integer, height: Integer, entries: Array[[Symbol, String]], rows: Array[Runs::row],
+                       top_line: Integer, unseen: bool) -> instance
+      end
+
+      class StatusGiven < Data
+        attr_reader width: Integer
+        attr_reader height: Integer
+        attr_reader lead: Runs::row
+        attr_reader folder: String?
+        attr_reader model: String?
+        attr_reader tokens: String?
+
+        def initialize: (width: Integer, height: Integer, lead: Runs::row, folder: String?, model: String?,
+                         tokens: String?) -> void
+        def self.new: (width: Integer, height: Integer, lead: Runs::row, folder: String?, model: String?,
+                       tokens: String?) -> instance
+      end
+
+      class Drawn < Data
+        attr_reader rows: Array[Runs::row]
+        attr_reader cursor: untyped # untyped: a plugin's cursor, checked before use
+
+        def initialize: (rows: Array[Runs::row], cursor: untyped) -> void # untyped: as cursor
+        def self.new: (rows: Array[Runs::row], cursor: untyped) -> instance # untyped: as cursor
+      end
+
+      class Contract < Data
+        attr_reader version: Integer
+        attr_reader given: Class
+        attr_reader cursor: bool
+        attr_reader passes: Array[String]
+
+        def initialize: (version: Integer, given: Class, cursor: bool, passes: Array[String]) -> void
+        def self.new: (version: Integer, given: Class, cursor: bool, passes: Array[String]) -> instance
+      end
+
+      class InputBox
+        def draw: (InputGiven given) -> Drawn
+      end
+
+      class Conversation
+        def draw: (ConversationGiven given) -> Drawn
+      end
+
+      class StatusLine
+        def draw: (StatusGiven given) -> Drawn
+
+        private
+
+        def row: (StatusGiven given) -> Runs::row
+        def fitting: (StatusGiven given, Integer taken) -> Hash[Symbol, String]
+        def cells: (Hash[Symbol, String] parts) -> Integer
+        def run: (String said, Runs::style style) -> Runs::run
+      end
+
+      class Replacement < Data
+        attr_reader part: Symbol
+        attr_reader plugin: String
+        attr_reader serial: Integer
+        attr_reader with: untyped # untyped: a plugin's object; its answers are checked
+
+        # untyped: as the reader of with
+        def initialize: (part: Symbol, plugin: String, serial: Integer, with: untyped) -> void
+        # untyped: as the reader of with
+        def self.new: (part: Symbol, plugin: String, serial: Integer, with: untyped) -> instance
+      end
+
+      type given = InputGiven | ConversationGiven | StatusGiven
+      # :pass, :handled, [:submit, text] or [:replace_text, text]
+      type answer = Symbol | [Symbol, String]
+
+      NONE: Array[String]
+      CONTRACTS: Hash[Symbol, Contract]
+      LIMIT: Float
+      BUILT_IN: Hash[Symbol, untyped] # untyped: each built-in part takes its own Given
+
+      @watch: Watch
+      @replacements: Hash[Symbol, Array[Replacement]]
+      @serial: Integer
+
+      def initialize: (Watch watch) -> void
+      # untyped: a plugin's object
+      def replace: (Symbol part, plugin: String, version: Integer, with: untyped) -> (^() -> void)
+      def draw: (Symbol part, given given) -> Drawn
+      def press: (Symbol | String name, Array[Symbol] modifiers, InputGiven given, actions: Array[String],
+                  question: boolish) -> answer
+      def replaced?: (Symbol part) -> bool
+      def who: () -> Array[[Symbol, String, Integer]]
+
+      private
+
+      def each_live: (Symbol part) { (Replacement replacement) -> void } -> void
+      def problem: (Symbol part, untyped drawn, given given) -> String? # untyped: a plugin's answer
+      def answer?: (untyped answer) -> bool # untyped: a plugin's answer
+    end
+  end
+end

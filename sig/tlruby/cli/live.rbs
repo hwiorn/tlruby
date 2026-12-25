@@ -47,7 +47,7 @@ module TLRuby
       def todo_panel?: () -> bool
       def start: () -> [Session::Store, Array[LLM::message], Agent::Loop]
       def models: () -> Array[TUI::Pickers::Model]
-      def use_model: (TUI::Pickers::Model model) -> void
+      def use_model: (TUI::Pickers::Model model, ?source: String) -> void
       def thinking_levels: () -> Array[String]
       def use_thinking: (String level) -> void
       def fresh: () -> Session::Store
@@ -61,6 +61,7 @@ module TLRuby
 
       private
 
+      def tell_selected: ([Models::Model?, String?] before, String source) -> void
       def written: () -> String?
       def listed: (Models::Model? spec) -> Models::Model?
       def reach: (String provider, String id) -> [Models::Model?, Modes::Print::_Provided, Config::Connection]

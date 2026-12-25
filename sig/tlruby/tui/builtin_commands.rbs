@@ -6,6 +6,8 @@ module TLRuby
       # The name of a profile that is not the default.
       def profile: () -> String?
       def notice: (String text, ?Symbol kind) -> void
+      def open_hooks: () -> void
+      def session_named: (String name) -> void
       # The models that can be used now.
       def models: () -> Array[Pickers::Model]
       def use_model: (Pickers::Model model) -> void

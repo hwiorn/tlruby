@@ -1,0 +1,17 @@
+module TLRuby
+  module TUI
+    class ToolShown < Data
+      attr_reader name: String
+      attr_reader arguments: Hash[String, LLM::json]
+      attr_reader state: Symbol
+      attr_reader failed: bool
+
+      def initialize: (name: String, arguments: Hash[String, LLM::json], state: Symbol, failed: bool) -> void
+      def self.new: (name: String, arguments: Hash[String, LLM::json], state: Symbol, failed: bool) -> instance
+      # untyped: anything may be compared with it.
+      def ==: (untyped other) -> bool
+      alias eql? ==
+      def hash: () -> Integer
+    end
+  end
+end

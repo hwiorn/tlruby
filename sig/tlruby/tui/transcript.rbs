@@ -39,6 +39,7 @@ module TLRuby
         @page: Transcript
         @tail: String
         @seen: Integer
+        @text: String
         @complete: Integer
         @cut: bool
         @markdown: Markdown
@@ -48,6 +49,8 @@ module TLRuby
 
         def initialize: (Symbol kind, Transcript page, Integer block) -> void
         def update: (String text) -> String
+        def continued_by?: (String? text) -> bool
+        def clear: () -> void
         def last: (Integer width, Integer count, ?Float? at) -> Array[Ratatui::Line]
 
         private
@@ -75,6 +78,7 @@ module TLRuby
         @state: Symbol
         @output: String
         @title: String?
+        @shown_to_plugins: ToolShown?
 
         attr_accessor block: Integer
 
@@ -89,6 +93,8 @@ module TLRuby
         private
 
         def title: () -> String
+        def shown_to_plugins: () -> ToolShown?
+        def plugin_lines: () -> Array[Scrollback::Line]
         def call: () -> String
         def preview: () -> Array[String]
         def whole_call: () -> Array[Scrollback::Line]

@@ -55,7 +55,7 @@ module TLRuby
         activity = @activity or return [[], []]
         return keyed_spans(activity, at, width, used) if activity.key
 
-        [[], @effects.frame(activity, at: at, icon: width >= ICON_COLUMNS)]
+        [[], activity_spans(activity, at, width >= ICON_COLUMNS)]
       end
 
       # A row whose key that stops it does not fit beside all its words gives
@@ -67,15 +67,15 @@ module TLRuby
         said = wait_words(activity.phrase).map { |words| activity.with(phrase: words) }
         # Measured in full words, not in those of a change still under way.
         fits = lambda do |form, cells, timed|
-          @effects.frame(form.with(before: nil), at: at, icon: icon, timed: timed).sum(&:width) <= cells
+          activity_spans(form.with(before: nil), at, icon, timed: timed).sum(&:width) <= cells
         end
         shown = lambda do |form, cells|
           timed = fits.call(form, cells, true)
-          spans = @effects.frame(form, at: at, icon: icon, timed: timed)
+          spans = activity_spans(form, at, icon, timed: timed)
           next spans if spans.sum(&:width) <= cells
 
           # The words on their way out are longer than these, and give way too.
-          @effects.frame(form.with(before: nil), at: at, icon: icon, timed: timed)
+          activity_spans(form.with(before: nil), at, icon, timed: timed)
         end
         room = @status.room(width) - used
         beside = said.find { |form| fits.call(form, room, false) }

@@ -1,0 +1,37 @@
+module TLRuby
+  # Plugin hooks under Pi's event names.
+  class PiHooks
+    include Calls
+
+    TIME_LIMIT: Float
+    POINTS: Hash[String, String]
+
+    # untyped: each event has its own fields and decisions, as Pi's JSON does.
+    type fields = Hash[Symbol, untyped]
+    # What travels along the hooks of one event.
+    type state = { event: fields, out: fields }
+    # untyped: a hook may return anything, and only a Hash is read.
+    type handler = ^(fields event) -> untyped
+
+    class Outcome
+      attr_reader event: fields
+      attr_reader out: fields
+
+      def initialize: (event: fields, out: fields) -> void
+    end
+
+    def self.none: () -> PiHooks
+
+    def initialize: (Hooks hooks) -> void
+
+    # untyped: a hook may return anything, and only a Hash is read.
+    def on: (String name, plugin: String, ?tool: String | Array[String] | nil, ?guard: bool, ?limit: Watch::limit)
+            { (fields event) -> untyped } -> (^() -> void) # untyped: as above
+
+    def heard?: (String name) -> bool
+
+    def fire: (String name, ?subject: String?) { () -> fields } -> Outcome?
+
+    @hooks: Hooks
+  end
+end

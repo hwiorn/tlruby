@@ -62,9 +62,10 @@ module TLRuby
                                 record: ->(verdict) { session.keep_verdict(verdict) }, notice: notice,
                                 keep_pause: ->(pause) { Session::Paused.keep(session, pause) },
                                 compactor: Agent::Compactor.new(session: session, settings: compaction,
-                                                                reporter: kernel.reporter),
+                                                                reporter: kernel.reporter, events: kernel.registry.pi),
                                 todo: todo_guard(kernel, session, pipeline, setup.todo),
-                                retries: LLM::Retry.new(retries || LLM::Retry::Settings.new))
+                                retries: LLM::Retry.new(retries || LLM::Retry::Settings.new),
+                                events: kernel.registry.pi)
         [session, history, agent]
       end
 
@@ -93,10 +94,16 @@ module TLRuby
         said = [] #: Array[LLM::message]
         # One reactor for every prompt, so they share a connection.
         Sync do
+          events = kernel.registry.pi
           prompts.each do |prompt|
-            ask(agent, session, [LLM::Text.new(prompt), *images], &listener)
-            said.concat(agent.run_messages)
+            text, kept = events.input(prompt, images)
             images = [] #: Array[LLM::Image]
+            next unless text
+
+            content = [LLM::Text.new(text), *kept.to_a] #: Array[LLM::input]
+            ask(agent, session, content, &listener)
+            said.concat(agent.run_messages)
+            events.fire("agent_settled") { { aborted: false } }
             # A limit ends the run, not only this prompt.
             break if agent.verdict&.kind == :limit || agent.paused&.limit?
           end

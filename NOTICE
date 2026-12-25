@@ -46,7 +46,11 @@ package-manager.ts and utils/paths.ts), the trust of a project's folder and its
 file (trust-manager.ts and project-trust.ts), and test cases for them.
 Also compaction: where to cut, when to compact and recover from an overflow,
 the summary requests and prompts, the file lists, the compaction events and
-their test cases. Also the window title and the progress display.
+their test cases. Also the window title and the progress display. Also the
+extension events that plugin hooks follow: their names, order, values and
+answers (packages/coding-agent/docs/extensions.md and
+src/core/extensions/types.ts), in lib/tlruby/pi_hooks. The footer is also
+followed by the status line that plugins may replace (lib/tlruby/tui/parts.rb).
 
 MIT License
 

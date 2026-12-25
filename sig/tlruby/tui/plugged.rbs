@@ -1,0 +1,59 @@
+module TLRuby
+  module TUI
+    class App
+      ROWS_MOST: Integer
+      SIDE_FROM: Integer
+      SIDE: Range[Integer]
+
+      @registry: Registry?
+      @turns: Integer
+      @size: [Integer, Integer]
+      @held_notices: Array[[String, Symbol]]?
+
+      def open_hooks: () -> void
+      def session_named: (String name) -> void
+      def plugin_marker: (Array[Ratatui::Span] built, Symbol state, at: Float?, began: Float?, ended: Float?,
+                          tool: ToolShown) -> Array[Ratatui::Span]
+      def plugin_rows_under: (ToolShown tool) -> Array[Runs::row]
+      # untyped: the scene an effect is told, see EffectSlots::Scene.
+      def plugin_banner: (**untyped seen) -> Array[Ratatui::Line]?
+      def plugin_banner_rows: (Integer width) -> Array[Ratatui::Line]
+
+      private
+
+      def holding_notices: () { () -> void } -> void
+      def events: () -> PiHooks?
+      def switch_cancelled?: (String reason, ?String? target) -> bool
+      def fork_cancelled?: (String id) -> bool
+      def tree_cancelled?: (String id, String? current) -> bool
+      def cancelled_by_hook?: (String name) { () -> PiHooks::fields } -> bool
+      def tell_moved: (String? leaf, String? current) -> void
+      def tell_leaving: (String reason, String? target) -> void
+      def tell_arrived: (String reason, String? previous) -> void
+      def tell_settled: (Agent::Cancel cancel) -> void
+      def hooked_execution: (ShellLine::Line line, Agent::Cancel cancel) -> ShellLine::Execution?
+      def hooked_content: (Array[LLM::input] content, String? behavior) -> Array[LLM::input]?
+      def registry: () -> Registry
+      def plug_in: () -> void
+      def plugged_due: () -> Float?
+      def plugin_state: () -> Slots::State
+      def placed: (Symbol place, width: Integer, room: Integer, ?tool: ToolShown?) -> Array[Runs::row]
+      def with_status_items: (Integer width, Array[Ratatui::Span] lead) -> Array[Ratatui::Span]
+      def status_line: (Integer width, Array[Ratatui::Span] lead) -> Ratatui::Line
+      def rows_below: (Integer width, Integer height) -> Array[Ratatui::Line]
+      def draw_places: (Ratatui::Frame frame, Integer width, Integer bottom) -> Integer
+      def draw_side: (Ratatui::Frame frame, Integer width, Integer height) -> Integer
+      def replaced_conversation: (Integer width, Integer height, Float at) -> Array[Runs::row]?
+      def box_replaced?: () -> bool
+      def box_given: (Integer width, Integer height) -> Parts::InputGiven
+      def draw_replaced_box: (Ratatui::Frame frame, Integer width, Integer under) -> Integer
+      def key_taken?: (Symbol | String name, Array[Symbol] modifiers) -> bool
+      def activity_spans: (Effects::Activity activity, Float at, bool icon, ?timed: bool) -> Array[Ratatui::Span]
+      def with_key: (Array[Ratatui::Span] lead, Array[Ratatui::Line] rows) -> Array[Ratatui::Line]
+      def status_icon: (Effects::Activity activity, Float at, EffectSlots::Scene seen) -> Array[Ratatui::Span]
+      def glow_styles: (Float at) -> untyped # untyped: the pairs an effect or the built-in glow gives
+      def drawn: (Symbol point, EffectSlots::Scene scene) -> Array[Ratatui::Span]
+      def spans: (Runs::row row) -> Array[Ratatui::Span]
+    end
+  end
+end

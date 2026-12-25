@@ -1,0 +1,76 @@
+module TLRuby
+  class PiHooks
+    # What Net::HTTPResponse gives after_provider_response.
+    interface _Response
+      def code: () -> String
+      def each_header: () -> Enumerator[[String, String], untyped] # untyped: the enumerator's own return
+    end
+
+    # What Calls uses of the PiHooks it is mixed into.
+    interface _Raising
+      def fire: (String name, ?subject: String?) { () -> fields } -> Outcome?
+      def heard?: (String name) -> bool
+    end
+
+    module Calls : _Raising
+      @hooks: Hooks
+
+      OBSERVED: Array[String]
+
+      def input: (String text, ?Array[LLM::Image] images, ?source: String, ?streaming_behavior: String?)
+                 -> [String, Array[LLM::input]]?
+
+      # untyped: a tool's arguments are its own JSON.
+      def tool_call: (LLM::ToolCall call, Hash[String, untyped] arguments) -> [String?, Hash[String, untyped]]
+
+      # untyped: as tool_call.
+      def tool_result: (LLM::ToolCall call, Hash[String, untyped] arguments, Tools::Result result) -> Tools::Result
+
+      def context: (Array[LLM::message] messages) -> Array[LLM::message]
+
+      # untyped: the body in the provider's own shape.
+      def before_provider_request: (Hash[Symbol, untyped] payload) -> Hash[Symbol, untyped]
+
+      def after_provider_response: (_Response response) -> nil
+
+      def response_listener: () -> (^(_Response response) -> void)?
+
+      # untyped: as tool_call.
+      def tool_arguments:(LLM::ToolCall call, Hash[String, untyped] arguments) -> Hash[String, untyped]
+
+      # untyped: what the tool gives is checked by the pipeline.
+      def around_tool: (LLM::ToolCall call, Hash[String, untyped] arguments) { () -> untyped } -> untyped
+
+      def before_agent_start: (Array[LLM::message] prompts, String? system_prompt)
+                              -> [Array[Values::CustomMessage], String?]
+
+      def message_end: (LLM::message message) -> LLM::message
+
+      def cancelled?: (String name) { () -> fields } -> bool
+
+      def model_select: (Models::Model model, Models::Model? previous, String source) -> nil
+
+      def thinking_level_select: (String level, String previous) -> nil
+
+      # untyped: what a hook gave as the result of the line.
+      def user_bash: (String command, bool excluded, String cwd) -> Hash[Symbol, untyped]?
+
+      def header_rewriter: () -> (^(Hash[String, String] headers) -> Hash[String, String])?
+
+      def compaction_cancelled?: (Compaction::Plan plan, Array[Session::record] entries, instructions: String?,
+                                  reason: String, will_retry: bool) -> bool
+
+      def compacted: (Compaction::Result result, reason: String, will_retry: bool) -> nil
+
+      def listening: (^(Agent::Event event) -> void listener) -> (^(Agent::Event event) -> void)
+
+      private
+
+      def told: (Agent::Event event, Integer turn) -> void
+      def fields: (Agent::Event event, Integer turn) -> fields
+      def reviewed: (Tools::Result result, fields event) -> Tools::Result
+      def custom: (fields said) -> Values::CustomMessage
+      def replaced: (LLM::message message, fields said) -> LLM::message
+    end
+  end
+end

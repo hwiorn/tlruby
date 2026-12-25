@@ -36,6 +36,7 @@ module TLRuby
         attempt do
           made = agent.compact(instructions, signal: cancel) { |event| receive(event) }
           notice(NOTHING_TO_SUMMARIZE) unless made
+          notice(made.error.to_s) if made && made.status == :skipped
         end
         waiting = agent.unqueue.map do |message|
           message.content #: Array[LLM::Text | LLM::Image]

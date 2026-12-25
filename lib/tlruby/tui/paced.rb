@@ -11,6 +11,27 @@ module TLRuby
     class App
       private
 
+      # A message_end hook may have put other content in the place of what
+      # arrived. An entry only grows, so what does not go on from it is taken
+      # off the screen, to be said again whole.
+      def take_back_changed(message)
+        return if @parts.all? { |place, entry| entry.continued_by?(content_at(message, place, entry.kind)) }
+
+        @paced = nil
+        @parts.each_value(&:clear)
+        @parts = {}
+        @glow.clear
+        @glowing = nil
+      end
+
+      # The text of the block at +place+ of +message+, if it is of +kind+.
+      def content_at(message, place, kind)
+        case (block = message.content[place])
+        when LLM::Text then block.text if kind == :assistant
+        when LLM::Thinking then block.thinking if kind == :thinking
+        end
+      end
+
       # Gives +entry+ the +text+ of its block: at an even pace while it is the
       # one that grows, at once otherwise. The words of the status row follow
       # what arrives, not what is shown.

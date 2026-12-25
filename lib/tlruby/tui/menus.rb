@@ -78,7 +78,9 @@ module TLRuby
 
       def new_session
         live = @live or return
-        go_to_session { live.fresh }
+        return if switch_cancelled?("new")
+
+        go_to_session("new") { live.fresh }
         notice("New session started")
       end
 
@@ -278,7 +280,7 @@ module TLRuby
           model = Pickers.cycle(live.models, live.model, by)
           next notice("Only one model available") if !model || Pickers.same?(model, live.model)
 
-          live.use_model(model)
+          live.use_model(model, source: "cycle")
           show_model
           level = live.thinking
           notice("Switched to #{model.id}#{" (thinking: #{level})" if level && level != "off"}")
@@ -319,8 +321,9 @@ module TLRuby
         live = @live or return
         mine = @session&.path
         return notice("Already in this session") if mine && File.identical?(mine, path)
+        return if switch_cancelled?("resume", path)
 
-        go_to_session { live.open(path) }
+        go_to_session("resume") { live.open(path) }
         notice("Resumed session")
         # The pause is asked about before what the command line said goes out.
         offer_to_go_on(held_prompts)
@@ -328,8 +331,10 @@ module TLRuby
 
       def fork_from(id)
         live = @live or return
+        return if fork_cancelled?(id)
+
         said = "" #: String
-        go_to_session do
+        go_to_session("fork") do
           store, said = live.fork(id)
           store
         end
@@ -341,13 +346,14 @@ module TLRuby
         live = @live or return
         leaf, said = Session::Branches.target(session.entries, id)
         return notice("Already at this point") if id == current && !said
-
+        return if tree_cancelled?(id, current)
         # What waited to be sent comes back to the box, as after an interrupt.
         stop_run(@task)
         finish_shell(@task)
         draft = @editor.text
         session, _, agent = live.go_back(leaf)
         take_up_session(session, agent, [])
+        tell_moved(leaf, current)
         written = !draft.strip.empty?
         # /rewind is asked for the message in the box; the tree keeps a draft.
         if said && rewinding && written
@@ -362,19 +368,22 @@ module TLRuby
       # session. What was said while opening it stays in view. What waited to be
       # sent comes back to the box when the run stops, and stays there when the
       # session cannot be gone over to.
-      def go_to_session
+      def go_to_session(reason)
         live = @live or return
         mark = @transcript.mark
         store = yield
         warned = @transcript.since(mark)
         stop_run(@task)
         finish_shell(@task)
+        previous = @session&.path
+        tell_leaving(reason, store.path)
         mark = @transcript.mark
         session, _, agent = live.switch(store)
         @steering.clear
         @follow_ups.clear
         @editor.replace("")
         take_up_session(session, agent, warned + @transcript.since(mark))
+        tell_arrived(reason, previous)
       end
 
       def take_up_session(session, agent, kept)

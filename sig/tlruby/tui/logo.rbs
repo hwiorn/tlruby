@@ -10,7 +10,9 @@ module TLRuby
         STEP_SECONDS: Float
 
         attr_writer height: Integer
+        attr_writer plugins: App?
 
+        @plugins: App?
         @motion: Motion
         @version: String
         @model: String

@@ -306,6 +306,21 @@ class ACPTest < Minitest::Test
     end
   end
 
+  def test_an_editors_prompt_and_tool_calls_pass_the_hooks_of_plugins
+    calls = tool_reply(["t1", "write", { "path" => "made.txt", "content" => "x" }])
+    env = { "TLRUBY_TEST_PLUGINS" => "hooked" }
+    with_app(calls, text_reply("끝"), command: WITH_PLUGINS, env: env) do |app, server, work|
+      app.initialize!
+      session = app.new_session(work)
+
+      assert_equal "end_turn", stop_reason(app.response_to(app.prompt(session, "make it")))
+      sent = JSON.generate(server.requests.last.json.fetch("messages"))
+      assert_includes sent, "make it (rpc)"
+      assert_includes sent, "no writing here"
+      refute_path_exists File.join(work, "made.txt")
+    end
+  end
+
   def test_exits_quietly_and_stops_tools_when_the_app_closes_the_pipe
     calls = tool_reply(["t1", "bash", { "command" => "echo $$ > pid; sleep 30" }])
     with_app(calls) do |app, _server, work|

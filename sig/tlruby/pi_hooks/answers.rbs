@@ -1,0 +1,31 @@
+module TLRuby
+  class PiHooks
+    module Answers
+      class Unusable < StandardError
+      end
+
+      KEYS: Hash[String, Array[Symbol]]
+
+      # untyped: what a hook returned, which nothing has checked yet.
+      def self.apply: (Events::Spec spec, state state, untyped answer) -> [state, bool]
+
+      private
+
+      def self.unusable: (String what) -> bot
+      def self.decided: (state state, fields out, ?fields: fields, ?ended: bool) -> [state, bool]
+      def self.payload: (state state, fields answer) -> [state, bool]
+      def self.tool_call: (state state, fields answer) -> [state, bool]
+      def self.tool_result: (state state, fields answer) -> [state, bool]
+      def self.input: (state state, fields answer) -> [state, bool]
+      def self.context: (state state, fields answer) -> [state, bool]
+      def self.before_agent_start: (state state, fields answer) -> [state, bool]
+      def self.message_end: (state state, fields answer) -> [state, bool]
+      def self.headers: (state state, fields answer) -> [state, bool]
+      def self.user_bash: (state state, fields answer) -> [state, bool]
+
+      # untyped: parts of an answer that are still to be checked.
+      def self.custom?: (untyped said) -> bool
+      def self.blocks?: (untyped list, ?Array[String] types) -> bool # untyped: as custom?
+    end
+  end
+end

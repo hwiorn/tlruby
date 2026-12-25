@@ -9,6 +9,7 @@ require "async"
 require "json"
 require_relative "../image"
 require_relative "../llm/message"
+require_relative "../pi_hooks"
 require_relative "file_queue"
 
 module TLRuby
@@ -230,14 +231,15 @@ module TLRuby
         def name = "tools"
 
         def apply(context)
-          context.service("tools", Pipeline.new(context, asker: @asker))
+          context.service("tools", Pipeline.new(context, asker: @asker, events: context.events))
         end
       end
 
-      def initialize(registry, asker: nil, reporter: nil)
+      def initialize(registry, asker: nil, reporter: nil, events: PiHooks.none)
         @registry = registry
         @asker = asker
         @reporter = reporter
+        @events = events
         @files = FileQueue.new
       end
 
@@ -258,7 +260,7 @@ module TLRuby
 
         tool = found #: _Runnable
         call = traced("tool.prepare", tool, tool_call.arguments) { prepared_call(tool, tool_call) }
-        arguments = gate(tool_call, Arguments.validate(tool.parameters, call))
+        arguments = gate(tool_call, @events.tool_arguments(tool_call, Arguments.validate(tool.parameters, call)))
         return refusal("Operation aborted") if signal&.aborted?
         return arguments if arguments.is_a?(Result)
 
@@ -274,7 +276,7 @@ module TLRuby
         result = one_at_a_time(prepared.changed_path) do
           next refusal("Operation aborted") if signal&.aborted?
 
-          review(prepared.call, run(prepared, signal, &on_update))
+          review(prepared, run(prepared, signal, &on_update))
         end
         sendable(prepared, result, signal)
       end
@@ -327,6 +329,9 @@ module TLRuby
           else return refusal("A tool_call hook returned an unknown verdict: #{verdict.inspect}")
           end
         end
+        blocked, arguments = @events.tool_call(call, arguments)
+        return refusal(blocked) if blocked
+
         questions.each do |question|
           asked = LLM::ToolCall.new(id: call.id, name: call.name, arguments: arguments)
           # An asker that refuses may say why.
@@ -339,10 +344,12 @@ module TLRuby
       def run(prepared, signal)
         running = true
         @registry.hooks("tool_execute").each { |hook| hook.call(prepared.call) }
-        answer = traced("tool.execute", prepared.tool, prepared.arguments) do
-          prepared.tool.execute(prepared.arguments, signal: signal) do |partial|
-            # What a tool reports after it has answered is dropped.
-            yield partial if running && block_given?
+        answer = @events.around_tool(prepared.call, prepared.arguments) do
+          traced("tool.execute", prepared.tool, prepared.arguments) do
+            prepared.tool.execute(prepared.arguments, signal: signal) do |partial|
+              # What a tool reports after it has answered is dropped.
+              yield partial if running && block_given?
+            end
           end
         end
         # A plugin's tool may break its contract, which must not end the run.
@@ -353,11 +360,17 @@ module TLRuby
         running = false
       end
 
-      def review(call, result)
-        @registry.hooks("tool_result").reduce(result) do |current, hook|
+      # What the hooks changed is rid of keys, as the output of a command is.
+      def review(prepared, result)
+        call = prepared.call
+        reviewed = @registry.hooks("tool_result").reduce(result) do |current, hook|
           replacement = hook.call(Outcome.new(call: call, result: current))
           replacement.is_a?(Result) ? replacement : current
         end
+        final = @events.tool_result(call, prepared.arguments, reviewed)
+        return final if final.equal?(result)
+
+        Result.new(PiHooks::Values.masked(final.content), details: final.details, is_error: final.is_error)
       rescue StandardError, ScriptError, SystemStackError => error
         refusal(error.message)
       end
@@ -379,7 +392,7 @@ module TLRuby
         path ? @files.hold(path, &block) : block.call
       end
 
-      def refusal(text) = Result.text(text.empty? ? BLOCKED : text, is_error: true)
+      def refusal(text) = Result.text(text.empty? ? BLOCKED : Hooks.masked(text), is_error: true)
     end
   end
 end

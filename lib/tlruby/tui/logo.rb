@@ -103,8 +103,10 @@ module TLRuby
         STEP_SECONDS = PASS_SECONDS / STEPS
 
         # The rows of the screen, which say whether the stone has room.
-        # @dynamic height=
+        # @dynamic height=, plugins=
         attr_writer :height
+        # Who draws the banner and adds rows under it for plugins, or nil.
+        attr_writer :plugins
 
         # +at+ is when the screen opened.
         def initialize(motion:, version:, model:, folder:, at:)
@@ -115,6 +117,7 @@ module TLRuby
           @since = @keyed = at
           @sent = @crowded = @shown = false
           @height = 0
+          @plugins = nil
           super()
         end
 
@@ -146,7 +149,11 @@ module TLRuby
         def last(width, count, at = nil)
           @crowded = count < Logo.tall(RUBY) + 1 unless @sent
           @shown = true
-          picture(width, (at unless @sent)).last(count)
+          rows = picture(width, (at unless @sent))
+          plugins = @plugins
+          return rows.last(count) unless plugins
+
+          [*rows, *plugins.plugin_banner_rows(width)].last(count)
         end
 
         private
@@ -163,6 +170,10 @@ module TLRuby
 
         # The entry that follows brings its own empty row.
         def rows_at(width, at)
+          drawn = @plugins&.plugin_banner(at: at, text: @folder, width: width, height: @height, began: @since,
+                                          model: @model, version: @version)
+          return drawn if drawn
+
           rows = Logo.rows(width: width, height: @height, motion: @motion, version: @version, model: @model,
                            folder: @folder, at: at, since: @since, keyed: @keyed, compact: @crowded)
           rows.size > 1 ? rows.take(rows.size - 1) : rows

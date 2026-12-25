@@ -1,0 +1,119 @@
+# frozen_string_literal: true
+
+require_relative "hooks"
+require_relative "watch"
+
+module TLRuby
+  # Everything plugins have put into the program, in one place for the kernel.
+  # What holds the screen's part of it and what knows Pi's events is loaded
+  # when first asked for, so that --help loads no more than it did and a run
+  # without a screen loads no screen code of its own accord.
+  class Registry
+    # @dynamic hooks, pi
+    attr_reader :hooks, :pi
+
+    # +report+ is given where it went wrong, "plugin.hook" or "plugin.screen",
+    # and what Watch tells of it.
+    def initialize(report, clock: Watch::MONOTONIC)
+      require_relative "pi_hooks"
+      @report = report
+      @clock = clock
+      # A record each: a place and an effect point may share a name.
+      @watches = [] #: Array[Watch]
+      @hooks = Hooks.new(watch("plugin.hook"))
+      @pi = PiHooks.new(@hooks)
+    end
+
+    def slots
+      @slots ||= begin
+        require_relative "tui/slots"
+        TUI::Slots.new(watch("plugin.screen"))
+      end
+    end
+
+    def parts
+      @parts ||= begin
+        require_relative "tui/parts"
+        TUI::Parts.new(watch("plugin.screen"))
+      end
+    end
+
+    def effects
+      @effects ||= begin
+        require_relative "tui/effect_slots"
+        TUI::EffectSlots.new(watch("plugin.screen"))
+      end
+    end
+
+    # Names a plugin that is tlruby's own, which disableAllHooks leaves on.
+    def built_in(plugin) = @hooks.built_in(plugin)
+
+    # What the setting disableAllHooks does.
+    def disable_plugin_hooks = @hooks.disable
+
+    # A plugin loaded again starts with a clean record.
+    def forget(plugin)
+      @hooks.unmark(plugin)
+      @watches.each { |watch| watch.forget(plugin) }
+    end
+
+    # Which plugin fills what, as [place, part, effect point or hook, plugin,
+    # order]. The built-in parts and effects, which stand under the plugins'
+    # own, come first with :built_in for the plugin.
+    def who
+      screen = [slots.who, parts.who, effects.who].flatten(1)
+      built_in = [*TUI::Parts::CONTRACTS.keys, *TUI::EffectSlots::POINTS].map do |at|
+        [at, :built_in, 0] #: [Symbol, Symbol, Integer]
+      end
+      built_in + screen + hooks.list
+    end
+
+    private
+
+    def watch(where)
+      report = ->(owner, text, error, data) { @report.call(where, owner, text, error, data) }
+      Watch.new(report, clock: @clock).tap { |made| @watches << made }
+    end
+  end
+
+  module Plugin
+    # What a plugin reaches the screen with. Every registration leaves its
+    # disposer with the plugin's context.
+    class Screen
+      def initialize(plugin, context, registry)
+        @plugin = plugin
+        @context = context
+        @registry = registry
+      end
+
+      # A part of a place: draws rows from the state, a width and a room, and
+      # under a tool result from the call as well (TUI::ToolShown). Returns a
+      # handle whose +changed+ asks for it to be drawn again.
+      def place(place, order: 0, &draw)
+        handle = @registry.slots.add(place, plugin: @plugin, order: order, &draw)
+        @context.on_dispose { @registry.slots.remove(handle) }
+        handle
+      end
+
+      # A whole built-in part, written for contract +version+.
+      def replace(part, version:, with:) = keep(@registry.parts.replace(part, plugin: @plugin, version: version, with: with))
+
+      def effect(point, &draw) = keep(@registry.effects.effect(point, plugin: @plugin, &draw))
+
+      def restyle(point, colors: nil, period: nil)
+        keep(@registry.effects.restyle(point, plugin: @plugin, colors: colors, period: period))
+      end
+
+      def without(point) = keep(@registry.effects.off(point, plugin: @plugin))
+
+      def art(point, **picture) = keep(@registry.effects.art(point, plugin: @plugin, **picture))
+
+      private
+
+      def keep(remover)
+        @context.on_dispose { remover.call }
+        nil
+      end
+    end
+  end
+end

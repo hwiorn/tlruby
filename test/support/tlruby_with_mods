@@ -1,0 +1,10 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# exe/tlruby with the plugins named in TLRUBY_TEST_MODS, for the tests only.
+
+$LOAD_PATH.unshift File.expand_path("..", __dir__)
+require_relative "../../lib/tlruby"
+require "support/mods"
+
+exit TLRuby::CLI.run(ARGV, plugins: TestMods.named(ENV.fetch("TLRUBY_TEST_MODS", "")))
