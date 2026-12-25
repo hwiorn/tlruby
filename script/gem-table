@@ -1,0 +1,67 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# Usage: script/gem-table
+# Prints the table of the large ruby, the lines between `TABLE = %w[` and
+# `].freeze` in lib/tlruby/tui/logo.rb. The stone is nine flat facets, taken
+# from the prototype the user approved by eye. The table holds the still light
+# of every half cell; the glint is added when the banner is drawn.
+
+module GemTable
+  COLUMNS = 26
+  ROWS = 22
+  SAMPLES = 4
+  # The moment of the prototype's slow shimmer that the still stone shows.
+  STILL_AT = 0.55
+  SHIMMER_SECONDS = 3.2
+  DEPTH = 1.62
+  DIGITS = [*"0".."9", *"A".."Z", *"a".."z", "+", "/"].join
+
+  # The corners, x from -1 to 1 and y from the top down: the point, the table,
+  # and the girdle.
+  C = [0.0, 1.62].freeze
+  T0 = [-0.56, 0.0].freeze
+  M = [0.0, 0.0].freeze
+  T2 = [0.56, 0.0].freeze
+  G0 = [-1.0, 0.52].freeze
+  G1 = [-0.44, 0.52].freeze
+  GM = [0.0, 0.52].freeze
+  G2 = [0.44, 0.52].freeze
+  G3 = [1.0, 0.52].freeze
+  # A triangle, its own light and its place in the shimmer.
+  FACETS = [
+    [[T0, G0, G1], 0.50, 0.0], [[T0, G1, M], 0.80, 0.9], [[M, G1, G2], 0.62, 1.8],
+    [[M, G2, T2], 0.44, 2.7], [[T2, G2, G3], 0.28, 3.6], [[G0, G1, C], 0.40, 4.4],
+    [[G1, GM, C], 0.66, 5.2], [[GM, G2, C], 0.34, 0.5], [[G2, G3, C], 0.16, 1.4]
+  ].freeze
+
+  def self.inside?(triangle, x, y)
+    sides = triangle.each_index.map do |corner|
+      ax, ay = triangle[corner]
+      bx, by = triangle[(corner + 1) % 3]
+      ((bx - ax) * (y - ay)) - ((by - ay) * (x - ax))
+    end
+    sides.all? { |side| side >= -1e-9 } || sides.all? { |side| side <= 1e-9 }
+  end
+
+  def self.still_light(x, y)
+    _, base, phase = FACETS.find { |triangle, _, _| inside?(triangle, x, y) }
+    base && ((base * 0.8) + (0.16 * Math.cos((2 * Math::PI * STILL_AT / SHIMMER_SECONDS) - phase)) + 0.06)
+  end
+
+  # A half cell is stone when at least half of its samples are.
+  def self.half_cell(column, row)
+    lights = (0...SAMPLES).to_a.product((0...SAMPLES).to_a).filter_map do |i, j|
+      x = ((column + ((i + 0.5) / SAMPLES)) / COLUMNS * 2) - 1
+      y = (row + ((j + 0.5) / SAMPLES)) / ROWS * DEPTH
+      still_light(x, y)
+    end
+    return "." if lights.size * 2 < SAMPLES * SAMPLES
+
+    DIGITS[((lights.sum / lights.size).clamp(0.0, 1.0) * (DIGITS.size - 1)).round]
+  end
+
+  def self.rows = Array.new(ROWS) { |row| Array.new(COLUMNS) { |column| half_cell(column, row) }.join }
+end
+
+puts GemTable.rows

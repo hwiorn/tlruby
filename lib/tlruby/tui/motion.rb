@@ -34,9 +34,10 @@ module TLRuby
 
       def truecolor? = @truecolor
 
-      # :dark or :light where the terminal says, else nil.
-      # @dynamic background
-      attr_reader :background
+      # :dark or :light where the terminal says, else nil. An answer of the
+      # terminal may set it after the start.
+      # @dynamic background, background=
+      attr_accessor :background
 
       # Whether anything moves at all. Full has nothing over subtle yet.
       def moves? = @strength != "off" && !@reduced

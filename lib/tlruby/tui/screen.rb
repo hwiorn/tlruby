@@ -7,6 +7,7 @@
 require "io/console"
 require "ratatui"
 require "tmpdir"
+require_relative "background_query"
 
 module TLRuby
   module TUI
@@ -24,10 +25,23 @@ module TLRuby
       def initialize(env)
         @env = env
         @terminal = nil #: Ratatui::Terminal?
-        @lost = false
+        @lost = @asked = false
+        @background = nil #: Symbol?
+        @typed = ""
       end
 
       def open? = !@terminal.nil?
+
+      # :dark or :light as the terminal said when it was opened first, else nil.
+      # @dynamic background
+      attr_reader :background
+
+      # What was typed while the terminal was asked, given once.
+      def take_typed
+        typed = @typed
+        @typed = ""
+        typed
+      end
 
       # Whether the terminal was found gone, as after its window is closed.
       def lost? = @lost
@@ -47,6 +61,7 @@ module TLRuby
 
       def open
         cooked = IO.console&.console_mode
+        ask_background(cooked) unless @asked || !@env[SKIP_VARIABLE].to_s.empty?
         terminal = @terminal = Ratatui::Terminal.new
         opened = false
         begin
@@ -146,9 +161,29 @@ module TLRuby
         end
       end
 
-      # Asks for the extended keyboard protocol, under a watch that gives the
-      # shell its terminal back should the question never return.
+      # Asks for the extended keyboard protocol.
       def ask_keyboard(terminal, cooked)
+        watched(cooked) { terminal.enable_keyboard_enhancement }
+      end
+
+      # Asks for the background, once in the life of the program and before the
+      # gem's reader can take the answer for keys.
+      def ask_background(cooked)
+        @asked = true
+        tty = IO.console or return
+        # A read on the reactor warns about IO::Buffer.
+        answer = watched(cooked) { Fiber.blocking { BackgroundQuery.ask(tty) } }
+        return unless answer
+
+        @background = answer.background
+        @typed = answer.typed
+      rescue SystemCallError, IOError
+        # A terminal that cannot be asked keeps the colours of an unknown one.
+      end
+
+      # Runs the block under a watch that gives the shell its terminal back
+      # should the question never return.
+      def watched(cooked)
         answered = Thread::Queue.new
         lock = Thread::Mutex.new
         returned = false
@@ -158,7 +193,7 @@ module TLRuby
           lock.synchronize { give_up(cooked) unless returned }
         end
         begin
-          terminal.enable_keyboard_enhancement
+          yield
         ensure
           # Set under the lock, so the watch cannot fire into a running screen.
           lock.synchronize { returned = true }

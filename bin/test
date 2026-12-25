@@ -16,7 +16,10 @@ SUMMARY = /^#{COUNT_NAMES.map { |name| "(\\d+) #{name}" }.join(", ")}/
 
 runtime_check = !ARGV.delete("--rbs").nil?
 files = ARGV.map { |file| File.expand_path(file) }
-files = Dir[File.join(ROOT, "test/**/*_test.rb")].sort if files.empty?
+# typecheck_test.rb runs the whole suite again and takes by far the longest:
+# started last, it would run alone after the others had ended.
+longest = File.join(ROOT, "test/typecheck_test.rb")
+files = Dir[File.join(ROOT, "test/**/*_test.rb")].sort_by { |file| [file == longest ? 0 : 1, file] } if files.empty?
 abort "bin/test: no test files" if files.empty?
 missing = files.reject { |file| File.file?(file) }
 abort "bin/test: no such test file: #{missing.join(", ")}" unless missing.empty?

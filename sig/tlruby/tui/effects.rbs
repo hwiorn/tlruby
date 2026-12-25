@@ -66,6 +66,8 @@ module TLRuby
 
       def initialize: (Motion motion, ?ruby: GemIcon::Cut, ?stone: GemIcon::Stone, ?wave: Wave) -> void
       def moves?: () -> bool
+      def background: () -> Symbol?
+      def repaint: () -> void
       def frame: (Activity activity, at: Float, ?icon: bool) -> Array[Ratatui::Span]
       def marker: (Symbol state, at: Float?, began: Float?, ended: Float?) -> Array[Ratatui::Span]
       def marker_width: (Symbol state) -> Integer

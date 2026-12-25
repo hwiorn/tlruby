@@ -15,7 +15,12 @@ module TLRuby
   module TUI
     STYLES = {
       text: Ratatui::Style.new,
-      user: Ratatui::Style.new.bg(Ratatui::Color.indexed(238)),
+      # What the user said: filled where the background is known, else bold
+      # behind a bar.
+      user_dark: Ratatui::Style.new.bg(Ratatui::Color.indexed(238)),
+      user_light: Ratatui::Style.new.bg(Ratatui::Color.indexed(254)),
+      user: Ratatui::Style.new.add_modifier(:bold),
+      user_bar: Ratatui::Style.new.fg(Ratatui::Color.indexed(168)),
       thinking: Ratatui::Style.new.fg(:dark_gray).add_modifier(:italic),
       heading: Ratatui::Style.new.fg(:yellow).add_modifier(:bold),
       bullet: Ratatui::Style.new.fg(:cyan),
@@ -155,8 +160,9 @@ module TLRuby
         # wrapped again as it grows stays small.
         LINE_BYTES = 2000
 
-        def initialize(kind)
+        def initialize(kind, effects = nil)
           @kind = kind
+          @effects = effects
           @lines = [] #: Array[String]
           @tail = +"".b
           @seen = 0
@@ -242,9 +248,16 @@ module TLRuby
         end
 
         def user_rows(source, inner)
+          background = @effects&.background
+          fill = background && :"user_#{background}"
           Cells.wrap([[source, :user]], inner).map do |row|
+            next Cells.line([["▌", :user_bar], *row]) unless fill
+
             used = Cells.sum(row.sum("") { |text, _| text }.grapheme_clusters)
-            Cells.line([[" ", :user], *row, [" " * Cells.at_least(inner - used + 1, 0), :user]])
+            filled = row.map do |text, _|
+              [text, fill] #: Cells::run
+            end
+            Cells.line([[" ", fill], *filled, [" " * Cells.at_least(inner - used + 1, 0), fill]])
           end
         end
       end
@@ -349,9 +362,24 @@ module TLRuby
       # What was added last, or nil.
       def newest = @entries.last
 
+      # Puts +banner+ and the line +hint+ where the first entry was, which
+      # named the program for a conversation that has no banner.
+      def open_with(banner, hint)
+        said = Said.new(:dim, @effects)
+        said.update(hint)
+        @entries.shift
+        @entries.unshift(banner, said)
+      end
+
+      # Wraps and colours everything anew.
+      def repaint
+        @entries.each(&:forget)
+        @oldest = 0
+      end
+
       # Adds text of +kind+, to which more may be added.
       def said(kind, text = "")
-        entry = Said.new(kind)
+        entry = Said.new(kind, @effects)
         entry.update(text)
         @entries << entry
         entry

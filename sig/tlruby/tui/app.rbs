@@ -68,6 +68,9 @@ module TLRuby
       @typed: bool
       @writing: bool
       @motion: Motion
+      @banner: Logo::Banner?
+      @model: String
+      @folder: String
       @clock: ^() -> Float
       @effects: Effects
       @shown: Float
@@ -100,12 +103,16 @@ module TLRuby
       def ask: (String question, LLM::ToolCall call) -> (bool | String)
       def draw: (_Terminal terminal) -> void
       def due: () -> Float?
+      def greet: () -> void
+      def background: (Symbol? value) -> void
 
       private
 
       def now: () -> Float
       def changed: (?typed: bool) -> void
       def follow: () -> void
+      def effect_due: () -> Float?
+      def banner_due: () -> Float?
       def doing: () -> [Symbol, String, String?]?
       def still_if_asked: () -> void
       def quit: (Integer status) -> void
@@ -113,6 +120,7 @@ module TLRuby
                   CLI::FirstRun first_run) -> Integer
       def watched: () { () -> void } -> void
       def introduce: (Screen screen, CLI::FirstRun first_run) -> void
+      def take_up: (Screen screen) -> void
       def read: (_Keys input) -> void
       def paint: (Screen screen) -> void
       def hear: (IO signals) -> void

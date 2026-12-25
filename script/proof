@@ -550,6 +550,62 @@ def show_images(messages)
   abort "script/proof: the model was not told what changed" unless told
 end
 
+# A new conversation opens with the large ruby, whose light passes until the
+# first message. A terminal that says its background is light gets the deep
+# shades; a continued conversation opens without the banner.
+def open_with_the_banner
+  exec("bundle", "exec", "ruby", __FILE__, "21", chdir: ROOT) unless defined?(Bundler)
+  require_relative "../test/support/pty_screen"
+  Dir.mktmpdir("tlruby-proof") do |home|
+    FakeLLM.run(text: "반갑습니다") do |url, _server|
+      answers = { "?u" => "\e[?0u", "c" => "\e[?62;22c", "11?" => "\e]11;rgb:ffff/ffff/ffff\a" }
+      open_screen(url, home, terminal: answers) do |screen|
+        frames = Array.new(3) { sleep(0.45) && screen.styled.first(13) }
+        puts screen.lines.map(&:rstrip)
+        puts "asked for the background: #{screen.output.include?("\e]11;?")}"
+        puts "name of the program in: #{name_shades(screen).join(" ")}"
+        abort "script/proof: no light passed" unless frames.uniq.size > 1
+        screen.type("안녕")
+        screen.key(:enter)
+        screen.wait_for("반갑습니다")
+        sleep 1.0
+        said = screen.styled.find { |row| row.map(&:first).join.strip == "안녕" }
+        puts "what the user said is filled with colour #{said.first.last.bg}"
+        before = screen.bytes
+        sleep 3.5
+        puts "bytes written in 3.5 s after the first message: #{screen.bytes - before}"
+        abort "script/proof: the light went on" unless screen.bytes == before
+      end
+      open_screen(url, home, args: ["-c"]) do |screen|
+        screen.wait_for("반갑습니다")
+        puts "--- continued", screen.lines.map(&:rstrip).first(4)
+        abort "script/proof: a continued conversation shows the banner" if
+          screen.lines.any? { |line| line.include?("▀" * 12) }
+      end
+    end
+  end
+end
+
+# The full screen in +home+, which ends as it should.
+def open_screen(url, home, args: [], terminal: :kitty)
+  env = FakeLLM.environment(url, home, { "TERM" => "xterm-256color", "COLORTERM" => "truecolor",
+                                         "SSH_CONNECTION" => nil, "SSH_CLIENT" => nil, "SSH_TTY" => nil,
+                                         "NO_COLOR" => nil, "COLORFGBG" => nil })
+  PTYScreen.run(["bundle", "exec", "exe/tlruby", *args], env: env, chdir: ROOT, terminal: terminal) do |screen|
+    screen.wait_for("───")
+    yield screen
+    screen.key(:ctrl_c)
+    screen.key(:ctrl_d)
+    screen.wait_for("DONE")
+    abort "script/proof: the screen did not end as it should" unless screen.restored?
+  end
+end
+
+# The colours of the first cell of each row of the name beside the stone.
+def name_shades(screen)
+  screen.styled[2, 5].map { |row| format("#%02x%02x%02x", *row.drop(31).find { |_, pen| pen.fg.is_a?(Array) }.last.fg) }
+end
+
 SCENES = {
   "1" => lambda do
     run_step("exe/tlruby", "--version", expected_output: "tlruby 0.1.0\n")
@@ -567,7 +623,8 @@ SCENES = {
   "11" => -> { talk_on_the_screen },
   "12" => -> { edit_the_input_box },
   "17" => -> { move_while_working },
-  "20" => -> { send_large_images }
+  "20" => -> { send_large_images },
+  "21" => -> { open_with_the_banner }
 }.freeze
 
 scene = SCENES[ARGV.first] if ARGV.size == 1

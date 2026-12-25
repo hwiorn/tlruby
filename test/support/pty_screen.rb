@@ -96,6 +96,7 @@ class PTYScreen
         control(scanner[1], scanner[2], scanner[4], &asked)
       elsif scanner.scan(/\e\](.*?)(?:\a|\e\\)/m)
         @osc << scanner[1]
+        asked.call("11?") if scanner[1] == "11;?"
       elsif scanner.scan(/\eP.*?\e\\/m) || scanner.scan(/\e[ -\/]*[0-OQ-Z\\^-~]/)
         true
       elsif scanner.check(/\e/)
@@ -250,7 +251,9 @@ class PTYScreen
 
   def initialize(argv, env:, cols:, rows:, chdir:, terminal:, shell:)
     @grid = Grid.new(cols, rows)
-    @answers = ANSWERS.fetch(terminal)
+    # A Hash says what this terminal answers: a String, or an Array of the
+    # pieces it arrives in.
+    @answers = terminal.is_a?(Hash) ? terminal : ANSWERS.fetch(terminal)
     @output = +"".b
     @lock = Thread::Mutex.new
     @changed = Thread::ConditionVariable.new
@@ -435,12 +438,20 @@ class PTYScreen
         @done = true if @output.end_with?("DONE\r\n")
         @changed.broadcast
       end
-      asked.each { |question| type(@answers[question]) if @answers.key?(question) }
+      asked.each { |question| answer(question) }
     end
   rescue EOFError, Errno::EIO, IOError
     @lock.synchronize do
       @done = true
       @changed.broadcast
+    end
+  end
+
+  # Pieces of an answer arrive apart, as over a slow line.
+  def answer(question)
+    Array(@answers[question]).each_with_index do |piece, number|
+      sleep 0.001 unless number.zero?
+      type(piece)
     end
   end
 end

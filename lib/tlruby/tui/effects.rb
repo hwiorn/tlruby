@@ -28,8 +28,9 @@ module TLRuby
       WAVE = Wave.new(
         colors: {
           # Every shade reads at 3 to 1 or better on black and on white, which
-          # leaves little to lightness, so the hue travels.
-          nil => [[214, 112, 40], [236, 90, 130], [220, 64, 90], [184, 96, 230]].freeze,
+          # leaves little to lightness, so the hue travels, within wine, rose
+          # and pink.
+          nil => [[230, 90, 158], [255, 36, 134], [230, 30, 50], [190, 102, 110]].freeze,
           dark: [[255, 222, 230], [240, 100, 140], [214, 58, 96]].freeze,
           light: [[232, 86, 124], [170, 24, 64], [96, 6, 34]].freeze
         }.freeze,
@@ -72,6 +73,13 @@ module TLRuby
       end
 
       def moves? = @motion.moves?
+
+      def background = @motion.background
+
+      # Takes up what the terminal has said since the start.
+      def repaint
+        @wheel = wheel
+      end
 
       # The icon, the words and what goes with them.
       def frame(activity, at:, icon: true)

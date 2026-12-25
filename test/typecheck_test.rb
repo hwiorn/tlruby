@@ -321,6 +321,30 @@ class TypecheckTest < Minitest::Test
   end
 end
 
+# The order in which bin/test starts its files, on stand-ins in a copy of the
+# project.
+class TestOrderTest < Minitest::Test
+  # A test file that only says when it started, and then takes a moment.
+  STAND_IN = <<~RUBY
+    File.write(File.join(__dir__, "started"), "\#{File.basename(__FILE__, "_test.rb")}\\n", mode: "a")
+    sleep 0.5
+    puts "0 runs, 0 assertions, 0 failures, 0 errors, 0 skips"
+  RUBY
+
+  # Three files run at once, so the fourth to start is the last in the queue.
+  def test_starts_the_longest_file_first_and_the_rest_in_name_order
+    ProjectCopy.open do |copy|
+      %w[a b c typecheck].each { |name| copy.write("test/#{name}_test.rb", STAND_IN) }
+      output, status = copy.run("bin/test")
+
+      assert_predicate status, :success?, output
+      started = copy.run("cat", "test/started").first.split
+      assert_equal %w[a b typecheck], started.take(3).sort, started.inspect
+      assert_equal "c", started.last
+    end
+  end
+end
+
 # REQ-TYPE-3: the real bin/test --rbs on a copy of the project.
 class RuntimeTypeCheckTest < Minitest::Test
   include TimedRun

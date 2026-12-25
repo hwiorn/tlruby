@@ -47,7 +47,9 @@ module TLRuby
         @markdown: Markdown
         @tail_rows: Array[Ratatui::Line]?
 
-        def initialize: (Symbol kind) -> void
+        @effects: Effects?
+
+        def initialize: (Symbol kind, ?Effects? effects) -> void
         def update: (String text) -> String
         def forget: () -> void
         def last: (Integer width, Integer count, ?Float? at) -> Array[Ratatui::Line]
@@ -95,6 +97,8 @@ module TLRuby
 
       def initialize: (Effects effects) -> void
       def newest: () -> Entry?
+      def open_with: (Entry banner, String hint) -> void
+      def repaint: () -> void
       def said: (Symbol kind, ?String text) -> Said
       def tool: (String name, Hash[String, LLM::json] arguments, ?began: Float?) -> Tool
       def visible: (Integer width, Integer height, ?at: Float?) -> Array[Ratatui::Line]

@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# Usage: ruby -Ilib -Itest support/frame_times.rb (long_answer | many_messages | effects | long_input)
+# Usage: ruby -Ilib -Itest support/frame_times.rb (long_answer | many_messages | effects | long_input | banner | banner_large)
 # Times frames of the screen and prints what it saw as JSON. It is a process of
 # its own, so that no runtime type check is measured with the frames.
 
@@ -110,6 +110,28 @@ def long_input(_app)
     end
   end
   { times: times, shown: box.screen }
+end
+
+# Three rounds of 480 of the banner's frames while its light passes, on a
+# screen of +width+ by +height+ with the stone of +art+.
+def banner_frames(art, width, height)
+  Array.new(Timing::ROUNDS * 480) do |number|
+    frame = number % 480
+    timed(FRAME_CLOCK) do
+      TLRuby::TUI::Logo.rows(width: width, height: height, motion: COLOUR, version: "0.1.0", model: MODEL,
+                             folder: "~/work/tlruby", at: 100.0 + (frame / 30.0), since: 100.0, art: art)
+    end
+  end
+end
+
+def banner(_app) = { times: banner_frames(TLRuby::TUI::Logo::RUBY, 80, 24), shown: "" }
+
+# The same with a stone of the largest size.
+def banner_large(_app)
+  grid = Array.new(24) { |y| Array.new(32) { |x| ((x + y) % 7) / 7.0 } }
+  art = TLRuby::TUI::GemArt.new(grid: grid, palette: TLRuby::TUI::Logo::RUBY.palette,
+                                highlight: TLRuby::TUI::Logo::RUBY.highlight)
+  { times: banner_frames(art, 80, 40), shown: "" }
 end
 
 COLOUR = TLRuby::TUI::Motion.new({ "COLORTERM" => "truecolor" })

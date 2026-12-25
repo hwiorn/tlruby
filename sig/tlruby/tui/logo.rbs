@@ -1,0 +1,87 @@
+module TLRuby
+  module TUI
+    # The banner at the top of a new conversation.
+    module Logo
+      type row = Array[Ratatui::Span]
+
+      # The banner as the first entry of a new conversation.
+      class Banner < Transcript::Entry
+        STEPS: Integer
+        STEP_SECONDS: Float
+
+        attr_writer height: Integer
+
+        @motion: Motion
+        @version: String
+        @model: String
+        @folder: String
+        @since: Float
+        @keyed: Float
+        @sent: bool
+        @crowded: bool
+        @shown: bool
+        @height: Integer
+        @pictures: Hash[Array[Integer | Symbol | bool | nil], Array[Ratatui::Line]]
+
+        def initialize: (motion: Motion, version: String, model: String, folder: String, at: Float) -> void
+        def sent: () -> void
+        def key: (Float at) -> void
+        def due: (Float at) -> Float?
+        def forget: () -> void
+        def last: (Integer width, Integer count, ?Float? at) -> Array[Ratatui::Line]
+
+        private
+
+        def picture: (Integer width, Float? at) -> Array[Ratatui::Line]
+        def rows_at: (Integer width, Float? at) -> Array[Ratatui::Line]
+      end
+
+      MARGIN: Integer
+      GAP: Integer
+      WIDE_COLUMNS: Integer
+      SPARE_ROWS: Integer
+      PERIOD: Float
+      PASS_SECONDS: Float
+      REST_SECONDS: Float
+      GLINT_SLANT: Float
+      GLINT_FROM: Float
+      GLINT_TO: Float
+      GLINT_WIDTH: Float
+      GLINT_LIGHT: Float
+      DEPTH: Float
+      PLAIN_SHADES: Array[[Float, String]]
+      LETTERS: Array[String]
+      BLOCKS: Hash[String, String]
+      NAME_LEVELS: Hash[Symbol?, Array[Float]]
+      DIGITS: String
+      TABLE: Array[String]
+      RUBY: GemArt
+
+      def self.tall: (GemArt art) -> Integer
+      def self.rows: (width: Integer, height: Integer, motion: Motion, version: String, model: String, folder: String,
+                      ?at: Float?, ?since: Float, ?keyed: Float, ?art: GemArt, ?compact: bool) -> Array[Ratatui::Line]
+      def self.due: (motion: Motion, at: Float?, since: Float, keyed: Float) -> Float?
+      def self.woken: (at: Float, since: Float, keyed: Float) -> Float
+      def self.passing: (Float at, Float since, Float keyed) -> Float?
+
+      private
+
+      def self.moves?: (Motion motion) -> bool
+      def self.following: (Float at, Float since, Float keyed) -> Float?
+      def self.large: (GemArt art, Float? into, Motion motion, Array[String] words, Integer width) -> Array[Ratatui::Line]
+      def self.small: (Float? into, bool truecolor, Array[String] words, Integer width) -> Ratatui::Line
+      def self.centred: (Array[row] rows, Integer height, row blank) -> Array[row]
+      def self.stone: (GemArt art, Float? into, bool truecolor) -> Array[row]
+      def self.lit: (Array[Float?] values, Integer y, Integer columns, Integer height, Float? centre) -> Array[Float?]
+      def self.painted: (Array[Array[Integer]?] tops, Array[Array[Integer]?] bottoms) -> Array[[String, Array[Integer]?, Array[Integer]?]]
+      def self.carved: (Array[Float?] tops, Array[Float?] bottoms) -> Array[[String, Array[Integer]?, Array[Integer]?]]
+      def self.runs: (Array[[String, Array[Integer]?, Array[Integer]?]] cells, bool truecolor) -> row
+      def self.wordmark: (GemArt art, bool truecolor, Symbol? background) -> Array[row]
+      def self.rgb: (Array[Integer] parts) -> Ratatui::Color
+      def self.cut: (row spans, Integer width) -> row
+      def self.ending: (String text, Integer room) -> String
+      def self.head: (Array[String] clusters, Integer room) -> Array[String]
+      def self.cells: (String text) -> Integer
+    end
+  end
+end
