@@ -1063,6 +1063,177 @@
       ]
     },
     {
+      "id": "REQ-CMD-3",
+      "title": "/usage와 /status로 쓴 양과 상태를 본다",
+      "level": "L2",
+      "origin": "user_confirmed",
+      "source_ref": "docs/interviews/2026-12-24-tlruby-design.md#docs/interviews/2026-12-24-tlruby-design.md#명령-목록",
+      "observation": {
+        "given": "대화 중이거나 막 시작했다",
+        "when": "/usage나 /status를 실행한다",
+        "then": "/usage는 모델별 토큰, 캐시, 비용과 문맥이 찬 정도를, /status는 버전, 모델, 생각 수준, 키를 읽은 곳, 폴더, 세션, 읽은 지침 파일을 보여 주고 모델에 요청하지 않는다"
+      },
+      "rows": [
+        {
+          "lens": "input_classes",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/commands_test.rb",
+            "cases": [
+              "아직 답변이 없는 세션의 /usage",
+              "모델을 바꿔 쓴 세션의 /usage",
+              "가격을 모르는 모델의 /usage",
+              "저장하지 않는 세션의 /status",
+              "이름이 있는 세션의 /status"
+            ]
+          }
+        },
+        {
+          "lens": "state_order",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/commands_test.rb",
+            "cases": [
+              "실행 중에 /usage",
+              "/rewind 뒤의 /usage가 되돌리기 전 비용도 센다"
+            ]
+          }
+        },
+        {
+          "lens": "dependency_failure",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/commands_test.rb",
+            "cases": [
+              "문맥 크기를 모르는 모델"
+            ]
+          }
+        },
+        {
+          "lens": "trust_boundary",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/commands_test.rb",
+            "cases": [
+              "API 키는 읽은 곳만 보이고 값은 보이지 않는다"
+            ]
+          }
+        },
+        {
+          "lens": "cost",
+          "closure": {
+            "kind": "out_of_scope",
+            "reason": "이미 메모리에 있는 사용량을 더하는 일이라 따로 재지 않는다"
+          }
+        },
+        {
+          "lens": "observability",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/commands_test.rb",
+            "cases": [
+              "사용 한도로 기다리는 중이면 풀리는 시각을 함께 표시한다"
+            ]
+          }
+        },
+        {
+          "lens": "reach",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/tui_test.rb",
+            "depth": "e2e",
+            "environment": "가짜 LLM 서버와 PTY에서 실제 exe/tlruby 실행"
+          }
+        }
+      ]
+    },
+    {
+      "id": "REQ-CMD-4",
+      "title": "/rewind로 이전 메시지 입력으로 되돌아간다",
+      "level": "L2",
+      "origin": "user_confirmed",
+      "source_ref": "docs/interviews/2026-12-24-tlruby-design.md#docs/interviews/2026-12-24-tlruby-design.md#명령-목록",
+      "observation": {
+        "given": "보낸 메시지가 있는 대화다",
+        "when": "/rewind를 실행하고 메시지를 고른다",
+        "then": "그 메시지를 보내기 전으로 대화가 돌아가고 그 글이 입력창에 들어오며, 되돌린 대화는 세션에 남고 파일은 바뀌지 않는다"
+      },
+      "rows": [
+        {
+          "lens": "input_classes",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/rewind_test.rb",
+            "cases": [
+              "보낸 메시지가 없음",
+              "첫 메시지를 고름",
+              "여러 줄 메시지를 고름",
+              "요약된 부분의 메시지는 목록에 없음"
+            ]
+          }
+        },
+        {
+          "lens": "state_order",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/rewind_test.rb",
+            "cases": [
+              "실행 중에 /rewind",
+              "되돌린 뒤 다시 열기",
+              "입력창에 쓰던 글이 있을 때",
+              "목록에서 Esc"
+            ]
+          }
+        },
+        {
+          "lens": "dependency_failure",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/rewind_test.rb",
+            "cases": [
+              "원본 Pi가 되돌린 세션을 연다"
+            ]
+          }
+        },
+        {
+          "lens": "trust_boundary",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/rewind_test.rb",
+            "cases": [
+              "제어 문자가 든 메시지"
+            ]
+          }
+        },
+        {
+          "lens": "cost",
+          "closure": {
+            "kind": "out_of_scope",
+            "reason": "메시지 목록은 분기 화면과 같은 자료를 쓰고 그 비용은 분기 화면의 시험이 잰다"
+          }
+        },
+        {
+          "lens": "observability",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/rewind_test.rb",
+            "cases": [
+              "파일은 되돌리지 않는다고 표시한다"
+            ]
+          }
+        },
+        {
+          "lens": "reach",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/tui_test.rb",
+            "depth": "e2e",
+            "environment": "가짜 LLM 서버와 PTY에서 실제 exe/tlruby 실행"
+          }
+        }
+      ]
+    },
+    {
       "id": "REQ-COMPACT-4",
       "title": "/compact로 대화를 요약한다",
       "level": "L2",
@@ -6807,7 +6978,8 @@
     "docs/requirements/2026-12-25-tlruby-shell.allium",
     "docs/requirements/2026-12-25-tlruby-mouse.allium",
     "docs/requirements/2026-12-25-tlruby-todo.allium",
-    "docs/requirements/2026-12-25-tlruby-limit.allium"
+    "docs/requirements/2026-12-25-tlruby-limit.allium",
+    "docs/requirements/2026-12-25-tlruby-commands.allium"
   ],
   "approvals": [
     {
