@@ -55,6 +55,8 @@ module TLRuby
       @app: TUI::App?
       @notices: TUI::Notices?
       @listing: String?
+      @folder: String?
+      @lookup: String?
 
       def initialize: (Args args, out: _Output, err: _Output, input: _Input, env: LLM::Anthropic::_Env,
                        tools: Array[String], limits: Agent::Limits?, retries: LLM::Retry::Settings?,
@@ -64,8 +66,8 @@ module TLRuby
       private
 
       def introduce: () -> void
-      def show: (Array[String] prompts, String model, Kernel kernel, Modes::Print::Setup setup, limits: Agent::Limits,
-                 retries: LLM::Retry::Settings?, motion: TUI::Motion) -> Integer
+      def show: (Array[String] prompts, String model, Modes::Print::Setup setup, motion: TUI::Motion)
+                  { (^(String text) -> void notice) -> Live } -> Integer
       def load_config: () -> Config
       def run: (Config config, Session::Store session, Array[String] prompts, Array[LLM::Image] images,
                 String? custom, Array[String] append) -> Integer
@@ -74,6 +76,9 @@ module TLRuby
       def setup: (Choice choice, Session::Store session, Kernel kernel, Config::Connection connection, chosen chosen,
                   String? custom, Array[String] append, Array[LLM::Image] images) -> Modes::Print::Setup
       def open_session: (Config config) -> Session::Store
+      def choosing?: () -> bool
+      def farewell: (TUI::App app, Integer status) -> void
+      def resumed: (String? folder, String? dir, String cwd) -> Session::Store
       def unsaved: (String cwd, String? id) -> Session::Store
       def session_in: (String dir, String cwd, String? id) -> Session::Store
       def fork_session: (String cwd, String? folder, String? dir) -> Session::Store

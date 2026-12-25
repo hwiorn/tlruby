@@ -30,7 +30,10 @@ module TLRuby
       output: Ratatui::Style.new.fg(:gray),
       note: Ratatui::Style.new.fg(:yellow),
       dim: Ratatui::Style.new.fg(:dark_gray),
-      error: Ratatui::Style.new.fg(:red)
+      error: Ratatui::Style.new.fg(:red),
+      # In a list: the item chosen, and the letters of it that were typed.
+      selected: Ratatui::Style.new.fg(:cyan).add_modifier(:bold),
+      match: Ratatui::Style.new.fg(:yellow)
     }.freeze
 
     # Text from the model, tools, file names and errors, with nothing left in it
@@ -361,6 +364,21 @@ module TLRuby
 
       # What was added last, or nil.
       def newest = @entries.last
+
+      # Where the conversation stands, for #since.
+      def mark = @entries.size
+
+      # What was added after +mark+.
+      def since(mark) = @entries.drop(mark)
+
+      # Starts over, for another conversation.
+      def clear
+        @entries = []
+        @oldest = 0
+      end
+
+      # Puts back what #since gave.
+      def add(entries) = @entries.concat(entries)
 
       # Puts +banner+ and the line +hint+ where the first entry was, which
       # named the program for a conversation that has no banner.

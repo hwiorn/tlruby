@@ -15,12 +15,16 @@ require_relative "../cli/first_run"
 require_relative "../llm/message"
 require_relative "../modes/print"
 require_relative "../tools/pipeline"
+require_relative "builtin_commands"
+require_relative "commands"
+require_relative "completion"
 require_relative "editor"
 require_relative "effects"
 require_relative "escape"
 require_relative "history"
 require_relative "keybindings"
 require_relative "logo"
+require_relative "menus"
 require_relative "motion"
 require_relative "screen"
 require_relative "status_line"
@@ -71,7 +75,9 @@ module TLRuby
     # agent, all in one event loop.
     class App
       # A question of a plugin that waits for an answer.
-      Question = Struct.new(:text, :call, :answer)
+      # +choices+ is the window of the answers, and +moved+ says that the arrows
+      # were used on it.
+      Question = Struct.new(:text, :call, :answer, :choices, :moved)
 
       # A narrower screen has no room for the ruby beside the words.
       ICON_COLUMNS = 30
@@ -87,6 +93,7 @@ module TLRuby
       # The keys whose second press does something the first did not.
       PRESSED_TWICE = %w[app.interrupt app.clear].freeze
       # What the bottom row says of a second press: seen without colour too.
+      ANSWER_KEYS = %w[tui.select.up tui.select.down].freeze
       HINT_STYLE = Ratatui::Style.new.add_modifier(:bold).add_modifier(:reversed)
       NO_MODIFIERS = [] #: Array[Symbol]
       # What the status row says of a run that ended as its last answer did.
@@ -102,6 +109,7 @@ module TLRuby
         @effects = Effects.new(motion)
         @transcript = Transcript.new(@effects)
         @status = StatusLine.new(cwd: cwd, model: model, thinking: thinking, home: home)
+        @home = home.to_s
         @keys = keys
         @history = History.new
         @editor = Editor.new(history: @history)
@@ -115,6 +123,15 @@ module TLRuby
         @follow_ups = [] #: Array[String]
         @user = nil #: LLM::UserMessage?
         @question = nil #: Question?
+        @window = nil #: Window?
+        @live = nil #: CLI::Live?
+        @picking = nil #: Array[Array[LLM::Text | LLM::Image]]?
+        @unpicked = false
+        @sessions = nil #: Array[Session::List::Info]?
+        @commands = Commands.new { |text, kind| notice(text, kind) }
+        @completion = Completion.new(@commands)
+        # Copying and compaction are not here yet.
+        BuiltinCommands.register(@commands, self, without: %w[copy compact])
         @running = @retrying = @dirty = @typed = @writing = false
         @drawn = @yielded = @shown = @cost = @flashed = 0.0
         @escape = Escape.new(clock: clock)
@@ -162,10 +179,13 @@ module TLRuby
       # Runs the screen until the user leaves it or a signal ends it, and
       # returns the exit status. +history+ is the conversation gone on with,
       # +prompts+ what to send at once.
-      def run(screen, input, agent:, session:, history:, prompts:, notices:, first_run:, context: nil)
+      def run(screen, input, agent:, session:, history:, prompts:, notices:, first_run:, context: nil, live: nil, pick_session: false)
         @screen = screen
         @agent = agent
         @session = session
+        @live = live
+        # The prompts wait for the session that is still to be chosen.
+        @picking = (prompts if pick_session)
         replay(history)
         greet if history.empty?
         # The instruction files that went into the system prompt.
@@ -235,7 +255,7 @@ module TLRuby
       # which no answer refuses.
       def ask(question, call)
         answer = Thread::Queue.new
-        @question = Question.new(question, call, answer)
+        @question = Question.new(question, call, answer, Picker.yes_no(""), false)
         forget = @cancel&.on_abort { answer << false }
         begin
           changed
@@ -246,6 +266,11 @@ module TLRuby
           changed
         end
       end
+
+      def quit(status = 0) = @quit << status
+
+      # Whether the screen was left with no session chosen for --resume.
+      def unpicked? = @unpicked
 
       def draw(terminal)
         act_on_waiting
@@ -323,8 +348,6 @@ module TLRuby
         [phase, word.to_s, nil] if phase
       end
 
-      def quit(status) = @quit << status
-
       def drive(screen, input, signals, prompts, notices, first_run)
         Sync do |task|
           tasks = [] #: Array[Async::Task]
@@ -336,7 +359,9 @@ module TLRuby
             @task = task
             tasks = [task.async { watched { read(input) } }, task.async { watched { paint(screen) } },
                      task.async { watched { hear(signals) } }, task.async { watched { still_if_asked } }]
-            start(prompts) unless prompts.empty?
+            if @picking then attempt { open_sessions }
+            elsif !prompts.empty? then start(prompts)
+            end
             changed
             @quit.pop
           ensure
@@ -465,13 +490,15 @@ module TLRuby
         typed = typed_text(name, modifiers)
         action = bound(name, modifiers)
         @escape.forget unless PRESSED_TWICE.include?(action)
+        return window_key(name, modifiers, typed) if @window && !PRESSED_TWICE.include?(action)
         # A jump waits for a character, whatever that key does otherwise.
         return @editor.type(typed) if typed && @editor.jumping? && !@search
-        return if searched(action, typed)
+        return if searched(action, typed) || suggestion_key?(name, modifiers)
 
         if action then perform(action, name, modifiers)
         elsif typed then @editor.type(typed)
         end
+        suggest_again(action)
       end
 
       # The text the key puts in, if it puts any in.
@@ -490,22 +517,38 @@ module TLRuby
       end
 
       def paste(text)
+        line = Editor.normalize(text).tr("\n", " ")
+        window = @window
+        return window.picker.type(line) if window
+
         search = @search
-        return search.type(Editor.normalize(text).tr("\n", " ")) if search
+        return search.type(line) if search
 
         @editor.insert_paste(text)
+        @completion.update(@editor)
       end
 
-      # Only y approves; Enter and everything typed do not.
+      # y and n answer, and Esc refuses. Enter answers only with a choice the
+      # arrows were used on, so that one typed ahead approves nothing.
       def reply(name, modifiers)
         question = @question or return
         @escape.forget
         case [name, modifiers]
         when ["y", NO_MODIFIERS] then question.answer << true
         when ["n", NO_MODIFIERS] then question.answer << false
-        else
-          # An Esc closes the question as it does any window, and the run goes on.
-          question.answer << false if @keys.actions(name, modifiers).intersect?(PRESSED_TWICE)
+        else choose_answer(question, @keys.actions(name, modifiers))
+        end
+      end
+
+      def choose_answer(question, found)
+        # An Esc closes the question as it does any window, and the run goes on.
+        return question.answer << false if found.intersect?(PRESSED_TWICE)
+
+        if (action = found.find { |one| ANSWER_KEYS.include?(one) })
+          question.choices.perform(action)
+          question.moved = true
+        elsif question.moved && found.include?("tui.select.confirm")
+          question.answer << (question.choices.selected&.value == true)
         end
       end
 
@@ -522,8 +565,12 @@ module TLRuby
         when "app.editor.external" then edit
         when "app.suspend" then @screen&.suspend
         when "app.history.search" then @search = History::Search.new(@history)
-        when "app.help.show" then notice(@keys.help.join("\n"))
-        else @editor.perform(action)
+        when "app.help.show" then show_hotkeys
+        when "app.model.select" then attempt { open_models("") }
+        when "app.model.cycleForward" then cycle_model(1)
+        when "app.model.cycleBackward" then cycle_model(-1)
+        # A key of a list alone, as Tab, does nothing without one.
+        else @editor.perform(action) if Editor::ACTIONS.key?(action)
         end
       end
 
@@ -560,9 +607,11 @@ module TLRuby
 
       # Does the one thing an Esc does now.
       def interrupt
-        going_on = Escape::State.new(menu: !@search.nil?, retrying: @retrying, working: @running, draft: @editor.text)
+        going_on = Escape::State.new(menu: menu_open?, retrying: @retrying, working: @running, draft: @editor.text,
+                                     branches: true)
         case @escape.next_action(going_on)
-        when :close_menu then @search = nil
+        when :close_menu then close_menu
+        when :open_branches then attempt { open_branches }
         when :cancel_retry, :interrupt then @cancel&.abort!
         when :clear_draft then Escape.clear_draft(@editor, @history)
         end
@@ -570,9 +619,9 @@ module TLRuby
 
       # Ctrl+C clears the input box, and twice in a row quits.
       def clear
-        case @escape.clear_action(menu: !@search.nil?, draft: @editor.text)
+        case @escape.clear_action(menu: menu_open?, draft: @editor.text)
         when :quit then quit(0)
-        when :close_menu then @search = nil
+        when :close_menu then close_menu
         else Escape.clear_draft(@editor, @history)
         end
       end
@@ -587,7 +636,11 @@ module TLRuby
         return unless @agent
 
         text = @editor.submit
-        send_off(text) if text && !text.empty?
+        @completion.close
+        @sessions = nil
+        return if !text || text.empty?
+
+        send_off(text) unless @commands.dispatch(text, running: @running)
       end
 
       # Sends the text, or during a run queues it to steer, as in Pi.
@@ -607,6 +660,7 @@ module TLRuby
         return if text.empty? || !@agent
 
         @editor.replace("")
+        return if @commands.dispatch(text, running: @running)
         return send_off(text) unless @running
 
         @history.add(text)
@@ -683,6 +737,7 @@ module TLRuby
       def give_back(contents)
         restored = Escape.restore(contents, @editor.text)
         @editor.replace(restored.text)
+        @completion.close
         left_behind(restored.images)
       end
 
@@ -705,6 +760,8 @@ module TLRuby
       # kept as it ended.
       def stop_run(task)
         run = @run or return
+        return unless task
+
         @cancel&.abort!
         task.with_timeout(2) { run.wait }
       rescue Async::TimeoutError
@@ -876,22 +933,46 @@ module TLRuby
         @effects.light(frame, glow, rows: first..(ending - 1), width: width)
       end
 
-      # Draws the input box, or the question that waits, above row +under+ and
-      # returns its first row.
+      # Draws the input box with its suggestions, the list window, or the
+      # question that waits, above row +under+ and returns its first row.
       def box(frame, width, under)
         ruled = under >= 3
-        room = under - (ruled ? 2 : 0)
-        lines, cursor = @question ? [question_rows(width, room), nil] : input_rows(width, under)
-        lines = lines.last(Cells.at_least(room, 0))
-        top = under - lines.size - (ruled ? 2 : 0)
+        room = Cells.at_least(under - (ruled ? 2 : 0), 0)
+        lines, cursor = content(width, under, room)
+        lines = lines.last(room)
+        below = suggestion_rows(width, room - lines.size)
+        top = under - below.size - lines.size - (ruled ? 2 : 0)
         first = top + (ruled ? 1 : 0)
         if ruled
           rule = Cells.line([["─" * width, :dim]])
-          [top, under - 1].each { |y| frame.render_widget(rule, Ratatui::Rect.new(0, y, width, 1)) }
+          [top, first + lines.size].each { |y| frame.render_widget(rule, Ratatui::Rect.new(0, y, width, 1)) }
         end
         lines.each_with_index { |line, row| frame.render_widget(line, Ratatui::Rect.new(0, first + row, width, 1)) }
+        below.each_with_index do |line, row|
+          frame.render_widget(line, Ratatui::Rect.new(0, under - below.size + row, width, 1))
+        end
         frame.set_cursor_position(cursor[0], first + cursor[1]) if cursor && !lines.empty?
         Cells.at_least(top, 0)
+      end
+
+      # What stands between the rules, and where the cursor is in it.
+      def content(width, under, room)
+        return [question_rows(width, room), nil] if @question
+
+        window = @window
+        return input_rows(width, under) unless window
+
+        window.picker.resize(width, room)
+        [window.picker.rows.map { |row| Cells.line(row) }, window.picker.cursor]
+      end
+
+      # The suggestions under the input box, in at most +room+ rows.
+      def suggestion_rows(width, room)
+        picker = @completion.picker
+        return Array.new unless picker && room.positive? && !@question && !@window
+
+        @completion.resize(width, room)
+        picker.rows.map { |row| Cells.line(row) }
       end
 
       # The rows of the input box around the cursor, and where it is in them.
@@ -916,10 +997,14 @@ module TLRuby
       def question_rows(width, room)
         question = @question or return []
         hint = Cells.line([[Cells.fit("y = yes, n or esc = no", width), :note]])
+        # The answers are left out where the question itself has no room.
+        question.choices.resize(width, 2)
+        answers = room >= 5 ? question.choices.rows.map { |row| Cells.line(row) } : Array.new
+        room -= answers.size
         each = Cells.at_least((room - 1) / 2, 1)
         arguments = "#{question.call.name} #{JSON.generate(question.call.arguments)}"
         shortened("? #{question.text}", width, each.clamp(1, 4), :tool) +
-          shortened("  #{arguments}", width, (room - 1 - each).clamp(1, 4), :output) + [hint]
+          shortened("  #{arguments}", width, (room - 1 - each).clamp(1, 4), :output) + answers + [hint]
       end
 
       # +text+ on at most +most+ rows, saying how much is left out.

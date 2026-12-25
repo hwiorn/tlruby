@@ -1,0 +1,90 @@
+module TLRuby
+  module TUI
+    class Picker
+      class Item
+        @search: String?
+
+        attr_reader value: untyped # what the list's maker gets back: a path, a Model, a bool
+        attr_reader title: String
+        attr_reader description: String
+        attr_reader marks: Array[String]
+        attr_reader key: String?
+        attr_reader search: String?
+        attr_reader lead: String
+
+        # untyped: what a list's items stand for is its caller's own.
+        def initialize: (value: untyped, title: String, ?description: String, ?marks: Array[String], ?key: String?,
+                         ?search: String?, ?lead: String) -> void # value: see attr_reader
+        def searched: () -> String
+      end
+
+      type run = [String, Symbol]
+      type outcome = :chosen | :cancelled | :handled
+      type side = :column | :right
+
+      MOST: Integer
+      COLUMN: Range[Integer]
+
+      @all: Array[Item]
+      @heading: String
+      @search: bool
+      @side: side
+      @empty: String
+      @highlight: String
+      @most: Integer
+      @selected: Integer
+      @width: Integer
+      @height: Integer
+      @finder: Fuzzy::Search[Item]?
+      @matches: Array[[Item, Fuzzy::Found[Item]?]]
+      @widest: Integer
+
+      attr_accessor loading: bool
+      attr_writer note: String
+
+      @query: String
+      @note: String
+
+      def self.line: (String text) -> String
+      def self.question: (String heading, Array[Item] choices, ?selected: Integer) -> Picker
+      def self.yes_no: (String heading) -> Picker
+
+      def initialize: (?Array[Item] items, ?heading: String, ?search: bool, ?side: side, ?empty: String,
+                       ?highlight: String, ?selected: Integer, ?most: Integer, ?loading: bool, ?note: String) -> void
+      def items: () -> Array[Item]
+      def selected: () -> Item?
+      def add: (Array[Item] items) -> void
+      def type: (String text) -> outcome
+      def perform: (String action) -> outcome?
+      def resize: (Integer width, Integer height) -> void
+      def rows: () -> Array[Array[run]]
+      def cursor: () -> [Integer, Integer]?
+
+      private
+
+      def search_row?: () -> bool
+      def typed: () -> String
+      def heading_rows: () -> Array[Array[run]]
+      def room: (Integer head) -> Integer
+      def capped: (Integer count) -> Integer
+      def page: () -> Integer
+      def item_rows: (Integer shown) -> Array[Array[run]]
+      def nothing: () -> String
+      def status_row: (Integer shown) -> Array[run]?
+      def row: (Item item, Fuzzy::Found[Item]? found, bool chosen) -> Array[run]
+      def beside: (Array[run] label, Array[run] description) -> Array[run]
+      def padded: (Array[run] runs, Integer width) -> Array[run]
+      def cells: (Array[run] runs) -> Integer
+      def clip: (Array[run] runs, Integer wide) -> Array[run]
+      def places: (Item item, Fuzzy::Found[Item]? found) -> [Array[Integer], Array[Integer]]
+      def marked: (String text, Array[Integer] places, Symbol style) -> Array[run]
+      def answer: (String text) -> outcome
+      def erase: () -> :handled
+      def search_again: () -> :handled
+      def refilter: () -> void
+      def label_width: (Item item) -> Integer
+      def step: (Integer by) -> :handled
+      def go: (Integer place) -> :handled
+    end
+  end
+end

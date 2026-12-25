@@ -1,0 +1,348 @@
+# frozen_string_literal: true
+
+# The list window's moving, filtering and columns follow Pi's select list
+# (packages/tui/src/components/select-list.ts at 9d2e941), MIT License,
+# Copyright (c) 2026 Earendil Inc. See NOTICE.
+
+require_relative "../fuzzy"
+require_relative "transcript"
+
+module TLRuby
+  module TUI
+    # The state of a window that lets the user choose: what is listed, what is
+    # searched for and what is chosen. It gives the rows to show as runs of
+    # text with the names of their styles, and does not draw them.
+    class Picker
+      # One thing to choose.
+      class Item
+        # @dynamic value, title, description, marks, key, search, lead
+        attr_reader :value, :title, :description, :marks, :key, :search, :lead
+
+        # +value+ is what the caller gets back. +marks+ are short words after
+        # the title, +key+ a character that chooses the item in a list without
+        # a search, +search+ what is searched when not the title and the
+        # description, and +lead+ what stands before the title while nothing is
+        # searched for.
+        def initialize(value:, title:, description: "", marks: [], key: nil, search: nil, lead: "")
+          @value = value
+          @title = Picker.line(title)
+          @description = Picker.line(description)
+          @marks = marks.map { |mark| Picker.line(mark) }
+          @key = key
+          @search = search && Picker.line(search)
+          @lead = Picker.line(lead)
+        end
+
+        def searched = @search || "#{@title} #{@description}"
+      end
+
+      # One line with nothing in it that a terminal obeys.
+      def self.line(text) = TUI.clean(text).gsub("\n", " ")
+
+      # A question with a few answers, each an Item.
+      def self.question(heading, choices, selected: 0)
+        new(choices, heading: heading, search: false, selected: selected)
+      end
+
+      def self.yes_no(heading)
+        question(heading, [Item.new(value: true, title: "Yes", key: "y"), Item.new(value: false, title: "No", key: "n")])
+      end
+
+      # The most items shown at once.
+      MOST = 10
+      # Where the descriptions start, as in Pi.
+      COLUMN = (12..32)
+
+      # Whether more items are still to come, and what is said under the list.
+      # @dynamic loading, loading=, note=
+      attr_accessor :loading
+      attr_writer :note
+
+      # +side+ is where the descriptions go, :column after the titles or :right
+      # at the edge. +highlight+ marks what the caller has searched for itself
+      # in a list without a search of its own. +empty+ is said of a list that
+      # holds nothing, and +note+ under the list.
+      def initialize(items = [], heading: "", search: true, side: :column, empty: "Nothing to choose",
+                     highlight: "", selected: 0, most: MOST, loading: false, note: "")
+        @all = items.dup
+        @heading = TUI.clean(heading)
+        @search = search
+        @side = side
+        @empty = empty
+        @highlight = highlight
+        @most = most
+        @loading = loading
+        @note = note
+        @query = +""
+        @width = 80
+        @height = 24
+        @finder = nil #: Fuzzy::Search[Item]?
+        refilter
+        @selected = selected.clamp(0, Cells.at_least(@matches.size - 1, 0))
+      end
+
+      # The items the list holds now, those searched for when something is.
+      def items = @matches.map(&:first)
+
+      def selected = @matches[@selected]&.first
+
+      # Takes in more items, keeping the one that is chosen.
+      def add(items)
+        kept = selected
+        @all.concat(items)
+        @finder = nil
+        refilter
+        @selected = @matches.index { |item, _| item.equal?(kept) } || 0
+      end
+
+      # A typed character or a paste. :chosen when it is an item's key.
+      def type(text)
+        return answer(text) unless @search
+
+        @query << Picker.line(text)
+        search_again
+      end
+
+      # What the key named +action+ does: :chosen, :cancelled, :handled, or nil
+      # when it is not the list's.
+      def perform(action)
+        case action
+        when "tui.select.up" then step(-1)
+        when "tui.select.down" then step(1)
+        when "tui.select.pageUp" then go(@selected - page)
+        when "tui.select.pageDown" then go(@selected + page)
+        when "tui.editor.cursorLineStart" then go(0)
+        when "tui.editor.cursorLineEnd" then go(@matches.size - 1)
+        when "tui.editor.deleteCharBackward" then erase
+        when "tui.select.confirm" then selected ? :chosen : :handled
+        when "tui.select.cancel" then :cancelled
+        end
+      end
+
+      # The size of the window from now on.
+      def resize(width, height)
+        @width = width
+        @height = height
+      end
+
+      # The rows of the window, each an Array of [text, style]. The styles are
+      # :text, :dim, :note, :selected and :match.
+      def rows
+        head = heading_rows
+        shown = room(head.size)
+        rows = head.dup
+        rows << clip([["> ", :dim], [typed, :text]], @width) if search_row?
+        rows.concat(item_rows(shown))
+        status = status_row(shown)
+        rows << status if status
+        rows.first(@height)
+      end
+
+      # The column and row of the cursor in the search line, where an input
+      # method composes; nil in a list without a search.
+      def cursor
+        return unless search_row?
+
+        [(2 + Cells.sum(typed.grapheme_clusters)).clamp(0, Cells.at_least(@width - 1, 0)), heading_rows.size]
+      end
+
+      private
+
+      def search_row? = @search && @height >= 2
+
+      # The end of what is searched for, which fits after "> " with the cursor.
+      def typed
+        clusters = @query.grapheme_clusters
+        used = Cells.sum(clusters)
+        used -= Cells.width(clusters.shift.to_s) while used > Cells.at_least(@width - 3, 0)
+        clusters.join
+      end
+
+      # As much of the heading as leaves one item to be seen.
+      def heading_rows
+        return [] if @heading.empty?
+
+        rows = @heading.split("\n").flat_map do |line|
+          blank = [["", :note]] #: Array[run]
+          line.empty? ? [blank] : Cells.wrap([[line, :note]], Cells.at_least(@width, 1))
+        end #: Array[Array[run]]
+        rows.first(Cells.at_least(@height - (search_row? ? 2 : 1), 0)).map { |row| clip(row, @width) }
+      end
+
+      # How many items are shown under +head+ rows of heading.
+      def room(head)
+        free = @height - head - (search_row? ? 1 : 0)
+        status = @loading || !@note.empty? || @matches.size > capped(free)
+        Cells.at_least(capped(free - (status ? 1 : 0)), 1)
+      end
+
+      def capped(count) = count < @most ? count : @most
+
+      def page = room(heading_rows.size)
+
+      def item_rows(shown)
+        return [clip([["  #{nothing}", :dim]], @width)] if @matches.empty?
+
+        first = (@selected - (shown / 2)).clamp(0, Cells.at_least(@matches.size - shown, 0))
+        @matches[first, shown].to_a.map.with_index(first) do |(item, found), place|
+          row(item, found, place == @selected)
+        end
+      end
+
+      def nothing
+        return "loading…" if @loading
+
+        @query.strip.empty? ? @empty : "No matches"
+      end
+
+      def status_row(shown)
+        parts = [] #: Array[String]
+        parts << "(#{@selected + 1}/#{@matches.size})" if @matches.size > shown
+        parts << "loading…" if @loading && !@matches.empty?
+        parts << Picker.line(@note) unless @note.empty?
+        clip([["  #{parts.join(" · ")}", :dim]], @width) unless parts.empty?
+      end
+
+      def row(item, found, chosen)
+        style = chosen ? :selected : :text
+        in_title, in_description = places(item, found)
+        lead = @query.strip.empty? ? item.lead : ""
+        label = [] #: Array[[String, Symbol]]
+        label << [lead, :dim] unless lead.empty?
+        label.concat(marked(item.title, in_title, style))
+        item.marks.each { |mark| label << [" #{mark}", :note] }
+        prefix = [[chosen ? "→ " : "  ", style]] #: Array[[String, Symbol]]
+        description = marked(item.description, in_description, :dim)
+        clip(prefix + beside(label, description), @width)
+      end
+
+      # +label+ with +description+ in its column or at the right edge.
+      def beside(label, description)
+        wide = @width - 2
+        taken = cells(description)
+        return clip(label, wide) if taken.zero?
+
+        if @side == :right
+          return clip(label, wide) if taken + 2 > wide / 2
+
+          padded(clip(label, wide - taken - 2), wide - taken) + description
+        else
+          column = (@widest + 2).clamp(COLUMN.begin, COLUMN.end)
+          return clip(label, wide) unless @width > 40 && wide - column - 2 > 10
+
+          padded(clip(label, column - 2), column) + clip(description, wide - column - 2)
+        end
+      end
+
+      def padded(runs, width)
+        space = [" " * Cells.at_least(width - cells(runs), 0), :text] #: run
+        runs + [space]
+      end
+
+      def cells(runs) = runs.sum { |text, _| Cells.sum(text.grapheme_clusters) }
+
+      # The most of +runs+ that fits in +wide+ cells, marked when something is
+      # left out.
+      def clip(runs, wide)
+        return runs if cells(runs) <= wide
+
+        kept = [] #: Array[[String, Symbol]]
+        left = wide - 1
+        runs.each do |text, style|
+          part = +""
+          full = text.each_grapheme_cluster.any? do |cluster|
+            left -= Cells.width(cluster)
+            next true if left.negative?
+
+            part << cluster
+            false
+          end
+          kept << [part, style] unless part.empty?
+          return wide.positive? ? kept << ["…", style] : [] if full
+        end
+        kept
+      end
+
+      # The places of what was found in the title and in the description, as
+      # indexes of their characters.
+      def places(item, found)
+        if found && !item.search
+          at = found.positions
+          skip = item.title.length + 1
+          [at.select { |place| place < item.title.length }, at.filter_map { |place| place - skip if place >= skip }]
+        else
+          wanted = found ? @query : @highlight
+          return [[], []] if wanted.strip.empty?
+
+          [Fuzzy.match(wanted, item.title)&.positions || [], []]
+        end
+      end
+
+      # +text+ in runs of +style+, with the characters at +places+ marked.
+      def marked(text, places, style)
+        return [] if text.empty?
+        return [[text, style]] if places.empty?
+
+        at = 0
+        runs = [] #: Array[[String, Symbol]]
+        text.each_grapheme_cluster do |cluster|
+          as = places.any? { |place| place >= at && place < at + cluster.length } ? :match : style
+          last = runs.last
+          if last && last[1] == as
+            runs[-1] = [last[0] + cluster, as]
+          else
+            runs << [cluster, as]
+          end
+          at += cluster.length
+        end
+        runs
+      end
+
+      def answer(text)
+        at = @matches.index { |item, _| item.key&.casecmp?(text) }
+        return :handled unless at
+
+        @selected = at
+        :chosen
+      end
+
+      def erase
+        return :handled if @query.empty?
+
+        @query = +@query.grapheme_clusters[0...-1].to_a.join
+        search_again
+      end
+
+      def search_again
+        refilter
+        @selected = 0
+        :handled
+      end
+
+      def refilter
+        @matches =
+          if @query.strip.empty?
+            @all.map { |item| [item, nil] }
+          else
+            finder = @finder ||= Fuzzy::Search.new(@all) { |item| item.searched }
+            finder.filter(@query).map { |found| [found.item, found] }
+          end #: Array[[Item, Fuzzy::Found[Item]?]]
+        @widest = @matches.map { |item, _| label_width(item) }.max || 0
+      end
+
+      def label_width(item)
+        Cells.sum(item.title.grapheme_clusters) + item.marks.sum { |mark| Cells.sum(mark.grapheme_clusters) + 1 }
+      end
+
+      def step(by)
+        @selected = (@selected + by) % @matches.size unless @matches.empty?
+        :handled
+      end
+
+      def go(place)
+        @selected = place.clamp(0, Cells.at_least(@matches.size - 1, 0))
+        :handled
+      end
+    end
+  end
+end

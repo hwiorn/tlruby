@@ -1,0 +1,106 @@
+module TLRuby
+  # Matching as Pi does it for its search lists.
+  module Fuzzy
+    BOUNDARY: String
+    SEPARATOR_HERE: Regexp
+    MASK: String
+    WIDE_SPACE: Regexp
+    WIDE_SPACE_LEAD: Regexp
+
+    class Match
+      attr_reader score: Float
+      # The places of the matched characters in the text, in order.
+      attr_reader positions: Array[Integer]
+
+      def initialize: (Float score, Array[Integer] positions) -> void
+    end
+
+    # One item of a filtered list with where it matched.
+    class Found[T]
+      attr_reader item: T
+      attr_reader score: Float
+
+      @tokens: Array[Token]
+      @lower: String
+
+      def initialize: (T item, Float score, Array[Token] tokens, String lower) -> void
+      def positions: () -> Array[Integer]
+    end
+
+    # A list being searched as the query is typed.
+    class Search[T]
+      # What one word of the query scored so far.
+      class Word
+        attr_reader token: Token
+        # By place in the list: the score, false for no match, nil for not yet
+        # looked at.
+        attr_reader scores: Array[Float | false | nil]
+
+        def initialize: (Token token, Array[Float | false | nil] scores) -> void
+        def at: (Integer place, String lower) -> (Float | false)
+      end
+
+      @items: Array[T]
+      @lowers: Array[String]
+      @plains: Array[String?]
+      @words: Hash[String, Word]
+
+      def initialize: (Array[T] items) { (T item) -> String } -> void
+      def filter: (String query) -> Array[Found[T]]
+
+      private
+
+      def forget: (Array[String] typed) -> void
+      def word: (String typed) -> Word
+      def matching: (Array[Word] words) -> Array[Integer]
+      def plain_at: (Integer place) -> String
+      def total: (Array[Word] words, Integer place) -> Float
+      def found: (Integer place, Float score, Array[Token] tokens) -> Found[T]
+    end
+
+    # One word of a query as it is typed.
+    class Pattern
+      ANCHOR: Regexp
+      SHORT_ANCHOR: Integer
+
+      @text: String
+      @chars: Array[String]
+      @anchor: String
+      @at_boundary: Regexp?
+      @after: Array[bool]
+      @runs: Array[Float?]
+
+      def initialize: (String text) -> void
+      def score: (String lower) ?{ (Integer start) -> void } -> Float?
+      def positions: (String lower) -> Array[Integer]
+
+      private
+
+      def walk: (String lower, Integer from, ?Array[Integer]? into) -> Float?
+      def overtaken?: (String lower, Integer start, Integer later) -> bool
+      def run_score: (String lower, Integer start) -> Float
+      def starts?: (String lower, Integer place) -> bool
+    end
+
+    # A word of a query, also read with its letters and digits the other way.
+    class Token
+      SWAPS: Array[Regexp]
+      SWAP_PENALTY: Integer
+
+      @plain: bool
+      @pattern: Pattern
+      @swapped: Pattern?
+
+      def initialize: (String text) -> void
+      def plain?: () -> bool
+      def score: (String lower) ?{ (Pattern winner) -> void } -> Float?
+      def positions: (String lower) -> Array[Integer]
+    end
+
+    def self.match: (String query, String text) -> Match?
+    def self.words: (String query) -> Array[String]
+    def self.lower: (String text) -> String
+    def self.plain: (String lower) -> String
+    def self.positions: (Array[Token] tokens, String lower) -> Array[Integer]
+  end
+end

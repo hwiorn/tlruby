@@ -78,7 +78,8 @@ module TLRuby
 
       # Another model, from the next request on. What is being asked for now is
       # answered by the model it went to.
-      def change(client:, model:, thinking:, spec: nil)
+      def change(client:, model:, thinking:, spec: nil, system_prompt: @system_prompt)
+        @system_prompt = system_prompt
         @client = client
         @model = model
         @thinking = thinking

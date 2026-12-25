@@ -25,6 +25,8 @@ module TLRuby
 
       def initialize: () -> void
       def add: (String text) -> void
+      def clear: () -> void
+
       def size: () -> Integer
       def []: (Integer place) -> String?
       def matching: (String query) -> Array[String]

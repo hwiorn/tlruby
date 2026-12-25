@@ -29,7 +29,12 @@ class KeybindingsTest < Minitest::Test
     "app.interrupt" => %w[escape], "app.clear" => %w[ctrl+c], "app.exit" => %w[ctrl+d],
     "app.suspend" => %w[ctrl+z], "app.editor.external" => %w[ctrl+g],
     "app.message.followUp" => %w[alt+enter], "app.message.dequeue" => %w[alt+up],
-    "app.history.search" => %w[ctrl+r], "app.help.show" => %w[?]
+    "app.history.search" => %w[ctrl+r], "app.help.show" => %w[?],
+    "tui.input.tab" => %w[tab], "tui.select.up" => %w[up], "tui.select.down" => %w[down],
+    "tui.select.pageUp" => %w[pageUp], "tui.select.pageDown" => %w[pageDown],
+    "tui.select.confirm" => %w[enter], "tui.select.cancel" => %w[escape ctrl+c],
+    "app.model.select" => %w[ctrl+l], "app.model.cycleForward" => %w[ctrl+p],
+    "app.model.cycleBackward" => %w[shift+ctrl+p]
   }.freeze
 
   def test_keeps_pis_keys_and_adds_its_own
@@ -240,15 +245,16 @@ class KeybindingsTest < Minitest::Test
   end
 
   def test_a_question_mark_in_an_empty_input_shows_the_keys_that_are_set
-    keys = keybindings("tui.editor.undo" => "ctrl+x", "app.model.select" => "ctrl+l")
+    keys = keybindings("tui.editor.undo" => "ctrl+x", "app.thinking.cycle" => "ctrl+y")
     box = InputBox.new(width: 100, height: 40, keys: keys)
     box.press("?")
 
     shown = box.rows.map(&:strip).join(" ")
     ["ctrl+x undo", "enter send", "shift+enter, ctrl+j new line", "alt+enter send after this run",
-     "ctrl+r search history", "? show these keys", "ctrl+c clear"].each { |entry| assert_includes shown, entry }
+     "ctrl+r search history", "? show these keys", "ctrl+c clear",
+     "ctrl+l choose a model"].each { |entry| assert_includes shown, entry }
     assert_equal "", box.text
-    ["ctrl+l", "ctrl+v", "shift+tab", "ctrl+p", "alt+a"].each { |key| refute_match(/#{Regexp.escape(key)}(?![A-Za-z])/, shown) }
+    ["ctrl+v", "shift+tab", "alt+a"].each { |key| refute_match(/#{Regexp.escape(key)}(?![A-Za-z])/, shown) }
   end
 
   def test_the_view_lists_every_action_that_has_a_key_and_no_other
@@ -277,7 +283,7 @@ class KeybindingsTest < Minitest::Test
   end
 
   def test_a_key_bound_to_an_action_tlruby_does_not_have_is_still_typed
-    box = InputBox.new(keys: keybindings("app.model.select" => "x")).type("x")
+    box = InputBox.new(keys: keybindings("app.thinking.cycle" => "x")).type("x")
 
     assert_equal "x", box.text
   end

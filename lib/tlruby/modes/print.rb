@@ -42,10 +42,9 @@ module TLRuby
 
       # The session, the conversation it goes on with and the loop that takes it
       # further, in every mode. +notice+ is told what the loop has to say.
-      def self.start(model, kernel, limits:, retries:, setup:, notice:)
+      def self.start(model, kernel, limits:, retries:, setup:, notice:, client: kernel.service("llm"))
         session = kernel.service("session") #: Session::Store
         history = session.resume
-        client = kernel.service("llm")
         session.start(provider: client.provider, model: model, thinking: setup.thinking, asked: setup.asked)
         pipeline = kernel.service("tools") #: Tools::Pipeline
         agent = Agent::Loop.new(client: client, pipeline: pipeline, model: model, messages: history,

@@ -45,6 +45,8 @@ module TLRuby
       def acp?: () -> bool
       def print?: () -> bool
       def continue?: () -> bool
+      def resume: () -> String?
+      def resume?: () -> bool
       def help?: () -> bool
       def version?: () -> bool
       def no_session?: () -> bool
@@ -64,12 +66,15 @@ module TLRuby
       def named: (String argument) -> void
       def value: (String option) -> String?
       def print_option: () -> void
+      def resume_option: () -> void
+      def resume_named: (String session) -> void
       def mode_option: () -> void
       def name_option: (String option) -> void
       def thinking_option: () -> void
       def tools_option: (String option, Symbol list) -> void
       def later: (String option) -> void
       def check: () -> void
+      def check_resume: () -> void
       def check_together: (String option, Array[String?] others) -> void
     end
   end

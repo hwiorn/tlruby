@@ -68,6 +68,7 @@ module TLRuby
         return unless screen
 
         require_relative "tui/app"
+        require_relative "cli/live"
         # From here on a warning goes where the screen can show it.
         @err = @notices = TUI::Notices.new(err)
       end
@@ -77,6 +78,7 @@ module TLRuby
       # names is read before, from where it was typed.
       def call
         require_relative "cli/choice"
+        require_relative "session/list"
         here = Dir.pwd
         attached, images = files
         prompts = prompts(attached)
@@ -104,7 +106,8 @@ module TLRuby
         choice = Choice.new(@args, config: config, home: @home, cwd: Dir.pwd, tools: @tools, warnings: @err)
         config.notices.each { |notice| choice.say(notice) }
         name = @args.name
-        session.rename(name) if name
+        # With a session still to be chosen, the name is for the chosen one.
+        session.rename(name) if name && !choosing?
         chosen = choice.model(session.model)
         provider, = chosen
         # The screen is not opened only to fail at the first message.
@@ -129,7 +132,11 @@ module TLRuby
           retries = @retries || config.retry
           if @notices
             motion = TUI::Motion.new(@env, strength: config.motion)
-            show(prompts, chosen[1], kernel, setup, limits: limits, retries: retries, motion: motion)
+            show(prompts, chosen[1], setup, motion: motion) do |notice|
+              Live.new(@args, config: config, choice: choice, kernel: kernel, chosen: chosen, setup: setup,
+                              folder: @folder, custom: custom, append: append, limits: limits, retries: retries,
+                              home: @home, warnings: @err, notice: notice)
+            end
           else
             converse(prompts, chosen[1], kernel, setup, limits: limits, retries: retries)
           end
@@ -174,34 +181,65 @@ module TLRuby
       end
 
       # The full screen, until the user leaves it.
-      def show(prompts, model, kernel, setup, limits:, retries:, motion:)
+      def show(prompts, model, setup, motion:)
         app = @app = TUI::App.new(cwd: Dir.pwd, model: model, thinking: setup.thinking, home: @home,
                                 keys: TUI::Keybindings.load(@home, @env), motion: motion)
-        session, history, agent = Modes::Print.start(model, kernel, limits: limits, retries: retries, setup: setup,
-                                                                    notice: ->(text) { app.notice(text) })
+        live = yield ->(text) { app.notice(text) }
+        session, history, agent = live.start
         contents = prompts.map { |prompt| [LLM::Text.new(prompt)] } #: Array[Array[LLM::Text | LLM::Image]]
         contents.first&.concat(setup.images)
         # untyped: at a terminal the input is an IO, which can be waited for.
         keys = @input #: untyped
         notices = @notices #: TUI::Notices
-        app.run(TUI::Screen.new(@env), keys, agent: agent, session: session, history: history, prompts: contents,
-                                             notices: notices, first_run: FirstRun.new(@home),
-                                             context: @listing)
+        status = app.run(TUI::Screen.new(@env), keys, agent: agent, session: session, history: history,
+                                                      prompts: contents, notices: notices,
+                                                      first_run: FirstRun.new(@home), context: @listing, live: live,
+                                                      pick_session: choosing?)
+        farewell(app, status)
+        status
       rescue StandardError => error
         # The terminal is restored by now, and the text may come from anywhere.
         raise Refused, TUI.clean(error.message)
+      end
+
+      # --resume without a session: the screen opens with the list of them.
+      def choosing? = @args.resume? && !@args.resume
+
+      # What is said on the normal screen once the full one is left, unless the
+      # terminal is gone.
+      def farewell(app, status)
+        return if status == 128 + Signal.list.fetch("HUP")
+        return @out.puts("No session selected") if app.unpicked?
+
+        command = Session::List.command_to_reopen(app.session, folder: @lookup)
+        @out.puts("Resume this session with: #{command}") if command
+      end
+
+      # The session --resume names, or one that nothing is written to while it
+      # is still to be chosen.
+      def resumed(folder, dir, cwd)
+        named = @args.resume
+        return dir ? Session::Store.create(dir, cwd: cwd, warnings: @err) : unsaved(cwd, nil) unless named
+
+        path = Session::List.find(named, home: @home, cwd: cwd, folder: folder)
+        Session::Store.open(path, cwd: cwd, warnings: @err)
       end
 
       # As in Pi, --no-session wins over --session.
       def open_session(config)
         cwd = Dir.pwd
         id = @args.session_id
-        return Session::Store.memory(cwd: cwd, id: id) if @args.no_session?
-
         given = @args.session_dir
         folder = given ? File.expand_path(given) : config.session_dir
         dir = folder || (Session::Store.folder(@home, cwd) unless @home.empty?)
+        # Where the screen looks for the sessions to resume, and where --resume
+        # will look when tlruby is started here again.
+        @folder = dir
+        @lookup = config.session_dir || (Session::Store.folder(@home, cwd) unless @home.empty?)
+        return Session::Store.memory(cwd: cwd, id: id) if @args.no_session?
+
         return fork_session(cwd, folder, dir) if @args.fork
+        return resumed(folder, dir, cwd) if @args.resume?
 
         # An empty name is no name, as in Pi.
         argument = @args.session.to_s
@@ -308,6 +346,8 @@ module TLRuby
       # As in Pi: print mode when asked for, and whenever input or output is
       # not a terminal.
       screen = !(args.mode == "json" || args.print? || !terminal?(input) || !terminal?(out))
+      raise Refused, "--resume without a session needs a terminal" if args.resume? && !args.resume && !screen
+
       Start.new(args, out: out, err: err, input: input, env: env, tools: tools, limits: limits, retries: retries,
                       plugins: plugins, screen: screen).call
     rescue Interrupt
@@ -334,7 +374,8 @@ module TLRuby
 
     # What only a run with a prompt of its own can use.
     def self.beside_acp(args)
-      { "--print" => args.print?, "--mode" => args.mode, "--continue" => args.continue?, "--session" => args.session,
+      { "--print" => args.print?, "--mode" => args.mode, "--continue" => args.continue?, "--resume" => args.resume?,
+        "--session" => args.session,
         "--session-id" => args.session_id, "--fork" => args.fork, "--name" => args.name,
         "messages" => !args.messages.empty?, "@files" => !args.file_args.empty? }.select { |_, given| given }.keys
     end

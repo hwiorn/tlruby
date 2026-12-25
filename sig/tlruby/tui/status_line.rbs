@@ -7,7 +7,11 @@ module TLRuby
       @tokens: Usage::Tally
 
       def initialize: (cwd: String, model: String, thinking: String?, ?home: String?) -> void
+      def show: (model: String, thinking: String?) -> void
+
       def add: (LLM::Usage usage) -> void
+
+      def reset: () -> void
       def line: (Integer width, ?Array[Ratatui::Span] lead) -> Ratatui::Line
 
       private

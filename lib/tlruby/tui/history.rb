@@ -55,6 +55,9 @@ module TLRuby
         @entries.pop if @entries.size > LIMIT
       end
 
+      # Forgets everything, for another conversation.
+      def clear = @entries.clear
+
       def size = @entries.size
 
       def [](place) = @entries[place]

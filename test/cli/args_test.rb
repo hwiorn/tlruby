@@ -11,7 +11,7 @@ require "tlruby"
 
 class ArgsTest < Minitest::Test
   # Options and commands Pi has and tlruby does not.
-  LATER = [["-r"], ["--resume"], ["--models", "a,b"], ["--list-models"], ["--export", "x.jsonl"], ["-e", "x.ts"],
+  LATER = [["--models", "a,b"], ["--list-models"], ["--export", "x.jsonl"], ["-e", "x.ts"],
            ["--extension", "x.ts"], ["--skill", "x"], ["--prompt-template", "x"], ["--theme", "dark"],
            ["--use-theme", "dark"], ["--tui-mode", "regular"], ["-a"], ["--approve"]].freeze
   VALUE_OPTIONS = %w[--provider --model --api-key --system-prompt --append-system-prompt --session --session-id
@@ -59,13 +59,6 @@ class ArgsTest < Minitest::Test
       assert errors.first.start_with?("#{argv.first} is not supported by tlruby yet"), errors.first
     end
     assert_error "--mode rpc is not supported by tlruby yet", "--mode", "rpc"
-  end
-
-  def test_resume_says_what_to_use_instead
-    %w[-r --resume].each do |option|
-      assert_error "#{option} is not supported by tlruby yet. Continue the newest session with -c, " \
-                   "or open one with --session <path|id>", option
-    end
   end
 
   def test_pi_s_subcommands_are_named_when_they_come_first

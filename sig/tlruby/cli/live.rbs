@@ -1,0 +1,63 @@
+module TLRuby
+  module CLI
+    class Live
+      type restored = [TUI::Pickers::Model, Models::Model?, Modes::Print::_Provided, String?, String?]
+
+      @args: Args
+      @config: Config
+      @choice: Choice
+      @kernel: Kernel
+      @spec: Models::Model?
+      @client: Modes::Print::_Provided
+      @asked: String?
+      @wanted: String?
+      @prompt: String?
+      @folder: String?
+      @home: String
+      @name: String?
+      @choosing: bool
+      @cwd: String
+      @custom: String?
+      @append: Array[String]
+      @limits: Agent::Limits
+      @retries: LLM::Retry::Settings?
+      @warnings: Kernel::_Warnings
+      @notice: ^(String text) -> void
+      @session: Session::Store
+      @agent: Agent::Loop?
+
+      attr_reader model: TUI::Pickers::Model
+      attr_reader thinking: String?
+
+      def initialize: (Args args, config: Config, choice: Choice, kernel: Kernel, chosen: chosen,
+                       setup: Modes::Print::Setup, folder: String?, custom: String?, append: Array[String],
+                       limits: Agent::Limits, retries: LLM::Retry::Settings?, home: String, warnings: Kernel::_Warnings,
+                       notice: ^(String text) -> void) -> void
+      def start: () -> [Session::Store, Array[LLM::message], Agent::Loop]
+      def models: () -> Array[TUI::Pickers::Model]
+      def use_model: (TUI::Pickers::Model model) -> void
+      def thinking_levels: () -> Array[String]
+      def use_thinking: (String level) -> void
+      def fresh: () -> Session::Store
+      def open: (String path) -> Session::Store
+      def fork: (String id) -> [Session::Store, String]
+      def saved: () -> Session::List?
+      def sessions: () -> Array[Session::List::Info]
+      def find: (String argument) -> String
+      def switch: (Session::Store store) -> [Session::Store, Array[LLM::message], Agent::Loop]
+      def go_back: (String? id) -> [Session::Store, Array[LLM::message], Agent::Loop]
+
+      private
+
+      def written: () -> String?
+      def listed: (Models::Model? spec) -> Models::Model?
+      def reach: (String provider, String id) -> [Models::Model?, Modes::Print::_Provided, Config::Connection]
+      def level_for: (Models::Model? spec, Config::Connection connection) -> String?
+      def take: (TUI::Pickers::Model model, Models::Model? spec, Modes::Print::_Provided client, String? thinking) -> void
+      def change: () -> void
+      def restored: (Session::Store store) -> restored?
+      def take_over: (Session::Store store) -> restored?
+      def adopt: (Session::Store store, restored? restored) -> void
+    end
+  end
+end

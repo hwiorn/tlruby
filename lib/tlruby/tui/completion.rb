@@ -1,0 +1,128 @@
+# frozen_string_literal: true
+
+# The list of suggestions under the input box behaves as Pi's autocomplete
+# (packages/tui/src/autocomplete.ts and components/editor.ts at 9d2e941), MIT
+# License, Copyright (c) 2026 Earendil Inc. See NOTICE.
+
+require_relative "commands"
+
+module TLRuby
+  module TUI
+    # The suggestions while a command is typed: the names after "/", then what
+    # the command offers for its argument. It reads and writes the editor and
+    # does not draw.
+    class Completion
+      # As many as Pi shows at once.
+      MOST = 5
+
+      # The list that is open, or nil.
+      # @dynamic picker
+      attr_reader :picker
+
+      def initialize(commands)
+        @commands = commands
+        @picker = nil #: Picker?
+        # What is replaced by a choice, and whether it is an argument.
+        @typed = ""
+        @argument = false
+        # The text and cursor the list was made for, and those it was closed at.
+        @at = @dismissed = nil #: [String, [Integer, Integer]]?
+        @width = 80
+        @height = 24
+      end
+
+      def resize(width, height)
+        @width = width
+        @height = height
+        @picker&.resize(width, height)
+      end
+
+      # To be called when text has been typed, pasted or erased.
+      def update(editor)
+        return close if state(editor) == @dismissed
+
+        @dismissed = nil
+        @at = state(editor)
+        @picker = list(before_cursor(editor))
+      end
+
+      def close
+        @picker = nil
+      end
+
+      # What the key named +action+ does to the list: :handled, :submit when the
+      # line is now a command to send, or nil when the key is not the list's.
+      def perform(action, editor)
+        picker = @picker
+        unless picker && state(editor) == @at
+          close
+          return (:handled if action == "tui.input.tab" && reopen(editor))
+        end
+
+        case action
+        when "tui.select.cancel" then dismiss(editor)
+        when "tui.input.tab" then apply(editor, picker)
+        when "tui.select.confirm" then confirm(editor, picker)
+        when "tui.select.up", "tui.select.down", "tui.select.pageUp", "tui.select.pageDown"
+          picker.perform(action)
+          :handled
+        end
+      end
+
+      private
+
+      def state(editor) = [editor.text, editor.cursor]
+
+      def reopen(editor)
+        @dismissed = nil
+        update(editor)
+        @picker
+      end
+
+      def dismiss(editor)
+        close
+        @dismissed = state(editor)
+        :handled
+      end
+
+      def confirm(editor, picker)
+        argument = @argument
+        apply(editor, picker)
+        argument ? :handled : :submit
+      end
+
+      def apply(editor, picker)
+        item = picker.selected
+        return :handled unless item
+
+        @typed.grapheme_clusters.size.times { editor.perform("tui.editor.deleteCharBackward") }
+        editor.insert_paste(@argument ? item.value.to_s : "/#{item.value} ")
+        close
+        :handled
+      end
+
+      # The text of the first line up to the cursor, or nil on a later line.
+      def before_cursor(editor)
+        row, col = editor.cursor
+        editor.text.split("\n", -1).fetch(0, "")[0, col] if row.zero?
+      end
+
+      def list(before)
+        typed = before.to_s.lstrip
+        return unless typed.start_with?("/")
+
+        name, argument = typed.delete_prefix("/").split(/ /, 2)
+        @argument = !argument.nil?
+        @typed = argument || typed
+        items = argument ? @commands.arguments(name.to_s, argument) : @commands.suggest(name.to_s).map(&:item)
+        shown(items, argument || name.to_s) unless items.empty?
+      end
+
+      def shown(items, wanted)
+        picker = Picker.new(items, search: false, highlight: wanted, most: MOST)
+        picker.resize(@width, @height)
+        picker
+      end
+    end
+  end
+end

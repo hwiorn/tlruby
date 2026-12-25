@@ -97,6 +97,14 @@ module TLRuby
 
       def initialize: (Effects effects) -> void
       def newest: () -> Entry?
+
+      def mark: () -> Integer
+
+      def since: (Integer mark) -> Array[Entry]
+
+      def clear: () -> void
+
+      def add: (Array[Entry] entries) -> void
       def open_with: (Entry banner, String hint) -> void
       def repaint: () -> void
       def said: (Symbol kind, ?String text) -> Said

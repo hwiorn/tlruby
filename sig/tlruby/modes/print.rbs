@@ -22,8 +22,14 @@ module TLRuby
                           LLM::Retry::Settings? retries, CLI::_Output err, Setup setup) ?{ (Agent::Event) -> void } -> [Integer, Agent::Loop]
       def self.clean: (String text) -> String
 
+      # A client that also says which provider it asks.
+      interface _Provided
+        include Agent::Loop::_Client
+        def provider: () -> String
+      end
+
       def self.start: (String model, Kernel kernel, limits: Agent::Limits, retries: LLM::Retry::Settings?, setup: Setup,
-                       notice: ^(String text) -> void) -> [Session::Store, Array[LLM::message], Agent::Loop]
+                       notice: ^(String text) -> void, ?client: _Provided) -> [Session::Store, Array[LLM::message], Agent::Loop]
       def self.ask: (Agent::Loop agent, Session::Store session, Array[LLM::Text | LLM::Image] content,
                      ?signal: Tools::_Signal?) ?{ (Agent::Event) -> void } -> void
       def self.retry_line: (Agent::Event event) -> String

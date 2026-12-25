@@ -1,0 +1,50 @@
+module TLRuby
+  module TUI
+    class Commands
+      type source = :builtin | :skill | :template | :mod
+      type completions = ^(String typed) -> Array[Picker::Item]
+      type runner = ^(String argument) -> void
+      type disposer = ^() -> void
+      type notice = ^(String text, Symbol kind) -> void
+
+      class Command
+        @arguments: bool
+        @during_run: bool
+
+        attr_reader name: String
+        attr_reader description: String
+        attr_reader argument_hint: String
+        attr_reader source: source
+        attr_reader completions: completions?
+        attr_reader run: runner
+        attr_reader item: Picker::Item
+
+        def initialize: (name: String, description: String, argument_hint: String, source: source, arguments: bool,
+                         during_run: bool, completions: completions?, run: runner) -> void
+        def arguments?: () -> bool
+        def during_run?: () -> bool
+        def summary: () -> String
+        def bare_name: () -> String
+      end
+
+      @notice: notice
+      @commands: Hash[String, Command]
+      @finder: Fuzzy::Search[Command]?
+
+      def initialize: () { (String text, Symbol kind) -> void } -> void
+      def add: (String name, description: String, ?argument_hint: String, ?source: source, ?arguments: bool,
+                ?during_run: bool, ?completions: completions?) ?{ (String argument) -> void } -> disposer
+      def taken?: (String name) -> bool
+      def dispatch: (String line, ?running: bool) -> bool
+      def parse: (String line) -> [Command, String]?
+      def suggest: (String typed) -> Array[Command]
+      def arguments: (String name, String typed) -> Array[Picker::Item]
+
+      private
+
+      def remove: (Command command) -> void
+      def rank: (Command command, String wanted) -> Integer
+      def call: (Command command, String argument) -> void
+    end
+  end
+end

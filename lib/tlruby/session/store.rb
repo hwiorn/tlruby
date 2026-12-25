@@ -20,6 +20,8 @@ module TLRuby
     # file that takes its place.
     class Store
       # How far into a file its header is looked for when only that is wanted.
+      # What --session and --resume take for a file path rather than an id.
+      PATH = %r{[/\\]|\.jsonl\z}
       HEADER_LIMIT = 1 << 20
       # The session entry a turn's verdict is kept in.
       VERDICT = "tlruby.verdict"
@@ -69,7 +71,7 @@ module TLRuby
       # the start of one. A +folder+ the user chose holds the sessions of every
       # directory.
       def self.find(argument, home:, cwd:, folder: nil)
-        return File.expand_path(argument, cwd) if argument.match?(%r{[/\\]|\.jsonl\z})
+        return File.expand_path(argument, cwd) if argument.match?(PATH)
 
         local = folder || self.folder(home, cwd)
         found = match(local, argument)
@@ -145,6 +147,7 @@ module TLRuby
           @entries << entry
           @ids[entry["id"].to_s] = true
         end
+        @leaf_id = @entries.last&.fetch("id") #: String?
       end
 
       def id = @header["id"]
@@ -155,9 +158,18 @@ module TLRuby
         found if found.is_a?(String)
       end
 
-      def leaf_id = @entries.last&.fetch("id")
+      # The entry the conversation is at: the last one written, unless it went
+      # back to an earlier one.
+      # @dynamic leaf_id
+      attr_reader :leaf_id
 
-      def branch = Entry.branch(@entries)
+      def branch = Entry.branch(@entries, leaf_id)
+
+      # Goes on from the entry +id+, or from before the first one for nil. What
+      # is added next starts another branch.
+      def move_to(id)
+        @leaf_id = id
+      end
 
       # What the model is told so far.
       def messages
@@ -288,6 +300,7 @@ module TLRuby
           added = lines.map { |line| JSON.parse(line, max_nesting: false) }
           persist(added, lines.join)
           @entries.concat(added)
+          @leaf_id = added.last&.fetch("id")
           added
         end
       end
@@ -360,6 +373,7 @@ module TLRuby
         end
         @header = header if header
         @written = true
+        @leaf_id = @entries.last&.fetch("id")
         report(path, unreadable)
       end
 

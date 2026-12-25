@@ -27,7 +27,9 @@ keybindings.json format, and the test cases of the editor. Also the model
 catalog and the data under lib/tlruby/models, made from Pi's by
 script/models, the finding of a model by its name, the models and
 modelOverrides of models.json, thinking levels, output limits, prices and
-their test cases.
+their test cases. Also the slash commands and the suggestions while one is
+typed, the list windows and their selectors, the session list and the branch
+tree.
 
 MIT License
 
