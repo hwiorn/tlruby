@@ -2174,6 +2174,91 @@
       ]
     },
     {
+      "id": "REQ-HOOK-2",
+      "title": "/hooks로 걸려 있는 훅을 본다",
+      "level": "L2",
+      "origin": "user_confirmed",
+      "source_ref": "docs/interviews/2026-12-24-tlruby-design.md#docs/interviews/2026-12-24-tlruby-design.md#훅-보기",
+      "observation": {
+        "given": "플러그인이 훅을 걸었다",
+        "when": "/hooks를 열고 훅을 고른다",
+        "then": "이벤트별로 훅의 수가 보이고, 고르면 플러그인, 정의한 파일과 줄, 순서, 막는 훅인지, 최근 실행 시간과 오류를 보며, 보기만 하고 아무것도 바뀌지 않는다"
+      },
+      "rows": [
+        {
+          "lens": "input_classes",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/hooks_window_test.rb",
+            "cases": [
+              "걸린 훅이 없음",
+              "한 이벤트에 훅 여러 개",
+              "모든 이벤트 보기",
+              "아직 없는 기능의 이벤트",
+              "내장 mod의 훅"
+            ]
+          }
+        },
+        {
+          "lens": "state_order",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/hooks_window_test.rb",
+            "cases": [
+              "보는 동안 플러그인을 내림",
+              "실행 중에 엶"
+            ]
+          }
+        },
+        {
+          "lens": "dependency_failure",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/hooks_window_test.rb",
+            "cases": [
+              "오류로 멈춘 플러그인"
+            ]
+          }
+        },
+        {
+          "lens": "trust_boundary",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/hooks_window_test.rb",
+            "cases": [
+              "제어 문자가 든 플러그인 이름"
+            ]
+          }
+        },
+        {
+          "lens": "cost",
+          "closure": {
+            "kind": "out_of_scope",
+            "reason": "메모리에 있는 등록 목록을 보여 줄 뿐이라 따로 재지 않는다"
+          }
+        },
+        {
+          "lens": "observability",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/hooks_window_test.rb",
+            "cases": [
+              "최근 오류와 기록 파일의 위치를 표시한다"
+            ]
+          }
+        },
+        {
+          "lens": "reach",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/tui_test.rb",
+            "depth": "e2e",
+            "environment": "가짜 LLM 서버와 PTY에서 실제 exe/tlruby 실행"
+          }
+        }
+      ]
+    },
+    {
       "id": "REQ-IMG-1",
       "title": "큰 이미지를 Pi처럼 줄여서 보낸다",
       "level": "L2",
