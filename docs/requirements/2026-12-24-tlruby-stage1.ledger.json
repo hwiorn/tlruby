@@ -3358,6 +3358,180 @@
       ]
     },
     {
+      "id": "REQ-MOUSE-1",
+      "title": "메시지 옆 copy 버튼으로 복사한다",
+      "level": "L2",
+      "origin": "user_confirmed",
+      "source_ref": "docs/interviews/2026-12-24-tlruby-design.md#마우스와 복사 버튼",
+      "observation": {
+        "given": "답변이나 내 메시지, 도구 결과가 화면에 있다",
+        "when": "그 옆의 copy를 누른다",
+        "then": "메시지 전체가 원문 그대로 클립보드에 들어가고 버튼이 잠깐 copied로 바뀐다"
+      },
+      "rows": [
+        {
+          "lens": "input_classes",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/mouse_test.rb",
+            "cases": [
+              "마크다운 답변은 원문으로 복사",
+              "한글과 이모지",
+              "화면보다 긴 메시지",
+              "좁은 화면에서도 글을 가리지 않음"
+            ]
+          }
+        },
+        {
+          "lens": "state_order",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/mouse_test.rb",
+            "cases": [
+              "스트리밍 중에는 버튼이 없음",
+              "버튼을 누른 채 밖에서 놓음",
+              "스크롤한 뒤 누름"
+            ]
+          }
+        },
+        {
+          "lens": "dependency_failure",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/mouse_test.rb",
+            "cases": [
+              "클립보드 프로그램이 없으면 OSC 52를 쓰거나 이유를 알림"
+            ]
+          }
+        },
+        {
+          "lens": "trust_boundary",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/mouse_test.rb",
+            "cases": [
+              "복사한 글에 제어 문자가 없음"
+            ]
+          }
+        },
+        {
+          "lens": "cost",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/mouse_test.rb",
+            "cases": [
+              "마우스를 움직여도 다시 그리지 않음"
+            ]
+          }
+        },
+        {
+          "lens": "observability",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/mouse_test.rb",
+            "cases": [
+              "복사 결과를 버튼에 표시"
+            ]
+          }
+        },
+        {
+          "lens": "reach",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/tui_test.rb",
+            "depth": "e2e",
+            "environment": "가짜 LLM 서버와 PTY에서 실제 exe/tlruby 실행"
+          }
+        }
+      ]
+    },
+    {
+      "id": "REQ-MOUSE-2",
+      "title": "드래그로 선택해 복사하고 휠로 스크롤한다",
+      "level": "L2",
+      "origin": "user_confirmed",
+      "source_ref": "docs/interviews/2026-12-24-tlruby-design.md#마우스와 복사 버튼",
+      "observation": {
+        "given": "마우스를 쓰는 설정이다",
+        "when": "대화를 드래그하거나 휠을 돌린다",
+        "then": "선택한 글이 표시되고 놓으면 복사되며, 화면 폭 때문에 생긴 줄바꿈과 여백과 버튼 글자는 들어가지 않는다"
+      },
+      "rows": [
+        {
+          "lens": "input_classes",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/mouse_test.rb",
+            "cases": [
+              "한 줄 안의 선택",
+              "이어진 줄에 걸친 선택",
+              "한글 중간에서 시작한 선택",
+              "두 번 눌러 낱말 선택",
+              "화면 끝까지 끌면 스크롤하며 선택"
+            ]
+          }
+        },
+        {
+          "lens": "state_order",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/mouse_test.rb",
+            "cases": [
+              "선택 중에 새 답변이 도착",
+              "Esc로 선택을 지움",
+              "종료와 일시 정지 뒤 터미널의 마우스가 원래대로 돌아옴"
+            ]
+          }
+        },
+        {
+          "lens": "dependency_failure",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/mouse_test.rb",
+            "cases": [
+              "마우스를 지원하지 않는 터미널에서도 그대로 동작"
+            ]
+          }
+        },
+        {
+          "lens": "trust_boundary",
+          "closure": {
+            "kind": "out_of_scope",
+            "reason": "프로세스 안의 값만 다루고 외부 입력을 받지 않는다"
+          }
+        },
+        {
+          "lens": "cost",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/mouse_test.rb",
+            "cases": [
+              "선택하는 동안 프레임 p95 8ms 이하"
+            ]
+          }
+        },
+        {
+          "lens": "observability",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/mouse_test.rb",
+            "cases": [
+              "설정에서 끄면 버튼과 선택이 사라짐"
+            ]
+          }
+        },
+        {
+          "lens": "reach",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/tui_test.rb",
+            "depth": "e2e",
+            "environment": "가짜 LLM 서버와 PTY에서 실제 exe/tlruby 실행"
+          }
+        }
+      ]
+    },
+    {
       "id": "REQ-PIPE-1",
       "title": "도구 실행 앞뒤에 끼어들 수 있다",
       "level": "L2",
@@ -6106,7 +6280,8 @@
     "docs/requirements/2026-12-24-tlruby-stage1-types.allium",
     "docs/requirements/2026-12-25-tlruby-image.allium",
     "docs/requirements/2026-12-25-tlruby-q38.allium",
-    "docs/requirements/2026-12-25-tlruby-shell.allium"
+    "docs/requirements/2026-12-25-tlruby-shell.allium",
+    "docs/requirements/2026-12-25-tlruby-mouse.allium"
   ],
   "approvals": [
     {

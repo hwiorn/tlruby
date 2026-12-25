@@ -18,10 +18,10 @@
       "approval": null
     },
     "docs/requirements/2026-12-24-tlruby-stage1.ledger.json": {
-      "bytes": 199034,
+      "bytes": 204476,
       "kind": "ledger",
-      "sha256": "3f01533bc80d126330a61596ecd806ec5fa682c1e1a2c518e0b552fda1270d92",
-      "updated_at": "2026-12-25T05:42:32Z",
+      "sha256": "921d35ecab2fdb8372b004a0d784fab786001b343a5e786ca0b97c6d34e4aa4b",
+      "updated_at": "2026-12-25T05:42:33Z",
       "writer_action": "apply",
       "approval": null
     }
