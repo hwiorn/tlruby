@@ -5853,6 +5853,97 @@
       ]
     },
     {
+      "id": "REQ-SKILL-7",
+      "title": "리뷰, 초기화, 커밋 스킬이 들어 있다",
+      "level": "L2",
+      "origin": "user_confirmed",
+      "source_ref": "docs/interviews/2026-12-24-tlruby-design.md#빌트인-스킬",
+      "observation": {
+        "given": "tlruby를 설치했다",
+        "when": "/review, /init, /commit을 부른다",
+        "then": "코드를 바꾸지 않고 문제를 심각한 순서로 찾아 주거나, 프로젝트를 살펴 AGENTS.md를 만들거나, 고른 파일만 저장소의 방식대로 커밋하며, 부르지 않으면 요청에 아무것도 더하지 않고, 같은 이름의 사용자 스킬이 있으면 그것이 쓰인다"
+      },
+      "rows": [
+        {
+          "lens": "input_classes",
+          "closure": {
+            "kind": "test",
+            "ref": "test/builtin_skills_test.rb",
+            "cases": [
+              "/review",
+              "/review 뒤에 대상을 씀",
+              "/init",
+              "/commit",
+              "/commit 뒤에 설명을 씀",
+              "/skill:review로 부름"
+            ]
+          }
+        },
+        {
+          "lens": "state_order",
+          "closure": {
+            "kind": "test",
+            "ref": "test/builtin_skills_test.rb",
+            "cases": [
+              "사용자가 같은 이름의 스킬을 둠",
+              "/skills에서 끔",
+              "--no-skills로 시작함",
+              "실행 중에 부름"
+            ]
+          }
+        },
+        {
+          "lens": "dependency_failure",
+          "closure": {
+            "kind": "test",
+            "ref": "test/builtin_skills_test.rb",
+            "cases": [
+              "읽을 수 없는 스킬 파일"
+            ]
+          }
+        },
+        {
+          "lens": "trust_boundary",
+          "closure": {
+            "kind": "test",
+            "ref": "test/builtin_skills_test.rb",
+            "cases": [
+              "신뢰하지 않은 프로젝트의 같은 이름 스킬이 내장 스킬을 대신하지 않음"
+            ]
+          }
+        },
+        {
+          "lens": "cost",
+          "closure": {
+            "kind": "test",
+            "ref": "test/builtin_skills_test.rb",
+            "cases": [
+              "부르지 않으면 시스템 프롬프트에 한 글자도 더하지 않음"
+            ]
+          }
+        },
+        {
+          "lens": "observability",
+          "closure": {
+            "kind": "test",
+            "ref": "test/builtin_skills_test.rb",
+            "cases": [
+              "/skills에 내장이라고 표시한다"
+            ]
+          }
+        },
+        {
+          "lens": "reach",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/builtin_skills_test.rb",
+            "depth": "e2e",
+            "environment": "가짜 LLM 서버와 PTY에서 실제 exe/tlruby 실행"
+          }
+        }
+      ]
+    },
+    {
       "id": "REQ-SLOT-1",
       "title": "화면의 자리와 내장 화면을 플러그인이 채우거나 교체한다",
       "level": "L2",
@@ -8605,7 +8696,8 @@
     "docs/requirements/2026-12-25-tlruby-skills.allium",
     "docs/requirements/2026-12-25-tlruby-theme.allium",
     "docs/requirements/2026-12-26-tlruby-export.allium",
-    "docs/requirements/2026-12-26-tlruby-prompt.allium"
+    "docs/requirements/2026-12-26-tlruby-prompt.allium",
+    "docs/requirements/2026-12-26-tlruby-builtin-skills.allium"
   ],
   "approvals": [
     {
