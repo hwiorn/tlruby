@@ -28,7 +28,11 @@ class TypecheckTest < Minitest::Test
 
   def test_a_clean_copy_passes_within_120_seconds
     ProjectCopy.open do |copy|
-      elapsed = seconds { assert_accepted(copy) }
+      output, status, elapsed = ProjectCopy.typecheck_turn do
+        started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+        [*copy.run("bin/typecheck"), Process.clock_gettime(Process::CLOCK_MONOTONIC) - started]
+      end
+      assert_predicate status, :success?, output
       assert_operator elapsed, :<=, 120
     end
   end
@@ -331,16 +335,17 @@ class TestOrderTest < Minitest::Test
     puts "0 runs, 0 assertions, 0 failures, 0 errors, 0 skips"
   RUBY
 
-  # Three files run at once, so the fourth to start is the last in the queue.
+  # Three files run at once and the longest beside them, so the fifth to start is
+  # the last in the queue.
   def test_starts_the_longest_file_first_and_the_rest_in_name_order
     ProjectCopy.open do |copy|
-      %w[a b c typecheck].each { |name| copy.write("test/#{name}_test.rb", STAND_IN) }
+      %w[a b c d typecheck].each { |name| copy.write("test/#{name}_test.rb", STAND_IN) }
       output, status = copy.run("bin/test")
 
       assert_predicate status, :success?, output
       started = copy.run("cat", "test/started").first.split
-      assert_equal %w[a b typecheck], started.take(3).sort, started.inspect
-      assert_equal "c", started.last
+      assert_equal %w[a b c typecheck], started.take(4).sort, started.inspect
+      assert_equal "d", started.last
     end
   end
 end
@@ -436,8 +441,11 @@ class RuntimeTypeCheckTest < Minitest::Test
       # Every unit test of the project, plus the sample. This file is left out: it would run itself.
       others = Dir["test/**/*_test.rb", base: ProjectCopy::ROOT] - ["test/typecheck_test.rb"]
       others.each { |path| copy.write(path, File.read(File.join(ProjectCopy::ROOT, path))) }
+      # The run around this one says when its other files are done, and this one may then take their places.
+      freed = ENV["TLRUBY_TEST_FREED"]
+      spare = ("--spare=#{freed}" if freed)
       elapsed = seconds do
-        output, status = copy.run("bin/test", "--rbs", "test/sample_test.rb", *others)
+        output, status = copy.run("bin/test", "--rbs", *spare, "test/sample_test.rb", *others)
         assert_predicate status, :success?, output
       end
       assert_operator elapsed, :<=, 300
