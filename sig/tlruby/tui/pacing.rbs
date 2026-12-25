@@ -1,0 +1,53 @@
+module TLRuby
+  module TUI
+    # How much of one text of an answer is shown at a moment.
+    class Pacing
+      LIMIT_SECONDS: Float
+      LINES: Integer
+      LOOKBACK: Integer
+      AHEAD: Integer
+      BARE: Regexp
+      FENCE: Regexp
+
+      @even: bool
+      @text: String
+      @from: Integer
+      @to: Integer
+      @began: Float
+      @recent: Array[[Float, Integer]]
+      @older: Integer
+
+      def initialize: (?even: bool) -> void
+
+      def push: (String text, at: Float) -> bool
+
+      def finish: (?String text) -> String
+
+      def shown: (Float at) -> String
+
+      def settles: () -> Float
+
+      private
+
+      def replaced: () -> void
+
+      def forget: (Float at) -> void
+
+      def position: (Float at) -> Integer
+
+      def planned: (Float at) -> Integer
+
+      def overdue: (Float at) -> Integer
+
+      def whole: (Integer upto) -> Integer
+
+      def complete: (Integer size) -> Integer
+
+      def continuation?: (Integer index) -> bool
+
+      def boundary: (Integer upto) -> Integer
+
+      def unmarked: (Integer upto) -> Integer
+    end
+  end
+end

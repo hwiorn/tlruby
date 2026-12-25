@@ -1,0 +1,68 @@
+module TLRuby
+  module TUI
+    # The window title and the progress display as strings for the terminal.
+    class TerminalProgress
+      # ENV or a Hash of it.
+      interface _Env
+        def []: (String name) -> String?
+      end
+
+      SAVE: String
+      RESTORE: String
+      WORKING: String
+      FAILED: String
+      CLEAR: String
+      KEEPALIVE_SECONDS: Float
+      LETTERS: Integer
+      BYTES: Integer
+      TITLED: Regexp
+      OTHERS: Regexp
+      BREAKS: Regexp
+      HIDDEN: Regexp
+
+      @title: bool
+      @progress: bool
+      @forgets: bool
+      @ascii: bool
+      @named: String?
+      @state: String
+      @told: Float
+
+      def initialize: (_Env env, ?title: bool, ?progress: bool) -> void
+
+      def title?: () -> bool
+
+      def progress?: () -> bool
+
+      def show: (Symbol? phase, folder: String, at: Float, ?session: String?) -> String
+
+      def leave: () -> String
+
+      def due: () -> Float?
+
+      private
+
+      def retitled: (String? session, String folder) -> String?
+
+      def reported: (Symbol? phase, Float at) -> String?
+
+      def named: (String? session, String folder) -> String
+
+      def plain: (String text) -> String
+
+      def cut: (String name) -> String
+
+      def titled?: (_Env env) -> bool
+
+      def progressing?: (_Env env) -> bool
+
+      def told?: (String program, _Env env) -> bool
+
+      def unnamed?: (_Env env) -> bool
+
+      def from?: (String? version, Array[Integer] wanted) -> bool
+
+      def present?: (String? value) -> bool
+    end
+  end
+end

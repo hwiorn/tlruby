@@ -32,7 +32,13 @@ module TLRuby
         @lost = @asked = @enhanced = false
         @background = nil #: Symbol?
         @typed = ""
+        @farewell = -> { "" } #: ^() -> String
       end
+
+      # What is written each time before the terminal is given back, such as
+      # what takes back the title and the progress.
+      # @dynamic farewell=
+      attr_writer :farewell
 
       def open? = !@terminal.nil?
 
@@ -86,6 +92,8 @@ module TLRuby
 
       def close
         terminal = @terminal or return
+        # With the fiber blocking, as Ruby warns about IO::Buffer otherwise.
+        Fiber.blocking { write(@farewell.call) }
         @terminal = nil
         discard_output if gone?
         begin

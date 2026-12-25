@@ -144,6 +144,7 @@ module TLRuby
         @ids = {} #: Hash[String, bool]
         @written = false
         @torn = false
+        @named = nil #: [Integer, String?]?
         @mutex = Thread::Mutex.new
         path ||= folder && File.join(folder, "#{@header["timestamp"].tr(":.", "-")}_#{self.id}.jsonl")
         # Pi records no branch, and keeps a member of the header it does not know.
@@ -240,6 +241,20 @@ module TLRuby
       def rename(name)
         append({ "type" => "session_info", "name" => name })
         nil
+      end
+
+      # The name given to the session last, or nil: also when that one was taken
+      # away. Looked for once for what the session holds, as the screen asks at
+      # every frame.
+      def name
+        size, name = @named
+        return name if size == @entries.size
+
+        entry = @entries.reverse_each.find { |one| one["type"] == "session_info" }
+        name = entry && entry["name"].to_s.strip
+        name = nil if name.to_s.empty?
+        @named = [@entries.size, name]
+        name
       end
 
       # The conversation to go on with. A call the last run was cut off in is

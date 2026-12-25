@@ -227,7 +227,9 @@ module TLRuby
         app = @app = TUI::App.new(cwd: Dir.pwd, model: model, thinking: setup.thinking, home: @home,
                                 keys: TUI::Keybindings.load(@home, @env, folder: @profile.folder),
                                 motion: motion, mouse: mouse, profile: @profile.label,
-                                join_pasted_lines: config.join_pasted_lines, reporter: @reporter)
+                                join_pasted_lines: config.join_pasted_lines, reporter: @reporter,
+                                progress: TUI::TerminalProgress.new(@env, title: config.terminal_title,
+                                                                          progress: config.terminal_progress))
         live = yield ->(text) { app.notice(text) }
         session, history, agent = live.start
         # untyped: at a terminal the input is an IO, which can be waited for.
