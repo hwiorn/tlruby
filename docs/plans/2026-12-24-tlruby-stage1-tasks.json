@@ -1226,7 +1226,7 @@
       "acceptance": [
         "Pi 형식의 스킬과 템플릿이 목록에 나오고, 프로젝트의 것은 신뢰한 뒤에만 쓴다",
         "신뢰한 프로젝트의 .claude/skills는 저절로, ~/.claude/skills는 설정에서 켰을 때 인식한다",
-        "/skills로 스킬을 보고, 파일을 그대로 둔 채 끄고, tlruby 폴더의 것만 휴지통으로 지운다"
+        "/skills로 스킬을 보고, 파일을 그대로 둔 채 Claude Code처럼 네 상태로 바꾸고, tlruby 폴더의 것만 휴지통으로 지운다"
       ],
       "depends_on": [],
       "covers": [
@@ -1390,13 +1390,15 @@
       "title": "화면 자리와 효과의 교체 구조",
       "acceptance": [
         "플러그인이 자리, 내장 화면, 효과, 루비를 바꾸고 내리면 원래대로 돌아온다",
-        "플러그인 훅이 Pi의 이벤트 이름과 값을 따른다"
+        "플러그인 훅이 Pi의 이벤트 이름과 값을 따른다",
+        "/hooks로 걸려 있는 훅과 정의한 곳, 최근 오류를 본다"
       ],
       "depends_on": [],
       "covers": [
         "REQ-SLOT-1",
         "REQ-SLOT-2",
-        "REQ-HOOK-1"
+        "REQ-HOOK-1",
+        "REQ-HOOK-2"
       ],
       "layers": [
         "user_contract",
@@ -1415,7 +1417,11 @@
         "lib/tlruby/registrations.rb",
         "lib/tlruby/agent/loop.rb",
         "test/pi_hooks_test.rb",
-        "test/e2e/print_mode_test.rb"
+        "test/e2e/print_mode_test.rb",
+        "lib/tlruby/tui/hooks_window.rb",
+        "lib/tlruby/tui/builtin_commands.rb",
+        "lib/tlruby/tui/menus.rb",
+        "test/tui/hooks_window_test.rb"
       ],
       "readiness": [
         {
@@ -1426,7 +1432,7 @@
       ],
       "verification": {
         "boundary": {
-          "command": "bin/test test/tui/slots_test.rb test/pi_hooks_test.rb",
+          "command": "bin/test test/tui/slots_test.rb test/pi_hooks_test.rb test/tui/hooks_window_test.rb",
           "expect_output": "0 failures, 0 errors"
         },
         "blast_radius": {

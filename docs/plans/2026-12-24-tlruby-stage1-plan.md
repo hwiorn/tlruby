@@ -571,7 +571,7 @@ end
 - 먼저 실패할 시험의 문구: `the skill was not offered`
 - 검증: `bin/test test/skills_test.rb test/prompt_templates_test.rb test/project_trust_test.rb test/tui/skills_window_test.rb`, `bin/check`, `bin/test test/e2e/tui_test.rb`, `script/proof 24`
 - 2026-12-25 추가: 신뢰한 프로젝트의 .claude/skills는 저절로, ~/.claude/skills는 설정에서 켰을 때 인식한다. 더하는 파일: `lib/tlruby/config.rb`
-- 2026-12-25 추가: /skills로 스킬을 보고, 파일을 그대로 둔 채 끄고, tlruby 폴더의 것만 휴지통으로 지운다. 더하는 파일: `lib/tlruby/skill_manager.rb`, `lib/tlruby/tui/skills_window.rb`, `lib/tlruby/tui/builtin_commands.rb`, `lib/tlruby/tui/menus.rb`, `test/tui/skills_window_test.rb`
+- 2026-12-25 추가: /skills로 스킬을 보고, 파일을 그대로 둔 채 Claude Code처럼 네 상태로 바꾸고, tlruby 폴더의 것만 휴지통으로 지운다. 더하는 파일: `lib/tlruby/skill_manager.rb`, `lib/tlruby/tui/skills_window.rb`, `lib/tlruby/tui/builtin_commands.rb`, `lib/tlruby/tui/menus.rb`, `test/tui/skills_window_test.rb`
 
 ### 작업 25: 대화 요약과 이어 가기
 
@@ -595,14 +595,15 @@ end
 
 ### 작업 27: 화면 자리와 효과의 교체 구조
 
-- 요구사항: REQ-SLOT-1, REQ-SLOT-2, REQ-HOOK-1 (2026-12-25 추가)
+- 요구사항: REQ-SLOT-1, REQ-SLOT-2, REQ-HOOK-1, REQ-HOOK-2 (2026-12-25 추가)
 - 먼저 끝나야 하는 작업: 21, 23
 - 파일: `lib/tlruby/plugin.rb`, `lib/tlruby/kernel.rb`, `lib/tlruby/tui/app.rb`, `lib/tlruby/tui/slots.rb`, `lib/tlruby/tui/effects.rb`, `test/tui/slots_test.rb`, `test/e2e/tui_test.rb`
 - 만들 것: 내장 입력창, 대화, 상태 줄, 효과도 같은 방법으로 등록한다. 교체한 것과 상관없이 Esc 중단과 Ctrl+C 두 번 종료가 동작한다. mod 파일 읽기는 2단계다.
 - 완료 조건: 플러그인이 자리, 내장 화면, 효과, 루비를 바꾸고 내리면 원래대로 돌아온다
 - 먼저 실패할 시험의 문구: `the slot was not drawn`
-- 검증: `bin/test test/tui/slots_test.rb test/pi_hooks_test.rb`, `bin/check`, `bin/test test/e2e/tui_test.rb`, `script/proof 27`
+- 검증: `bin/test test/tui/slots_test.rb test/pi_hooks_test.rb test/tui/hooks_window_test.rb`, `bin/check`, `bin/test test/e2e/tui_test.rb`, `script/proof 27`
 - 2026-12-25 추가: 플러그인 훅이 Pi의 이벤트 이름과 값을 따른다. 더하는 파일: `lib/tlruby/hooks.rb`, `lib/tlruby/registrations.rb`, `lib/tlruby/agent/loop.rb`, `test/pi_hooks_test.rb`, `test/e2e/print_mode_test.rb` (연결 검증에서 함께 돌린다)
+- 2026-12-25 추가: /hooks로 걸려 있는 훅과 정의한 곳, 최근 오류를 본다. 더하는 파일: `lib/tlruby/tui/hooks_window.rb`, `lib/tlruby/tui/builtin_commands.rb`, `lib/tlruby/tui/menus.rb`, `test/tui/hooks_window_test.rb`
 
 ### 작업 28: 셸 명령과 줄바꿈 잇기
 
