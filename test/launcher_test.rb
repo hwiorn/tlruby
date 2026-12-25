@@ -133,15 +133,42 @@ class LauncherTest < Minitest::Test
     USER.merge("HOME" => @home, "GEM_HOME" => empty, "GEM_PATH" => empty)
   end
 
-  def test_a_checkout_without_its_bundle_says_in_one_line_what_to_run
+  # A copy of what a checkout needs to start, without its installed gems.
+  def bare_checkout
     copy = File.join(@dir, "checkout")
     FileUtils.mkdir_p(copy)
     WHAT_A_CHECKOUT_NEEDS.each { |entry| FileUtils.cp_r(File.join(ProjectCopy::ROOT, entry), File.join(copy, entry)) }
+    copy
+  end
 
-    out, err, status = run_as_the_user(without_gems, File.join(copy, "bin/tlruby"), "-p", "hi")
+  # What bin/tlruby of +copy+ says where no gem is installed for this Ruby.
+  def refusal_of(copy) = run_as_the_user(without_gems, File.join(copy, "bin/tlruby"), "-p", "hi")
+
+  def test_a_checkout_without_its_bundle_says_in_one_line_what_to_run
+    copy = bare_checkout
 
     said = "tlruby: the gems of #{copy} are not installed: run `bundle install` in that folder\n"
-    assert_equal ["", said, 1], [out, err, status]
+    assert_equal ["", said, 1], refusal_of(copy)
+  end
+
+  # As when the folder one is in selects another Ruby, through mise or rbenv.
+  def test_another_ruby_than_the_one_the_gems_are_installed_for_is_named_with_that_one
+    copy = bare_checkout
+    FileUtils.mkdir_p([File.join(copy, ".bundle"), File.join(copy, "vendor/bundle/ruby/3.9.0")])
+    File.write(File.join(copy, ".bundle/config"), "---\nBUNDLE_PATH: vendor/bundle\n")
+
+    said = "tlruby: Ruby #{RUBY_VERSION} is running (#{RbConfig.ruby}), but the gems of #{copy} are installed " \
+           "for Ruby 3.9.0: use that one, or run `bundle install` in that folder with this one\n"
+    assert_equal ["", said, 1], refusal_of(copy)
+  end
+
+  def test_a_ruby_that_is_too_old_is_named_with_what_is_needed
+    copy = bare_checkout
+    gemspec = File.join(copy, "tlruby.gemspec")
+    File.write(gemspec, File.read(gemspec).sub(">= 4.0", ">= 99.0"))
+
+    said = "tlruby: needs Ruby >= 99.0, but Ruby #{RUBY_VERSION} is running (#{RbConfig.ruby})\n"
+    assert_equal ["", said, 1], refusal_of(copy)
   end
 
   def test_the_gem_entry_names_what_to_run_when_a_gem_is_missing

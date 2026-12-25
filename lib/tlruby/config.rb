@@ -206,6 +206,8 @@ module TLRuby
     # How much the screen moves, as "motion" in the settings says it.
     MOTIONS = %w[off subtle full].freeze
     DEFAULT_MOTION = "subtle"
+    # What "terminal" in the settings can turn off; the first is tlruby's own.
+    TERMINAL_SWITCHES = %w[showTerminalTitle showTerminalProgress].freeze
 
     def self.choose_tools(list, base)
       return base unless list
@@ -236,6 +238,9 @@ module TLRuby
     attr_reader :compaction, :todo, :disable_all_hooks
     # @dynamic status_area
     attr_reader :status_area
+    # Whether the terminal is told the title and the progress of the work.
+    # @dynamic terminal_title, terminal_progress
+    attr_reader :terminal_title, :terminal_progress
 
     def initialize(home:, cwd:, env:, folder:, command_seconds:)
       @compaction = Compaction::Settings.new
@@ -254,6 +259,7 @@ module TLRuby
       @motion = DEFAULT_MOTION
       @mouse = true
       @join_pasted_lines = true
+      @terminal_title = @terminal_progress = true
       @disable_all_hooks = false
       @context_files = SystemPrompt::Instructions::Settings.new
       @catalog = Models::Catalog.new(file: shown("models.json"))
@@ -358,6 +364,7 @@ module TLRuby
       settings["mouse"] = mouse unless mouse.nil?
       joined = checked_join(source, found)
       settings["joinPastedLines"] = joined unless joined.nil?
+      settings["terminal"] = checked_terminal(source, found)
       off = found["disableAllHooks"]
       # Passing over a wrong value would run the hooks it meant to stop.
       source.invalid("disableAllHooks must be true or false") unless [nil, true, false].include?(off)
@@ -411,6 +418,24 @@ module TLRuby
 
       warn("#{source.path}: joinPastedLines must be true or false; using true")
       nil
+    end
+
+    # What tlruby tells the terminal of itself, under Pi's key. Like the other
+    # settings of the screen, a wrong value is said and passed over.
+    def checked_terminal(source, found)
+      terminal = found["terminal"]
+      return {} if terminal.nil?
+
+      unless terminal.is_a?(Hash)
+        warn("#{source.path}: terminal must be an object; using the defaults")
+        return {}
+      end
+      terminal.slice(*TERMINAL_SWITCHES).select do |key, value|
+        next true if value == true || value == false
+
+        warn("#{source.path}: terminal.#{key} must be true or false; using true")
+        false
+      end
     end
 
     def checked_retry(source, found, name)
@@ -472,6 +497,9 @@ module TLRuby
       @motion = theirs["motion"] || mine["motion"] || DEFAULT_MOTION
       @mouse = theirs.fetch("mouse") { mine.fetch("mouse", true) }
       @join_pasted_lines = theirs.fetch("joinPastedLines") { mine.fetch("joinPastedLines", true) }
+      terminal = section(mine, "terminal").merge(section(theirs, "terminal"))
+      @terminal_title = terminal.fetch("showTerminalTitle", true)
+      @terminal_progress = terminal.fetch("showTerminalProgress", true)
       # The user's alone: a project could otherwise take away a guard of theirs.
       @disable_all_hooks = mine.fetch("disableAllHooks", false)
       folder = mine["sessionDir"]

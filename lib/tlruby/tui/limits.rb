@@ -53,23 +53,30 @@ module TLRuby
       # and the rows that stand above that row.
       def running(width, at, used)
         activity = @activity or return [[], []]
-        return waiting_spans(activity, at, width, used) if activity.key && (@limit_until || @retrying)
+        return keyed_spans(activity, at, width, used) if activity.key
 
         [[], activity_spans(activity, at, width >= ICON_COLUMNS)]
       end
 
-      # A wait whose key that stops it does not fit beside all its words gives
-      # way: first the time waited, then the words before the time of the reset.
-      # The key never does. Where no words fit beside it, it takes the status row
-      # and the words stand above.
-      def waiting_spans(activity, at, width, used)
+      # A row whose key that stops it does not fit beside all its words gives
+      # way: first the time taken, then, in a wait, the words before the time of
+      # the reset. The key never does. Where no words fit beside it, it takes the
+      # status row and the words stand above.
+      def keyed_spans(activity, at, width, used)
         icon = width >= ICON_COLUMNS
         said = wait_words(activity.phrase).map { |words| activity.with(phrase: words) }
         # Measured in full words, not in those of a change still under way.
         fits = lambda do |form, cells, timed|
-          @effects.frame(form.with(before: nil), at: at, icon: icon, timed: timed).sum(&:width) <= cells
+          activity_spans(form.with(before: nil), at, icon, timed: timed).sum(&:width) <= cells
         end
-        shown = ->(form, cells) { @effects.frame(form, at: at, icon: icon, timed: fits.call(form, cells, true)) }
+        shown = lambda do |form, cells|
+          timed = fits.call(form, cells, true)
+          spans = activity_spans(form, at, icon, timed: timed)
+          next spans if spans.sum(&:width) <= cells
+
+          # The words on their way out are longer than these, and give way too.
+          activity_spans(form.with(before: nil), at, icon, timed: timed)
+        end
         room = @status.room(width) - used
         beside = said.find { |form| fits.call(form, room, false) }
         return [[], shown.call(beside, room)] if beside

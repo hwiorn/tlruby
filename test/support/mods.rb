@@ -106,6 +106,15 @@ module TestMods
     end
   end
 
+  # Takes a prompt that says "take me", so that nothing runs.
+  class Taker
+    def name = "taker"
+
+    def apply(context)
+      context.on("input") { |event| { action: "handled" } if event[:text] == "take me" }
+    end
+  end
+
   # Writes down every event it can hear.
   class Recorder
     def name = "recorder"
@@ -154,7 +163,8 @@ module TestMods
       handle = context.screen.place(:notices) { |_state, _width, _room| said.map { |text| [[text, :note]] } }
       context.hook("status_values") do |values|
         said.replace(["told #{values[:provider]} of #{values[:context_window]} for #{values[:model_name]}",
-                      "holds #{values[:context_tokens].inspect}, cost #{values[:cost]&.round(4).inspect}"])
+                      "holds #{values[:context_tokens].inspect}, cost #{values[:cost]&.round(4).inspect}",
+                      "back #{values[:screen_returns]}"])
         handle.changed
       end
     end
@@ -169,7 +179,7 @@ module TestMods
     end
   end
 
-  ALL = [Notes, Boxed, Talk, Shine, Broken, Crashbox, Keeper, Bar, Recorder, Guard, Slow, Values, BadValues]
+  ALL = [Notes, Boxed, Talk, Shine, Broken, Crashbox, Keeper, Bar, Recorder, Guard, Slow, Taker, Values, BadValues]
         .to_h { |mod| [mod.new.name, mod] }.freeze
 
   def self.named(names) = names.split(",").map { |name| ALL.fetch(name).new }

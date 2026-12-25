@@ -48,7 +48,8 @@ module TLRuby
       def box_given: (Integer width, Integer height) -> Parts::InputGiven
       def draw_replaced_box: (Ratatui::Frame frame, Integer width, Integer under) -> Integer
       def key_taken?: (Symbol | String name, Array[Symbol] modifiers) -> bool
-      def activity_spans: (Effects::Activity activity, Float at, bool icon) -> Array[Ratatui::Span]
+      def activity_spans: (Effects::Activity activity, Float at, bool icon, ?timed: bool) -> Array[Ratatui::Span]
+      def with_key: (Array[Ratatui::Span] lead, Array[Ratatui::Line] rows) -> Array[Ratatui::Line]
       def status_icon: (Effects::Activity activity, Float at, EffectSlots::Scene seen) -> Array[Ratatui::Span]
       def glow_styles: (Float at) -> untyped # untyped: the pairs an effect or the built-in glow gives
       def drawn: (Symbol point, EffectSlots::Scene scene) -> Array[Ratatui::Span]

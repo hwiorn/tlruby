@@ -6,6 +6,7 @@ require "tlruby"
 require "tlruby/tools/pipeline"
 require "tlruby/registrations"
 require "tlruby/mods/status_area"
+require "support/clocked_app"
 require "support/status_scene"
 
 class StatusAreaTest < Minitest::Test
@@ -210,6 +211,78 @@ class StatusAreaTest < Minitest::Test
       assert_includes made.lines(width:).first, "profile work", "at #{width}"
     end
     assert_includes made.lines(width: 54, lead:).first, "profile work"
+    # The words of what runs may take all but the profile and three cells.
+    (31..60).each do |width|
+      full = [["x" * (width - "profile work".size - 3), :text]]
+      assert_includes made.lines(width:, lead: full).first, "profile work", "at #{width} with the room taken"
+    end
+  end
+
+  # The program leaves the key that stops a run in the words of what runs, which
+  # it gives to whoever draws the status row, or on a row of its own.
+  def test_the_key_that_stops_a_run_is_seen_once_beside_the_profile_on_narrow_and_low_screens
+    wait = TLRuby::Agent::Event.new(type: "limit_wait_start", resets_at: Time.now + (26 * 3600))
+    retried = TLRuby::Agent::Event.new(type: "auto_retry_start", attempt: 3, max_attempts: 10, delay_ms: 24_000,
+                                       error_message: "429 slow down")
+    { "esc to stop waiting" => wait, "esc to cancel" => retried, "esc to interrupt" => nil }.each do |key, event|
+      [40, 50, 80].product([24, 12]).each do |cols, rows|
+        screen = run_under_the_mod(cols, rows, event)
+
+        assert_equal 1, screen.scan(key).size, "#{cols}x#{rows}, #{key}:\n#{screen}"
+        assert_includes screen, "profile work", "#{cols}x#{rows}, #{key}:\n#{screen}"
+      end
+    end
+  end
+
+  # The screen of an App with the mod and a profile, in a run: waiting as
+  # +event+ says, or thinking without one.
+  def run_under_the_mod(cols, rows, event)
+    report = ->(_where, owner, text, *) { flunk "#{owner}: #{text}" }
+    kernel = TLRuby::Kernel.new(warnings: StringIO.new, registry: TLRuby::Registry.new(report, clock: -> { 0.0 }))
+    clocked = ClockedApp.new(cols:, rows:, profile: "work", registry: kernel.registry)
+    kernel.load(mod(motion: clocked.motion, profile: "work"))
+    kernel.emit("status_values", values(context_tokens: 920_000, limit_until: (event&.resets_at if waits?(event))))
+    if event
+      clocked.app.receive(event)
+    else
+      clocked.app.instance_variable_set(:@running, true)
+      clocked.start_answer
+    end
+    clocked.settle
+    kernel.unload("status-area")
+    clocked.lines.join("\n")
+  end
+
+  def waits?(event) = event&.type == "limit_wait_start"
+
+  # An answer shown at an even pace takes many frames for one message.
+  def test_a_paced_answer_draws_the_row_once_a_frame_and_the_second_only_when_something_changed
+    kernel = TLRuby::Kernel.new(warnings: StringIO.new,
+                                registry: TLRuby::Registry.new(->(*) {}, clock: -> { 0.0 }))
+    clocked = ClockedApp.new(registry: kernel.registry)
+    drawn = Hash.new(0)
+    plugin = mod(motion: clocked.motion)
+    plugin.define_singleton_method(:draw) do |given|
+      drawn[:row] += 1
+      super(given)
+    end
+    plugin.define_singleton_method(:below) do |view, width|
+      drawn[:second] += 1
+      super(view, width)
+    end
+    kernel.load(plugin)
+    clocked.start_answer
+    clocked.draw
+    frames = clocked.draws
+    rows, seconds = drawn.values_at(:row, :second)
+    clocked.answer("word " * 300)
+    clocked.advance(1.0)
+    frames = clocked.draws - frames
+
+    assert_operator frames, :>, 3, "the answer was not paced"
+    assert_equal frames, drawn[:row] - rows
+    assert_operator drawn[:second] - seconds, :<=, 1, "the second row was drawn though nothing of it changed"
+    kernel.unload("status-area")
   end
 
   def test_the_model_is_shown_by_its_name_where_the_program_tells_it

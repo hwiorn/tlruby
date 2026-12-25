@@ -2,22 +2,38 @@
 # frozen_string_literal: true
 
 # Usage: bin/test [--rbs] [--exclude=NAME] [--spare=FILE] [files]
-# Runs the given test files (default: test/**/*_test.rb), each in its own
-# process, MAX_PROCESSES at a time and test/typecheck_test.rb beside them.
-# --rbs turns on the RBS runtime type check for TLRuby. --exclude leaves out
-# the test of that name. Once FILE is there, as many files again run at a time:
-# the run inside typecheck_test.rb is given the file that says the others of
-# this run are done, named to it in TLRUBY_TEST_FREED.
+# Runs the given test files (default: test/**/*_test.rb), each in a process of
+# its own, in two lanes one after the other. First, WIDE_PROCESSES at a time,
+# the tests of the longest files that judge no time (bin/test_lanes.rb says
+# which, and shares them among processes). Then, MAX_PROCESSES at a time, all
+# the rest. --rbs turns on the RBS runtime type check for TLRuby. --exclude
+# leaves out the test of that name, and then no file is shared out.
+#
+# test/typecheck_test.rb runs the whole suite again, under the runtime check: it
+# runs first, and no other file beside it. The file TLRUBY_TEST_FREED names to it
+# says that nothing else of this run takes a place; the run inside it is given
+# that file as --spare. Once FILE is there, the second lane runs twice as many.
 
+require "json"
 require "open3"
 require "rbconfig"
 require "tmpdir"
 require_relative "rbs_libraries"
+require_relative "test_lanes"
 
 ROOT = File.dirname(__dir__)
 MAX_PROCESSES = 3
+# With typecheck_test.rb twice and bin/typecheck beside them, 11 processes.
+WIDE_PROCESSES = 8
+# Of the files that judge processor time, how many run at once in the second
+# lane: a time counted on a busy processor comes out longer.
+MEASURING_PROCESSES = 4
 COUNT_NAMES = %w[runs assertions failures errors skips].freeze
 SUMMARY = /^#{COUNT_NAMES.map { |name| "(\\d+) #{name}" }.join(", ")}/
+# A file in one process, or one of the processes that share it: +share+ then says
+# which of its tests, as the file the process is given does. +timed+ false is a
+# share of tests that judge no time.
+Job = Struct.new(:file, :share, :timed)
 
 runtime_check = !ARGV.delete("--rbs").nil?
 excluded, rest = ARGV.partition { |argument| argument.start_with?("--exclude=") }
@@ -40,48 +56,105 @@ if runtime_check
 end
 command.push("-Ilib", "-Itest")
 
-# typecheck_test.rb runs the whole suite again and takes by far the longest, most
-# of it waiting for that run: it starts at once and holds none of the others up.
 own, others = files.partition { |file| file == File.join(ROOT, "test/typecheck_test.rb") }
-queue = Queue.new
-others.each { |file| queue << file }
-queue.close
+others = others.sort_by { |file| [TestLanes.place(file.delete_prefix("#{ROOT}/")), file] }
 output_lock = Mutex.new
+measuring = Thread::SizedQueue.new(MEASURING_PROCESSES)
 
-# Runs one file, prints what it wrote and returns its counts.
-run = lambda do |file, variables|
-  output, status = Open3.capture2e(variables, *command, file, *options, chdir: ROOT)
+# Runs one job, prints what it wrote and returns its counts.
+run = lambda do |job, variables|
+  output, status = Open3.capture2e(variables, *command, job.file, *options, chdir: ROOT)
   counts = output.scan(SUMMARY).last&.map(&:to_i)
   # A process that fails without reporting a failure must still count as one.
   unless counts && (status.success? || counts[2] + counts[3] > 0)
-    output << "bin/test: #{file} did not finish cleanly (#{status})\n"
+    output << "bin/test: #{job.file} did not finish cleanly (#{status})\n"
     counts ||= [0, 0, 0, 0, 0]
     counts[3] += 1
   end
   output_lock.synchronize { puts output }
   counts
 end
-drain = lambda do
-  counts_per_file = []
-  while (file = queue.pop)
-    counts_per_file << run.call(file, env)
+
+# Runs +jobs+, +width+ at a time and, once the file +more+ is there, twice that.
+# Returns the counts of each.
+lane = lambda do |jobs, width, more = nil|
+  queue = Queue.new
+  jobs.each { |job| queue << job }
+  queue.close
+  drain = lambda do
+    counts_per_job = []
+    while (job = queue.pop)
+      variables = job.share ? env.merge("TLRUBY_TEST_SHARE" => job.share) : env
+      takes_turns = job.timed && TestLanes::MEASURING.key?(job.file.delete_prefix("#{ROOT}/"))
+      measuring.push(job) if takes_turns
+      counts_per_job << [job, run.call(job, variables)]
+      measuring.pop if takes_turns
+    end
+    counts_per_job
   end
-  counts_per_file
+  workers = Array.new(width) { Thread.new(&drain) }
+  workers += Array.new(more ? width : 0) do
+    Thread.new do
+      sleep 0.1 until queue.empty? || File.exist?(more)
+      drain.call
+    end
+  end
+  workers.flat_map(&:value)
+end
+
+# What is wrong when the processes of a shared file did not run each of its tests
+# once: they were offered different tests, one left no word, or what they took and
+# ran is not what they were offered.
+uncovered = lambda do |file, done|
+  reports = done.map { |job, _| "#{job.share}.ran" }
+  next "a process left no list of its tests" unless reports.all? { |report| File.file?(report) }
+
+  reports = reports.map { |report| JSON.parse(File.read(report)) }
+  offered = reports.map { |report| report.fetch("offered").sort }.uniq
+  next "its processes were offered different tests" unless offered.size == 1
+
+  taken = reports.flat_map { |report| report.fetch("taken") }
+  runs = done.sum { |_, counts| counts.first }
+  next if taken.sort == offered.first && runs == offered.first.size
+
+  "it has #{offered.first.size} tests, its processes took #{taken.size} and ran #{runs}"
 end
 
 counts_per_file = Dir.mktmpdir("tlruby-test") do |folder|
   freed = File.join(folder, "freed")
-  alone = own.map { |file| Thread.new { run.call(file, env.merge("TLRUBY_TEST_FREED" => freed)) } }
-  workers = Array.new(MAX_PROCESSES) { Thread.new(&drain) }
-  workers += Array.new(spare ? MAX_PROCESSES : 0) do
-    Thread.new do
-      sleep 0.1 until queue.empty? || File.exist?(spare)
-      drain.call
+  # Nothing else of this run runs beside typecheck_test.rb.
+  File.write(freed, "") unless own.empty?
+  results = own.map { |file| [nil, run.call(Job.new(file), env.merge("TLRUBY_TEST_FREED" => freed))] }
+
+  shared = {}
+  untimed_jobs = []
+  timed_jobs = others.flat_map do |file|
+    shares = TestLanes::SHARES[file.delete_prefix("#{ROOT}/")] if options.empty?
+    next [Job.new(file, nil, true)] unless shares
+
+    untimed = TestLanes.untimed(file)
+    write = lambda do |name, lane_name, number, of|
+      path = File.join(folder, "#{shared.size}-#{name}.json")
+      File.write(path, JSON.generate(lane: lane_name, number: number, of: of, untimed: untimed))
+      Job.new(file, path, lane_name == "timed")
     end
+    wide = Array.new(shares) { |number| write.call("untimed#{number}", "untimed", number, shares) }
+    timed = write.call("timed", "timed", 0, 1)
+    shared[file] = [*wide, timed]
+    untimed_jobs.concat(wide)
+    [timed]
   end
-  counts = workers.flat_map(&:value)
-  File.write(freed, "")
-  counts + alone.map(&:value)
+  results += lane.call(untimed_jobs, WIDE_PROCESSES)
+  results += lane.call(timed_jobs, MAX_PROCESSES, own.empty? ? spare : freed)
+
+  problems = shared.filter_map do |file, jobs|
+    wrong = uncovered.call(file, results.select { |job, _| jobs.include?(job) })
+    next unless wrong
+
+    puts "bin/test: #{file} did not run each of its tests once: #{wrong}"
+    [0, 0, 0, 1, 0]
+  end
+  results.map(&:last) + problems
 end
 
 totals = counts_per_file.transpose.map(&:sum)

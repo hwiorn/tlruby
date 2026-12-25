@@ -48,7 +48,72 @@ class WaitRowTest < Minitest::Test
     assert(clocked.lines.any? { |line| line.include?("esc to cancel") }, screen(clocked))
   end
 
+  # The other rows of work under way follow the same rule as the rows of a wait.
+  def test_the_key_that_interrupts_a_run_stays_on_a_narrow_screen_while_it_thinks
+    assert_row_of_work_keeps("Thinking", "esc to interrupt") { |clocked| run_prompt(clocked) }
+  end
+
+  def test_the_key_that_interrupts_a_run_stays_on_a_narrow_screen_while_it_writes
+    assert_row_of_work_keeps("Writing", "esc to interrupt") do |clocked|
+      run_prompt(clocked)
+      clocked.answer("word")
+    end
+  end
+
+  def test_the_key_that_interrupts_a_run_stays_on_a_narrow_screen_while_tools_run
+    assert_row_of_work_keeps("Running read, bash, grep", "esc to interrupt") do |clocked|
+      clocked.start_tool("c1", "read", { "path" => "a" })
+      clocked.start_tool("c2", "bash", { "command" => "sleep 9" })
+      clocked.start_tool("c3", "grep", { "pattern" => "a" })
+    end
+  end
+
+  def test_the_key_that_cancels_a_summary_stays_on_a_narrow_screen
+    assert_row_of_work_keeps("Summarizing the conversation", "esc to cancel") do |clocked|
+      clocked.app.receive(TLRuby::Agent::CompactionEvent.new(type: "compaction_start", reason: "manual"))
+    end
+  end
+
+  def test_the_key_stays_while_the_words_of_a_longer_row_are_still_on_their_way_out
+    clocked = ClockedApp.new(cols: 60, profile: "work")
+    %w[read bash grep find edit write].each do |name|
+      clocked.start_tool(name, name, { "command" => "a", "path" => "a", "pattern" => "a" })
+    end
+    clocked.settle
+    clocked.app.receive(TLRuby::Agent::CompactionEvent.new(type: "compaction_start", reason: "manual"))
+    clocked.draw
+
+    ["Running read", "esc to cancel", "profile work"].each do |said|
+      assert(clocked.lines.any? { |line| line.include?(said) }, "no #{said.inspect}:\n#{screen(clocked)}")
+    end
+  end
+
+  def test_a_row_of_work_with_room_keeps_its_words_and_key_on_one_row
+    clocked = ClockedApp.new(cols: 80, profile: "work")
+    run_prompt(clocked)
+    clocked.settle
+
+    assert(clocked.lines.any? { |line| line.match?(/Thinking.*esc to interrupt.*profile work/) }, screen(clocked))
+  end
+
   private
+
+  # As after a prompt was sent: the app has a run under way.
+  def run_prompt(clocked)
+    clocked.app.instance_variable_set(:@running, true)
+    clocked.start_answer
+  end
+
+  # Starts work with the block on a screen of 40 columns with a profile.
+  def assert_row_of_work_keeps(words, key)
+    clocked = ClockedApp.new(cols: 40, profile: "work")
+    yield clocked
+    clocked.settle
+
+    [words, key, "profile work"].each do |said|
+      assert(clocked.lines.any? { |line| line.include?(said) }, "no #{said.inspect}:\n#{screen(clocked)}")
+    end
+  end
 
   # Runs the block where it is about noon now, whatever the hour of the run: an
   # hour from now is then today, and a day from now tomorrow.

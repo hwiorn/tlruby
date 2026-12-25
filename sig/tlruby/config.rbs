@@ -73,6 +73,7 @@ module TLRuby
     COMMAND_SECONDS: Integer
     MOTIONS: Array[String]
     DEFAULT_MOTION: String
+    TERMINAL_SWITCHES: Array[String]
 
     # The tools +list+ chooses, starting from +base+.
     def self.choose_tools: (Array[String]? list, Array[String] base) -> Array[String]
@@ -97,6 +98,8 @@ module TLRuby
     attr_reader motion: String
     attr_reader mouse: bool
     attr_reader join_pasted_lines: bool
+    attr_reader terminal_title: bool
+    attr_reader terminal_progress: bool
     attr_reader disable_all_hooks: bool
     attr_reader notices: Array[String]
     attr_reader context_files: SystemPrompt::Instructions::Settings
@@ -135,6 +138,7 @@ module TLRuby
     def checked_join: (Source source, record found) -> bool?
     # untyped: the setting as the file has it
     def merge_status_area: (untyped value) -> void
+    def checked_terminal: (Source source, record found) -> Hash[String, bool]
     def merged_tools: (Array[String]? mine, Array[String]? theirs, String path) -> Array[String]?
     def lowered: (record mine, record theirs, record defaults) -> record
     def below?: (String key, Numeric value, Numeric ceiling) -> bool

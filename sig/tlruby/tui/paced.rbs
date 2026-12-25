@@ -1,0 +1,22 @@
+module TLRuby
+  module TUI
+    class App
+      @progress: TerminalProgress
+      @paced: [Transcript::Said, Pacing]?
+
+      private
+
+      def take_back_changed: (LLM::AssistantMessage message) -> void
+      def content_at: (LLM::AssistantMessage message, Integer place, Symbol kind) -> String?
+      def take_in: (Transcript::Said entry, String text, live: bool, growing: bool) -> void
+      def pace: (Transcript::Said entry, String text) -> bool
+      def words?: (String text) -> bool
+      def reveal: (Transcript::Said entry, String text, ?glow: bool, ?at: Float) -> String
+      def flush: (?String? final) -> nil
+      def reveal_paced: (Float at) -> void
+      def paced_due: () -> Float?
+      def tell_terminal: (Float at) -> void
+      def progress_due: () -> Float?
+    end
+  end
+end

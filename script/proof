@@ -1408,6 +1408,40 @@ def show_the_list_again(screen)
   show_screen(screen, "the session opened again")
 end
 
+# A streamed answer is shown whole and in order, the terminal is told the title
+# and the progress of the work and gets them back, and print mode writes neither.
+def show_the_work_to_the_terminal
+  exec("bundle", "exec", "ruby", __FILE__, "18", chdir: ROOT) unless defined?(Bundler)
+  require_relative "../test/support/pty_screen"
+  require_relative "../test/support/terminal_env"
+  Dir.mktmpdir("tlruby-proof") do |base|
+    home, project = %w[home project].map { |name| File.join(base, name).tap { |path| Dir.mkdir(path) } }
+    pieces = [*(1..60).map { |number| "word#{number} " }, "the-end"]
+    streamed = FakeLLM.reply(FakeLLM.text_events(*pieces), pause: 0.01)
+    FakeLLM.run(streamed, FakeLLM.reply(FakeLLM.text_events("printed"))) do |url, _server|
+      env = FakeLLM.environment(url, home, { "TERM" => "xterm-256color" }.merge(TerminalEnv::WINDOWS))
+      watch_the_terminal(env, project)
+      run_step("bundle", "exec", "exe/tlruby", "-p", "인사해 줘", env: env, expected_output: "printed\n")
+    end
+  end
+end
+
+def watch_the_terminal(env, project)
+  PTYScreen.run([FakeLLM::EXE], env: env, chdir: project, rows: 30) do |screen|
+    screen.wait_for("───")
+    send_line(screen, "count", "the-end")
+    show_screen(screen, "the answer as it stands at its end")
+    screen.key(:ctrl_c)
+    screen.key(:ctrl_d)
+    screen.wait_for("DONE")
+    told = screen.output.scan(/\e\]0;[^\a]*\a|\e\]9;4;[0-9;]*\a|\e\[2[23];0t/)
+    puts "--- written to the terminal of the title and the progress", told.map(&:inspect)
+    wanted = [TerminalEnv::SAVED, "\e]0;tlruby - project\a", TerminalEnv::WORKING, TerminalEnv::CLEAR,
+              "\e]0;\a", "\e[23;0t"]
+    abort_unless(screen.restored? && told == wanted, "the title and the progress were not as they should be")
+  end
+end
+
 # Plugins hook a run, fill places of the screen and are shown by /hooks, in the
 # real program.
 def use_plugins
@@ -1513,6 +1547,7 @@ SCENES = {
   "15" => -> { scroll_and_search },
   "16" => -> { choose_in_windows },
   "17" => -> { move_while_working },
+  "18" => -> { show_the_work_to_the_terminal },
   "20" => -> { send_large_images },
   "21" => -> { open_with_the_banner },
   "22" => -> { read_the_files_of_other_tools },

@@ -234,6 +234,7 @@ module TLRuby
           @block = block
           @tail = +"".b
           @seen = 0
+          @text = +""
           # The complete lines written, and whether the last one was cut where
           # it had no end.
           @complete = 0
@@ -247,9 +248,17 @@ module TLRuby
           added = text.byteslice(@seen, text.bytesize).to_s
           @tail << added.b
           @seen = text.bytesize
+          @text = text
           write
           added
         end
+
+        # Whether +text+ begins with all that was read, so that the rest of it
+        # can be added.
+        def continued_by?(text) = !!text && text.byteslice(0, @seen).to_s.b == @text.byteslice(0, @seen).to_s.b
+
+        # Takes all that was written of the block off the screen.
+        def clear = @page.write(self, 0, [])
 
         # The last +count+ rows as they are on the screen.
         def last(_width, count, _at = nil) = @page.rows_of(self, count)
@@ -489,6 +498,10 @@ module TLRuby
       # from now on that can be copied as a whole.
       def on_source(&block) = @attach = block
 
+      # Runs +block+ before anything is added or closed, so that what still
+      # waits to be shown of an earlier entry is there first.
+      def before_next(&block) = @before_next = block
+
       # What was added last, or nil; also nil while the view is not at the end.
       def newest = (@newest if @view.following?)
 
@@ -534,6 +547,7 @@ module TLRuby
 
       # Adds text of +kind+, to which more may be added when it is empty.
       def said(kind, text = "")
+        @before_next&.call
         entry = Said.new(kind, self, @view.append([], open: true))
         @kinds << kind
         @open << entry
@@ -547,6 +561,7 @@ module TLRuby
       end
 
       def tool(name, arguments, began: nil)
+        @before_next&.call
         block = @view.append([], open: true)
         entry = Tool.new(name, arguments, self, @effects, block, began: began, whole: @whole)
         @kinds << :tool
@@ -572,6 +587,7 @@ module TLRuby
       # The answer of the model has ended: its text does not change any more,
       # and +source+ gives it as it was written.
       def finish_reply(&source)
+        @before_next&.call
         texts = @open.filter_map { |entry| entry if entry.is_a?(Said) }
         texts.each { |entry| close(entry) }
         answer = texts.find { |entry| entry.kind == :assistant && @view.lines_of(entry.block).positive? }
@@ -583,7 +599,10 @@ module TLRuby
 
       # Nothing that is open will change any more, but for +going+, the call that
       # goes on beside the run.
-      def settle(going = nil) = @open.dup.each { |entry| close(entry) unless entry.equal?(going) }
+      def settle(going = nil)
+        @before_next&.call
+        @open.dup.each { |entry| close(entry) unless entry.equal?(going) }
+      end
 
       # What was said, as [kind, text], newest last: the text as it is shown,
       # without the wrapping. Read from the blocks when asked for, and those
