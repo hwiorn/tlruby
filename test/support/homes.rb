@@ -5,11 +5,8 @@ require "fileutils"
 require "json"
 require "rbconfig"
 require "tmpdir"
-
 # No test reads the real home folder, whatever a default falls back to.
-ENV["HOME"] = Dir.mktmpdir("tlruby-test-home")
-%w[TLRUBY_PROFILE TLRUBY_CODING_AGENT_DIR PI_CODING_AGENT_DIR].each { |name| ENV.delete(name) }
-Minitest.after_run { FileUtils.rm_rf(ENV.fetch("HOME")) }
+require_relative "clean_environment"
 
 # A home folder of its own for each test, with a work folder inside it.
 module Homes

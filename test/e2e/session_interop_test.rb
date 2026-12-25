@@ -10,9 +10,10 @@ class SessionInteropTest < Minitest::Test
   include SessionFiles
 
   # The script an installed `pi` command leads to, past version manager shims.
+  # Only the program is looked for in the folder mise installs into.
   def self.pi_script
     found = ENV.fetch("PATH", "").split(File::PATH_SEPARATOR).map { |folder| File.join(folder, "pi") }
-    found += Dir.glob(File.join(Dir.home, ".local/share/mise/installs/node", "*", "bin/pi"))
+    found += Dir.glob(File.join(ENV.fetch(CleanEnvironment::PROGRAMS), "node", "*", "bin/pi"))
     found.select { |path| File.exist?(path) }
          .map { |path| File.realpath(path) }
          .find { |path| path.include?("pi-coding-agent/") && path.end_with?(".js") }
@@ -32,7 +33,6 @@ class SessionInteropTest < Minitest::Test
   def setup
     skip SKIP unless SCRIPT && File.executable?(NODE)
 
-    @real = real_pi_listing
     @root = Dir.mktmpdir("tlruby-interop")
     @home = File.join(@root, "home")
     @project = File.join(@root, "project")
@@ -42,22 +42,7 @@ class SessionInteropTest < Minitest::Test
   end
 
   def teardown
-    return unless @root
-
-    FileUtils.rm_rf(@root)
-    after = real_pi_listing
-    changed = (@real.to_a - after.to_a) | (after.to_a - @real.to_a)
-    assert_empty changed.map(&:first).uniq, "the real ~/.pi/agent changed while the test ran"
-  end
-
-  # Names and modification times only; no file is opened.
-  def real_pi_listing
-    agent = File.join(Dir.home, ".pi", "agent")
-    return {} unless File.directory?(agent)
-
-    Dir.glob(File.join("**", "*"), File::FNM_DOTMATCH, base: agent).to_h do |name|
-      [name, File.lstat(File.join(agent, name)).mtime]
-    end
+    FileUtils.rm_rf(@root) if @root
   end
 
   # Runs the original Pi and returns what it printed.

@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-require "minitest/autorun"
+require "test_helper"
 require "tlruby/tui/terminal_progress"
 
 # The window title and the progress display, as strings for the terminal.

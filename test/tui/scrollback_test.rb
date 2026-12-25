@@ -4,7 +4,7 @@
 # packages/tui/test/tui-alt-screen.test.ts at 9d2e941, MIT License,
 # Copyright (c) 2026 Earendil Inc. See NOTICE.
 
-require "minitest/autorun"
+require "test_helper"
 require "json"
 require "open3"
 require "rbconfig"
