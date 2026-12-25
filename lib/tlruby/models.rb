@@ -125,8 +125,8 @@ module TLRuby
         definition = like ? built_in_like(provider, like) : bare(provider)
         traits = like ? "think and read images as #{like} does" : "read text only and not to think"
         note = "tlruby knows nothing of #{Models.shown("#{provider}/#{id}")}: it takes it to #{traits}, asks for " \
-               "at most #{definition.fetch("maxTokens")} tokens, does not know its context window and counts " \
-               "no cost. #{@file} can describe it."
+               "at most #{definition.fetch("maxTokens")} tokens, and does not know its context window or " \
+               "its price. #{@file} can describe it."
         Model.new(provider, definition.merge("id" => id, "name" => id), note: note)
       end
 

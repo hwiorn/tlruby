@@ -475,7 +475,8 @@ module TLRuby
       # Takes up the list of +session+ and records every change there.
       def attach(session)
         restore(session.branch)
-        @keep = ->(data) { session.append(Session::Entry.custom(KIND, data)) }
+        # A change that cannot be saved is not made, so the session holds none.
+        @keep = ->(data) { session.append(Session::Entry.custom(KIND, data), keep: false) }
       end
 
       # The list as it was at the end of +branch+.

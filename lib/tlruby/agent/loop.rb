@@ -120,6 +120,8 @@ module TLRuby
         @run_prompt = nil
         @follow_ups = []
         @running = false
+        # Set in a wait for a limit that no turn is open around.
+        @between = false
         # Set from the start of a turn until its verdict is in.
         @open = false
       end
@@ -182,10 +184,15 @@ module TLRuby
       # Gives back the steering messages no request has carried.
       def unqueue = @steering.slice!(0, @steering.size).to_a
 
-      # Takes +messages+ into the conversation between two runs, as what a shell
-      # line of the user gave.
+      # A run that waits for a limit with no turn open, so that #remember can be
+      # used in it.
+      def idle_wait? = @running && @between
+
+      # Takes +messages+ into the conversation, as what a shell line of the user
+      # gave: between two runs, or in such a wait, where they go with the next
+      # request and end nothing.
       def remember(messages)
-        raise "the loop is running; what it is told comes after the run" if @running
+        raise "the loop is running; what it is told comes after the run" if @running && !@between
 
         @messages.concat(messages)
       end
@@ -197,6 +204,7 @@ module TLRuby
 
         begin
           @running = true
+          @between = false
           @paused = nil
           @declined = false
           @stalls = 0
@@ -702,6 +710,8 @@ module TLRuby
       # event, as for a retry. There is none before the first request, and the
       # reply to a summary request was never kept.
       def announce_wait(resets_at, emit, reply = nil, said: reply)
+        # The wait for a summary stands in the middle of what is being summed up.
+        @between = !reply || !said.nil?
         emit.call(Event.new(type: "limit_wait_start", message: said, resets_at: resets_at,
                             error_message: reply&.error_message))
       end
@@ -721,6 +731,7 @@ module TLRuby
                   end
         # The user did something about it, so the count of limits starts again.
         @stalls = 0 if !stopped && changed.call
+        @between = false
         emit.call(Event.new(type: "limit_wait_end", success: !stopped))
         stopped
       end

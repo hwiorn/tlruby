@@ -704,3 +704,19 @@ end
 - 먼저 실패할 시험의 문구: `the theme did not follow the terminal`
 - 검증: `bin/test test/tui/theme_test.rb`, `bin/check`, `bin/test test/e2e/tui_test.rb`, `script/proof 38`
 - 함께: /theme로 화면을 보면서 테마를 골라 저장하고 Esc로 되돌린다. 더하는 파일: `lib/tlruby/tui/builtin_commands.rb`, `lib/tlruby/tui/menus.rb`, `lib/tlruby/settings_edit.rb`
+
+### Task 39: 대화 내보내기
+
+- 요구사항: REQ-EXPORT-1 (2026-12-26 추가)
+- /export와 --export가 지금 갈래를 HTML이나 JSONL 파일로 내 컴퓨터에만 저장한다
+- 아는 키를 가리고, HTML은 대화 내용을 실행하지 않으며, 있는 파일을 덮어쓰지 않는다
+- 파일: `lib/tlruby/session/export.rb`, `lib/tlruby/session/export/page.rb`, `lib/tlruby/tui/builtin_commands.rb`, `lib/tlruby/tui/menus.rb`, `lib/tlruby/cli/args.rb`, `lib/tlruby/cli.rb`, `docs/guide/sessions.md`, `docs/guide/usage.md`, `test/export_test.rb`, `test/e2e/export_test.rb`
+- 실패하는 시험을 먼저 쓰고 `script/proof 39`로 끝낸다.
+
+### Task 40: 일하는 방식과 도중의 메시지
+
+- 요구사항: REQ-PROMPT-1, REQ-STEER-1 (2026-12-26 추가)
+- 기본 시스템 프롬프트가 일하는 방식을 알려 준다
+- 일하는 도중의 메시지를 할 일에 넣고 이어 가며, 멈춤과 방향 바꿈을 따른다
+- 파일: `lib/tlruby/system_prompt.rb`, `lib/tlruby/system_prompt/working.rb`, `lib/tlruby/todo.rb`, `lib/tlruby/tools/todo.rb`, `lib/tlruby/agent/todo_guard.rb`, `lib/tlruby/agent/loop.rb`, `lib/tlruby/tui/todos.rb`, `lib/tlruby/tui/todo_panel.rb`, `test/system_prompt_test.rb`, `test/steering_test.rb`, `test/e2e/steering_test.rb`, `test/e2e/print_mode_test.rb`
+- 실패하는 시험을 먼저 쓰고 `script/proof 40`으로 끝낸다.

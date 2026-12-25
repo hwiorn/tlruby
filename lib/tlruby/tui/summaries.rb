@@ -21,33 +21,32 @@ module TLRuby
       private
 
       # What converse sends next, after a summary that was asked for.
-      def upcoming(contents, cancel)
-        summarize_asked(contents, cancel) while @summary_asked
-        contents.shift || next_follow_up
+      def upcoming(cancel)
+        summarize_asked(cancel) while @summary_asked
+        @waiting.next_lined || next_follow_up
       end
 
       # What was typed meanwhile is sent after the summary, or goes back to the
       # input box when it was cancelled.
-      def summarize_asked(contents, cancel)
+      def summarize_asked(cancel)
         instructions = @summary_asked&.first
         @summary_asked = nil
         agent = @agent or return
-        attempt { @pending_shell.flush }
-        attempt do
+        attempt(passing: Session::Error) { @pending_shell.flush }
+        @taking = true
+        attempt(passing: Session::Error) do
           made = agent.compact(instructions, signal: cancel) { |event| receive(event) }
           notice(NOTHING_TO_SUMMARIZE) unless made
           notice(made.error.to_s) if made && made.status == :skipped
         end
-        waiting = agent.unqueue.map do |message|
-          message.content #: Array[LLM::Text | LLM::Image]
-        end
+        @taking = false
         # A usage limit that was not waited out would stop what comes next too.
         stop = agent.summary_stop
-        return contents.concat(waiting) unless stop || cancel.aborted?
+        return @waiting.line_after(agent) unless stop || cancel.aborted?
 
+        @halted = true
         notice(stop.reason, :error) if stop && !cancel.aborted?
-        give_back(waiting + contents + @follow_ups.shift(@follow_ups.size))
-        contents.clear
+        give_back(@waiting.take_all(agent))
       end
 
       def summarizing(event)

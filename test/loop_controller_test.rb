@@ -139,10 +139,10 @@ class LoopControllerTest < Minitest::Test
       Dir.mktmpdir do |dir|
         store = TLRuby::Session::Store.create(dir, cwd: dir, warnings: StringIO.new)
         # The disk fills between the answer and its verdict.
-        store.define_singleton_method(:append) do |*entries|
+        store.define_singleton_method(:append) do |*entries, **options|
           raise TLRuby::Session::Error, "disk full" if entries.any? { |one| one["customType"] == "tlruby.verdict" }
 
-          super(*entries)
+          super(*entries, **options)
         end
         kernel = TLRuby::CLI.boot(FakeLLM.environment(url, dir), warnings: StringIO.new, tools: [])
         kernel.load(TLRuby::Session::Plugin.new(store, warnings: StringIO.new))

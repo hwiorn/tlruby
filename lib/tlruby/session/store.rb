@@ -157,7 +157,8 @@ module TLRuby
         @entries = [] #: Array[record]
         @ids = {} #: Hash[String, bool]
         @written = false
-        @torn = false
+        # The bytes a write has still to append.
+        @owed = "".b
         @named = nil #: [Integer, String?]?
         @mutex = Thread::Mutex.new
         path ||= folder && File.join(folder, "#{@header["timestamp"].tr(":.", "-")}_#{self.id}.jsonl")
@@ -297,7 +298,9 @@ module TLRuby
           ids = said.content.filter_map { |block| block.id if block.is_a?(LLM::ToolCall) }
           fields << Entry.custom(Entry::TOOL_CALLS, { "toolCallIds" => ids }) unless ids.empty?
         end
-        append(*fields)
+        # A message of the user's that cannot be written was not sent: whoever
+        # sent it has it still. A hook's own message is no one's to send again.
+        append(*fields, keep: !said.instance_of?(LLM::UserMessage))
         nil
       end
 
@@ -324,35 +327,62 @@ module TLRuby
       end
 
       def tool_started(call)
-        append(Entry.custom(Entry::TOOL_START, { "toolCallId" => call.id, "toolName" => call.name }))
+        append(Entry.custom(Entry::TOOL_START, { "toolCallId" => call.id, "toolName" => call.name }), keep: false)
         nil
       end
 
       # Adds +fields+ under the last entry, each under the one before it, and
-      # returns them as written. When they cannot be written, raises and keeps
-      # none of them.
-      def append(*fields)
+      # returns them as written. When they cannot be written, raises and holds
+      # them: they are part of the conversation and are written before anything
+      # else, so that no record is lost or written twice. With +keep+ false
+      # they are forgotten, as records of what then does not happen.
+      def append(*fields, keep: true)
         @mutex.synchronize do
           parent = leaf_id
+          leaf = @leaf_id
+          before = @entries.size
           lines = fields.map do |entry|
             made = stamp(entry, parent)
             parent = made["id"]
             Entry.line(made)
           end
           added = lines.map { |line| JSON.parse(line, max_nesting: false) }
-          persist(added, lines.join)
           @entries.concat(added)
           @leaf_id = added.last&.fetch("id")
+          begin
+            persist(lines.join)
+          rescue Error
+            forget(before, leaf, lines.sum(&:bytesize)) unless keep
+            raise
+          end
           added
         end
       end
 
+      # Writes what could not be written before, or raises.
+      def flush = (check_writable unless @owed.empty?)
+
+      # Raises unless what comes next can be written; what is owed is, now.
+      def check_writable
+        @mutex.synchronize { persist("") }
+      end
+
       def close
+        last_try
         @lock&.release
         @lock = nil
       end
 
       private
+
+      # What is still owed is tried once more. Each of those records raised when
+      # it was added, to whoever told the user of it, so a second failure has
+      # nothing new to say.
+      def last_try
+        flush
+      rescue Error
+        nil
+      end
 
       def take(path)
         make_folder(File.dirname(path))
@@ -395,7 +425,8 @@ module TLRuby
         if Migrate.call(lines.filter_map(&:last))
           publish(path, lines.map { |line, record| record ? Entry.line(record).b : "#{line.chomp}\n" }.join)
         elsif !lines.last&.first&.end_with?("\n")
-          add(path, "\n")
+          @owed << "\n"
+          add(path)
         end
       end
 
@@ -441,19 +472,30 @@ module TLRuby
       end
 
       # Nothing is written before something is said, so that a run that says
-      # nothing leaves no file.
-      def persist(added, lines)
+      # nothing leaves no file. +lines+ are those of the last entries.
+      def persist(lines)
         path = @path
         return unless path
 
         if @written
-          add(path, lines)
-        elsif added.any? { |entry| %w[user assistant].include?(entry.dig("message", "role")) }
-          publish(path, "#{[@header, *@entries].map { |entry| Entry.line(entry) }.join}#{lines}")
+          @owed << lines.b
+          add(path)
+        elsif @entries.any? { |entry| %w[user assistant].include?(entry.dig("message", "role")) }
+          publish(path, [@header, *@entries].map { |entry| Entry.line(entry) }.join)
           @written = true
         end
       rescue SystemCallError => error
         raise cannot_save(path, error)
+      end
+
+      # Forgets the entries from the one at +size+ on, whose lines are +bytes+
+      # long. What of them reached the file is ended as a line of its own.
+      def forget(size, leaf, bytes)
+        @entries.slice!(size..)
+        @leaf_id = leaf
+        return unless @written
+
+        @owed = @owed.bytesize >= bytes ? @owed.byteslice(0, @owed.bytesize - bytes).to_s : "\n".b
       end
 
       # Puts a whole file in place at once: it is there complete or not at all.
@@ -470,14 +512,18 @@ module TLRuby
         FileUtils.rm_f("#{path}.tmp")
       end
 
-      # After a write that failed part way, the next one starts a new line.
-      def add(path, data)
+      # Appends what is owed to the file. What a write that failed part way did
+      # not take stays owed, so the next one goes on where this one stopped.
+      def add(path)
         File.open(path, File::WRONLY | File::APPEND) do |file|
-          data = "\n#{data}" if @torn
-          @torn = true
-          write_all(file, data)
+          # The fiber blocks, as in #write_all.
+          Fiber.blocking do
+            until @owed.empty?
+              written = file.syswrite(@owed)
+              @owed = @owed.byteslice(written, @owed.bytesize - written).to_s
+            end
+          end
           file.fdatasync
-          @torn = false
         end
       end
 

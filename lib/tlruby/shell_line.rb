@@ -301,9 +301,10 @@ module TLRuby
         @held = [] #: Array[Execution]
       end
 
-      def add(execution, busy:)
+      # Holds +execution+ until #flush, which is called when the model can be
+      # told: between two runs, in a wait for a limit, or after the run.
+      def add(execution)
         @held << execution
-        flush unless busy
       end
 
       # What cannot be recorded stays for the next time, and the error is raised.

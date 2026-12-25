@@ -114,6 +114,70 @@ class TestRunnerTest < Minitest::Test
     end
   RUBY
 
+  # A test of a stand-in says its name, and whether the runtime check was on.
+  NAMED = <<~RUBY
+    require "test_helper"
+
+    class CLASS < Minitest::Test
+      def said
+        line = [name, ("rbs" if ENV.key?("RBS_TEST_TARGET"))].compact.join(" ")
+        File.write(File.join(__dir__, "log"), "\#{line}\\n", mode: "a")
+        pass
+      end
+
+      TESTS
+    end
+  RUBY
+
+  NESTED = "test_unit_tests_with_the_check_on_finish_within_five_minutes"
+
+  def parted_copy
+    ProjectCopy.open do |copy|
+      { "other" => %w[test_one test_two], "typecheck" => ["test_gate", NESTED] }.each do |file, tests|
+        body = tests.map { "def #{it} = said" }.join("\n  ")
+        copy.write("test/#{file}_test.rb", NAMED.sub("CLASS", "#{file.capitalize}Test").sub("TESTS", body))
+      end
+      copy.write("bin/typecheck", "#!/bin/sh\necho typecheck >> test/log\n")
+      yield copy
+    end
+  end
+
+  # What bin/check ran with +arguments+, a line a test.
+  def checked(copy, *arguments)
+    log = File.join(copy.dir, "test/log")
+    FileUtils.rm_f(log)
+    output, status = copy.run("bin/check", *arguments)
+
+    assert_predicate status, :success?, output
+    assert_equal "CHECK OK\n", output.lines.last
+    File.readlines(log, chomp: true).sort
+  end
+
+  def test_the_three_parts_of_the_check_run_every_test_the_whole_does
+    parted_copy do |copy|
+      whole = checked(copy)
+      plain, nested, types = %w[plain nested types].map { checked(copy, it) }
+
+      assert_equal %w[test_one test_two], plain
+      assert_equal [NESTED], nested
+      assert_equal ["test_gate rbs", "typecheck"], types
+      names = ->(lines) { lines.map { it.delete_suffix(" rbs") }.uniq.sort }
+      assert_equal names.call(whole), names.call(plain + nested + types)
+    end
+  end
+
+  def test_a_part_the_check_does_not_have_is_an_error
+    parted_copy do |copy|
+      [["fast"], %w[plain types]].each do |arguments|
+        output, status = copy.run("bin/check", *arguments)
+
+        refute_predicate status, :success?, output
+        assert_equal "usage: bin/check [plain|nested|types]\n", output
+        refute_path_exists File.join(copy.dir, "test/log")
+      end
+    end
+  end
+
   # bin/check counts on this, to run each test once under the runtime check.
   def test_a_test_named_to_be_left_out_does_not_run_and_the_others_do
     ProjectCopy.open do |copy|
@@ -241,30 +305,57 @@ class TestRunnerTest < Minitest::Test
     assert_equal 2, most
   end
 
-  # The stand-in is this Ruby, and marks what it starts. `env ruby` takes the
-  # first `ruby` of PATH, so that one must be it.
+  # A `ruby` in a folder of its own beside +copy+: this Ruby, which marks what it
+  # starts. `env ruby` takes the first `ruby` of PATH.
+  def stand_in_ruby(copy)
+    folder = File.join(File.dirname(copy.dir), "chosen")
+    Dir.mkdir(folder)
+    File.join(folder, "ruby").tap do |path|
+      File.write(path, "#!/bin/sh\nTLRUBY_TEST_CHOSEN=yes exec '#{RbConfig.ruby}' \"$@\"\n")
+      File.chmod(0o755, path)
+    end
+  end
+
   def test_the_ruby_named_with_ruby_runs_the_tests_and_stands_first_in_path
     ProjectCopy.open do |copy|
-      folder = File.join(File.dirname(copy.dir), "chosen")
-      Dir.mkdir(folder)
-      stand_in = File.join(folder, "ruby")
-      File.write(stand_in, "#!/bin/sh\nTLRUBY_TEST_CHOSEN=yes exec '#{RbConfig.ruby}' \"$@\"\n")
-      File.chmod(0o755, stand_in)
+      stand_in = stand_in_ruby(copy)
       copy.write("test/x_test.rb", <<~RUBY)
         require "minitest/autorun"
 
         class XTest < Minitest::Test
           def test_the_chosen_ruby
             found = ENV.fetch("PATH").split(File::PATH_SEPARATOR).find { |dir| File.executable?(File.join(dir, "ruby")) }
-            assert_equal ["yes", #{folder.dump}], [ENV["TLRUBY_TEST_CHOSEN"], found]
+            assert_equal ["yes", #{File.dirname(stand_in).dump}], [ENV["TLRUBY_TEST_CHOSEN"], found]
+          end
+
+          def test_left_out = flunk("--only was not passed on")
+        end
+      RUBY
+
+      output, status = copy.run("bin/test", "--ruby=#{stand_in}", "--only=test_the_chosen_ruby", "test/x_test.rb")
+
+      assert_predicate status, :success?, output
+      assert_includes output, "TOTAL 1 runs, 1 assertions, 0 failures, 0 errors, 0 skips"
+    end
+  end
+
+  def test_a_part_of_the_check_runs_with_the_ruby_named_with_ruby
+    parted_copy do |copy|
+      stand_in = stand_in_ruby(copy)
+      copy.write("bin/typecheck", "#!/bin/sh\necho \"typecheck $TLRUBY_TEST_CHOSEN\" >> test/log\n")
+      copy.write("test/other_test.rb", <<~RUBY)
+        require "minitest/autorun"
+
+        class OtherTest < Minitest::Test
+          def test_one
+            File.write(File.join(__dir__, "log"), "test \#{ENV["TLRUBY_TEST_CHOSEN"]}\\n", mode: "a")
+            pass
           end
         end
       RUBY
 
-      output, status = copy.run("bin/test", "--ruby=#{stand_in}", "test/x_test.rb")
-
-      assert_predicate status, :success?, output
-      assert_includes output, "TOTAL 1 runs, 1 assertions, 0 failures, 0 errors, 0 skips"
+      assert_equal ["test yes"], checked(copy, "--ruby=#{stand_in}", "plain")
+      assert_equal ["test_gate rbs", "typecheck yes"], checked(copy, "types", "--ruby=#{stand_in}")
     end
   end
 

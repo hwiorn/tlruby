@@ -30,6 +30,7 @@ require_relative "history"
 require_relative "keybindings"
 require_relative "logo"
 require_relative "error_watch"
+require_relative "leaving"
 require_relative "limits"
 require_relative "menus"
 require_relative "motion"
@@ -44,6 +45,7 @@ require_relative "theme_menu"
 require_relative "todo_command"
 require_relative "todos"
 require_relative "unwrap"
+require_relative "waiting"
 
 module TLRuby
   module TUI
@@ -172,12 +174,16 @@ module TLRuby
         @parts = {} #: Hash[Integer, Transcript::Said]
         @tools = {} #: Hash[String, Transcript::Tool]
         @busy = {} #: Hash[String, String]
-        @steering = [] #: Array[String]
-        # What is sent once the run is over.
-        @follow_ups = [] #: Array[String]
-        # The marked text of each message that may still come back to the box.
-        drafts = {} #: Hash[Array[LLM::Text | LLM::Image], String]
-        @drafts = drafts.compare_by_identity
+        @waiting = Waiting.new
+        # Whether the loop takes a message now, which is while it runs or a
+        # summary is made, and whether this run stopped, so that what waits goes
+        # back to the input box.
+        @taking = @halted = false
+        # A record of the last run could not be written: the next one is made
+        # with a loop built anew from the session.
+        @mend = false
+        # What --profile a command that opens a session needs, or nil.
+        @profile_option = ("--profile #{profile}" if profile) #: String?
         # What cancels the reading of something to paste, and what is said of it.
         @reading = nil #: Agent::Cancel?
         @reading_says = nil #: String?
@@ -185,7 +191,6 @@ module TLRuby
         @question = nil #: Question?
         @window = nil #: Window?
         @live = nil #: CLI::Live?
-        @picking = nil #: Array[Array[String | [String, String]]]?
         @unpicked = false
         @sessions = nil #: Array[Session::List::Info]?
         @commands = Commands.new(failed: ->(error) { logged_at("tui.command", error) }) do |text, kind|
@@ -256,7 +261,7 @@ module TLRuby
         @warnings = notices
         watch_todo
         # The prompts wait for the session that is still to be chosen.
-        @picking = (prompts if pick_session)
+        @waiting.hold(pick_session ? prompts : nil)
         replay(session.branch)
         greet if history.empty?
         # The instruction files that went into the system prompt.
@@ -291,8 +296,10 @@ module TLRuby
         when "message_start" then started(event.message)
         when "message_update" then said(event.message, live: true)
         # A message of the user's is shown as it starts; a hook may have put
-        # another in its place since.
-        when "message_end" then ended(event.message) unless event.message.is_a?(LLM::UserMessage)
+        # another in its place since. At its end its record is made.
+        when "message_end"
+          said = event.message
+          said.is_a?(LLM::UserMessage) ? recorded(said) : ended(said)
         when "tool_execution_start"
           calling(event.tool_call_id.to_s, event.tool_name.to_s, event.args, began: now)
         when "tool_execution_update" then partly(event.tool_call_id.to_s, event.partial_result)
@@ -795,7 +802,7 @@ module TLRuby
         sent = expanded(marked) or return
         content = Paste.message(@editor, marked)
         content[0] = LLM::Text.new(History.trim(@editor.expanded(sent))) unless sent.equal?(marked)
-        @drafts[content] = marked
+        @waiting.mark(content, marked)
         content
       end
 
@@ -912,18 +919,34 @@ module TLRuby
 
       def submit
         return unless @agent
-        return notice(HELD) if @reading
-        return notice(ShellLine::BUSY, :error) if shell_running? && ShellLine.parse(@editor.text)
+        return if held_back?(@editor.text)
 
         text = @editor.submit
         @completion.close
         @sessions = nil
-        return if !text || text.empty?
+        sort_out(text) if text && !text.empty?
+      end
 
+      # Whether +text+ cannot be sent now, which is then said.
+      def held_back?(text)
+        if @reading then notice(HELD)
+        elsif shell_running? && ShellLine.parse(text) then notice(ShellLine::BUSY, :error)
+        else return false
+        end
+        true
+      end
+
+      # What typed +text+ is, for Enter and Alt+Enter alike: a shell line, which
+      # runs at once, a command, or a message, which with +waits+ is sent when
+      # the run is over.
+      def sort_out(text, waits: false)
         line = ShellLine.parse(text)
         return run_shell(text, line) if line
+        return if command?(text)
+        return send_off(text) unless waits
 
-        send_off(text) unless command?(text)
+        @history.add(text)
+        @waiting.follow(text)
       end
 
       # Runs a shell line beside the screen, shown as it comes. What it gave
@@ -944,7 +967,7 @@ module TLRuby
           changed
         end
         show_shell(execution, tool, ended: now)
-        attempt { @pending_shell.add(execution, busy: @running) }
+        record_shell(execution)
       rescue ShellLine::Error => error
         tool.finish(Tools::Result.new([LLM::Text.new(error.message)], is_error: true), true, ended: now)
       ensure
@@ -962,10 +985,37 @@ module TLRuby
         @flashed = ended + Effects::FLASH_SECONDS if ended
       end
 
-      # Takes a shell line into the session and into what the model is told.
-      def remember_shell(execution)
+      # What `!!` gave is never told the model, so its record can be written at
+      # any time. What `!` gave is a message of the user's, told with the next
+      # one: during a run it waits. Written at once it would be part of what the
+      # run carries on, or, when the session is opened again, stand before a
+      # reply that never saw it, or between a tool call and its result, where
+      # the format has no place for it. As in Pi.
+      def record_shell(execution)
+        unless execution.excluded
+          @pending_shell.add(execution)
+          return (flush_shell unless @running)
+        end
+
+        # One that cannot be written is held by the session.
         @session&.append(execution.entry)
+      rescue Session::Error => error
+        unsaved(error)
+      end
+
+      # Takes a shell line into the session and into what the model is told. One
+      # the session cannot write is forgotten there and stays held here.
+      def remember_shell(execution)
+        @session&.append(execution.entry, keep: false)
         @agent&.remember(execution.messages)
+      end
+
+      # Writes down what commands gave as soon as the model can be told: between
+      # two runs and in a wait for a limit, else when the run is over.
+      def flush_shell
+        attempt(passing: Session::Error) { @pending_shell.flush }
+      rescue Session::Error => error
+        unsaved(error)
       end
 
       # Stops the running command and waits for it, so that what it gave goes
@@ -974,7 +1024,7 @@ module TLRuby
         @shell_cancel&.abort!
         run = @shell_run
         task.with_timeout(2) { run.wait } if run && task
-        attempt { @pending_shell.flush }
+        flush_shell
       rescue Async::TimeoutError
         run&.stop
       end
@@ -985,50 +1035,44 @@ module TLRuby
         marked.start_with?("/") && @commands.dispatch(@editor.expanded(marked), running: @running)
       end
 
-      # Sends the marked text, or during a run queues it to steer, as in Pi.
+      # Sends the marked text. During a run it is queued to steer, as in Pi,
+      # while the loop takes it, and else it waits for the run to end.
       def send_off(marked)
         agent = @agent or return
         @history.add(marked)
         content = content_of(marked) or return
         content = hooked_content(content, ("steer" if @running)) or return
         return start([content]) unless @running
+        # The run may seem to go on with the loop past it, as in a hook of the
+        # run's end, or have passed it while a hook had the message.
+        return @waiting.follow(content) unless @taking
 
-        @steering << marked
-        agent.steer(LLM::UserMessage.new(content: content))
+        # What commands gave goes with the next message: in a wait for a limit,
+        # which no turn is open around, that is this one.
+        flush_shell if agent.idle_wait?
+        @waiting.steer(agent, content, marked)
       end
 
       # As in Pi, during a run the text waits until the run is over, and
-      # otherwise it is sent at once.
+      # otherwise it is sent at once. A shell line runs at once either way.
       def follow_up
         return submit unless @running
 
         text = History.trim(@editor.text)
-        return if text.empty? || !@agent
-        return notice(HELD) if @reading
+        return if text.empty? || !@agent || held_back?(text)
 
         @editor.replace("")
-        return if command?(text)
-
-        @history.add(text)
-        @follow_ups << text
+        @completion.close
+        sort_out(text, waits: true)
       end
 
       # Takes back what waits to be sent, as Pi does.
       def dequeue
         agent = @agent or return
-        steering = agent.unqueue.map do |message|
-          message.content #: Array[LLM::Text | LLM::Image]
-        end
-        steering.each { |content| unqueued(content) }
-        taken = steering + @follow_ups.shift(@follow_ups.size)
+        taken = @waiting.take_queued(agent)
         return notice("No queued messages to restore") if taken.empty?
 
         give_back(taken)
-      end
-
-      def unqueued(content)
-        at = @steering.index(@drafts[content] || words(content))
-        @steering.delete_at(at) if at
       end
 
       def start(contents, not_before: nil)
@@ -1042,12 +1086,44 @@ module TLRuby
       # Sends each of +contents+ in turn, and what was queued meanwhile.
       # An empty content adds no message: the conversation goes on from where it
       # stopped, at +not_before+ when a limit has not lifted yet.
+      #
+      # Only this says that a run is over: when nothing waits, or all that did is
+      # back in the input box after Esc, a stop or a record that could not be
+      # written. Until then it goes round, for what was typed while the run
+      # seemed to end.
       def converse(contents, cancel, not_before)
+        @halted = false
+        @waiting.line_up(contents)
+        return give_back(@waiting.take_all(@agent)) unless mended?
+
         agent = @agent or return
         session = @session or return
-        while (content = upcoming(contents, cancel))
+        loop do
+          send_in_turn(agent, session, cancel, not_before)
+          tell_settled(cancel)
+          give_back(@waiting.take_all(agent)) if @halted || cancel.aborted?
+          break unless @waiting.pending? || @summary_asked
+        end
+      rescue Session::Error => error
+        unsaved(error)
+      ensure
+        @running = @taking = false
+        @limit_until = nil
+        # A summary that raised ends without saying so.
+        @summarizing = false
+        @transcript.settle(@shell_tool)
+        # A run that was cut off leaves nothing behind either.
+        give_back(@waiting.take_all(@agent)) if cancel.aborted?
+        @waiting.settle
+        flush_shell unless @mend
+        changed
+      end
+
+      def send_in_turn(agent, session, cancel, not_before)
+        while (content = upcoming(cancel))
+          @taking = true
           # What a shell line gave meanwhile is told with this message.
-          attempt { @pending_shell.flush }
+          attempt(passing: Session::Error) { @pending_shell.flush }
           # A change /skills made is told the model with this message.
           attempt { @live&.apply_prompt }
           resumed = content.empty?
@@ -1056,37 +1132,28 @@ module TLRuby
             receive(event)
             breathe
           end
-          unsent = agent.unqueue.map do |message|
-            message.content #: Array[LLM::Text | LLM::Image]
-          end
+          # A verdict that could not be written stops the run too.
+          session.flush
+          @taking = false
           verdict = agent.verdict
           if cancel.aborted? || verdict&.stops?
-            unsent.unshift(content) if agent.run_messages.empty? && !resumed
-            give_back(unsent + contents + @follow_ups.shift(@follow_ups.size))
-            contents.clear
+            @halted = true
+            give_back(@waiting.take_all(agent))
             stopped(cancel, verdict)
           else
-            contents.unshift(*unsent)
+            @waiting.requeue(agent)
           end
         end
-        tell_settled(cancel)
-      ensure
-        @running = false
-        @limit_until = nil
-        # A summary that raised ends without saying so.
-        @summarizing = false
-        @transcript.settle(@shell_tool)
-        @steering.clear
-        @drafts.clear
-        attempt { @pending_shell.flush }
-        changed
       end
 
       # The next follow-up to send; one that is not to be sent is passed over.
       def next_follow_up
-        while (text = @follow_ups.shift)
-          typed = content_of(text)
+        while (waiting = @waiting.next_follow_up)
+          return waiting unless waiting.is_a?(String)
+
+          typed = content_of(waiting)
           content = typed && hooked_content(typed, "followUp")
+          @waiting.go(content)
           return content if content
         end
       end
@@ -1101,16 +1168,14 @@ module TLRuby
       # What was not sent goes back to the input box, before what is there, with
       # its markers.
       def give_back(contents)
-        restored = Escape.restore(contents.map { |content| @drafts.delete(content) || content }, @editor.text)
+        return if contents.empty?
+
+        restored = Escape.restore(contents.map { |content| @waiting.as_typed(content) }, @editor.text)
         @editor.replace(restored.text)
         @completion.close
       end
 
-      def words(content)
-        return content if content.is_a?(String)
-
-        content.filter_map { |block| block.text if block.is_a?(LLM::Text) }.join
-      end
+      def words(content) = Waiting.words(content)
 
       # Cancels what is running and waits for it, so that the conversation is
       # kept as it ended.
@@ -1129,7 +1194,7 @@ module TLRuby
         @writing = false
         return unless message.is_a?(LLM::UserMessage)
         # What a hook added for the model alone is not shown.
-        return if message.is_a?(PiHooks::Values::CustomMessage) && !message.display
+        return if aside?(message)
         @user = message
         content = message.content
         return todo_noted(content.to_s) if Todo::Notice.notice?(content)
@@ -1138,7 +1203,15 @@ module TLRuby
         @banner&.sent
         text = words(message.content)
         @transcript.said(:user, "#{text}\n")
-        unqueued(message.content)
+      end
+
+      def aside?(message) = message.is_a?(PiHooks::Values::CustomMessage) && !message.display
+
+      # A message of the user's has its record, so it waits no longer.
+      def recorded(message)
+        return if message.is_a?(PiHooks::Values::CustomMessage) || Todo::Notice.notice?(message.content)
+
+        @waiting.sent(message.content)
       end
 
       def ended(message)
@@ -1278,8 +1351,7 @@ module TLRuby
         bottom -= draw_places(frame, width, bottom)
         bottom -= draw_todo(frame, width, bottom, at)
         width = draw_side(frame, width, bottom)
-        waiting = @steering.map { |text| " Steering: #{@editor.shown(text)}" } +
-                  @follow_ups.map { |text| " Follow-up: #{@editor.shown(text)}" }
+        waiting = @waiting.rows.map { |label, text| " #{label}: #{@editor.shown(text)}" }
         queued = waiting.map { |text| Cells.line([[Cells.fit(text.tr("\n", " "), width), :dim]]) }
         room = Cells.at_least(bottom - queued.size, 0)
         replaced = replaced_conversation(width, room, at)
