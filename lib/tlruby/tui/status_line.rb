@@ -14,11 +14,21 @@ module TLRuby
     class StatusLine
       def initialize(cwd:, model:, thinking:, home: nil)
         @folder = TUI.clean(cwd == home ? "~" : File.basename(cwd))
-        @model = TUI.clean(thinking ? "#{model} · #{thinking}" : model)
+        show(model: model, thinking: thinking)
         @tokens = Usage::Tally.new
       end
 
+      # The model the next request goes to, and its thinking level.
+      def show(model:, thinking:)
+        @model = TUI.clean(thinking ? "#{model} · #{thinking}" : model)
+      end
+
       def add(usage) = @tokens.add(usage)
+
+      # Another conversation: nothing is used of it yet.
+      def reset
+        @tokens = Usage::Tally.new
+      end
 
       # With +lead+, the spans of what is running, at the left, the rest stands
       # at the right, so that it stays put while the words at the left change.

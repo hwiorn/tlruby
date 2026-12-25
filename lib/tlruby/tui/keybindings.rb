@@ -36,17 +36,23 @@ module TLRuby
         "tui.editor.cursorUp" => %w[up], "tui.editor.cursorDown" => %w[down],
         "tui.editor.cursorRight" => %w[right ctrl+f], "tui.editor.cursorLeft" => %w[left ctrl+b],
         "tui.editor.pageUp" => %w[pageUp ctrl+pageUp], "tui.editor.pageDown" => %w[pageDown ctrl+pageDown],
-        "tui.editor.jumpForward" => ["ctrl+]"], "tui.editor.jumpBackward" => ["ctrl+alt+]"]
+        "tui.editor.jumpForward" => ["ctrl+]"], "tui.editor.jumpBackward" => ["ctrl+alt+]"],
+        "tui.input.tab" => %w[tab],
+        "tui.select.up" => %w[up], "tui.select.down" => %w[down],
+        "tui.select.pageUp" => %w[pageUp], "tui.select.pageDown" => %w[pageDown],
+        "tui.select.confirm" => %w[enter], "tui.select.cancel" => %w[escape ctrl+c],
+        "app.model.select" => %w[ctrl+l],
+        "app.model.cycleForward" => %w[ctrl+p], "app.model.cycleBackward" => %w[shift+ctrl+p]
       }.freeze
 
       # Pi's actions that tlruby does not have yet. A file may name them.
       LATER = %w[
-        tui.input.tab tui.input.copy tui.select.up tui.select.down tui.select.pageUp tui.select.pageDown
-        tui.select.confirm tui.select.cancel tui.altScreen.pageUp tui.altScreen.pageDown tui.altScreen.halfPageUp
+        tui.input.copy 
+        tui.altScreen.pageUp tui.altScreen.pageDown tui.altScreen.halfPageUp
         tui.altScreen.halfPageDown tui.altScreen.lineUp tui.altScreen.lineDown tui.altScreen.previousPrompt
         tui.altScreen.nextPrompt tui.altScreen.search tui.altScreen.searchNext tui.altScreen.searchPrevious
         tui.altScreen.searchClose tui.altScreen.top tui.altScreen.bottom app.thinking.cycle app.thinking.save
-        app.model.cycleForward app.model.cycleBackward app.model.select app.tools.expand app.thinking.toggle
+        app.tools.expand app.thinking.toggle
         app.session.toggleNamedFilter app.message.copy app.clipboard.pasteImage app.session.new app.session.tree
         app.session.fork app.session.resume app.tree.foldOrUp app.tree.unfoldOrDown app.tree.editLabel
         app.tree.toggleLabelTimestamp app.session.togglePath app.session.toggleSort app.session.rename
@@ -102,8 +108,14 @@ module TLRuby
                     "tui.editor.deleteToLineStart" => "delete to line start",
                     "tui.editor.deleteToLineEnd" => "delete to line end", "tui.editor.yank" => "yank",
                     "tui.editor.yankPop" => "older yank", "tui.editor.undo" => "undo" },
+        "Lists" => { "tui.input.tab" => "complete", "tui.select.up" => "item above",
+                     "tui.select.down" => "item below", "tui.select.pageUp" => "items above",
+                     "tui.select.pageDown" => "items below", "tui.select.confirm" => "choose",
+                     "tui.select.cancel" => "close the list" },
         "Run" => { "app.interrupt" => "stop the run", "app.clear" => "clear, twice quits",
-                   "app.exit" => "quit when empty", "app.suspend" => "suspend" }
+                   "app.exit" => "quit when empty", "app.suspend" => "suspend",
+                   "app.model.select" => "choose a model", "app.model.cycleForward" => "next model",
+                   "app.model.cycleBackward" => "previous model" }
       }.freeze
 
       MODIFIERS = %w[ctrl shift alt super].freeze

@@ -78,12 +78,13 @@ module TLRuby
 
       def self.custom(kind, data) = { "type" => "custom", "customType" => kind, "data" => data }
 
-      # The entries from the first to the last one written, following parents.
+      # The entries from the first to +leaf+, the last one written unless the
+      # conversation went back, following parents.
       # An entry is taken once, so parents that go in a circle end the walk.
-      def self.branch(entries)
+      def self.branch(entries, leaf = entries.last&.fetch("id"))
         left = entries.to_h { |entry| [entry["id"], entry] }
         path = [] #: Array[record]
-        id = entries.last&.fetch("id")
+        id = leaf
         while (entry = left.delete(id))
           path.unshift(entry)
           id = entry["parentId"]

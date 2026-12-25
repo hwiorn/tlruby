@@ -1,0 +1,36 @@
+module TLRuby
+  module TUI
+    class Completion
+      type outcome = :handled | :submit
+
+      MOST: Integer
+
+      @commands: Commands
+      @typed: String
+      @argument: bool
+      @at: [String, [Integer, Integer]]?
+      @dismissed: [String, [Integer, Integer]]?
+      @width: Integer
+      @height: Integer
+
+      attr_reader picker: Picker?
+
+      def initialize: (Commands commands) -> void
+      def resize: (Integer width, Integer height) -> void
+      def update: (Editor editor) -> void
+      def close: () -> nil
+      def perform: (String action, Editor editor) -> outcome?
+
+      private
+
+      def state: (Editor editor) -> [String, [Integer, Integer]]
+      def reopen: (Editor editor) -> Picker?
+      def dismiss: (Editor editor) -> :handled
+      def confirm: (Editor editor, Picker picker) -> outcome
+      def apply: (Editor editor, Picker picker) -> :handled
+      def before_cursor: (Editor editor) -> String?
+      def list: (String? before) -> Picker?
+      def shown: (Array[Picker::Item] items, String wanted) -> Picker
+    end
+  end
+end

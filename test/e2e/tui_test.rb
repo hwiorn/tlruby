@@ -2,6 +2,8 @@
 
 require "test_helper"
 require "tlruby"
+require "tlruby/session/store"
+require "support/saved_sessions"
 require "support/system_motion"
 require "support/tui_session"
 
@@ -10,6 +12,14 @@ require "support/tui_session"
 class TUIEndToEndTest < Minitest::Test
   include SystemMotion
   include TUISession
+  include SavedSessions
+
+  SAVED = "0199cccc-3333-7000-8000-000000000003"
+  OTHER = "0188bbbb-2222-7000-8000-000000000002"
+  UP = "\e[A"
+  DOWN = "\e[B"
+  CTRL_L = "\x0C"
+  CTRL_P = "\x10"
 
   NOTICE = "without asking for approval"
 
@@ -773,6 +783,255 @@ class TUIEndToEndTest < Minitest::Test
         assert_equal before, screen.bytes, "the light passed after the first message"
         quit(screen)
       end
+    end
+  end
+
+  def model_of(request) = request.json.fetch("model")
+
+  # A HOME and a project folder with one saved session in it.
+  def with_saved_session
+    Dir.mktmpdir("tlruby-saved") do |base|
+      home, project = %w[home project].map { |name| File.join(base, name).tap { |path| Dir.mkdir(path) } }
+      saved_session(home, project, id: SAVED, asked: "lone question", answer: "lone answer", name: "parser work")
+      yield home, project
+    end
+  end
+
+  def conversation(request) = request.json.fetch("messages").map { |message| JSON.generate(message) }.join
+
+  # ledger: REQ-TUI-12 reach
+  def test_model_ctrl_l_and_ctrl_p_change_the_model_and_thinking_changes_the_level
+    with_screen(says("one-done"), says("two-done"), says("three-done"), says("four-done")) do |screen, server|
+      ready(screen)
+      screen.type(CTRL_L)
+      screen.wait_for("claude-fable-5-1", "Ctrl+L opened no list")
+      screen.type("haiku-4-5")
+      screen.wait_gone("claude-fable-5-1")
+      screen.key(:enter)
+      screen.wait_for("Model: anthropic/claude-haiku-4-5")
+      ask(screen, "first")
+      answered(screen, "one-done")
+      screen.type(CTRL_P)
+      screen.wait_for("Switched to claude-haiku-4-5-20251001")
+      ask(screen, "second")
+      answered(screen, "two-done")
+      screen.type("/model claude-opus-4-8")
+      screen.key(:enter)
+      screen.key(:enter)
+      screen.wait_for("Model: anthropic/claude-opus-4-8")
+      ask(screen, "third")
+      answered(screen, "three-done")
+      screen.type("/thinking low")
+      screen.key(:enter)
+      screen.key(:enter)
+      screen.wait_for("Thinking level: low")
+      ask(screen, "fourth")
+      answered(screen, "four-done")
+
+      assert_equal %w[claude-haiku-4-5 claude-haiku-4-5-20251001 claude-opus-4-8 claude-opus-4-8],
+                   server.requests.map { |request| model_of(request) }
+      assert_equal "low", server.requests.last.json.dig("output_config", "effort")
+      quit(screen)
+    end
+  end
+
+  def test_a_model_changed_during_a_run_takes_the_next_request_of_that_run
+    slow = calls(["c1", "bash", { command: "sleep 1.5; echo slept" }])
+    with_screen(slow, says("run-done")) do |screen, server|
+      ready(screen)
+      ask(screen, "go")
+      screen.wait_for("sleep 1.5", "the tool never started")
+      screen.type(CTRL_P)
+      screen.wait_for("Switched to claude-opus-5-6")
+      answered(screen, "run-done")
+
+      assert_equal %w[claude-opus-5-5 claude-opus-5-6], server.requests.map { |request| model_of(request) }
+      assert_includes server.requests.last.body, "powered by the model claude-opus-5-6"
+      quit(screen)
+    end
+  end
+
+  # ledger: REQ-TUI-12 reach
+  def test_resume_opens_the_chosen_session_and_goes_on_with_it
+    with_saved_session do |home, project|
+      with_screen(says("and-more"), home: home, project: project) do |screen, server|
+        ready(screen)
+        ask(screen, "/resume")
+        screen.wait_for("Resume session", "no list of sessions")
+        screen.wait_for("parser work")
+        screen.key(:enter)
+        answered(screen, "lone answer")
+        ask(screen, "go on")
+        answered(screen, "and-more")
+
+        assert_includes conversation(server.requests.last), "lone question"
+        quit(screen)
+      end
+    end
+  end
+
+  # ledger: REQ-CLI-7 reach
+  def test_resume_with_an_id_on_the_command_line_and_in_the_program_opens_that_session
+    with_saved_session do |home, project|
+      saved_session(home, project, id: OTHER, asked: "other question", answer: "other answer")
+      with_screen(says("and-more"), args: ["--resume", SAVED], home: home, project: project) do |screen, server|
+        answered(screen, "lone answer")
+        ask(screen, "/resume #{OTHER}")
+        answered(screen, "other answer")
+        screen.wait_gone("lone answer")
+        ask(screen, "go on")
+        answered(screen, "and-more")
+
+        assert_includes conversation(server.requests.last), "other question"
+        refute_includes conversation(server.requests.last), "lone question"
+        quit(screen)
+      end
+    end
+  end
+
+  def test_resume_on_the_command_line_opens_the_list_first_and_sends_the_prompt_after_the_choice
+    with_saved_session do |home, project|
+      with_screen(says("and-more"), args: ["-r"], home: home, project: project) do |screen, server|
+        screen.wait_for("Resume session", "no list of sessions")
+        screen.wait_for("parser work")
+        assert_empty server.requests
+        screen.key(:enter)
+        answered(screen, "lone answer")
+        ask(screen, "go on")
+        answered(screen, "and-more")
+
+        assert_includes conversation(server.requests.last), "lone question"
+        quit(screen)
+      end
+      with_screen(says("held-done"), args: ["-r", "--verbose", "@note.txt", "held"], home: home,
+                                     project: project.tap { |path| File.write("#{path}/note.txt", "noted") }) do |screen, server|
+        screen.wait_for("parser work")
+        screen.key(:enter)
+        answered(screen, "held-done")
+
+        assert_includes conversation(server.requests.last), "lone question"
+        assert_includes conversation(server.requests.last), "noted"
+        quit(screen)
+      end
+    end
+  end
+
+  def test_cancelling_the_resume_list_of_the_command_line_ends_with_success
+    with_saved_session do |home, project|
+      with_screen(args: ["-r"], home: home, project: project) do |screen, server|
+        screen.wait_for("parser work")
+        screen.key(:esc)
+
+        assert_equal 0, left(screen)
+        assert_includes screen.output, "No session selected"
+        refute_includes screen.output, "tlruby --resume"
+        assert_empty server.requests
+      end
+    end
+  end
+
+  def test_a_session_that_is_held_is_refused_and_the_current_one_is_kept
+    with_saved_session do |home, project|
+      held = TLRuby::Session::Store.open(session_files(home).fetch(0), cwd: File.realpath(project), warnings: $stderr)
+      begin
+        with_screen(says("kept-here"), says("still-here"), home: home, project: project) do |screen, server|
+          ready(screen)
+          ask(screen, "stay")
+          answered(screen, "kept-here")
+          ask(screen, "/resume")
+          screen.wait_for("parser work")
+          # The newest, which is the one in use, stands first.
+          screen.type(DOWN)
+          screen.key(:enter)
+          screen.wait_for("the session is in use by")
+          ask(screen, "on")
+          answered(screen, "still-here")
+
+          assert_includes conversation(server.requests.last), "stay"
+          refute_includes conversation(server.requests.last), "lone question"
+          quit(screen)
+        end
+      ensure
+        held.close
+      end
+    end
+  end
+
+  # ledger: REQ-TUI-12 reach
+  def test_new_during_a_run_stops_it_and_starts_an_empty_session
+    with_home do |home|
+      with_screen(long_answer(400, pause: 0.05), says("fresh-done"), home: home) do |screen, server|
+        ready(screen)
+        ask(screen, "talk")
+        screen.wait_for("word1", "the run never started")
+        ask(screen, "/new")
+        screen.wait_for("New session started")
+        screen.wait_gone("word1")
+        ask(screen, "after")
+        answered(screen, "fresh-done")
+
+        assert_equal 1, server.requests.last.json.fetch("messages").size
+        refute_includes screen.text, "Operation aborted"
+        refute_includes screen.output, "IO::Buffer"
+        assert_equal 2, session_files(home).size
+        quit(screen)
+      end
+    end
+  end
+
+  def test_fork_puts_the_chosen_message_in_the_box_and_leaves_the_first_session_as_it_was
+    with_home do |home|
+      with_screen(says("one-done"), says("two-done"), says("three-done"), home: home) do |screen, server|
+        ready(screen)
+        ask(screen, "first ask")
+        answered(screen, "one-done")
+        ask(screen, "second ask")
+        answered(screen, "two-done")
+        source = session_files(home).fetch(0)
+        before = File.binread(source)
+        ask(screen, "/fork")
+        screen.wait_for("Fork from message")
+        screen.key(:enter)
+        screen.wait_until("the message did not come back") { screen.input_lines == ["second ask"] }
+        screen.wait_gone("two-done")
+        screen.key(:enter)
+        answered(screen, "three-done")
+
+        assert_equal 3, server.requests.last.json.fetch("messages").size
+        assert_equal before, File.binread(source)
+        assert_equal 2, session_files(home).size
+        refute_includes screen.output, "IO::Buffer"
+        quit(screen)
+      end
+    end
+  end
+
+  # ledger: REQ-TUI-12 reach
+  def test_two_escs_in_an_empty_box_open_the_tree_and_the_chosen_point_is_gone_back_to
+    with_screen(says("one-done"), says("two-done"), says("three-done")) do |screen, server|
+      ready(screen)
+      ask(screen, "first ask")
+      answered(screen, "one-done")
+      ask(screen, "second ask")
+      answered(screen, "two-done")
+      screen.key(:esc)
+      screen.wait_for("open branches", "no hint for the second Esc")
+      sleep 0.2
+      screen.key(:esc)
+      screen.wait_for("Session tree", "the branches did not open")
+      screen.type(UP)
+      screen.key(:enter)
+      screen.wait_until("the message did not come back") { screen.input_lines == ["second ask"] }
+      screen.wait_gone("two-done")
+      screen.key(:enter)
+      answered(screen, "three-done")
+
+      assert_equal 3, server.requests.last.json.fetch("messages").size
+      ask(screen, "/tree")
+      screen.wait_for("Session tree")
+      screen.key(:enter)
+      screen.wait_for("Already at this point")
+      quit(screen)
     end
   end
 

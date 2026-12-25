@@ -27,7 +27,7 @@ module TLRuby
       def self.model_change: (String provider, String model) -> record
       def self.thinking_level: (String level) -> record
       def self.custom: (String kind, record data) -> record
-      def self.branch: (Array[record] entries) -> Array[record]
+      def self.branch: (Array[record] entries, ?String? leaf) -> Array[record]
       def self.context: (Array[record] branch) -> [Array[LLM::message], Integer]
       def self.answered: (Array[LLM::message] messages, Array[record] branch) -> Array[LLM::message]
       def self.unfinished: (Array[LLM::message] messages) -> Array[LLM::ToolCall]

@@ -1,0 +1,71 @@
+module TLRuby
+  module TUI
+    # What the built-in commands ask of whoever runs them, which is App.
+    interface _CommandHost
+      def session: () -> Session::Store
+      def notice: (String text, ?Symbol kind) -> void
+      # The models that can be used now.
+      def models: () -> Array[Pickers::Model]
+      def use_model: (Pickers::Model model) -> void
+      # Opens the model list, with +query+ already searched for.
+      def open_models: (String query) -> void
+      # The levels the model in use takes.
+      def thinking_levels: () -> Array[String]
+      def use_thinking: (String level) -> void
+      def open_thinking: () -> void
+      def new_session: () -> void
+      def open_sessions: () -> void
+      def resume_session: (String named) -> void
+      def sessions: () -> Array[Session::List::Info]
+      def open_forks: () -> void
+      def open_branches: () -> void
+      def show_hotkeys: () -> void
+      def quit: () -> void
+    end
+
+    # A host that also copies and compacts. One that cannot leaves those
+    # commands out with +without+, and is asked for neither.
+    interface _WholeHost
+      include _CommandHost
+      def compact: (String? instructions) -> void
+      # Puts +text+ on the clipboard, or raises with the reason.
+      def copy: (String text) -> void
+    end
+
+    class BuiltinCommands
+      @commands: Commands
+      @host: _CommandHost
+      @without: Array[String]
+      @taken_back: Array[Commands::disposer]
+
+      def self.register: (Commands commands, _CommandHost host, ?without: Array[String]) -> Commands::disposer
+
+      def initialize: (Commands commands, _CommandHost host, Array[String] without) -> void
+      def register: () -> Commands::disposer
+
+      private
+
+      def whole_host: () -> _WholeHost
+      def add: (String name, String description, ?hint: String, ?arguments: bool,
+                ?completions: Commands::completions?) { (String argument) -> void } -> void
+      def plain: (String name, String description) { () -> void } -> void
+      def model: (String term) -> void
+      def named: (Array[Pickers::Model] models, String wanted) -> Pickers::Model?
+      def models: (String typed) -> Array[Picker::Item]
+      def thinking: (String word) -> void
+      def sessions: (String typed) -> Array[Picker::Item]
+      def levels: (String typed) -> Array[Picker::Item]
+      def copy: () -> void
+      def last_answer: (Array[Session::record] branch) -> String?
+      def text_of: (untyped content) -> String # as read from a file
+      def blocks: (untyped content, String type) -> Array[Hash[String, untyped]] # as read from a file
+      def rename: (String argument) -> void
+      def session_name: () -> String?
+      def report: () -> String
+      def counted: (Array[untyped] messages) -> Array[String] # messages as read from a file
+      def tokens: (Array[untyped] messages) -> Array[String] # messages as read from a file
+      def cost: (Array[untyped] used) -> Array[String] # usage as read from a file
+      def grouped: (Integer number) -> String
+    end
+  end
+end

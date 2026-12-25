@@ -1,0 +1,319 @@
+# frozen_string_literal: true
+
+require_relative "../session/branches"
+require_relative "completion"
+require_relative "picker"
+require_relative "pickers"
+
+module TLRuby
+  module TUI
+    # The part of App with the list windows, the suggestions under the input box
+    # and what the slash commands do there. Adapted from Pi's interactive mode
+    # (commit 9d2e941, MIT), modes/interactive/interactive-mode.ts.
+    class App
+      # A list that stands in place of the input box, and what choosing in it
+      # does.
+      class Window
+        # @dynamic picker, choose
+        attr_reader :picker, :choose
+
+        def initialize(picker, choose)
+          @picker = picker
+          @choose = choose
+        end
+      end
+
+      # How many session files are read between two frames.
+      LOADED_AT_ONCE = 50
+      # What a key does in a list window, and under the input box.
+      WINDOW_KEYS = %w[tui.select.up tui.select.down tui.select.pageUp tui.select.pageDown tui.select.confirm
+                       tui.select.cancel tui.editor.cursorLineStart tui.editor.cursorLineEnd
+                       tui.editor.deleteCharBackward].freeze
+      SUGGESTION_KEYS = %w[tui.input.tab tui.select.up tui.select.down tui.select.pageUp tui.select.pageDown
+                           tui.select.confirm].freeze
+
+      # What the slash commands ask of the program.
+
+      def session = @session #: Session::Store
+
+      def models
+        live = @live
+        live ? live.models : []
+      end
+
+      def use_model(model)
+        live = @live or return
+        live.use_model(model)
+        show_model
+        notice("Model: #{model.provider}/#{model.id}")
+      end
+
+      def open_models(query)
+        live = @live or return
+        choose(Pickers.models(live.models, current: live.model, query: query)) { |model| use_model(model) }
+      end
+
+      def thinking_levels
+        live = @live
+        live ? live.thinking_levels : []
+      end
+
+      def use_thinking(level)
+        live = @live or return
+        live.use_thinking(level)
+        show_model
+        notice("Thinking level: #{live.thinking}")
+      end
+
+      def open_thinking
+        live = @live or return
+        choose(Pickers.thinking(live.thinking_levels, current: live.thinking)) { |level| use_thinking(level) }
+      end
+
+      def new_session
+        live = @live or return
+        go_to_session { live.fresh }
+        notice("New session started")
+      end
+
+      def resume_session(named)
+        live = @live or return
+        attempt { resume_at(live.find(named)) }
+      end
+
+      # The other sessions of this folder, read once while a line is typed.
+      def sessions
+        @sessions ||= begin
+          mine = @session&.path
+          live = @live
+          found = live ? live.sessions : Array.new
+          found.reject { |info| mine && File.identical?(mine, info.path) }
+        end
+      end
+
+      def open_sessions
+        list = @live&.saved
+        picker = Pickers.sessions
+        choose(picker) { |path| resume_at(path) }
+        list ? read_sessions(picker, list) : picker.loading = false
+      end
+
+      def open_forks
+        messages = Session::Branches.user_messages(session.entries)
+        return notice("No messages to fork from") if messages.empty?
+
+        choose(Pickers.forks(messages)) { |id| fork_from(id) }
+      end
+
+      def open_branches
+        rows = Session::Branches.rows(session.entries, leaf: session.leaf_id, home: @home)
+        return notice("No entries in session") if rows.empty?
+
+        current = rows.reverse_each.find(&:on_path)&.id
+        choose(Pickers.branches(rows)) { |id| go_back_to(id, current) }
+      end
+
+      def show_hotkeys = notice(@keys.help.join("\n"))
+
+      private
+
+      def menu_open? = !!(@search || @window || @completion.picker)
+
+      def close_menu
+        if @window then leave_window
+        elsif @search then @search = nil
+        else @completion.perform("tui.select.cancel", @editor)
+        end
+      end
+
+      # --resume asks for a session before anything else: without one there is
+      # nothing to do.
+      def leave_window
+        @window = nil
+        return unless @picking
+
+        @unpicked = true
+        quit(0)
+      end
+
+      # What the command line said to send goes to the session that was chosen.
+      def send_held_prompts
+        prompts = @picking or return
+        @picking = nil
+        start(prompts) unless prompts.empty?
+      end
+
+      def choose(picker, &choose)
+        @search = nil
+        @completion.close
+        @window = Window.new(picker, choose)
+        changed
+      end
+
+      # A press while a list window is open. Esc and Ctrl+C come by way of
+      # close_menu.
+      def window_key(name, modifiers, typed)
+        window = @window or return
+        found = @keys.actions(name, modifiers)
+        return @screen&.suspend if found.include?("app.suspend")
+        return leave_window if @picking && found.include?("app.exit")
+
+        action = found.find { |one| WINDOW_KEYS.include?(one) }
+        result = if action then window.picker.perform(action)
+                 elsif typed then window.picker.type(typed)
+                 end
+        case result
+        when :chosen then chosen(window)
+        when :cancelled then leave_window
+        end
+      end
+
+      def chosen(window)
+        item = window.picker.selected or return
+        @window = nil
+        attempt { window.choose.call(item.value) }
+        # A session that could not be opened leaves the choice still to make.
+        attempt { open_sessions } if @picking && !@window
+      end
+
+      # A failure of what was asked for is shown, and the program goes on.
+      def attempt
+        yield
+      rescue StandardError => error
+        notice(error.message, :error)
+      end
+
+      # Whether the open suggestions took the press. Esc and Ctrl+C close them
+      # by way of close_menu.
+      def suggestion_key?(name, modifiers)
+        found = @keys.actions(name, modifiers)
+        return false if found.intersect?(App::PRESSED_TWICE)
+
+        action = found.find { |one| SUGGESTION_KEYS.include?(one) } or return false
+        case @completion.perform(action, @editor)
+        when :handled then true
+        when :submit
+          submit
+          true
+        else false
+        end
+      end
+
+      # The suggestions follow what is typed and erased, and end with any other
+      # action.
+      def suggest_again(action)
+        return if App::PRESSED_TWICE.include?(action)
+
+        if !action || action.start_with?("tui.editor.delete") then @completion.update(@editor)
+        else @completion.close
+        end
+      end
+
+      def cycle_model(by)
+        live = @live or return
+        attempt do
+          model = Pickers.cycle(live.models, live.model, by)
+          next notice("Only one model available") if !model || Pickers.same?(model, live.model)
+
+          live.use_model(model)
+          show_model
+          level = live.thinking
+          notice("Switched to #{model.id}#{" (thinking: #{level})" if level && level != "off"}")
+        end
+      end
+
+      def show_model
+        live = @live or return
+        @status.show(model: live.model.id, thinking: live.thinking)
+      end
+
+      # The list is shown at once, and filled while the screen goes on.
+      def read_sessions(picker, list)
+        load_sessions(picker, list)
+        return unless picker.loading
+
+        @task&.async do
+          watched do
+            while picker.loading && @window&.picker.equal?(picker)
+              sleep(0)
+              load_sessions(picker, list)
+              changed
+            end
+          end
+        end
+      end
+
+      # With the fiber blocking, as in Live: reading must not warn on the screen.
+      def load_sessions(picker, list)
+        Fiber.blocking { Pickers.load(picker, list, LOADED_AT_ONCE, now: Time.now, current: @session&.path) }
+      end
+
+      def resume_at(path)
+        live = @live or return
+        mine = @session&.path
+        return notice("Already in this session") if mine && File.identical?(mine, path)
+
+        go_to_session { live.open(path) }
+        notice("Resumed session")
+        send_held_prompts
+      end
+
+      def fork_from(id)
+        live = @live or return
+        said = "" #: String
+        go_to_session do
+          store, said = live.fork(id)
+          store
+        end
+        @editor.replace(said)
+        notice("Forked to new session")
+      end
+
+      def go_back_to(id, current)
+        live = @live or return
+        leaf, said = Session::Branches.target(session.entries, id)
+        return notice("Already at this point") if id == current && !said
+
+        # What waited to be sent comes back to the box, as after an interrupt.
+        stop_run(@task)
+        session, history, agent = live.go_back(leaf)
+        take_up_session(session, history, agent, [])
+        @editor.replace(said) if said && @editor.text.strip.empty?
+        notice("Navigated to selected point")
+      end
+
+      # Opens a session with the block, ends the run and goes on with that
+      # session. What was said while opening it stays in view.
+      def go_to_session
+        live = @live or return
+        mark = @transcript.mark
+        store = yield
+        warned = @transcript.since(mark)
+        @steering.clear
+        @follow_ups.clear
+        stop_run(@task)
+        mark = @transcript.mark
+        session, history, agent = live.switch(store)
+        @editor.replace("")
+        take_up_session(session, history, agent, warned + @transcript.since(mark))
+      end
+
+      def take_up_session(session, history, agent, kept)
+        @session = session
+        @agent = agent
+        @transcript.clear
+        @banner = @user = @outcome = @sessions = nil
+        @parts = {}
+        @tools.clear
+        @busy.clear
+        @status.reset
+        @history.clear
+        replay(history)
+        @history.load(session.branch)
+        @transcript.add(kept)
+        show_model
+        changed
+      end
+    end
+  end
+end

@@ -442,6 +442,20 @@ class AppTest < Minitest::Test
     end
   end
 
+  def test_the_arrows_choose_an_answer_and_enter_then_gives_it
+    asking do |screen, _server, marker|
+      assert(screen.lines.any? { |line| line.start_with?("→ Yes") })
+      screen.type("\e[B")
+      screen.wait_until("the choice did not move") { screen.lines.any? { |line| line.start_with?("→ No") } }
+      screen.type("\e[B")
+      screen.wait_until("the choice did not come back") { screen.lines.any? { |line| line.start_with?("→ Yes") } }
+      screen.key(:enter)
+      answered(screen, "over")
+
+      assert File.exist?(marker)
+    end
+  end
+
   def test_enter_and_pasted_text_never_approve
     asking do |screen, server, marker|
       screen.key(:enter)

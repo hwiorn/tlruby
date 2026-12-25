@@ -28,7 +28,7 @@ module TLRuby
       IGNORED = %w[--no-extensions -ne --no-skills -ns --no-prompt-templates -np --no-themes --no-mcp].freeze
       LATER_WITH_VALUE = %w[--models --export -e --extension --skill --prompt-template --theme --use-theme
                             --tui-mode].freeze
-      LATER = %w[-r --resume -a --approve --list-models].freeze
+      LATER = %w[-a --approve --list-models].freeze
       SESSION_ID = /\A[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?\z/
 
       HELP = <<~TEXT
@@ -37,6 +37,10 @@ module TLRuby
           -p, --print                     Answer and exit; also when input or output is not a terminal
           --mode <text|json>              Output as text (default) or as one JSON event per line
           -c, --continue                  Go on with the newest session of this folder
+          -r, --resume [<session>]        Choose a session of this folder to go on with, or open the one
+                                          named: a file path, a full or partial id, or its name. Unlike
+                                          Pi's, this -r takes a value.
+                                          The word after it is always the session, never a message
           --session <path|id>             Open a session by file path or by full or partial id
           --session-id <id>               Open this folder's session with the id, or create it
           --fork <path|id>                Copy a session into this folder and go on with the copy
@@ -61,7 +65,7 @@ module TLRuby
           -h, --help                      Show this help
           -v, --version                   Show the version
           --acp                           Serve an editor over the Agent Client Protocol on stdin
-                                          and stdout; not with -p, --mode, -c, --session,
+                                          and stdout; not with -p, --mode, -c, -r, --session,
                                           --session-id, --fork, --name, messages or @files
           @<file>                         Put a file into the first message
           --                              Take everything after it as messages and @files
@@ -112,6 +116,9 @@ module TLRuby
       def acp? = flag?(:acp)
       def print? = flag?(:print)
       def continue? = flag?(:continue)
+      # The session --resume names, or nil for one to choose from the list.
+      def resume = @values[:resume]
+      def resume? = flag?(:resume)
       def help? = flag?(:help)
       def version? = flag?(:version)
       def no_session? = flag?(:no_session)
@@ -155,6 +162,8 @@ module TLRuby
       def named(argument)
         case argument
         when "-p", "--print" then print_option
+        when "-r", "--resume" then resume_option
+        when /\A--resume=/ then resume_named(argument.delete_prefix("--resume="))
         when "--mode" then mode_option
         when "-n", "--name" then name_option(argument)
         when "--thinking" then thinking_option
@@ -181,6 +190,20 @@ module TLRuby
 
         @messages << following
         @argv.shift
+      end
+
+      # The session is the word after -r, unless that is an option or an @file.
+      def resume_option
+        @flags[:resume] = true
+        following = @argv.first
+        return unless following && !following.start_with?("-", "@")
+
+        resume_named(@argv.shift.to_s)
+      end
+
+      def resume_named(session)
+        @flags[:resume] = true
+        session.empty? ? @errors << "--resume= requires a session" : @values[:resume] = session
       end
 
       def mode_option
@@ -232,8 +255,7 @@ module TLRuby
         following = @argv.first
         @argv.shift if following && !following.start_with?("-", "@") &&
                        (LATER_WITH_VALUE.include?(option) || option == "--list-models")
-        hint = ". Continue the newest session with -c, or open one with --session <path|id>"
-        @errors << "#{option} is not supported by tlruby yet#{hint if %w[-r --resume].include?(option)}"
+        @errors << "#{option} is not supported by tlruby yet"
       end
 
       # The options that contradict each other, as Pi says it.
@@ -241,6 +263,7 @@ module TLRuby
         check_together("--fork", [("--session" if session), ("--continue" if continue?),
                                   ("--no-session" if no_session?)]) if fork
         check_together("--session-id", [("--session" if session), ("--continue" if continue?)]) if session_id
+        check_resume if resume?
         id = session_id
         if id && !SESSION_ID.match?(id)
           @errors << "Session id must be non-empty, contain only alphanumeric characters, '-', '_', and '.', " \
@@ -252,6 +275,16 @@ module TLRuby
         return if model || api_key.to_s.empty?
 
         @errors << "--api-key requires a model to be specified via --model or --provider/--model"
+      end
+
+      # A session that is named is no choice among others, and without a name
+      # there is a list, which needs a screen.
+      def check_resume
+        check_together("--resume", [("--session" if session), ("--session-id" if session_id), ("--fork" if fork),
+                                    ("--continue" if continue?), ("--no-session" if no_session?)])
+        return if resume
+
+        check_together("--resume without a session", [("--print" if print?), ("--mode json" if mode == "json")])
       end
 
       def check_together(option, others)

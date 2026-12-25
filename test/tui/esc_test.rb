@@ -568,15 +568,12 @@ class EscScreenTest < Minitest::Test
     assert_equal ["draft"], box(shown(clocked))
   end
 
-  def test_escs_in_an_empty_box_offer_no_list_that_does_not_exist
+  def test_an_esc_in_an_empty_box_says_that_a_second_opens_the_branches
     clocked, = screen
     clocked.settle
-    before = clocked.picture
     key(clocked, :esc)
-    key(clocked, :esc)
-    shown(clocked)
 
-    assert_equal before, clocked.picture
+    assert_equal "Press Esc again to open branches", bottom(shown(clocked))
   end
 
   def test_a_slow_second_esc_on_the_screen_clears_and_another_key_in_between_does_not

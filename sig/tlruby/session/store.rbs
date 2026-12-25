@@ -1,6 +1,7 @@
 module TLRuby
   module Session
     class Store
+      PATH: Regexp
       HEADER_LIMIT: Integer
       VERDICT: String
       ASKED_THINKING: String
@@ -14,6 +15,7 @@ module TLRuby
       @written: bool
       @torn: bool
       @mutex: Thread::Mutex
+      @leaf_id: String?
 
       attr_reader path: String?
       attr_reader header: record
@@ -41,8 +43,9 @@ module TLRuby
       def initialize: (cwd: String, ?warnings: Kernel::_Warnings, ?path: String?, ?folder: String?, ?id: String?, ?parent: String?, ?entries: Array[record]) -> void
       def id: () -> String
       def cwd: () -> String?
-      def leaf_id: () -> String?
+      attr_reader leaf_id: String?
       def branch: () -> Array[record]
+      def move_to: (String? id) -> void
       def messages: () -> Array[LLM::message]
       def model: () -> [String, String]?
       def thinking: () -> String?

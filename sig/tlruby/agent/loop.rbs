@@ -56,7 +56,7 @@ module TLRuby
                        ?context_window: Integer?, ?on_overflow: (^(LLM::AssistantMessage reply) -> void)?, ?spec: Models::Model?) -> void
 
       # Taken before the next request, one message a turn.
-      def change: (client: _Client, model: String, thinking: String?, ?spec: Models::Model?) -> void
+      def change: (client: _Client, model: String, thinking: String?, ?spec: Models::Model?, ?system_prompt: String?) -> void
       def steer: (LLM::UserMessage message) -> void
       # Taken when the loop would otherwise stop, one message at a time.
       def follow_up: (LLM::UserMessage message) -> void

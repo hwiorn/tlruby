@@ -1,0 +1,226 @@
+# frozen_string_literal: true
+
+require_relative "../llm/effort"
+require_relative "../modes/print"
+require_relative "../session/branches"
+require_relative "../session/list"
+require_relative "../session/store"
+require_relative "../tui/pickers"
+require_relative "choice"
+
+module TLRuby
+  module CLI
+    # What a running screen changes under the conversation: the model, its
+    # thinking level and the session. A change reaches the run that is going on.
+    # Files are read with the fiber blocking: in the reactor's way of reading,
+    # Ruby warns about IO::Buffer on the screen.
+    class Live
+      # @dynamic model, thinking
+      attr_reader :model, :thinking
+
+      # +chosen+ and +setup+ are what the run started with, +folder+ is where
+      # the sessions are kept, or nil without one, and +notice+ is told what the
+      # user should know.
+      def initialize(args, config:, choice:, kernel:, chosen:, setup:, folder:, custom:, append:, limits:, retries:,
+                     home:, warnings:, notice:)
+        @args = args
+        @config = config
+        @choice = choice
+        @kernel = kernel
+        provider, id = chosen
+        @model = TUI::Pickers::Model.new(provider, id)
+        @spec = setup.spec
+        @client = kernel.service("llm") #: Modes::Print::_Provided
+        @thinking = setup.thinking
+        @asked = setup.asked
+        # The level a change of model tries to keep.
+        @wanted = @asked || (@thinking unless @thinking == "off")
+        @prompt = setup.system_prompt
+        @folder = folder
+        @home = home
+        # With --resume, what --model and --name say is for the session that is
+        # still to be chosen.
+        @choosing = args.resume? && !args.resume
+        @name = (args.name if @choosing)
+        @cwd = Dir.pwd
+        @custom = custom
+        @append = append
+        @limits = limits
+        @retries = retries
+        @warnings = warnings
+        @notice = notice
+        @session = kernel.service("session") #: Session::Store
+        @agent = nil #: Agent::Loop?
+      end
+
+      # The session, what was said in it and the loop that goes on with it.
+      def start
+        setup = Modes::Print::Setup.new(system_prompt: @prompt, thinking: @thinking, asked: @asked, images: [],
+                                        spec: @spec)
+        session, history, agent = Modes::Print.start(@model.id, @kernel, limits: @limits, retries: @retries,
+                                                                         setup: setup, notice: @notice,
+                                                                         client: @client)
+        @session = session
+        @agent = agent
+        [session, history, agent]
+      end
+
+      # The models of the providers that have a key.
+      def models
+        listed = @config.catalog.available { |provider| @choice.keyed?(provider) }
+        listed.map { |spec| TUI::Pickers::Model.new(spec.provider, spec.id) }
+      end
+
+      def use_model(model)
+        spec, client, connection = reach(model.provider, model.id)
+        Fiber.blocking { take(model, spec, client, level_for(spec, connection)) }
+        change
+        @session.change_model(provider: model.provider, model: model.id, thinking: @thinking)
+      end
+
+      def thinking_levels
+        listed = listed(@spec)
+        listed ? listed.thinking_levels : LLM::Effort::LEVELS
+      end
+
+      def use_thinking(level)
+        @asked = @wanted = level
+        listed = listed(@spec)
+        @thinking = listed ? listed.clamp_thinking(level) : level
+        change
+        @session.start(provider: @model.provider, model: @model.id, thinking: @thinking, asked: level)
+      end
+
+      # A session with nothing in it yet.
+      def fresh
+        folder = written
+        return Session::Store.memory(cwd: @cwd) unless folder
+
+        Fiber.blocking { Session::Store.create(folder, cwd: @cwd, warnings: @warnings) }
+      end
+
+      def open(path) = Fiber.blocking { Session::Store.open(path, cwd: @cwd, warnings: @warnings) }
+
+      # The new session that goes on before the entry +id+, and what was said
+      # there.
+      def fork(id)
+        Fiber.blocking { Session::Branches.fork(@session, id, cwd: @cwd, warnings: @warnings, folder: written) }
+      end
+
+      # The sessions of this folder, or nil where none are kept.
+      def saved
+        folder = @folder or return
+        Session::List.new(File.directory?(folder) ? File.realpath(folder) : folder, cwd: @cwd)
+      end
+
+      # What was saved for this folder, newest first.
+      def sessions = Fiber.blocking { saved&.all || Array.new }
+
+      # The file of the session +argument+ names, looked up as --resume does.
+      def find(argument)
+        folder = @folder if @choice.session_folder
+        Fiber.blocking { Session::List.find(argument, home: @home, cwd: @cwd, folder: folder) }
+      end
+
+      # Goes on with +store+, with the model it was held with, and releases the
+      # session in use. When that fails, +store+ is closed and nothing changes.
+      def switch(store)
+        Fiber.blocking do
+          restored = take_over(store)
+          adopt(store, restored)
+          name = @name
+          store.rename(name) if name
+          @name = nil
+          @choosing = false
+          start
+        end
+      end
+
+      # Goes on from the entry +id+ of the session in use.
+      def go_back(id)
+        @session.move_to(id)
+        Fiber.blocking { start }
+      end
+
+      private
+
+      # Where new sessions are written, or nil when they are kept in memory.
+      def written = (@folder unless @args.no_session?)
+
+      # The catalog's word on a model, when it lists it.
+      def listed(spec) = (spec if spec && !spec.note)
+
+      def reach(provider, id)
+        spec = @config.catalog.model(provider, id)
+        connection = @choice.connection(provider, keyed: true, model: spec)
+        raise Refused, @choice.missing_key(provider) unless connection.key
+
+        clients = @kernel.service("llm_clients") #: LLM::Clients
+        client = clients.build(provider: provider, api: connection.api, key: connection.key,
+                               base_url: connection.base_url, images: !spec || spec.images?) #: Modes::Print::_Provided
+        [spec, client, connection]
+      end
+
+      def level_for(spec, connection)
+        listed = listed(spec)
+        wanted = @wanted
+        wanted ||= @config.default_thinking || "medium" if connection.official? && listed&.reasoning?
+        listed && wanted ? listed.clamp_thinking(wanted) : wanted
+      end
+
+      def take(model, spec, client, thinking)
+        @model = model
+        @spec = spec
+        @client = client
+        @thinking = thinking
+        tools = @kernel.service("tools") #: Tools::Pipeline
+        @prompt = @choice.system_prompt([model.provider, model.id, nil], tools.tools.map(&:name), custom: @custom,
+                                                                                                 append: @append,
+                                                                                                 tell: false).text
+      end
+
+      def change
+        @agent&.change(client: @client, model: @model.id, thinking: @thinking, spec: @spec, system_prompt: @prompt)
+      end
+
+      # What +store+ was held with, ready to be taken up, or nil for a new one
+      # and for a model that cannot be asked.
+      def restored(store)
+        provider, id = store.model
+        return unless provider && id && !(@choosing && @args.model)
+
+        unless @config.catalog.providers.include?(provider) && @choice.keyed?(provider)
+          @notice.call("warning: the session used #{provider}/#{id}, which tlruby cannot use, " \
+                       "so #{@model.id} is kept")
+          return
+        end
+        spec, client, connection = reach(provider, id)
+        level, asked = @choice.thinking(connection, [provider, id, nil], used: store.thinking,
+                                                                         asked_before: store.asked_thinking)
+        [TUI::Pickers::Model.new(provider, id), spec, client, level, asked]
+      end
+
+      def take_over(store)
+        restored = restored(store)
+        # Writes what the last run of it was cut off in, while the one in use is
+        # still held.
+        store.resume
+        @kernel.unload("session")
+        @kernel.load(Session::Plugin.new(store, warnings: @warnings))
+        restored
+      rescue StandardError
+        store.close
+        raise
+      end
+
+      def adopt(store, restored)
+        @session = store
+        return unless restored
+
+        model, spec, client, level, asked = restored
+        @asked = asked || store.asked_thinking
+        take(model, spec, client, level)
+      end
+    end
+  end
+end

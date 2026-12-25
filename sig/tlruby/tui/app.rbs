@@ -33,8 +33,10 @@ module TLRuby
         attr_accessor text: String
         attr_accessor call: LLM::ToolCall
         attr_accessor answer: Thread::Queue
+        attr_accessor choices: Picker
+        attr_accessor moved: bool
 
-        def initialize: (String text, LLM::ToolCall call, Thread::Queue answer) -> void
+        def initialize: (String text, LLM::ToolCall call, Thread::Queue answer, Picker choices, bool moved) -> void
       end
 
       ICON_COLUMNS: Integer
@@ -43,6 +45,7 @@ module TLRuby
       REFUSED: String
       HINTS: String
       PRESSED_TWICE: Array[String]
+      ANSWER_KEYS: Array[String]
       HINT_STYLE: Ratatui::Style
       EMPTY_ONLY: Array[String]
       NO_MODIFIERS: Array[Symbol]
@@ -63,6 +66,14 @@ module TLRuby
       @follow_ups: Array[String]
       @user: LLM::UserMessage?
       @question: Question?
+      @home: String
+      @window: Window?
+      @live: CLI::Live?
+      @picking: Array[Array[LLM::Text | LLM::Image]]?
+      @unpicked: bool
+      @sessions: Array[Session::List::Info]?
+      @commands: Commands
+      @completion: Completion
       @running: bool
       @retrying: bool
       @dirty: bool
@@ -99,11 +110,13 @@ module TLRuby
                        ?motion: Motion, ?clock: ^() -> Float) -> void
       def run: (Screen screen, _Keys input, agent: Agent::Loop, session: Session::Store, history: Array[LLM::message],
                 prompts: Array[Array[LLM::Text | LLM::Image]], notices: Notices, first_run: CLI::FirstRun,
-                ?context: String?) -> Integer
+                ?context: String?, ?live: CLI::Live?, ?pick_session: bool) -> Integer
       def receive: (Agent::Event event) -> void
       def handle: (Hash[Symbol, untyped] event) -> void # untyped: the events of ratatui-rb differ by their type
       def notice: (String text, ?Symbol kind) -> void
       def ask: (String question, LLM::ToolCall call) -> (bool | String)
+      def quit: (?Integer status) -> void
+      def unpicked?: () -> bool
       def draw: (_Terminal terminal) -> void
       def due: () -> Float?
       def greet: () -> void
@@ -118,7 +131,6 @@ module TLRuby
       def banner_due: () -> Float?
       def doing: () -> [Symbol, String, String?]?
       def still_if_asked: () -> void
-      def quit: (Integer status) -> void
       def drive: (Screen screen, _Keys input, IO signals, Array[Array[LLM::Text | LLM::Image]] prompts, Notices notices,
                   CLI::FirstRun first_run) -> Integer
       def watched: () { () -> void } -> void
@@ -135,6 +147,9 @@ module TLRuby
       def bound: (Symbol | String name, Array[Symbol] modifiers) -> String?
       def paste: (String text) -> void
       def reply: (Symbol | String name, Array[Symbol] modifiers) -> void
+      def choose_answer: (Question question, Array[String] found) -> void
+      def content: (Integer width, Integer under, Integer room) -> [Array[Ratatui::Line], [Integer, Integer]?]
+      def suggestion_rows: (Integer width, Integer room) -> Array[Ratatui::Line]
       def perform: (String action, Symbol | String name, Array[Symbol] modifiers) -> void
       def searched: (String? action, String? typed) -> bool
       def new_line: (Symbol | String name, Array[Symbol] modifiers) -> void
@@ -153,7 +168,7 @@ module TLRuby
       def give_back: (Array[String | Array[LLM::Text | LLM::Image]] contents) -> void
       def left_behind: (Integer count) -> void
       def words: (String | Array[LLM::Text | LLM::Image] content) -> String
-      def stop_run: (Async::Task task) -> void
+      def stop_run: (Async::Task? task) -> void
       def started: (LLM::message? message) -> void
       def ended: (LLM::message? message) -> void
       def said: (LLM::message? message, ?live: bool) -> void

@@ -1,0 +1,60 @@
+module TLRuby
+  module Session
+    module Branches
+      class Row
+        attr_reader id: String
+        attr_reader lead: String
+        attr_reader text: String
+        attr_reader on_path: bool
+
+        def initialize: (String id, String lead, String text, bool on_path) -> void
+      end
+
+      # A column of the tree and whether its line goes on below.
+      type gutter = [Integer, bool]
+      type call = [String, Hash[String, untyped]] # the arguments as the model wrote them
+
+      class Place
+        attr_reader entry: record
+        attr_reader indent: Integer
+        attr_reader branched: bool
+        attr_reader connected: bool
+        attr_reader last: bool
+        attr_reader gutters: Array[gutter]
+
+        def initialize: (record entry, indent: Integer, branched: bool, connected: bool, last: bool,
+                         gutters: Array[gutter]) -> void
+      end
+
+      HIDDEN: Array[String]
+      SHOWN_LIMIT: Integer
+
+      def self.rows: (Array[record] entries, ?leaf: String?, ?home: String) -> Array[Row]
+      def self.path_to: (Array[record] entries, String? id) -> Array[record]
+      def self.user_messages: (Array[record] entries) -> Array[[String, String]]
+      def self.fork: (Store source, String id, cwd: String, warnings: Kernel::_Warnings, ?folder: String?)
+                     -> [Store, String]
+      def self.target: (Array[record] entries, String id) -> [String?, String?]
+      def self.content_text: (untyped content, String between) -> String # as read from a file
+
+      def self.depth_first: (Array[record] entries, Hash[untyped, bool] path) -> Array[record] # ids as read
+      def self.visible_children: (Array[record] ordered, String? leaf) -> Hash[String?, Array[record]]
+      def self.shown?: (record entry, String? leaf) -> boolish
+      def self.lay_out: (Hash[String?, Array[record]] children) -> Array[[Place, String]]
+      def self.stacked: (Array[record] entries, indent: Integer, branched: bool, connected: bool,
+                         gutters: Array[gutter]) -> Array[Place]
+      def self.active_first: (Array[record] entries, Hash[untyped, bool] path) -> Array[record] # ids as read
+      def self.lead: (Place place, Integer depth) -> String
+      def self.labels: (Array[record] entries) -> Hash[String, String]
+      def self.tool_calls: (Array[record] entries) -> Hash[String, call]
+      def self.text: (record entry, Hash[String, call] calls, String home) -> String
+      def self.message_text: (untyped message, Hash[String, call] calls, String home) -> String # as read from a file
+      def self.answer_text: (Hash[String, untyped] message) -> String # as read from a file
+      def self.call_text: (call? call, untyped tool, String home) -> String # as read from a file
+      def self.short_path: (untyped path, String home) -> String # as the model wrote it
+      def self.lines: (untyped offset, untyped limit) -> String # as the model wrote them
+      def self.cut: (String text, Integer most) -> String
+      def self.one_line: (String text) -> String
+    end
+  end
+end

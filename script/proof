@@ -723,6 +723,100 @@ def name_shades(screen)
   screen.styled[2, 5].map { |row| format("#%02x%02x%02x", *row.drop(31).find { |_, pen| pen.fg.is_a?(Array) }.last.fg) }
 end
 
+# Yields the full screen of tlruby in +project+, which ends as it should.
+def screen_in(url, home, project, args: [])
+  env = FakeLLM.environment(url, home, { "TERM" => "xterm-256color" })
+  PTYScreen.run([FakeLLM::EXE, *args], env: env, chdir: project, rows: 30) do |screen|
+    screen.wait_for("───")
+    yield screen
+    screen.key(:ctrl_c)
+    screen.key(:ctrl_d)
+    screen.wait_for("DONE")
+    abort "script/proof: the screen did not end as it should" unless screen.restored?
+  end
+end
+
+def send_line(screen, line, answer)
+  screen.type(line)
+  screen.key(:enter)
+  screen.wait_for(answer)
+end
+
+def show_screen(screen, what) = puts("--- #{what}", screen.lines.map(&:rstrip).reject(&:empty?))
+
+# The list windows change the model, the session and the point of the
+# conversation, and the requests go where was chosen.
+def choose_in_windows
+  exec("bundle", "exec", "ruby", __FILE__, "16", chdir: ROOT) unless defined?(Bundler)
+  require_relative "../test/support/pty_screen"
+  Dir.mktmpdir("tlruby-proof") do |base|
+    home, project = %w[home project].map { |name| File.join(base, name).tap { |path| Dir.mkdir(path) } }
+    answers = %w[first-answer second-answer third-answer].map { FakeLLM.reply(FakeLLM.text_events(it)) }
+    FakeLLM.run(*answers) do |url, server|
+      screen_in(url, home, project) do |screen|
+        send_line(screen, "first question", "first-answer")
+        send_line(screen, "/new", "New session started")
+        screen.type("\x10")
+        screen.wait_for("Switched to claude-opus-5-6")
+        show_screen(screen, "a new session, and Ctrl+P")
+        send_line(screen, "second question", "second-answer")
+        send_line(screen, "/resume", "first question")
+        show_screen(screen, "/resume")
+        # The newest, which is the one in use, stands first.
+        screen.type("\e[B")
+        screen.key(:enter)
+        screen.wait_for("first-answer")
+        screen.key(:esc)
+        screen.wait_for("open branches")
+        sleep 0.2
+        screen.key(:esc)
+        screen.wait_for("Session tree")
+        show_screen(screen, "Esc twice in an empty box")
+        screen.key(:esc)
+        screen.wait_gone("Session tree")
+        send_line(screen, "third question", "third-answer")
+      end
+      asked = server.requests.map { |request| request.json.fetch("model") }
+      puts "models asked: #{asked.join(", ")}"
+      abort "script/proof: a request went elsewhere" unless asked == %w[claude-opus-5-5 claude-opus-5-6 claude-opus-5-5]
+      abort "script/proof: the session was not the chosen one" unless server.requests.last.body.include?("first question")
+    end
+  end
+end
+
+# A session is opened by the id that leaving it prints.
+def reopen_a_session
+  exec("bundle", "exec", "ruby", __FILE__, "32", chdir: ROOT) unless defined?(Bundler)
+  require_relative "../test/support/pty_screen"
+  Dir.mktmpdir("tlruby-proof") do |base|
+    home, project = %w[home project].map { |name| File.join(base, name).tap { |path| Dir.mkdir(path) } }
+    FakeLLM.run(text: "remembered") do |url, server|
+      env = FakeLLM.environment(url, home)
+      run_step("bundle", "exec", FakeLLM::EXE, "-p", "keep the word pear", env: env, expected_output: "remembered\n")
+      file = Dir.glob(File.join(home, ".tlruby/agent/sessions/*/*.jsonl")).fetch(0)
+      id = File.open(file, &:gets)[/"id":"([^"]+)"/, 1]
+      left = nil
+      screen_in(url, home, project, args: ["-r"]) do |screen|
+        screen.wait_for("Resume session")
+        show_screen(screen, "-r in a folder with no session of its own")
+        screen.key(:esc)
+      end
+      screen_in(url, home, ROOT, args: ["--resume", id]) do |screen|
+        screen.wait_for("remembered")
+        left = screen
+      end
+      line = left.output[/Resume this session with: tlruby --resume [^\r\n]+/]
+      abort "script/proof: no line says how to reopen the session" unless line
+
+      puts line
+      run_step("bundle", "exec", FakeLLM::EXE, "--resume", line.split.last, "-p", "which word",
+               env: env, expected_output: "remembered\n")
+      abort "script/proof: the session was not reopened" unless server.requests.last.body.include?("pear")
+      run_step("bundle", "exec", FakeLLM::EXE, "--resume", "ffffffff", "-p", "hi", env: env, exit_status: 1)
+    end
+  end
+end
+
 SCENES = {
   "1" => lambda do
     run_step("exe/tlruby", "--version", expected_output: "tlruby 0.1.0\n")
@@ -740,11 +834,13 @@ SCENES = {
   "11" => -> { talk_on_the_screen },
   "12" => -> { edit_the_input_box },
   "13" => -> { leave_one_step_at_a_time },
+  "16" => -> { choose_in_windows },
   "17" => -> { move_while_working },
   "20" => -> { send_large_images },
   "21" => -> { open_with_the_banner },
   "22" => -> { read_the_files_of_other_tools },
-  "30" => -> { know_the_models }
+  "30" => -> { know_the_models },
+  "32" => -> { reopen_a_session }
 }.freeze
 
 scene = SCENES[ARGV.first] if ARGV.size == 1

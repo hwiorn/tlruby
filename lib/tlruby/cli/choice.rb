@@ -51,6 +51,12 @@ module TLRuby
         @config.connection(provider, api_key: key, keyed: keyed, model: model)
       end
 
+      # Whether +provider+ has a key, without running a command that gives one.
+      def keyed?(provider)
+        key = @args.api_key if @started.nil? || provider == @started
+        @config.key?(provider, api_key: key)
+      end
+
       def missing_key(provider)
         variable = Config::KEY_VARIABLES[provider]
         where = variable ? "Set #{variable}, add it to ~/.tlruby/agent/auth.json" : "Add it as apiKey to " \
@@ -99,13 +105,13 @@ module TLRuby
 
       # +names+ are the tools that are on, +custom+ and +append+ the texts of
       # the command line.
-      def system_prompt(chosen, names, custom:, append:)
+      def system_prompt(chosen, names, custom:, append:, tell: true)
         provider, model, = chosen
         agent_dir = File.join(@home, ".tlruby", "agent") unless @home.empty?
         prompt = SystemPrompt.build(cwd: @cwd, agent_dir: agent_dir, tools: names, model: model, provider: provider,
                                     custom: custom, append: append, context_files: !@args.no_context_files?,
                                     settings: @config.context_files)
-        prompt.notices.each { |notice| say(notice) }
+        prompt.notices.each { |notice| say(notice) } if tell
         prompt
       end
 

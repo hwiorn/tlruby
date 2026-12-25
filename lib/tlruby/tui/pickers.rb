@@ -1,0 +1,97 @@
+# frozen_string_literal: true
+
+# What the lists show of sessions, models, thinking levels and messages follows
+# Pi's selectors (packages/coding-agent/src/modes/interactive/components at
+# 9d2e941), MIT License, Copyright (c) 2026 Earendil Inc. See NOTICE.
+
+require_relative "../session/list"
+require_relative "picker"
+
+module TLRuby
+  module TUI
+    # The lists the user chooses from, each a Picker whose items' values are
+    # what is then taken up.
+    module Pickers
+      # A model that can be chosen.
+      class Model
+        # @dynamic provider, id
+        attr_reader :provider, :id
+
+        def initialize(provider, id)
+          @provider = provider
+          @id = id
+        end
+      end
+
+      # The resume list, empty until load fills it. +current+ is the file of the
+      # session in use, and the value of an item is a session's file.
+      def self.sessions
+        Picker.new(heading: "Resume session", side: :right, empty: "No sessions found", loading: true)
+      end
+
+      # Reads up to +count+ more sessions into +picker+, so that the list is
+      # shown before every file is read.
+      def self.load(picker, list, count, now:, current: nil)
+        picker.add(list.read(count).map { |info| session(info, now, current) })
+        picker.loading = !list.done?
+        broken = list.broken
+        picker.note = "#{broken} broken session file#{"s" unless broken == 1} skipped" if broken.positive?
+      end
+
+      def self.session(info, now, current)
+        Picker::Item.new(value: info.path, title: info.title, search: info.title,
+                         description: "#{info.messages} #{Session::List.age(info.modified, now)}",
+                         marks: info.path == current ? ["(current)"] : [])
+      end
+
+      # +current+ comes first and is marked. +query+ is searched for at once.
+      def self.models(models, current: nil, query: "")
+        first, rest = models.partition { |model| same?(model, current) }
+        items = (first + rest).map do |model|
+          Picker::Item.new(value: model, title: model.id, description: model.provider,
+                           search: "#{model.provider}/#{model.id} #{model.id}",
+                           marks: same?(model, current) ? ["✓"] : [])
+        end
+        picker = Picker.new(items, heading: "Select model", empty: "No models")
+        picker.type(query) unless query.empty?
+        picker
+      end
+
+      def self.thinking(levels, current: nil)
+        items = levels.map { |level| Picker::Item.new(value: level, title: level, marks: level == current ? ["✓"] : []) }
+        Picker.new(items, heading: "Thinking level", search: false, selected: levels.index(current) || 0)
+      end
+
+      # +rows+ are those of Session::Branches; the one in use is chosen at
+      # first. The value of an item is an entry's id.
+      def self.branches(rows)
+        items = rows.map do |row|
+          Picker::Item.new(value: row.id, title: row.text, lead: "#{row.lead}#{"• " if row.on_path}")
+        end
+        at = rows.rindex(&:on_path) || 0
+        Picker.new(items, heading: "Session tree", empty: "No entries found", selected: at)
+      end
+
+      # The user's +messages+, as [id, text] pairs, to fork from; the newest is
+      # chosen at first.
+      def self.forks(messages)
+        items = messages.map.with_index(1) do |(id, text), number|
+          Picker::Item.new(value: id, title: text, search: text,
+                           description: "Message #{number} of #{messages.size}")
+        end
+        Picker.new(items, heading: "Fork from message", side: :right, empty: "No messages to fork from",
+                          selected: Cells.at_least(items.size - 1, 0))
+      end
+
+      # The model +by+ places from +current+, around the ends.
+      def self.cycle(models, current, by)
+        return if models.empty?
+
+        at = models.index { |model| same?(model, current) }
+        models[at ? (at + by) % models.size : 0]
+      end
+
+      def self.same?(one, other) = !other.nil? && one.provider == other.provider && one.id == other.id
+    end
+  end
+end
