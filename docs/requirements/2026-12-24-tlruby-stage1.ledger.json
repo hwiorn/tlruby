@@ -814,6 +814,424 @@
       ]
     },
     {
+      "id": "REQ-CMD-1",
+      "title": "/를 누르면 명령 목록이 뜬다",
+      "level": "L2",
+      "origin": "user_confirmed",
+      "source_ref": "docs/interviews/2026-12-24-tlruby-design.md#1단계 추가 기능 (Q38)",
+      "observation": {
+        "given": "입력창이 비어 있다",
+        "when": "/를 누르고 이어서 글자를 입력한다",
+        "then": "명령, 스킬, 프롬프트 템플릿이 설명과 함께 목록으로 뜨고 입력할수록 좁혀지며 Tab이나 Enter로 고른다"
+      },
+      "rows": [
+        {
+          "lens": "input_classes",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/commands_test.rb",
+            "cases": [
+              "맞는 명령이 없음",
+              "글 중간의 /",
+              "한글로 검색",
+              "화면보다 긴 목록"
+            ]
+          }
+        },
+        {
+          "lens": "state_order",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/commands_test.rb",
+            "cases": [
+              "목록을 Esc로 닫으면 입력한 글은 남음",
+              "실행 중에 목록 열기"
+            ]
+          }
+        },
+        {
+          "lens": "dependency_failure",
+          "closure": {
+            "kind": "out_of_scope",
+            "reason": "로컬 파일과 메모리만 쓰고 외부 서비스에 기대지 않는다"
+          }
+        },
+        {
+          "lens": "trust_boundary",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/commands_test.rb",
+            "cases": [
+              "설명에 든 제어 문자"
+            ]
+          }
+        },
+        {
+          "lens": "cost",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/commands_test.rb",
+            "cases": [
+              "항목 500개에서 키당 10ms 이하"
+            ]
+          }
+        },
+        {
+          "lens": "observability",
+          "closure": {
+            "kind": "out_of_scope",
+            "reason": "화면이나 반환값으로 결과가 바로 드러난다"
+          }
+        },
+        {
+          "lens": "reach",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/tui_test.rb",
+            "depth": "e2e",
+            "environment": "가짜 LLM 서버와 PTY에서 실제 exe/tlruby 실행"
+          }
+        }
+      ]
+    },
+    {
+      "id": "REQ-CMD-2",
+      "title": "기본 명령이 동작한다",
+      "level": "L2",
+      "origin": "user_confirmed",
+      "source_ref": "docs/interviews/2026-12-24-tlruby-design.md#1단계 추가 기능 (Q38)",
+      "observation": {
+        "given": "대화 화면이 열려 있다",
+        "when": "/resume, /new, /model, /thinking, /fork, /session, /name, /copy, /hotkeys, /quit를 실행한다",
+        "then": "Pi와 같은 결과가 나오고 명령 글은 모델에 가지 않는다"
+      },
+      "rows": [
+        {
+          "lens": "input_classes",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/commands_test.rb",
+            "cases": [
+              "인자가 없는 /name",
+              "인자가 있는 /model",
+              "답변이 없을 때 /copy",
+              "모르는 명령은 Pi처럼 글로 보냄"
+            ]
+          }
+        },
+        {
+          "lens": "state_order",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/commands_test.rb",
+            "cases": [
+              "실행 중에 /new",
+              "/fork 뒤에도 원래 세션이 그대로임"
+            ]
+          }
+        },
+        {
+          "lens": "dependency_failure",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/commands_test.rb",
+            "cases": [
+              "클립보드 프로그램이 없으면 이유를 알림"
+            ]
+          }
+        },
+        {
+          "lens": "trust_boundary",
+          "closure": {
+            "kind": "out_of_scope",
+            "reason": "프로세스 안의 값만 다루고 외부 입력을 받지 않는다"
+          }
+        },
+        {
+          "lens": "cost",
+          "closure": {
+            "kind": "out_of_scope",
+            "reason": "호출당 고정된 작은 작업이라 규모에 따른 비용이 없다"
+          }
+        },
+        {
+          "lens": "observability",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/commands_test.rb",
+            "cases": [
+              "실패한 명령의 이유를 화면에 표시"
+            ]
+          }
+        },
+        {
+          "lens": "reach",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/tui_test.rb",
+            "depth": "e2e",
+            "environment": "가짜 LLM 서버와 PTY에서 실제 exe/tlruby 실행"
+          }
+        }
+      ]
+    },
+    {
+      "id": "REQ-COMPACT-4",
+      "title": "/compact로 대화를 요약한다",
+      "level": "L2",
+      "origin": "user_confirmed",
+      "source_ref": "docs/interviews/2026-12-24-tlruby-design.md#1단계 추가 기능 (Q38)",
+      "observation": {
+        "given": "대화가 길다",
+        "when": "/compact나 /compact 지시문을 실행한다",
+        "then": "최근 대화는 남기고 앞부분을 모델이 요약하며 줄기 전과 뒤의 토큰을 보여 주고 세션에 Pi 형식으로 남는다"
+      },
+      "rows": [
+        {
+          "lens": "input_classes",
+          "closure": {
+            "kind": "test",
+            "ref": "test/compaction_test.rb",
+            "cases": [
+              "요약할 것이 없는 짧은 대화",
+              "지시문이 있는 요약",
+              "이미 한 번 요약한 대화",
+              "도구 결과 바로 앞에서 자르지 않음"
+            ]
+          }
+        },
+        {
+          "lens": "state_order",
+          "closure": {
+            "kind": "test",
+            "ref": "test/compaction_test.rb",
+            "cases": [
+              "실행 중에 부르면 끝난 뒤 요약",
+              "Esc로 요약을 취소하면 대화가 그대로임"
+            ]
+          }
+        },
+        {
+          "lens": "dependency_failure",
+          "closure": {
+            "kind": "test",
+            "ref": "test/compaction_test.rb",
+            "cases": [
+              "요약 요청이 실패하면 대화를 그대로 두고 이유를 알림"
+            ]
+          }
+        },
+        {
+          "lens": "trust_boundary",
+          "closure": {
+            "kind": "test",
+            "ref": "test/compaction_test.rb",
+            "cases": [
+              "Pi가 쓴 요약이 든 세션을 열고 이어서 요약"
+            ]
+          }
+        },
+        {
+          "lens": "cost",
+          "closure": {
+            "kind": "test",
+            "ref": "test/compaction_test.rb",
+            "cases": [
+              "메시지 2,000개에서 자를 곳을 100ms 이하로 찾음"
+            ]
+          }
+        },
+        {
+          "lens": "observability",
+          "closure": {
+            "kind": "test",
+            "ref": "test/compaction_test.rb",
+            "cases": [
+              "요약 중임을 화면에 표시"
+            ]
+          }
+        },
+        {
+          "lens": "reach",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/tui_test.rb",
+            "depth": "e2e",
+            "environment": "가짜 LLM 서버와 PTY에서 실제 exe/tlruby 실행"
+          }
+        }
+      ]
+    },
+    {
+      "id": "REQ-COMPACT-5",
+      "title": "문맥이 차기 전에 스스로 요약하고 이어 간다",
+      "level": "L2",
+      "origin": "user_confirmed",
+      "source_ref": "docs/interviews/2026-12-24-tlruby-design.md#1단계 추가 기능 (Q38)",
+      "observation": {
+        "given": "문맥 사용량이 창 크기에 따른 기준을 넘었거나 서버가 문맥 초과를 알렸다",
+        "when": "턴이 끝나거나 다음 메시지를 보낸다",
+        "then": "요약한 뒤 남은 일이나 예약 메시지가 있으면 이어 가고, 문맥 초과는 요약 뒤 한 번만 다시 시도한다"
+      },
+      "rows": [
+        {
+          "lens": "input_classes",
+          "closure": {
+            "kind": "test",
+            "ref": "test/compaction_test.rb",
+            "cases": [
+              "작은 창",
+              "창 크기를 모르는 모델",
+              "자동 요약을 끈 설정"
+            ]
+          }
+        },
+        {
+          "lens": "state_order",
+          "closure": {
+            "kind": "test",
+            "ref": "test/compaction_test.rb",
+            "cases": [
+              "도구를 쓰는 중에 기준을 넘음",
+              "남은 일이 없으면 멈춤",
+              "요약 뒤에도 초과하면 다시 시도하지 않음"
+            ]
+          }
+        },
+        {
+          "lens": "dependency_failure",
+          "closure": {
+            "kind": "test",
+            "ref": "test/compaction_test.rb",
+            "cases": [
+              "자동 요약이 실패해도 세션을 다시 열 수 있음"
+            ]
+          }
+        },
+        {
+          "lens": "trust_boundary",
+          "closure": {
+            "kind": "out_of_scope",
+            "reason": "프로세스 안의 값만 다루고 외부 입력을 받지 않는다"
+          }
+        },
+        {
+          "lens": "cost",
+          "closure": {
+            "kind": "out_of_scope",
+            "reason": "호출당 고정된 작은 작업이라 규모에 따른 비용이 없다"
+          }
+        },
+        {
+          "lens": "observability",
+          "closure": {
+            "kind": "test",
+            "ref": "test/compaction_test.rb",
+            "cases": [
+              "자동으로 요약했다는 것을 화면에 표시"
+            ]
+          }
+        },
+        {
+          "lens": "reach",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/tui_test.rb",
+            "depth": "e2e",
+            "environment": "가짜 LLM 서버와 PTY에서 실제 exe/tlruby 실행"
+          }
+        }
+      ]
+    },
+    {
+      "id": "REQ-CTX-1",
+      "title": "다른 도구의 지침 파일도 읽는다",
+      "level": "L2",
+      "origin": "user_confirmed",
+      "source_ref": "docs/interviews/2026-12-24-tlruby-design.md#지침 파일",
+      "observation": {
+        "given": "프로젝트에 AGENTS.md, CLAUDE.md, GEMINI.md나 비슷한 지침 파일이 있다",
+        "when": "tlruby를 시작한다",
+        "then": "폴더마다 정한 순서로 하나를 골라 시스템 프롬프트에 넣고 읽은 파일을 화면에 보여 준다"
+      },
+      "rows": [
+        {
+          "lens": "input_classes",
+          "closure": {
+            "kind": "test",
+            "ref": "test/instructions_test.rb",
+            "cases": [
+              "GEMINI.md만 있음",
+              "AGENTS.md와 CLAUDE.md와 GEMINI.md가 함께 있음",
+              "copilot-instructions.md만 있음",
+              "항상 적용하는 cursor 규칙",
+              "CLAUDE.local.md를 더함",
+              "설정으로 바꾼 순서"
+            ]
+          }
+        },
+        {
+          "lens": "state_order",
+          "closure": {
+            "kind": "out_of_scope",
+            "reason": "시작할 때 한 번 읽고 실행 중에는 바뀌지 않는다"
+          }
+        },
+        {
+          "lens": "dependency_failure",
+          "closure": {
+            "kind": "test",
+            "ref": "test/instructions_test.rb",
+            "cases": [
+              "읽을 수 없는 파일은 건너뛰고 다음 이름을 읽음"
+            ]
+          }
+        },
+        {
+          "lens": "trust_boundary",
+          "closure": {
+            "kind": "test",
+            "ref": "test/instructions_test.rb",
+            "cases": [
+              "프로젝트 밖을 가리키는 @경로는 끌어오지 않고 알림",
+              "서로를 끌어오는 파일",
+              "프로젝트 밖을 가리키는 링크",
+              "지침 블록을 닫는 태그가 든 파일"
+            ]
+          }
+        },
+        {
+          "lens": "cost",
+          "closure": {
+            "kind": "test",
+            "ref": "test/instructions_test.rb",
+            "cases": [
+              "끌어온 내용까지 합친 크기에 한도가 있고 넘으면 알림"
+            ]
+          }
+        },
+        {
+          "lens": "observability",
+          "closure": {
+            "kind": "test",
+            "ref": "test/instructions_test.rb",
+            "cases": [
+              "읽은 파일의 경로를 화면에 표시"
+            ]
+          }
+        },
+        {
+          "lens": "reach",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/tui_test.rb",
+            "depth": "e2e",
+            "environment": "가짜 LLM 서버와 PTY에서 실제 exe/tlruby 실행"
+          }
+        }
+      ]
+    },
+    {
       "id": "REQ-DOC-1",
       "title": "출처와 사용법을 문서로 제공한다",
       "level": "L1",
@@ -876,6 +1294,84 @@
             "kind": "test",
             "ref": "test/release_test.rb",
             "depth": "entrypoint"
+          }
+        }
+      ]
+    },
+    {
+      "id": "REQ-FUZZY-1",
+      "title": "퍼지 검색 창에서 이전 입력을 찾는다",
+      "level": "L2",
+      "origin": "user_confirmed",
+      "source_ref": "docs/interviews/2026-12-24-tlruby-design.md#1단계 추가 기능 (Q38)",
+      "observation": {
+        "given": "이전 입력이 여러 개다",
+        "when": "Ctrl+R을 누르고 글자를 띄엄띄엄 입력한다",
+        "then": "순서대로 글자가 든 항목이 점수순으로 여러 줄에 뜨고 고른 글이 입력창에 들어가며 바로 보내지는 않는다"
+      },
+      "rows": [
+        {
+          "lens": "input_classes",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/fuzzy_test.rb",
+            "cases": [
+              "빈 검색어",
+              "떨어진 글자",
+              "띄어 쓴 단어 여러 개",
+              "한글 검색어",
+              "맞는 항목이 없음"
+            ]
+          }
+        },
+        {
+          "lens": "state_order",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/fuzzy_test.rb",
+            "cases": [
+              "Esc로 닫으면 쓰던 글이 돌아옴"
+            ]
+          }
+        },
+        {
+          "lens": "dependency_failure",
+          "closure": {
+            "kind": "out_of_scope",
+            "reason": "로컬 파일과 메모리만 쓰고 외부 서비스에 기대지 않는다"
+          }
+        },
+        {
+          "lens": "trust_boundary",
+          "closure": {
+            "kind": "out_of_scope",
+            "reason": "프로세스 안의 값만 다루고 외부 입력을 받지 않는다"
+          }
+        },
+        {
+          "lens": "cost",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/fuzzy_test.rb",
+            "cases": [
+              "항목 1,000개에서 키당 10ms 이하"
+            ]
+          }
+        },
+        {
+          "lens": "observability",
+          "closure": {
+            "kind": "out_of_scope",
+            "reason": "화면이나 반환값으로 결과가 바로 드러난다"
+          }
+        },
+        {
+          "lens": "reach",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/tui_test.rb",
+            "depth": "e2e",
+            "environment": "가짜 LLM 서버와 PTY에서 실제 exe/tlruby 실행"
           }
         }
       ]
@@ -2213,6 +2709,254 @@
       ]
     },
     {
+      "id": "REQ-LOG-1",
+      "title": "오류를 분석할 수 있게 파일로 남긴다",
+      "level": "L2",
+      "origin": "user_confirmed",
+      "source_ref": "docs/interviews/2026-12-24-tlruby-design.md#오류 기록",
+      "observation": {
+        "given": "실행 중에 플러그인, 화면, tlruby 코드에서 예상하지 못한 오류가 난다",
+        "when": "오류가 처리되거나 tlruby가 비정상 종료한다",
+        "then": "시각, 버전, 난 곳, 전체 호출 경로가 errors.jsonl에 남고 화면에는 한 줄 이유와 기록 위치가 보인다"
+      },
+      "rows": [
+        {
+          "lens": "input_classes",
+          "closure": {
+            "kind": "test",
+            "ref": "test/error_log_test.rb",
+            "cases": [
+              "플러그인 훅의 오류",
+              "화면을 그리다 난 오류",
+              "원인이 이어진 오류",
+              "문구가 매우 긴 오류"
+            ]
+          }
+        },
+        {
+          "lens": "state_order",
+          "closure": {
+            "kind": "test",
+            "ref": "test/error_log_test.rb",
+            "cases": [
+              "같은 오류가 되풀이되면 횟수로 묶음",
+              "비정상 종료 뒤 다시 열면 알림",
+              "두 tlruby가 동시에 기록"
+            ]
+          }
+        },
+        {
+          "lens": "dependency_failure",
+          "closure": {
+            "kind": "test",
+            "ref": "test/error_log_test.rb",
+            "cases": [
+              "기록할 수 없어도 실행을 막지 않고 한 번 알림"
+            ]
+          }
+        },
+        {
+          "lens": "trust_boundary",
+          "closure": {
+            "kind": "test",
+            "ref": "test/error_log_test.rb",
+            "cases": [
+              "API 키를 지움",
+              "대화 내용과 도구 결과는 종류와 크기만 남김",
+              "본인만 읽을 수 있는 파일"
+            ]
+          }
+        },
+        {
+          "lens": "cost",
+          "closure": {
+            "kind": "test",
+            "ref": "test/error_log_test.rb",
+            "cases": [
+              "크기 한도를 넘으면 오래된 것부터 지움"
+            ]
+          }
+        },
+        {
+          "lens": "observability",
+          "closure": {
+            "kind": "test",
+            "ref": "test/error_log_test.rb",
+            "cases": [
+              "화면 안내에 기록 위치를 표시",
+              "tlruby가 쓰는 문구는 영어"
+            ]
+          }
+        },
+        {
+          "lens": "reach",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/tui_test.rb",
+            "depth": "e2e",
+            "environment": "가짜 LLM 서버와 PTY에서 실제 exe/tlruby 실행"
+          }
+        }
+      ]
+    },
+    {
+      "id": "REQ-LOG-2",
+      "title": "멈춘 화면이 무엇을 하던 중인지 남긴다",
+      "level": "L2",
+      "origin": "user_confirmed",
+      "source_ref": "docs/interviews/2026-12-24-tlruby-design.md#오류 기록",
+      "observation": {
+        "given": "실행 중인 코드가 화면을 5초 넘게 붙잡는다",
+        "when": "응답 없음이 이어진다",
+        "then": "그때 실행 중이던 호출 경로가 errors.jsonl에 남는다"
+      },
+      "rows": [
+        {
+          "lens": "input_classes",
+          "closure": {
+            "kind": "test",
+            "ref": "test/error_log_test.rb",
+            "cases": [
+              "무한 루프",
+              "긴 도구 실행은 멈춤으로 보지 않음"
+            ]
+          }
+        },
+        {
+          "lens": "state_order",
+          "closure": {
+            "kind": "test",
+            "ref": "test/error_log_test.rb",
+            "cases": [
+              "한 번 멈춘 동안 기록은 하나",
+              "잠자기에서 깨어난 뒤에는 기록하지 않음"
+            ]
+          }
+        },
+        {
+          "lens": "dependency_failure",
+          "closure": {
+            "kind": "out_of_scope",
+            "reason": "로컬 파일과 메모리만 쓰고 외부 서비스에 기대지 않는다"
+          }
+        },
+        {
+          "lens": "trust_boundary",
+          "closure": {
+            "kind": "out_of_scope",
+            "reason": "프로세스 안의 값만 다루고 외부 입력을 받지 않는다"
+          }
+        },
+        {
+          "lens": "cost",
+          "closure": {
+            "kind": "test",
+            "ref": "test/error_log_test.rb",
+            "cases": [
+              "쉬는 동안 CPU 사용률 1% 이하를 지킴"
+            ]
+          }
+        },
+        {
+          "lens": "observability",
+          "closure": {
+            "kind": "test",
+            "ref": "test/error_log_test.rb",
+            "cases": [
+              "다시 응답하면 멈춘 시간을 알림"
+            ]
+          }
+        },
+        {
+          "lens": "reach",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/tui_test.rb",
+            "depth": "e2e",
+            "environment": "가짜 LLM 서버와 PTY에서 실제 exe/tlruby 실행"
+          }
+        }
+      ]
+    },
+    {
+      "id": "REQ-LOGO-2",
+      "title": "시작 화면에 와인색 루비가 보인다",
+      "level": "L2",
+      "origin": "user_confirmed",
+      "source_ref": "docs/interviews/2026-12-24-tlruby-design.md#1단계 추가 기능 (Q38)",
+      "observation": {
+        "given": "트루컬러 터미널에서 새 대화를 연다",
+        "when": "화면이 열린다",
+        "then": "큰 와인색 루비와 이름, 버전이 보이고 기본 설정에서 첫 메시지를 보낼 때까지 약 3초마다 빛이 지나가며 off에서는 멈춰 있다"
+      },
+      "rows": [
+        {
+          "lens": "input_classes",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/logo_test.rb",
+            "cases": [
+              "좁은 화면에서는 한 줄 표시",
+              "트루컬러가 없는 터미널",
+              "이어서 연 세션에는 나오지 않음",
+              "off에서는 멈춰 있음"
+            ]
+          }
+        },
+        {
+          "lens": "state_order",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/logo_test.rb",
+            "cases": [
+              "첫 메시지를 보내면 빛이 멈춤",
+              "60초 동안 입력이 없으면 쉬고 키를 누르면 다시 지나감"
+            ]
+          }
+        },
+        {
+          "lens": "dependency_failure",
+          "closure": {
+            "kind": "out_of_scope",
+            "reason": "로컬 파일과 메모리만 쓰고 외부 서비스에 기대지 않는다"
+          }
+        },
+        {
+          "lens": "trust_boundary",
+          "closure": {
+            "kind": "out_of_scope",
+            "reason": "프로세스 안의 값만 다루고 외부 입력을 받지 않는다"
+          }
+        },
+        {
+          "lens": "cost",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/logo_test.rb",
+            "cases": [
+              "시작 시간이 20ms 넘게 늘지 않음"
+            ]
+          }
+        },
+        {
+          "lens": "observability",
+          "closure": {
+            "kind": "out_of_scope",
+            "reason": "화면이나 반환값으로 결과가 바로 드러난다"
+          }
+        },
+        {
+          "lens": "reach",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/tui_test.rb",
+            "depth": "e2e",
+            "environment": "가짜 LLM 서버와 PTY에서 실제 exe/tlruby 실행"
+          }
+        }
+      ]
+    },
+    {
       "id": "REQ-LOOP-1",
       "title": "도구 호출이 끝날 때까지 턴을 반복한다",
       "level": "L2",
@@ -3157,6 +3901,353 @@
       ]
     },
     {
+      "id": "REQ-SKILL-3",
+      "title": "Pi 형식의 스킬을 쓴다",
+      "level": "L2",
+      "origin": "user_confirmed",
+      "source_ref": "docs/interviews/2026-12-24-tlruby-design.md#1단계 추가 기능 (Q38)",
+      "observation": {
+        "given": "~/.tlruby/agent/skills나 .agents/skills에 SKILL.md가 있다",
+        "when": "tlruby를 시작하거나 /skill:이름을 실행한다",
+        "then": "이름, 설명, 경로가 시스템 프롬프트에 들어가고 본문은 필요할 때만 읽히며 /skill:이름은 본문과 인자를 보낸다"
+      },
+      "rows": [
+        {
+          "lens": "input_classes",
+          "closure": {
+            "kind": "test",
+            "ref": "test/skills_test.rb",
+            "cases": [
+              "설명이 없는 스킬",
+              "64자를 넘는 이름",
+              "하위 폴더에 있는 스킬",
+              "모델 호출을 끈 스킬"
+            ]
+          }
+        },
+        {
+          "lens": "state_order",
+          "closure": {
+            "kind": "test",
+            "ref": "test/skills_test.rb",
+            "cases": [
+              "이름이 겹치면 먼저 찾은 것을 쓰고 알림"
+            ]
+          }
+        },
+        {
+          "lens": "dependency_failure",
+          "closure": {
+            "kind": "test",
+            "ref": "test/skills_test.rb",
+            "cases": [
+              "읽을 수 없는 SKILL.md가 다른 스킬을 막지 않음"
+            ]
+          }
+        },
+        {
+          "lens": "trust_boundary",
+          "closure": {
+            "kind": "test",
+            "ref": "test/skills_test.rb",
+            "cases": [
+              "신뢰하지 않은 프로젝트의 스킬은 읽지 않음",
+              "자기 자신을 가리키는 링크"
+            ]
+          }
+        },
+        {
+          "lens": "cost",
+          "closure": {
+            "kind": "test",
+            "ref": "test/skills_test.rb",
+            "cases": [
+              "스킬 500개를 300ms 이하로 읽음"
+            ]
+          }
+        },
+        {
+          "lens": "observability",
+          "closure": {
+            "kind": "test",
+            "ref": "test/skills_test.rb",
+            "cases": [
+              "건너뛴 스킬과 이유를 화면에 표시"
+            ]
+          }
+        },
+        {
+          "lens": "reach",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/tui_test.rb",
+            "depth": "e2e",
+            "environment": "가짜 LLM 서버와 PTY에서 실제 exe/tlruby 실행"
+          }
+        }
+      ]
+    },
+    {
+      "id": "REQ-SKILL-4",
+      "title": "Pi 형식의 프롬프트 템플릿을 쓴다",
+      "level": "L2",
+      "origin": "user_confirmed",
+      "source_ref": "docs/interviews/2026-12-24-tlruby-design.md#1단계 추가 기능 (Q38)",
+      "observation": {
+        "given": "~/.tlruby/agent/prompts에 마크다운 파일이 있다",
+        "when": "/파일이름 뒤에 인자를 써서 보낸다",
+        "then": "Pi와 같은 규칙으로 인자를 채운 글이 모델에 간다"
+      },
+      "rows": [
+        {
+          "lens": "input_classes",
+          "closure": {
+            "kind": "test",
+            "ref": "test/prompt_templates_test.rb",
+            "cases": [
+              "인자 없음",
+              "따옴표로 묶은 인자",
+              "기본값이 있는 자리",
+              "N번째부터의 인자",
+              "앞머리가 없는 파일"
+            ]
+          }
+        },
+        {
+          "lens": "state_order",
+          "closure": {
+            "kind": "out_of_scope",
+            "reason": "파일마다 따로 처리해 이어지는 상태가 없다"
+          }
+        },
+        {
+          "lens": "dependency_failure",
+          "closure": {
+            "kind": "test",
+            "ref": "test/prompt_templates_test.rb",
+            "cases": [
+              "읽을 수 없는 파일이 다른 템플릿을 막지 않음"
+            ]
+          }
+        },
+        {
+          "lens": "trust_boundary",
+          "closure": {
+            "kind": "test",
+            "ref": "test/prompt_templates_test.rb",
+            "cases": [
+              "신뢰하지 않은 프로젝트의 템플릿은 읽지 않음",
+              "인자에 든 $1은 다시 바꾸지 않음"
+            ]
+          }
+        },
+        {
+          "lens": "cost",
+          "closure": {
+            "kind": "out_of_scope",
+            "reason": "호출당 고정된 작은 작업이라 규모에 따른 비용이 없다"
+          }
+        },
+        {
+          "lens": "observability",
+          "closure": {
+            "kind": "test",
+            "ref": "test/prompt_templates_test.rb",
+            "cases": [
+              "건너뛴 파일과 이유를 화면에 표시"
+            ]
+          }
+        },
+        {
+          "lens": "reach",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/tui_test.rb",
+            "depth": "e2e",
+            "environment": "가짜 LLM 서버와 PTY에서 실제 exe/tlruby 실행"
+          }
+        }
+      ]
+    },
+    {
+      "id": "REQ-SLOT-1",
+      "title": "화면의 자리와 내장 화면을 플러그인이 채우거나 교체한다",
+      "level": "L2",
+      "origin": "user_confirmed",
+      "source_ref": "docs/interviews/2026-12-24-tlruby-design.md#mod",
+      "observation": {
+        "given": "플러그인이 화면 자리나 내장 화면의 교체를 등록했다",
+        "when": "화면을 그린다",
+        "then": "등록한 내용이 그 자리에 나오고 플러그인을 내리면 내장 화면으로 돌아오며, 내장 화면도 같은 방법으로 등록돼 있다"
+      },
+      "rows": [
+        {
+          "lens": "input_classes",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/slots_test.rb",
+            "cases": [
+              "입력창 위와 아래의 줄",
+              "상태 줄 항목",
+              "입력창 전체 교체",
+              "대화 화면 전체 교체"
+            ]
+          }
+        },
+        {
+          "lens": "state_order",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/slots_test.rb",
+            "cases": [
+              "같은 자리에 둘을 등록",
+              "실행 중에 플러그인을 내림"
+            ]
+          }
+        },
+        {
+          "lens": "dependency_failure",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/slots_test.rb",
+            "cases": [
+              "교체한 화면이 오류를 내면 내장 화면으로 돌아가고 알림"
+            ]
+          }
+        },
+        {
+          "lens": "trust_boundary",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/slots_test.rb",
+            "cases": [
+              "규약 버전이 맞지 않으면 등록을 거부",
+              "입력창을 교체해도 Esc 중단과 Ctrl+C 두 번 종료가 동작"
+            ]
+          }
+        },
+        {
+          "lens": "cost",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/slots_test.rb",
+            "cases": [
+              "자리 다섯 개를 써도 프레임 p95 8ms 이하"
+            ]
+          }
+        },
+        {
+          "lens": "observability",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/slots_test.rb",
+            "cases": [
+              "어느 플러그인이 어느 자리에 있는지 조회"
+            ]
+          }
+        },
+        {
+          "lens": "reach",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/tui_test.rb",
+            "depth": "e2e",
+            "environment": "가짜 LLM 서버와 PTY에서 실제 exe/tlruby 실행"
+          }
+        }
+      ]
+    },
+    {
+      "id": "REQ-SLOT-2",
+      "title": "효과를 플러그인이 만들고 바꾼다",
+      "level": "L2",
+      "origin": "user_confirmed",
+      "source_ref": "docs/interviews/2026-12-24-tlruby-design.md#mod로 만드는 효과",
+      "observation": {
+        "given": "플러그인이 효과를 만들어 상태 문구, 루비, 도구 줄, 결과, 새 글자, 배너 중 하나에 연결했다",
+        "when": "그 상태가 된다",
+        "then": "만든 효과가 내장 효과 대신 나오고 내리면 내장 효과로 돌아오며, 내장 효과도 같은 방법으로 등록돼 있다"
+      },
+      "rows": [
+        {
+          "lens": "input_classes",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/slots_test.rb",
+            "cases": [
+              "새 효과",
+              "내장 효과의 색과 속도만 바꿈",
+              "루비의 색만 바꿈",
+              "루비를 다른 그림으로 교체",
+              "효과를 끔",
+              "트루컬러가 없는 터미널"
+            ]
+          }
+        },
+        {
+          "lens": "state_order",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/slots_test.rb",
+            "cases": [
+              "효과가 도는 중에 플러그인을 내림"
+            ]
+          }
+        },
+        {
+          "lens": "dependency_failure",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/slots_test.rb",
+            "cases": [
+              "오류를 내는 효과는 내장 효과로 되돌리고 기록"
+            ]
+          }
+        },
+        {
+          "lens": "trust_boundary",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/slots_test.rb",
+            "cases": [
+              "off와 움직임 줄이기를 효과가 어길 수 없음",
+              "약속한 폭보다 넓은 결과를 거부",
+              "크기나 색이 잘못된 그림을 거부"
+            ]
+          }
+        },
+        {
+          "lens": "cost",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/slots_test.rb",
+            "cases": [
+              "느린 효과는 거듭되면 내장 효과로 되돌림"
+            ]
+          }
+        },
+        {
+          "lens": "observability",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/slots_test.rb",
+            "cases": [
+              "되돌린 이유를 화면에 한 번 표시"
+            ]
+          }
+        },
+        {
+          "lens": "reach",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/tui_test.rb",
+            "depth": "e2e",
+            "environment": "가짜 LLM 서버와 PTY에서 실제 exe/tlruby 실행"
+          }
+        }
+      ]
+    },
+    {
       "id": "REQ-TOOL-1",
       "title": "read가 파일과 이미지를 읽는다",
       "level": "L2",
@@ -3569,6 +4660,86 @@
             "ref": "test/e2e/print_mode_test.rb",
             "depth": "e2e",
             "environment": "가짜 LLM 서버와 임시 HOME에서 실제 exe/tlruby 실행"
+          }
+        }
+      ]
+    },
+    {
+      "id": "REQ-TRUST-1",
+      "title": "프로젝트의 스킬과 템플릿은 신뢰를 확인한 뒤 쓴다",
+      "level": "L2",
+      "origin": "user_confirmed",
+      "source_ref": "docs/interviews/2026-12-24-tlruby-design.md#1단계 추가 기능 (Q38)",
+      "observation": {
+        "given": "처음 여는 프로젝트에 스킬이나 템플릿이 있다",
+        "when": "tlruby를 시작한다",
+        "then": "신뢰할지 창으로 한 번 묻고 답을 기억하며, 물을 화면이 없으면 쓰지 않고 알린다"
+      },
+      "rows": [
+        {
+          "lens": "input_classes",
+          "closure": {
+            "kind": "test",
+            "ref": "test/project_trust_test.rb",
+            "cases": [
+              "신뢰함",
+              "신뢰하지 않음",
+              "print 모드"
+            ]
+          }
+        },
+        {
+          "lens": "state_order",
+          "closure": {
+            "kind": "test",
+            "ref": "test/project_trust_test.rb",
+            "cases": [
+              "다시 열면 묻지 않음"
+            ]
+          }
+        },
+        {
+          "lens": "dependency_failure",
+          "closure": {
+            "kind": "test",
+            "ref": "test/project_trust_test.rb",
+            "cases": [
+              "답을 저장할 수 없으면 이번에만 적용하고 알림"
+            ]
+          }
+        },
+        {
+          "lens": "trust_boundary",
+          "closure": {
+            "kind": "test",
+            "ref": "test/project_trust_test.rb",
+            "cases": [
+              "프로젝트 파일이 스스로를 신뢰로 표시할 수 없음",
+              "링크로 연 같은 폴더"
+            ]
+          }
+        },
+        {
+          "lens": "cost",
+          "closure": {
+            "kind": "out_of_scope",
+            "reason": "호출당 고정된 작은 작업이라 규모에 따른 비용이 없다"
+          }
+        },
+        {
+          "lens": "observability",
+          "closure": {
+            "kind": "out_of_scope",
+            "reason": "화면이나 반환값으로 결과가 바로 드러난다"
+          }
+        },
+        {
+          "lens": "reach",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/tui_test.rb",
+            "depth": "e2e",
+            "environment": "가짜 LLM 서버와 PTY에서 실제 exe/tlruby 실행"
           }
         }
       ]
@@ -4756,7 +5927,8 @@
   "contracts": [
     "docs/requirements/2026-12-24-tlruby-stage1.allium",
     "docs/requirements/2026-12-24-tlruby-stage1-types.allium",
-    "docs/requirements/2026-12-25-tlruby-image.allium"
+    "docs/requirements/2026-12-25-tlruby-image.allium",
+    "docs/requirements/2026-12-25-tlruby-q38.allium"
   ],
   "approvals": [
     {
