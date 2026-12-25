@@ -720,3 +720,11 @@ end
 - 일하는 도중의 메시지를 할 일에 넣고 이어 가며, 멈춤과 방향 바꿈을 따른다
 - 파일: `lib/tlruby/system_prompt.rb`, `lib/tlruby/system_prompt/working.rb`, `lib/tlruby/todo.rb`, `lib/tlruby/tools/todo.rb`, `lib/tlruby/agent/todo_guard.rb`, `lib/tlruby/agent/loop.rb`, `lib/tlruby/tui/todos.rb`, `lib/tlruby/tui/todo_panel.rb`, `test/system_prompt_test.rb`, `test/steering_test.rb`, `test/e2e/steering_test.rb`, `test/e2e/print_mode_test.rb`
 - 실패하는 시험을 먼저 쓰고 `script/proof 40`으로 끝낸다.
+
+### Task 41: 빌트인 스킬
+
+- 요구사항: REQ-SKILL-7 (2026-12-26 추가)
+- /review, /init, /commit이 들어 있고 부를 때만 프롬프트에 들어간다
+- 사용자의 같은 이름 스킬이 먼저이고 /skills에서 끌 수 있다
+- 파일: `lib/tlruby/skills/review/SKILL.md`, `lib/tlruby/skills/init/SKILL.md`, `lib/tlruby/skills/commit/SKILL.md`, `lib/tlruby/skills.rb`, `lib/tlruby/resource_files.rb`, `lib/tlruby/skill_manager.rb`, `lib/tlruby/tui/skills_window.rb`, `tlruby.gemspec`, `NOTICE`, `docs/guide/instructions-and-skills.md`, `test/builtin_skills_test.rb`, `test/e2e/builtin_skills_test.rb`
+- 실패하는 시험을 먼저 쓰고 `script/proof 41`로 끝낸다.
