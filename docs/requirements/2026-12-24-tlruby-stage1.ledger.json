@@ -4493,6 +4493,182 @@
       ]
     },
     {
+      "id": "REQ-PROFILE-1",
+      "title": "프로파일마다 설정과 세션이 따로 있다",
+      "level": "L2",
+      "origin": "user_confirmed",
+      "source_ref": "docs/interviews/2026-12-24-tlruby-design.md#docs/interviews/2026-12-24-tlruby-design.md#프로파일",
+      "observation": {
+        "given": "프로파일이 여러 개 있다",
+        "when": "tlruby --profile 이름이나 TLRUBY_PROFILE로 실행한다",
+        "then": "그 프로파일 폴더의 설정, 키, 모델, 단축키, 스킬, 지침, 세션, 로그만 쓰고 다른 프로파일의 것은 읽지도 바꾸지도 않으며, 주지 않으면 지금까지의 ~/.tlruby/agent를 쓴다"
+      },
+      "rows": [
+        {
+          "lens": "input_classes",
+          "closure": {
+            "kind": "test",
+            "ref": "test/profile_test.rb",
+            "cases": [
+              "옵션으로 고름",
+              "환경 변수로 고름",
+              "옵션과 환경 변수가 다름",
+              "아무것도 주지 않음",
+              "default라는 이름",
+              "한글 이름"
+            ]
+          }
+        },
+        {
+          "lens": "state_order",
+          "closure": {
+            "kind": "test",
+            "ref": "test/profile_test.rb",
+            "cases": [
+              "두 프로파일을 동시에 실행",
+              "-c와 --resume은 그 프로파일의 세션만 찾음",
+              "다른 프로파일의 세션 id를 줌"
+            ]
+          }
+        },
+        {
+          "lens": "dependency_failure",
+          "closure": {
+            "kind": "test",
+            "ref": "test/profile_test.rb",
+            "cases": [
+              "프로파일 폴더를 쓸 수 없음"
+            ]
+          }
+        },
+        {
+          "lens": "trust_boundary",
+          "closure": {
+            "kind": "test",
+            "ref": "test/profile_test.rb",
+            "cases": [
+              "..나 /가 든 이름",
+              "제어 문자가 든 이름",
+              "다른 곳을 가리키는 링크인 프로파일 폴더",
+              "프로젝트 설정은 프로파일을 바꾸지 못함"
+            ]
+          }
+        },
+        {
+          "lens": "cost",
+          "closure": {
+            "kind": "out_of_scope",
+            "reason": "폴더 이름 하나를 고르는 일이라 비용이 없다"
+          }
+        },
+        {
+          "lens": "observability",
+          "closure": {
+            "kind": "test",
+            "ref": "test/profile_test.rb",
+            "cases": [
+              "맨 아랫줄과 /status가 프로파일 이름을 표시한다",
+              "종료할 때 다시 여는 명령에 프로파일이 들어간다"
+            ]
+          }
+        },
+        {
+          "lens": "reach",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/print_mode_test.rb",
+            "depth": "e2e",
+            "environment": "가짜 LLM 서버와 임시 HOME에서 실제 exe/tlruby 실행"
+          }
+        }
+      ]
+    },
+    {
+      "id": "REQ-PROFILE-2",
+      "title": "새 프로파일을 만들고 기존 설정을 가져온다",
+      "level": "L2",
+      "origin": "user_confirmed",
+      "source_ref": "docs/interviews/2026-12-24-tlruby-design.md#docs/interviews/2026-12-24-tlruby-design.md#프로파일",
+      "observation": {
+        "given": "없는 이름의 프로파일을 준다",
+        "when": "tlruby --profile 이름으로 실행한다",
+        "then": "만들지 묻고, 빈 채로 시작하거나 기본 프로파일이나 Pi에서 골라 한 번 가져오며, 그 뒤로는 서로 이어지지 않는다"
+      },
+      "rows": [
+        {
+          "lens": "input_classes",
+          "closure": {
+            "kind": "test",
+            "ref": "test/profile_test.rb",
+            "cases": [
+              "빈 채로 만듦",
+              "기본 프로파일에서 가져옴",
+              "Pi에서 가져옴",
+              "만들지 않겠다고 답함",
+              "비슷한 이름이 있음"
+            ]
+          }
+        },
+        {
+          "lens": "state_order",
+          "closure": {
+            "kind": "test",
+            "ref": "test/profile_test.rb",
+            "cases": [
+              "가져온 뒤 원래 프로파일의 설정이 바뀜",
+              "만드는 중에 끝냄"
+            ]
+          }
+        },
+        {
+          "lens": "dependency_failure",
+          "closure": {
+            "kind": "test",
+            "ref": "test/profile_test.rb",
+            "cases": [
+              "디스크가 가득 참"
+            ]
+          }
+        },
+        {
+          "lens": "trust_boundary",
+          "closure": {
+            "kind": "test",
+            "ref": "test/profile_test.rb",
+            "cases": [
+              "API 키는 따로 고른 때만 가져옴"
+            ]
+          }
+        },
+        {
+          "lens": "cost",
+          "closure": {
+            "kind": "out_of_scope",
+            "reason": "한 번만 하는 작은 파일 복사라 따로 재지 않는다"
+          }
+        },
+        {
+          "lens": "observability",
+          "closure": {
+            "kind": "test",
+            "ref": "test/profile_test.rb",
+            "cases": [
+              "화면이 없는 모드는 만들지 않고 이유와 있는 이름을 알린다"
+            ]
+          }
+        },
+        {
+          "lens": "reach",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/tui_test.rb",
+            "depth": "e2e",
+            "environment": "가짜 LLM 서버와 PTY에서 실제 exe/tlruby 실행"
+          }
+        }
+      ]
+    },
+    {
       "id": "REQ-SESSION-1",
       "title": "세션을 Pi v3 형식으로 저장하고 다시 연다",
       "level": "L2",
@@ -7498,7 +7674,8 @@
     "docs/requirements/2026-12-25-tlruby-todo.allium",
     "docs/requirements/2026-12-25-tlruby-limit.allium",
     "docs/requirements/2026-12-25-tlruby-commands.allium",
-    "docs/requirements/2026-12-25-tlruby-pi.allium"
+    "docs/requirements/2026-12-25-tlruby-pi.allium",
+    "docs/requirements/2026-12-25-tlruby-profile.allium"
   ],
   "approvals": [
     {
