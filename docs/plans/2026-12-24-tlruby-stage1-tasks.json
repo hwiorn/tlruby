@@ -2107,6 +2107,63 @@
           "expect_output": "PROOF OK"
         }
       }
+    },
+    {
+      "id": "40",
+      "title": "일하는 방식과 도중의 메시지",
+      "acceptance": [
+        "기본 시스템 프롬프트가 일하는 방식을 알려 준다",
+        "일하는 도중의 메시지를 할 일에 넣고 이어 가며, 멈춤과 방향 바꿈을 따른다"
+      ],
+      "depends_on": [],
+      "covers": [
+        "REQ-PROMPT-1",
+        "REQ-STEER-1"
+      ],
+      "layers": [
+        "user_contract",
+        "runtime_logic",
+        "wiring"
+      ],
+      "files": [
+        "lib/tlruby/system_prompt.rb",
+        "lib/tlruby/system_prompt/working.rb",
+        "lib/tlruby/todo.rb",
+        "lib/tlruby/tools/todo.rb",
+        "lib/tlruby/agent/todo_guard.rb",
+        "lib/tlruby/agent/loop.rb",
+        "lib/tlruby/tui/todos.rb",
+        "lib/tlruby/tui/todo_panel.rb",
+        "test/system_prompt_test.rb",
+        "test/steering_test.rb",
+        "test/e2e/steering_test.rb",
+        "test/e2e/print_mode_test.rb"
+      ],
+      "readiness": [
+        {
+          "command": "bin/test test/steering_test.rb",
+          "expect_exit": 1,
+          "expect_output": "the open work was not taken up again"
+        }
+      ],
+      "verification": {
+        "boundary": {
+          "command": "bin/test test/system_prompt_test.rb test/steering_test.rb",
+          "expect_output": "0 failures, 0 errors"
+        },
+        "blast_radius": {
+          "command": "bin/check",
+          "expect_output": "CHECK OK"
+        },
+        "wiring": {
+          "command": "bin/test test/e2e/steering_test.rb test/e2e/print_mode_test.rb",
+          "expect_output": "0 failures, 0 errors"
+        },
+        "direct_proof": {
+          "command": "script/proof 40",
+          "expect_output": "PROOF OK"
+        }
+      }
     }
   ]
 }
