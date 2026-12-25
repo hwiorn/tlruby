@@ -8363,6 +8363,12 @@
       "ids": [
         "REQ-SKILL-6"
       ]
+    },
+    {
+      "approval": "SPECCHG-20261225-SKILLS-CLAUDE",
+      "ids": [
+        "docs/requirements/2026-12-25-tlruby-skills.allium"
+      ]
     }
   ]
 }
