@@ -2942,11 +2942,82 @@
           }
         }
       ]
+    },
+    {
+      "id": "REQ-SUB-6",
+      "title": "서브에이전트가 어떤 모델로 도는지 보여 준다",
+      "level": "L0",
+      "origin": "user_confirmed",
+      "source_ref": "docs/interviews/2026-12-24-tlruby-design.md#docs/interviews/2026-12-24-tlruby-design.md#서브에이전트-화면",
+      "observation": {
+        "given": "모델이 서브에이전트를 부르거나 이미 돌고 있다",
+        "when": "대화 화면, 하단 상태, 서브에이전트 목록을 본다",
+        "then": "부르는 순간부터 이름과 함께 실제로 쓰는 모델과 생각 수준이 보이고, 왜 그 모델인지와 도중에 바뀐 모델도 알 수 있으며, /usage가 서브에이전트의 비용을 모델별로 나눠 보여 준다"
+      },
+      "rows": [
+        {
+          "lens": "input_classes",
+          "closure": {
+            "kind": "deferred",
+            "to_level": "L1",
+            "card": "TLRUBY-S3"
+          }
+        },
+        {
+          "lens": "state_order",
+          "closure": {
+            "kind": "deferred",
+            "to_level": "L1",
+            "card": "TLRUBY-S3"
+          }
+        },
+        {
+          "lens": "dependency_failure",
+          "closure": {
+            "kind": "deferred",
+            "to_level": "L1",
+            "card": "TLRUBY-S3"
+          }
+        },
+        {
+          "lens": "trust_boundary",
+          "closure": {
+            "kind": "deferred",
+            "to_level": "L1",
+            "card": "TLRUBY-S3"
+          }
+        },
+        {
+          "lens": "cost",
+          "closure": {
+            "kind": "deferred",
+            "to_level": "L1",
+            "card": "TLRUBY-S3"
+          }
+        },
+        {
+          "lens": "observability",
+          "closure": {
+            "kind": "deferred",
+            "to_level": "L1",
+            "card": "TLRUBY-S3"
+          }
+        },
+        {
+          "lens": "reach",
+          "closure": {
+            "kind": "deferred",
+            "to_level": "L1",
+            "card": "TLRUBY-S3"
+          }
+        }
+      ]
     }
   ],
   "contracts": [
     "docs/requirements/2026-12-24-tlruby-later.allium",
     "docs/requirements/2026-12-25-tlruby-sub.allium",
-    "docs/requirements/2026-12-25-tlruby-mcp.allium"
+    "docs/requirements/2026-12-25-tlruby-mcp.allium",
+    "docs/requirements/2026-12-25-tlruby-submodel.allium"
   ]
 }
