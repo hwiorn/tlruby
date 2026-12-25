@@ -2672,11 +2672,11 @@
       "title": "일시적인 오류는 기다렸다 다시 시도한다",
       "level": "L2",
       "origin": "user_confirmed",
-      "source_ref": "docs/interviews/2026-12-24-tlruby-design.md#Q3",
+      "source_ref": "docs/interviews/2026-12-24-tlruby-design.md#Q47",
       "observation": {
-        "given": "서버가 429나 5xx를 돌려준다",
+        "given": "서버가 429나 5xx를 돌려주거나 네트워크가 끊긴다",
         "when": "요청을 보낸다",
-        "then": "Pi와 같은 기준으로 다시 시도하고, 고칠 수 없는 오류는 바로 알린다"
+        "then": "서버가 알려 준 시간을 지키면서 최대 10번, 약 10분까지 간격을 늘려 다시 시도하고, 고칠 수 없는 오류는 바로 알리며, 끝내 실패하면 이어 갈 수 있게 멈춘다"
       },
       "rows": [
         {
@@ -2688,7 +2688,9 @@
               "429와 Retry-After -> test_a_429_with_retry_after_is_sent_again_after_that_long",
               "503 -> test_a_503_is_waited_out_and_each_attempt_is_announced_with_its_wait",
               "400 -> test_a_bad_request_is_not_retried_after_a_server_error_was",
-              "문맥 초과 오류 -> test_a_context_overflow_error_stops_the_run_and_reaches_the_compaction_hook"
+              "문맥 초과 오류 -> test_a_context_overflow_error_stops_the_run_and_reaches_the_compaction_hook",
+              "Retry-After가 없는 429",
+              "재시도 상한 안의 Retry-After"
             ]
           }
         },
@@ -2699,7 +2701,8 @@
             "ref": "test/llm/retry_test.rb",
             "cases": [
               "기다리는 중에 취소 -> test_cancelling_ends_a_wait_at_once_without_holding_up_the_event_loop",
-              "내용을 이미 받은 뒤 끊김 -> test_an_answer_that_breaks_off_half_way_is_asked_for_again_and_not_kept"
+              "내용을 이미 받은 뒤 끊김 -> test_an_answer_that_breaks_off_half_way_is_asked_for_again_and_not_kept",
+              "10번 모두 실패한 뒤 이어 가기"
             ]
           }
         },
@@ -2710,7 +2713,8 @@
             "ref": "test/llm/retry_test.rb",
             "cases": [
               "연결 거부",
-              "응답 없는 서버"
+              "응답 없는 서버",
+              "몇 분 끊겼다 돌아온 네트워크"
             ]
           }
         },
@@ -6951,6 +6955,12 @@
         "REQ-TUI-6",
         "REQ-TUI-7",
         "REQ-CTX-1"
+      ]
+    },
+    {
+      "approval": "SPECCHG-20261225-RETRY",
+      "ids": [
+        "REQ-LLM-4"
       ]
     }
   ]
