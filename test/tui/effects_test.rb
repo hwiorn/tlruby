@@ -4,6 +4,7 @@ require "test_helper"
 require "json"
 require "support/clocked_app"
 require "support/system_motion"
+require "support/terminal_env"
 require "support/tui_session"
 
 # What moves on the screen: what it shows at a given time, when it draws and how
@@ -11,6 +12,7 @@ require "support/tui_session"
 class EffectsTest < Minitest::Test
   include SystemMotion
   include TUISession
+  include TerminalEnv
 
   TRUECOLOR = ClockedApp::TRUECOLOR
   ICON = (0...5)
@@ -272,7 +274,7 @@ class EffectsTest < Minitest::Test
     clocked.advance(1.0)
     clocked.draw
     clocked.answer("오래된 말 새 글자")
-    clocked.draw
+    clocked.advance(0.14)
 
     fresh = clocked.cells_of("새").first
     assert fresh[3], "the new words are not bright"
@@ -614,5 +616,141 @@ class EffectsTest < Minitest::Test
     frames.each { |levels| assert_operator levels.uniq.size, :>=, 2, "one weight all over" }
     assert_equal %i[bold dim normal], frames.flatten.uniq.sort
     assert_operator frames.uniq.size, :>=, 8, "the wave does not travel"
+  end
+
+  SENTENCE = "alpha bravo charlie delta echo foxtrot golf hotel india juliett"
+
+  def streaming(text)
+    app_with_fake_clock.tap do |app|
+      app.start_answer
+      app.draw
+      app.answer(text)
+    end
+  end
+
+  # What is on the screen of the line +whole+ so far. A finished answer has its
+  # copy button at the right.
+  def shown_of(app, whole)
+    rows = app.lines.map { |line| line.sub(/\s+copy\s*\z/, "").strip }
+    rows.find { |row| !row.empty? && whole.start_with?(row) }.to_s
+  end
+
+  # ledger: REQ-FX-5 "한 줄"
+  def test_one_line_of_an_answer_appears_evenly_and_is_whole_within_120_ms
+    app = streaming(SENTENCE)
+    early, later = Array.new(2) do
+      app.advance(0.04)
+      shown_of(app, SENTENCE).size
+    end
+    app.advance(0.056)
+
+    assert_operator early, :>, 0
+    assert_operator later, :>, early
+    assert_operator later, :<, SENTENCE.size
+    assert_equal SENTENCE, shown_of(app, SENTENCE)
+  end
+
+  # ledger: REQ-FX-5 "1만 줄이 한 번에 도착"
+  def test_ten_thousand_lines_of_an_answer_at_once_are_on_the_screen_at_once_and_in_order
+    app = streaming((1..10_000).map { |number| "row #{number}\n" }.join)
+    app.advance(0.02)
+    rows = app.lines.filter_map { |line| line[/row (\d+)/, 1]&.to_i }
+
+    assert_equal 10_000, rows.last, "lines were lost while catching up"
+    assert_operator rows.size, :>, 5
+    assert_equal (rows.first..10_000).to_a, rows
+  end
+
+  # ledger: REQ-FX-5 "따라잡는 중에 답변이 끝남"
+  def test_an_answer_that_ends_while_it_is_still_appearing_is_shown_whole_at_once
+    app = streaming(SENTENCE)
+    app.advance(0.03)
+    assert_operator shown_of(app, SENTENCE).size, :<, SENTENCE.size
+
+    app.finish_answer("#{SENTENCE} kilo")
+    app.advance(0.02)
+
+    assert_equal "#{SENTENCE} kilo", shown_of(app, "#{SENTENCE} kilo")
+  end
+
+  # ledger: REQ-FX-5 "중간에 취소"
+  def test_an_answer_cancelled_while_it_is_appearing_shows_all_that_arrived_and_no_more
+    app = streaming(SENTENCE)
+    app.advance(0.03)
+    assert_operator shown_of(app, SENTENCE).size, :<, SENTENCE.size
+
+    app.finish_answer(SENTENCE, stop: "aborted")
+    app.advance(0.02)
+    assert_equal SENTENCE, shown_of(app, SENTENCE)
+    app.settle
+    draws = app.draws
+    app.advance(5.0)
+
+    assert_equal draws, app.draws, "idle screen was redrawn"
+    assert_equal 1, app.lines.grep(/alpha/).size
+  end
+
+  # ledger: REQ-FX-5 "답변이 끝난 뒤 300ms 안에 모두 표시"
+  def test_all_of_an_answer_is_on_the_screen_within_300_ms_of_its_last_part
+    words = SENTENCE.split
+    app = streaming(words.first)
+    (2..words.size).each do |count|
+      app.advance(0.05)
+      app.answer(words.take(count).join(" "))
+    end
+    assert_operator shown_of(app, SENTENCE).size, :<, SENTENCE.size
+    app.advance(0.3)
+
+    assert_equal SENTENCE, shown_of(app, SENTENCE)
+  end
+
+  def quit_screen(screen)
+    screen.key(:ctrl_c)
+    screen.key(:ctrl_d)
+    assert_equal 0, left(screen)
+  end
+
+  # ledger: REQ-FX-6 "실행 중 강제 종료 신호를 받아도 표시를 지움"
+  def test_a_forced_end_while_a_command_runs_clears_the_progress_and_gives_the_title_back
+    { TERM: 143, HUP: 129 }.each do |signal, status|
+      command = ["c1", "bash", { command: "echo $$ > pid; sleep 30" }]
+      with_screen(calls(command), env: TerminalEnv::WINDOWS) do |screen, _server, project|
+        ready(screen)
+        ask(screen, "wait")
+        command_started(File.join(project, "pid"))
+        wait_for_progress(screen, TerminalEnv::WORKING)
+        Process.kill(signal, screen.command_pid)
+
+        assert_equal status, left(screen), signal.to_s
+        assert_equal TerminalEnv::CLEAR, progress(screen).last, signal.to_s
+        after = screen.output[screen.output.rindex(TerminalEnv::WORKING)..]
+        assert_includes after, TerminalEnv::TAKEN_BACK, signal.to_s
+      end
+    end
+  end
+
+  # ledger: REQ-FX-6 "지원하지 않는 터미널에는 보내지 않음"
+  def test_a_terminal_that_takes_no_progress_is_sent_none_during_a_turn
+    with_screen(says("answered", pause: 0.1), env: TerminalEnv::PLAIN) do |screen, _server|
+      ready(screen)
+      ask(screen, "go")
+      screen.wait_for("esc to interrupt")
+      answered(screen, "answered")
+      quit_screen(screen)
+
+      assert_empty progress(screen)
+      assert_equal "tlruby - project", titles(screen).first
+    end
+  end
+
+  # ledger: REQ-FX-6 "제목에 든 제어 문자를 제거"
+  def test_control_characters_of_a_session_name_never_reach_the_terminal_in_its_title
+    with_screen(args: ["--name", "a\e]52;c;Zm9v\a\nb"], env: TerminalEnv::WINDOWS) do |screen, _server|
+      ready(screen)
+      wait_for_title(screen, "tlruby - a ]52;c;Zm9v b - project")
+      quit_screen(screen)
+
+      refute_includes screen.output, "\e]52;"
+    end
   end
 end

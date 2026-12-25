@@ -290,17 +290,27 @@ module TLRuby
       end
 
       # The icon, the words and what goes with them, of work that goes on.
-      def activity_spans(activity, at, icon)
+      def activity_spans(activity, at, icon, timed: true)
         effects = @registry && registry.effects
         unless effects && activity.phase == :working &&
                (effects.any?(:status_words) || effects.any?(:status_icon))
-          return @effects.frame(activity, at: at, icon: icon)
+          return @effects.frame(activity, at: at, icon: icon, timed: timed)
         end
 
         seen = EffectSlots::Scene.new(at: at, state: activity.phase, began: activity.since, text: activity.phrase)
         head = icon ? [*status_icon(activity, at, seen), Ratatui::Span.raw(" ")] : [] #: Array[Ratatui::Span]
         words = effects.any?(:status_words) ? drawn(:status_words, seen) : @effects.phrase(activity, at)
-        [*head, *words, *@effects.note(activity, at, true)]
+        [*head, *words, *@effects.note(activity, at, timed)]
+      end
+
+      # A replaced status row may leave out what is running, and with it the key
+      # that stops it: +lead+ then stands on a row of its own above +rows+.
+      def with_key(lead, rows)
+        key = @activity&.key
+        return rows unless key && @registry && registry.parts.replaced?(:status_line)
+        return rows if rows.any? { |row| row.spans.map(&:content).join.include?(key) }
+
+        [Ratatui::Line.new([Ratatui::Span.raw(" "), *lead]), *rows]
       end
 
       def status_icon(activity, at, seen)

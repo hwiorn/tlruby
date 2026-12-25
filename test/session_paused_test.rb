@@ -76,7 +76,9 @@ class SessionPausedTest < Minitest::Test
 
     assert_equal ["usage_limit", START + 7200], [pause.why, pause.resets_at]
     assert_match(/usage_limit_reached/, pause.message)
-    assert_match(/\AUsage limit reached\. Resumes at \d\d:\d\d \(in 2h 0m\)\z/, pause.notice(now: START))
+    in_utc do
+      assert_match(/\AUsage limit reached\. Resumes at \d\d:\d\d \(in 2h 0m\)\z/, pause.notice(now: START))
+    end
     assert_match(/Usage limit reached.*\n.*usage_limit_reached.*\nGo on from where it stopped\?/,
                  pause.question(now: START))
   end

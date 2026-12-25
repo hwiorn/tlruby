@@ -46,6 +46,16 @@ module LimitFixtures
     end
   end
 
+  # Runs the block where the local time is UTC, so that what is told of a time
+  # of the fixed clock is the same in every zone.
+  def in_utc
+    before = ENV.fetch("TZ", nil)
+    ENV["TZ"] = "UTC"
+    yield
+  ensure
+    ENV["TZ"] = before
+  end
+
   # What a run did.
   Ran = Struct.new(:agent, :server, :events, :kept, :clock, keyword_init: true) do
     def requests = server.requests.size

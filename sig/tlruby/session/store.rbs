@@ -53,6 +53,8 @@ module TLRuby
       def start: (provider: String, model: String, ?thinking: String?, ?asked: String?) -> void
       def change_model: (provider: String, model: String, thinking: String?) -> void
       def rename: (String name) -> void
+      def name: () -> String?
+      @named: [Integer, String?]?
       def omit_failed_reply: () -> void
       def resume: () -> Array[LLM::message]
       def record: (LLM::message said) -> void

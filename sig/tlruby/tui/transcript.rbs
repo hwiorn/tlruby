@@ -39,6 +39,7 @@ module TLRuby
         @page: Transcript
         @tail: String
         @seen: Integer
+        @text: String
         @complete: Integer
         @cut: bool
         @markdown: Markdown
@@ -48,6 +49,8 @@ module TLRuby
 
         def initialize: (Symbol kind, Transcript page, Integer block) -> void
         def update: (String text) -> String
+        def continued_by?: (String? text) -> bool
+        def clear: () -> void
         def last: (Integer width, Integer count, ?Float? at) -> Array[Ratatui::Line]
 
         private
@@ -114,12 +117,14 @@ module TLRuby
       @kinds: Array[Symbol]
       @entries: Array[entry?]
       @attach: (^(Integer, Symbol, ^() -> String) -> void)?
+      @before_next: (^() -> void)?
 
       attr_reader view: Scrollback
       attr_reader last_answer: (^() -> String)?
 
       def initialize: (Effects effects, ?whole: bool) -> void
       def on_source: () { (Integer block, Symbol kind, ^() -> String source) -> void } -> void
+      def before_next: () { () -> void } -> void
       def newest: () -> (Said | Tool)?
       def mark: () -> Integer
       def since: (Integer mark) -> Array[entry]

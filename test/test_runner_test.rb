@@ -44,6 +44,76 @@ class TestRunnerTest < Minitest::Test
     #{NOTHING_RAN}
   RUBY
 
+  # A file bin/test runs in several processes, under the name of one it does. Each
+  # test says in test/log in which process it ran.
+  SHARED = <<~RUBY
+    require "test_helper"
+
+    class SharedTest < Minitest::Test
+      def said(kind)
+        line = [kind, self.name, Process.pid, ENV.key?("TLRUBY_TEST_SHARE")].join(" ")
+        File.write(File.join(__dir__, "../log"), "\#{line}\\n", mode: "a")
+      end
+
+      def test_waits_1 = said("waits")
+      def test_waits_2 = said("waits")
+      def test_waits_3 = said("waits")
+      def test_waits_4 = said("waits")
+      def test_waits_5 = said("waits")
+      def test_waits_6 = said("waits")
+
+      def test_judges_1
+        said("judges")
+        assert_operator 1, :<, 2
+      end
+
+      def test_judges_2
+        said("judges")
+        assert_operator 1, :<, 2
+      end
+    end
+  RUBY
+
+  BROKEN = <<~RUBY
+    require "test_helper"
+
+    class BrokenTest < Minitest::Test
+      def test_waits = flunk("broke while waiting")
+      def test_judges = assert_operator(2, :<, 1, "broke a limit")
+    end
+  RUBY
+
+  # Offers another test in each process, so no share can cover them all.
+  CHANGING = <<~'RUBY'
+    require "test_helper"
+
+    class ChangingTest < Minitest::Test
+      define_method("test_of_#{Process.pid}") { pass }
+    end
+  RUBY
+
+  # For each kind of source, whether a test of it is known to judge no time.
+  SOURCE = <<~RUBY
+    class LaneTest
+      def waited(screen) = screen.wait_for("x", within: 30)
+      def measured = Process.clock_gettime(1)
+      def test_waits = with_screen { |screen| assert_equal(1, waited(screen)) }
+
+      def test_compares_outside_a_check
+        found = [1, 2].count { |one| one > 1 }
+        assert_equal(1, found)
+      end
+
+      def test_reads_the_clock = assert(measured)
+      def test_sets_a_tight_limit = with_screen { |screen| screen.wait_for("x", within: 2) }
+      def test_sets_a_limit_it_does_not_spell = with_screen { |screen| screen.wait_for("x", within: LIMIT) }
+      def test_compares_sizes_in_a_check = assert([1].size < 2)
+      def test_checks_a_limit = assert_operator(1, :<=, 2)
+      def test_calls_what_is_not_known = assert(something_new)
+      def test_names_the_timing_module = assert(Timing::ROUNDS)
+    end
+  RUBY
+
   # bin/check counts on this, to run each test once under the runtime check.
   def test_a_test_named_to_be_left_out_does_not_run_and_the_others_do
     ProjectCopy.open do |copy|
@@ -80,11 +150,78 @@ class TestRunnerTest < Minitest::Test
     end
   end
 
-  def test_the_longest_file_is_told_when_the_others_are_done
+  def test_the_longest_file_has_the_run_to_itself_and_is_told_so
     log = ran(%w[a b typecheck]) { |name| name == "typecheck" ? WAITER : SLEEPER }
 
+    assert_equal "freed true", log.first
     assert_equal ["end a_test", "end b_test"], log.grep(/\Aend/).sort
-    assert_equal "freed true", log.last
+  end
+
+  # By name it would be the first; seven files at three at a time, so the one
+  # that starts by itself is the last of the queue.
+  def test_a_file_that_measures_processor_time_starts_after_the_others
+    log = ran(%w[instructions j k l m n o]) { SLEEPER }
+
+    assert_equal "start instructions_test", log.grep(/\Astart/).last
+  end
+
+  # Six places are open, but a time counted on a busy processor comes out longer.
+  def test_no_more_than_four_files_that_measure_processor_time_run_at_once
+    names = %w[instructions pi_import skills todo tui/editor tui/mouse]
+    log = ran(names, ->(folder) { ["--spare=#{File.join(folder, "test/test_helper.rb")}"] }) { SLEEPER }
+
+    assert_equal 4, peak(log)
+  end
+
+  def test_a_long_file_runs_every_test_once_and_those_that_judge_time_after_the_others
+    ProjectCopy.open do |copy|
+      copy.write("test/e2e/tui_test.rb", SHARED)
+      output, status = copy.run("bin/test")
+      ran = File.readlines(File.join(copy.dir, "test/log"), chomp: true).map(&:split)
+
+      assert_predicate status, :success?, output
+      assert_includes output, "TOTAL 8 runs, 4 assertions, 0 failures, 0 errors, 0 skips"
+      assert_equal (1..2).map { |n| "test_judges_#{n}" } + (1..6).map { |n| "test_waits_#{n}" },
+                   ran.map { |line| line[1] }.sort
+      assert_equal %w[waits] * 6 + %w[judges] * 2, ran.map(&:first)
+      waiting, judging = ran.partition { |line| line.first == "waits" }.map { |lines| lines.map { |line| line[2] }.uniq }
+      assert_operator waiting.size, :>, 1, "one process ran them all"
+      assert_empty waiting & judging
+      assert_equal ["false"], ran.map(&:last).uniq, "a program a test starts would take a share too"
+    end
+  end
+
+  def test_a_failure_in_either_lane_fails_the_run_with_its_message
+    ProjectCopy.open do |copy|
+      copy.write("test/e2e/tui_test.rb", BROKEN)
+      output, status = copy.run("bin/test")
+
+      assert_equal false, status.success?, output
+      assert_includes output, "broke while waiting"
+      assert_includes output, "broke a limit"
+      assert_includes output, "TOTAL 2 runs, 3 assertions, 2 failures, 0 errors, 0 skips"
+    end
+  end
+
+  def test_shares_that_do_not_run_each_test_once_fail_the_run
+    ProjectCopy.open do |copy|
+      copy.write("test/e2e/tui_test.rb", CHANGING)
+      output, status = copy.run("bin/test")
+
+      assert_equal false, status.success?, output
+      assert_includes output, "tui_test.rb did not run each of its tests once"
+    end
+  end
+
+  def test_a_test_counts_as_judging_time_unless_its_source_shows_it_does_not
+    require File.join(ProjectCopy::ROOT, "bin/test_lanes")
+
+    Dir.mktmpdir("tlruby-lanes") do |folder|
+      path = File.join(folder, "lane_test.rb")
+      File.write(path, SOURCE)
+
+      assert_equal %w[LaneTest#test_compares_outside_a_check LaneTest#test_waits], TestLanes.untimed(path).sort
+    end
   end
 
   def test_a_test_process_runs_at_most_two_typechecks_at_once
@@ -119,8 +256,10 @@ class TestRunnerTest < Minitest::Test
 
   # The most files that ran at the same time, of five that run +stand_in+, with
   # the spare file the block names for the folder of the copy.
-  def most_at_once(stand_in)
-    log = ran(%w[a b c d e], ->(folder) { ["--spare=#{yield folder}"] }) { stand_in }
+  def most_at_once(stand_in) = peak(ran(%w[a b c d e], ->(folder) { ["--spare=#{yield folder}"] }) { stand_in })
+
+  # The most files that were between their start and end lines at one time.
+  def peak(log)
     running = 0
     log.map { |line| running += line.start_with?("start") ? 1 : -1 }.max
   end

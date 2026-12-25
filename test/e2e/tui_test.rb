@@ -6,6 +6,7 @@ require "tlruby/session/store"
 require "tlruby/tui/escape"
 require "support/saved_sessions"
 require "support/system_motion"
+require "support/terminal_env"
 require "support/tui_session"
 
 # exe/tlruby from start to end: in a pseudo terminal, against the fake model
@@ -14,6 +15,7 @@ class TUIEndToEndTest < Minitest::Test
   include SystemMotion
   include TUISession
   include SavedSessions
+  include TerminalEnv
 
   SAVED = "0199cccc-3333-7000-8000-000000000003"
   OTHER = "0188bbbb-2222-7000-8000-000000000002"
@@ -2458,6 +2460,100 @@ class TUIEndToEndTest < Minitest::Test
     end
   end
 
+  # ledger: REQ-FX-5 reach
+  def test_a_long_streamed_answer_is_shown_whole_and_in_order_and_recorded_as_it_was_sent
+    sent = "#{(1..300).map { |number| "word#{number}#{(number % 10).zero? ? "\n" : " "}" }.join}\nthe-end"
+    with_home do |home|
+      with_screen(long_answer(300, pause: 0.002), home: home, env: TerminalEnv::PLAIN) do |screen, _server|
+        ready(screen)
+        ask(screen, "count")
+        answered(screen, "the-end", within: 30.0)
+
+        shown = screen.text.scan(/word(\d+)/).flatten.map(&:to_i)
+        assert_equal (shown.first..300).to_a, shown
+        quit(screen)
+      end
+      saved = Dir[File.join(home, ".tlruby/agent/sessions/**/*.jsonl")].flat_map { |path| File.readlines(path) }
+      said = saved.map { |line| JSON.parse(line)["message"] }.find { |one| one && one["role"] == "assistant" }
+
+      assert_equal sent, said.fetch("content").map { |block| block["text"] }.join
+    end
+  end
+
+  # ledger: REQ-FX-6 reach
+  def test_the_title_and_the_progress_follow_the_work_and_are_taken_back_at_the_end
+    with_screen(runs("sleep 0.3"), says("answered"), env: TerminalEnv::WINDOWS) do |screen, _server|
+      ready(screen)
+      wait_for_title(screen, "tlruby - project")
+      assert_empty progress(screen)
+      ask(screen, "go")
+      wait_for_progress(screen, TerminalEnv::WORKING)
+      answered(screen, "answered")
+      wait_for_progress(screen, TerminalEnv::CLEAR)
+      ask(screen, "/name blue")
+      wait_for_title(screen, "tlruby - blue - project")
+      quit(screen)
+
+      assert_equal 1, screen.output.scan(TerminalEnv::SAVED).size
+      assert_equal 1, screen.output.scan(TerminalEnv::TAKEN_BACK).size
+      assert_operator screen.output.index(TerminalEnv::TAKEN_BACK), :>,
+                      screen.output.rindex(title("tlruby - blue - project"))
+    end
+  end
+
+  def test_a_failed_turn_shows_the_error_state_until_the_program_ends
+    with_screen(refused("invalid_request_error", "bad", status: 400), env: TerminalEnv::WINDOWS) do |screen, _server|
+      ready(screen)
+      ask(screen, "go")
+      wait_for_progress(screen, TerminalEnv::FAILED)
+      quit(screen)
+
+      assert_equal TerminalEnv::CLEAR, progress(screen).last
+    end
+  end
+
+  def test_a_question_and_a_wait_for_a_limit_and_a_summary_count_as_work
+    with_screen(runs("true"), command: File.expand_path("../support/tlruby_asking", __dir__),
+                              env: TerminalEnv::WINDOWS) do |screen, _server|
+      ready(screen)
+      ask(screen, "go")
+      screen.wait_for("y = yes")
+      assert_equal TerminalEnv::WORKING, progress(screen).last
+      screen.hang_up
+    end
+    with_screen(limited(600), env: TerminalEnv::WINDOWS) do |screen, _server|
+      ready(screen)
+      ask(screen, "go")
+      screen.wait_for("esc to stop waiting")
+      assert_equal TerminalEnv::WORKING, progress(screen).last
+      screen.key(:esc)
+      # The request the wait was for had failed, so the turn ends with the error.
+      wait_for_progress(screen, TerminalEnv::FAILED)
+      quit(screen)
+
+      assert_equal TerminalEnv::CLEAR, progress(screen).last
+    end
+    with_home do |home|
+      write_settings(home, { "compaction" => { "keepRecentTokens" => 5 } })
+      summary = FakeLLM.reply(FakeLLM.text_events("in ", "short"), pause: 0.5)
+      with_screen(says("alpha-answer"), says("beta-answer"), summary, home: home,
+                                                                     env: TerminalEnv::WINDOWS) do |screen, _server|
+        ready(screen)
+        ask(screen, "alpha question #{"word " * 20}")
+        answered(screen, "alpha-answer")
+        ask(screen, "beta question")
+        answered(screen, "beta-answer")
+        wait_for_progress(screen, TerminalEnv::CLEAR)
+        ask(screen, "/compact")
+        screen.wait_for("Summarizing the conversation")
+        assert_equal TerminalEnv::WORKING, progress(screen).last
+        screen.wait_for("Summarized the conversation: about")
+        wait_for_progress(screen, TerminalEnv::CLEAR)
+        quit(screen)
+      end
+    end
+  end
+
   WITH_MODS = File.expand_path("../support/tlruby_with_mods", __dir__)
 
   # The real program with the plugins of test/support/mods.rb named in +mods+.
@@ -2469,6 +2565,23 @@ class TUIEndToEndTest < Minitest::Test
     screen.key(:ctrl_c)
     screen.key(:ctrl_c)
     assert_equal 0, left(screen)
+  end
+
+  # A prompt a hook takes starts no run, so nothing says that one is under way.
+  def test_the_title_and_the_progress_say_nothing_of_a_prompt_that_a_hook_takes
+    with_mods("taker", says("answered", pause: 0.3), env: TerminalEnv::WINDOWS) do |screen, server|
+      ready(screen)
+      ask(screen, "take me")
+      screen.wait_until("the prompt never left the box") { !screen.input_lines.join.include?("take me") }
+      ask(screen, "go")
+      answered(screen, "answered")
+      wait_for_progress(screen, TerminalEnv::CLEAR)
+
+      assert_equal [TerminalEnv::WORKING, TerminalEnv::CLEAR], progress(screen)
+      assert_equal ["tlruby - project"], titles(screen).uniq
+      assert_equal 1, server.requests.size
+      quit(screen)
+    end
   end
 
   # ledger: REQ-SLOT-1 reach
@@ -2606,6 +2719,74 @@ class TUIEndToEndTest < Minitest::Test
         screen.key(:esc)
         screen.wait_until("the window never closed") { !screen.text.include?("All events") }
         quit(screen)
+      end
+    end
+  end
+
+  def test_suspending_takes_the_title_and_the_progress_back_and_coming_back_sets_them_again
+    with_screen(shell: PTYScreen::JOB_SHELL, env: TerminalEnv::WINDOWS) do |screen, _server|
+      ready(screen)
+      wait_for_title(screen, "tlruby - project")
+      screen.key(:ctrl_z)
+      screen.wait_for("STOPPED", "tlruby never stopped")
+
+      assert_includes screen.output.split("STOPPED").first, TerminalEnv::TAKEN_BACK
+      screen.type("\r")
+      screen.wait_until("the title was not set again") { screen.output.scan(TerminalEnv::SAVED).size == 2 }
+      wait_for_title(screen, "tlruby - project")
+    end
+  end
+
+  def test_the_external_editor_gets_the_terminal_without_the_title_of_tlruby
+    editor = File.expand_path("../support/tui_editor", __dir__)
+    with_screen(env: TerminalEnv::WINDOWS.merge("EDITOR" => editor)) do |screen, _server|
+      ready(screen)
+      screen.type("draft")
+      input_shows(screen, "draft")
+      screen.key(:ctrl_g)
+      screen.wait_until("the editor's text never came back") { screen.input_lines == ["draft edited"] }
+      screen.wait_until("the title was not set again") { screen.output.scan(TerminalEnv::SAVED).size == 2 }
+
+      assert_operator screen.output.index(TerminalEnv::TAKEN_BACK), :<, screen.output.index("EDITOR-RUNNING")
+    end
+  end
+
+  def test_a_crash_of_the_screen_takes_the_title_and_the_progress_back
+    with_screen(says("boom", pause: 0.1), command: BROKEN_SCREEN, env: TerminalEnv::WINDOWS, cols: 120) do |screen, _|
+      ready(screen)
+      ask(screen, "break")
+      screen.wait_for("DONE")
+
+      assert_equal [TerminalEnv::WORKING, TerminalEnv::CLEAR], progress(screen)
+      assert_operator screen.output.rindex(TerminalEnv::TAKEN_BACK), :>, screen.output.rindex("\e]0;tlruby")
+    end
+  end
+
+  def test_print_mode_writes_neither_a_title_nor_progress
+    with_screen(says("printed"), args: ["-p", "go"], env: TerminalEnv::WINDOWS) do |screen, _server|
+      assert_equal 0, left(screen)
+      assert_includes screen.output, "printed"
+      refute_includes screen.output, "\e]9;4"
+      refute_includes screen.output, "\e]0;"
+    end
+  end
+
+  def test_the_settings_of_the_terminal_turn_off_the_title_and_the_progress
+    off = { { "showTerminalProgress" => false } => [true, false],
+            { "showTerminalTitle" => false } => [false, true],
+            { "showTerminalTitle" => "no" } => [true, true] }
+    off.each do |terminal, (titled, told)|
+      with_home do |home|
+        write_settings(home, { "terminal" => terminal })
+        with_screen(says("answered", pause: 0.1), home: home, env: TerminalEnv::WINDOWS) do |screen, _server|
+          ready(screen)
+          ask(screen, "go")
+          answered(screen, "answered")
+          quit(screen)
+
+          assert_equal [titled, told], [!titles(screen).empty?, !progress(screen).empty?], terminal.inspect
+          assert_equal terminal.value?("no"), screen.output.include?("terminal.showTerminalTitle must be true or false")
+        end
       end
     end
   end
@@ -2878,5 +3059,47 @@ class TUIEndToEndTest < Minitest::Test
       quit(screen)
     end
   end
+
+  # Job control that brings a stopped tlruby back twice.
+  TWO_STOPS = 'set -m; stty -g; "$@"; echo STOPPED; read line; fg >/dev/null; echo STOPPED; read line; ' \
+              'fg >/dev/null; echo "EXIT $?"; stty -g; echo DONE; read line'
+
+  # The terminal has come back +times+ times: a plugin was told so, and the
+  # title was taken back once for each and set again.
+  def came_back(screen, times)
+    screen.wait_for("back #{times}", "return #{times} was not counted")
+    screen.wait_until("the title was not set again") { screen.output.scan(TerminalEnv::SAVED).size == times + 1 }
+    assert_equal times, screen.output.scan(TerminalEnv::TAKEN_BACK).size
+  end
+
+  def stopped(screen, times)
+    screen.wait_until("tlruby never stopped") { screen.output.scan("STOPPED").size == times }
+    screen.type("\r")
+  end
+
+  def test_the_editor_a_suspend_and_a_stop_from_outside_each_count_once_and_give_the_title_back_once
+    editor = File.expand_path("../support/tui_editor", __dir__)
+    env = TerminalEnv::WINDOWS.merge("EDITOR" => editor)
+    with_mods("values", env: env, shell: TWO_STOPS, rows: 30, cols: 100) do |screen, _server|
+      ready(screen)
+      came_back(screen, 0)
+      screen.key(:ctrl_g)
+      came_back(screen, 1)
+      screen.key(:ctrl_z)
+      stopped(screen, 1)
+      came_back(screen, 2)
+      Process.kill(:TSTP, screen.command_pid)
+      stopped(screen, 2)
+      came_back(screen, 3)
+      # Continued without a stop of its own, as after one that cannot be caught.
+      Process.kill(:CONT, screen.command_pid)
+      came_back(screen, 4)
+      quit(screen)
+
+      assert_equal 5, screen.output.scan(TerminalEnv::TAKEN_BACK).size
+      assert_equal 5, screen.output.scan(TerminalEnv::SAVED).size
+    end
+  end
 end
+
 

@@ -169,9 +169,8 @@ module TLRuby
       end
 
       def session_name
-        entry = @host.session.entries.reverse_each.find { |one| one["type"] == "session_info" }
-        name = entry && Picker.line(entry["name"].to_s).strip
-        name unless name.to_s.empty?
+        name = Picker.line(@host.session.name.to_s).strip
+        name unless name.empty?
       end
 
       def show(text) = (@host.notice(text) if text)

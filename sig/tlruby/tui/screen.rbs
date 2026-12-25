@@ -17,11 +17,13 @@ module TLRuby
       @background: Symbol?
       @typed: String
       @returns: Integer
+      @farewell: ^() -> String
 
       attr_reader returns: Integer
 
       def initialize: (LLM::Anthropic::_Env env, ?mouse: bool, ?log: ErrorLog?) -> void
       def open?: () -> bool
+      attr_writer farewell: ^() -> String
       def enhanced?: () -> bool
       attr_reader background: Symbol?
       def take_typed: () -> String

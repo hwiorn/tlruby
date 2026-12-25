@@ -335,17 +335,18 @@ class TestOrderTest < Minitest::Test
     puts "0 runs, 0 assertions, 0 failures, 0 errors, 0 skips"
   RUBY
 
-  # Three files run at once and the longest beside them, so the fifth to start is
-  # the last in the queue.
+  # The longest runs by itself. Then both runs' places are free, so six files run
+  # at once and the seventh is the last in the queue.
   def test_starts_the_longest_file_first_and_the_rest_in_name_order
     ProjectCopy.open do |copy|
-      %w[a b c d typecheck].each { |name| copy.write("test/#{name}_test.rb", STAND_IN) }
+      %w[a b c d e f g typecheck].each { |name| copy.write("test/#{name}_test.rb", STAND_IN) }
       output, status = copy.run("bin/test")
 
       assert_predicate status, :success?, output
       started = copy.run("cat", "test/started").first.split
-      assert_equal %w[a b c typecheck], started.take(4).sort, started.inspect
-      assert_equal "d", started.last
+      assert_equal "typecheck", started.first, started.inspect
+      assert_equal %w[a b c d e f], started[1, 6].sort, started.inspect
+      assert_equal "g", started.last
     end
   end
 end

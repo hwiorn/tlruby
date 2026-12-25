@@ -14,9 +14,11 @@ module TLRuby
                             :now)
 
         # What gives way, the least important first. A limit or a context that
-        # runs low is not given up, and the profile's name never is.
+        # runs low is not given up, and the profile's name never is. Last, the
+        # gap after the words of what runs closes by a cell: the program leaves
+        # them all of the row but the profile and three cells.
         DROP = %i[cache long_bar tokens lines bar short_branch reset other_windows cost branch model window
-                  context].freeze
+                  context gap].freeze
         # The items that are blocks of the ribbon, in the order they stand.
         RIBBON = %i[cost limits cache].freeze
         # From this share of a limit or of the context on, it is said to run
@@ -56,7 +58,10 @@ module TLRuby
           return [] unless first
 
           row = [space(paint), *first]
-          rest.each { row.push(space(paint, 3), *it) }
+          rest.each.with_index do |group, at|
+            closed = at.zero? && !lead.empty? && dropped.include?(:gap)
+            row.push(space(paint, closed ? 2 : 3), *group)
+          end
           row
         end
 
