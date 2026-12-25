@@ -1,0 +1,5 @@
+# tlruby 중단된 서브에이전트 requirements
+# 원장: docs/requirements/2026-12-24-tlruby-later.ledger.json
+
+# REQ-SUB-5
+default subagent-resume: 서브에이전트가 끝나기 전에 취소, 한도, 오류, 종료로 멈췄다 AND 세션을 다시 열고 이어 가기를 확인한다 → 맡긴 일과 진행 상태와 바꾼 파일을 보여 주고 각자 하던 대화에서 이어 가며, 끝난 결과는 다시 돌리지 않고 실행 중이던 명령은 되풀이하지 않은 채 결과를 모른다고 모델에 알린다
