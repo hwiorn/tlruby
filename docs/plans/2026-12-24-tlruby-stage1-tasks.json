@@ -1062,6 +1062,377 @@
           "expect_output": "PROOF OK"
         }
       }
+    },
+    {
+      "id": "21",
+      "title": "시작 배너와 배경에 맞는 색",
+      "acceptance": [
+        "새 대화에 큰 루비가 나오고 빛이 지나가며, 배경색을 알면 와인색 계열만 쓴다"
+      ],
+      "depends_on": [
+        "17"
+      ],
+      "covers": [
+        "REQ-LOGO-2"
+      ],
+      "layers": [
+        "user_contract",
+        "runtime_logic",
+        "wiring"
+      ],
+      "files": [
+        "lib/tlruby/tui/app.rb",
+        "lib/tlruby/tui/logo.rb",
+        "lib/tlruby/tui/gem_art.rb",
+        "test/tui/logo_test.rb",
+        "test/e2e/tui_test.rb"
+      ],
+      "readiness": [
+        {
+          "command": "bin/test test/tui/logo_test.rb",
+          "expect_exit": 1,
+          "expect_output": "banner is missing"
+        }
+      ],
+      "verification": {
+        "boundary": {
+          "command": "bin/test test/tui/logo_test.rb",
+          "expect_output": "0 failures, 0 errors"
+        },
+        "blast_radius": {
+          "command": "bin/check",
+          "expect_output": "CHECK OK"
+        },
+        "wiring": {
+          "command": "bin/test test/e2e/tui_test.rb",
+          "expect_output": "0 failures, 0 errors"
+        },
+        "direct_proof": {
+          "command": "script/proof 21",
+          "expect_output": "PROOF OK"
+        }
+      }
+    },
+    {
+      "id": "22",
+      "title": "다른 도구의 지침 파일",
+      "acceptance": [
+        "GEMINI.md와 비슷한 파일을 정한 순서로 읽고 읽은 파일을 화면에 보여 준다"
+      ],
+      "depends_on": [
+        "9"
+      ],
+      "covers": [
+        "REQ-CTX-1"
+      ],
+      "layers": [
+        "user_contract",
+        "runtime_logic",
+        "wiring"
+      ],
+      "files": [
+        "lib/tlruby/instructions.rb",
+        "lib/tlruby/system_prompt.rb",
+        "lib/tlruby/config.rb",
+        "lib/tlruby/cli/choice.rb",
+        "lib/tlruby/tui/app.rb",
+        "test/instructions_test.rb",
+        "test/e2e/tui_test.rb"
+      ],
+      "readiness": [
+        {
+          "command": "bin/test test/instructions_test.rb",
+          "expect_exit": 1,
+          "expect_output": "GEMINI.md was not read"
+        }
+      ],
+      "verification": {
+        "boundary": {
+          "command": "bin/test test/instructions_test.rb",
+          "expect_output": "0 failures, 0 errors"
+        },
+        "blast_radius": {
+          "command": "bin/check",
+          "expect_output": "CHECK OK"
+        },
+        "wiring": {
+          "command": "bin/test test/e2e/tui_test.rb",
+          "expect_output": "0 failures, 0 errors"
+        },
+        "direct_proof": {
+          "command": "script/proof 22",
+          "expect_output": "PROOF OK"
+        }
+      }
+    },
+    {
+      "id": "23",
+      "title": "명령 목록과 퍼지 검색 창",
+      "acceptance": [
+        "/로 명령을 고르고 Ctrl+R로 이전 입력을 띄엄띄엄 쳐서 찾는다"
+      ],
+      "depends_on": [
+        "16"
+      ],
+      "covers": [
+        "REQ-CMD-1",
+        "REQ-CMD-2",
+        "REQ-FUZZY-1"
+      ],
+      "layers": [
+        "user_contract",
+        "runtime_logic",
+        "wiring"
+      ],
+      "files": [
+        "lib/tlruby/fuzzy.rb",
+        "lib/tlruby/tui/app.rb",
+        "lib/tlruby/tui/commands.rb",
+        "lib/tlruby/tui/picker.rb",
+        "test/tui/commands_test.rb",
+        "test/tui/fuzzy_test.rb",
+        "test/e2e/tui_test.rb"
+      ],
+      "readiness": [
+        {
+          "command": "bin/test test/tui/commands_test.rb test/tui/fuzzy_test.rb",
+          "expect_exit": 1,
+          "expect_output": "the command list did not open"
+        }
+      ],
+      "verification": {
+        "boundary": {
+          "command": "bin/test test/tui/commands_test.rb test/tui/fuzzy_test.rb",
+          "expect_output": "0 failures, 0 errors"
+        },
+        "blast_radius": {
+          "command": "bin/check",
+          "expect_output": "CHECK OK"
+        },
+        "wiring": {
+          "command": "bin/test test/e2e/tui_test.rb",
+          "expect_output": "0 failures, 0 errors"
+        },
+        "direct_proof": {
+          "command": "script/proof 23",
+          "expect_output": "PROOF OK"
+        }
+      }
+    },
+    {
+      "id": "24",
+      "title": "스킬, 프롬프트 템플릿, 프로젝트 신뢰",
+      "acceptance": [
+        "Pi 형식의 스킬과 템플릿이 목록에 나오고, 프로젝트의 것은 신뢰한 뒤에만 쓴다"
+      ],
+      "depends_on": [
+        "23"
+      ],
+      "covers": [
+        "REQ-SKILL-3",
+        "REQ-SKILL-4",
+        "REQ-TRUST-1"
+      ],
+      "layers": [
+        "user_contract",
+        "runtime_logic",
+        "wiring"
+      ],
+      "files": [
+        "lib/tlruby/skills.rb",
+        "lib/tlruby/prompt_templates.rb",
+        "lib/tlruby/project_trust.rb",
+        "lib/tlruby/resource_files.rb",
+        "lib/tlruby/cli/choice.rb",
+        "lib/tlruby/tui/app.rb",
+        "test/skills_test.rb",
+        "test/prompt_templates_test.rb",
+        "test/project_trust_test.rb",
+        "test/e2e/tui_test.rb"
+      ],
+      "readiness": [
+        {
+          "command": "bin/test test/skills_test.rb test/prompt_templates_test.rb test/project_trust_test.rb",
+          "expect_exit": 1,
+          "expect_output": "the skill was not offered"
+        }
+      ],
+      "verification": {
+        "boundary": {
+          "command": "bin/test test/skills_test.rb test/prompt_templates_test.rb test/project_trust_test.rb",
+          "expect_output": "0 failures, 0 errors"
+        },
+        "blast_radius": {
+          "command": "bin/check",
+          "expect_output": "CHECK OK"
+        },
+        "wiring": {
+          "command": "bin/test test/e2e/tui_test.rb",
+          "expect_output": "0 failures, 0 errors"
+        },
+        "direct_proof": {
+          "command": "script/proof 24",
+          "expect_output": "PROOF OK"
+        }
+      }
+    },
+    {
+      "id": "25",
+      "title": "대화 요약과 이어 가기",
+      "acceptance": [
+        "/compact와 자동 요약이 동작하고, 할 일이 남았으면 이어 간다"
+      ],
+      "depends_on": [
+        "23"
+      ],
+      "covers": [
+        "REQ-COMPACT-4",
+        "REQ-COMPACT-5"
+      ],
+      "layers": [
+        "user_contract",
+        "runtime_logic",
+        "wiring"
+      ],
+      "files": [
+        "lib/tlruby/compaction.rb",
+        "lib/tlruby/agent/loop.rb",
+        "lib/tlruby/config.rb",
+        "lib/tlruby/tui/app.rb",
+        "test/compaction_test.rb",
+        "test/e2e/tui_test.rb"
+      ],
+      "readiness": [
+        {
+          "command": "bin/test test/compaction_test.rb",
+          "expect_exit": 1,
+          "expect_output": "the conversation was not compacted"
+        }
+      ],
+      "verification": {
+        "boundary": {
+          "command": "bin/test test/compaction_test.rb",
+          "expect_output": "0 failures, 0 errors"
+        },
+        "blast_radius": {
+          "command": "bin/check",
+          "expect_output": "CHECK OK"
+        },
+        "wiring": {
+          "command": "bin/test test/e2e/tui_test.rb",
+          "expect_output": "0 failures, 0 errors"
+        },
+        "direct_proof": {
+          "command": "script/proof 25",
+          "expect_output": "PROOF OK"
+        }
+      }
+    },
+    {
+      "id": "26",
+      "title": "오류 기록과 멈춤 감지",
+      "acceptance": [
+        "오류의 호출 경로가 파일에 남고 화면에는 이유와 위치가 영어로 나온다"
+      ],
+      "depends_on": [
+        "17"
+      ],
+      "covers": [
+        "REQ-LOG-1",
+        "REQ-LOG-2"
+      ],
+      "layers": [
+        "user_contract",
+        "runtime_logic",
+        "wiring"
+      ],
+      "files": [
+        "lib/tlruby/error_log.rb",
+        "lib/tlruby/kernel.rb",
+        "lib/tlruby/tui/app.rb",
+        "lib/tlruby/cli.rb",
+        "test/error_log_test.rb",
+        "test/e2e/tui_test.rb"
+      ],
+      "readiness": [
+        {
+          "command": "bin/test test/error_log_test.rb",
+          "expect_exit": 1,
+          "expect_output": "the error was not written to the log"
+        }
+      ],
+      "verification": {
+        "boundary": {
+          "command": "bin/test test/error_log_test.rb",
+          "expect_output": "0 failures, 0 errors"
+        },
+        "blast_radius": {
+          "command": "bin/check",
+          "expect_output": "CHECK OK"
+        },
+        "wiring": {
+          "command": "bin/test test/e2e/tui_test.rb",
+          "expect_output": "0 failures, 0 errors"
+        },
+        "direct_proof": {
+          "command": "script/proof 26",
+          "expect_output": "PROOF OK"
+        }
+      }
+    },
+    {
+      "id": "27",
+      "title": "화면 자리와 효과의 교체 구조",
+      "acceptance": [
+        "플러그인이 자리, 내장 화면, 효과, 루비를 바꾸고 내리면 원래대로 돌아온다"
+      ],
+      "depends_on": [
+        "21",
+        "23"
+      ],
+      "covers": [
+        "REQ-SLOT-1",
+        "REQ-SLOT-2"
+      ],
+      "layers": [
+        "user_contract",
+        "runtime_logic",
+        "wiring"
+      ],
+      "files": [
+        "lib/tlruby/plugin.rb",
+        "lib/tlruby/kernel.rb",
+        "lib/tlruby/tui/app.rb",
+        "lib/tlruby/tui/slots.rb",
+        "lib/tlruby/tui/effects.rb",
+        "test/tui/slots_test.rb",
+        "test/e2e/tui_test.rb"
+      ],
+      "readiness": [
+        {
+          "command": "bin/test test/tui/slots_test.rb",
+          "expect_exit": 1,
+          "expect_output": "the slot was not drawn"
+        }
+      ],
+      "verification": {
+        "boundary": {
+          "command": "bin/test test/tui/slots_test.rb",
+          "expect_output": "0 failures, 0 errors"
+        },
+        "blast_radius": {
+          "command": "bin/check",
+          "expect_output": "CHECK OK"
+        },
+        "wiring": {
+          "command": "bin/test test/e2e/tui_test.rb",
+          "expect_output": "0 failures, 0 errors"
+        },
+        "direct_proof": {
+          "command": "script/proof 27",
+          "expect_output": "PROOF OK"
+        }
+      }
     }
   ]
 }
