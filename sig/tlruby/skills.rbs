@@ -1,0 +1,115 @@
+module TLRuby
+  # The skills of the user and of a trusted project, as Pi finds and offers them.
+  class Skills
+    NAME_CHARS: Integer
+    DESCRIPTION_CHARS: Integer
+    COMMAND: String
+    FILE: String
+
+    # A SKILL.md that cannot be read when it is asked for.
+    class Unreadable < StandardError
+    end
+
+    # A skill that was called by name and is off.
+    class Off < StandardError
+    end
+
+    ORIGINS: Array[Symbol]
+    FOLDERS: Hash[Symbol, Symbol]
+
+    class Skill
+      attr_reader name: String
+      attr_reader description: String
+      attr_reader path: String
+      attr_reader origin: Symbol
+      attr_reader state: String
+
+      @hidden: bool
+
+      def initialize: (name: String, description: String, path: String, origin: Symbol, hidden: bool, state: String) -> void
+      def base_dir: () -> String
+      def hidden?: () -> bool
+      def model_invocation?: () -> bool
+      def with_state: (String state) -> Skill
+    end
+
+    # What was found and is not offered, as /skills lists it.
+    class LeftOut
+      attr_reader name: String
+      attr_reader path: String
+      attr_reader origin: Symbol
+      attr_reader reason: String
+
+      def initialize: (name: String, path: String, origin: Symbol, reason: String) -> void
+    end
+
+    # One folder of skills, walked once.
+    class Walk
+      @root: String
+      @markdown: Symbol
+      @notes: Array[ResourceFiles::Note]
+      @seen: Hash[String, bool]
+      @found: Array[String]
+
+      def initialize: (String root, Symbol markdown, Array[ResourceFiles::Note] notes) -> void
+      def files: () -> Array[String]
+
+      private
+
+      def walk: (String folder, ResourceFiles::Ignore ignore) -> void
+      def visit: (String folder, String name, ResourceFiles::Ignore ignore) -> void
+      def enter: (String folder, String path, ResourceFiles::Ignore ignore) -> void
+      def stat: (String path) -> File::Stat?
+      def holds?: (String link, String folder) -> bool
+      def markdown?: (String folder, String name) -> bool
+      def note: (String path, String reason) -> void
+    end
+
+    attr_reader skills: Array[Skill]
+    # What was found and is not offered, with why.
+    attr_reader skipped: Array[ResourceFiles::Note]
+    attr_reader left_out: Array[LeftOut]
+    # What is offered although something is wrong with it.
+    attr_reader warnings: Array[ResourceFiles::Note]
+
+    @settings: SkillSettings
+    @origin: Symbol
+    @by_name: Hash[String, Skill]
+    @files: Hash[String, bool]
+
+    def self.load: (home: String?, cwd: String, trusted: bool, agent_dir: String?, ?settings: SkillSettings, ?user: Integer) -> Skills
+
+    def initialize: (?SkillSettings settings) -> void
+    def add: (String root, Symbol markdown, ?Symbol origin) -> void
+    def leave: (ResourceFiles::Note note, Symbol origin, ?name: String, ?path: String) -> void
+    def restate: (SkillSettings settings) -> void
+    def commands: (taken: ^(String) -> boolish) -> Array[[String, Skill]]
+    def shadowed: (taken: ^(String) -> boolish) -> Array[String]
+    def chars: (Skill skill) -> Integer
+    # A file or folder that the settings list.
+    def add_listed: (String path) -> void
+    def find: (String name) -> Skill?
+    def prompt: () -> String
+    # How many characters the skills add to every request.
+    def prompt_chars: () -> Integer
+    # The line /status shows, or nil without skills.
+    def listing: () -> String?
+    def expand: (String text, ?taken: (^(String) -> boolish)?) -> String
+
+    private
+
+    def called: (String command, (^(String) -> boolish)? taken) -> Skill?
+
+    def load_file: (String path, ?listed: bool) -> void
+    def front_matter: (String path) -> ResourceFiles::data
+    def build: (String path, ResourceFiles::data data, bool listed) -> void
+    def keep: (Skill skill) -> void
+    def name_of: (ResourceFiles::data data, String path) -> String
+    def check_name: (String name, String path) -> void
+    def block: (Skill skill) -> String
+    def entry: (Skill skill) -> Array[String]
+    def escape: (String text) -> String
+    def skip: (String path, String reason, ?name: String?) -> void
+    def warn_about: (String path, String reason) -> void
+  end
+end

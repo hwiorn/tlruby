@@ -1,0 +1,63 @@
+module TLRuby
+  module TUI
+    # The /skills window. It answers to what the app asks of a list's picker.
+    class SkillsWindow
+      HINT: String
+      LABELS: Hash[Symbol, String]
+      LEAD: Integer
+      NO_STATE: String
+
+      # A row's path, and why it was left out.
+      type key = [String, String?]
+      # A picker's rows and wrapped text differ only in the names of their styles.
+      type row = Array[Picker::run | Cells::run]
+
+      @manager: SkillManager
+      @query: String
+      @searching: bool
+      @message: String
+      @width: Integer
+      @height: Integer
+      @offset: Integer
+      @header: Array[row]?
+      @entries: Hash[key, SkillManager::Entry]
+      @picker: Picker
+      @question: Picker?
+      @removal: SkillManager::Removal?
+      @view: Array[String]?
+      @wrapped: Array[row]?
+
+      def initialize: (SkillManager manager) -> void
+      def loading: () -> bool
+      def selected: () -> nil
+      def resize: (Integer width, Integer height) -> void
+      def rows: () -> Array[row]
+      def cursor: () -> [Integer, Integer]?
+      def type: (String text) -> Picker::outcome
+      def perform: (String action) -> Picker::outcome?
+
+      private
+
+      def fitted: (Picker picker, Integer height) -> Picker
+      def header: () -> Array[row]
+      def say: (String message) -> void
+      def hush: () -> void
+      def build: (Integer at) -> void
+      def keyed: () -> Hash[key, SkillManager::Entry]
+      def marks: (SkillManager::Entry entry) -> Array[String]
+      def label: (String state) -> String
+      def entry: () -> SkillManager::Entry?
+      def cycle: () -> void
+      def ask: () -> void
+      def answer: (bool yes) -> void
+      def confirm: (Picker::outcome? outcome) -> :handled
+      def open: () -> void
+      def scroll: (String action) -> :handled
+      def view_rows: () -> Array[row]
+      def room: () -> Integer
+      def lines: () -> Array[row]
+      def search: (String text) -> void
+      def erase: () -> void
+    end
+  end
+end

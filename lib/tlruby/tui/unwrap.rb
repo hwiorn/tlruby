@@ -29,12 +29,18 @@ module TLRuby
                         "\\uA000-\\uA4CF\\uA960-\\uA97F\\uAC00-\\uD7A3\\uF900-\\uFAFF\\uFE10-\\uFE19" \
                         "\\uFE30-\\uFE6F\\uFF00-\\uFF60\\uFFE0-\\uFFE6\\u{1F300}-\\u{1F64F}" \
                         "\\u{1F900}-\\u{1F9FF}\\u{20000}-\\u{3FFFD}]")
-      NOT_HANGUL = /[^\x00-\x7F가-힣]/
+      # A text of nothing but ASCII and Korean syllables. ONLY_THOSE says the
+      # same of a set of characters that String#count takes.
+      HANGUL_AND_ASCII = /\A[\x00-\x7F가-힣]*+\z/
+      ONLY_THOSE = "^\u0000-\u007F가-힣"
       NO_WIDTH = /[\p{Mn}\p{Me}\p{Cf}\u1160-\u11FF\uD7B0-\uD7FF]/
       HANGUL = /\A[가-힣]/
 
       # A diff, or a text that is one JSON value: every break of it counts.
       DIFF = /^(?:@@ [^\n]*@@|diff --git |--- a\/|\+\+\+ b\/)/
+      # DIFF cannot match a text that holds none of these, and they are found
+      # far faster.
+      DIFF_MARKS = ["@@ ", "diff --git ", "--- a/", "+++ b/"].freeze
       FENCE = /\A *(?:```|~~~)/
       ITEM = /\A(?:[-*+•◦‣▪⏺●○]|\d{1,3}[.)]|[a-zA-Z][.)]|\[[ xX]\])(?: +|\z)/
       # A heading, a quote, a row of a table or a rule.
@@ -74,7 +80,9 @@ module TLRuby
       SENTENCE_END = /[.!?:。…]["'”’)\]]*\z/
       # Particles and endings of Korean: after them a word usually ends, and at
       # the start of a row they belong to the word before.
-      WORD_ENDS = /(?:을|를|은|는|의|에|고|며|면|서|게|도|로|과|와|한|할|된|인|던|지만|니다|[.,!?])\z/
+      # A list for String#end_with?, which a pattern anchored at the end is far
+      # slower than.
+      WORD_ENDS = %w[을 를 은 는 의 에 고 며 면 서 게 도 로 과 와 한 할 된 인 던 지만 니다 . , ! ?].freeze
       BOUND = /\A(?:을|를|은|는|이|가|의|에|에서|에게|으로|로|와|과|도|만|까지|부터|처럼|보다|다|요|고|며|지만|는데|
                     니다|습니다|세요|죠)
                (?=[ .,!?)]|\z)/x
@@ -85,13 +93,15 @@ module TLRuby
         # @dynamic line, indent, body, width, trailing
         attr_reader :line, :indent, :body, :width, :trailing
 
-        def initialize(line)
+        # +plain+ says that the whole text holds only ASCII and Korean.
+        def initialize(line, plain)
           @line = line
+          @plain = plain
           @body = line.strip
           # Counted in bytes, one for each space, which is cheaper than in
           # characters.
           @indent = line.start_with?(" ") ? line.bytesize - line.lstrip.bytesize : 0
-          @width = @body.empty? ? 0 : @indent + Unwrap.cells(@body)
+          @width = @body.empty? ? 0 : @indent + Unwrap.cells(@body, plain: plain)
           @trailing = line.bytesize - @indent - @body.bytesize
           @shaped = nil #: bool?
         end
@@ -117,7 +127,8 @@ module TLRuby
 
           @shaped = @body.match?(SHAPED_START) || (@body.include?("|") && @body.match?(BARS)) ||
                     (@body.include?("   ") && @body.match?(ALIGNED)) ||
-                    (@body.include?("....") && @body.match?(LEADERS)) || (!@body.ascii_only? && @body.match?(BOX))
+                    (@body.include?("....") && @body.match?(LEADERS)) ||
+                    (!@plain && !@body.ascii_only? && @body.match?(BOX))
         end
       end
 
@@ -126,7 +137,10 @@ module TLRuby
         # +command+ for a text that goes after `!`.
         def initialize(text, command)
           @command = command
-          @rows = text.split("\n", -1).map { |line| Row.new(line) }
+          # Asked once of the whole text, so that no line of it is looked through
+          # for wide characters and for the lines of a box.
+          @plain = text.ascii_only? || text.count(ONLY_THOSE).zero?
+          @rows = text.split("\n", -1).map { |line| Row.new(line, @plain) }
           @margin = margin
           @padded = @rows.count { |row| row.trailing >= 2 && !row.blank? } >= 2
           @fenced = text.include?("```") || text.include?("~~~") ? fenced : {} #: Hash[Integer, bool]
@@ -226,7 +240,7 @@ module TLRuby
           return false if before * 2 < @wide
           return true if slack <= 1
 
-          slack <= Unwrap.cells(@rows.fetch(at).first_word)
+          slack <= Unwrap.cells(@rows.fetch(at).first_word, plain: @plain)
         end
 
         # Lines of verse, and lists of sentences, each end in a mark.
@@ -347,7 +361,8 @@ module TLRuby
 
         # A word that no line of this width could hold must have been cut.
         def too_long?(before, row)
-          Unwrap.cells(before.last_word) + Unwrap.cells(row.first_word) > @wide - @margin
+          words = Unwrap.cells(before.last_word, plain: @plain) + Unwrap.cells(row.first_word, plain: @plain)
+          words > @wide - @margin
         end
 
         # :words where a word of this writing was carried over whole, :column
@@ -370,7 +385,7 @@ module TLRuby
           return "" if row.body.match?(BOUND)
           return " " unless mode == :column
 
-          before.body.match?(WORD_ENDS) ? " " : ""
+          before.body.end_with?(*WORD_ENDS) ? " " : ""
         end
 
         # An address, a path or a setting that goes on: the next row has what
@@ -396,7 +411,7 @@ module TLRuby
       # that begins with `!` is taken so too.
       def self.join(text, command: false)
         return unless text.include?("\n") && text.count("\n") <= MOST_LINES
-        return if text.match?(DIFF) || json?(text)
+        return if (DIFF_MARKS.any? { |mark| text.include?(mark) } && text.match?(DIFF)) || json?(text)
 
         Join.new(text, command || text.match?(/\A\s*!/)).result
       end
@@ -410,10 +425,11 @@ module TLRuby
       end
 
       # The cells +text+ takes on a screen. Near enough to find a width by.
-      def self.cells(text)
+      # +plain+ says that it holds only ASCII and Korean.
+      def self.cells(text, plain: false)
         return text.length if text.ascii_only?
         # Korean with ASCII, told by its bytes: three for each syllable.
-        return (text.length + text.bytesize) / 2 unless text.match?(NOT_HANGUL)
+        return (text.length + text.bytesize) / 2 if plain || text.match?(HANGUL_AND_ASCII)
 
         wide = text.length - text.gsub(WIDE, "").length
         narrow = text.length - text.gsub(NO_WIDTH, "").length

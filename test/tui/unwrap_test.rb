@@ -176,6 +176,14 @@ class UnwrapTest < Minitest::Test
     assert_equal pasted, editor.text
   end
 
+  # A text of ASCII and Korean alone is not looked through for the lines of a
+  # box. A text that has them is.
+  def test_rows_of_a_box_around_korean_text_stay_apart
+    row = "│ 설정 파일을 다시 읽도록 고친 뒤에는 값이 바로 바뀌었습니다 │"
+
+    assert_nil Unwrap.join([row, row, row].join("\n"))
+  end
+
   # ledger: REQ-SH-2 "1MB 글"
   def test_takes_a_megabyte_of_any_text
     paragraph = "A sentence that is long enough to be cut by the screen is repeated many times over here. " * 3

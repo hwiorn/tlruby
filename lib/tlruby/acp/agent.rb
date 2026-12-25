@@ -5,6 +5,7 @@ require "securerandom"
 require_relative "../agent/loop"
 require_relative "../cli/choice"
 require_relative "../cli/first_run"
+require_relative "../cli/resources"
 require_relative "../session/store"
 require_relative "../tools/files"
 require_relative "../tools/path"
@@ -90,7 +91,7 @@ module TLRuby
         @first_run = CLI::FirstRun.new(env["HOME"].to_s) #: CLI::FirstRun?
         @tool_ids = {} #: Hash[String, String]
         @shown = {} #: Hash[String, bool]
-        @warnings = [] #: Array[String]
+        @warnings = [] #: Array[[String, String]]
         @cancel = nil #: TLRuby::Agent::Cancel?
         @task = nil #: Async::Task?
         @message_id = ""
@@ -149,7 +150,7 @@ module TLRuby
         names.each do |name|
           title = "MCP server #{name} is not connected"
           @log.puts("warning: #{title}: tlruby cannot connect to MCP servers yet")
-          @warnings << title
+          @warnings << [title, "tlruby cannot connect to MCP servers yet; the model has none of their tools"]
         end
         warn_client if @notices
       end
@@ -169,8 +170,22 @@ module TLRuby
         config = Config.load(home: home, cwd: @cwd, env: env, project: !args.no_approve?)
         choice = CLI::Choice.new(args, config: config, home: home, cwd: @cwd, tools: tools, warnings: @log)
         config.notices.each { |notice| choice.say(notice) }
+        take_up_skills(choice, config, args, env)
         chosen = choice.model(nil)
         [choice, config, chosen, choice.connection(chosen.first, model: choice.spec(chosen))]
+      end
+
+      # Skills and prompt templates. There is nobody to ask about a folder, so an
+      # untrusted project's are not used, which the log and the editor are told.
+      def take_up_skills(choice, config, args, env)
+        home = env["HOME"].to_s
+        resources = @resources = CLI::Resources.new(args, config: config, home: home, cwd: @cwd, env: env,
+                                                          agent_dir: Config.agent_dir(home))
+        resources.open(screen: false).each do |notice|
+          choice.say(notice)
+          @warnings << [notice, "tlruby goes on without it"]
+        end
+        choice.skills = resources.skills.prompt
       end
 
       def open_store(args, home, folder)
@@ -216,6 +231,16 @@ module TLRuby
         missing = @missing
         raise RequestError.new(missing, code: RequestError::INTERNAL_ERROR) if missing
 
+        # A skill or a prompt template the first block calls is filled in.
+        first = content.fetch(0)
+        refused = +""
+        sent = @resources.expand(first.text) do |message|
+          @log.puts("warning: #{message}")
+          refused << message
+        end
+        return finished("end_turn", refused) unless sent
+
+        content = [LLM::Text.new(sent), *content.drop(1)] unless sent == first.text
         overflowed = false
         pipeline = @kernel.service("tools") #: Tools::Pipeline
         agent = TLRuby::Agent::Loop.new(
@@ -380,9 +405,7 @@ module TLRuby
       end
 
       def warn_client
-        @warnings.shift(@warnings.size).each do |title|
-          tell(title, "tlruby cannot connect to MCP servers yet; the model has none of their tools")
-        end
+        @warnings.shift(@warnings.size).each { |title, description| tell(title, description) }
       end
 
       # A notice where the client shows them, else part of the answer.

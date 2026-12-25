@@ -1,0 +1,254 @@
+# frozen_string_literal: true
+
+# The states, their keys and their names in the list follow Claude Code's
+# /skills menu (https://code.claude.com/docs/en/skills).
+
+require_relative "../skill_manager"
+require_relative "picker"
+
+module TLRuby
+  module TUI
+    # The /skills window: the list by source, the text of one skill, and the
+    # question before a delete. It answers to what the app asks of a list's
+    # picker, so the app holds it as one; all work on files is the manager's.
+    class SkillsWindow
+      HINT = "Space: on, name-only, user-only, off · Enter: read · d: delete · /: search · Esc: close"
+      LABELS = { tlruby: "tlruby", project: "project", agents: ".agents", claude: "Claude",
+                 listed: "listed" }.freeze
+      LEAD = 9
+      NO_STATE = "left out"
+
+      def initialize(manager)
+        @manager = manager
+        @query = +""
+        # Until something is searched for, "d" deletes and is not text.
+        @searching = false
+        @message = ""
+        @width = 80
+        @height = 20
+        @offset = 0
+        build(0)
+      end
+
+      def loading = false
+
+      # Nothing is ever chosen out of the window.
+      def selected = nil
+
+      def resize(width, height)
+        @wrapped = @header = nil unless width == @width
+        @width = width
+        @height = height
+      end
+
+      # The window has a heading of its own, so that a change of state or of
+      # message does not take a new picker.
+      def rows
+        return view_rows if @view
+
+        question = @question
+        return fitted(question, @height).rows if question
+
+        header + fitted(@picker, @height - header.size).rows
+      end
+
+      def cursor
+        return if @view || @question
+
+        column, row = @picker.cursor
+        [column, row + header.size] if column && row
+      end
+
+      def type(text)
+        question = @question
+        return confirm(question.type(text)) if question
+        return :handled if @view
+
+        if text == " " then cycle
+        elsif text == "d" && !@searching then ask
+        elsif text == "/" && !@searching then @searching = true
+        else search(text)
+        end
+        :handled
+      end
+
+      def perform(action)
+        question = @question
+        return confirm(question.perform(action)) if question
+        return scroll(action) if @view
+
+        case action
+        when "tui.select.confirm" then open
+        when "tui.editor.deleteCharBackward" then erase
+        when "tui.editor.deleteCharForward" then ask
+        else
+          hush unless action == "tui.select.cancel"
+          return @picker.perform(action)
+        end
+        :handled
+      end
+
+      private
+
+      def fitted(picker, height)
+        picker.resize(@width, Cells.at_least(height, 1))
+        picker
+      end
+
+      def header
+        @header ||= begin
+          total = "Skills: #{@manager.skills.skills.size}, " \
+                  "#{@manager.skills.prompt_chars} characters in every prompt"
+          [total, @message.empty? ? HINT : @message].flat_map do |line|
+            Cells.wrap([[TUI.clean(line), :note]], @width)
+          end
+        end
+      end
+
+      def say(message)
+        @message = message
+        @header = nil
+      end
+
+      # A move or a search takes the last message's place with the keys again.
+      def hush
+        say("") unless @message.empty?
+      end
+
+      # A picker of what the manager has now, with the same search and the row at
+      # the place +at+.
+      def build(at)
+        @entries = keyed
+        items = @entries.map do |key, one|
+          Picker::Item.new(value: key, title: one.name, lead: LABELS.fetch(one.origin).ljust(LEAD), marks: marks(one),
+                           search: one.name)
+        end
+        @picker = Picker.new(items, empty: "No skills")
+        @picker.type(@query) unless @query.empty?
+        at.clamp(0, Cells.at_least(@picker.items.size - 1, 0)).times { @picker.perform("tui.select.down") }
+      end
+
+      def keyed = @manager.entries.to_h { |one| [[one.path, one.reason], one] }
+
+      # Everything goes into the row's one label: the picker cuts a column for
+      # descriptions, and this way only the end, the place or the reason, is cut.
+      def marks(entry)
+        skill = entry.skill
+        found = skill ? [label(skill.state), "#{@manager.chars(entry)} chars"] : [NO_STATE]
+        found << "/skill:#{entry.name}" if @manager.shadowed?(entry)
+        found << @manager.short(entry.reason || File.dirname(entry.path))
+        found.map { |mark| Picker.line(mark) }
+      end
+
+      # Claude Code's word for the state in its menu.
+      def label(state) = state == SkillSettings::USER_ONLY ? "user-only" : state
+
+      def entry
+        item = @picker.selected
+        item && @entries[item.value]
+      end
+
+      # Only the chosen row's skill changed, and only its marks are written anew.
+      # Files are written with the fiber blocking, as the screen reads them.
+      def cycle
+        item = @picker.selected or return
+        current = @entries.fetch(item.value)
+        Fiber.blocking { @manager.cycle(current) }
+        @entries = keyed
+        item.marks.replace(marks(@entries.fetch(item.value)))
+        say(@manager.notice.to_s)
+      rescue SkillManager::Refused => error
+        say(error.message)
+      end
+
+      def ask
+        current = entry or return
+        removal = Fiber.blocking { @manager.removal(current) }
+        heading = "Move the skill #{current.name} to the trash?\n#{@manager.short(removal.target)}"
+        heading += "\nIt is tracked by git." if removal.tracked
+        # No comes first, so an Enter typed ahead deletes nothing.
+        @question = Picker.question(heading, [Picker::Item.new(value: false, title: "No", key: "n"),
+                                              Picker::Item.new(value: true, title: "Yes", key: "y")])
+        @removal = removal
+      rescue SkillManager::Refused => error
+        say(error.message)
+      end
+
+      def confirm(outcome)
+        case outcome
+        when :chosen then answer(@question&.selected&.value == true)
+        when :cancelled then answer(false)
+        end
+        :handled
+      end
+
+      def answer(yes)
+        removal = @removal
+        @question = nil
+        @removal = nil
+        return unless yes && removal
+
+        at = @picker.items.index { |item| item.equal?(@picker.selected) }.to_i
+        say(Fiber.blocking { @manager.delete(removal) })
+        # Every file was read again, so every row is made again.
+        build(at)
+      rescue SkillManager::Refused => error
+        say(error.message)
+      end
+
+      def open
+        current = entry or return
+        skill = current.skill
+        state = skill ? "#{label(skill.state)} · #{@manager.chars(current)} chars" : NO_STATE
+        left = current.reason
+        reason = left && @manager.short(left)
+        head = [current.name, "#{LABELS.fetch(current.origin)} · #{state}", @manager.short(current.path), reason, ""]
+        @view = head.compact + Fiber.blocking { @manager.text(current) }
+        @wrapped = nil
+        @offset = 0
+      end
+
+      def scroll(action)
+        case action
+        when "tui.select.cancel" then @view = nil
+        when "tui.select.up" then @offset -= 1
+        when "tui.select.down" then @offset += 1
+        when "tui.select.pageUp" then @offset -= room
+        when "tui.select.pageDown" then @offset += room
+        end
+        :handled
+      end
+
+      def view_rows
+        all = lines
+        @offset = @offset.clamp(0, Cells.at_least(all.size - room, 0))
+        shown = all[@offset, room].to_a
+        footer = [["Esc: back · #{@offset + shown.size}/#{all.size}", :dim]] #: row
+        shown + [footer]
+      end
+
+      def room = Cells.at_least(@height - 1, 1)
+
+      def lines
+        @wrapped ||= @view.to_a.flat_map do |line|
+          wrapped = Cells.wrap([[TUI.clean(line), :text]], @width)
+          wrapped.empty? ? [[["", :text]]] : wrapped
+        end
+      end
+
+      def search(text)
+        hush
+        @searching = true
+        @query << text
+        @picker.type(text)
+      end
+
+      def erase
+        hush
+        @query = @query.each_grapheme_cluster.to_a[0...-1].to_a.join
+        @searching = false if @query.empty?
+        @picker.perform("tui.editor.deleteCharBackward")
+      end
+    end
+  end
+end

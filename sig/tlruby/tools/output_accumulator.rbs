@@ -6,6 +6,7 @@ module TLRuby
 
       @dir: String
       @prefix: String
+      @mask: KeyMask::Stream
       @pending: String
       @older: String
       @recent: String
@@ -21,7 +22,7 @@ module TLRuby
       # The size of the last line while no newline has ended it.
       attr_reader last_line_bytes: Integer
 
-      def initialize: (dir: String, prefix: String) -> void
+      def initialize: (dir: String, prefix: String, ?mask: KeyMask) -> void
       def append: (String bytes) -> void
       def finish: () -> void
       def total_lines: () -> Integer
@@ -29,6 +30,7 @@ module TLRuby
 
       private
 
+      def take: (String bytes) -> void
       def long?: () -> bool
       def decode: (String bytes) -> void
       def whole_length: (String bytes) -> Integer

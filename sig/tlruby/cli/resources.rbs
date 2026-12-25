@@ -1,0 +1,32 @@
+module TLRuby
+  module CLI
+    # The skills and prompt templates of a run, as far as the project is trusted.
+    class Resources
+      @args: Args
+      @config: Config
+      @home: String
+      @cwd: String
+      @env: SkillSettings::_Env
+      @agent_dir: String?
+
+      attr_reader skills: Skills
+      attr_reader templates: PromptTemplates
+      attr_reader question: String?
+      attr_reader trusted: bool
+
+      def initialize: (Args args, config: Config, home: String, cwd: String, env: SkillSettings::_Env,
+                       agent_dir: String?) -> void
+      def open: (screen: boolish) -> Array[String]
+      def answer: (bool yes) -> Array[String]
+      def expand: (String line, ?taken: ^(String) -> boolish) { (String message) -> void } -> String?
+      def manager: (taken: ^(String) -> boolish) -> SkillManager?
+      def adopt: (Skills skills) -> void
+
+      private
+
+      def trust: () -> ProjectTrust
+      def unused: (ProjectTrust::Answer answer) -> Array[String]
+      def load: (bool trusted) -> Array[String]
+    end
+  end
+end

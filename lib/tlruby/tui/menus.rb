@@ -12,15 +12,16 @@ module TLRuby
     # (commit 9d2e941, MIT), modes/interactive/interactive-mode.ts.
     class App
       # A list that stands in place of the input box, and what choosing in it
-      # does.
+      # does; +left+ is what leaving it with nothing chosen does.
       class Window
-        # @dynamic picker, choose, again
-        attr_reader :picker, :choose, :again
+        # @dynamic picker, choose, again, left
+        attr_reader :picker, :choose, :again, :left
 
-        def initialize(picker, choose, again)
+        def initialize(picker, choose, again, left)
           @picker = picker
           @choose = choose
           @again = again
+          @left = left
         end
       end
 
@@ -29,7 +30,7 @@ module TLRuby
       # What a key does in a list window, and under the input box.
       WINDOW_KEYS = %w[tui.select.up tui.select.down tui.select.pageUp tui.select.pageDown tui.select.confirm
                        tui.select.cancel tui.editor.cursorLineStart tui.editor.cursorLineEnd
-                       tui.editor.deleteCharBackward].freeze
+                       tui.editor.deleteCharBackward tui.editor.deleteCharForward].freeze
       SUGGESTION_KEYS = %w[tui.input.tab tui.select.up tui.select.down tui.select.pageUp tui.select.pageDown
                            tui.select.confirm].freeze
 
@@ -47,6 +48,7 @@ module TLRuby
         live.use_model(model)
         show_model
         notice("Model: #{model.provider}/#{model.id}")
+        warn_of_images(@editor.text)
       end
 
       def open_models(query)
@@ -145,7 +147,9 @@ module TLRuby
       # --resume asks for a session before anything else: without one there is
       # nothing to do.
       def leave_window
+        left = @window&.left
         @window = nil
+        return attempt { left.call } if left
         return unless @picking
 
         @unpicked = true
@@ -168,9 +172,9 @@ module TLRuby
 
       # +again+ is the key that opened the list and moves down it when pressed
       # once more.
-      def choose(picker, again: nil, &choose)
+      def choose(picker, again: nil, left: nil, &choose)
         @completion.close
-        @window = Window.new(picker, choose, again)
+        @window = Window.new(picker, choose, again, left)
         changed
       end
 
@@ -243,6 +247,7 @@ module TLRuby
           show_model
           level = live.thinking
           notice("Switched to #{model.id}#{" (thinking: #{level})" if level && level != "off"}")
+          warn_of_images(@editor.text)
         end
       end
 

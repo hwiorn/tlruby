@@ -19,6 +19,10 @@ module TLRuby
         File.binread(given).force_encoding(Encoding::UTF_8).scrub.delete_prefix("\uFEFF")
       end
 
+      # What the system prompt says of the skills, from Skills#prompt.
+      # @dynamic skills=
+      attr_writer :skills
+
       # +tools+ are those offered when nothing chooses others, and +warnings+
       # takes what the user should know.
       def initialize(args, config:, home:, cwd:, tools:, warnings:)
@@ -28,6 +32,7 @@ module TLRuby
         @cwd = cwd
         @base = tools
         @warnings = warnings
+        @skills = ""
       end
 
       def say(line)
@@ -110,7 +115,7 @@ module TLRuby
         agent_dir = File.join(@home, ".tlruby", "agent") unless @home.empty?
         prompt = SystemPrompt.build(cwd: @cwd, agent_dir: agent_dir, tools: names, model: model, provider: provider,
                                     custom: custom, append: append, context_files: !@args.no_context_files?,
-                                    settings: @config.context_files)
+                                    settings: @config.context_files, skills: @skills)
         prompt.notices.each { |notice| say(notice) } if tell
         prompt
       end

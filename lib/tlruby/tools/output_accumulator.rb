@@ -5,6 +5,7 @@
 # MIT License, Copyright (c) 2026 Earendil Inc. See NOTICE.
 
 require "securerandom"
+require_relative "../key_mask"
 require_relative "files"
 require_relative "truncate"
 
@@ -19,9 +20,10 @@ module TLRuby
       # @dynamic path, error, last_line_bytes
       attr_reader :path, :error, :last_line_bytes
 
-      def initialize(dir:, prefix:)
+      def initialize(dir:, prefix:, mask: KeyMask::SHARED)
         @dir = dir
         @prefix = prefix
+        @mask = mask.stream
         @pending = "".b
         # The end of the text, in two halves that take turns being filled.
         @older = +""
@@ -35,22 +37,11 @@ module TLRuby
       # +bytes+ may be a buffer the caller reads into again, so what is kept is
       # copied. Nothing is allocated for a whole, valid read once the output is
       # in its file: left to the garbage collector, 100MB piles up to as much.
-      def append(bytes)
-        @raw_bytes += bytes.bytesize
-        read = @pending.empty? ? bytes : @pending + bytes
-        cut = whole_length(read)
-        if cut < read.bytesize
-          # A character split between two reads waits for its rest.
-          @pending = read.byteslice(cut, read.bytesize - cut).to_s
-          decode(read.byteslice(0, cut).to_s)
-        else
-          @pending = "".b
-          decode(read)
-        end
-        save(bytes)
-      end
+      # The values of known keys are taken out before anything is kept.
+      def append(bytes) = take(@mask.push(bytes))
 
       def finish
+        take(@mask.finish)
         decode(@pending)
         @pending = "".b
         open_file if long? && !@path && !@error
@@ -69,6 +60,21 @@ module TLRuby
       end
 
       private
+
+      def take(bytes)
+        @raw_bytes += bytes.bytesize
+        read = @pending.empty? ? bytes : @pending + bytes
+        cut = whole_length(read)
+        if cut < read.bytesize
+          # A character split between two reads waits for its rest.
+          @pending = read.byteslice(cut, read.bytesize - cut).to_s
+          decode(read.byteslice(0, cut).to_s)
+        else
+          @pending = "".b
+          decode(read)
+        end
+        save(bytes)
+      end
 
       def long? = @raw_bytes > Truncate::MAX_BYTES || @bytes > Truncate::MAX_BYTES || total_lines > Truncate::MAX_LINES
 

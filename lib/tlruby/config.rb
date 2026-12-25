@@ -9,8 +9,10 @@
 require "json"
 require_relative "agent/controller"
 require_relative "instructions"
+require_relative "key_mask"
 require_relative "models"
 require_relative "llm/retry"
+require_relative "skill_settings"
 
 module TLRuby
   # The settings of ~/.tlruby/agent and of the project's .tlruby folder. A
@@ -171,6 +173,8 @@ module TLRuby
     DEFAULT_URLS = { "anthropic" => "https://api.anthropic.com", "openai" => "https://api.openai.com/v1" }.freeze
     APIS = { "anthropic" => ["anthropic-messages"].freeze,
              "openai" => %w[openai-responses openai-completions].freeze }.freeze
+    # The settings of skills, read by SkillSettings.
+    SKILL_KEYS = [SkillSettings::PATHS, SkillSettings::CLAUDE, SkillSettings::OVERRIDES].freeze
     KEY_VARIABLES = { "anthropic" => "ANTHROPIC_API_KEY", "openai" => "OPENAI_API_KEY" }.freeze
     URL_VARIABLES = { "anthropic" => "ANTHROPIC_BASE_URL", "openai" => "OPENAI_BASE_URL" }.freeze
     TOOLS = %w[read bash edit write grep find ls].freeze
@@ -221,8 +225,10 @@ module TLRuby
 
     # @dynamic default_provider, default_model, default_thinking, user_thinking, default_tools, session_dir
     # @dynamic retry, limits, motion, mouse, join_pasted_lines, notices, context_files, catalog
+    # @dynamic skill_settings, project_skill_settings
     attr_reader :default_provider, :default_model, :default_thinking, :user_thinking, :default_tools,
-                :session_dir, :retry, :limits, :motion, :mouse, :join_pasted_lines, :notices, :context_files, :catalog
+                :session_dir, :retry, :limits, :motion, :mouse, :join_pasted_lines, :notices, :context_files, :catalog,
+                :skill_settings, :project_skill_settings
 
     def initialize(home:, cwd:, env:, command_seconds:)
       @home = home
@@ -240,6 +246,8 @@ module TLRuby
       @join_pasted_lines = true
       @context_files = SystemPrompt::Instructions::Settings.new
       @catalog = Models::Catalog.new
+      @skill_settings = SkillSettings.new
+      @project_skill_settings = {} #: record
     end
 
     # A broken file of the user's stops the run, where Pi warns and goes on:
@@ -249,6 +257,7 @@ module TLRuby
       mine = mine ? settings_of(mine) : {} #: record
       read_keys
       read_models
+      hide_keys
       theirs, path = project ? project_settings : [{}, ""] #: [record, String]
       merge(mine, theirs, path)
       self
@@ -264,6 +273,8 @@ module TLRuby
       given = entry["api"] || (environment("OPENAI_API") if provider == "openai")
       api = DEFAULT_URLS.key?(provider) ? given || model&.api || APIS.fetch(provider).first : model&.api || given
       key, source = keyed ? key_of(provider, api_key) : []
+      # A key from a command is only known here, where it is asked for.
+      KeyMask::SHARED.add(api_key, key)
       Connection.new(base_url: url, api: api.to_s, key: key, key_source: source, official: url.chomp("/") == official)
     end
 
@@ -275,6 +286,16 @@ module TLRuby
     end
 
     private
+
+    # The keys that are written down or in the environment, none of which a
+    # command's output may show. No key command is run for it.
+    def hide_keys
+      written = [*@keys.values, *@providers.values.map { |entry| entry["apiKey"] }]
+      stored = written.filter_map { |value| value.to_s unless value.to_s.start_with?("!") }
+      names = stored.flat_map { |value| value.scan(Secret::INTERPOLATION).map { |_, braced, bare| braced || bare } }
+      exported = (KEY_VARIABLES.values + names.compact).map { |name| environment(name) }
+      KeyMask::SHARED.add(*exported, *stored.map { |value| @secret.resolve(value) })
+    end
 
     def key_of(provider, api_key)
       return [api_key, "--api-key"] if present(api_key)
@@ -327,6 +348,9 @@ module TLRuby
       problem = SystemPrompt::Instructions::Settings.problem(context)
       source.invalid(problem) if problem
       settings["contextFiles"] = context if context
+      problem = SkillSettings.problem(found)
+      source.invalid(problem) if problem
+      settings.merge!(found.slice(*SKILL_KEYS))
       settings.merge("retry" => checked_retry(source, source.object(found, "retry"), "retry"),
                      "limits" => checked_limits(source, source.object(found, "limits")))
     end
@@ -426,6 +450,8 @@ module TLRuby
       folder = mine["sessionDir"]
       @session_dir = File.expand_path(folder.sub(%r{\A~(?=/|\z)}) { @home }, @cwd) if folder
       merge_context_files(mine["contextFiles"], theirs["contextFiles"], path)
+      @project_skill_settings = theirs.slice(*SKILL_KEYS)
+      @skill_settings = SkillSettings.read(mine, theirs, home: @home, cwd: @cwd, env: @env, agent_dir: @agent)
     end
 
     # The files of other tools under the home folder are the user's to turn on.

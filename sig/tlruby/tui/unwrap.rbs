@@ -17,10 +17,12 @@ module TLRuby
       MOST_LINES: Integer
       CODE_INDENT: Integer
       WIDE: Regexp
-      NOT_HANGUL: Regexp
+      HANGUL_AND_ASCII: Regexp
+      ONLY_THOSE: String
       NO_WIDTH: Regexp
       HANGUL: Regexp
       DIFF: Regexp
+      DIFF_MARKS: Array[String]
       FENCE: Regexp
       ITEM: Regexp
       SHAPED_START: Regexp
@@ -38,11 +40,12 @@ module TLRuby
       COMMAND: Regexp
       GOES_ON: Regexp
       SENTENCE_END: Regexp
-      WORD_ENDS: Regexp
+      WORD_ENDS: Array[String]
       BOUND: Regexp
 
       # One line of the text.
       class Row
+        @plain: bool
         @shaped: bool?
 
         attr_reader line: String
@@ -51,7 +54,7 @@ module TLRuby
         attr_reader width: Integer
         attr_reader trailing: Integer
 
-        def initialize: (String line) -> void
+        def initialize: (String line, bool plain) -> void
         def blank?: () -> bool
         def first_word: () -> String
         def last_word: () -> String
@@ -64,6 +67,7 @@ module TLRuby
         type mode = :words | :column | :unknown
 
         @command: bool
+        @plain: bool
         @rows: Array[Row]
         @margin: Integer
         @padded: bool
@@ -106,7 +110,7 @@ module TLRuby
 
       def self.join: (String text, ?command: bool) -> Joined?
       def self.json?: (String text) -> bool
-      def self.cells: (String text) -> Integer
+      def self.cells: (String text, ?plain: bool) -> Integer
       def self.notice: (Integer breaks, String? key) -> String
     end
   end

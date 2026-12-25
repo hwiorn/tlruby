@@ -7,6 +7,11 @@ module TLRuby
   autoload :Config, "#{__dir__}/tlruby/config"
   autoload :Models, "#{__dir__}/tlruby/models"
   autoload :SystemPrompt, "#{__dir__}/tlruby/system_prompt"
+  autoload :SkillSettings, "#{__dir__}/tlruby/skill_settings"
+  autoload :Skills, "#{__dir__}/tlruby/skills"
+  autoload :PromptTemplates, "#{__dir__}/tlruby/prompt_templates"
+  autoload :ProjectTrust, "#{__dir__}/tlruby/project_trust"
+  autoload :SkillManager, "#{__dir__}/tlruby/skill_manager"
 end
 
 require_relative "tlruby/kernel"
