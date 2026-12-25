@@ -1,0 +1,5 @@
+# tlruby diff 표시 requirements
+# 원장: docs/requirements/2026-12-24-tlruby-stage1.ledger.json
+
+# REQ-TUI-15
+default coloured-diffs: 모델이 파일을 고치거나 덮어썼거나, 명령의 출력이나 답에 diff가 있다 AND 그 결과가 화면에 나온다 → 더한 줄과 지운 줄을 테마의 색과 +, - 표시로 구별하고, 고친 파일에는 줄 번호와 더하고 지운 줄 수를 보이며, 한 줄만 바뀌었으면 바뀐 낱말을 강조하고, 접힌 상태에서는 앞부분과 남은 줄 수를 보이고 펼치면 전부 보인다

@@ -10,18 +10,18 @@
       "approval": null
     },
     "docs/requirements/2026-12-24-tlruby-later.ledger.json": {
-      "bytes": 90330,
+      "bytes": 96165,
       "kind": "ledger",
-      "sha256": "37160bc4cd4e77c4b3bafc6ad6b05e82e8ef038f290c73572d7871bb92304e8b",
-      "updated_at": "2026-12-25T23:31:18Z",
+      "sha256": "6afd130388e53f201e770641c76113f923a786284e89dfa5394c70682183ee2b",
+      "updated_at": "2026-12-25T23:48:02Z",
       "writer_action": "apply",
       "approval": null
     },
     "docs/requirements/2026-12-24-tlruby-stage1.ledger.json": {
-      "bytes": 284449,
+      "bytes": 290683,
       "kind": "ledger",
-      "sha256": "b13f8de8ba72cb3d15eb4b8ecaa20d97e09942143ac64d40f775f1f30c0625a0",
-      "updated_at": "2026-12-25T23:35:25Z",
+      "sha256": "17d24b1945e580189972449e3601bd8de0c780d43bb24c84f2c4fd17960d7017",
+      "updated_at": "2026-12-25T23:51:08Z",
       "writer_action": "apply",
       "approval": null
     },
