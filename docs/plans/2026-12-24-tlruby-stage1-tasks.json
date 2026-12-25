@@ -1069,9 +1069,7 @@
       "acceptance": [
         "새 대화에 큰 루비가 나오고 빛이 지나가며, 배경색을 알면 와인색 계열만 쓴다"
       ],
-      "depends_on": [
-        "17"
-      ],
+      "depends_on": [],
       "covers": [
         "REQ-LOGO-2"
       ],
@@ -1119,9 +1117,7 @@
       "acceptance": [
         "GEMINI.md와 비슷한 파일을 정한 순서로 읽고 읽은 파일을 화면에 보여 준다"
       ],
-      "depends_on": [
-        "9"
-      ],
+      "depends_on": [],
       "covers": [
         "REQ-CTX-1"
       ],
@@ -1171,9 +1167,7 @@
       "acceptance": [
         "/로 명령을 고르고 Ctrl+R로 이전 입력을 띄엄띄엄 쳐서 찾는다"
       ],
-      "depends_on": [
-        "16"
-      ],
+      "depends_on": [],
       "covers": [
         "REQ-CMD-1",
         "REQ-CMD-2",
@@ -1225,9 +1219,7 @@
       "acceptance": [
         "Pi 형식의 스킬과 템플릿이 목록에 나오고, 프로젝트의 것은 신뢰한 뒤에만 쓴다"
       ],
-      "depends_on": [
-        "23"
-      ],
+      "depends_on": [],
       "covers": [
         "REQ-SKILL-3",
         "REQ-SKILL-4",
@@ -1282,9 +1274,7 @@
       "acceptance": [
         "/compact와 자동 요약이 동작하고, 할 일이 남았으면 이어 간다"
       ],
-      "depends_on": [
-        "23"
-      ],
+      "depends_on": [],
       "covers": [
         "REQ-COMPACT-4",
         "REQ-COMPACT-5"
@@ -1334,9 +1324,7 @@
       "acceptance": [
         "오류의 호출 경로가 파일에 남고 화면에는 이유와 위치가 영어로 나온다"
       ],
-      "depends_on": [
-        "17"
-      ],
+      "depends_on": [],
       "covers": [
         "REQ-LOG-1",
         "REQ-LOG-2"
@@ -1386,10 +1374,7 @@
       "acceptance": [
         "플러그인이 자리, 내장 화면, 효과, 루비를 바꾸고 내리면 원래대로 돌아온다"
       ],
-      "depends_on": [
-        "21",
-        "23"
-      ],
+      "depends_on": [],
       "covers": [
         "REQ-SLOT-1",
         "REQ-SLOT-2"
