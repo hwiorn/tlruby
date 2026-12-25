@@ -33,8 +33,12 @@ module TLRuby
         branch = session.branch
         { provider: @live&.model&.provider, model_name: spec&.name,
           context_tokens: Usage.in_context(branch), context_window: spec&.context_window,
-          last: Usage.last_reply(branch), cost: spent(Usage.of_entries(session.entries), spec),
+          last: Usage.last_reply(branch), cost: spent(session_tally(session), spec),
           limit_until: @limit_until, screen_returns: @screen&.returns.to_i }.freeze
+      end
+
+      def session_tally(session)
+        Usage.of_entries(session.entries) { |provider, id, usage| @live&.free_reply?(provider, id, usage) }
       end
 
       # What the session cost, replies and summaries of every branch. Before

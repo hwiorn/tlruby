@@ -21,7 +21,7 @@ See [Privacy and security](docs/guide/privacy.md).
 
 ## What you need
 
-- Ruby 4.0 or newer, and Bundler.
+- Ruby 3.3 or newer, and Bundler.
 - An API key of Anthropic or OpenAI. Or a server that speaks one of their APIs.
   Requests to a provider cost money. Subscription logins do not work.
 - tlruby is developed and tested on Linux. It draws with the `ratatui-rb` gem.

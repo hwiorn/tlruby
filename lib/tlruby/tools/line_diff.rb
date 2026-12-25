@@ -93,7 +93,7 @@ module TLRuby
 
       def hunk(range)
         before = @lines.first(range.begin)
-        lines = @lines.fetch_values(*range.to_a)
+        lines = @lines[range].to_a
         removed = lines.count { |line| line.kind != :added }
         added = lines.count { |line| line.kind != :removed }
         old_start = before.count { |line| line.kind != :added } + (removed.zero? ? 0 : 1)

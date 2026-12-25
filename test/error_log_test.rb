@@ -110,7 +110,7 @@ class ErrorLogTest < Minitest::Test
     entry = lines.fetch(0)
     assert_equal "tui.draw", entry["where"]
     assert_equal "NoMethodError", entry["error"]["class"]
-    assert_match(/undefined method 'render_widget'/, entry["error"]["message"])
+    assert_match(/undefined method [`']render_widget'/, entry["error"]["message"])
     assert(entry["error"]["backtrace"].any? { |frame| frame.include?("error_log_test.rb") })
     assert_equal %w[xterm-256color ghostty], entry["terminal"].values_at("TERM", "TERM_PROGRAM")
     assert_nil entry["plugin"]
@@ -506,7 +506,7 @@ class ErrorLogTest < Minitest::Test
 
     assert_equal ["key not found: \"stop_reason\"", "undefined method 'upcase' for nil",
                   "No such file or directory @ rb_sysopen - /nonexistent/tlruby"],
-                 lines.map { |entry| entry["error"]["message"] }
+                 lines.map { |entry| entry["error"]["message"].tr("`", "'") }
 
     error = RuntimeError.new("TLRuby::Token::Store and Auth::Secret::Manager, token == expected")
     error.set_backtrace(["lib/secret.rb:12:in 'TLRuby::Secret::Resolver#resolve'"])

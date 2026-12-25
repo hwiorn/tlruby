@@ -84,8 +84,12 @@ A key is needed even when the server does not check it. `api` is
 A model takes `id`, `name`, `api`, `baseUrl`, `reasoning`, `input`,
 `contextWindow`, `maxTokens`, `cost` and `thinkingLevelMap`. Without them it
 counts as a text model with a window of 128000 tokens, up to 16384 tokens of
-answer and no cost. `modelOverrides` changes a listed model. `headers` and
+answer and no known price. `modelOverrides` changes a listed model. `headers` and
 `authHeader` are not supported yet and give a warning.
+
+`cost` is in dollars for a million tokens, as `input`, `output`, `cacheRead` and
+`cacheWrite`. Give zeros for a model that costs nothing. Without `cost` the price
+is unknown: the status area shows none and `/usage` says `cost unknown`.
 
 For the two built-in providers, `OPENAI_BASE_URL`, `ANTHROPIC_BASE_URL` and
 `OPENAI_API` do the same from the environment. An address in `models.json` wins.
