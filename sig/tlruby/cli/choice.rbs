@@ -23,6 +23,8 @@ module TLRuby
 
       def missing_key: (String provider) -> String
       def environment: (String provider, Config::Connection connection) -> LLM::Anthropic::_Env
+      def compaction: () -> Compaction::Settings
+      def todo: () -> Todo::Settings
       def tools: () -> Array[String]
       def thinking: (Config::Connection connection, chosen chosen, ?used: String?, ?asked_before: String?) -> [String?, String?]
       def system_prompt: (chosen chosen, Array[String] names, custom: String?, append: Array[String], ?tell: bool) -> SystemPrompt::Prompt

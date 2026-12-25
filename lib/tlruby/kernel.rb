@@ -9,8 +9,10 @@ module TLRuby
     class PluginError < StandardError
     end
 
-    # @dynamic failures
+    # @dynamic failures, reporter
     attr_reader :failures
+    # Takes errors to the error log, nil where there is none.
+    attr_reader :reporter
 
     def initialize(warnings: $stderr, reporter: nil)
       @warnings = warnings

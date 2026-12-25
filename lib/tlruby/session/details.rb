@@ -233,7 +233,8 @@ module TLRuby
       def note(record)
         case record["type"]
         when "message" then message(record["message"])
-        when "compaction" then @summaries += 1
+        when "compaction" then summarized(record)
+        when "custom" then summarized(record) if record["customType"] == Usage::SUMMARY_KIND
         when "session_info" then @name = one_line(record["name"])
         when "model_change" then used(record["provider"], record["modelId"], @changed_models)
         when "label" then label(record["targetId"], record["label"])
@@ -249,6 +250,14 @@ module TLRuby
 
         @answered << { "type" => "message",
                        "message" => said.slice("role", "provider", "model").merge("usage" => counts(said["usage"])) }
+      end
+
+      # A summary, made or not, was paid for as a reply is.
+      def summarized(record)
+        @summaries += 1 if record["type"] == "compaction"
+        paid = Usage.paid(record) or return
+        said = paid.slice("provider", "model").merge("usage" => counts(paid["usage"]))
+        @answered << { "type" => "custom", "customType" => Usage::SUMMARY_KIND, "data" => said }
       end
 
       # The counts of a reply, without what is no number.
@@ -306,7 +315,7 @@ module TLRuby
       def summary
         header = @header #: record
         replies = @answered.filter_map do |record|
-          said = record.fetch("message")
+          said = Usage.paid(record) or next
           "#{said["provider"]}/#{said["model"]}" if said["provider"].is_a?(String) && said["model"].is_a?(String)
         end
         models = (replies.empty? ? @changed_models : replies).uniq

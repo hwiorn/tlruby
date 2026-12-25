@@ -54,7 +54,9 @@ module TLRuby
         "app.model.select" => %w[ctrl+l],
         "app.model.cycleForward" => %w[ctrl+p], "app.model.cycleBackward" => %w[shift+ctrl+p],
         # tlruby's own, in the list of sessions.
-        "app.session.expand" => %w[ctrl+e], "app.session.transcript" => %w[ctrl+t]
+        "app.session.expand" => %w[ctrl+e], "app.session.transcript" => %w[ctrl+t],
+        # tlruby's own, over the input box.
+        "app.todo.toggle" => %w[alt+t]
       }.freeze
 
       # Where Pi's keys on Windows and under WSL differ, as its
@@ -148,7 +150,7 @@ module TLRuby
         "Run" => { "app.interrupt" => "stop the run", "app.clear" => "clear, twice quits",
                    "app.exit" => "quit when empty", "app.suspend" => "suspend",
                    "app.model.select" => "choose a model", "app.model.cycleForward" => "next model",
-                   "app.model.cycleBackward" => "previous model" }
+                   "app.model.cycleBackward" => "previous model", "app.todo.toggle" => "fold the to-do list" }
       }.freeze
 
       MODIFIERS = %w[ctrl shift alt super].freeze

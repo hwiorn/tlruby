@@ -1,0 +1,52 @@
+# frozen_string_literal: true
+
+require_relative "../session/entry"
+
+module TLRuby
+  module Compaction
+    # An entry that is part of the context, and where it stands on the branch.
+    class Item < Data.define(:entry, :at, :messages)
+      # @dynamic initialize, entry, at, messages
+
+      def compaction? = entry["type"] == "compaction"
+    end
+
+    # Session::Entry.context entry by entry: the same entries in the same order,
+    # so that a cut names the entry its messages come from.
+    module Projection
+      def self.of(branch)
+        edits = edits(branch)
+        newest = branch.rindex { |entry| entry["type"] == "compaction" }
+        selected(branch, newest).map do |at|
+          entry = branch.fetch(at)
+          # An older compaction among the kept entries is in the newest one.
+          spent = entry["type"] == "compaction" && at != newest
+          Item.new(entry: entry, at: at, messages: spent ? [] : messages(entry, edits[entry["id"]]))
+        end
+      end
+
+      # The latest edit of each entry that has one, by its id.
+      def self.edits(branch)
+        found = {} #: Hash[String, Session::record]
+        branch.each { |entry| found[entry["targetId"]] = entry if entry["type"] == "context_edit" }
+        found
+      end
+
+      # Whether the entry would be told to the model if nothing omitted it.
+      def self.visible?(entry) = entry["type"] != "context_edit" && !messages(entry, nil).empty?
+
+      def self.selected(branch, newest)
+        return (0...branch.size).to_a unless newest
+
+        first = branch.fetch(newest)["firstKeptEntryId"]
+        kept = (0...newest).drop_while { |at| branch.fetch(at)["id"] != first }
+        kept = kept.reject { |at| branch.fetch(at).dig("message", "role") == "system" }
+        [newest, *kept, *((newest + 1)...branch.size)]
+      end
+
+      def self.messages(entry, edit) = Session::Entry.context([entry, edit].compact).first
+
+      private_class_method :selected, :messages
+    end
+  end
+end

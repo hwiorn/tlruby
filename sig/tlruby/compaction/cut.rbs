@@ -1,0 +1,24 @@
+module TLRuby
+  module Compaction
+    # Pi's choice of the first entry to keep.
+    module Cut
+      class Found < Data
+        attr_reader first: Integer
+        attr_reader turn_start: Integer?
+
+        def initialize: (first: Integer, turn_start: Integer?) -> void
+        def self.new: (first: Integer, turn_start: Integer?) -> instance
+      end
+
+      def self.find: (Array[Item] items, Integer from, Integer keep) -> Found
+
+      private
+
+      def self.points: (Array[Item] items, Integer from) -> Array[Integer]
+      def self.between_call_and_result: (Array[Item] items) -> Hash[Integer, bool]
+      def self.omitted_attempt_after?: (Array[Item] items, Integer cut) -> bool
+      def self.omitted?: (Item item) -> bool
+      def self.starts_turn?: (Item item) -> bool
+    end
+  end
+end

@@ -1,0 +1,39 @@
+module TLRuby
+  module Compaction
+    # What a compaction would summarize and keep.
+    class Plan < Data
+      attr_reader first_kept_id: String
+      attr_reader history: Array[LLM::message]
+      attr_reader turn_prefix: Array[LLM::message]
+      attr_reader kept: Array[LLM::message]
+      attr_reader previous_summary: String?
+      attr_reader read_files: Array[String]
+      attr_reader modified_files: Array[String]
+      attr_reader latest_request: String?
+      attr_reader context: Array[LLM::message]
+      attr_reader overhead: Integer
+      attr_reader tokens_before: Integer
+      attr_reader window: Integer?
+      attr_reader settings: Settings
+
+      def initialize: (first_kept_id: String, history: Array[LLM::message], turn_prefix: Array[LLM::message],
+                       kept: Array[LLM::message], previous_summary: String?, read_files: Array[String],
+                       modified_files: Array[String], latest_request: String?, context: Array[LLM::message],
+                       overhead: Integer, tokens_before: Integer, window: Integer?, settings: Settings) -> void
+      def self.new: (first_kept_id: String, history: Array[LLM::message], turn_prefix: Array[LLM::message],
+                     kept: Array[LLM::message], previous_summary: String?, read_files: Array[String],
+                     modified_files: Array[String], latest_request: String?, context: Array[LLM::message],
+                     overhead: Integer, tokens_before: Integer, window: Integer?, settings: Settings) -> instance
+
+      def split?: () -> bool
+
+      def self.of: (Array[Session::record] branch, window: Integer?, settings: Settings, overhead: Integer) -> Plan?
+
+      private
+
+      def self.build: (Array[Session::record] branch, Array[Item] items, Item? previous, window: Integer?,
+                       settings: Settings, overhead: Integer) -> Plan?
+      def self.latest_request: (Array[Item] items) -> String?
+    end
+  end
+end

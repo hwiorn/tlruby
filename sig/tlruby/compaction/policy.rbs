@@ -1,0 +1,18 @@
+module TLRuby
+  module Compaction
+    # Says after each reply whether to compact and what to do then.
+    class Policy
+      @settings: Settings
+      @window: Integer?
+      @retried: bool
+
+      def initialize: (?settings: Settings, ?window: Integer?) -> void
+      def check: (LLM::AssistantMessage reply, tokens: Integer, ?max_tokens: Integer?) -> Symbol
+      def reset: () -> void
+
+      private
+
+      def out_of_room?: (LLM::AssistantMessage reply, Integer? max_tokens) -> bool
+    end
+  end
+end

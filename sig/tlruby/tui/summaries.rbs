@@ -1,0 +1,18 @@
+module TLRuby
+  module TUI
+    # The summaries of the conversation on the screen.
+    class App
+      SUMMARY_LATER: String
+      NOTHING_TO_SUMMARIZE: String
+
+      def compact: (String? instructions) -> void
+
+      private
+
+      def upcoming: (Array[Array[LLM::Text | LLM::Image]] contents, Agent::Cancel cancel) -> Array[LLM::Text | LLM::Image]?
+      def summarize_asked: (Array[Array[LLM::Text | LLM::Image]] contents, Agent::Cancel cancel) -> void
+      def summarizing: (Agent::Event event) -> void
+      def summarized_note: (Session::record entry) -> void
+    end
+  end
+end
