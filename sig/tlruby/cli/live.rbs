@@ -1,13 +1,15 @@
 module TLRuby
   module CLI
     class Live
-      type restored = [TUI::Pickers::Model, Models::Model?, Modes::Print::_Provided, String?, String?]
+      type restored = [TUI::Pickers::Model, Models::Model?, Modes::Print::_Provided, String?, String?, String?]
 
       @args: Args
       @config: Config
       @choice: Choice
       @kernel: Kernel
       @spec: Models::Model?
+      @key_source: String?
+      @instructions: String?
       @client: Modes::Print::_Provided
       @asked: String?
       @wanted: String?
@@ -32,7 +34,9 @@ module TLRuby
       def initialize: (Args args, config: Config, choice: Choice, kernel: Kernel, chosen: chosen,
                        setup: Modes::Print::Setup, folder: String?, custom: String?, append: Array[String],
                        limits: Agent::Limits, retries: LLM::Retry::Settings?, home: String, warnings: Kernel::_Warnings,
-                       notice: ^(String text) -> void) -> void
+                       notice: ^(String text) -> void, key_source: String?, instructions: String?) -> void
+      def about: () -> TUI::BuiltinCommands::About
+      def free_reply?: (String provider, String id, LLM::Usage usage) -> bool
       def start: () -> [Session::Store, Array[LLM::message], Agent::Loop]
       def models: () -> Array[TUI::Pickers::Model]
       def use_model: (TUI::Pickers::Model model) -> void
@@ -53,7 +57,8 @@ module TLRuby
       def listed: (Models::Model? spec) -> Models::Model?
       def reach: (String provider, String id) -> [Models::Model?, Modes::Print::_Provided, Config::Connection]
       def level_for: (Models::Model? spec, Config::Connection connection) -> String?
-      def take: (TUI::Pickers::Model model, Models::Model? spec, Modes::Print::_Provided client, String? thinking) -> void
+      def take: (TUI::Pickers::Model model, Models::Model? spec, Modes::Print::_Provided client, String? thinking,
+                 String? key_source) -> void
       def change: () -> void
       def restored: (Session::Store store) -> restored?
       def take_over: (Session::Store store) -> restored?

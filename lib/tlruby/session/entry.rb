@@ -327,7 +327,7 @@ module TLRuby
         end
       end
 
-      private_class_method :writable, :context_entries, :system?, :edited, :conversation, :from_message, :user,
+      private_class_method :writable, :system?, :edited, :conversation, :from_message, :user,
                            :summary, :assistant, :tool_result, :bash, :inputs, :input, :output, :count_usage,
                            :sent?, :calls_of, :marked
     end

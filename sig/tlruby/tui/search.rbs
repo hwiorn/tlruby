@@ -1,0 +1,77 @@
+module TLRuby
+  module TUI
+    # Finds text in a conversation, a chunk of it at a time.
+    class Search
+      # A match, from character +at+ of line +line+ to before character +upto+
+      # of line +last+.
+      class Match < Data
+        attr_reader line: Integer
+        attr_reader at: Integer
+        attr_reader last: Integer
+        attr_reader upto: Integer
+
+        def initialize: (line: Integer, at: Integer, last: Integer, upto: Integer) -> void
+        def self.new: (line: Integer, at: Integer, last: Integer, upto: Integer) -> instance
+      end
+
+      # The columns of a row on the screen that a match takes.
+      class Mark < Data
+        attr_reader row: Integer
+        attr_reader from: Integer
+        attr_reader upto: Integer
+        attr_reader current: bool
+
+        def initialize: (row: Integer, from: Integer, upto: Integer, current: bool) -> void
+        def self.new: (row: Integer, from: Integer, upto: Integer, current: bool) -> instance
+      end
+
+      # What was found in one chunk. It is +final+ when the lines it was found
+      # in can no longer change.
+      class Tally < Data
+        attr_reader count: Integer
+        attr_reader final: bool
+
+        def initialize: (count: Integer, final: bool) -> void
+        def self.new: (count: Integer, final: bool) -> instance
+      end
+
+      @scrollback: Scrollback
+      @width: ^(String) -> Integer
+      @pattern: Regexp?
+      @reach: Integer
+      @from: Integer
+      @tallies: Hash[Integer, Tally]
+      @revision: Integer
+      @scanned: Integer
+      @current: [Integer, Integer]?
+      @held: [Integer, Integer, Array[Match]]?
+
+      def initialize: (Scrollback scrollback, String query, width: ^(String) -> Integer, ?from: Integer) -> void
+      def step: () -> bool
+      def done?: () -> bool
+      def count: () -> Integer
+      def number: () -> Integer?
+      def status: () -> String
+      def current: () -> Match?
+      def next_match: () -> Match?
+      def previous_match: () -> Match?
+      def marks: (Array[Scrollback::Shown] shown) -> Array[Mark]
+
+      private
+
+      def chunks: () -> Integer
+      def refresh: () -> void
+      def pending: () -> Integer?
+      def scan: (Integer chunk) -> void
+      def choose: (Integer chunk, Array[Match] found) -> void
+      def fall_back: () -> void
+      def move: (Integer way) -> Match?
+      def matches: (Integer chunk) -> [Array[Match], bool]
+      def find: (Integer first, Integer count) -> [Array[Match], bool]
+      def after: (Integer index) -> [Array[String], bool]
+      def before: (Integer index) -> Integer
+      def mark: (Scrollback::Shown shown, Integer row, Match found, bool current) -> Mark?
+      def column: (String text, Integer characters) -> Integer
+    end
+  end
+end

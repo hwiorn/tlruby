@@ -32,12 +32,12 @@ module TLRuby
       def self.answered: (Array[LLM::message] messages, Array[record] branch) -> Array[LLM::message]
       def self.unfinished: (Array[LLM::message] messages) -> Array[LLM::ToolCall]
       def self.interrupted: (LLM::ToolCall call, Array[record] branch) -> LLM::ToolResultMessage
+      def self.context_entries: (Array[record] branch) -> Array[record]
 
       private
 
       # untyped: parsed JSON, or what is about to be written as JSON.
       def self.writable: (untyped value) -> untyped
-      def self.context_entries: (Array[record] branch) -> Array[record]
       def self.system?: (record entry) -> bool
       # untyped: the replacement of a context edit, as parsed.
       def self.edited: (record entry, untyped replacement) -> record?

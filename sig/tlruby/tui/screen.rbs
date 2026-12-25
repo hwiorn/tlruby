@@ -8,6 +8,7 @@ module TLRuby
       SIGNALS: Array[String]
 
       @env: LLM::Anthropic::_Env
+      @mouse: bool
       @terminal: Ratatui::Terminal?
       @lost: bool
       @enhanced: bool
@@ -15,7 +16,7 @@ module TLRuby
       @background: Symbol?
       @typed: String
 
-      def initialize: (LLM::Anthropic::_Env env) -> void
+      def initialize: (LLM::Anthropic::_Env env, ?mouse: bool) -> void
       def open?: () -> bool
       def enhanced?: () -> bool
       attr_reader background: Symbol?
@@ -24,6 +25,7 @@ module TLRuby
       def trapping: [T] () { (IO reader) -> T } -> T
       def open: () -> void
       def close: () -> void
+      def write: (String sequence) -> void
       def draw: (?synchronized: bool) { (Ratatui::Frame frame) -> void } -> void
       def reopen: () -> void
       def suspend: () -> void

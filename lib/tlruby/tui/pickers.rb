@@ -83,6 +83,13 @@ module TLRuby
                           selected: Cells.at_least(items.size - 1, 0))
       end
 
+      # The user's messages to go back to, +messages+ the newest first.
+      def self.rewind(messages)
+        items = messages.map { |id, text| Picker::Item.new(value: id, title: Picker.line(text), search: text) }
+        Picker.new(items, heading: "Rewind to before a message", empty: "No message to rewind to",
+                          note: "Files on disk are not changed.")
+      end
+
       # The model +by+ places from +current+, around the ends.
       def self.cycle(models, current, by)
         return if models.empty?

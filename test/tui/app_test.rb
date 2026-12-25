@@ -190,7 +190,7 @@ class AppTest < Minitest::Test
 
       shown = screen.lines.map(&:rstrip)
       ["Title", "- first item", "- second item", "```ruby", "  puts 1", "Use x now."].each do |line|
-        assert_includes shown.map { |row| row.delete_prefix(" ") }, line
+        assert_includes shown.map { |row| row.delete_suffix("copy").rstrip.delete_prefix(" ") }, line
       end
       refute_includes screen.text, "## Title"
       refute_includes screen.text, "`x`"
@@ -208,7 +208,7 @@ class AppTest < Minitest::Test
       ask(screen, "count")
       answered(screen, "counted")
 
-      shown = screen.lines.map(&:strip)
+      shown = screen.lines.map { |line| line.rstrip.delete_suffix("copy").strip }
       assert_includes shown, "let me count"
       assert(shown.any? { |line| line.start_with?("$ printf") && line.end_with?("done") })
       assert(shown.any? { |line| line.start_with?("read no-such-file") && line.end_with?("failed") })

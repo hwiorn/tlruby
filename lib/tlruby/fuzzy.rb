@@ -18,6 +18,9 @@ module TLRuby
     WIDE_SPACE = /[[:space:]&&[^\u0000-\u007F]]/
     # The bytes a wide space can start with in UTF-8, far quicker to look for.
     WIDE_SPACE_LEAD = /[\xC2\xE1-\xE3]/n
+    # The bytes of a character outside ASCII in UTF-8: its first and the rest.
+    LEAD_BYTES = "\xC0-\xFF".b.freeze
+    CONTINUATION_BYTES = "\x80-\xBF".b.freeze
 
     class Match
       # @dynamic score, positions
@@ -61,13 +64,6 @@ module TLRuby
           @token = token
           @scores = scores
         end
-
-        def at(place, lower)
-          known = @scores[place]
-          return known unless known.nil?
-
-          @scores[place] = @token.score(lower) || false
-        end
       end
 
       # The block gives the text of an item.
@@ -110,11 +106,20 @@ module TLRuby
         @words[typed] = Word.new(Token.new(typed), scores)
       end
 
+      # Its scores are looked up and filled here rather than through a method a
+      # place: this runs for every item and word at every key.
       def matching(words)
         places = (0...@lowers.size).to_a
         words.each do |word|
-          plain = word.token.plain?
-          places.select! { |place| word.at(place, plain ? plain_at(place) : @lowers.fetch(place)) }
+          token = word.token
+          scores = word.scores
+          plain = token.plain?
+          places.select! do |place|
+            known = scores[place]
+            next known unless known.nil?
+
+            scores[place] = token.score(plain ? plain_at(place) : @lowers.fetch(place)) || false
+          end
         end
         places
       end
@@ -145,8 +150,12 @@ module TLRuby
       def initialize(text)
         @text = text
         @chars = text.chars
+        @head = @chars.fetch(0)
         @anchor = text[ANCHOR] || text
-        @at_boundary = (Regexp.new("(?<=#{BOUNDARY})#{Regexp.escape(text)}") if @anchor == text)
+        @whole = @anchor == text #: bool
+        # The word after what ends one. With the class first and not looked
+        # behind for, the search can go straight to the characters of the word.
+        @at_boundary = (Regexp.new("#{BOUNDARY}#{Regexp.escape(text)}") if @whole)
         # Whether the character before each one of the word ends a word, for
         # when the two are matched next to each other.
         @after = [false, *@chars.map { |char| SEPARATOR_HERE.match?(char) }]
@@ -165,35 +174,50 @@ module TLRuby
       def score(lower)
         return if @text.length > lower.length
 
-        first = lower.index(@chars.fetch(0))
-        best = (walk(lower, first) if first)
-        return unless first && best
-
-        start = first
-        boundary = @at_boundary
-        if !boundary
-          # @type var from: Integer?
-          from = lower.index(@anchor, first + 1)
-          while from
-            later = lower.index(@anchor, from + 1)
-            unless later && overtaken?(lower, from, later)
-              break unless (found = walk(lower, from))
-
-              if found < best
-                best = found
-                start = from
-              end
-            end
-            from = later
-          end
-        elsif (plain = lower.index(@text, first))
-          if plain > first && (found = run_score(lower, plain)) < best
-            best = found
-            start = plain
-          end
-          if !starts?(lower, plain) && (edge = lower.index(boundary, plain)) && (found = run_score(lower, edge)) < best
+        first = lower.index(@head) or return
+        # One character matches where it first is, or better where a word starts
+        # with it, at 0.1 a character of the way there.
+        if @chars.size == 1
+          start = first
+          # Pi counts a match at the very start as following on.
+          best = first.zero? ? -15.0 : first * 0.1
+          edge = (starts?(lower, first) ? first : at_boundary(lower, first)) unless first.zero?
+          if edge && (found = (edge * 0.1) - 10) < best
             best = found
             start = edge
+          end
+        else
+          plain = (lower.index(@text, first) if @whole)
+          # Where the word stands whole at its first character, the first match is
+          # that run, whose score is known.
+          best = plain == first ? run_score(lower, first) : walk(lower, first)
+          return unless best
+
+          start = first
+          if !@whole
+            # @type var from: Integer?
+            from = lower.index(@anchor, first + 1)
+            while from
+              later = lower.index(@anchor, from + 1)
+              unless later && overtaken?(lower, from, later)
+                break unless (found = walk(lower, from))
+
+                if found < best
+                  best = found
+                  start = from
+                end
+              end
+              from = later
+            end
+          elsif plain
+            if plain > first && (found = run_score(lower, plain)) < best
+              best = found
+              start = plain
+            end
+            if !starts?(lower, plain) && (edge = at_boundary(lower, plain)) && (found = run_score(lower, edge)) < best
+              best = found
+              start = edge
+            end
           end
         end
         yield start if block_given?
@@ -258,6 +282,14 @@ module TLRuby
       end
 
       def starts?(lower, place) = place.zero? || SEPARATOR_HERE.match?(lower, place - 1)
+
+      # The first place after +at+ where the word stands whole and a word starts,
+      # or nil; +at+ itself is not such a place.
+      def at_boundary(lower, at)
+        boundary = @at_boundary or return
+        before = lower.index(boundary, at) #: Integer?
+        before + 1 if before
+      end
     end
 
     # A word of a query, also read with its letters and digits the other way
@@ -334,7 +366,12 @@ module TLRuby
       return lower if lower.ascii_only?
 
       lower = lower.gsub(WIDE_SPACE, " ") if lower.b.match?(WIDE_SPACE_LEAD)
-      lower.tr("^\u0000-\u007F", MASK)
+      # Byte by byte, far quicker than character by character: without the bytes
+      # that continue a character, one is left of each.
+      bytes = lower.b
+      bytes.delete!(CONTINUATION_BYTES)
+      bytes.tr!(LEAD_BYTES, MASK)
+      bytes.force_encoding(Encoding::UTF_8)
     end
 
     def self.positions(tokens, lower) = tokens.flat_map { |token| token.positions(lower) }.uniq.sort

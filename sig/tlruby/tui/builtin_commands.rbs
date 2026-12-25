@@ -19,7 +19,12 @@ module TLRuby
       def sessions: () -> Array[Session::List::Info]
       def open_forks: () -> void
       def open_branches: () -> void
-      def show_hotkeys: () -> void
+      # Opens the list of the user's messages to go back to.
+      def open_rewind: () -> void
+      # What the program is running with, or nil before it runs.
+      def about: () -> BuiltinCommands::About?
+      # Whether a reply of +usage+ by this model truly cost nothing.
+      def free_reply?: (String provider, String id, LLM::Usage usage) -> boolish
       def quit: () -> void
     end
 
@@ -28,11 +33,26 @@ module TLRuby
     interface _WholeHost
       include _CommandHost
       def compact: (String? instructions) -> void
-      # Puts +text+ on the clipboard, or raises with the reason.
+      # Puts +text+ on the clipboard and says how it went, when it has.
       def copy: (String text) -> void
     end
 
     class BuiltinCommands
+      class About < Data
+        attr_reader provider: String
+        attr_reader model: String
+        attr_reader thinking: String?
+        attr_reader key_source: String?
+        attr_reader context_window: Integer?
+        attr_reader folder: String
+        attr_reader instructions: String?
+
+        def self.new: (provider: String, model: String, thinking: String?, key_source: String?, context_window: Integer?,
+                       folder: String, instructions: String?) -> instance
+
+        def with: (?context_window: Integer?, ?instructions: String?) -> instance
+      end
+
       @commands: Commands
       @host: _CommandHost
       @without: Array[String]
@@ -61,10 +81,12 @@ module TLRuby
       def blocks: (untyped content, String type) -> Array[Hash[String, untyped]] # as read from a file
       def rename: (String argument) -> void
       def session_name: () -> String?
-      def report: () -> String
-      def counted: (Array[untyped] messages) -> Array[String] # messages as read from a file
-      def tokens: (Array[untyped] messages) -> Array[String] # messages as read from a file
-      def cost: (Array[untyped] used) -> Array[String] # usage as read from a file
+      def show: (String? text) -> void
+      def usage_report: () -> String?
+      def spent: (Usage::Tally tally) -> String
+      def dollars: (Usage::Tally tally) -> String
+      def context_line: (Integer? window) -> String
+      def status_report: () -> String?
       def grouped: (Integer number) -> String
     end
   end

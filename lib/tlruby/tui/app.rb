@@ -9,15 +9,18 @@ require "async"
 require "io/console"
 require "json"
 require "ratatui"
+require_relative "../agent/cancel"
 require_relative "../agent/events"
 require_relative "../cli"
 require_relative "../cli/first_run"
+require_relative "../clipboard"
 require_relative "../llm/message"
 require_relative "../modes/print"
 require_relative "../tools/pipeline"
 require_relative "builtin_commands"
 require_relative "commands"
 require_relative "completion"
+require_relative "conversation"
 require_relative "editor"
 require_relative "effects"
 require_relative "escape"
@@ -28,7 +31,6 @@ require_relative "menus"
 require_relative "motion"
 require_relative "screen"
 require_relative "status_line"
-require_relative "transcript"
 
 module TLRuby
   module TUI
@@ -93,9 +95,11 @@ module TLRuby
       # The keys whose second press does something the first did not.
       PRESSED_TWICE = %w[app.interrupt app.clear].freeze
       # What the bottom row says of a second press: seen without colour too.
-      ANSWER_KEYS = %w[tui.select.up tui.select.down].freeze
       HINT_STYLE = Ratatui::Style.new.add_modifier(:bold).add_modifier(:reversed)
       NO_MODIFIERS = [] #: Array[Symbol]
+      # The keys that pick an answer of a question.
+      ANSWER_KEYS = %w[tui.select.up tui.select.down].freeze
+      COPIED = "Copied last agent message to clipboard"
       # What the status row says of a run that ended as its last answer did.
       OUTCOMES = { "stop" => %i[done Done], "error" => %i[failed Failed],
                    "length" => %i[failed Failed] }.freeze #: Hash[String, [Symbol, Symbol]]
@@ -103,11 +107,18 @@ module TLRuby
       NO_ENVIRONMENT = { "TERM" => "dumb" }.freeze
 
       def initialize(cwd:, model:, thinking:, home: nil, keys: Keybindings.new, motion: Motion.new(NO_ENVIRONMENT),
-                     clock: -> { Process.clock_gettime(Process::CLOCK_MONOTONIC) })
+                     clock: -> { Process.clock_gettime(Process::CLOCK_MONOTONIC) }, mouse: true,
+                     clipboard: Clipboard.new)
         @motion = motion
         @clock = clock
         @effects = Effects.new(motion)
-        @transcript = Transcript.new(@effects)
+        @conversation = Conversation.new(@effects, mouse: mouse)
+        @transcript = @conversation.transcript
+        @clipboard = clipboard
+        # What the clipboard answered and is not said yet, and the copy that runs.
+        @copied = Thread::Queue.new
+        @copying = nil #: Agent::Cancel?
+        @copier = nil #: Thread?
         @status = StatusLine.new(cwd: cwd, model: model, thinking: thinking, home: home)
         @home = home.to_s
         @keys = keys
@@ -130,8 +141,8 @@ module TLRuby
         @sessions = nil #: Array[Session::List::Info]?
         @commands = Commands.new { |text, kind| notice(text, kind) }
         @completion = Completion.new(@commands)
-        # Copying and compaction are not here yet.
-        BuiltinCommands.register(@commands, self, without: %w[copy compact])
+        # Compaction is not here yet.
+        BuiltinCommands.register(@commands, self, without: %w[compact])
         @running = @retrying = @dirty = @typed = @writing = false
         @drawn = @yielded = @shown = @cost = @flashed = 0.0
         @escape = Escape.new(clock: clock)
@@ -179,7 +190,8 @@ module TLRuby
       # Runs the screen until the user leaves it or a signal ends it, and
       # returns the exit status. +history+ is the conversation gone on with,
       # +prompts+ what to send at once.
-      def run(screen, input, agent:, session:, history:, prompts:, notices:, first_run:, context: nil, live: nil, pick_session: false)
+      def run(screen, input, agent:, session:, history:, prompts:, notices:, first_run:, context: nil, live: nil,
+              pick_session: false)
         @screen = screen
         @agent = agent
         @session = session
@@ -242,8 +254,28 @@ module TLRuby
           @escape.admit(nil)
           @escape.forget
           paste(event[:text]) unless @question
+        when :mouse then return point(event)
         end
         changed(typed: true)
+      end
+
+      # Puts +text+ on the clipboard in a thread of its own, so that a program
+      # that is slow or hangs holds up no key and no frame. Only the newest copy
+      # matters, so one that still runs is ended. How it went is said on the
+      # button of +press+; without one, +said+ tells of success.
+      def copy(text, press = nil, said = COPIED)
+        @copying&.abort!
+        cancel = @copying = Agent::Cancel.new
+        @copier = Thread.new do
+          written = @clipboard.write(text, signal: cancel)
+          if written
+            @copied << [written, press, said]
+            @wake << true
+          end
+        rescue StandardError => error
+          @copied << [Clipboard::Written.new(failure: "Clipboard unavailable: #{error.message}"), press, said]
+          @wake << true
+        end
       end
 
       def notice(text, kind = :note)
@@ -274,8 +306,10 @@ module TLRuby
 
       def draw(terminal)
         act_on_waiting
+        report_copies
         @dirty = @typed = false
         began = now
+        @conversation.tick(began)
         terminal.draw(synchronized: true) { |frame| render(frame, began) }
         @shown = began
         @drawn = now
@@ -285,9 +319,10 @@ module TLRuby
       # When the next frame is due: soon after a change and later for an effect,
       # or nil when nothing has changed and nothing moves.
       def due
+        return now unless @copied.empty?
         return @drawn + (@typed ? Motion::FRAME_SECONDS : @motion.change_seconds) if @dirty
 
-        [effect_due, banner_due, hint_due, @escape.waits_until].compact.min
+        [effect_due, banner_due, hint_due, @escape.waits_until, @conversation.due(now)].compact.min
       end
 
       private
@@ -367,6 +402,7 @@ module TLRuby
           ensure
             stop_run(task)
             tasks.each(&:stop)
+            stop_copying
             screen.close
           end
         end
@@ -491,14 +527,57 @@ module TLRuby
         action = bound(name, modifiers)
         @escape.forget unless PRESSED_TWICE.include?(action)
         return window_key(name, modifiers, typed) if @window && !PRESSED_TWICE.include?(action)
+        return if suggestion_key?(name, modifiers) || conversed(name, modifiers, typed)
         # A jump waits for a character, whatever that key does otherwise.
         return @editor.type(typed) if typed && @editor.jumping? && !@search
-        return if searched(action, typed) || suggestion_key?(name, modifiers)
+        return if searched(action, typed)
 
         if action then perform(action, name, modifiers)
         elsif typed then @editor.type(typed)
         end
         suggest_again(action)
+      end
+
+      # Whether the key was for the conversation: scrolling, its search,
+      # copying. A search of the history keeps every key while it is open.
+      def conversed(name, modifiers, typed)
+        return false if @search
+
+        request = @conversation.key(@keys.actions(name, modifiers), typed) or return false
+        take(request, COPIED)
+        true
+      end
+
+      # A pointer that changes nothing draws nothing. A selection stays marked,
+      # and nothing is added under it unless copying it went wrong.
+      def point(event)
+        request = @conversation.mouse(event, now) or return
+        take(request, nil)
+        changed(typed: true)
+      end
+
+      def take(request, said)
+        copy(request.value.to_s, request.press, said) if request.kind == :copy
+      end
+
+      # How the copies that have ended went.
+      def report_copies
+        until @copied.empty?
+          written, press, said = @copied.pop
+          sequence = written.sequence
+          @screen&.write(sequence) if sequence
+          problem = written.failure || written.note
+          if problem then notice(problem, written.failure ? :error : :note)
+          elsif said && !press then notice(said)
+          end
+          @conversation.copied(press, now, reason: written.failure && "copy failed") if press
+        end
+      end
+
+      # A copy still on its way out is ended with its program.
+      def stop_copying
+        @copying&.abort!
+        @copier&.join(1)
       end
 
       # The text the key puts in, if it puts any in.
@@ -511,7 +590,8 @@ module TLRuby
 
       # The first action of the key that does something now.
       def bound(name, modifiers)
-        found = @keys.actions(name, modifiers)
+        # Those of the conversation were offered to it, and mean nothing here.
+        found = @keys.actions(name, modifiers) - Conversation::ACTIONS
         found -= EMPTY_ONLY unless @editor.empty?
         found.first
       end
@@ -523,6 +603,7 @@ module TLRuby
 
         search = @search
         return search.type(line) if search
+        return if @conversation.paste(line)
 
         @editor.insert_paste(text)
         @completion.update(@editor)
@@ -607,8 +688,8 @@ module TLRuby
 
       # Does the one thing an Esc does now.
       def interrupt
-        going_on = Escape::State.new(menu: menu_open?, retrying: @retrying, working: @running, draft: @editor.text,
-                                     branches: true)
+        going_on = Escape::State.new(menu: menu_open? || @conversation.open?, retrying: @retrying, working: @running,
+                                     draft: @editor.text, branches: true)
         case @escape.next_action(going_on)
         when :close_menu then close_menu
         when :open_branches then attempt { open_branches }
@@ -619,7 +700,7 @@ module TLRuby
 
       # Ctrl+C clears the input box, and twice in a row quits.
       def clear
-        case @escape.clear_action(menu: menu_open?, draft: @editor.text)
+        case @escape.clear_action(menu: menu_open? || @conversation.searching?, draft: @editor.text)
         when :quit then quit(0)
         when :close_menu then close_menu
         else Escape.clear_draft(@editor, @history)
@@ -718,6 +799,7 @@ module TLRuby
         end
       ensure
         @running = false
+        @transcript.settle
         @steering.clear
         changed
       end
@@ -786,6 +868,10 @@ module TLRuby
         when LLM::UserMessage then started(message) unless message.equal?(@user)
         when LLM::AssistantMessage
           said(message)
+          # What can be copied is the answer as the model wrote it.
+          @transcript.finish_reply do
+            message.content.filter_map { |block| block.text if block.is_a?(LLM::Text) }.join.strip
+          end
           @parts = {}
           @writing = false
           @status.add(message.usage)
@@ -888,7 +974,8 @@ module TLRuby
         waiting = @steering.map { |text| " Steering: #{text}" } + @follow_ups.map { |text| " Follow-up: #{text}" }
         queued = waiting.map { |text| Cells.line([[Cells.fit(text.tr("\n", " "), width), :dim]]) }
         # While a question waits the calls above it stand still.
-        rows = @transcript.visible(width, Cells.at_least(bottom - queued.size, 0), at: (at unless @question)) + queued
+        said = @conversation.rows(width, Cells.at_least(bottom - queued.size, 0), at: (at unless @question))
+        rows = said.map { |runs| Cells.line(runs) } + queued
         shown = rows.last(bottom)
         shown.each_with_index { |row, y| frame.render_widget(row, Ratatui::Rect.new(0, y, width, 1)) }
         freshen(frame, width, shown.size - queued.size, at)

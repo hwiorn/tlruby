@@ -1,0 +1,27 @@
+module TLRuby
+  module TUI
+    # How many lines a turn of the wheel moves.
+    class Wheel
+      BURST_GAP_MS: Integer
+      GESTURE_GAP_MS: Integer
+      REFERENCE_GAP_MS: Integer
+      MAX_AUTO_LINES: Integer
+
+      @lines: Integer | :auto
+      @accelerate: bool
+      @last: Float?
+      @way: Integer
+      @gap: Float?
+      @carry: Float
+
+      def self.accelerated_by_terminal?: (?env: Hash[String, String], ?platform: String) -> bool
+
+      def initialize: (?(Integer | :auto) lines, ?accelerate: bool) -> void
+      def turn: (Integer way, Float now) -> Integer
+
+      private
+
+      def speed: (Float? gap) -> Integer
+    end
+  end
+end

@@ -5,6 +5,7 @@ require_relative "../modes/print"
 require_relative "../session/branches"
 require_relative "../session/list"
 require_relative "../session/store"
+require_relative "../tui/builtin_commands"
 require_relative "../tui/pickers"
 require_relative "choice"
 
@@ -20,9 +21,10 @@ module TLRuby
 
       # +chosen+ and +setup+ are what the run started with, +folder+ is where
       # the sessions are kept, or nil without one, and +notice+ is told what the
-      # user should know.
+      # user should know. +key_source+ names where the key was read from, and
+      # +instructions+ lists the instruction files that were read, for /status.
       def initialize(args, config:, choice:, kernel:, chosen:, setup:, folder:, custom:, append:, limits:, retries:,
-                     home:, warnings:, notice:)
+                     home:, warnings:, notice:, key_source:, instructions:)
         @args = args
         @config = config
         @choice = choice
@@ -30,6 +32,8 @@ module TLRuby
         provider, id = chosen
         @model = TUI::Pickers::Model.new(provider, id)
         @spec = setup.spec
+        @key_source = key_source
+        @instructions = instructions
         @client = kernel.service("llm") #: Modes::Print::_Provided
         @thinking = setup.thinking
         @asked = setup.asked
@@ -73,10 +77,21 @@ module TLRuby
 
       def use_model(model)
         spec, client, connection = reach(model.provider, model.id)
-        Fiber.blocking { take(model, spec, client, level_for(spec, connection)) }
+        Fiber.blocking { take(model, spec, client, level_for(spec, connection), connection.key_source) }
         change
         @session.change_model(provider: model.provider, model: model.id, thinking: @thinking)
       end
+
+      # What the program runs with, as /status and /usage show it.
+      def about
+        TUI::BuiltinCommands::About.new(provider: @model.provider, model: @model.id, thinking: @thinking,
+                                        key_source: @key_source, context_window: @spec&.context_window, folder: @cwd,
+                                        instructions: @instructions)
+      end
+
+      # Whether a reply of +usage+ by this model truly cost nothing: a price
+      # that is known and comes to nothing.
+      def free_reply?(provider, id, usage) = @config.catalog.model(provider, id)&.cost_of(usage)&.fetch(:total) == 0
 
       def thinking_levels
         listed = listed(@spec)
@@ -168,11 +183,12 @@ module TLRuby
         listed && wanted ? listed.clamp_thinking(wanted) : wanted
       end
 
-      def take(model, spec, client, thinking)
+      def take(model, spec, client, thinking, key_source)
         @model = model
         @spec = spec
         @client = client
         @thinking = thinking
+        @key_source = key_source
         tools = @kernel.service("tools") #: Tools::Pipeline
         @prompt = @choice.system_prompt([model.provider, model.id, nil], tools.tools.map(&:name), custom: @custom,
                                                                                                  append: @append,
@@ -197,7 +213,7 @@ module TLRuby
         spec, client, connection = reach(provider, id)
         level, asked = @choice.thinking(connection, [provider, id, nil], used: store.thinking,
                                                                          asked_before: store.asked_thinking)
-        [TUI::Pickers::Model.new(provider, id), spec, client, level, asked]
+        [TUI::Pickers::Model.new(provider, id), spec, client, level, asked, connection.key_source]
       end
 
       def take_over(store)
@@ -217,9 +233,9 @@ module TLRuby
         @session = store
         return unless restored
 
-        model, spec, client, level, asked = restored
+        model, spec, client, level, asked, key_source = restored
         @asked = asked || store.asked_thinking
-        take(model, spec, client, level)
+        take(model, spec, client, level, key_source)
       end
     end
   end

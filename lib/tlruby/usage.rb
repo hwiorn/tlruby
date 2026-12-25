@@ -27,7 +27,7 @@ module TLRuby
         @cache_read = 0
         @cache_write = 0
         @cost = 0.0
-        @estimated = false
+        @estimated = @priced = @unpriced = false
       end
 
       def add(usage)
@@ -35,12 +35,17 @@ module TLRuby
         @output += usage.output
         @cache_read += usage.cache_read
         @cache_write += usage.cache_write
+        usage.cost ? @priced = true : @unpriced = true
         @cost += usage.cost&.fetch(:total, 0) || 0
         @estimated ||= usage.estimated == true
       end
 
       # Whether any part of the sum is an estimate.
       def estimated? = @estimated
+
+      # Whether the price of any reply is known, and whether that of any is not.
+      def priced? = @priced
+      def unpriced? = @unpriced
 
       def total = input + output + cache_read + cache_write
 
@@ -75,6 +80,46 @@ module TLRuby
         said = message["usage"]
         tally.add(restored(said)) if said.is_a?(Hash)
       end
+    end
+
+    # What each model of a session used, by "provider/model" in the order they
+    # first answered, and under nil all of them together. Every branch counts,
+    # as each reply was paid for. A file records 0 for a price that was not
+    # known, so the block says whether such a reply truly cost nothing.
+    def self.by_model(entries)
+      total = Tally.new
+      models = {} #: Hash[String?, Tally]
+      entries.each do |entry|
+        message = entry["message"]
+        next unless message.is_a?(Hash) && message["role"] == "assistant" && message["usage"].is_a?(Hash)
+
+        usage = restored(message["usage"])
+        next unless reported?(usage)
+
+        provider = message["provider"].to_s
+        id = message["model"].to_s
+        usage.cost = ({ total: 0.0 } if yield(provider, id, usage)) unless usage.cost&.fetch(:total)&.positive?
+        total.add(usage)
+        (models["#{provider}/#{id}"] ||= Tally.new).add(usage)
+      end
+      models.merge(nil => total)
+    end
+
+    # How many tokens the conversation of +branch+ holds, as its last reply
+    # counted them, or nil when no reply says so. After a summary the older
+    # counts say nothing of what is sent next.
+    def self.in_context(branch)
+      branch.reverse_each do |entry|
+        return if entry["type"] == "compaction"
+
+        message = entry["message"]
+        next unless message.is_a?(Hash) && message["role"] == "assistant" && message["usage"].is_a?(Hash)
+        next if %w[error aborted].include?(message["stopReason"])
+
+        usage = restored(message["usage"])
+        return usage.input + usage.output + usage.cache_read + usage.cache_write if reported?(usage)
+      end
+      nil
     end
 
     # Fills +reply+'s usage for a provider that sent none. The whole request

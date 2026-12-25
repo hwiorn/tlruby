@@ -5,5 +5,5 @@
 # `rbs validate` in bin/typecheck and the runtime check in bin/test all read
 # this list, so they cannot drift apart. RBS loads what each of them needs.
 RBS_LIBRARIES = %w[fileutils io-console json net-http openssl ratatui-rb securerandom shellwords stringio strscan time tmpdir
-                   uri].freeze
+                   uri zlib].freeze
 RBS_LIBRARY_OPTIONS = RBS_LIBRARIES.flat_map { |name| ["-r", name] }.freeze

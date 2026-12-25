@@ -6,7 +6,7 @@ module TLRuby
 
     # Widths as ratatui counts them, and wrapping by them.
     module Cells
-      type run = [String, Symbol]
+      type run = [String, Scrollback::style]
 
       self.@widths: Hash[String, Integer]
 
@@ -16,59 +16,55 @@ module TLRuby
       def self.rows: (Array[String] clusters, Integer wide) -> Array[Range[Integer]]
       def self.fit: (String text, Integer wide) -> String
       def self.line: (Array[run] runs) -> Ratatui::Line
+      def self.style: (Scrollback::style value) -> Ratatui::Style
+      def self.layout: (Scrollback::Line line, Integer width, ?Symbol? background) -> Array[Array[run]]
+      def self.user_rows: (Array[run] runs, Integer inner, Symbol? background) -> Array[Array[run]]
+      def self.title_row: (Array[run] runs, Integer width) -> Array[run]
+      def self.cut: (Array[run] runs, Range[Integer?] range) -> Array[run]
       def self.wrap: (Array[run] runs, Integer wide, ?indent: Integer) -> Array[Array[run]]
     end
 
-    # The conversation, as rows for the screen.
+    # The conversation, kept in a scrollback.
     class Transcript
-      # One thing in the conversation.
+      # What the banner is built on.
       class Entry
-        @width: Integer?
-        @rows: Array[Ratatui::Line]
-
         def initialize: () -> void
         def forget: () -> void
-        def last: (Integer width, Integer count, ?Float? at) -> Array[Ratatui::Line]
-
-        private
-
-        def wrap_for: (Integer width) -> void
       end
 
       # Text of one kind, which may still be coming.
-      class Said < Entry
+      class Said
         LINE_BYTES: Integer
 
-        @kind: Symbol
-        @lines: Array[String]
+        @page: Transcript
         @tail: String
         @seen: Integer
-        @done: Integer
+        @complete: Integer
+        @cut: bool
         @markdown: Markdown
-        @tail_rows: Array[Ratatui::Line]?
 
-        @effects: Effects?
+        attr_accessor block: Integer
+        attr_reader kind: Symbol
 
-        def initialize: (Symbol kind, ?Effects? effects) -> void
+        def initialize: (Symbol kind, Transcript page, Integer block) -> void
         def update: (String text) -> String
-        def forget: () -> void
         def last: (Integer width, Integer count, ?Float? at) -> Array[Ratatui::Line]
 
         private
 
-        def rest: (Integer width) -> Array[Ratatui::Line]
-        def wrap_for: (Integer width) -> void
+        def write: () -> void
+        def complete: () -> Array[Scrollback::Line]
         def line_end: () -> Integer?
-        def render: (String source, Markdown markdown, Integer width) -> Array[Ratatui::Line]
-        def user_rows: (String source, Integer inner) -> Array[Ratatui::Line]
+        def line: (String source, Markdown markdown) -> Scrollback::Line
       end
 
       # A tool call: what it does, how it stands and a part of what it said.
-      class Tool < Entry
+      class Tool
         SHOWN_LINES: Integer
 
         @name: String
         @arguments: Hash[String, LLM::json]
+        @page: Transcript
         @effects: Effects
         @began: Float?
         @ended: Float?
@@ -76,40 +72,71 @@ module TLRuby
         @output: String
         @title: String?
 
-        def initialize: (String name, Hash[String, LLM::json] arguments, Effects effects, ?began: Float?) -> void
+        attr_accessor block: Integer
+
+        def initialize: (String name, Hash[String, LLM::json] arguments, Transcript page, Effects effects, Integer block, ?began: Float?) -> void
         def show: (Tools::Result result) -> void
         def finish: (Tools::Result result, bool failed, ?ended: Float?) -> void
-        def last: (Integer width, Integer count, ?Float? at) -> Array[Ratatui::Line]
+        def lines: () -> Array[Scrollback::Line]
+        def header: (Float? at) -> Scrollback::Line
+        def moving?: (Float at) -> bool
+        def still?: (Float at) -> bool
 
         private
 
-        def wrap_for: (Integer width) -> void
-        def build: (Integer width) -> Array[Ratatui::Line]
-        def header: (Integer width, Float? at) -> Ratatui::Line
         def title: () -> String
         def call: () -> String
         def preview: () -> Array[String]
       end
 
+      type entry = [Symbol, String]
+
+      BANNER_ROOM: Integer
+
       @effects: Effects
-      @entries: Array[Entry]
-      @oldest: Integer
+      @open: Array[Said | Tool]
+      @moving: Array[Tool]
+      @shown: Array[Scrollback::Shown]
+      @height: Integer
+      @at: Float?
+      @banner: Logo::Banner?
+      @newest: (Said | Tool)?
+      @kinds: Array[Symbol]
+      @entries: Array[entry?]
+      @attach: (^(Integer, Symbol, ^() -> String) -> void)?
+
+      attr_reader view: Scrollback
+      attr_reader last_answer: (^() -> String)?
 
       def initialize: (Effects effects) -> void
-      def newest: () -> Entry?
-
+      def on_source: () { (Integer block, Symbol kind, ^() -> String source) -> void } -> void
+      def newest: () -> (Said | Tool)?
       def mark: () -> Integer
-
-      def since: (Integer mark) -> Array[Entry]
-
+      def since: (Integer mark) -> Array[entry]
+      def add: (Array[entry] entries) -> void
       def clear: () -> void
-
-      def add: (Array[Entry] entries) -> void
-      def open_with: (Entry banner, String hint) -> void
+      def open_with: (Logo::Banner banner, String hint) -> void
       def repaint: () -> void
       def said: (Symbol kind, ?String text) -> Said
       def tool: (String name, Hash[String, LLM::json] arguments, ?began: Float?) -> Tool
-      def visible: (Integer width, Integer height, ?at: Float?) -> Array[Ratatui::Line]
+      def write: (Said | Tool entry, Integer from, Array[Scrollback::Line] lines) -> void
+      def finished: (Tool tool, Tools::Result result) -> void
+      def finish_reply: () ?{ () -> String } -> void
+      def settle: () -> void
+      def shown: (Integer width, Integer height, ?at: Float?) -> Array[Scrollback::Shown]
+      def rows_of: (Said | Tool entry, Integer count) -> Array[Ratatui::Line]
+      def entries: () -> Array[entry]
+
+      private
+
+      def open_block?: (Integer block) -> bool
+      def read: (Integer block) -> entry?
+      def close: (Said | Tool entry) -> bool
+      def attach: (Integer block, Symbol kind) { () -> String } -> void
+      def animate: (Integer width, Float at) -> void
+      def layout: (Scrollback::Line line, Integer width) -> Array[Array[Cells::run]]
+      def picture: (Integer width) -> Array[Array[Cells::run]]
+      def banner_room: () -> Integer
     end
   end
 end

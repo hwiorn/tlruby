@@ -1,0 +1,79 @@
+module TLRuby
+  module TUI
+    # The buttons that belong to blocks of the conversation.
+    class Buttons
+      class Definition
+        attr_reader action: Symbol
+        attr_reader label: String
+        attr_reader done: String
+        attr_reader on: Array[Symbol]
+
+        def self.new: (action: Symbol, label: String, done: String, on: Array[Symbol]) -> Definition
+      end
+
+      # A button of one block.
+      class Press
+        attr_reader block: Integer
+        attr_reader action: Symbol
+
+        def self.new: (block: Integer, action: Symbol) -> Press
+      end
+
+      # A button where it is drawn. +state+ is :idle, :done or :failed.
+      class Placement
+        attr_reader press: Press
+        attr_reader row: Integer
+        attr_reader column: Integer
+        attr_reader width: Integer
+        attr_reader text: String
+        attr_reader state: Symbol
+
+        def self.new: (press: Press, row: Integer, column: Integer, width: Integer, text: String, state: Symbol) -> Placement
+      end
+
+      # What a button says for a while after it was pressed.
+      class Said
+        attr_reader text: String?
+        attr_reader state: Symbol
+        attr_reader over: Float
+
+        def self.new: (text: String?, state: Symbol, over: Float) -> Said
+      end
+
+      HOLD_SECONDS: Float
+      GAP: Integer
+      KINDS: Array[Symbol]
+
+      @scrollback: Scrollback
+      @width: ^(String) -> Integer
+      @definitions: Hash[Symbol, Definition]
+      @blocks: Hash[Integer, [Symbol, ^() -> String?]]
+      @said: Hash[Press, Said]
+      @placed: Array[Placement]
+      @held: Press?
+
+      def initialize: (Scrollback scrollback, width: ^(String) -> Integer) -> void
+      def define: (Symbol action, label: String, ?done: String, ?on: Array[Symbol]) -> void
+      def attach: (Integer block, Symbol kind) { () -> String? } -> void
+      def clear: () -> void
+      def source: (Integer block) -> String?
+      def placements: (Array[Scrollback::Place] rows, Integer columns) -> Array[Placement]
+      def at: (Integer column, Integer row) -> Press?
+      def press: (Integer column, Integer row) -> bool
+      def held?: () -> bool
+      def release: (Integer column, Integer row) -> Press?
+      def done: (Press press, Float now, ?reason: String?) -> void
+      def due: () -> Float?
+      def expire: (Float now) -> bool
+
+      private
+
+      def buttons: (Integer block, Symbol kind) -> Array[[Press, String, Integer, Symbol]]
+      def line_up: (Array[[Press, String, Integer, Symbol]] buttons, Integer row, Integer room, Integer columns) -> Array[Placement]
+      def spot: (Array[Scrollback::Place] rows, Integer block, Array[Integer] indices, Array[[Press, String, Integer, Symbol]] buttons, Integer columns) -> [Integer, Integer]?
+      def free: (Scrollback::Place place, Integer columns) -> Integer
+      def display: (String text) -> Integer
+      def separator: (Array[Scrollback::Place] rows, Integer index) -> Integer?
+    end
+  end
+end

@@ -73,6 +73,12 @@ module TLRuby
       FRONT_MATTER: Regexp
       IMPORT: Regexp
       MARKS: Regexp
+      BACKTICK: Integer
+      LESS_THAN: Integer
+      HYPHEN: Integer
+      COMMENT_OPEN: Integer
+      COMMENT_END: Integer
+      BLANK_LINE: Integer
       FENCE: Regexp
       LIST_ITEM: Regexp
       ALWAYS_APPLY: Regexp
@@ -122,8 +128,8 @@ module TLRuby
       def named_paths: (Entry entry) -> Array[String]
       def prose: (String text) -> String
       def without_spans: (String text) -> String
-      def marks_of: (String text) -> Array[[Integer, String]]
-      def stops_of: (Array[[Integer, String]] marks, Integer size) -> Array[Integer?]
+      def marks_of: (String text) -> [Array[Integer], Array[Integer]]
+      def stops_of: (Array[Integer] froms, Array[Integer] kinds, Integer size) -> Array[Integer?]
       def flat: (Entry entry) -> Array[Entry]
       def shadowed: (String cwd) -> String?
       def git_of: (String folder) -> [String, String]?

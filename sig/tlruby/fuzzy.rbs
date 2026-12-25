@@ -6,6 +6,8 @@ module TLRuby
     MASK: String
     WIDE_SPACE: Regexp
     WIDE_SPACE_LEAD: Regexp
+    LEAD_BYTES: String
+    CONTINUATION_BYTES: String
 
     class Match
       attr_reader score: Float
@@ -37,7 +39,6 @@ module TLRuby
         attr_reader scores: Array[Float | false | nil]
 
         def initialize: (Token token, Array[Float | false | nil] scores) -> void
-        def at: (Integer place, String lower) -> (Float | false)
       end
 
       @items: Array[T]
@@ -65,7 +66,9 @@ module TLRuby
 
       @text: String
       @chars: Array[String]
+      @head: String
       @anchor: String
+      @whole: bool
       @at_boundary: Regexp?
       @after: Array[bool]
       @runs: Array[Float?]
@@ -80,6 +83,7 @@ module TLRuby
       def overtaken?: (String lower, Integer start, Integer later) -> bool
       def run_score: (String lower, Integer start) -> Float
       def starts?: (String lower, Integer place) -> bool
+      def at_boundary: (String lower, Integer at) -> Integer?
     end
 
     # A word of a query, also read with its letters and digits the other way.

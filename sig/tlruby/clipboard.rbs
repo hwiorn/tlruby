@@ -1,0 +1,76 @@
+module TLRuby
+  # The system clipboard, through the programs the system has for it.
+  class Clipboard
+    interface _Which
+      def call: (String name) -> String?
+    end
+
+    type way = [Array[String], Hash[String, String]]
+
+    class Written
+      attr_reader sequence: String?
+      attr_reader note: String?
+      attr_reader failure: String?
+
+      def initialize: (?sequence: String?, ?note: String?, ?failure: String?) -> void
+    end
+
+    class Broken < StandardError
+    end
+
+    class Cancelled < StandardError
+    end
+
+    # One run of one program.
+    class Program
+      POLL_SECONDS: Float
+
+      @name: String
+      @argv: Array[String]
+      @env: Hash[String, String]
+      @pending: String
+      @waiter: Process::Waiter?
+      @pid: Integer?
+
+      def initialize: (Array[String] argv, env: Hash[String, String], input: String) -> void
+      def finish: (Numeric seconds, Tools::_Signal? signal) -> void
+
+      private
+
+      def wait: (Numeric seconds, Tools::_Signal? signal, IO input, IO stdin) -> void
+      def feed: (IO stdin) -> void
+      def spawn: (IO input) -> Integer
+      def ended: () -> void
+      def stop: () -> void
+      def now: () -> Float
+    end
+
+    SECONDS: Float
+    OSC52_CHARACTERS: Integer
+    NO_PROGRAM: String
+    WINDOWS_WRITE: String
+
+    @env: Hash[String, String]
+    @platform: String
+    @which: _Which
+    @seconds: Numeric
+
+    def initialize: (?env: Hash[String, String], ?platform: String, ?which: _Which?, ?seconds: Numeric) -> void
+    def write: (String text, ?signal: Tools::_Signal?) -> Written?
+
+    private
+
+    def outcome: (String text, bool copied, bool none, String? reason) -> Written
+    def osc52: (String text) -> String?
+    def writers: () -> Array[way]
+    def mac?: () -> bool
+    def wsl?: () -> bool
+    def wayland?: () -> bool
+    def x11?: () -> bool
+    def remote?: () -> bool
+    def set?: (String name) -> bool
+    def program?: (String name) -> bool
+    def installed: (String name) -> String?
+    def run: (Array[String] argv, Tools::_Signal? signal, input: String, env: Hash[String, String]) -> void
+  end
+end

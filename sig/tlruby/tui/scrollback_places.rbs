@@ -1,0 +1,23 @@
+module TLRuby
+  module TUI
+    class Scrollback
+      # A drawn row with the block its line is in and the place of the line in
+      # that block, which stay the same while blocks before it grow.
+      class Place
+        attr_reader block: Integer
+        attr_reader offset: Integer
+        attr_reader shown: Shown
+
+        def self.new: (block: Integer, offset: Integer, shown: Shown) -> Place
+      end
+
+      def places: (Array[Shown] shown) -> Array[Place]
+      def line_of: (Integer block, Integer offset) -> Integer?
+      def lines_of: (Integer block) -> Integer
+      def head: (Integer block) -> Integer?
+      def open?: (Integer block) -> bool
+      def pin: (Place place) -> void
+      def more_below?: (Place place) -> bool
+    end
+  end
+end

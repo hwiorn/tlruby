@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "test_helper"
+require "json"
 require "tlruby"
 
 # What the program knows of the models it can ask. The expected values are those
