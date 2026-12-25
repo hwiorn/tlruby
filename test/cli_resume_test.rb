@@ -72,6 +72,47 @@ class CliResumeTest < Minitest::Test
     assert_equal 0, left(screen)
   end
 
+  # A link to nothing, which also stands for a file that vanishes while the
+  # folder is read, a pipe, and a file nobody may read.
+  def spoil(folder)
+    File.symlink(File.join(folder, "gone"), File.join(folder, "2099-dangling.jsonl"))
+    File.mkfifo(File.join(folder, "2099-pipe.jsonl"))
+    shut = File.join(folder, "2099-shut.jsonl")
+    File.write(shut, "x")
+    File.chmod(0o000, shut)
+  end
+
+  def test_what_cannot_be_read_in_the_session_folder_is_passed_over
+    with_sessions do |home, project|
+      spoil(session_folder(home, project))
+
+      [["-c"], ["--resume", ALONE], ["--session", ALONE]].each do |args|
+        run_tlruby(home, project, *args, "-p", "more") do |out, err, status, _|
+          assert_equal [0, "again\n"], [status, out], "#{args}: #{err}"
+        end
+      end
+      require "tlruby/session/list"
+      listed = TLRuby::Session::List.new(session_folder(home, project)).all.map(&:id)
+      assert_equal [FIRST, TWIN, ALONE].sort, listed.sort
+    end
+  end
+
+  def test_a_folder_of_other_sessions_that_cannot_be_read_is_passed_over
+    require "tlruby/session/list"
+    with_sessions do |home, project|
+      shut = File.join(File.dirname(session_folder(home, project)), "--shut--")
+      Dir.mkdir(shut, 0o000)
+      begin
+        assert_refused(home, project, ["--session", "ffff", "-p", "more"], "No session found matching 'ffff'")
+        everywhere = TLRuby::Session::List.browse(session_folder(home, project), cwd: File.realpath(project),
+                                                                                  chosen: false, everywhere: true)
+        assert_equal [FIRST, TWIN, ALONE].sort, everywhere.all.map(&:id).sort
+      ensure
+        File.chmod(0o700, shut)
+      end
+    end
+  end
+
   def test_a_full_id_opens_that_session
     with_sessions do |home, project|
       assert_goes_on(home, project, TWIN, "twin question")

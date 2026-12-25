@@ -4,6 +4,8 @@ module TLRuby
     # untyped: what the plugin was given, see Watch::report.
     @report: ^(String where, String owner, String text, Exception? error, untyped data) -> void
     @clock: ^() -> Float
+    @processor: ^() -> Float
+    @own: Hash[String, bool]
     @slots: TUI::Slots?
     @parts: TUI::Parts?
     @effects: TUI::EffectSlots?
@@ -24,7 +26,8 @@ module TLRuby
 
     private
 
-    def watch: (String where) -> Watch
+    def watch: (String where, ^() -> Float clock, ?waited: (^() -> Float)?, ?spared: Hash[String, bool]) -> Watch
+    def drawing_watch: () -> Watch
   end
 
   module Plugin

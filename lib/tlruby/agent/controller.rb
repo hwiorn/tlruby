@@ -92,9 +92,11 @@ module TLRuby
 
     # Decides after every turn. It reads no clock and writes nothing: everything
     # comes in with the turn, and recording the verdict is the caller's. All it
-    # keeps is what the latest turns called.
+    # keeps is what the latest turns called, and how many of them were cut.
     class Controller
       TRUNCATED = "Response was truncated: the model reached its output token limit."
+      # What to do about calls that keep being cut.
+      SMALLER = "do the work in smaller pieces, such as a short first write and edits that add to it"
 
       # @dynamic limits
       attr_reader :limits
@@ -103,6 +105,8 @@ module TLRuby
         @limits = limits
         repeats = limits.repeats
         @repetition = Repetition.new(repeats) if repeats
+        # The latest turns in a row whose calls were refused as cut short.
+        @cut = 0
       end
 
       # The verdict that forbids another request, if a limit is used up.
@@ -126,6 +130,7 @@ module TLRuby
         repetition = @repetition
         repeats = limits.repeats
         return unless repetition && repeats && repeats > 2 && !turn.calls.empty?
+        return cut_warning(repeats) if cut?(turn) && cut_count(turn) == repeats - 1
 
         streak = repetition.peek(Repetition.signature(turn.calls), fresh: turn.prompted)
         # Exactly this length, so it is said once.
@@ -145,18 +150,38 @@ module TLRuby
         elsif turn.calls.empty? && !turn.queued
           finished(turn)
         else
-          admit(spent: turn.spent, seconds: turn.seconds) || circling(turn, streak) || going_on(turn)
+          admit(spent: turn.spent, seconds: turn.seconds) || cut_off(turn) || circling(turn, streak) || going_on(turn)
         end
       end
 
       private
 
       def remember(turn)
+        @cut = cut?(turn) ? cut_count(turn) : 0
         repetition = @repetition
         return unless repetition
 
         repetition.clear if turn.prompted || turn.calls.empty?
         repetition.observe(Repetition.signature(turn.calls)) unless turn.calls.empty?
+      end
+
+      def cut?(turn) = turn.stop_reason == "length" && !turn.calls.empty?
+
+      # The cut turns in a row, +turn+ among them. A message starts them again.
+      def cut_count(turn) = (turn.prompted ? 0 : @cut) + 1
+
+      # Changed arguments are no progress when no call of them ever runs.
+      def cut_off(turn)
+        repeats = limits.repeats
+        return unless repeats && @cut >= repeats
+
+        Verdict.new(:blocked, "#{@cut} replies in a row were cut at the output limit, so their tool calls never " \
+                              "ran. Ask to #{SMALLER}: #{turn.spent}")
+      end
+
+      def cut_warning(repeats)
+        "[tlruby: #{repeats - 1} replies in a row were cut at the output limit. The run stops if it happens " \
+          "once more. Now #{SMALLER}.]"
       end
 
       def finished(turn)
