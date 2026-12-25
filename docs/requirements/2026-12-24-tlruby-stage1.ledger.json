@@ -6400,6 +6400,92 @@
       ]
     },
     {
+      "id": "REQ-STEER-2",
+      "title": "쌓인 메시지는 다음 요청에 순서대로 모두 들어간다",
+      "level": "L2",
+      "origin": "user_confirmed",
+      "source_ref": "docs/interviews/2026-12-24-tlruby-design.md#메시지-전달-시점",
+      "observation": {
+        "given": "일하는 도중에 메시지를 여러 개 보냈다",
+        "when": "그 차례의 도구가 모두 끝나 다음 요청을 만든다",
+        "then": "기다리던 메시지가 친 순서대로 한 요청에 모두 들어가 각각의 사용자 메시지로 저장되며, Alt+Enter로 보낸 것은 일이 끝난 뒤에 하나씩 들어간다"
+      },
+      "rows": [
+        {
+          "lens": "input_classes",
+          "closure": {
+            "kind": "test",
+            "ref": "test/steering_test.rb",
+            "cases": [
+              "메시지 하나",
+              "서로 반대되는 메시지 둘",
+              "그림이 있는 메시지",
+              "메시지와 Alt+Enter로 보낸 메시지가 섞임"
+            ]
+          }
+        },
+        {
+          "lens": "state_order",
+          "closure": {
+            "kind": "test",
+            "ref": "test/steering_test.rb",
+            "cases": [
+              "전달 전에 Alt+Up으로 되돌림",
+              "전달 전에 Esc로 멈춤",
+              "요약하는 동안 보냄",
+              "요청을 만드는 순간에 보냄"
+            ]
+          }
+        },
+        {
+          "lens": "dependency_failure",
+          "closure": {
+            "kind": "test",
+            "ref": "test/steering_test.rb",
+            "cases": [
+              "모아 넣으면 컨텍스트를 넘을 때 먼저 요약함"
+            ]
+          }
+        },
+        {
+          "lens": "trust_boundary",
+          "closure": {
+            "kind": "out_of_scope",
+            "reason": "사용자가 직접 친 글이며 새로 읽는 바깥 입력이 없다"
+          }
+        },
+        {
+          "lens": "cost",
+          "closure": {
+            "kind": "test",
+            "ref": "test/steering_test.rb",
+            "cases": [
+              "메시지 수와 관계없이 안내는 한 번만 붙음"
+            ]
+          }
+        },
+        {
+          "lens": "observability",
+          "closure": {
+            "kind": "test",
+            "ref": "test/steering_test.rb",
+            "cases": [
+              "전달된 메시지는 대기 표시에서 사라지고 대화에 나온다"
+            ]
+          }
+        },
+        {
+          "lens": "reach",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/steering_test.rb",
+            "depth": "e2e",
+            "environment": "가짜 LLM 서버와 PTY에서 실제 exe/tlruby 실행"
+          }
+        }
+      ]
+    },
+    {
       "id": "REQ-THEME-1",
       "title": "밝은, 어두운, 시스템 테마를 고른다",
       "level": "L2",
@@ -8792,7 +8878,8 @@
     "docs/requirements/2026-12-26-tlruby-export.allium",
     "docs/requirements/2026-12-26-tlruby-prompt.allium",
     "docs/requirements/2026-12-26-tlruby-builtin-skills.allium",
-    "docs/requirements/2026-12-26-tlruby-diff-view.allium"
+    "docs/requirements/2026-12-26-tlruby-diff-view.allium",
+    "docs/requirements/2026-12-26-tlruby-delivery.allium"
   ],
   "approvals": [
     {
