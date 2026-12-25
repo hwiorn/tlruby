@@ -6507,8 +6507,8 @@
             "kind": "test",
             "ref": "test/tui/pickers_test.rb",
             "cases": [
-              "목록이 비어 있음",
-              "검색어로 거르기"
+              "목록이 비어 있음 -> test_an_empty_list_says_so_and_chooses_nothing",
+              "검색어로 거르기 -> test_typing_narrows_the_list_and_erasing_widens_it"
             ]
           }
         },
@@ -6518,7 +6518,7 @@
             "kind": "test",
             "ref": "test/tui/pickers_test.rb",
             "cases": [
-              "실행 중에 모델 변경"
+              "실행 중에 모델 변경 -> test_a_run_takes_the_model_chosen_while_it_goes_on"
             ]
           }
         },
@@ -6528,7 +6528,7 @@
             "kind": "test",
             "ref": "test/tui/pickers_test.rb",
             "cases": [
-              "깨진 세션 파일이 섞여 있음"
+              "깨진 세션 파일이 섞여 있음 -> test_broken_session_files_are_left_out_and_counted"
             ]
           }
         },
@@ -6545,7 +6545,7 @@
             "kind": "test",
             "ref": "test/tui/pickers_test.rb",
             "cases": [
-              "세션 1,000개 목록이 500ms 이하"
+              "세션 1,000개 목록이 500ms 이하 -> test_a_thousand_sessions_are_listed_within_500_ms"
             ]
           }
         },
@@ -6961,6 +6961,12 @@
       "approval": "SPECCHG-20261225-RETRY",
       "ids": [
         "REQ-LLM-4"
+      ]
+    },
+    {
+      "approval": "SPECCHG-20261224-TEST-NAMES",
+      "ids": [
+        "REQ-TUI-12"
       ]
     }
   ]
