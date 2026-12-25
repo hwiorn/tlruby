@@ -52,6 +52,23 @@ class ConfigTest < Minitest::Test
     [out, err, status.exitstatus]
   end
 
+  def test_the_status_area_setting_is_read_and_a_project_says_over_the_user
+    assert_equal TLRuby::Mods::StatusArea::DEFAULTS, load_config.status_area
+    user_file("settings.json", { "statusArea" => { "enabled" => false } })
+    refute load_config.status_area.enabled
+    project_file("settings.json", { "statusArea" => { "items" => ["model"] } })
+
+    assert_equal [true, [:model]], load_config.status_area.then { [it.enabled, it.items] }
+  end
+
+  def test_a_wrong_status_area_setting_is_warned_about_and_stops_nothing
+    user_file("settings.json", { "statusArea" => { "look" => "neon" } })
+    config = load_config
+
+    assert_includes config.notices.join("\n"), "statusArea.look must be gem or words"
+    assert_equal TLRuby::Mods::StatusArea::DEFAULTS, config.status_area
+  end
+
   def test_without_files_the_environment_and_the_defaults_are_used
     config = load_config({ "ANTHROPIC_API_KEY" => "sk-env" })
     anthropic = config.connection("anthropic")

@@ -1,0 +1,41 @@
+module TLRuby
+  module Mods
+    class StatusArea
+      class Colors < Data
+        # Red, green and blue, each from 0 to 255.
+        type rgb = Array[Integer]
+
+        attr_reader text: rgb?
+        attr_reader dim: rgb
+        attr_reader accent: rgb
+        attr_reader ruby: rgb
+        attr_reader added: rgb
+        attr_reader removed: rgb
+        attr_reader warn: rgb?
+        attr_reader empty: rgb
+        attr_reader bar: Array[rgb]
+        attr_reader ribbon: Array[rgb]
+        attr_reader ribbon_text: Array[rgb]
+        attr_reader alert: rgb
+        attr_reader alert_text: rgb
+
+        def initialize: (text: rgb?, dim: rgb, accent: rgb, ruby: rgb, added: rgb, removed: rgb, warn: rgb?,
+                         empty: rgb, bar: Array[rgb], ribbon: Array[rgb], ribbon_text: Array[rgb], alert: rgb,
+                         alert_text: rgb) -> void
+        def self.new: (text: rgb?, dim: rgb, accent: rgb, ruby: rgb, added: rgb, removed: rgb, warn: rgb?,
+                       empty: rgb, bar: Array[rgb], ribbon: Array[rgb], ribbon_text: Array[rgb], alert: rgb,
+                       alert_text: rgb) -> instance
+        def self.members: () -> Array[Symbol]
+        def with: (?text: rgb?, ?dim: rgb, ?accent: rgb, ?ruby: rgb, ?added: rgb, ?removed: rgb, ?warn: rgb?,
+                   ?empty: rgb, ?bar: Array[rgb], ?ribbon: Array[rgb], ?ribbon_text: Array[rgb], ?alert: rgb,
+                   ?alert_text: rgb) -> Colors
+
+        DARK: Colors
+        LIGHT: Colors
+        UNKNOWN: Colors
+
+        def self.of: (Symbol? background) -> Colors
+      end
+    end
+  end
+end

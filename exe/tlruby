@@ -3,4 +3,10 @@
 
 require_relative "../lib/tlruby"
 
-exit TLRuby::CLI.run(ARGV)
+begin
+  exit TLRuby::CLI.run(ARGV)
+rescue LoadError => error
+  # A checkout started here has no load path for the gems of its bundle.
+  gem = error.path.to_s[%r{\A(?:async|ratatui)(?=/|\z)}] or raise
+  abort "tlruby: cannot load the gem #{gem}: start a checkout with its bin/tlruby, after `bundle install` there"
+end

@@ -145,7 +145,31 @@ module TestMods
     def apply(context) = context.on("tool_call", limit: 30) { |_event| sleep 30 }
   end
 
-  ALL = [Notes, Boxed, Talk, Shine, Broken, Crashbox, Keeper, Bar, Recorder, Guard, Slow]
+  # Shows what the program says of the conversation, which any plugin may hear.
+  class Values
+    def name = "values"
+
+    def apply(context)
+      said = [] #: Array[String]
+      handle = context.screen.place(:notices) { |_state, _width, _room| said.map { |text| [[text, :note]] } }
+      context.hook("status_values") do |values|
+        said.replace(["told #{values[:provider]} of #{values[:context_window]} for #{values[:model_name]}",
+                      "holds #{values[:context_tokens].inspect}, cost #{values[:cost]&.round(4).inspect}"])
+        handle.changed
+      end
+    end
+  end
+
+  # Fails on those values, before whoever hears them after it.
+  class BadValues
+    def name = "bad_values"
+
+    def apply(context)
+      context.hook("status_values") { |_values| raise "no use for these values" }
+    end
+  end
+
+  ALL = [Notes, Boxed, Talk, Shine, Broken, Crashbox, Keeper, Bar, Recorder, Guard, Slow, Values, BadValues]
         .to_h { |mod| [mod.new.name, mod] }.freeze
 
   def self.named(names) = names.split(",").map { |name| ALL.fetch(name).new }

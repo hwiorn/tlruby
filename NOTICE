@@ -50,6 +50,7 @@ their test cases. Also the extension events that plugin hooks follow: their
 names, order, values and answers (packages/coding-agent/docs/extensions.md and
 src/core/extensions/types.ts), in lib/tlruby/pi_hooks. The footer is also
 followed by the status line that plugins may replace (lib/tlruby/tui/parts.rb).
+Also the test cases of the footer's branch lookup (test/git_state_test.rb).
 
 MIT License
 

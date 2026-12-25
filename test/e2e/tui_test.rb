@@ -202,13 +202,13 @@ class TUIEndToEndTest < Minitest::Test
       ready(screen)
       times = Array.new(rounds) do |round|
         ask(screen, "look #{round}")
-        screen.wait_until("the tool never showed") { screen.lines.last.include?(call.first) }
+        screen.wait_until("the tool never showed") { status_row(screen).include?(call.first) }
         # Long enough for the file to be read, and much less than a resize takes.
         sleep 0.1
-        assert_includes screen.lines.last, call.first, "the image was resized before esc could be pressed"
+        assert_includes status_row(screen), call.first, "the image was resized before esc could be pressed"
         timed do
           screen.key(:esc)
-          screen.wait_until("esc did not return the screen") { !screen.lines.last.include?("esc") }
+          screen.wait_until("esc did not return the screen") { !status_row(screen).include?("esc") }
         end
       end
       ask(screen, "go on")
@@ -259,11 +259,11 @@ class TUIEndToEndTest < Minitest::Test
       times = Array.new(rounds) do |round|
         ask(screen, "wait #{round}")
         group = command_started(File.join(project, "pid#{round}"))
-        screen.wait_until("the run never showed") { screen.lines.last.include?("esc") }
+        screen.wait_until("the run never showed") { status_row(screen).include?("esc") }
         timed do
           screen.key(:esc)
           screen.wait_until("esc did not stop the run") do
-            !group_alive?(group) && !screen.lines.last.include?("esc") && screen.text.include?("Operation aborted")
+            !group_alive?(group) && !status_row(screen).include?("esc") && screen.text.include?("Operation aborted")
           end
         end
       end
@@ -422,7 +422,7 @@ class TUIEndToEndTest < Minitest::Test
       screen.wait_for("Cleared · ↑ to restore")
       screen.type("\e[A")
       screen.wait_until("up did not bring the draft back, or the note stayed") do
-        screen.input_lines == ["later", "", "draft"] && !screen.lines.last.include?("restore")
+        screen.input_lines == ["later", "", "draft"] && !status_row(screen).include?("restore")
       end
 
       assert_equal 1, server.requests.size
@@ -450,7 +450,7 @@ class TUIEndToEndTest < Minitest::Test
       pressed = Process.clock_gettime(Process::CLOCK_MONOTONIC)
       # The model comes back to the row with the frame that takes the hint away.
       screen.wait_until("the hint stayed") do
-        !screen.text.include?("Ctrl+C again") && screen.lines.last.include?("claude-opus-5-5")
+        !screen.text.include?("Ctrl+C again") && status_row(screen).include?("Opus 5.5")
       end
 
       assert_operator Process.clock_gettime(Process::CLOCK_MONOTONIC) - pressed, :>=, 1.5
@@ -521,17 +521,26 @@ class TUIEndToEndTest < Minitest::Test
   end
 
   def test_the_status_line_shows_what_the_replies_cost
-    with_screen(says("answered")) do |screen, _server|
-      ready(screen)
-      ask(screen, "go")
-      answered(screen, "answered")
-      screen.wait_until("the cost is not shown") { screen.lines.last.match?(/\$\d+\.\d{3}/) }
-      quit(screen)
+    with_home do |home|
+      # The plain line, which says thousandths of a dollar.
+      settings = File.join(home, ".tlruby", "agent", "settings.json")
+      FileUtils.mkdir_p(File.dirname(settings))
+      File.write(settings, JSON.generate("statusArea" => { "enabled" => false }))
+      with_screen(says("answered"), home: home) do |screen, _server|
+        ready(screen)
+        ask(screen, "go")
+        answered(screen, "answered")
+        screen.wait_until("the cost is not shown") { screen.lines.last.match?(/\$\d+\.\d{3}/) }
+        quit(screen)
+      end
     end
   end
 
+  # The status row. The second row of the status area stands under it.
+  def status_row(screen) = screen.lines[-2]
+
   # The five cells of the icon at the start of the status row.
-  def icon(screen) = screen.styled.last[1, 5]
+  def icon(screen) = screen.styled[-2][1, 5]
 
   # The 24 bit colours of +cells+.
   def shades(cells) = cells.flat_map { |_, pen| [pen.fg, pen.bg] }.grep(Array)
@@ -584,7 +593,7 @@ class TUIEndToEndTest < Minitest::Test
         ["the words of the status row", "the gem of the running tool", "the ruby"].each_with_index do |what, part|
           assert_operator seen.map { |one| one[part] }.uniq.size, :>=, 4, "#{what} stands still"
         end
-        screen.wait_until("the elapsed time never moved on") { screen.lines.last.include?("2s") }
+        screen.wait_until("the elapsed time never moved on") { status_row(screen).include?("2s") }
         abort_and_quit(screen)
       end
     end
@@ -644,7 +653,7 @@ class TUIEndToEndTest < Minitest::Test
       sleep 1.0
 
       assert_equal before, screen.bytes, "something moved"
-      assert_includes screen.lines.last, "esc to interrupt"
+      assert_includes status_row(screen), "esc to interrupt"
       abort_and_quit(screen)
     end
   end
@@ -666,7 +675,7 @@ class TUIEndToEndTest < Minitest::Test
           screen.wait_for("motion must be", "the unknown value was not said")
           running(screen)
 
-          assert_match(/\A ⬥ /, screen.lines.last)
+          assert_match(/\A ⬥ /, status_row(screen))
           refute_includes screen.output, "38;2;"
           abort_and_quit(screen)
         end
@@ -2540,6 +2549,8 @@ class TUIEndToEndTest < Minitest::Test
   # ledger: REQ-SLOT-2 reach
   def test_a_place_that_fails_is_told_once_and_the_screen_goes_on
     with_kept_folders do |home, project|
+      # What the log holds of plugins is the broken one's alone.
+      write_settings(home, { "statusArea" => { "enabled" => false } })
       with_mods("broken", says("answer-one"), says("answer-two"), home: home, project: project,
                                                                    cols: 120) do |screen, _server|
         ready(screen)
@@ -2726,4 +2737,146 @@ class TUIEndToEndTest < Minitest::Test
       end
     end
   end
+
+  # Yields a project on the branch +name+, as the files of its repository say.
+  def with_branch(name = "feature/stage1")
+    Dir.mktmpdir("tlruby-status") do |project|
+      FileUtils.mkdir_p(File.join(project, ".git"))
+      File.write(File.join(project, ".git", "HEAD"), "ref: refs/heads/#{name}\n")
+      yield project
+    end
+  end
+
+  def top_of_the_box(screen) = screen.lines.index { |line| line.start_with?("───") }
+
+  # ledger: REQ-STATUS-1 reach
+  def test_the_status_area_shows_the_model_the_branch_the_context_the_cache_and_the_cost
+    usage = { input_tokens: 1_000, cache_read_input_tokens: 9_000, output_tokens: 1 }
+    reply = FakeLLM.reply([FakeLLM.message_start(usage), *FakeLLM.text_block(0, "answer-one"), *FakeLLM.message_end],
+                          pause: 0.3)
+    with_branch do |project|
+      with_screen(reply, project: project, rows: 30) do |screen, _server|
+        ready(screen)
+        screen.wait_for("⎇ feature/stage1", "the branch is missing from the status area")
+        screen.wait_for("◆ Opus 5.5 high", "the model is missing from the status area")
+        screen.wait_for("$0.00", "nothing spent yet was not said")
+        box = top_of_the_box(screen)
+        ask(screen, "hello")
+        screen.type("next")
+        screen.wait_until("the draft never showed") { screen.input_lines == ["next"] }
+        assert_equal box, top_of_the_box(screen), "typing while a reply arrives moved the input box"
+        answered(screen, "answer-one")
+        screen.wait_for("cache 90%", "the cache share was never shown")
+
+        assert_includes screen.lines[-2], "1% 10k/1.0M"
+        assert_match(/\$0\.01 +cache 90%/, screen.lines[-1])
+        assert_equal box, top_of_the_box(screen), "the reply's figures moved the input box"
+        screen.key(:ctrl_c)
+        ask(screen, "/new")
+        screen.wait_for("New session started")
+        screen.wait_until("a new session kept the figures of the old one") do
+          screen.lines[-1].include?("$0.00") && !screen.lines[-2].include?("10k") && !screen.lines[-1].include?("cache")
+        end
+        screen.type(CTRL_P)
+        screen.wait_until("the new model was never shown") do
+          screen.lines[-2].include?("◆") && !screen.lines[-2].include?("Opus 5.5")
+        end
+        quit(screen)
+      end
+    end
+  end
+
+  # ledger: REQ-STATUS-1 reach
+  def test_a_branch_moved_in_the_external_editor_shows_when_the_terminal_comes_back
+    with_branch do |project|
+      editor = File.join(project, "move-the-branch")
+      File.write(editor, "#!/bin/sh\necho 'ref: refs/heads/moved' > '#{File.join(project, ".git", "HEAD")}'\n")
+      File.chmod(0o755, editor)
+      with_screen(env: { "VISUAL" => editor }, project: project) do |screen, _server|
+        ready(screen)
+        screen.wait_for("⎇ feature/stage1")
+        screen.key(:ctrl_g)
+        screen.wait_for("⎇ moved", "the branch stayed as it was")
+        quit(screen)
+      end
+    end
+  end
+
+  # ledger: REQ-STATUS-1 reach
+  def test_a_low_screen_has_one_row_of_status
+    with_branch do |project|
+      with_screen(says("answer-one"), project: project, rows: 12) do |screen, _server|
+        ready(screen)
+        screen.wait_for("⎇ feature/stage1")
+        ask(screen, "hello")
+        screen.wait_until("the cost never joined the row") do
+          screen.lines.last.include?("⎇ feature/stage1") && screen.lines.last.include?("$0.00")
+        end
+        quit(screen)
+      end
+    end
+  end
+
+  # ledger: REQ-STATUS-1 reach
+  def test_the_status_area_stays_when_the_hooks_of_plugins_are_disabled_and_goes_by_its_own_setting
+    with_branch do |project|
+      with_home do |home|
+        settings = File.join(home, ".tlruby", "agent", "settings.json")
+        FileUtils.mkdir_p(File.dirname(settings))
+        File.write(settings, JSON.generate("disableAllHooks" => true))
+        with_screen(home: home, project: project) do |screen, _server|
+          ready(screen)
+          screen.wait_for("◆ Opus 5.5", "disableAllHooks turned off a built-in mod")
+          quit(screen)
+        end
+        File.write(settings, JSON.generate("statusArea" => { "enabled" => false }))
+        with_screen(home: home, project: project) do |screen, _server|
+          ready(screen)
+          screen.wait_until("the plain line never showed") { screen.lines.last.include?("claude-opus-5-5 · high") }
+          refute_match(/◆|⎇|cache/, screen.lines.last(3).join)
+          quit(screen)
+        end
+      end
+    end
+  end
+
+  # ledger: REQ-STATUS-2 reach
+  def test_the_rate_limit_of_a_response_is_shown_with_the_time_until_it_starts_over
+    headers = { "anthropic-ratelimit-tokens-limit" => "1000", "anthropic-ratelimit-tokens-remaining" => "410",
+                "anthropic-ratelimit-tokens-reset" => (Time.now + 7980).utc.strftime("%Y-%m-%dT%H:%M:%SZ") }
+    events = FakeLLM.text_events("answer-one").map { |event| FakeLLM.sse(event) }
+    with_screen(FakeLLM.raw(*events, headers: headers), rows: 30) do |screen, _server|
+      ready(screen)
+      ask(screen, "hello")
+      screen.wait_for(/rate 59% · 2h 1[23]m/, "the limit was never shown")
+      quit(screen)
+    end
+  end
+
+  # ledger: REQ-STATUS-2 reach
+  def test_a_wait_for_a_usage_limit_is_shown_in_the_status_area
+    with_screen(limited(90), rows: 30) do |screen, _server|
+      ready(screen)
+      ask(screen, "hello")
+      screen.wait_for("esc to stop waiting", "the wait lost its key")
+      screen.wait_for(/usage 100% · 0h [12]m used up/, "the limit waited for was not in the status area")
+      screen.key(:esc)
+      screen.wait_until("the limit stayed after the wait ended") { !screen.text.include?("used up") }
+      quit(screen)
+    end
+  end
+
+  # The event a status area reads is any plugin's to hear.
+  def test_any_plugin_is_told_the_values_of_the_conversation_and_one_that_raises_stops_nothing
+    with_mods("bad_values,values", says("answer-one"), rows: 30, cols: 100) do |screen, _server|
+      ready(screen)
+      screen.wait_for("told anthropic of 1000000 for Claude Opus 5.5", "the values never came")
+      screen.wait_for("holds nil, cost 0.0")
+      ask(screen, "hello")
+      answered(screen, "answer-one")
+      screen.wait_for(/holds 17, cost 0\.0\d*[1-9]/, "the reply was not told of")
+      quit(screen)
+    end
+  end
 end
+
