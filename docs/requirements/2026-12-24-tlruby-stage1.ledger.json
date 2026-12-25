@@ -1161,12 +1161,12 @@
             "kind": "test",
             "ref": "test/instructions_test.rb",
             "cases": [
-              "GEMINI.md만 있음",
-              "AGENTS.md와 CLAUDE.md와 GEMINI.md가 함께 있음",
-              "copilot-instructions.md만 있음",
-              "항상 적용하는 cursor 규칙",
-              "CLAUDE.local.md를 더함",
-              "설정으로 바꾼 순서"
+              "GEMINI.md만 있음 -> test_a_folder_with_only_gemini_md_reads_it",
+              "AGENTS.md와 CLAUDE.md와 GEMINI.md가 함께 있음 -> test_agents_md_is_chosen_over_claude_md_and_gemini_md",
+              "copilot-instructions.md만 있음 -> test_copilot_instructions_are_read_when_no_main_file_is_there",
+              "항상 적용하는 cursor 규칙 -> test_only_the_cursor_rules_that_always_apply_are_read",
+              "CLAUDE.local.md를 더함 -> test_claude_local_md_is_added_to_the_chosen_file",
+              "설정으로 바꾼 순서 -> test_the_setting_context_files_changes_the_order_of_names"
             ]
           }
         },
@@ -1183,7 +1183,7 @@
             "kind": "test",
             "ref": "test/instructions_test.rb",
             "cases": [
-              "읽을 수 없는 파일은 건너뛰고 다음 이름을 읽음"
+              "읽을 수 없는 파일은 건너뛰고 다음 이름을 읽음 -> test_a_file_that_cannot_be_read_is_skipped_and_the_next_name_is_read"
             ]
           }
         },
@@ -1193,10 +1193,10 @@
             "kind": "test",
             "ref": "test/instructions_test.rb",
             "cases": [
-              "프로젝트 밖을 가리키는 @경로는 끌어오지 않고 알림",
-              "서로를 끌어오는 파일",
-              "프로젝트 밖을 가리키는 링크",
-              "지침 블록을 닫는 태그가 든 파일"
+              "프로젝트 밖을 가리키는 @경로는 끌어오지 않고 알림 -> test_an_import_that_points_outside_the_project_is_not_read_and_is_reported",
+              "서로를 끌어오는 파일 -> test_files_that_import_each_other_are_each_read_once",
+              "프로젝트 밖을 가리키는 링크 -> test_a_link_that_leads_outside_the_project_is_not_read_and_is_reported",
+              "지침 블록을 닫는 태그가 든 파일 -> test_a_closing_tag_in_an_imported_file_cannot_end_its_block"
             ]
           }
         },
@@ -1206,7 +1206,7 @@
             "kind": "test",
             "ref": "test/instructions_test.rb",
             "cases": [
-              "끌어온 내용까지 합친 크기에 한도가 있고 넘으면 알림"
+              "끌어온 내용까지 합친 크기에 한도가 있고 넘으면 알림 -> test_the_size_of_the_files_with_their_imports_is_limited_and_what_is_dropped_is_named"
             ]
           }
         },
@@ -1216,7 +1216,7 @@
             "kind": "test",
             "ref": "test/instructions_test.rb",
             "cases": [
-              "읽은 파일의 경로를 화면에 표시"
+              "읽은 파일의 경로를 화면에 표시 -> test_the_paths_of_the_files_that_were_read_are_listed_without_control_characters"
             ]
           }
         },
@@ -5162,12 +5162,12 @@
             "kind": "test",
             "ref": "test/tui/esc_test.rb",
             "cases": [
-              "메뉴가 열린 채 실행 중",
-              "재시도 대기 중",
-              "입력이 있을 때 한 번",
-              "입력이 있을 때 두 번",
-              "빈 입력에서 두 번",
-              "중단 직후 이어 누름"
+              "메뉴가 열린 채 실행 중 -> test_an_open_menu_is_closed_before_the_run_is_interrupted",
+              "재시도 대기 중 -> test_a_waiting_retry_is_cancelled_before_the_run_is_interrupted",
+              "입력이 있을 때 한 번 -> test_one_esc_keeps_the_draft",
+              "입력이 있을 때 두 번 -> test_a_second_esc_clears_the_draft",
+              "빈 입력에서 두 번 -> test_two_escs_in_an_empty_box_open_the_branches",
+              "중단 직후 이어 누름 -> test_escs_that_follow_an_interrupt_are_ignored_until_a_pause"
             ]
           }
         },
@@ -5198,7 +5198,7 @@
             "kind": "test",
             "ref": "test/tui/esc_test.rb",
             "cases": [
-              "다음에 무엇이 일어나는지 안내 문구"
+              "다음에 무엇이 일어나는지 안내 문구 -> test_the_hint_says_what_the_next_esc_does"
             ]
           }
         },
@@ -5231,8 +5231,8 @@
             "kind": "test",
             "ref": "test/tui/esc_test.rb",
             "cases": [
-              "예약 메시지 두 개",
-              "이미지가 붙은 글"
+              "예약 메시지 두 개 -> test_two_queued_messages_come_back_before_the_draft",
+              "이미지가 붙은 글 -> test_a_queued_message_with_images_gives_back_its_text_and_counts_the_images"
             ]
           }
         },
@@ -5242,8 +5242,8 @@
             "kind": "test",
             "ref": "test/tui/esc_test.rb",
             "cases": [
-              "Ctrl+C 한 번은 지우기",
-              "2초 안에 두 번은 종료"
+              "Ctrl+C 한 번은 지우기 -> test_one_ctrl_c_clears_the_box_and_the_text_can_be_fetched_back",
+              "2초 안에 두 번은 종료 -> test_a_second_ctrl_c_within_two_seconds_quits"
             ]
           }
         },
@@ -6068,6 +6068,14 @@
       "approval": "SPECCHG-20261225-CTRL-C",
       "ids": [
         "REQ-TUI-7"
+      ]
+    },
+    {
+      "approval": "SPECCHG-20261224-TEST-NAMES",
+      "ids": [
+        "REQ-TUI-6",
+        "REQ-TUI-7",
+        "REQ-CTX-1"
       ]
     }
   ]
