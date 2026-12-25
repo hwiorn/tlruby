@@ -49,8 +49,8 @@ class CommandListTest < Minitest::Test
   def test_a_slash_in_an_empty_box_opens_the_list_of_all_commands
     type("/")
 
-    assert_equal %w[model tree thinking copy name usage status skills hooks fork rewind new compact resume quit], listed,
-                 "the command list did not open"
+    assert_equal %w[model tree thinking copy name usage status skills hooks theme fork rewind new compact resume quit],
+                 listed, "the command list did not open"
     assert_includes @completion.picker.rows.first.map(&:first).join, "<provider/model> — Select model"
   end
 
@@ -154,7 +154,7 @@ class CommandListTest < Minitest::Test
     rows = @completion.picker.rows.map { |row| row.map(&:first).join }
 
     assert_equal 6, rows.size
-    assert_equal "  (1/15)", rows.last
+    assert_equal "  (1/16)", rows.last
     assert_equal :handled, key("tui.select.up")
     assert_includes @completion.picker.rows.map { |row| row.map(&:first).join }.join("\n"), "→ quit"
     assert_equal :handled, key("tui.select.pageUp")
@@ -583,8 +583,8 @@ class UsageStatusTest < Minitest::Test
   # ledger: REQ-CMD-3 "저장하지 않는 세션의 /status"
   def test_status_of_a_session_that_is_not_saved_says_so
     assert_equal ["tlruby #{TLRuby::VERSION}", "Provider: anthropic", "Model: claude-opus-5-5", "Thinking: high",
-                  "API key: ANTHROPIC_API_KEY", "Folder: /work", "Session name: none",
-                  "Session id: #{@host.session.id}", "Session file: not saved",
+                  "API key: ANTHROPIC_API_KEY", "Folder: /work", "Theme: system (dark, from COLORFGBG)",
+                  "Session name: none", "Session id: #{@host.session.id}", "Session file: not saved",
                   "Context files: /work/AGENTS.md"], said_by("/status")
   end
 

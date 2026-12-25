@@ -13,18 +13,20 @@ module TLRuby
     # (commit 9d2e941, MIT), modes/interactive/interactive-mode.ts.
     class App
       # A list that stands in place of the input box, and what choosing in it
-      # does; +left+ is what leaving it with nothing chosen does, and +quits+
-      # whether Ctrl+C and Ctrl+D leave the program from it.
+      # does; +left+ is what leaving it with nothing chosen does, +quits+
+      # whether Ctrl+C and Ctrl+D leave the program from it, and +moved+ what a
+      # move in it shows.
       class Window
-        # @dynamic picker, choose, again, left, quits
-        attr_reader :picker, :choose, :again, :left, :quits
+        # @dynamic picker, choose, again, left, quits, moved
+        attr_reader :picker, :choose, :again, :left, :quits, :moved
 
-        def initialize(picker, choose, again, left, quits)
+        def initialize(picker, choose, again, left, quits, moved = nil)
           @picker = picker
           @choose = choose
           @again = again
           @left = left
           @quits = quits
+          @moved = moved
         end
       end
 
@@ -187,9 +189,13 @@ module TLRuby
 
       # +again+ is the key that opened the list and moves down it when pressed
       # once more. With +quits:+ Ctrl+C and Ctrl+D leave the program from it.
-      def choose(picker, again: nil, left: nil, quits: false, &choose)
+      # +moved+ is told the value the list was moved to; what it showed is then
+      # taken back by +left+ should another list take the place of this one.
+      def choose(picker, again: nil, left: nil, quits: false, moved: nil, &choose)
         @completion.close
-        @window = Window.new(picker, choose, again, left, quits)
+        before = @window
+        before.left&.call if before&.moved
+        @window = Window.new(picker, choose, again, left, quits, moved)
         changed
       end
 
@@ -204,7 +210,7 @@ module TLRuby
       def window_key(name, modifiers, typed)
         window = @window or return
         found = @keys.actions(name, modifiers)
-        return unwatched { @screen&.suspend } if found.include?("app.suspend")
+        return suspend_screen if found.include?("app.suspend")
         return quit_from_window if window.quits && found.include?("app.exit")
         return leave_window if @picking && found.include?("app.exit")
         picker = window.picker
@@ -217,10 +223,11 @@ module TLRuby
         case result
         when :chosen then chosen(window)
         when :cancelled then leave_window
+        else
+          listed = picker #: Picker
+          window.moved&.call(listed.selected&.value)
         end
       end
-
-      # A press in the list of sessions, which has views of its own.
       def browse(window, browser, found, typed)
         case (outcome = browser.key(found, typed))
         when :chosen then chosen(window)

@@ -14,13 +14,17 @@ module TLRuby
 
       @strength: String
       @truecolor: bool
+      @indexed: bool
       @background: Symbol?
+      @terminal: Symbol?
       @remote: bool
       @reduced: bool
 
       def initialize: (LLM::Anthropic::_Env env, ?strength: String) -> void
       def truecolor?: () -> bool
+      def depth: () -> Symbol
       attr_accessor background: Symbol?
+      attr_accessor terminal: Symbol?
       def moves?: () -> bool
       def change_seconds: () -> Float
       def frame_seconds: (Float cost) -> Float

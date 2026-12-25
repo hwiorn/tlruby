@@ -96,6 +96,7 @@ module TLRuby
     attr_reader retry: LLM::Retry::Settings
     attr_reader limits: Agent::Limits
     attr_reader motion: String
+    attr_reader theme: String
     attr_reader mouse: bool
     attr_reader join_pasted_lines: bool
     attr_reader terminal_title: bool
@@ -133,6 +134,7 @@ module TLRuby
     def merge: (record mine, record theirs, String path) -> void
     def merge_context_files: (record? mine, record? theirs, String path) -> void
     def checked_motion: (Source source, record found) -> String?
+    def checked_theme: (Source source, record found) -> String?
     def checked_mouse: (Source source, record found) -> bool?
     def checked_join: (Source source, record found) -> bool?
     def checked_terminal: (Source source, record found) -> Hash[String, bool]

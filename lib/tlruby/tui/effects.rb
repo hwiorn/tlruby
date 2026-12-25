@@ -5,6 +5,7 @@
 
 require "ratatui"
 require_relative "gem_icon"
+require_relative "theme"
 require_relative "transcript"
 
 module TLRuby
@@ -26,14 +27,7 @@ module TLRuby
       Wave = Data.define(:colors, :steps, :period, :travel, :first, :lead)
 
       WAVE = Wave.new(
-        colors: {
-          # Every shade reads at 3 to 1 or better on black and on white, which
-          # leaves little to lightness, so the hue travels, within wine, rose
-          # and pink.
-          nil => [[230, 90, 158], [255, 36, 134], [230, 30, 50], [190, 102, 110]].freeze,
-          dark: [[255, 222, 230], [240, 100, 140], [214, 58, 96]].freeze,
-          light: [[232, 86, 124], [170, 24, 64], [96, 6, 34]].freeze
-        }.freeze,
+        colors: Theme::WAVE,
         steps: 128, period: GemIcon::RUBY.period, travel: GemIcon::RUBY.travel, first: GemIcon::RUBY.first,
         lead: GemIcon.width(truecolor: true) + 1
       )
@@ -51,25 +45,17 @@ module TLRuby
       GLOW_SECONDS = 0.4
       # No more of an answer than this is bright at once.
       GLOW_CHARACTERS = 240
-      GREY = [138, 138, 138].freeze
-      ROSE = [232, 92, 122].freeze
-      DARK = [16, 16, 16].freeze
       WORDS = { running: "running", done: "done", failed: "failed" }.freeze
       SPACE = Ratatui::Span.raw(" ")
 
       def initialize(motion, ruby: GemIcon::RUBY, stone: GemIcon::SMALL, wave: WAVE)
         @motion = motion
-        @ruby = ruby
-        @stone = stone
+        @given_ruby = ruby
+        @given_stone = stone
         @wave = wave
-        # What a frame needs again and again is made once.
-        @wheel = wheel
-        @glows = glow_styles
-        @quiet = quiet_styles
-        @gems = {} #: Hash[[Symbol, Integer?], Array[Ratatui::Span]]
-        @stones = {} #: Hash[[Symbol, Integer?], Ratatui::Span]
         @phrase = nil #: String?
         @letters = [] #: Array[[String, Integer]]
+        take(Theme.for(motion))
       end
 
       def moves? = @motion.moves?
@@ -81,9 +67,7 @@ module TLRuby
       def background = @motion.background
 
       # Takes up what the terminal has said since the start.
-      def repaint
-        @wheel = wheel
-      end
+      def repaint = take(Theme.for(@motion))
 
       # The icon, the words and what goes with them. +timed+ false leaves out the
       # time that work still going on has taken, for a row with little room.
@@ -102,6 +86,7 @@ module TLRuby
       def marker(state, at:, began:, ended:, tool: nil)
         live = at if at && marker_moves?(state, at: at, began: began, ended: ended)
         age = live - ended if live && ended
+        keep_up
         stone = if age
                   lift = FLASH_LIFT * (1 - (age / FLASH_SECONDS))
                   GemIcon.small(state, at: nil, truecolor: @motion.truecolor?, lift: lift, stone: @stone)
@@ -135,6 +120,7 @@ module TLRuby
         styles = [] #: Array[[Integer, Ratatui::Style]]
         return styles unless moves?
 
+        keep_up
         left = GLOW_CHARACTERS
         arrivals.reverse_each do |arrival|
           age = at - arrival[0]
@@ -185,6 +171,36 @@ module TLRuby
 
       private
 
+      # Takes up a theme that changed since the last picture.
+      def keep_up
+        theme = Theme.for(@motion)
+        take(theme) unless theme.equal?(@theme)
+      end
+
+      # What a frame needs again and again is made once for each theme. A stone
+      # or a ruby of another make keeps its own colours.
+      def take(theme)
+        @theme = theme
+        @stone = @given_stone.equal?(GemIcon::SMALL) ? themed_stone : @given_stone
+        @ruby = @given_ruby.equal?(GemIcon::RUBY) ? themed_ruby : @given_ruby
+        @wheel = wheel
+        @glows = glow_styles
+        @quiet = quiet_styles
+        @gems = {} #: Hash[[Symbol, Integer?], Array[Ratatui::Span]]
+        @stones = {} #: Hash[[Symbol, Integer?], Ratatui::Span]
+      end
+
+      def themed_stone
+        ground = @theme.ground
+        GemIcon::SMALL.with(**Theme::STONE.fetch(ground),
+                            colors: { done: Theme::SUCCESS.fetch(ground), failed: Theme::WARNING.fetch(ground) },
+                            plain_colors: Theme::STONE_PLAIN.transform_values { |colour| @theme.plain(colour) })
+      end
+
+      def themed_ruby
+        GemIcon::RUBY.with(plain_colors: Theme::CUT_PLAIN.transform_values { |colour| @theme.plain(colour) })
+      end
+
       # The style of each step of the wave, from its light on.
       def wheel
         stops = @wave.colors.fetch(@motion.background) { @wave.colors.fetch(nil) }
@@ -214,19 +230,19 @@ module TLRuby
         bold = Ratatui::Style.new.add_modifier(:bold)
         return [bold, bold] unless @motion.truecolor?
 
-        [bold.fg(GemIcon.rgb(ROSE)), bold.fg(GemIcon.rgb(GemIcon.mix(ROSE, GREY, 0.5)))]
+        glows = Theme::GLOW.fetch(@theme.ground).map { |colour| bold.fg(GemIcon.rgb(colour)) }
+        glows #: [Ratatui::Style, Ratatui::Style]
       end
 
       # How the word of a state looks that does not move.
       def quiet_styles
         plain = Ratatui::Style.new
-        coloured = @motion.truecolor?
-        { working: plain, waiting: plain, running: STYLES.fetch(:dim),
-          done: coloured ? plain.fg(GemIcon.rgb(GemIcon::EMERALD)) : STYLES.fetch(:dim),
-          failed: coloured ? plain.fg(GemIcon.rgb(GemIcon::AMBER)) : STYLES.fetch(:error) }
+        { working: plain, waiting: plain, running: @theme.fetch(:word_running), done: @theme.fetch(:word_done),
+          failed: @theme.fetch(:word_failed) }
       end
 
       def gem(phase, at)
+        keep_up
         period = @ruby.period
         step = (((at % period) / period * GEM_STEPS).round % GEM_STEPS) if at && phase == :working
         @gems[[phase, step]] ||= GemIcon.spans(phase, at: (step * period / GEM_STEPS if step),
@@ -236,16 +252,28 @@ module TLRuby
       # The stone of a call that began at +began+, as it stands at +at+. Its
       # place in the cycle comes from when it began.
       def small(state, at, began)
+        keep_up
         period = @stone.period
         if state == :running && at && began
           seconds = at - began + ((began * @stone.scatter % 1.0) * period)
           step = ((seconds % period) / period * STONE_STEPS).round % STONE_STEPS
         end
-        @stones[[state, step]] ||= GemIcon.small(state, at: (step * period / STONE_STEPS if step),
-                                                        truecolor: @motion.truecolor?, stone: @stone)
+        @stones[[state, step]] ||= stone_at(state, step)
+      end
+
+      # A still stone of the theme is styled by its role, so that one that is
+      # kept in the conversation changes with the theme.
+      def stone_at(state, step)
+        if !step && @given_stone.equal?(GemIcon::SMALL)
+          return Ratatui::Span.styled(@stone.symbol, @theme.fetch(:"mark_#{state}"))
+        end
+
+        at = step && (step * @stone.period / STONE_STEPS)
+        GemIcon.small(state, at: at, truecolor: @motion.truecolor?, stone: @stone)
       end
 
       def phrase(activity, at)
+        keep_up
         before = activity.before
         age = at - activity.changed
         words = activity.phrase
@@ -309,8 +337,9 @@ module TLRuby
         early = age < FLASH_SECONDS / 2
         return early ? style.add_modifier(:reversed) : style unless @motion.truecolor?
 
-        colour = GemIcon.rgb(state == :failed ? GemIcon::AMBER : GemIcon::EMERALD)
-        early ? style.fg(GemIcon.rgb(DARK)).bg(colour) : style.fg(colour)
+        ground = @theme.ground
+        colour = GemIcon.rgb((state == :failed ? Theme::WARNING : Theme::SUCCESS).fetch(ground))
+        early ? style.fg(GemIcon.rgb(Theme::INK.fetch(ground))).bg(colour) : style.fg(colour)
       end
 
       # A plugin's words or icon stand beside these.

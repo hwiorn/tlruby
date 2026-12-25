@@ -57,6 +57,12 @@ class FakeHost
     @calls << [:open_hooks]
   end
 
+  def open_theme(name)
+    @calls << [:open_theme, name]
+  end
+
+  def theme_report = "Theme: system (dark, from COLORFGBG)"
+
   def session_named(name)
     @calls << [:session_named, name]
   end

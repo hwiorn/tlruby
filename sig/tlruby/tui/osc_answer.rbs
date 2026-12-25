@@ -1,0 +1,49 @@
+module TLRuby
+  module TUI
+    # A background answer that arrives as key presses.
+    class OscAnswer
+      # A key as the gem names it, with what is held.
+      type key = [Symbol | String, Array[Symbol]]
+
+      class Answered < Data
+        attr_reader ground: Symbol?
+
+        def initialize: (ground: Symbol?) -> void
+        def self.new: (ground: Symbol?) -> instance
+      end
+
+      class Typed < Data
+        attr_reader keys: Array[key]
+
+        def initialize: (keys: Array[key]) -> void
+        def self.new: (keys: Array[key]) -> instance
+      end
+
+      QUESTION: String
+      HEAD: String
+      LIMIT: Integer
+      SECONDS: Float
+
+      @clock: ^() -> Float
+      @owed: bool
+      @held: Array[key]?
+      @said: String
+      @at: Float
+      @escaped: bool
+
+      def initialize: (^() -> Float clock) -> void
+      def owe: () -> void
+      def take: (Symbol | String name, Array[Symbol] modifiers) -> (:taken | Answered | Typed | nil)
+
+      private
+
+      def opened: (Symbol | String name, Array[Symbol] modifiers) -> (:taken | nil)
+      def ending?: (Symbol | String name, Array[Symbol] modifiers) -> bool
+      def ended: () -> Answered
+      def collect: (Symbol | String name, Array[Symbol] modifiers) -> (:taken | Typed)
+      def sure?: () -> bool
+      def released: (Symbol | String name, Array[Symbol] modifiers) -> Typed
+      def given_up: (Symbol | String name, Array[Symbol] modifiers) -> (:taken | Typed | nil)
+    end
+  end
+end

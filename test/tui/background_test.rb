@@ -14,7 +14,7 @@ class BackgroundTest < Minitest::Test
 
   KEYBOARD = "\e[?0u"
   ATTRIBUTES = "\e[?62;22c"
-  QUESTION = "\e]11;?\a\e[c"
+  QUESTION = "\e]11;?\a\e[?996n\e[c"
   DARK = "\e]11;rgb:1e1e/1e1e/2e2e\a"
   LIGHT = "\e]11;rgb:fdfd/f6f6/e3e3\e\\"
 
@@ -171,19 +171,20 @@ class BackgroundTest < Minitest::Test
     end
   end
 
-  def test_after_the_external_editor_and_a_suspend_no_second_question_is_asked
+  def test_after_the_external_editor_no_second_question_is_asked_and_after_a_suspend_one_is
     on_terminal(terminal(LIGHT), shell: PTYScreen::JOB_SHELL) do |screen, _server, mark|
       ready(screen)
       screen.key(:ctrl_g)
       screen.wait_until("the editor never ran") { File.exist?(mark) }
       ready(screen)
+      assert_equal 1, screen.output.scan("\e]11;?").size
       screen.key(:ctrl_z)
       screen.wait_for("STOPPED")
       screen.type("\n")
       screen.wait_until("the screen did not come back") { screen.alternate? }
 
       assert_equal :light, seen_background(screen)
-      assert_equal 1, screen.output.scan("\e]11;?").size
+      assert_equal 2, screen.output.scan("\e]11;?").size
       screen.key(:ctrl_c)
       screen.key(:ctrl_d)
       screen.wait_for("DONE")

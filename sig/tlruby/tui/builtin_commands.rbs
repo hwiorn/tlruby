@@ -7,6 +7,8 @@ module TLRuby
       def profile: () -> String?
       def notice: (String text, ?Symbol kind) -> void
       def open_hooks: () -> void
+      def open_theme: (String name) -> void
+      def theme_report: () -> String
       def session_named: (String name) -> void
       # The models that can be used now.
       def models: () -> Array[Pickers::Model]
@@ -84,6 +86,7 @@ module TLRuby
       def thinking: (String word) -> void
       def sessions: (String typed) -> Array[Picker::Item]
       def levels: (String typed) -> Array[Picker::Item]
+      def themes: (String typed) -> Array[Picker::Item]
       def copy: () -> void
       def last_answer: (Array[Session::record] branch) -> String?
       def text_of: (untyped content) -> String # as read from a file
