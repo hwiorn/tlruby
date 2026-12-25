@@ -898,9 +898,9 @@
             "kind": "test",
             "ref": "test/tui/effects_test.rb",
             "cases": [
-              "시각 0",
-              "주기의 절반",
-              "주기의 끝"
+              "시각 0 -> test_at_time_zero_every_letter_has_its_colour_and_is_bold",
+              "주기의 절반 -> test_at_half_a_period_every_colour_has_moved_on",
+              "주기의 끝 -> test_at_the_end_of_a_period_the_words_look_as_at_its_start"
             ]
           }
         },
@@ -910,8 +910,8 @@
             "kind": "test",
             "ref": "test/tui/effects_test.rb",
             "cases": [
-              "프레임을 건너뛰어도 같은 시각이면 같은 화면",
-              "효과 도중 상태가 바뀜"
+              "프레임을 건너뛰어도 같은 시각이면 같은 화면 -> test_the_same_time_gives_the_same_picture_whatever_frames_were_skipped",
+              "효과 도중 상태가 바뀜 -> test_a_change_of_state_during_an_effect_dims_the_old_words_and_brings_the_new_ones"
             ]
           }
         },
@@ -935,7 +935,7 @@
             "kind": "test",
             "ref": "test/tui/effects_test.rb",
             "cases": [
-              "효과 계산이 프레임당 1ms 이하"
+              "효과 계산이 프레임당 1ms 이하 -> test_the_effects_of_a_frame_cost_no_more_than_a_millisecond"
             ]
           }
         },
@@ -982,8 +982,8 @@
             "kind": "test",
             "ref": "test/tui/effects_test.rb",
             "cases": [
-              "턴이 끝난 직후",
-              "도구가 실패로 끝난 직후"
+              "턴이 끝난 직후 -> test_does_not_redraw_while_idle",
+              "도구가 실패로 끝난 직후 -> test_does_not_redraw_while_idle_after_a_tool_failed"
             ]
           }
         },
@@ -1007,7 +1007,7 @@
             "kind": "test",
             "ref": "test/tui/effects_test.rb",
             "cases": [
-              "쉬는 동안 CPU 사용률 1% 이하"
+              "쉬는 동안 CPU 사용률 1% 이하 -> test_an_idle_screen_uses_at_most_one_percent_of_a_core"
             ]
           }
         },
@@ -1047,10 +1047,10 @@
             "kind": "test",
             "ref": "test/tui/effects_test.rb",
             "cases": [
-              "subtle",
-              "full",
-              "off",
-              "모르는 설정값"
+              "subtle -> test_subtle_is_the_default_and_moves",
+              "full -> test_full_is_accepted_and_moves_as_subtle_does",
+              "off -> test_off_shows_a_still_picture_and_schedules_nothing",
+              "모르는 설정값 -> test_an_unknown_value_is_reported_and_the_default_used"
             ]
           }
         },
@@ -1067,7 +1067,7 @@
             "kind": "test",
             "ref": "test/tui/effects_test.rb",
             "cases": [
-              "시스템 설정을 읽을 수 없음"
+              "시스템 설정을 읽을 수 없음 -> test_a_system_setting_that_cannot_be_read_leaves_motion_on_and_delays_nothing"
             ]
           }
         },
@@ -1084,7 +1084,7 @@
             "kind": "test",
             "ref": "test/tui/effects_test.rb",
             "cases": [
-              "SSH에서는 초당 15프레임 이하"
+              "SSH에서는 초당 15프레임 이하 -> test_over_ssh_at_most_fifteen_frames_a_second_are_drawn"
             ]
           }
         },
@@ -1124,7 +1124,7 @@
             "kind": "test",
             "ref": "test/tui/effects_test.rb",
             "cases": [
-              "네 상태 각각"
+              "네 상태 각각 -> test_the_ruby_has_its_own_colours_in_each_of_four_states"
             ]
           }
         },
@@ -1162,7 +1162,7 @@
             "kind": "test",
             "ref": "test/tui/effects_test.rb",
             "cases": [
-              "색 없이도 글자로 상태를 구분"
+              "색 없이도 글자로 상태를 구분 -> test_the_words_tell_the_states_apart_without_colour"
             ]
           }
         },
@@ -4875,6 +4875,15 @@
       "ids": [
         "REQ-TUI-4",
         "REQ-TUI-5"
+      ]
+    },
+    {
+      "approval": "SPECCHG-20261224-TEST-NAMES",
+      "ids": [
+        "REQ-FX-1",
+        "REQ-FX-2",
+        "REQ-FX-3",
+        "REQ-FX-4"
       ]
     }
   ]
