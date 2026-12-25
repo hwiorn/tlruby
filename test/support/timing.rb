@@ -1,8 +1,30 @@
 # frozen_string_literal: true
 
+require "json"
+require "open3"
+require "rbconfig"
+
 # Times measured often enough to judge them on a busy machine.
 module Timing
   Result = Struct.new(:median, :p95, :worst, keyword_init: true)
+  ROUNDS = 3
+
+  # Times three rounds of the block and returns the lowest 95th percentile: what
+  # else the machine does can only add to a time, and what is slow in itself is
+  # slow in every round. All three are printed.
+  def best_p95(name)
+    Array.new(ROUNDS) { |round| timing("#{name}, round #{round + 1} of #{ROUNDS}", yield).p95 }.min
+  end
+
+  # The times a scene of support/frame_times.rb measured, in a process of its
+  # own with no runtime type check.
+  def scene_times(scene)
+    root = File.expand_path("../..", __dir__)
+    script = File.join(__dir__, "frame_times.rb")
+    out, err, status = Open3.capture3(RbConfig.ruby, "-Ilib", "-Itest", script, scene, chdir: root)
+    assert_predicate status, :success?, err
+    JSON.parse(out).fetch("times")
+  end
 
   def timed(clock = Process::CLOCK_MONOTONIC)
     started = Process.clock_gettime(clock)

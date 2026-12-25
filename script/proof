@@ -445,6 +445,89 @@ def edit_the_input_box
   end
 end
 
+# On the full screen, while a command runs, the glint crosses the ruby and the
+# colours travel through the words, and the tool line has a small gem of its
+# own that breathes. The ruby turns emerald when the run ends well, and then
+# nothing is written any more. With "motion": "off" a running command draws
+# nothing.
+def move_while_working
+  exec("bundle", "exec", "ruby", __FILE__, "17", chdir: ROOT) unless defined?(Bundler)
+  require_relative "../test/support/pty_screen"
+  watch_a_run("subtle", "sleep 1.5") do |screen|
+    frames = Array.new(3) do |frame|
+      sleep(frame.zero? ? 0.3 : 0.35)
+      [screen.styled.last, screen.styled.fetch(screen.row_of("$ sleep 1.5"))]
+    end
+    frames.each do |status, tool|
+      puts "#{status.map(&:first).join.rstrip}   ruby #{ruby_shades(status).join(" ")}"
+      puts "  words #{word_shades(status, "Running bash").join(" ")}"
+      puts "#{tool.map(&:first).join.rstrip}   small gem #{small_gem(tool)}"
+    end
+    abort "script/proof: the words have no gradient" unless
+      frames.all? { |status, _| word_shades(status, "Running bash").uniq.size >= 3 }
+    abort "script/proof: the words stand still" unless
+      frames.map { |status, _| word_shades(status, "Running bash") }.uniq.size == frames.size
+    abort "script/proof: the small gem stands still" unless frames.map { |_, tool| small_gem(tool) }.uniq.size > 1
+    screen.wait_for("Done")
+    sleep 1.0
+    tool = screen.styled.fetch(screen.row_of("$ sleep 1.5"))
+    puts "#{tool.map(&:first).join.rstrip}   small gem #{small_gem(tool)}"
+    puts screen.lines.last.rstrip, "ruby #{ruby_shades(screen.styled.last).join(" ")}"
+    before = screen.bytes
+    sleep 2.0
+    puts "bytes written while idle for 2 s: #{screen.bytes - before}"
+    abort "script/proof: an idle screen was redrawn" unless screen.bytes == before
+  end
+  watch_a_run("off", "sleep 3") do |screen|
+    sleep 0.5
+    before = screen.bytes
+    sleep 1.0
+    puts screen.lines.last.rstrip, "motion off, bytes written in 1 s of the run: #{screen.bytes - before}"
+    abort "script/proof: something moved with motion off" unless screen.bytes == before
+    screen.wait_for("Done")
+  end
+end
+
+# Runs the screen under the setting +motion+ while the model runs +command+.
+def watch_a_run(motion, command)
+  Dir.mktmpdir("tlruby-proof") do |home|
+    FileUtils.mkdir_p(File.join(home, ".tlruby", "agent"), mode: 0o700)
+    File.write(File.join(home, ".tlruby", "agent", "settings.json"), JSON.generate(motion: motion))
+    call = FakeLLM.reply(FakeLLM.tool_events(["toolu_1", "bash", { command: command }]))
+    FakeLLM.run(call, FakeLLM.reply(FakeLLM.text_events("다 했습니다"))) do |url, _server|
+      env = FakeLLM.environment(url, home, { "TERM" => "xterm-256color", "COLORTERM" => "truecolor",
+                                             "SSH_CONNECTION" => nil, "SSH_CLIENT" => nil, "SSH_TTY" => nil,
+                                             "NO_COLOR" => nil })
+      PTYScreen.run(["bundle", "exec", "exe/tlruby"], env: env, chdir: ROOT) do |screen|
+        screen.wait_for("───")
+        screen.type("해 줘")
+        screen.key(:enter)
+        screen.wait_for("Running bash")
+        puts "--- motion #{motion}"
+        yield screen
+        screen.key(:ctrl_d)
+        screen.wait_for("DONE")
+        abort "script/proof: the screen did not end as it should" unless screen.restored?
+      end
+    end
+  end
+end
+
+# The colours of the upper halves of the five cells of the ruby.
+def ruby_shades(row) = row[1, 5].map { |_, pen| format("#%02x%02x%02x", *pen.fg) }
+
+# The colour of each letter of +words+ where +row+ shows them.
+def word_shades(row, words)
+  start = row.map(&:first).join.index(words)
+  row[start, words.size].reject { |letter, _| letter == " " }.map { |_, pen| format("#%02x%02x%02x", *pen.fg) }
+end
+
+# The character and colour of the small gem of a tool line.
+def small_gem(row)
+  letter, pen = row.find { |character, _| %w[♦ ✦].include?(character) }
+  "#{letter} #{format("#%02x%02x%02x", *pen.fg)}"
+end
+
 def show_input(screen, what, lines)
   screen.wait_until("#{what}: the input box never showed #{lines.inspect}") { screen.input_lines == lines }
   puts "--- #{what}", screen.input_lines
@@ -483,6 +566,7 @@ SCENES = {
   "10" => -> { serve_an_editor },
   "11" => -> { talk_on_the_screen },
   "12" => -> { edit_the_input_box },
+  "17" => -> { move_while_working },
   "20" => -> { send_large_images }
 }.freeze
 

@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# Usage: ruby -Ilib -Itest support/frame_times.rb (long_answer | many_messages)
+# Usage: ruby -Ilib -Itest support/frame_times.rb (long_answer | many_messages | effects | long_input)
 # Times frames of the screen and prints what it saw as JSON. It is a process of
 # its own, so that no runtime type check is measured with the frames.
 
@@ -10,6 +10,7 @@ require "tlruby"
 require "tlruby/tui/app"
 require "tlruby/agent/events"
 require "tlruby/llm/message"
+require "support/input_box"
 require "support/timing"
 
 MODEL = "claude-opus-5-5"
@@ -68,5 +69,49 @@ def many_messages(app)
   { times: Array.new(200) { timed(FRAME_CLOCK) { app.draw(terminal) } }, shown: shown(terminal), grown: grown }
 end
 
-app = TLRuby::TUI::App.new(cwd: "/tmp/project", model: MODEL, thinking: "high")
+# What the effects add to one frame: the status row, three tool lines and the
+# light on 240 new characters.
+def effects(_app)
+  subject = TLRuby::TUI::Effects.new(COLOUR)
+  working = TLRuby::TUI::Effects::Activity.new(phase: :working, phrase: "Running bash, read, grep", since: 0.0,
+                                              changed: 0.0, before: nil, key: "esc to interrupt")
+  arrivals = Array.new(20) { |number| [10.0 + (number * 0.01), 12] }
+  terminal = Ratatui::Terminal.test(120, 40)
+  text = Ratatui::Line.raw("word " * 24)
+  times = [] #: Array[Float]
+  terminal.draw do |frame|
+    40.times { |row| frame.render_widget(text, Ratatui::Rect.new(0, row, 120, 1)) }
+    500.times do |number|
+      at = 10.2 + (number * 0.0001)
+      times << timed(FRAME_CLOCK) do
+        subject.frame(working, at: at)
+        3.times { subject.marker(:running, at: at, began: 9.0, ended: nil) }
+        subject.light(frame, subject.glow(arrivals, at: at), rows: 0..39, width: 120)
+      end
+    end
+  end
+  { times: times, shown: "" }
+end
+
+# The processor time of a key and its frame in an input of 10,000 lines.
+def long_input(_app)
+  box = InputBox.new
+  box.paste(Array.new(10_000) { |number| "line #{number} 한글 내용 and some words" }.join("\n"))
+  keys = [["x"], [:backspace], [:up], [:down], [:left, :ctrl], [:right, :ctrl], ["w", :ctrl], ["y", :ctrl],
+          ["-", :ctrl], [:enter, :shift], ["k", :ctrl], ["a", :ctrl], ["u", :ctrl], [:page_up], [:page_down],
+          ["]", :ctrl], ["w"], ["?"]]
+  box.draw
+  times = 12.times.flat_map do
+    keys.map do |key|
+      timed(Process::CLOCK_PROCESS_CPUTIME_ID) do
+        box.press(*key)
+        box.draw
+      end
+    end
+  end
+  { times: times, shown: box.screen }
+end
+
+COLOUR = TLRuby::TUI::Motion.new({ "COLORTERM" => "truecolor" })
+app = TLRuby::TUI::App.new(cwd: "/tmp/project", model: MODEL, thinking: "high", motion: COLOUR)
 puts JSON.generate(send(ARGV.fetch(0), app))

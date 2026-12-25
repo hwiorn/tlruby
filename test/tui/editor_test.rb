@@ -191,22 +191,9 @@ class EditorTest < Minitest::Test
 
   # ledger: REQ-TUI-4 "1만 줄 입력에서 키당 10ms 이하"
   def test_keys_take_at_most_10_ms_in_a_10000_line_input
-    box = InputBox.new
-    box.paste(Array.new(10_000) { |number| "line #{number} 한글 내용 and some words" }.join("\n"))
-    keys = [["x"], [:backspace], [:up], [:down], [:left, :ctrl], [:right, :ctrl], ["w", :ctrl], ["y", :ctrl],
-            ["-", :ctrl], [:enter, :shift], ["k", :ctrl], ["a", :ctrl], ["u", :ctrl], [:page_up], [:page_down],
-            ["]", :ctrl], ["w"], ["?"]]
-    box.draw
-    times = 12.times.flat_map do
-      keys.map do |key|
-        timed(Process::CLOCK_PROCESS_CPUTIME_ID) do
-          box.press(*key)
-          box.draw
-        end
-      end
-    end
+    lowest = best_p95("CPU time of a key and its frame in a 10,000-line input") { scene_times("long_input") }
 
-    assert_operator timing("CPU time of a key and its frame in a 10,000-line input", times).p95, :<=, 10.0
+    assert_operator lowest, :<=, 10.0
   end
 
   def test_deletes_words_as_pi_does

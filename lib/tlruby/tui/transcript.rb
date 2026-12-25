@@ -135,8 +135,9 @@ module TLRuby
           @rows = [] #: Array[Ratatui::Line]
         end
 
-        # The last +count+ rows when wrapped to +width+.
-        def last(width, count)
+        # The last +count+ rows when wrapped to +width+, as they look at +at+
+        # seconds, or still when +at+ is nil.
+        def last(width, count, _at = nil)
           wrap_for(width) unless width == @width
           @rows.last(count)
         end
@@ -162,15 +163,17 @@ module TLRuby
           super()
         end
 
-        # Takes the whole text so far, of which only what is new is read. It may
-        # end anywhere, also inside a character.
+        # Takes the whole text so far, of which only what is new is read, and
+        # returns that. It may end anywhere, also inside a character.
         def update(text)
-          @tail << text.byteslice(@seen, text.bytesize).to_s.b
+          added = text.byteslice(@seen, text.bytesize).to_s
+          @tail << added.b
           @seen = text.bytesize
           while (cut = line_end)
             @lines << TUI.clean(@tail.slice!(0, cut).to_s).chomp
           end
           @tail_rows = nil
+          added
         end
 
         def forget
@@ -179,7 +182,7 @@ module TLRuby
           @tail_rows = nil #: Array[Ratatui::Line]?
         end
 
-        def last(width, count)
+        def last(width, count, _at = nil)
           wrap_for(width) unless width == @width
           while @done < @lines.size
             @rows.concat(render(@lines.fetch(@done), @markdown, width))
@@ -250,10 +253,15 @@ module TLRuby
       class Tool < Entry
         SHOWN_LINES = 5
 
-        def initialize(name, arguments)
+        # +began+ is when the call was seen to start, nil for one that is read
+        # from a saved conversation.
+        def initialize(name, arguments, effects, began: nil)
           @name = name
           @arguments = arguments
-          @state = "running"
+          @effects = effects
+          @began = began
+          @ended = nil #: Float?
+          @state = :running
           @output = +""
           super()
         end
@@ -265,9 +273,21 @@ module TLRuby
           forget
         end
 
-        def finish(result, failed)
-          @state = failed ? "failed" : "done"
+        def finish(result, failed, ended: nil)
+          @state = failed ? :failed : :done
+          @ended = ended
           show(result)
+        end
+
+        # What is kept is still; the row that says how the call stands is made
+        # anew while it moves.
+        def last(width, count, at = nil)
+          rows = super(width, count)
+          return rows unless at && @effects.marker_moves?(@state, at: at, began: @began, ended: @ended)
+
+          index = rows.size - @rows.size + 1
+          rows[index] = header(width, at) unless index.negative?
+          rows
         end
 
         private
@@ -278,12 +298,23 @@ module TLRuby
         end
 
         def build(width)
-          title = TUI.clean(call).lines(chomp: true)
-          head = title.size > 1 ? "#{title.first} …" : title.first.to_s
-          head = Cells.fit(head, Cells.at_least(width - @state.size - 3, 1))
-          style = @state == "failed" ? :error : :dim
-          [Ratatui::Line.raw(""), Cells.line([[" ", :text], [head, :tool], ["  #{@state}", style]]),
+          [Ratatui::Line.raw(""), header(width, nil),
            *preview.map { |line| Cells.line([["   ", :text], [Cells.fit(line, Cells.at_least(width - 4, 1)), :output]]) }]
+        end
+
+        def header(width, at)
+          head = Cells.fit(title, Cells.at_least(width - @effects.marker_width(@state) - 3, 1))
+          marker = @effects.marker(@state, at: at, began: @began, ended: @ended)
+          Ratatui::Line.new([Ratatui::Span.styled(" ", STYLES.fetch(:text)),
+                             Ratatui::Span.styled(head, STYLES.fetch(:tool)),
+                             Ratatui::Span.styled("  ", STYLES.fetch(:text)), *marker])
+        end
+
+        def title
+          @title ||= begin
+            lines = TUI.clean(call).lines(chomp: true)
+            lines.size > 1 ? "#{lines.first} …" : lines.first.to_s
+          end
         end
 
         def call
@@ -308,11 +339,15 @@ module TLRuby
         end
       end
 
-      def initialize
+      def initialize(effects)
+        @effects = effects
         @entries = [] #: Array[Entry]
         # The first entry that may hold wrapped rows.
         @oldest = 0
       end
+
+      # What was added last, or nil.
+      def newest = @entries.last
 
       # Adds text of +kind+, to which more may be added.
       def said(kind, text = "")
@@ -322,20 +357,20 @@ module TLRuby
         entry
       end
 
-      def tool(name, arguments)
-        entry = Tool.new(name, arguments)
+      def tool(name, arguments, began: nil)
+        entry = Tool.new(name, arguments, @effects, began: began)
         @entries << entry
         entry
       end
 
-      # The last +height+ rows when wrapped to +width+. Scrolling (task 15)
-      # starts here.
-      def visible(width, height)
+      # The last +height+ rows when wrapped to +width+, as they look at +at+
+      # seconds. Scrolling (task 15) starts here.
+      def visible(width, height, at: nil)
         rows = [] #: Array[Ratatui::Line]
         index = @entries.size
         while index.positive? && rows.size < height
           index -= 1
-          rows.unshift(*@entries.fetch(index).last(width, height - rows.size))
+          rows.unshift(*@entries.fetch(index).last(width, height - rows.size, at))
         end
         (@oldest...index).each { |old| @entries.fetch(old).forget }
         @oldest = index

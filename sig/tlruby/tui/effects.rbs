@@ -1,0 +1,95 @@
+module TLRuby
+  module TUI
+    # What moves, as pictures of a state at a time.
+    class Effects
+      # What the row under the input box says: +phase+ is :working, :waiting,
+      # :done or :failed.
+      class Activity < Data
+        attr_reader phase: Symbol
+        attr_reader phrase: String
+        attr_reader since: Float
+        attr_reader changed: Float
+        attr_reader before: String?
+        attr_reader key: String?
+
+        def initialize: (phase: Symbol, phrase: String, since: Float, changed: Float, before: String?,
+                         key: String?) -> void
+        def self.new: (phase: Symbol, phrase: String, since: Float, changed: Float, before: String?,
+                       key: String?) -> instance
+      end
+
+      # The wave of colour on the words of work.
+      class Wave < Data
+        attr_reader colors: Hash[Symbol?, Array[GemIcon::colour]]
+        attr_reader steps: Integer
+        attr_reader period: Float
+        attr_reader travel: Integer
+        attr_reader first: Integer
+        attr_reader lead: Integer
+
+        def initialize: (colors: Hash[Symbol?, Array[GemIcon::colour]], steps: Integer, period: Float,
+                         travel: Integer, first: Integer, lead: Integer) -> void
+        def self.new: (colors: Hash[Symbol?, Array[GemIcon::colour]], steps: Integer, period: Float,
+                       travel: Integer, first: Integer, lead: Integer) -> instance
+        def with: (**untyped changes) -> Wave # untyped: any of the members above
+      end
+
+      # How many of the newest characters of an answer arrived, and when.
+      type arrival = [Float, Integer]
+
+      WAVE: Wave
+      GEM_STEPS: Integer
+      STONE_STEPS: Integer
+      DIM_SECONDS: Float
+      CHANGE_SECONDS: Float
+      FLASH_SECONDS: Float
+      FLASH_LIFT: Float
+      GLOW_SECONDS: Float
+      GLOW_CHARACTERS: Integer
+      GREY: GemIcon::colour
+      ROSE: GemIcon::colour
+      DARK: GemIcon::colour
+      WORDS: Hash[Symbol, String]
+      SPACE: Ratatui::Span
+
+      @motion: Motion
+      @ruby: GemIcon::Cut
+      @stone: GemIcon::Stone
+      @wave: Wave
+      @wheel: Array[Ratatui::Style]
+      @glows: [Ratatui::Style, Ratatui::Style]
+      @quiet: Hash[Symbol, Ratatui::Style]
+      @gems: Hash[[Symbol, Integer?], Array[Ratatui::Span]]
+      @stones: Hash[[Symbol, Integer?], Ratatui::Span]
+      @phrase: String?
+      @letters: Array[[String, Integer]]
+
+      def initialize: (Motion motion, ?ruby: GemIcon::Cut, ?stone: GemIcon::Stone, ?wave: Wave) -> void
+      def moves?: () -> bool
+      def frame: (Activity activity, at: Float, ?icon: bool) -> Array[Ratatui::Span]
+      def marker: (Symbol state, at: Float?, began: Float?, ended: Float?) -> Array[Ratatui::Span]
+      def marker_width: (Symbol state) -> Integer
+      def marker_moves?: (Symbol state, at: Float, began: Float?, ended: Float?) -> bool
+      def glow: (Array[arrival] arrivals, at: Float) -> Array[[Integer, Ratatui::Style]]
+      def light: (Ratatui::Frame frame, Array[[Integer, Ratatui::Style]] glow, rows: Range[Integer],
+                  width: Integer) -> void
+      def settles: (Activity? activity, Array[arrival] arrivals, Float flashed) -> Float
+
+      private
+
+      def wheel: () -> Array[Ratatui::Style]
+      def weight: (Float share) -> Ratatui::Style
+      def shade: (Array[GemIcon::colour] stops, Float share) -> Ratatui::Style
+      def glow_styles: () -> [Ratatui::Style, Ratatui::Style]
+      def quiet_styles: () -> Hash[Symbol, Ratatui::Style]
+      def gem: (Symbol phase, Float? at) -> Array[Ratatui::Span]
+      def small: (Symbol state, Float? at, Float? began) -> Ratatui::Span
+      def phrase: (Activity activity, Float at) -> Array[Ratatui::Span]
+      def note: (Activity activity, Float at) -> Array[Ratatui::Span]
+      def elapsed: (Float seconds) -> String
+      def waved: (String text, Float seconds) -> Array[Ratatui::Span]
+      def letters: (String text) -> Array[[String, Integer]]
+      def flash: (Symbol state, Float age) -> Ratatui::Style
+    end
+  end
+end

@@ -191,6 +191,9 @@ module TLRuby
     }.freeze
     # Pi's time for a key command.
     COMMAND_SECONDS = 10
+    # How much the screen moves, as "motion" in the settings says it.
+    MOTIONS = %w[off subtle full].freeze
+    DEFAULT_MOTION = "subtle"
 
     def self.choose_tools(list, base)
       return base unless list
@@ -213,9 +216,9 @@ module TLRuby
     end
 
     # @dynamic default_provider, default_model, default_thinking, user_thinking, default_tools, session_dir
-    # @dynamic retry, limits, notices
+    # @dynamic retry, limits, motion, notices
     attr_reader :default_provider, :default_model, :default_thinking, :user_thinking, :default_tools,
-                :session_dir, :retry, :limits, :notices
+                :session_dir, :retry, :limits, :motion, :notices
 
     def initialize(home:, cwd:, env:, command_seconds:)
       @home = home
@@ -228,6 +231,7 @@ module TLRuby
       @notices = []
       @retry = LLM::Retry::Settings.new
       @limits = Agent::Limits.new
+      @motion = DEFAULT_MOTION
     end
 
     # A broken file of the user's stops the run, where Pi warns and goes on:
@@ -293,6 +297,8 @@ module TLRuby
       end
       tools = checked_tools(source, found)
       settings["defaultTools"] = tools if tools
+      motion = checked_motion(source, found)
+      settings["motion"] = motion if motion
       settings.merge("retry" => checked_retry(source, source.object(found, "retry"), "retry"),
                      "limits" => checked_limits(source, source.object(found, "limits")))
     end
@@ -302,6 +308,16 @@ module TLRuby
       return tools if tools.nil? || (tools.is_a?(Array) && tools.all?(String))
 
       source.invalid("defaultTools must be a list of tool names")
+    end
+
+    # How things move on the screen is no reason to stop: an unknown value is
+    # said and passed over.
+    def checked_motion(source, found)
+      motion = found["motion"]
+      return motion if motion.nil? || MOTIONS.include?(motion)
+
+      warn("#{source.path}: motion must be #{MOTIONS.join(", ")}; using #{DEFAULT_MOTION}")
+      nil
     end
 
     def checked_retry(source, found, name)
@@ -360,6 +376,7 @@ module TLRuby
       @default_tools = merged_tools(mine["defaultTools"], theirs["defaultTools"], path)
       @retry = retry_settings(lowered(section(mine, "retry"), section(theirs, "retry"), DEFAULT_RETRY))
       @limits = tightened(section(mine, "limits"), section(theirs, "limits"))
+      @motion = theirs["motion"] || mine["motion"] || DEFAULT_MOTION
       folder = mine["sessionDir"]
       @session_dir = File.expand_path(folder.sub(%r{\A~(?=/|\z)}) { @home }, @cwd) if folder
     end

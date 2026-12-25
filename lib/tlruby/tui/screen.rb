@@ -19,7 +19,7 @@ module TLRuby
       SKIP_VARIABLE = "TLRUBY_NO_KEYBOARD_QUERY"
       UNANSWERED = "Error: the terminal did not answer the keyboard query.\n" \
                    "Set #{SKIP_VARIABLE}=1 to start without it; Shift+Enter is then not told from Enter.".freeze
-      SIGNALS = %w[INT TERM HUP TSTP CONT].freeze
+      SIGNALS = %w[INT TERM HUP TSTP CONT WINCH].freeze
 
       def initialize(env)
         @env = env

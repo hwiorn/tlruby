@@ -128,7 +128,8 @@ module TLRuby
           limits = @limits || config.limits
           retries = @retries || config.retry
           if @notices
-            show(prompts, chosen[1], kernel, setup, limits: limits, retries: retries)
+            motion = TUI::Motion.new(@env, strength: config.motion)
+            show(prompts, chosen[1], kernel, setup, limits: limits, retries: retries, motion: motion)
           else
             converse(prompts, chosen[1], kernel, setup, limits: limits, retries: retries)
           end
@@ -170,9 +171,9 @@ module TLRuby
       end
 
       # The full screen, until the user leaves it.
-      def show(prompts, model, kernel, setup, limits:, retries:)
+      def show(prompts, model, kernel, setup, limits:, retries:, motion:)
         app = @app = TUI::App.new(cwd: Dir.pwd, model: model, thinking: setup.thinking, home: @home,
-                                keys: TUI::Keybindings.load(@home, @env))
+                                keys: TUI::Keybindings.load(@home, @env), motion: motion)
         session, history, agent = Modes::Print.start(model, kernel, limits: limits, retries: retries, setup: setup,
                                                                     notice: ->(text) { app.notice(text) })
         contents = prompts.map { |prompt| [LLM::Text.new(prompt)] } #: Array[Array[LLM::Text | LLM::Image]]
