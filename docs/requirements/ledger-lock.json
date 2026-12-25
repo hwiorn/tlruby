@@ -18,12 +18,12 @@
       "approval": null
     },
     "docs/requirements/2026-12-24-tlruby-stage1.ledger.json": {
-      "bytes": 268795,
+      "bytes": 272153,
       "kind": "ledger",
-      "sha256": "7024c9e7308871836a2bd71fbff5e1999e91fd24d7a8fd88124e71a1eef306fc",
-      "updated_at": "2026-12-25T10:32:04Z",
-      "writer_action": "contract",
-      "approval": "SPECCHG-20261225-SKILLS-CLAUDE"
+      "sha256": "4ae3d29e9f917859216ff6c792634a7e0f19ab33ae0b02aa4939fd0a176a0153",
+      "updated_at": "2026-12-25T10:48:58Z",
+      "writer_action": "apply",
+      "approval": null
     },
     "docs/requirements/2026-12-25-tlruby-pi.allium": {
       "bytes": 1917,
