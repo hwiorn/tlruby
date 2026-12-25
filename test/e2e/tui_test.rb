@@ -561,6 +561,31 @@ class TUIEndToEndTest < Minitest::Test
     end
   end
 
+  # ledger: REQ-LOGO-2 reach
+  def test_a_new_conversation_opens_with_the_ruby_whose_light_stops_at_the_first_message
+    with_moving_terminal("COLORFGBG" => nil) do |env|
+      with_screen(says("fine"), env: env) do |screen, _server|
+        ready(screen)
+        assert screen.lines.any? { |line| line.include?("▀" * 12) }, "banner is missing"
+        # The first pass sets out as the screen opens and the next 3 s later.
+        seen = Array.new(12) do
+          sleep 0.3
+          screen.styled.first(13)
+        end
+        assert_operator seen.uniq.size, :>=, 4, "no light passes over the stone"
+
+        ask(screen, "go")
+        screen.wait_for("Done")
+        sleep 0.6
+        before = screen.bytes
+        sleep 3.5
+
+        assert_equal before, screen.bytes, "the light passed after the first message"
+        quit(screen)
+      end
+    end
+  end
+
   # The text of the message a request ends with.
   def said(request) = request.json.fetch("messages").last.fetch("content").filter_map { |block| block["text"] }.join
 end

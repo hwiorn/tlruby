@@ -1,0 +1,37 @@
+module TLRuby
+  module TUI
+    class GemArt
+      MAX_COLUMNS: Integer
+      MAX_ROWS: Integer
+      SHADES: Integer
+
+      attr_reader grid: Array[Array[Float?]]
+      attr_reader palette: Array[[Float, Array[Integer]]]
+      attr_reader highlight: Array[Integer]
+      attr_reader columns: Integer
+      attr_reader rows: Integer
+
+      @shades: Array[Array[Integer]]
+
+      # untyped: the data is taken as it comes and checked here, so that bad
+      # data is answered with what is wrong with it.
+      def initialize: (grid: untyped, palette: untyped, highlight: untyped) -> void
+
+      def color: (Float brightness) -> Array[Integer]
+      def colors: (Array[Float?] values) -> Array[Array[Integer]?]
+      # untyped: anything may be compared with a gem.
+      def ==: (untyped other) -> bool
+      def eql?: (untyped other) -> bool # untyped: as ==
+      def hash: () -> Integer
+
+      private
+
+      def checked_grid: (untyped grid) -> Array[Array[Float?]] # untyped: data not yet checked
+      def checked_level: (untyped value, Integer x, Integer y) -> Float? # untyped: data not yet checked
+      def checked_palette: (untyped palette) -> Array[[Float, Array[Integer]]] # untyped: data not yet checked
+      def checked_color: (untyped color, String name) -> Array[Integer] # untyped: data not yet checked
+      def mixed: (Array[[Float, Array[Integer]]] stops, Float level) -> Array[Integer]
+      def refuse: (String message) -> bot
+    end
+  end
+end

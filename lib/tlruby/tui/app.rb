@@ -19,6 +19,7 @@ require_relative "editor"
 require_relative "effects"
 require_relative "history"
 require_relative "keybindings"
+require_relative "logo"
 require_relative "motion"
 require_relative "screen"
 require_relative "status_line"
@@ -126,8 +127,29 @@ module TLRuby
         @cancel = nil #: Agent::Cancel?
         @run = nil #: Async::Task?
         @failure = nil #: StandardError?
+        # What the banner of a new conversation names.
+        @banner = nil #: Logo::Banner?
+        @model = TUI.clean(model)
+        @folder = TUI.clean(home && !home.empty? && "#{cwd}/".start_with?("#{home}/") ? "~#{cwd.delete_prefix(home)}" : cwd)
         @transcript.said(:dim, "tlruby #{VERSION} · #{HINTS}")
         keys.problems.each { |problem| notice(problem) }
+      end
+
+      # Opens a new conversation: the banner stands first, and the keys follow
+      # it without naming the program again.
+      def greet
+        banner = @banner = Logo::Banner.new(motion: @motion, version: VERSION, model: @model, folder: @folder, at: now)
+        @transcript.open_with(banner, HINTS)
+        changed
+      end
+
+      # Takes the background the terminal turns out to have, :dark or :light,
+      # and draws everything anew with it.
+      def background(value)
+        @motion.background = value
+        @effects.repaint
+        @transcript.repaint
+        changed
       end
 
       # Runs the screen until the user leaves it or a signal ends it, and
@@ -138,6 +160,7 @@ module TLRuby
         @agent = agent
         @session = session
         replay(history)
+        greet if history.empty?
         @history.load(session.branch)
         status = 0
         stderr = $stderr
@@ -182,8 +205,14 @@ module TLRuby
       # Takes one event of the terminal.
       def handle(event)
         case event[:type]
-        when :key then key(event[:key], event[:modifiers]) unless event[:kind] == :release
-        when :paste then paste(event[:text]) unless @question
+        when :key
+          unless event[:kind] == :release
+            @banner&.key(now)
+            key(event[:key], event[:modifiers])
+          end
+        when :paste
+          @banner&.key(now)
+          paste(event[:text]) unless @question
         end
         changed(typed: true)
       end
@@ -223,10 +252,27 @@ module TLRuby
       def due
         return @drawn + (@typed ? Motion::FRAME_SECONDS : @motion.change_seconds) if @dirty
 
-        @drawn + @motion.frame_seconds(@cost) if @shown < @effects.settles(@activity, @glow, @flashed)
+        effect = effect_due
+        banner = banner_due
+        return effect unless banner
+
+        effect && effect < banner ? effect : banner
       end
 
       private
+
+      def effect_due
+        @drawn + @motion.frame_seconds(@cost) if @shown < @effects.settles(@activity, @glow, @flashed)
+      end
+
+      # The next frame of the banner's light, not before the last one has had
+      # its time, or nil.
+      def banner_due
+        at = @banner&.due(@shown) or return
+        gap = @motion.frame_seconds(@cost)
+        soonest = @drawn + (gap > Logo::Banner::STEP_SECONDS ? gap : Logo::Banner::STEP_SECONDS)
+        at < soonest ? soonest : at
+      end
 
       def now = @clock.call
 
@@ -272,6 +318,7 @@ module TLRuby
           tasks = [] #: Array[Async::Task]
           begin
             screen.open
+            take_up(screen)
             notices.show_in(self)
             introduce(screen, first_run)
             @task = task
@@ -295,6 +342,15 @@ module TLRuby
       rescue StandardError => error
         @failure ||= error
         quit(1)
+      end
+
+      # What the screen learnt while it opened: the background, and what was
+      # typed meanwhile, which goes into the input box.
+      def take_up(screen)
+        found = screen.background
+        background(found) if found
+        typed = screen.take_typed
+        @editor.insert_paste(typed) unless typed.empty?
       end
 
       # The first run says that tools run without asking, and records that only
@@ -617,6 +673,8 @@ module TLRuby
         return unless message.is_a?(LLM::UserMessage)
 
         @user = message
+        # The first message ends the banner's light.
+        @banner&.sent
         text = words(message.content)
         @transcript.said(:user, "#{text}\n")
         unqueued(text)
@@ -722,6 +780,8 @@ module TLRuby
 
         frame.render_widget(@status.line(width, lead(width, at)), Ratatui::Rect.new(0, height - 1, width, 1))
         bottom = box(frame, width, height - 1)
+        banner = @banner
+        banner.height = height if banner
         waiting = @steering.map { |text| " Steering: #{text}" } + @follow_ups.map { |text| " Follow-up: #{text}" }
         queued = waiting.map { |text| Cells.line([[Cells.fit(text.tr("\n", " "), width), :dim]]) }
         # While a question waits the calls above it stand still.

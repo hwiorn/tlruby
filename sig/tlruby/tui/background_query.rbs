@@ -1,0 +1,35 @@
+module TLRuby
+  module TUI
+    # Asks the terminal for its background before the screen's reader exists.
+    module BackgroundQuery
+      # What the terminal said, :dark, :light or nil, and what was typed while
+      # it was asked.
+      class Answer < Data
+        attr_reader background: Symbol?
+        attr_reader typed: String
+
+        def initialize: (background: Symbol?, typed: String) -> void
+        def self.new: (background: Symbol?, typed: String) -> instance
+      end
+
+      QUESTION: String
+      ATTRIBUTES: Regexp
+      COLOR: Regexp
+      TOKEN: Regexp
+      SECONDS: Float
+      DRAIN_SECONDS: Float
+      LIMIT: Integer
+      CARRIED: Integer
+      EVEN_LUMINANCE: Float
+      GROUP_QUESTION: Integer
+
+      def self.ask: (IO tty, ?seconds: Float) -> Answer?
+      def self.foreground?: (IO tty) -> bool
+      def self.exchange: (IO tty, Float seconds) -> Array[String]
+      def self.read: (IO tty, Float until_time) -> String?
+      def self.understood: (Array[String] heard) -> Answer
+      def self.shade: (String text) -> Symbol?
+      def self.now: () -> Float
+    end
+  end
+end

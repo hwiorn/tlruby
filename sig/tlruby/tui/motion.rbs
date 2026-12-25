@@ -20,7 +20,7 @@ module TLRuby
 
       def initialize: (LLM::Anthropic::_Env env, ?strength: String) -> void
       def truecolor?: () -> bool
-      attr_reader background: Symbol?
+      attr_accessor background: Symbol?
       def moves?: () -> bool
       def change_seconds: () -> Float
       def frame_seconds: (Float cost) -> Float

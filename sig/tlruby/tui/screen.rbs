@@ -10,9 +10,14 @@ module TLRuby
       @env: LLM::Anthropic::_Env
       @terminal: Ratatui::Terminal?
       @lost: bool
+      @asked: bool
+      @background: Symbol?
+      @typed: String
 
       def initialize: (LLM::Anthropic::_Env env) -> void
       def open?: () -> bool
+      attr_reader background: Symbol?
+      def take_typed: () -> String
       def lost?: () -> bool
       def trapping: [T] () { (IO reader) -> T } -> T
       def open: () -> void
@@ -29,6 +34,8 @@ module TLRuby
       def outside: () { () -> void } -> void
       def ask_keyboard: (Ratatui::Terminal terminal, untyped cooked) -> void # untyped: the console mode of io-console
       def give_up: (untyped cooked) -> void # untyped: the console mode of io-console
+      def ask_background: (untyped cooked) -> void # untyped: the console mode of io-console
+      def watched: [T] (untyped cooked) { () -> T } -> T # untyped: the console mode of io-console
     end
   end
 end

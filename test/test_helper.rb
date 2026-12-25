@@ -9,7 +9,7 @@ require "tmpdir"
 # A throwaway copy of the project, so a test can break it and run the real gates.
 class ProjectCopy
   ROOT = File.dirname(__dir__)
-  ENTRIES = %w[.bundle Gemfile Gemfile.lock Steepfile bin exe lib sig tlruby.gemspec].freeze
+  ENTRIES = %w[.bundle Gemfile Gemfile.lock Steepfile bin exe lib script sig tlruby.gemspec].freeze
   # The copy must not inherit this process's bundle or runtime-check settings.
   ENVIRONMENT = Bundler.unbundled_env.reject { |key, _| key.start_with?("RBS_TEST_") }.freeze
 
