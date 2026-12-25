@@ -1474,6 +1474,76 @@
       ]
     },
     {
+      "id": "REQ-MCP-6",
+      "title": "/mcp에서 서버 상태를 보고 다시 연결한다",
+      "level": "L0",
+      "origin": "user_confirmed",
+      "source_ref": "docs/interviews/2026-12-24-tlruby-design.md#docs/interviews/2026-12-24-tlruby-design.md#mcp-명령",
+      "observation": {
+        "given": "MCP 서버가 연결됐거나, 연결 중이거나, 끊겼거나, 로그인이 필요하다",
+        "when": "/mcp를 열어 서버를 고르고 다시 연결하거나 켜고 끄거나 로그인한다",
+        "then": "문제가 있는 서버가 먼저 보이고 상태, 도구 수, 설정 위치, 마지막 오류를 볼 수 있으며, 다시 연결하면 결과가 그 자리에서 바뀌고 다른 서버와 진행 중인 대화는 멈추지 않는다"
+      },
+      "rows": [
+        {
+          "lens": "input_classes",
+          "closure": {
+            "kind": "deferred",
+            "to_level": "L1",
+            "card": "TLRUBY-S2"
+          }
+        },
+        {
+          "lens": "state_order",
+          "closure": {
+            "kind": "deferred",
+            "to_level": "L1",
+            "card": "TLRUBY-S2"
+          }
+        },
+        {
+          "lens": "dependency_failure",
+          "closure": {
+            "kind": "deferred",
+            "to_level": "L1",
+            "card": "TLRUBY-S2"
+          }
+        },
+        {
+          "lens": "trust_boundary",
+          "closure": {
+            "kind": "deferred",
+            "to_level": "L1",
+            "card": "TLRUBY-S2"
+          }
+        },
+        {
+          "lens": "cost",
+          "closure": {
+            "kind": "deferred",
+            "to_level": "L1",
+            "card": "TLRUBY-S2"
+          }
+        },
+        {
+          "lens": "observability",
+          "closure": {
+            "kind": "deferred",
+            "to_level": "L1",
+            "card": "TLRUBY-S2"
+          }
+        },
+        {
+          "lens": "reach",
+          "closure": {
+            "kind": "deferred",
+            "to_level": "L1",
+            "card": "TLRUBY-S2"
+          }
+        }
+      ]
+    },
+    {
       "id": "REQ-PLUGIN-1",
       "title": "Ruby 파일로 만든 플러그인을 적재한다",
       "level": "L0",
@@ -2876,6 +2946,7 @@
   ],
   "contracts": [
     "docs/requirements/2026-12-24-tlruby-later.allium",
-    "docs/requirements/2026-12-25-tlruby-sub.allium"
+    "docs/requirements/2026-12-25-tlruby-sub.allium",
+    "docs/requirements/2026-12-25-tlruby-mcp.allium"
   ]
 }
