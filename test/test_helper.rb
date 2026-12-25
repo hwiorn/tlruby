@@ -20,8 +20,6 @@ class ProjectCopy
 
   def self.open
     Dir.mktmpdir("tlruby-copy") do |root|
-      # The Gemfile looks for ratatui-rb beside the project's folder.
-      File.symlink(File.expand_path("../ratatui-rb", ROOT), File.join(root, "ratatui-rb"))
       project = File.join(root, "tlruby")
       Dir.mkdir(project)
       yield new(project)
