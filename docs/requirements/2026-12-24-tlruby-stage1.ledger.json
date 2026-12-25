@@ -6031,6 +6031,103 @@
       ]
     },
     {
+      "id": "REQ-THEME-1",
+      "title": "밝은, 어두운, 시스템 테마를 고른다",
+      "level": "L2",
+      "origin": "user_confirmed",
+      "source_ref": "docs/interviews/2026-12-24-tlruby-design.md#docs/interviews/2026-12-24-tlruby-design.md#테마",
+      "observation": {
+        "given": "터미널의 배경이 밝거나 어둡거나 알 수 없다",
+        "when": "theme을 system, light, dark로 정하거나 쓰는 도중에 시스템의 테마가 바뀐다",
+        "then": "본문, 입력창, 목록, 코드, 루비, 하단 상태의 모든 색이 한 테마로 함께 바뀌고, system은 터미널을 따라 도중에도 바뀌며, light와 dark는 터미널과 상관없이 유지되고, 어느 쪽에서나 글자가 읽힌다"
+      },
+      "rows": [
+        {
+          "lens": "input_classes",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/theme_test.rb",
+            "cases": [
+              "설정이 없으면 system",
+              "light",
+              "dark",
+              "모르는 이름",
+              "--use-theme으로 한 번만 바꿈",
+              "배경을 알려 주지 않는 터미널",
+              "COLORFGBG만 있는 터미널",
+              "16색 터미널",
+              "NO_COLOR"
+            ]
+          }
+        },
+        {
+          "lens": "state_order",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/theme_test.rb",
+            "cases": [
+              "쓰는 도중에 어두워짐",
+              "답변이 나오는 동안 바뀜",
+              "일시 정지했다 돌아온 뒤 바뀌어 있음",
+              "light로 정한 채 시스템이 어두워짐",
+              "끝낼 때 알림을 끔"
+            ]
+          }
+        },
+        {
+          "lens": "dependency_failure",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/theme_test.rb",
+            "cases": [
+              "테마 변화를 알려 주지 않는 터미널",
+              "늦게 오는 배경 답"
+            ]
+          }
+        },
+        {
+          "lens": "trust_boundary",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/theme_test.rb",
+            "cases": [
+              "색 답에 섞인 제어 문자가 입력으로 들어가지 않음"
+            ]
+          }
+        },
+        {
+          "lens": "cost",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/theme_test.rb",
+            "cases": [
+              "테마를 바꾸는 데 100ms 이하이고 한 프레임이 16ms 이하"
+            ]
+          }
+        },
+        {
+          "lens": "observability",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/theme_test.rb",
+            "cases": [
+              "/status에 지금 테마와 알아낸 방법을 표시한다",
+              "두 테마의 글자 대비가 4.5 대 1 이상"
+            ]
+          }
+        },
+        {
+          "lens": "reach",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/tui_test.rb",
+            "depth": "e2e",
+            "environment": "가짜 LLM 서버와 PTY에서 실제 exe/tlruby 실행"
+          }
+        }
+      ]
+    },
+    {
       "id": "REQ-TODO-1",
       "title": "모델이 할 일 목록을 등록하고 갱신한다",
       "level": "L2",
@@ -8144,7 +8241,8 @@
     "docs/requirements/2026-12-25-tlruby-profile.allium",
     "docs/requirements/2026-12-25-tlruby-status.allium",
     "docs/requirements/2026-12-25-tlruby-details.allium",
-    "docs/requirements/2026-12-25-tlruby-skills.allium"
+    "docs/requirements/2026-12-25-tlruby-skills.allium",
+    "docs/requirements/2026-12-25-tlruby-theme.allium"
   ],
   "approvals": [
     {
