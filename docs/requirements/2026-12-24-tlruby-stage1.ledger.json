@@ -8550,6 +8550,12 @@
       "ids": [
         "docs/requirements/2026-12-25-tlruby-skills.allium"
       ]
+    },
+    {
+      "approval": "SPECCHG-20261225-THEME-COMMAND",
+      "ids": [
+        "docs/requirements/2026-12-25-tlruby-theme.allium"
+      ]
     }
   ]
 }
