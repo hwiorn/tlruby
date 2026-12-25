@@ -253,6 +253,24 @@ class StatusAreaTest < Minitest::Test
     clocked.lines.join("\n")
   end
 
+  # A machine so slow that every draw takes several times what a plugin may.
+  def test_the_status_area_of_tlruby_is_not_lost_however_long_its_draws_take
+    ticks = 0.0
+    told = []
+    report = ->(_where, owner, text, *) { told << "#{owner}: #{text}" }
+    registry = TLRuby::Registry.new(report, clock: -> { ticks += 0.02 })
+    kernel = TLRuby::Kernel.new(warnings: StringIO.new, registry: registry)
+    clocked = ClockedApp.new(registry: kernel.registry)
+    kernel.load(mod(motion: clocked.motion))
+    5.times do
+      clocked.draw
+      clocked.advance(1.0)
+    end
+
+    assert_equal [true, []], [kernel.registry.parts.replaced?(:status_line), told]
+    kernel.unload("status-area")
+  end
+
   def waits?(event) = event&.type == "limit_wait_start"
 
   # An answer shown at an even pace takes many frames for one message.

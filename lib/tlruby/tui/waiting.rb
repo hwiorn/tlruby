@@ -1,0 +1,145 @@
+# frozen_string_literal: true
+
+require_relative "../llm/message"
+
+module TLRuby
+  module TUI
+    # What was typed or given to be sent and has not been: the messages of the
+    # command line, what is on its way, what steers the run that goes on, what
+    # follows it, and the marked text each was typed as. Nothing else holds or
+    # drops any of it, so that every way out of a run takes all of it back from
+    # here.
+    class Waiting
+      STEERING = "Steering"
+      FOLLOW_UP = "Follow-up"
+
+      # The text of +content+, or +content+ when it is one.
+      def self.words(content)
+        return content if content.is_a?(String)
+
+        content.filter_map { |block| block.text if block.is_a?(LLM::Text) }.join
+      end
+
+      def initialize
+        @held = nil #: Array[Array[String | Paste::found]]?
+        # What is sent in turn, before any follow-up.
+        @lined = [] #: Array[Array[LLM::Text | LLM::Image]]
+        # What is on its way and has no record yet.
+        @going = nil #: (String | Array[LLM::Text | LLM::Image])?
+        # What the loop was given to steer the run with and has no record yet,
+        # with the marked text it was typed as.
+        @steering = [] #: Array[[Array[LLM::Text | LLM::Image], String]]
+        # Each the marked text, or the content a hook has read already.
+        @follow_ups = [] #: Array[String | Array[LLM::Text | LLM::Image]]
+        marks = {} #: Hash[Array[LLM::Text | LLM::Image], String]
+        @marks = marks.compare_by_identity
+      end
+
+      # Keeps the messages of the command line while the session they go to is
+      # still to be chosen.
+      def hold(prompts) = @held = prompts
+
+      def held? = !@held.nil?
+
+      def release
+        prompts = @held || []
+        @held = nil
+        prompts
+      end
+
+      # +content+ was made of the text +marked+.
+      def mark(content, marked) = @marks[content] = marked
+
+      def unmark(content) = @marks.delete(content)
+
+      def line_up(contents) = @lined.concat(contents)
+
+      def next_lined = @lined.shift.tap { go(it) }
+
+      def follow(waiting) = @follow_ups << waiting
+
+      def next_follow_up = @follow_ups.shift.tap { go(it) }
+
+      # +content+ is what is on its way now, nil when nothing of it is left to
+      # send. An empty one adds no message.
+      def go(content)
+        @going = (content unless content.nil? || content.empty?)
+      end
+
+      def steer(agent, content, marked)
+        @steering << [content, marked]
+        agent.steer(LLM::UserMessage.new(content: content))
+      end
+
+      # A record of the message of +content+ was made. A hook may have changed
+      # what it holds, and then the words tell which one it was.
+      def sent(content)
+        return @going = nil if @going.equal?(content)
+
+        at = @steering.index { |held, _| held.equal?(content) }
+        return @going = nil if !at && @going
+
+        at ||= @steering.index { |held, _| Waiting.words(held) == Waiting.words(content) }
+        @steering.delete_at(at) if at
+      end
+
+      # Whether anything is still to be sent after the run.
+      def pending? = !@lined.empty? || !@follow_ups.empty?
+
+      # What the loop was given and no request has carried goes next.
+      def requeue(agent) = @lined.unshift(*untaken(agent))
+
+      # The same after what is lined up already.
+      def line_after(agent) = @lined.concat(untaken(agent))
+
+      # Takes back what was queued while a run was going: what steers it and no
+      # request has carried, and what follows it.
+      def take_queued(agent)
+        taken = agent.unqueue.map do |message|
+          content = message.content #: Array[LLM::Text | LLM::Image]
+          at = @steering.index { |held, _| held.equal?(content) }
+          @steering.delete_at(at) if at
+          content
+        end
+        [*taken, *@follow_ups.slice!(0, @follow_ups.size)].map { as_typed(it) }
+      end
+
+      # Takes back everything that has no record, in the order it would have
+      # been sent.
+      def take_all(agent)
+        agent&.unqueue
+        first = [@going, *@steering.map(&:first)].compact
+        @going = nil
+        @steering.clear
+        [*first, *@lined.slice!(0, @lined.size), *@follow_ups.slice!(0, @follow_ups.size)].map { as_typed(it) }
+      end
+
+      # The marked text of +content+ where there is one, to go back to the box.
+      def as_typed(content) = @marks.delete(content) || content
+
+      # What the screen says waits, as the label and the marked text of each.
+      def rows
+        said = [] #: Array[[String, String]]
+        @steering.each { |_, marked| said << [STEERING, marked] }
+        @follow_ups.each { said << [FOLLOW_UP, @marks[it] || Waiting.words(it)] }
+        said
+      end
+
+      # A run is over: what was sent is done with.
+      def settle
+        @going = nil
+        @steering.clear
+        @marks.clear
+      end
+
+      private
+
+      def untaken(agent)
+        agent.unqueue
+        left = @steering.map(&:first)
+        @steering.clear
+        left
+      end
+    end
+  end
+end

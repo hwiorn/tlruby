@@ -2615,14 +2615,6 @@ class TUIEndToEndTest < Minitest::Test
     with_screen(*replies, command: WITH_MODS, env: { "TLRUBY_TEST_MODS" => mods }.merge(env), **terminal, &block)
   end
 
-  # Waits for +answer+ and for the end of its run. The answer shows before the
-  # run has ended, and a message typed in between steers that run; one typed
-  # after its last look is not sent (lib/tlruby/tui/app.rb, converse).
-  def settled(screen, answer)
-    answered(screen, answer)
-    screen.wait_until("the run of #{answer} never ended") { screen.lines[-2].include?("Done") }
-  end
-
   def quit_by_two_presses(screen)
     screen.key(:ctrl_c)
     screen.key(:ctrl_c)
@@ -2810,6 +2802,7 @@ class TUIEndToEndTest < Minitest::Test
       screen.wait_until("the title was not set again") { screen.output.scan(TerminalEnv::SAVED).size == 2 }
 
       assert_operator screen.output.index(TerminalEnv::TAKEN_BACK), :<, screen.output.index("EDITOR-RUNNING")
+      refute_includes screen.output, "IO::Buffer", "Ruby warned into the conversation"
     end
   end
 
@@ -2905,9 +2898,9 @@ class TUIEndToEndTest < Minitest::Test
                                                                    env: { "TLRUBY_TEST_EVENTS" => heard }) do |screen, _|
           ready(screen)
           ask(screen, "first ask")
-          settled(screen, "one-done")
+          answered(screen, "one-done")
           ask(screen, "second ask")
-          settled(screen, "two-done")
+          answered(screen, "two-done")
           ask(screen, "/tree")
           screen.wait_for("Session tree")
           screen.type(UP)
@@ -3099,7 +3092,10 @@ class TUIEndToEndTest < Minitest::Test
         answered(screen, "answer-one")
         screen.wait_for("cache 90%", "the cache share was never shown")
 
-        assert_includes screen.lines[-2], "1% 10k/1.0M"
+        # While the answer is written the row has less room for the figures.
+        screen.wait_until("the figures of the context never showed whole") do
+          screen.lines[-2].include?("1% 10k/1.0M")
+        end
         assert_match(/\$0\.01 +cache 90%/, screen.lines[-1])
         assert_equal box, top_of_the_box(screen), "the reply's figures moved the input box"
         screen.key(:ctrl_c)

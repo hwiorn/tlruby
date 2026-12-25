@@ -1,13 +1,14 @@
 #!/usr/bin/env ruby
 # frozen_string_literal: true
 
-# Usage: bin/test [--rbs] [--exclude=NAME] [--spare=FILE] [files]
+# Usage: bin/test [--rbs] [--exclude=NAME] [--only=NAME] [--spare=FILE] [files]
 # Runs the given test files (default: test/**/*_test.rb), each in a process of
 # its own, in two lanes one after the other. First, WIDE_PROCESSES at a time,
 # the tests of the longest files that judge no time (bin/test_lanes.rb says
 # which, and shares them among processes). Then, MAX_PROCESSES at a time, all
 # the rest. --rbs turns on the RBS runtime type check for TLRuby. --exclude
-# leaves out the test of that name, and then no file is shared out.
+# leaves out the test of that name, and --only runs none but the test of that
+# name; with either, no file is shared out.
 #
 # test/typecheck_test.rb runs the whole suite again, under the runtime check: it
 # runs first, and no other file beside it. The file TLRUBY_TEST_FREED names to it
@@ -37,10 +38,12 @@ Job = Struct.new(:file, :share, :timed)
 
 runtime_check = !ARGV.delete("--rbs").nil?
 excluded, rest = ARGV.partition { |argument| argument.start_with?("--exclude=") }
+chosen, rest = rest.partition { |argument| argument.start_with?("--only=") }
 spares, names = rest.partition { |argument| argument.start_with?("--spare=") }
 spare = spares.last&.delete_prefix("--spare=")
 # What Minitest is told in each file's process.
 options = excluded.flat_map { |argument| ["--exclude", argument.delete_prefix("--exclude=")] }
+options.push("--name", chosen.last.delete_prefix("--only=")) unless chosen.empty?
 files = names.map { |file| File.expand_path(file) }
 files = Dir[File.join(ROOT, "test/**/*_test.rb")].sort if files.empty?
 abort "bin/test: no test files" if files.empty?

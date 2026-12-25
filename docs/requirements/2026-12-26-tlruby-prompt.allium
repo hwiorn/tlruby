@@ -1,0 +1,8 @@
+# tlruby 일하는 방식 requirements
+# 원장: docs/requirements/2026-12-24-tlruby-stage1.ledger.json
+
+# REQ-PROMPT-1
+default how-the-model-works: SYSTEM.md로 프롬프트를 바꾸지 않았다 AND 대화를 시작한다 → 모델이 맡은 일을 끝까지 하고, 고치기 전에 읽고, 끝난 뒤 확인하고, 결과를 사실대로 짧게 말하고, 되돌릴 수 없는 일은 먼저 묻도록 하는 지침을 받으며, 세션 동안 프롬프트의 바이트가 바뀌지 않는다
+
+# REQ-STEER-1
+default messages-while-working: 할 일이 남아 있고 모델이 일하고 있거나 방금 멈췄다 AND 사용자가 메시지를 보낸다 → 모델이 새 요청이면 할 일에 더해 하던 일과 함께 끝내고, 질문이면 답한 뒤 하던 일을 이어 가고, 방향을 바꾸면 할 일을 고쳐 새 방향으로 가고, 멈추라고 하면 바로 멈춰 사용자가 다시 말할 때까지 이어 가지 않는다

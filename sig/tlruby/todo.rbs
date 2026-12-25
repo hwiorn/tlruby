@@ -119,7 +119,7 @@ module TLRuby
 
     # What a session is to the list: where it is written and read back from.
     interface _Session
-      def append: (*Session::record records) -> Array[Session::record]
+      def append: (*Session::record records, ?keep: bool) -> Array[Session::record]
       def branch: () -> Array[Session::record]
     end
 

@@ -126,11 +126,11 @@ module TLRuby
         text = words(content)
         images = content.grep(LLM::Image) #: Array[LLM::Image]
         said, kept = heard.input(text, images, streaming_behavior: behavior)
-        marked = @drafts.delete(content)
+        marked = @waiting.unmark(content)
         return unless said
 
         made = said == text && kept == images ? content : [LLM::Text.new(said), *kept.to_a]
-        @drafts[made] = marked if marked
+        @waiting.mark(made, marked) if marked
         made
       end
 

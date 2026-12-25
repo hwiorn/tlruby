@@ -65,6 +65,8 @@ module TLRuby
       attr_accessor cost: Hash[Symbol, Numeric]?
 
       def initialize: () -> void
+      # untyped: a server's JSON
+      def self.counted: (untyped value) -> untyped
       def to_h: () -> Hash[Symbol, json]
     end
 
@@ -154,6 +156,7 @@ module TLRuby
       NEEDS_REPAIR: Regexp
       LITERALS: Hash[String, bool?]
       NOTHING: Object
+      MAX_DEPTH: Integer
 
       def self.repair: (String text) -> String
       def self.parse_arguments: (String text) -> [Hash[String, json], String?]
@@ -161,15 +164,18 @@ module TLRuby
 
       private
 
+      def self.finite?: (json value) -> bool
       def self.escape: (String hit) -> String
       def self.failed: (String reason, String text) -> [Hash[String, json], String]
       # untyped: a JSON value, or NOTHING, which Steep cannot narrow away.
-      def self.value: (StringScanner scanner) -> untyped
-      def self.object: (StringScanner scanner) -> Hash[String, json]
-      def self.array: (StringScanner scanner) -> Array[json]
-      def self.string: (StringScanner scanner) -> String
+      def self.value: (StringScanner scanner, Integer depth) -> untyped
+      def self.object: (StringScanner scanner, Integer depth) -> Hash[String, json]
+      def self.array: (StringScanner scanner, Integer depth) -> Array[json]
+      # untyped: as in value
+      def self.string: (StringScanner scanner) -> untyped
+      def self.number: (String digits) -> untyped # untyped: as in value
       def self.literal: (String word) -> (bool? | Object)
-      def self.decode: (String body) -> String
+      def self.decode: (String body) -> untyped # untyped: as in value
     end
   end
 end

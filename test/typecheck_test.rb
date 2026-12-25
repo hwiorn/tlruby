@@ -435,6 +435,13 @@ class RuntimeTypeCheckTest < Minitest::Test
     end
   end
 
+  # bin/check runs that test by its name, as a part of its own.
+  def test_the_check_names_the_run_of_all_tests_that_it_runs_apart
+    named = File.read(File.join(ProjectCopy::ROOT, "bin/check"))[/^NESTED = "(\w+)"$/, 1]
+
+    assert self.class.method_defined?(named.to_s), "bin/check names #{named.inspect}, which is no test here"
+  end
+
   def test_unit_tests_with_the_check_on_finish_within_five_minutes
     ProjectCopy.open do |copy|
       write_sample(copy, signature: "def self.label: () -> String", body: "def self.label = \"sample\"",

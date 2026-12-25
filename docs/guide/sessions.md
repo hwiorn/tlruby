@@ -22,8 +22,13 @@ one.
 | `tlruby --no-session` | Save nothing |
 
 When you leave the full screen, tlruby prints the line that reopens the
-session. A session belongs to the folder it was started in, and tlruby works in
-that folder when you open it.
+session. A session belongs to the folder it was started in. `tlruby -c`,
+`--resume` and `--session` work in that folder, wherever you start them. Inside
+the full screen, `/resume` does not switch folders: for a session of another
+folder it shows the command that opens it there, and you stay where you are.
+
+A session that cannot be written stops the run. What waited to be sent goes
+back to the input box, and nothing more is sent until the file takes it.
 
 `--session-dir` or the `sessionDir` setting keeps sessions elsewhere.
 

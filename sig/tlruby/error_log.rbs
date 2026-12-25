@@ -55,6 +55,7 @@ module TLRuby
     attr_reader folder: String?
     attr_reader path: String?
     attr_reader failure: String?
+    SESSION: Symbol
     attr_accessor session_id: String?
 
     @home: String?

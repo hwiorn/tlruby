@@ -13,7 +13,7 @@ module TLRuby
       @ids: Hash[String, bool]
       @lock: Lock?
       @written: bool
-      @torn: bool
+      @owed: String
       @mutex: Thread::Mutex
       @leaf_id: String?
 
@@ -36,6 +36,7 @@ module TLRuby
       def self.match: (String folder, String argument) -> [String, record]?
       def self.read_records: (String path) -> Array[record]
       def self.headers: (String folder) -> Array[[String, record]]
+      def self.changed: (String path) -> [String, Time]?
       def self.read_header: (String path) -> record?
 
       public
@@ -61,7 +62,9 @@ module TLRuby
       def keep_verdict: (Hash[String, LLM::json] verdict) -> void
       def last_prefix: () -> Hash[String, LLM::json]?
       def tool_started: (LLM::ToolCall call) -> void
-      def append: (*record entries) -> Array[record]
+      def append: (*record entries, ?keep: bool) -> Array[record]
+      def flush: () -> void
+      def check_writable: () -> void
       def close: () -> void
 
       private
@@ -72,9 +75,11 @@ module TLRuby
       def adopt: (String path, Array[[String, record?]] lines) -> void
       def report: (String path, Array[Integer] unreadable) -> void
       def stamp: (record entry, String? parent) -> record
-      def persist: (Array[record] entries, String lines) -> void
+      def persist: (String lines) -> void
+      def last_try: () -> void
+      def forget: (Integer size, String? leaf, Integer bytes) -> void
       def publish: (String path, String data) -> void
-      def add: (String path, String data) -> void
+      def add: (String path) -> void
       def write_all: (File file, String data) -> void
       def make_folder: (String folder) -> void
       def sync_folder: (String folder) -> void

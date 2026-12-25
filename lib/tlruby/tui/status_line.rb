@@ -40,6 +40,11 @@ module TLRuby
 
       def add(usage) = @tokens.add(usage)
 
+      # What the conversation used is +tally+, as counted from its records.
+      def count(tally)
+        @tokens = tally
+      end
+
       # Another conversation: nothing is used of it yet.
       def reset
         @tokens = Usage::Tally.new
