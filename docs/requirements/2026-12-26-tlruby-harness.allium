@@ -1,0 +1,11 @@
+# tlruby 하네스 규칙 requirements
+# 원장: docs/requirements/2026-12-24-tlruby-later.ledger.json
+
+# REQ-HARNESS-1
+default no-blind-overwrite: 모델이 읽지 않은 파일이거나 읽은 뒤에 밖에서 바뀐 파일이 있다 AND 모델이 그 파일을 통째로 쓰려고 한다 → 쓰지 않고 다시 읽으라고 알려 주며, 정확히 맞는 부분 수정은 파일이 바뀌었다고 알리고 통과시킨다
+
+# REQ-HARNESS-2
+default instructions-of-subfolders: 신뢰한 프로젝트의 하위 폴더에 지침 파일이 있다 AND 모델이 그 폴더의 파일을 처음 읽거나 고친다 → 그 지침이 도구 결과 뒤에 한 번 붙고, 내용이 바뀌거나 요약된 뒤에만 다시 붙는다
+
+# REQ-HARNESS-3
+default notes-near-the-end: 파일을 고친 뒤 아무것도 실행하지 않았거나 실행의 상한에 가까워졌다 AND 모델이 일을 마치려 하거나 상한의 80%를 넘는다 → 한 번만 알려서, 확인하거나 확인하지 않았다고 말하게 하고, 새 일을 벌이지 않고 정리하게 한다
