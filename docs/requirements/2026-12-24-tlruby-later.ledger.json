@@ -984,6 +984,216 @@
       ]
     },
     {
+      "id": "REQ-HARNESS-1",
+      "title": "읽지 않았거나 그사이 바뀐 파일을 덮어쓰지 않는다",
+      "level": "L0",
+      "origin": "user_confirmed",
+      "source_ref": "docs/interviews/2026-12-24-tlruby-design.md#빌트인-스킬",
+      "observation": {
+        "given": "모델이 읽지 않은 파일이거나 읽은 뒤에 밖에서 바뀐 파일이 있다",
+        "when": "모델이 그 파일을 통째로 쓰려고 한다",
+        "then": "쓰지 않고 다시 읽으라고 알려 주며, 정확히 맞는 부분 수정은 파일이 바뀌었다고 알리고 통과시킨다"
+      },
+      "rows": [
+        {
+          "lens": "input_classes",
+          "closure": {
+            "kind": "deferred",
+            "to_level": "L1",
+            "card": "TLRUBY-S2"
+          }
+        },
+        {
+          "lens": "state_order",
+          "closure": {
+            "kind": "deferred",
+            "to_level": "L1",
+            "card": "TLRUBY-S2"
+          }
+        },
+        {
+          "lens": "dependency_failure",
+          "closure": {
+            "kind": "deferred",
+            "to_level": "L1",
+            "card": "TLRUBY-S2"
+          }
+        },
+        {
+          "lens": "trust_boundary",
+          "closure": {
+            "kind": "deferred",
+            "to_level": "L1",
+            "card": "TLRUBY-S2"
+          }
+        },
+        {
+          "lens": "cost",
+          "closure": {
+            "kind": "deferred",
+            "to_level": "L1",
+            "card": "TLRUBY-S2"
+          }
+        },
+        {
+          "lens": "observability",
+          "closure": {
+            "kind": "deferred",
+            "to_level": "L1",
+            "card": "TLRUBY-S2"
+          }
+        },
+        {
+          "lens": "reach",
+          "closure": {
+            "kind": "deferred",
+            "to_level": "L1",
+            "card": "TLRUBY-S2"
+          }
+        }
+      ]
+    },
+    {
+      "id": "REQ-HARNESS-2",
+      "title": "하위 폴더의 지침을 그 폴더에서 일할 때 읽는다",
+      "level": "L0",
+      "origin": "user_confirmed",
+      "source_ref": "docs/interviews/2026-12-24-tlruby-design.md#빌트인-스킬",
+      "observation": {
+        "given": "신뢰한 프로젝트의 하위 폴더에 지침 파일이 있다",
+        "when": "모델이 그 폴더의 파일을 처음 읽거나 고친다",
+        "then": "그 지침이 도구 결과 뒤에 한 번 붙고, 내용이 바뀌거나 요약된 뒤에만 다시 붙는다"
+      },
+      "rows": [
+        {
+          "lens": "input_classes",
+          "closure": {
+            "kind": "deferred",
+            "to_level": "L1",
+            "card": "TLRUBY-S2"
+          }
+        },
+        {
+          "lens": "state_order",
+          "closure": {
+            "kind": "deferred",
+            "to_level": "L1",
+            "card": "TLRUBY-S2"
+          }
+        },
+        {
+          "lens": "dependency_failure",
+          "closure": {
+            "kind": "deferred",
+            "to_level": "L1",
+            "card": "TLRUBY-S2"
+          }
+        },
+        {
+          "lens": "trust_boundary",
+          "closure": {
+            "kind": "deferred",
+            "to_level": "L1",
+            "card": "TLRUBY-S2"
+          }
+        },
+        {
+          "lens": "cost",
+          "closure": {
+            "kind": "deferred",
+            "to_level": "L1",
+            "card": "TLRUBY-S2"
+          }
+        },
+        {
+          "lens": "observability",
+          "closure": {
+            "kind": "deferred",
+            "to_level": "L1",
+            "card": "TLRUBY-S2"
+          }
+        },
+        {
+          "lens": "reach",
+          "closure": {
+            "kind": "deferred",
+            "to_level": "L1",
+            "card": "TLRUBY-S2"
+          }
+        }
+      ]
+    },
+    {
+      "id": "REQ-HARNESS-3",
+      "title": "확인하지 않은 수정과 다가온 상한을 알린다",
+      "level": "L0",
+      "origin": "user_confirmed",
+      "source_ref": "docs/interviews/2026-12-24-tlruby-design.md#빌트인-스킬",
+      "observation": {
+        "given": "파일을 고친 뒤 아무것도 실행하지 않았거나 실행의 상한에 가까워졌다",
+        "when": "모델이 일을 마치려 하거나 상한의 80%를 넘는다",
+        "then": "한 번만 알려서, 확인하거나 확인하지 않았다고 말하게 하고, 새 일을 벌이지 않고 정리하게 한다"
+      },
+      "rows": [
+        {
+          "lens": "input_classes",
+          "closure": {
+            "kind": "deferred",
+            "to_level": "L1",
+            "card": "TLRUBY-S2"
+          }
+        },
+        {
+          "lens": "state_order",
+          "closure": {
+            "kind": "deferred",
+            "to_level": "L1",
+            "card": "TLRUBY-S2"
+          }
+        },
+        {
+          "lens": "dependency_failure",
+          "closure": {
+            "kind": "deferred",
+            "to_level": "L1",
+            "card": "TLRUBY-S2"
+          }
+        },
+        {
+          "lens": "trust_boundary",
+          "closure": {
+            "kind": "deferred",
+            "to_level": "L1",
+            "card": "TLRUBY-S2"
+          }
+        },
+        {
+          "lens": "cost",
+          "closure": {
+            "kind": "deferred",
+            "to_level": "L1",
+            "card": "TLRUBY-S2"
+          }
+        },
+        {
+          "lens": "observability",
+          "closure": {
+            "kind": "deferred",
+            "to_level": "L1",
+            "card": "TLRUBY-S2"
+          }
+        },
+        {
+          "lens": "reach",
+          "closure": {
+            "kind": "deferred",
+            "to_level": "L1",
+            "card": "TLRUBY-S2"
+          }
+        }
+      ]
+    },
+    {
       "id": "REQ-IMAGE-1",
       "title": "이미지를 미리 보고 SSH에서도 붙여넣는다",
       "level": "L0",
@@ -3440,6 +3650,7 @@
     "docs/requirements/2026-12-25-tlruby-mcp.allium",
     "docs/requirements/2026-12-25-tlruby-submodel.allium",
     "docs/requirements/2026-12-25-tlruby-tasks.allium",
-    "docs/requirements/2026-12-26-tlruby-approval.allium"
+    "docs/requirements/2026-12-26-tlruby-approval.allium",
+    "docs/requirements/2026-12-26-tlruby-harness.allium"
   ]
 }
