@@ -5243,7 +5243,7 @@
             "ref": "test/tui/esc_test.rb",
             "cases": [
               "Ctrl+C 한 번은 지우기",
-              "500ms 안에 두 번은 종료"
+              "2초 안에 두 번은 종료"
             ]
           }
         },
@@ -6062,6 +6062,12 @@
       "approval": "SPECCHG-20261224-TEST-NAMES",
       "ids": [
         "REQ-LOGO-2"
+      ]
+    },
+    {
+      "approval": "SPECCHG-20261225-CTRL-C",
+      "ids": [
+        "REQ-TUI-7"
       ]
     }
   ]
