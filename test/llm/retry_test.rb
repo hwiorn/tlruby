@@ -78,6 +78,10 @@ module RetryFixtures
 
   def said(message) = message.content.grep(TLRuby::LLM::Text).map(&:text).join
 
+  # The ten waits of a request that never gets through, with no jitter: they
+  # double up to two minutes, which is a little over ten minutes in all.
+  SCHEDULE = [2000, 4000, 8000, 16_000, 32_000, 64_000, 120_000, 120_000, 120_000, 120_000].freeze
+
   # Runs one prompt against +replies+ on a fake clock. +settings+ are the retry
   # settings, +limits+ the run's, the rest goes to the loop.
   def run_agent(*replies, settings: {}, limits: {}, url: nil, http: {}, **options)
@@ -179,15 +183,23 @@ class RetryClassificationTest < Minitest::Test
     refute TLRuby::LLM::Retry.retryable?(failed(nil))
   end
 
-  def test_the_delay_doubles_from_two_seconds_and_three_attempts_are_made
-    retries = TLRuby::LLM::Retry.new
-    delays = (1..4).map { |attempt| retries.delay_ms(failed("503"), attempt) }
+  def test_the_delay_doubles_from_two_seconds_and_ten_attempts_are_made
+    retries = policy
+    delays = (1..11).map { |attempt| retries.delay_ms(failed("503"), attempt) }
 
-    assert_equal [2000, 4000, 8000, nil], delays
+    assert_equal [2000, 4000, 8000, 16_000, 32_000, 64_000, 120_000, 120_000, 120_000, 120_000, nil], delays
+  end
+
+  def test_jitter_shortens_the_longer_waits_by_whole_seconds_and_at_most_a_fifth
+    retries = policy(random: -> { 0.999 })
+
+    assert_equal [2000, 4000, 7000, 13_000, 26_000, 52_000, 97_000],
+                 (1..7).map { |attempt| retries.delay_ms(failed("503"), attempt) }
+    assert_equal 108_000, policy(random: -> { 0.5 }).delay_ms(failed("503"), 7)
   end
 
   def test_the_delay_is_capped_and_retrying_can_be_turned_off
-    assert_equal 60_000, policy(max_retries: 10).delay_ms(failed("503"), 6)
+    assert_equal 120_000, policy.delay_ms(failed("503"), 7)
     assert_equal 5000, policy(max_retries: 10, max_agent_delay_ms: 5000).delay_ms(failed("503"), 5)
     assert_equal 0, policy(max_agent_delay_ms: 0).delay_ms(failed("503"), 1)
     assert_nil policy(enabled: false).delay_ms(failed("503"), 1)
@@ -374,18 +386,86 @@ class RetryLoopTest < Minitest::Test
     assert_equal :blocked, ran.agent.verdict.kind
   end
 
-  def test_a_429_with_retry_after_is_retried_after_the_agent_backoff_by_default
+  def test_a_429_with_retry_after_is_not_sent_again_before_that_long
     ran = run_agent(busy({ "retry-after" => "7" }), answer)
 
-    assert_equal [2, [2000], :done], [ran.requests, ran.delays, ran.agent.verdict.kind]
-    assert_in_delta 2.0, ran.waited, 0.001
+    assert_equal [2, [7000], :done], [ran.requests, ran.delays, ran.agent.verdict.kind]
+    assert_in_delta 7.0, ran.waited, 0.001
+  end
+
+  def test_a_429_without_retry_after_waits_the_growing_delay
+    ran = run_agent(busy, busy, answer)
+
+    assert_equal [3, [2000, 4000], :done], [ran.requests, ran.delays, ran.agent.verdict.kind]
+  end
+
+  def test_a_retry_after_within_the_ten_minutes_is_kept_to
+    ran = run_agent(busy({ "retry-after" => "300" }), answer)
+
+    assert_equal [2, [300_000], :done], [ran.requests, ran.delays, ran.agent.verdict.kind]
+    assert_nil ran.agent.paused
+  end
+
+  def test_a_retry_after_longer_than_what_is_left_is_a_usage_limit
+    ran = run_agent(busy(status: 503), busy({ "retry-after" => "605" }), answer)
+
+    assert_equal [2, :blocked], [ran.requests, ran.agent.verdict.kind]
+    assert_equal "usage_limit", ran.agent.paused.why
+    assert_operator ran.agent.paused.resets_at, :>, Time.now + 595
+    assert_match(/\AUsage limit reached\. Resumes at /, ran.agent.verdict.reason)
+    assert_equal ["auto_retry_end", false, 1], ran.retry_events.last.then { |e| [e.type, e.success, e.attempt] }
+  end
+
+  def test_after_ten_failures_the_run_can_be_gone_on_with
+    time = FakeTime.new
+    FakeLLM.run(*Array.new(11) { busy(status: 503) }, answer) do |url, server|
+      agent = TLRuby::Agent::Loop.new(client: anthropic(url), pipeline: pipeline, model: "claude-opus-5-5",
+                                      retries: policy(time), clock: time.clock)
+      agent.run([user("go")])
+
+      assert_equal [11, :blocked, "retries"], [server.requests.size, agent.verdict.kind, agent.paused.why]
+      agent.run([])
+
+      assert_equal [12, :done], [server.requests.size, agent.verdict.kind]
+      assert_equal server.requests.first.json.fetch("messages"), server.requests.last.json.fetch("messages")
+      assert_nil agent.paused
+    end
+  end
+
+  def test_a_network_that_is_gone_for_minutes_is_outlasted
+    ran = run_agent(*Array.new(8) { FakeLLM.raw(finish: :drop) }, answer)
+
+    assert_equal [9, :done], [ran.requests, ran.agent.verdict.kind]
+    assert_operator ran.waited, :>, 240
+  end
+
+  def test_the_users_own_max_retries_is_respected_beyond_ten_minutes
+    ran = run_agent(busy(status: 503), settings: { max_retries: 20 })
+
+    assert_equal [21, 20], [ran.requests, ran.delays.size]
+    assert_equal 3, run_agent(busy(status: 503), settings: { max_retries: 2 }).requests
+  end
+
+  def test_client_resends_are_part_of_the_ten_and_do_not_multiply_them
+    ran = run_agent(busy(status: 503), settings: { provider_max_retries: 3 })
+
+    assert_equal [11, :blocked], [ran.requests, ran.agent.verdict.kind]
+  end
+
+  def test_each_retry_says_which_it_is_and_how_long_it_waits
+    ran = run_agent(busy, busy, busy({ "retry-after" => "24" }), answer)
+    third = ran.retry_events.fetch(2)
+
+    assert_equal "Rate limited. Retry 3/10 in 24s",
+                 TLRuby::LLM::Limit.retry_notice(third.attempt, third.max_attempts, third.delay_ms,
+                                                 third.error_message)
   end
 
   def test_a_503_is_waited_out_and_each_attempt_is_announced_with_its_wait
     ran = run_agent(busy(status: 503), busy(status: 503), answer)
     started, again, ended = ran.retry_events
 
-    assert_equal ["auto_retry_start", 1, 3, 2000], [started.type, started.attempt, started.max_attempts, started.delay_ms]
+    assert_equal ["auto_retry_start", 1, 10, 2000], [started.type, started.attempt, started.max_attempts, started.delay_ms]
     assert_match(/\A503 \{/, started.error_message)
     assert_equal [2, 4000], [again.attempt, again.delay_ms]
     assert_equal ["auto_retry_end", true, 2, nil], [ended.type, ended.success, ended.attempt, ended.final_error]
@@ -408,14 +488,15 @@ class RetryLoopTest < Minitest::Test
     fewer = run_agent(busy(status: 503), settings: { max_retries: 1 })
     ended = ran.retry_events.last
 
-    assert_equal [4, [2000, 4000, 8000], 2], [ran.requests, ran.delays, fewer.requests]
-    assert_equal ["auto_retry_end", false, 3], [ended.type, ended.success, ended.attempt]
+    assert_equal [11, SCHEDULE, 2], [ran.requests, ran.delays, fewer.requests]
+    assert_in_delta 606.0, ran.waited, 0.001
+    assert_equal ["auto_retry_end", false, 10], [ended.type, ended.success, ended.attempt]
     assert_match(/\A503 /, ended.final_error)
     assert_equal :blocked, ran.agent.verdict.kind
   end
 
   # The transport replaces a connection that died while idle, and sends nothing
-  # twice to a server that read it, so neither adds to the four attempts.
+  # twice to a server that read it, so neither adds to the eleven attempts.
   def test_the_transport_resend_does_not_multiply_with_the_retries
     { "a connection closed while idle" => [:close, busy(status: 503)],
       "a connection dropped unanswered" => [:keep, FakeLLM.raw(finish: :drop)] }.each do |name, (finish, then_reply)|
@@ -430,7 +511,7 @@ class RetryLoopTest < Minitest::Test
           agent.run([user("two")])
         end
 
-        assert_equal 1 + 4, server.requests.size, name
+        assert_equal 1 + 11, server.requests.size, name
       end
     end
   end
@@ -458,23 +539,25 @@ class RetryLoopTest < Minitest::Test
   def test_a_refused_connection_is_retried_and_then_reported
     ran = run_agent(answer, url: "http://127.0.0.1:1")
 
-    assert_equal [[2000, 4000, 8000], :blocked], [ran.delays, ran.agent.verdict.kind]
+    assert_equal [SCHEDULE, :blocked], [ran.delays, ran.agent.verdict.kind]
     assert_match(/Connection refused/, ran.agent.verdict.reason)
   end
 
   def test_a_server_that_never_answers_is_retried_and_then_reported
     ran = run_agent(FakeLLM.raw(finish: :silent), http: { read_timeout: 0.1 })
 
-    assert_equal [4, :blocked], [ran.requests, ran.agent.verdict.kind]
+    assert_equal [11, :blocked], [ran.requests, ran.agent.verdict.kind]
     assert_match(/ReadTimeout/, ran.agent.verdict.reason)
   end
 
   def test_a_very_large_retry_after_is_not_waited_for
     ran = run_agent(busy({ "retry-after" => "99999999999" }), settings: { provider_max_retries: 2 })
 
-    assert_equal [4, [2000, 4000, 8000]], [ran.requests, ran.delays]
-    assert_in_delta 14.0, ran.waited, 0.001
-    assert_match(/\AServer requested 99999999999s retry delay \(max: 60s\)\. 429 /, ran.agent.verdict.reason)
+    assert_equal [11, SCHEDULE], [ran.requests, ran.delays]
+    assert_in_delta 606.0, ran.waited, 0.001
+    assert_match(/\AServer requested 99999999999s retry delay \(max: 60s\)\. 429 /, ran.retry_events.first.error_message)
+    # The last try has no resend left, so its error stands as it came.
+    assert_match(/\A429 /, ran.agent.verdict.reason)
   end
 
   def test_cancelling_ends_a_wait_at_once_without_holding_up_the_event_loop

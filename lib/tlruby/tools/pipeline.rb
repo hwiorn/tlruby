@@ -234,9 +234,10 @@ module TLRuby
         end
       end
 
-      def initialize(registry, asker: nil)
+      def initialize(registry, asker: nil, reporter: nil)
         @registry = registry
         @asker = asker
+        @reporter = reporter
         @files = FileQueue.new
       end
 
@@ -256,11 +257,12 @@ module TLRuby
         return refusal("Tool #{tool_call.name} not found") unless found
 
         tool = found #: _Runnable
-        arguments = gate(tool_call, Arguments.validate(tool.parameters, prepared_call(tool, tool_call)))
+        call = traced("tool.prepare", tool, tool_call.arguments) { prepared_call(tool, tool_call) }
+        arguments = gate(tool_call, Arguments.validate(tool.parameters, call))
         return refusal("Operation aborted") if signal&.aborted?
         return arguments if arguments.is_a?(Result)
 
-        path = tool.changed_path(arguments)
+        path = traced("tool.prepare", tool, arguments) { tool.changed_path(arguments) }
         Prepared.new(call: tool_call, tool: tool, arguments: arguments, changed_path: path && FileQueue.key(path))
       rescue StandardError, ScriptError, SystemStackError => error
         refusal(error.message)
@@ -274,10 +276,29 @@ module TLRuby
 
           review(prepared.call, run(prepared, signal, &on_update))
         end
-        sendable(result, signal)
+        sendable(prepared, result, signal)
       end
 
       private
+
+      # Runs a tool's own code and writes down what it raises unless the model is
+      # to expect it. What a hook raises is written where the hook is registered.
+      def traced(where, tool, arguments)
+        yield
+      rescue StandardError, ScriptError, SystemStackError => error
+        unless expected?(tool, error)
+          @reporter&.report(where, error, handled: "returned the error to the model", data: { arguments: arguments })
+        end
+        raise
+      end
+
+      # A file that is not there or a text not found is an answer, not a fault,
+      # of a tool of tlruby's own.
+      def expected?(tool, error)
+        return false unless tool.class.name.to_s.start_with?("TLRuby::Tools::")
+
+        error.instance_of?(RuntimeError) || error.is_a?(SystemCallError) || error.class.name.to_s.end_with?("::Invalid")
+      end
 
       # The call as the schema should see it. A tool may first mend the shapes
       # models send, with +prepare_arguments+.
@@ -318,9 +339,11 @@ module TLRuby
       def run(prepared, signal)
         running = true
         @registry.hooks("tool_execute").each { |hook| hook.call(prepared.call) }
-        answer = prepared.tool.execute(prepared.arguments, signal: signal) do |partial|
-          # What a tool reports after it has answered is dropped.
-          yield partial if running && block_given?
+        answer = traced("tool.execute", prepared.tool, prepared.arguments) do
+          prepared.tool.execute(prepared.arguments, signal: signal) do |partial|
+            # What a tool reports after it has answered is dropped.
+            yield partial if running && block_given?
+          end
         end
         # A plugin's tool may break its contract, which must not end the run.
         answer.respond_to?(:is_error) ? answer : refusal("Tool #{prepared.call.name} returned no result")
@@ -341,8 +364,10 @@ module TLRuby
 
       # Every image a tool or a hook gave back, made fit to send. Done after
       # the file's turn, so another call of the same file does not wait for it.
-      def sendable(result, signal)
-        content = Image.within_limits(result.content, signal: signal)
+      def sendable(prepared, result, signal)
+        content = traced("tool.image", prepared.tool, prepared.arguments) do
+          Image.within_limits(result.content, signal: signal)
+        end
         return result if content == result.content
 
         Result.new(content, details: result.details, is_error: result.is_error)

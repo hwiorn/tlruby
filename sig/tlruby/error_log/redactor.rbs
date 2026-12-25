@@ -1,0 +1,57 @@
+module TLRuby
+  class ErrorLog
+    # Takes keys and user data out of the text that goes to the log. Pure: no
+    # files, no terminal.
+    class Redactor
+      SECRET_NAME: Regexp
+      SECRET_LENGTH: Integer
+      SHAPES: Array[[Regexp, String]]
+      QUOTING: Array[String]
+      CONTROL: Regexp
+      NAME_CHARS: Integer
+      MESSAGE_CHARS: Integer
+      FRAME_CHARS: Integer
+      SCAN_CHARS: Integer
+      CONTENT_BYTES: Integer
+      DEPTH: Integer
+      WINDOW: Integer
+      STRIDE: Integer
+      REPEATS: Integer
+      WHOLE: Integer
+      IDENTIFIER: Regexp
+
+      @secrets: Array[String]
+
+      def initialize: (ErrorLog::_Env env, ?Array[String?] secrets) -> void
+      def add: (String? value) -> void
+
+      # A name or a phrase: keys removed, one line.
+      def plain: (String text) -> String
+      def frame: (String text) -> String
+
+      # The message of an error, with what of its causes' it repeats.
+      def message: (Exception error, ?Array[String] content, ?Integer depth) -> String
+
+      # The strings inside a value of any shape, so of any class.
+      def content: (untyped value, ?Integer depth) -> Array[String]
+
+      def summary: (Hash[Symbol, untyped] data) -> Array[Hash[Symbol, untyped]] # untyped: any value in, JSON out
+
+      private
+
+      def raw: (Exception error) -> String
+      def clean: (Exception error, String text, Array[String] content) -> String
+      def kind?: (Exception error, String name) -> bool
+      def utf8: (String text) -> String
+      def secretless: (String text) -> String
+      def without: (String text, Array[String] content) -> String
+      def covered: (String text, Array[String] content) -> String
+      def mark: (Array[bool] marks, String text, String data, Integer start, Integer at) -> void
+      def hidden: (String text, Array[bool] marks) -> String
+      def unquoted: (Exception error, String text) -> String
+      def from: (String text, Regexp mark) -> String
+      def cut: (String text, Integer limit, ?Integer total) -> String
+      def size_of: (String what, String text, ?String after) -> String
+    end
+  end
+end

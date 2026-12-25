@@ -1,0 +1,69 @@
+module TLRuby
+  # A thread that notices when the event loop stops running.
+  class HangWatch
+    LIMIT_SECONDS: Float
+    BEAT_SECONDS: Float
+    TICK_SECONDS: Float
+    LATE_SECONDS: Float
+    SOONEST_SECONDS: Float
+
+    class Hang < StandardError
+    end
+
+    interface _Clocks
+      def monotonic: () -> Float
+      def boottime: () -> Float
+      def cpu: () -> Float
+    end
+
+    # The clocks of the system, each in seconds.
+    class Clocks
+      def monotonic: () -> Float
+      def boottime: () -> Float
+      def cpu: () -> Float
+    end
+
+    @log: ErrorLog
+    @watched: Thread
+    @limit: Float
+    @every: Float
+    @tick: Float
+    @wait: Float
+    @clocks: _Clocks
+    @lock: Thread::Mutex
+    @stop: Thread::Queue
+    @thread: Thread?
+    @beaten: Float?
+    @beaten_cpu: Float
+    @ticked: Float
+    @ticked_cpu: Float
+    @asleep: Float
+    @paused: Integer
+    @reported: bool
+
+    def initialize: (ErrorLog log, ?thread: Thread, ?limit: Float, ?beat: Float, ?tick: Float,
+                     ?clocks: _Clocks) -> void
+    def start: () -> self
+    def stop: () -> void
+
+    # Called by the event loop. The length in seconds when it has just answered
+    # after a hang, else nil.
+    def beat: () -> Float?
+
+    # For work that holds the thread on purpose, such as an external editor.
+    def pause: [T] () { () -> T } -> T
+
+    # One look of the watching thread.
+    def check: () -> void
+
+    private
+
+    def run: () -> void
+    def rest: () -> Float
+    def looked: () -> void
+    def restart: (Float now, Float cpu) -> void
+    def stuck: () -> Float?
+    def report: (Float seconds) -> void
+    def ended: (Float seconds, bool seen) -> Float
+  end
+end

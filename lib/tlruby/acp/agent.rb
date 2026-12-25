@@ -5,6 +5,7 @@ require "securerandom"
 require_relative "../agent/loop"
 require_relative "../cli/choice"
 require_relative "../cli/first_run"
+require_relative "../session/paused"
 require_relative "../session/store"
 require_relative "../tools/files"
 require_relative "../tools/path"
@@ -81,7 +82,8 @@ module TLRuby
       # The settings, the instructions and the keys are those of +cwd+, the
       # session's folder, never the folder tlruby was started in. What is wrong
       # with them raises here and is the error of session/new.
-      def initialize(cwd, connection:, log:, notices:, args:, env:, tools:, limits:, retries:, plugins:)
+      def initialize(cwd, connection:, log:, notices:, args:, env:, tools:, limits:, retries:, plugins:, reporter: nil)
+        @reporter = reporter
         @cwd = cwd
         @connection = connection
         @log = log
@@ -92,6 +94,9 @@ module TLRuby
         @shown = {} #: Hash[String, bool]
         @warnings = [] #: Array[String]
         @cancel = nil #: TLRuby::Agent::Cancel?
+        @agent = nil #: TLRuby::Agent::Loop?
+        # Where a prompt waits for a usage limit to lift, until it is cancelled.
+        @gate = LLM::Limit::Gate.new
         @task = nil #: Async::Task?
         @message_id = ""
         @streamed = false
@@ -105,6 +110,8 @@ module TLRuby
         spec = @spec = choice.spec(chosen)
         @log.puts("warning: #{spec.note}") if spec&.note
         @store = Tools::Files.apart { open_store(args, env["HOME"].to_s, choice.session_folder) }
+        @reporter&.log&.add_secret(link.key)
+        @reporter&.log&.session_id = @store.id
         @kernel = boot(choice, provider, link, plugins)
         @client = @kernel.service("llm") #: Conversation::_Client
         start_session(args, choice, chosen, link)
@@ -124,11 +131,17 @@ module TLRuby
         rescue RequestError => error
           answered.call(error)
         rescue StandardError => error
+          @reporter&.record("acp.prompt", error, handled: "answered the prompt with an error",
+                                                 data: { prompt: content })
           answered.call(RequestError.new(error.message, code: RequestError::INTERNAL_ERROR))
         end
       end
 
-      def cancel = @cancel&.abort!
+      # The client's cancel is the user giving up, a limit's wait too.
+      def cancel
+        @agent&.decline
+        @cancel&.abort!
+      end
 
       # Waits +seconds+ for the running prompt to end, then stops it.
       def finish(seconds)
@@ -187,7 +200,7 @@ module TLRuby
         asker = ->(question, call) { ask(question, call) }
         kernel = CLI.boot(choice.environment(provider, link), warnings: @log, tools: choice.tools, provider: provider,
                                                               cwd: @cwd, asker: asker,
-                                                              images: @spec&.images? != false)
+                                                              images: @spec&.images? != false, reporter: @reporter)
         @watch = Watch.new(@cwd) { |call| send_update(Messages.tool_update(tool_id(call.id), "in_progress")) }
         [Session::Plugin.new(@store, warnings: @log), *plugins, @watch].each { |plugin| kernel.load(plugin) }
         kernel
@@ -218,12 +231,13 @@ module TLRuby
 
         overflowed = false
         pipeline = @kernel.service("tools") #: Tools::Pipeline
-        agent = TLRuby::Agent::Loop.new(
+        agent = @agent = TLRuby::Agent::Loop.new(
           client: @client, pipeline: pipeline, model: @model,
           system_prompt: @system_prompt, thinking: @thinking, spec: @spec,
           messages: @store.resume, controller: TLRuby::Agent::Controller.new(limits: @limits), guard: @guard,
           record: ->(verdict) { @store.keep_verdict(verdict) }, notice: ->(text) { @log.puts(text) },
-          retries: @retries, on_overflow: ->(_reply) { overflowed = true }
+          retries: @retries, on_overflow: ->(_reply) { overflowed = true },
+          gate: @gate, keep_pause: ->(pause) { TLRuby::Session::Paused.keep(@store, pause) }
         )
         agent.run([LLM::UserMessage.new(content: content)], signal: cancel) { |event| handle(event) }
         ending(agent, cancel, overflowed)
@@ -267,6 +281,7 @@ module TLRuby
         when "message_update" then stream(event.assistant_event)
         when "message_end" then record(event.message)
         when "auto_retry_start" then retrying(event)
+        when "limit_wait_start" then waiting(event)
         when "tool_execution_start" then tool_started(event)
         when "tool_execution_update" then tool_progress(event)
         when "tool_execution_end" then tool_ended(event)
@@ -301,6 +316,13 @@ module TLRuby
         return unless @streamed
 
         tell("the answer above was cut off and is discarded", "#{event.error_message}; #{told}")
+      end
+
+      def waiting(event)
+        @store.omit_failed_reply if event.message
+        told = LLM::Pause.new(why: "usage_limit", message: event.error_message.to_s, resets_at: event.resets_at).notice
+        @log.puts("#{told}: #{event.error_message}")
+        tell(told, "tlruby goes on by itself then. Cancel to stop here.")
       end
 
       def tool_started(event)
@@ -417,7 +439,7 @@ module TLRuby
 
       # Serves until the client closes its end or a signal arrives. Returns the
       # exit status. The keywords are what every conversation is booted with.
-      def self.serve(args:, env:, tools:, limits:, retries:, plugins:)
+      def self.serve(args:, env:, tools:, limits:, retries:, plugins:, reporter:)
         input = $stdin.dup
         output = $stdout.dup
         # Standard output carries the protocol only: whatever else prints, a
@@ -428,22 +450,23 @@ module TLRuby
         $stdout.sync = true
         stdio = Stdio.new(input, output)
         log = Log.new($stderr)
-        agent = new(stdio, log) do |cwd, connection, notices|
+        reporter.say = ->(line) { log.puts(line) }
+        agent = new(stdio, log, reporter: reporter) do |cwd, connection, notices|
           Conversation.new(cwd, connection: connection, log: log, notices: notices, args: args, env: env, tools: tools,
-                                limits: limits, retries: retries, plugins: plugins)
+                                limits: limits, retries: retries, plugins: plugins, reporter: reporter)
         end
         begin
-          agent.run
+          ErrorLog::RunMarker.new(reporter.log).guard { agent.run }
         ensure
           stdio.close(SHUTDOWN_SECONDS)
         end
       end
 
       # +open+ boots the conversation of a new session.
-      def initialize(stdio, log, &open)
+      def initialize(stdio, log, reporter: nil, &open)
         @stdio = stdio
         @open = open
-        @connection = Connection.new(stdio, log)
+        @connection = Connection.new(stdio, log, reporter: reporter)
         @conversations = {} #: Hash[String, Conversation]
         @initialized = false
         @notices = false

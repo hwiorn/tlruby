@@ -107,6 +107,8 @@ module TLRuby
       attr_reader timestamp: Integer
       attr_accessor duration_ms: Integer?
 
+      attr_accessor failure: Failure?
+
       def initialize: (model: String, ?content: Array[content], ?stop_reason: String, ?provider: String, ?api: String) -> void
       def with_content: (Array[content] content) -> AssistantMessage
       def to_h: () -> Hash[Symbol, json]

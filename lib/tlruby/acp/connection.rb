@@ -37,9 +37,10 @@ module TLRuby
 
     # JSON-RPC 2.0 over a Stdio, seen from the agent.
     class Connection
-      def initialize(stdio, log)
+      def initialize(stdio, log, reporter: nil)
         @stdio = stdio
         @log = log
+        @reporter = reporter
         @pending = {} #: Hash[Integer, Thread::Queue]
         @last_id = 0
       end
@@ -114,6 +115,7 @@ module TLRuby
       rescue RequestError => error
         refuse(id, error)
       rescue StandardError => error
+        @reporter&.record("acp.request", error, handled: "answered the request with an error")
         refuse(id, RequestError.new(error.message, code: RequestError::INTERNAL_ERROR))
       end
 
@@ -121,6 +123,7 @@ module TLRuby
       def notified(name, params, handler)
         handler.notification(name, params)
       rescue StandardError => error
+        @reporter&.record("acp.request", error, handled: "ignored the notification")
         @log.puts("warning: #{name} failed: #{error.message}")
       end
 

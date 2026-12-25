@@ -9,6 +9,7 @@ module TLRuby
 
       @env: LLM::Anthropic::_Env
       @mouse: bool
+      @log: ErrorLog?
       @terminal: Ratatui::Terminal?
       @lost: bool
       @enhanced: bool
@@ -16,7 +17,7 @@ module TLRuby
       @background: Symbol?
       @typed: String
 
-      def initialize: (LLM::Anthropic::_Env env, ?mouse: bool) -> void
+      def initialize: (LLM::Anthropic::_Env env, ?mouse: bool, ?log: ErrorLog?) -> void
       def open?: () -> bool
       def enhanced?: () -> bool
       attr_reader background: Symbol?

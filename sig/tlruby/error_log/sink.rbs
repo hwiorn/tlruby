@@ -1,0 +1,29 @@
+module TLRuby
+  class ErrorLog
+    # The files on disk: owner only, never through a symlink, the newest kept.
+    class Sink
+      TRIES: Integer
+      PAUSE_SECONDS: Float
+      FLAGS: Integer
+
+      attr_reader path: String
+
+      @folder: String
+      @max_bytes: Integer
+
+      def self.folder!: (String folder) -> void
+      def self.own!: (File file) -> void
+
+      def initialize: (String folder, String name, Integer max_bytes) -> void
+      def write: (String line) -> void
+
+      private
+
+      def append: (String line) -> void
+      def cut_short?: (File file) -> bool
+      def locked: () { (bool) -> void } -> void
+      def take: (File file) -> bool
+      def rotate: (Integer adding) -> void
+    end
+  end
+end

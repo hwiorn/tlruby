@@ -1,0 +1,31 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# exe/tlruby with a plugin whose tool_result hook fails or never lets go,
+# as the command of the model says, to see what is written down.
+
+require_relative "../../lib/tlruby"
+
+class BadHooks
+  # Longer than the hang watch waits before it writes.
+  STUCK_SECONDS = 7
+
+  def name = "bad-hooks"
+
+  def apply(context)
+    context.hook("tool_result") do |outcome|
+      case outcome.call.arguments["command"]
+      when /raise/ then raise ArgumentError, "boom from the hook"
+      when /stuck/ then keep_the_loop_busy
+      end
+      nil
+    end
+  end
+
+  def keep_the_loop_busy
+    ends = Process.clock_gettime(Process::CLOCK_MONOTONIC) + STUCK_SECONDS
+    nil while Process.clock_gettime(Process::CLOCK_MONOTONIC) < ends
+  end
+end
+
+exit TLRuby::CLI.run(ARGV, plugins: [BadHooks.new])

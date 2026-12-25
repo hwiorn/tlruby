@@ -1,0 +1,32 @@
+module TLRuby
+  class ErrorLog
+    # One locked file for each running tlruby. A file whose lock is free was
+    # left by a process that did not close.
+    class RunMarker
+      @log: ErrorLog
+      @folder: String?
+      @file: File?
+      @path: String?
+      @crashed: bool
+
+      def initialize: (ErrorLog log) -> void
+
+      # Marks the process as running for as long as the block runs.
+      def guard: [T] () { () -> T } -> T
+
+      # For a caller that rescues the failure itself.
+      def crashed!: () -> void
+
+      # Records the runs that ended without closing and returns the line to show.
+      def sweep: () -> String?
+
+      private
+
+      def start: () -> void
+      def finish: () -> void
+      def abandoned: (String path) -> Hash[String, untyped]? # untyped: what the file holds
+      def current?: (File file, String path) -> bool
+      def parse: (String text) -> Hash[String, untyped] # untyped: what the file holds
+    end
+  end
+end

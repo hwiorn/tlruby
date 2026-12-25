@@ -242,8 +242,8 @@ def wait_out_a_busy_server
     replies = [FakeLLM.raw("slow down", status: 429), half, FakeLLM.reply(FakeLLM.text_events("온전한 답"))]
     FakeLLM.run(*replies) do |url, server|
       run_step("bundle", "exec", "exe/tlruby", "-p", "안녕", env: FakeLLM.environment(url, home),
-                                                            expected_output: "retry 1 of 3 in 2s: 429 slow down\n" \
-                                                                             "retry 2 of 3 in 4s: end of file reached\n" \
+                                                            expected_output: "retry 1 of 10 in 2s: 429 slow down\n" \
+                                                                             "retry 2 of 10 in 4s: end of file reached\n" \
                                                                              "온전한 답\n")
       abort "script/proof: expected three requests" unless server.requests.size == 3
       show_omitted(home)
@@ -819,6 +819,77 @@ end
 
 def abort_unless(held, what) = (abort "script/proof: #{what}" unless held)
 
+# A usage limit is waited out on the screen, a session quit during a wait is
+# asked about when it is reopened, print mode says when the limit lifts, and a
+# request that can never work is not asked about.
+def wait_out_a_usage_limit
+  exec("bundle", "exec", "ruby", __FILE__, "33", chdir: ROOT) unless defined?(Bundler)
+  require_relative "../test/support/pty_screen"
+  Dir.mktmpdir("tlruby-proof") do |base|
+    home, project = %w[home project].map { |name| File.join(base, name).tap { |path| Dir.mkdir(path) } }
+    replies = [usage_limit(8), FakeLLM.reply(FakeLLM.text_events("after the limit")), usage_limit(3600),
+               usage_limit(7200), FakeLLM.raw('{"type":"error","error":{"message":"no such model"}}', status: 400)]
+    FakeLLM.run(*replies) do |url, server|
+      wait_on_the_screen(url, home, project, server)
+      reopen_and_refuse(url, home, project, server)
+      say_when_it_lifts(url, home, project)
+      leave_no_pause_for_a_refusal(url, home, project)
+    end
+  end
+end
+
+def usage_limit(seconds)
+  error = { type: "usage_limit_reached", message: "The usage limit has been reached", resets_at: Time.now.to_i + seconds }
+  FakeLLM.raw(JSON.generate({ type: "error", error: error }), status: 429)
+end
+
+def wait_on_the_screen(url, home, project, server)
+  screen_in(url, home, project) do |screen|
+    screen.type("hello")
+    screen.key(:enter)
+    screen.wait_for("esc to stop waiting")
+    show_screen(screen, "the limit is waited out")
+    abort_unless(server.requests.size == 1, "something was sent during the wait")
+    screen.wait_for("after the limit", within: 12)
+    show_screen(screen, "the stopped request went out when it lifted")
+  end
+end
+
+def reopen_and_refuse(url, home, project, server)
+  screen_in(url, home, project) do |screen|
+    screen.type("and again")
+    screen.key(:enter)
+    screen.wait_for("esc to stop waiting")
+  end
+  screen_in(url, home, project, args: ["--continue"]) do |screen|
+    screen.wait_for("Go on from where it stopped?")
+    show_screen(screen, "reopening a session quit during a wait")
+    screen.key(:enter)
+    screen.wait_gone("Go on from where it stopped?")
+  end
+  abort_unless(server.requests.size == 3, "saying no sent a request")
+end
+
+def say_when_it_lifts(url, home, project)
+  output, status = Open3.capture2e(FakeLLM.environment(url, home), "bundle", "exec", FakeLLM::EXE, "-p", "hi",
+                                   chdir: project, binmode: true)
+  puts "$ tlruby -p hi", output.force_encoding(Encoding::UTF_8)
+  abort_unless(status.exitstatus == 1 && output.include?("Resumes at"), "print mode did not say when the limit lifts")
+end
+
+def leave_no_pause_for_a_refusal(url, home, project)
+  screen_in(url, home, project) do |screen|
+    screen.type("try")
+    screen.key(:enter)
+    screen.wait_for("no such model")
+  end
+  screen_in(url, home, project, args: ["--continue"]) do |screen|
+    screen.wait_for("try")
+    show_screen(screen, "reopening after a request that can never work")
+    abort_unless(!screen.text.include?("Go on from where it stopped?"), "a refusal for good was asked about")
+  end
+end
+
 # A conversation is scrolled and searched while an answer arrives.
 def scroll_and_search
   exec("bundle", "exec", "ruby", __FILE__, "15", chdir: ROOT) unless defined?(Bundler)
@@ -929,6 +1000,83 @@ def drag_over(screen, word)
   screen.type("\e[<0;#{column + word.length};#{row + 1}m")
 end
 
+# A plugin's failing hook and a hook that never lets go are written to the error
+# log with what was running, a crash is said by the next start, and the log
+# holds no key and nothing that was said.
+def keep_an_error_log
+  exec("bundle", "exec", "ruby", __FILE__, "26", chdir: ROOT) unless defined?(Bundler)
+  require_relative "../test/support/pty_screen"
+  Dir.mktmpdir("tlruby-proof") do |base|
+    home, project = %w[home project].map { |name| File.join(base, name).tap { |path| Dir.mkdir(path) } }
+    key = "sk-ant-proof-0123456789abcdef"
+    replies = [run_command("echo raise"), FakeLLM.reply(FakeLLM.text_events("done anyway")),
+               run_command("echo stuck"), FakeLLM.reply(FakeLLM.text_events("free again")),
+               FakeLLM.reply(FakeLLM.text_events("boom"))]
+    FakeLLM.run(*replies) do |url, _server|
+      env = FakeLLM.environment(url, home, { "TERM" => "xterm-256color", "ANTHROPIC_API_KEY" => key })
+      fail_on_the_screen(env, project)
+      crash_and_come_back(env, project)
+    end
+    show_log(File.join(home, ".tlruby/agent/logs/errors.jsonl"), [key, "a word only said to the model"])
+  end
+end
+
+def run_command(command) = FakeLLM.reply(FakeLLM.tool_events(["c1", "bash", { command: command }]))
+
+def screen_of(command, env, project)
+  PTYScreen.run([File.join(ROOT, "test/support", command)], env: env, chdir: project, rows: 30, cols: 120) do |screen|
+    screen.wait_for("───")
+    yield screen
+  end
+end
+
+def leave(screen)
+  screen.key(:ctrl_c)
+  screen.key(:ctrl_d)
+  screen.wait_for("DONE")
+end
+
+def fail_on_the_screen(env, project)
+  screen_of("tlruby_with_bad_hooks", env, project) do |screen|
+    screen.type("a word only said to the model")
+    screen.key(:enter)
+    screen.wait_for("done anyway")
+    show_screen(screen, "a plugin's hook raised")
+    screen.type("go on")
+    screen.key(:enter)
+    screen.wait_for("tlruby did not respond for", within: 20)
+    screen.wait_for("free again")
+    show_screen(screen, "a hook kept the screen busy")
+    leave(screen)
+  end
+end
+
+def crash_and_come_back(env, project)
+  screen_of("tlruby_with_broken_screen", env, project) do |screen|
+    screen.type("break")
+    screen.key(:enter)
+    screen.wait_for("DONE")
+    puts "--- a crash of the screen", screen.output[/Error: injected[^\r\n]*/]
+  end
+  screen_of("../../exe/tlruby", env, project) do |screen|
+    screen.wait_for("ended unexpectedly last time")
+    show_screen(screen, "the next start")
+    leave(screen)
+  end
+end
+
+def show_log(path, never)
+  text = File.read(path)
+  puts "--- errors.jsonl, mode #{format("%o", File.stat(path).mode & 0o777)}"
+  text.each_line.map { |line| JSON.parse(line) }.each do |line|
+    said = line.dig("error", "message") || line["event"]
+    puts "#{line["where"]} #{line.dig("plugin", "name")} #{said}".squeeze(" ")
+  end
+  wheres = text.each_line.map { |line| JSON.parse(line)["where"] }.uniq
+  abort_unless(%w[plugin.hook hang tui.run run] - wheres == [], "the log lacks a kind of error: #{wheres}")
+  abort_unless(never.none? { |secret| text.include?(secret) }, "the log holds a key or what was said")
+end
+
 SCENES = {
   "1" => lambda do
     run_step("exe/tlruby", "--version", expected_output: "tlruby 0.1.0\n")
@@ -953,9 +1101,11 @@ SCENES = {
   "21" => -> { open_with_the_banner },
   "22" => -> { read_the_files_of_other_tools },
   "23" => -> { ask_the_program },
-  "29" => -> { copy_with_the_pointer },
+  "26" => -> { keep_an_error_log },
+  "29" =>-> { copy_with_the_pointer },
   "30" => -> { know_the_models },
-  "32" => -> { reopen_a_session }
+  "32" => -> { reopen_a_session },
+  "33" => -> { wait_out_a_usage_limit }
 }.freeze
 
 scene = SCENES[ARGV.first] if ARGV.size == 1

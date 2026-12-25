@@ -9,5 +9,8 @@ module TLRuby
   autoload :SystemPrompt, "#{__dir__}/tlruby/system_prompt"
 end
 
+require_relative "tlruby/error_log"
+require_relative "tlruby/hang_watch"
+require_relative "tlruby/reporter"
 require_relative "tlruby/kernel"
 require_relative "tlruby/cli"

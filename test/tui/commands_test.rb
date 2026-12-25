@@ -544,6 +544,20 @@ class UsageStatusTest < Minitest::Test
     assert_includes said_by("/usage", running: true).last, "Context: 12 tokens"
   end
 
+  # ledger: REQ-CMD-3 "사용 한도로 기다리는 중이면 풀리는 시각을 함께 표시한다"
+  def test_usage_while_a_limit_is_waited_out_says_when_it_lifts
+    @host.limit_notice = "Usage limit reached. Resumes at 14:00 (in 59m)"
+
+    assert_equal "Usage limit reached. Resumes at 14:00 (in 59m)", said_by("/usage", running: true).last
+  end
+
+  # ledger: REQ-CMD-3 "사용 한도로 기다리는 중이면 풀리는 시각을 함께 표시한다"
+  def test_usage_while_a_limit_is_waited_out_says_when_it_lifts
+    @host.limit_notice = "Usage limit reached. Resumes at 14:00 (in 59m)"
+
+    assert_equal "Usage limit reached. Resumes at 14:00 (in 59m)", said_by("/usage", running: true).last
+  end
+
   # ledger: REQ-CMD-3 "/rewind 뒤의 /usage가 되돌리기 전 비용도 센다"
   def test_usage_counts_what_a_rewind_left_behind
     @host.session.append({ "type" => "message", "message" => { "role" => "user", "content" => words("q") } })

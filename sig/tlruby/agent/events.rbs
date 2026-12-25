@@ -20,6 +20,7 @@ module TLRuby
       attr_reader error_message: String?
       attr_reader success: bool?
       attr_reader final_error: String?
+      attr_reader resets_at: Time?
       # What running the tool took, unset for a call that was not run.
       attr_reader duration_ms: Integer?
 
@@ -28,7 +29,7 @@ module TLRuby
                        ?tool_call_id: String?, ?tool_name: String?, ?args: Hash[String, LLM::json]?,
                        ?partial_result: Tools::Result?, ?result: Tools::Result?, ?is_error: bool?,
                        ?duration_ms: Integer?, ?attempt: Integer?, ?max_attempts: Integer?, ?delay_ms: Integer?,
-                       ?error_message: String?, ?success: bool?, ?final_error: String?) -> void
+                       ?error_message: String?, ?success: bool?, ?final_error: String?, ?resets_at: Time?) -> void
     end
   end
 end

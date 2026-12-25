@@ -89,6 +89,14 @@ class PrintModeTest < Minitest::Test
     end
   end
 
+  def test_without_retry_settings_a_busy_server_is_asked_ten_more_times
+    requests, err = asked_of_a_busy_server(user: { baseDelayMs: 1 })
+    delays = %w[0.001 0.002 0.004 0.008 0.016 0.032 0.064 0.128 0.256 0.512]
+    told = delays.map.with_index(1) { |seconds, attempt| "retry #{attempt} of 10 in #{seconds}s: 500 busy\n" }
+
+    assert_equal [11, "#{told.join}500 busy\n"], [requests, err]
+  end
+
   def test_the_cause_of_an_error_is_on_stderr
     overloaded = { type: "error", error: { type: "overloaded_error", message: "Overloaded" } }
     FakeLLM.run(FakeLLM.reply([FakeLLM.message_start, *FakeLLM.text_block(0, "half"), overloaded])) do |url|

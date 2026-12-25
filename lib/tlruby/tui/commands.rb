@@ -49,9 +49,11 @@ module TLRuby
       end
 
       # +notice+ is called with the text and the kind of what the user should be
-      # told.
-      def initialize(&notice)
+      # told. +failed+ writes down a command's error and returns what goes after
+      # its reason.
+      def initialize(failed: ->(_error) { "" }, &notice)
         @notice = notice
+        @failed = failed
         @commands = {} #: Hash[String, Command]
         # The search of the names, kept while the same commands are there.
         @finder = nil #: Fuzzy::Search[Command]?
@@ -128,7 +130,7 @@ module TLRuby
         completions = @commands[name]&.completions
         completions ? completions.call(typed) : []
       rescue StandardError => error
-        @notice.call("/#{name} could not complete: #{Picker.line(error.message)}", :error)
+        @notice.call("/#{name} could not complete: #{Picker.line(error.message)}#{@failed.call(error)}", :error)
         []
       end
 
@@ -151,7 +153,7 @@ module TLRuby
       def call(command, argument)
         command.run.call(argument)
       rescue StandardError => error
-        @notice.call("/#{command.name} failed: #{Picker.line(error.message)}", :error)
+        @notice.call("/#{command.name} failed: #{Picker.line(error.message)}#{@failed.call(error)}", :error)
       end
     end
   end

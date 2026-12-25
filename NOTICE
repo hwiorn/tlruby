@@ -12,9 +12,10 @@ handling, file mutation queue, output truncation, path handling, text print
 mode, and the session manager: the version 3 entry format, context building,
 message kinds, migrations and session lookup. Also the OpenAI Chat
 Completions and Responses clients, the history conversion between models and
-providers, and the short hash. Also the retry rules and delays, the context
-overflow detection and their test cases. Also the command line options and
-their error texts, the @file arguments, the settings, models and key files
+providers, and the short hash. Also the retry rules and delays, the usage limit
+error texts, the context overflow detection and their test cases. Also the
+command line options and their error texts, the @file arguments, the settings,
+models and key files
 and how a key is written, the system prompt, the tools' prompt snippets and
 the search for instruction files, the JSON mode events, the mapping of
 thinking levels and the copying of a session. Also the limits, hints and

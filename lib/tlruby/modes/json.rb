@@ -234,7 +234,8 @@ module TLRuby
 
         reply = agent.messages.reverse_each.find { |said| said.is_a?(LLM::AssistantMessage) } #: LLM::AssistantMessage?
         said = reply if verdict.kind == :blocked && reply && %w[error aborted].include?(reply.stop_reason)
-        return 0 if said && !LLM::Overflow.context_overflow?(said)
+        # A limit or a bill ends the run as a failure: this mode waits for none.
+        return 0 if said && !agent.paused&.limit? && !LLM::Overflow.context_overflow?(said)
 
         err.puts(Print.clean(verdict.reason))
         1

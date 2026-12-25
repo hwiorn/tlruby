@@ -1,0 +1,14 @@
+module TLRuby
+  class Reporter
+    attr_reader log: ErrorLog
+    attr_writer say: ^(String line) -> void
+
+    def initialize: (ErrorLog log, ?^(String line) -> void say) -> void
+    def report: (String where, Exception error, handled: String, ?plugin: (String | ErrorLog::_Named)?,
+                 ?data: Hash[Symbol, untyped]) -> ErrorLog::Report # untyped: see ErrorLog#record
+    def record: (String where, Exception error, handled: String, ?plugin: (String | ErrorLog::_Named)?,
+                 ?data: Hash[Symbol, untyped]) -> ErrorLog::Report # untyped: see ErrorLog#record
+    def tell: (String line) -> void
+    def holding: () { () -> void } -> Array[String]
+  end
+end

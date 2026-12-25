@@ -1,13 +1,14 @@
 # frozen_string_literal: true
 
-# The classification and the delays are Pi's (packages/ai/src/utils/retry.ts and
-# provider-retry.ts at 9d2e941), MIT License, Copyright (c) 2026 Earendil Inc.
-# See NOTICE.
+# The provider retries and the reading of retry settings are Pi's
+# (packages/ai/src/utils/retry.ts and provider-retry.ts at 9d2e941), MIT
+# License, Copyright (c) 2026 Earendil Inc. See NOTICE.
 
 require "openssl"
 require "socket"
 require "time"
 require "timeout"
+require_relative "limit"
 require_relative "overflow"
 
 module TLRuby
@@ -17,97 +18,120 @@ module TLRuby
     # loop, and a request refused before any answer may be sent again by the
     # client, which the provider settings turn on.
     class Retry
-      # Limits of a subscription or an account, which waiting does not lift.
-      NON_RETRYABLE = Regexp.new([
-        "GoUsageLimitError", "FreeUsageLimitError", "Monthly usage limit reached", "available balance",
-        "insufficient_quota", "out of budget", "quota exceeded", "billing",
-        "subscription_sharing_usage_limit_exceeded", "subscription_sharing_workplace_individual_usage_limit_exceeded",
-        '"code"\s*:\s*"?1308(?![0-9])', "reached (?:your monthly|today's) .*?(?:allowance|limit)",
-        "Monthly Google AI Ultra allowance reached", "is not available on the Google AI Ultra plan"
-      ].join("|"), Regexp::IGNORECASE)
-
-      RETRYABLE = Regexp.new([
-        "overloaded", "server_busy", "servers are currently busy", "currently experiencing high demand",
-        "model is at capacity", "admission ceiling", "rate.?limit", "too many requests", "^throttling error:",
-        "rate increased too quickly", "(?<![a-z0-9])(?:429|500|502|503|504|520|524|525)(?![a-z0-9])",
-        "service.?(?:is.?)?(?:temporarily.?)?unavailable", "provider.?(?:is.?)?temporarily.?unavailable",
-        "server.?error", "internal.?error", "provider.?returned.?(?:an.?)?error", '"type"\s*:\s*"api_error"',
-        "exceeded request buffer limit while retrying upstream", "unable to forward upstream",
-        "upstream.?request.?failed", "upstream_stream_read_error", "stream was interrupted",
-        "http/?2 stream failed", "upstream.?sse.?stream.?failed", "network.?error", "connection.?error",
-        "connection.?refused", "connection.?lost", "connection.?closed", "other side closed", "fetch failed",
-        'request to \S+ failed, reason:', "getaddrinfo",
-        "(?<![a-z0-9_])(?:ECONNRESET|ECONNABORTED|ECONNREFUSED|ETIMEDOUT|EPIPE)(?![a-z0-9_])",
-        "connection reset by peer", "ENOTFOUND", "EAI_AGAIN", "upstream.?connect", "reset before headers",
-        "socket hang up", "socket connection was closed", "timed? out", "timeout", "terminated",
-        "schema_enforcement_failed", "websocket.?closed", "websocket.?error",
-        "websocket.?connection.?limit.?reached", "ended without", "stream ended before message_stop",
-        "stream ended before a terminal response event", "http2 request did not get a response",
-        "provider finish_reason: error", "provider stopped with: error",
-        "provider stopped with: malformed_response", "returned an empty response",
-        "stopped before completing the response", "stream disconnected before completion",
-        "cut short after the reply had begun", "ended the response before it was complete",
-        "connection to the provider was reset", "reported a failure while generating the response",
-        "pending stream has been canceled", "retry delay", "you can retry your request", "try your request again",
-        "please retry your request", "repeat the request later", "ResourceExhausted",
-        "subscription_sharing_usage_unavailable", "subscription_sharing_user_unavailable",
-        # Ruby's words for transport failures Pi knows by Node's.
-        "end of file reached", "broken pipe", "unexpected eof", "no route to host", "network is unreachable",
-        "failed to open tcp connection"
-      ].join("|"), Regexp::IGNORECASE)
-
       # How often a wait looks whether it was cancelled.
       POLL_SECONDS = 0.05
 
-      # A server asked for a longer wait than the settings allow.
-      class DelayTooLong < StandardError
+      # The most of a delay that jitter takes off, in whole seconds, so that
+      # what is shown is what is waited.
+      JITTER = 0.2
+
+      # A request the server answered with something else than the reply.
+      class Refused < RuntimeError
+        # @dynamic failure
+        attr_reader :failure
+
+        def initialize(message, failure)
+          super(message)
+          @failure = failure
+        end
       end
 
-      # Pi's retry settings and their defaults. +provider_max_retries+ and
-      # +max_retry_delay_ms+ are its retry.provider.maxRetries and
-      # maxRetryDelayMs; a delay cap of 0 means none.
+      # A server asked for a longer wait than the settings allow.
+      class DelayTooLong < Refused
+      end
+
+      # Pi's retry settings. +provider_max_retries+ and +max_retry_delay_ms+
+      # are its retry.provider.maxRetries and maxRetryDelayMs; a delay cap of 0
+      # means none. +budget_ms+ is tlruby's own: how long the retries of one
+      # request may take in all, unless the delays of the others add up to more.
       class Settings
         # @dynamic enabled, max_retries, base_delay_ms, max_agent_delay_ms, provider_max_retries, max_retry_delay_ms
         attr_reader :enabled, :max_retries, :base_delay_ms, :max_agent_delay_ms, :provider_max_retries,
                     :max_retry_delay_ms
+        # @dynamic budget_ms
+        attr_reader :budget_ms
 
-        def initialize(enabled: true, max_retries: 3, base_delay_ms: 2000, max_agent_delay_ms: 60_000,
-                       provider_max_retries: 0, max_retry_delay_ms: 60_000)
+        def initialize(enabled: true, max_retries: 10, base_delay_ms: 2000, max_agent_delay_ms: 120_000,
+                       provider_max_retries: 0, max_retry_delay_ms: 60_000, budget_ms: 600_000)
           @enabled = enabled
           @max_retries = max_retries
           @base_delay_ms = base_delay_ms
           @max_agent_delay_ms = max_agent_delay_ms
           @provider_max_retries = provider_max_retries
           @max_retry_delay_ms = max_retry_delay_ms
+          @budget_ms = budget_ms
         end
       end
 
-      # @dynamic settings
-      attr_reader :settings
+      # What to do about a failed reply: +delay_ms+ to wait and ask again,
+      # +limit+ for a limit or a bill that retrying does not lift, or neither.
+      class Step
+        # @dynamic delay_ms, limit
+        attr_reader :delay_ms, :limit
+
+        def initialize(delay_ms: nil, limit: nil)
+          @delay_ms = delay_ms
+          @limit = limit
+        end
+      end
+
+      # +resent+ counts the requests the client sent again.
+      # @dynamic settings, resent
+      attr_reader :settings, :resent
 
       def self.retryable?(message)
         text = message.error_message
         return false unless message.stop_reason == "error" && text
 
-        !NON_RETRYABLE.match?(text) && RETRYABLE.match?(text)
+        Limit.of(text, message.failure).kind == :temporary
       end
 
+      # +resends+ bounds the client's resends below what the settings allow.
       def initialize(settings = Settings.new, clock: -> { Process.clock_gettime(Process::CLOCK_MONOTONIC) },
-                     pause: ->(seconds) { sleep(seconds) }, random: -> { rand }, now: -> { Time.now })
+                     pause: ->(seconds) { sleep(seconds) }, random: -> { rand }, now: -> { Time.now }, resends: nil)
         @settings = settings
         @clock = clock
         @pause = pause
         @random = random
         @now = now
+        @resends = resends
+        @resent = 0
+      end
+
+      # This policy for one request of a run that has +resends+ tries left, so
+      # that the client's resends are among them and not on top of them.
+      def allowing(resends)
+        Retry.new(settings, clock: @clock, pause: @pause, random: @random, now: @now, resends: resends)
+      end
+
+      # The clock +since+ is read on.
+      def time = @clock.call
+
+      # The wall clock a reset time is compared with.
+      def now = @now.call
+
+      # The wall clock that reset times are told by.
+      def now = @now.call
+
+      # What to do about +message+, the reply to the request that would be asked
+      # for the +attempt+th time again. +since+ is when its first failure was.
+      def step(message, attempt, context_window: nil, since: nil)
+        text = message.error_message
+        return Step.new unless message.stop_reason == "error" && text
+        return Step.new if Overflow.context_overflow?(message, context_window: context_window)
+
+        limit = Limit.of(text, message.failure, now: @now.call)
+        case limit.kind
+        when :usage, :billing then Step.new(limit: limit)
+        when :temporary then again(limit.wait, attempt, since)
+        else Step.new
+        end
       end
 
       # How long to wait before asking for the reply +message+ again, as its
       # +attempt+, or nil when it is not to be asked for.
-      def delay_ms(message, attempt, context_window: nil)
-        return unless settings.enabled && attempt <= settings.max_retries && Retry.retryable?(message)
-        return if Overflow.context_overflow?(message, context_window: context_window)
-
-        [settings.base_delay_ms << (attempt - 1), settings.max_agent_delay_ms].min
+      def delay_ms(message, attempt, context_window: nil, since: nil)
+        step(message, attempt, context_window: context_window, since: since).delay_ms
       end
 
       # Waits, without holding up other fibers. Returns false as soon as
@@ -128,6 +152,7 @@ module TLRuby
       # response. A refusal is waited out and sent again as far as the provider
       # settings allow. +refusal+ words a response that is not a 200.
       def post(http, uri, headers, body, signal:, refusal:)
+        allowed = [settings.provider_max_retries, @resends].compact.min.to_i
         retries_made = 0
         loop do
           response = nil #: Net::HTTPResponse?
@@ -141,7 +166,7 @@ module TLRuby
                 yield received
               else
                 # Raised after the block, so the body is read and the connection kept.
-                failure = RuntimeError.new(refusal.call(received))
+                failure = refused(received, refusal.call(received))
               end
             end
           # No server was reached, or it was lost.
@@ -153,19 +178,62 @@ module TLRuby
           end
           return unless failure
 
-          delay = request_delay_ms(response, failure.message, retries_made)
+          delay = request_delay_ms(response, failure, retries_made) if retries_made < allowed
           raise failure unless delay && wait(delay, signal)
 
           retries_made += 1
+          @resent += 1
         end
       end
 
       private
 
-      def request_delay_ms(response, failure, retries_made)
-        return unless retries_made < settings.provider_max_retries && retried_by_status?(response)
+      def refused(response, message)
+        failure = Failure.new(status: response.code.to_i, headers: response.each_header.to_h, body: response.body)
+        Refused.new(message, failure)
+      end
 
-        asked = response && asked_delay_ms(response)
+      def again(wait, attempt, since)
+        spent = since ? (time - since) * 1000 : 0.0
+        left = (budget_ms - spent).round
+        asked = (wait * 1000).ceil if wait
+        # A wait that does not fit is waited as a usage limit is. Once the tries
+        # are used up, only one longer than the whole budget is.
+        if asked && asked > left && asked.positive? && (attempt <= settings.max_retries || asked > budget_ms)
+          return Step.new(limit: Limit.new(:usage, resets_at: @now.call + wait.to_f))
+        end
+        return Step.new unless settings.enabled && attempt <= settings.max_retries && left.positive?
+
+        delay = backoff_ms(attempt)
+        delay = asked if asked && asked > delay
+        Step.new(delay_ms: delay > left ? left : delay)
+      end
+
+      def backoff_ms(attempt)
+        full = settings.base_delay_ms << (attempt - 1)
+        full = settings.max_agent_delay_ms if full > settings.max_agent_delay_ms
+        full - (((full * JITTER * @random.call) / 1000).floor * 1000)
+      end
+
+      # The budget, or what the delays of all the retries add up to when that is
+      # longer, so that as many retries as the user asked for are made.
+      def budget_ms
+        cap = settings.max_agent_delay_ms
+        delay = settings.base_delay_ms
+        total = 0
+        settings.max_retries.times do |made|
+          break total += cap * (settings.max_retries - made) if delay >= cap || delay.zero?
+
+          total += delay
+          delay *= 2
+        end
+        total > settings.budget_ms ? total : settings.budget_ms
+      end
+
+      def request_delay_ms(response, failure, retries_made)
+        return unless retried_by_status?(response)
+
+        asked = response && Limit.asked_ms(response.each_header.to_h, @now.call)
         return within_cap(asked, failure) if asked
 
         [0.5 * (1 << retries_made), 8.0].min.to_f * 1000 * (1 - (@random.call * 0.25))
@@ -185,39 +253,13 @@ module TLRuby
         end
       end
 
-      def asked_delay_ms(response)
-        milliseconds = number(response["retry-after-ms"])
-        return milliseconds if milliseconds
-
-        after = response["retry-after"]
-        return unless after
-
-        seconds = number(after)
-        seconds ? seconds * 1000 : until_date(after)
-      end
-
-      # The number a header starts with, as JavaScript's parseFloat reads it.
-      def number(text)
-        digits = text.to_s[/\A\s*[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?/]
-        return unless digits
-
-        value = digits.to_f
-        value if value.finite?
-      end
-
-      def until_date(text)
-        (Time.httpdate(text) - @now.call) * 1000
-      rescue ArgumentError
-        # Neither a number nor a date: the backoff is used.
-        nil
-      end
-
       def within_cap(delay, failure)
         cap = settings.max_retry_delay_ms
         return delay unless cap.positive? && delay > cap
 
-        raise DelayTooLong, "Server requested #{(delay / 1000.0).ceil}s retry delay " \
-                            "(max: #{(cap / 1000.0).ceil}s). #{failure}"
+        answered = failure.failure if failure.is_a?(Refused)
+        raise DelayTooLong.new("Server requested #{(delay / 1000.0).ceil}s retry delay " \
+                               "(max: #{(cap / 1000.0).ceil}s). #{failure.message}", answered)
       end
     end
   end

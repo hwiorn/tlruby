@@ -7,6 +7,7 @@
 # MIT License, Copyright (c) 2026 Earendil Inc. See NOTICE.
 
 require_relative "cli/args"
+require_relative "cli/errors"
 
 module TLRuby
   # The `tlruby` command. Returns the process exit code.
@@ -36,15 +37,17 @@ module TLRuby
         def hooks(event) = @context.hooks(event)
       end
 
-      def initialize(names, asker: nil)
+      def initialize(names, asker: nil, reporter: nil)
         @names = names
         @asker = asker
+        @reporter = reporter
       end
 
       def name = "tools"
 
       def apply(context)
-        context.service("tools", Tools::Pipeline.new(Registry.new(context, @names), asker: @asker))
+        context.service("tools", Tools::Pipeline.new(Registry.new(context, @names), asker: @asker,
+                                                                                    reporter: @reporter))
       end
     end
 
@@ -52,7 +55,7 @@ module TLRuby
     class Start
       # +screen+ says to open the full screen; +plugins+ are loaded after the
       # built-in ones.
-      def initialize(args, out:, err:, input:, env:, tools:, limits:, retries:, plugins: [], screen: false)
+      def initialize(args, out:, err:, input:, env:, tools:, limits:, retries:, reporter:, plugins: [], screen: false)
         @args = args
         @out = out
         @err = err
@@ -63,6 +66,7 @@ module TLRuby
         @retries = retries
         @home = env["HOME"].to_s
         @plugins = plugins
+        @reporter = reporter
         @app = nil #: TUI::App?
         @notices = nil #: TUI::Notices?
         return unless screen
@@ -71,6 +75,7 @@ module TLRuby
         require_relative "cli/live"
         # From here on a warning goes where the screen can show it.
         @err = @notices = TUI::Notices.new(err)
+        reporter.say = ->(line) { @err.puts(line) }
       end
 
       # The session is opened first, and the rest runs in its directory, so
@@ -115,6 +120,8 @@ module TLRuby
         spec = choice.spec(chosen)
         choice.say("Warning: #{spec.note}") if spec&.note
         connection = choice.connection(provider, keyed: needed, model: spec)
+        @reporter.log.session_id = session.id
+        @reporter.log.add_secret(connection.key)
         if needed && !connection.key
           choice.say(choice.missing_key(provider))
           return 1
@@ -123,7 +130,8 @@ module TLRuby
         asker = ->(question, call) { @app&.ask(question, call) || false } if @notices
         kernel = CLI.boot(choice.environment(provider, connection), warnings: @err, tools: choice.tools,
                                                                      provider: provider, asker: asker,
-                                                                     images: !spec || spec.images?)
+                                                                     images: !spec || spec.images?,
+                                                                     reporter: @reporter)
         begin
           kernel.load(Session::Plugin.new(session, warnings: @err))
           @plugins.each { |plugin| kernel.load(plugin) }
@@ -136,7 +144,7 @@ module TLRuby
               Live.new(@args, config: config, choice: choice, kernel: kernel, chosen: chosen, setup: setup,
                               folder: @folder, custom: custom, append: append, limits: limits, retries: retries,
                               home: @home, warnings: @err, notice: notice, key_source: connection.key_source,
-                              instructions: @instructions)
+                              instructions: @instructions, reporter: @reporter)
             end
           else
             converse(prompts, chosen[1], kernel, setup, limits: limits, retries: retries)
@@ -168,8 +176,18 @@ module TLRuby
                  Modes::Print
                end
         introduce
-        mode.run(prompts, model: model, kernel: kernel, out: @out, err: @err, limits: limits, retries: retries,
-                          setup: setup)
+        marked do
+          mode.run(prompts, model: model, kernel: kernel, out: @out, err: @err, limits: limits, retries: retries,
+                            setup: setup)
+        end
+      end
+
+      # Marks the run for as long as it goes, so that the next start learns of
+      # one that did not end. --no-session writes nothing.
+      def marked
+        return yield if @args.no_session?
+
+        ErrorLog::RunMarker.new(@reporter.log).guard { yield }
       end
 
       # The first run says once that tools run without asking.
@@ -186,7 +204,8 @@ module TLRuby
       # The full screen, until the user leaves it.
       def show(prompts, model, setup, motion:, mouse:)
         app = @app = TUI::App.new(cwd: Dir.pwd, model: model, thinking: setup.thinking, home: @home,
-                                keys: TUI::Keybindings.load(@home, @env), motion: motion, mouse: mouse)
+                                keys: TUI::Keybindings.load(@home, @env), motion: motion, mouse: mouse,
+                                reporter: @reporter)
         live = yield ->(text) { app.notice(text) }
         session, history, agent = live.start
         contents = prompts.map { |prompt| [LLM::Text.new(prompt)] } #: Array[Array[LLM::Text | LLM::Image]]
@@ -194,15 +213,23 @@ module TLRuby
         # untyped: at a terminal the input is an IO, which can be waited for.
         keys = @input #: untyped
         notices = @notices #: TUI::Notices
-        status = app.run(TUI::Screen.new(@env, mouse: mouse), keys, agent: agent, session: session, history: history,
-                                                      prompts: contents, notices: notices,
-                                                      first_run: FirstRun.new(@home), context: @listing, live: live,
-                                                      pick_session: choosing?)
+        screen = TUI::Screen.new(@env, mouse: mouse, log: @reporter.log)
+        marker = ErrorLog::RunMarker.new(@reporter.log)
+        status = marker.guard do
+          last = marker.sweep
+          app.notice(last) if last
+          app.run(screen, keys, agent: agent, session: session, history: history, prompts: contents, notices: notices,
+                                first_run: FirstRun.new(@home), context: @listing, live: live, pick_session: choosing?)
+        end
         farewell(app, status)
         status
+      rescue Refused
+        raise
       rescue StandardError => error
         # The terminal is restored by now, and the text may come from anywhere.
-        raise Refused, TUI.clean(error.message)
+        entry = @reporter.record("tui.run", error, handled: "closed the screen")
+        place = " (details in #{@reporter.log.shown_path})" if entry.written
+        raise Refused, "#{TUI.clean(error.message)}#{place}"
       end
 
       # --resume without a session: the screen opens with the list of them.
@@ -335,6 +362,8 @@ module TLRuby
 
     def self.run(argv, out: $stdout, err: $stderr, input: $stdin, env: ENV, tools: DEFAULT_TOOLS, limits: nil,
                  retries: nil, plugins: [])
+      # @type var reporter: Reporter?
+      reporter = nil
       args = Args.parse(argv.map { |argument| text(argument) })
       args.warnings.each { |warning| err.puts "Warning: #{warning}" }
       unless args.errors.empty?
@@ -342,8 +371,11 @@ module TLRuby
         return 1
       end
       return about(args, out) if args.version? || args.help?
+
+      reporter = made = CLI.reporter(env, err)
       if args.acp?
-        return serve_acp(args, err: err, env: env, tools: tools, limits: limits, retries: retries, plugins: plugins)
+        return serve_acp(args, err: err, env: env, tools: tools, limits: limits, retries: retries, plugins: plugins,
+                               reporter: made)
       end
 
       # As in Pi: print mode when asked for, and whenever input or output is
@@ -352,19 +384,21 @@ module TLRuby
       raise Refused, "--resume without a session needs a terminal" if args.resume? && !args.resume && !screen
 
       Start.new(args, out: out, err: err, input: input, env: env, tools: tools, limits: limits, retries: retries,
-                      plugins: plugins, screen: screen).call
+                      reporter: made, plugins: plugins, screen: screen).call
     rescue Interrupt
       130
     rescue Refused => error
       err.puts "Error: #{error.message}"
       1
     rescue StandardError => error
-      err.puts error.message
+      err.puts(reporter ? ended(reporter, error) : error.message)
       1
+    ensure
+      CLI.close(reporter)
     end
 
     # Loaded here, so `--version` needs none of it.
-    def self.serve_acp(args, err:, env:, tools:, limits:, retries:, plugins:)
+    def self.serve_acp(args, err:, env:, tools:, limits:, retries:, plugins:, reporter:)
       refused = beside_acp(args)
       unless refused.empty?
         refused.each { |named| err.puts "Error: #{named} cannot be used with --acp" }
@@ -372,7 +406,8 @@ module TLRuby
       end
 
       require_relative "acp/agent"
-      ACP::Agent.serve(args: args, env: env, tools: tools, limits: limits, retries: retries, plugins: plugins)
+      ACP::Agent.serve(args: args, env: env, tools: tools, limits: limits, retries: retries, plugins: plugins,
+                       reporter: reporter)
     end
 
     # What only a run with a prompt of its own can use.
@@ -387,15 +422,15 @@ module TLRuby
     # is offered and working in +cwd+. +asker+ answers a plugin's questions
     # about a call. Loaded here, so `--version` needs none of it.
     def self.boot(env, warnings:, tools: DEFAULT_TOOLS, provider: "anthropic", cwd: Dir.pwd, asker: nil,
-                  images: true)
+                  images: true, reporter: nil)
       require_relative "tools/pipeline"
       # In the order the tools are registered and offered.
       %w[read bash edit write grep find ls].each { |tool| require_relative "tools/#{tool}" }
 
-      kernel = Kernel.new(warnings: warnings)
+      kernel = Kernel.new(warnings: warnings, reporter: reporter)
       require_relative "llm/plugin"
       kernel.load(LLM::ClientPlugin.new(env, provider: provider, images: images))
-      kernel.load(ChosenTools.new(tools, asker: asker))
+      kernel.load(ChosenTools.new(tools, asker: asker, reporter: reporter))
       [Tools::Read::Plugin, Tools::Bash::Plugin, Tools::Edit::Plugin, Tools::Write::Plugin,
        Tools::Grep::Plugin, Tools::Find::Plugin, Tools::Ls::Plugin].each { |plugin| kernel.load(plugin.new(cwd: cwd)) }
       kernel

@@ -1208,6 +1208,245 @@ class TUIEndToEndTest < Minitest::Test
     end
   end
 
+  SHORT_RETRIES = File.expand_path("../support/tlruby_with_short_retries", __dir__)
+
+  def refused(type, message, status: 429, **fields)
+    FakeLLM.raw(JSON.generate({ type: "error", error: { type: type, message: message, **fields } }), status: status)
+  end
+
+  # The subscription's usage limit, which lifts +seconds+ from now.
+  def limited(seconds) = refused("usage_limit_reached", "The usage limit has been reached", resets_at: Time.now.to_i + seconds)
+
+  def unpaid = refused("insufficient_quota", "no credit is left")
+
+  # Yields a home and a project that several runs of tlruby share.
+  def with_kept_folders
+    Dir.mktmpdir("tlruby-paused") { |base| yield File.join(base, "home"), File.join(base, "project") }
+  end
+
+  # A run that asks "hello" and stops for billing.
+  def stop_for_billing(home, project)
+    with_screen(unpaid, home: home, project: project) do |screen, _server|
+      ready(screen)
+      ask(screen, "hello")
+      screen.wait_for("The provider reports a billing problem", "the run never said why it stopped")
+      quit(screen)
+    end
+  end
+
+  def users(request) = request.json.fetch("messages").count { |message| message["role"] == "user" }
+
+  # ledger: REQ-LIMIT-1 reach
+  def test_a_usage_limit_is_counted_down_and_the_stopped_request_goes_out_when_it_lifts
+    with_screen(limited(7), says("after-the-limit")) do |screen, server|
+      ready(screen)
+      ask(screen, "hello")
+      screen.wait_for("Usage limit reached. Resumes at", "the wait was never shown")
+      screen.wait_for("esc to stop waiting")
+      first = screen.text[/\(in (\d+)s\)/, 1]
+      screen.wait_until("the time left never moved") do
+        left = screen.text[/\(in (\d+)s\)/, 1]
+        left && left != first
+      end
+      assert_equal 1, server.requests.size
+
+      answered(screen, "after-the-limit")
+
+      assert_equal [2, 1], [server.requests.size, users(server.requests.last)]
+      quit(screen)
+    end
+  end
+
+  def test_usage_names_the_reset_time_during_a_wait_and_esc_ends_it_for_good
+    with_kept_folders do |home, project|
+      with_screen(limited(3600), home: home, project: project) do |screen, server|
+        ready(screen)
+        ask(screen, "hello")
+        screen.wait_for("esc to stop waiting")
+        ask(screen, "/usage")
+        screen.wait_for("Usage of this session")
+        screen.wait_until("/usage did not say when the limit lifts") do
+          screen.lines.count { |line| line.include?("Usage limit reached. Resumes at") } >= 2
+        end
+        screen.key(:esc)
+        screen.wait_for("Operation aborted")
+        screen.wait_gone("esc to stop waiting")
+
+        assert_equal 1, server.requests.size
+        quit(screen)
+      end
+      with_screen(home: home, project: project, args: ["--continue"]) do |screen, _server|
+        ready(screen)
+        screen.wait_for("hello")
+
+        refute_includes screen.text, "Go on from where it stopped?"
+        quit(screen)
+      end
+    end
+  end
+
+  def test_quitting_during_a_wait_keeps_it_and_reopening_says_why_and_when
+    with_kept_folders do |home, project|
+      with_screen(limited(3600), home: home, project: project) do |screen, _server|
+        ready(screen)
+        ask(screen, "hello")
+        screen.wait_for("esc to stop waiting")
+        quit(screen)
+      end
+      with_screen(home: home, project: project, args: ["--continue"]) do |screen, server|
+        screen.wait_for("Go on from where it stopped?")
+        screen.wait_for("Usage limit reached. Resumes at")
+        screen.type("y")
+        screen.wait_for("esc to stop waiting")
+
+        assert_empty server.requests, "nothing goes out before the reset time"
+        screen.key(:esc)
+        screen.wait_for("Operation aborted")
+        quit(screen)
+      end
+    end
+  end
+
+  # ledger: REQ-LIMIT-2 reach
+  def test_a_session_stopped_for_billing_asks_on_reopening_and_goes_on_without_a_second_message
+    with_kept_folders do |home, project|
+      stop_for_billing(home, project)
+      with_screen(says("gone-on"), home: home, project: project, args: ["--continue"]) do |screen, server|
+        screen.wait_for("Go on from where it stopped?")
+        screen.wait_for("The provider reports a billing problem")
+
+        assert_empty server.requests
+        screen.type("y")
+        answered(screen, "gone-on")
+
+        assert_equal [1, 1], [server.requests.size, users(server.requests.last)]
+        quit(screen)
+      end
+    end
+  end
+
+  def test_no_is_the_first_choice_and_the_session_is_not_asked_about_again
+    with_kept_folders do |home, project|
+      stop_for_billing(home, project)
+      with_screen(home: home, project: project, args: ["--continue"]) do |screen, server|
+        screen.wait_for("Go on from where it stopped?")
+        screen.key(:enter)
+        screen.wait_gone("Go on from where it stopped?")
+
+        assert_empty server.requests
+        quit(screen)
+      end
+      with_screen(home: home, project: project, args: ["--continue"]) do |screen, _server|
+        ready(screen)
+        screen.wait_for("hello")
+
+        refute_includes screen.text, "Go on from where it stopped?"
+        quit(screen)
+      end
+    end
+  end
+
+  def test_resume_of_a_paused_session_asks_too
+    with_kept_folders do |home, project|
+      stop_for_billing(home, project)
+      with_screen(says("gone-on"), home: home, project: project) do |screen, _server|
+        ready(screen)
+        ask(screen, "/resume")
+        screen.wait_for("Resume session", "no list of sessions")
+        screen.wait_for("hello")
+        screen.key(:enter)
+        screen.wait_for("Go on from where it stopped?")
+        screen.type("y")
+        answered(screen, "gone-on")
+        quit(screen)
+      end
+    end
+  end
+
+  def test_a_retry_says_why_which_it_is_and_the_time_left
+    busy = FakeLLM.raw("busy", status: 503, headers: { "Retry-After" => "3" })
+    with_screen(busy, says("at-last"), command: SHORT_RETRIES) do |screen, _server|
+      ready(screen)
+      ask(screen, "hello")
+      screen.wait_for("Request failed. Retry 1/3 in 3s", "the retry was never shown in the status row")
+      screen.wait_for("esc to cancel")
+      screen.wait_for(/Retry 1\/3 in [12]s/, "the time left never moved")
+      answered(screen, "at-last")
+      quit(screen)
+    end
+  end
+
+  BAD_HOOKS = File.expand_path("../support/tlruby_with_bad_hooks", __dir__)
+  BROKEN_SCREEN = File.expand_path("../support/tlruby_with_broken_screen", __dir__)
+
+  def logged(home)
+    path = File.join(home, ".tlruby/agent/logs/errors.jsonl")
+    File.readlines(path).map { |line| JSON.parse(line) }
+  end
+
+  def runs(command) = calls(["c1", "bash", { command: command }])
+
+  # ledger: REQ-LOG-1 reach
+  def test_a_plugin_hook_that_raises_is_shown_in_one_line_and_written_with_the_plugin
+    with_kept_folders do |home, project|
+      with_screen(runs("echo raise"), says("done-anyway"), command: BAD_HOOKS, home: home, project: project,
+                                                           cols: 120) do |screen, _server|
+        ready(screen)
+        ask(screen, "go")
+        screen.wait_for("Plugin bad-hooks failed: boom from the hook (details in ~/.tlruby/agent/logs/errors.jsonl)")
+        answered(screen, "done-anyway")
+        quit(screen)
+      end
+      line = logged(home).find { |one| one["where"] == "plugin.hook" }
+
+      assert_equal ["bad-hooks", "ArgumentError", "boom from the hook"],
+                   [line.dig("plugin", "name"), line.dig("error", "class"), line.dig("error", "message")]
+      assert(line.dig("error", "backtrace").any? { |place| place.include?("tlruby_with_bad_hooks") })
+      assert_equal 0o600, File.stat(File.join(home, ".tlruby/agent/logs/errors.jsonl")).mode & 0o777
+    end
+  end
+
+  # ledger: REQ-LOG-2 reach
+  def test_a_hook_that_never_lets_go_is_written_with_what_was_running
+    with_kept_folders do |home, project|
+      with_screen(runs("echo stuck"), says("free-again"), command: BAD_HOOKS, home: home, project: project,
+                                                          cols: 120) do |screen, _server|
+        ready(screen)
+        ask(screen, "go")
+        screen.wait_for("tlruby did not respond for", "the hang was never told", within: 20)
+        answered(screen, "free-again")
+        quit(screen)
+      end
+      hang = logged(home).find { |one| one["where"] == "hang" && one.key?("error") }
+
+      assert(hang.dig("error", "backtrace").any? { |place| place.include?("keep_the_loop_busy") })
+    end
+  end
+
+  def test_a_crash_of_the_screen_is_written_and_the_next_start_says_so
+    with_kept_folders do |home, project|
+      with_screen(says("boom"), command: BROKEN_SCREEN, home: home, project: project, cols: 120) do |screen, _server|
+        ready(screen)
+        ask(screen, "break")
+        screen.wait_for("DONE")
+
+        assert_includes screen.output, "(details in ~/.tlruby/agent/logs/errors.jsonl)"
+      end
+      assert_equal ["injected screen failure"],
+                   logged(home).select { |one| one["where"] == "tui.run" }.map { |one| one.dig("error", "message")[0, 23] }
+      with_screen(home: home, project: project, cols: 120) do |screen, _server|
+        screen.wait_for("tlruby ended unexpectedly last time (details in ~/.tlruby/agent/logs/errors.jsonl)")
+        quit(screen)
+      end
+      with_screen(home: home, project: project, cols: 120) do |screen, _server|
+        ready(screen)
+
+        refute_includes screen.text, "ended unexpectedly"
+        quit(screen)
+      end
+    end
+  end
+
   # The text of the message a request ends with.
   def said(request) = request.json.fetch("messages").last.fetch("content").filter_map { |block| block["text"] }.join
 end

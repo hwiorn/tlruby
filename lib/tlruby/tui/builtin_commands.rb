@@ -186,7 +186,10 @@ module TLRuby
           used.each { |name, tally| lines << "#{Picker.line(name.to_s)}: #{spent(tally)}" }
           lines << "Total: #{spent(total)}"
         end
-        lines.push(context_line(about.context_window)).join("\n")
+        lines << context_line(about.context_window)
+        waited = @host.limit_notice
+        lines << waited if waited
+        lines.join("\n")
       end
 
       def spent(tally)

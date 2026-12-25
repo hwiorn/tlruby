@@ -46,6 +46,7 @@ module TLRuby
         rescue StandardError => error
           message.stop_reason = "error"
           message.error_message = HTTP.redact(error.message, @api_key)
+          message.failure = error.failure if error.is_a?(Retry::Refused)
         end
         message.duration_ms = Process.clock_gettime(Process::CLOCK_MONOTONIC, :millisecond) - started
         type = message.stop_reason == "error" ? "error" : "done"

@@ -189,6 +189,11 @@ module TLRuby
                     :duration_ms
       attr_reader :api, :provider, :model, :usage, :timestamp
 
+      # What the server answered with when it refused the request, for the run to
+      # decide by. It is no part of the session record.
+      # @dynamic failure, failure=
+      attr_accessor :failure
+
       def initialize(model:, content: [], stop_reason: "pending", provider: "anthropic", api: "anthropic-messages")
         @model = model
         @content = content

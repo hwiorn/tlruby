@@ -1,0 +1,103 @@
+module TLRuby
+  class ErrorLog
+    MAX_BYTES: Integer
+    FILE_NAME: String
+    REPEAT_SECONDS: Float
+    TALLIES: Integer
+    CAUSES: Integer
+    FRAMES: Integer
+    CAUSE_FRAMES: Integer
+    REASON_CHARS: Integer
+
+    # A plugin, or anything else with a name. A version is recorded when it
+    # answers to one.
+    interface _Named
+      def name: () -> String
+
+      def respond_to?: (Symbol) -> bool
+
+      def public_send: (Symbol) -> Object
+    end
+
+    # ENV or a Hash.
+    interface _Env
+      def []: (String) -> String?
+
+      def each_pair: () { ([String, String]) -> void } -> void
+    end
+
+    class Report < Data
+      attr_reader notice: String
+      attr_reader count: Integer
+      attr_reader written: bool
+
+      def self.new: (notice: String, count: Integer, written: bool) -> instance
+
+      def first?: () -> bool
+    end
+
+    # What is known of an error that has been written.
+    class Tally
+      attr_reader id: String
+      # The line as written, of which a count repeats the place and the class.
+      # untyped: a JSON line, of whatever the error carries
+      attr_reader line: Hash[Symbol, untyped]
+      attr_reader reason: String
+      attr_reader plugin: String?
+      attr_accessor count: Integer
+      attr_accessor saved: Integer
+      attr_accessor saved_at: Float
+
+      # untyped: see line
+      def initialize: (Hash[Symbol, untyped] line, String reason, Float now) -> void
+    end
+
+    attr_reader folder: String?
+    attr_reader path: String?
+    attr_reader failure: String?
+    attr_accessor session_id: String?
+
+    @home: String?
+    @redactor: Redactor
+    @sink: Sink?
+    @terminal: Hash[Symbol, String?]
+    @terminal_size: (^() -> [Integer, Integer]?)?
+    @notify: (^(String) -> void)?
+    @lock: Monitor
+    @tallies: Hash[Array[String?], Tally]
+
+    def initialize: (String? agent_dir, ?home: String?, ?env: _Env, ?secrets: Array[String?], ?max_bytes: Integer,
+                     ?terminal_size: (^() -> [Integer, Integer]?)?, ?notify: (^(String) -> void)?) -> void
+
+    def add_secret: (String? value) -> void
+
+    # data: what the error was about. Only its name, class and size are written,
+    # and whatever of it the messages repeat is taken out.
+    def record: (String where, Exception error, handled: String, ?plugin: (String | _Named)?,
+                 ?data: Hash[Symbol, untyped], ?grouped: bool) -> Report # untyped: any value, see above
+
+    def note: (String where, String text) -> bool
+    def flush: (?older_than: Float) -> void
+    def close: () -> void
+    def shown_path: () -> String
+    def fail_with: (Exception error) -> bool
+
+    private
+
+    def entry: (String where, Exception error, String handled, (String | _Named)? plugin,
+                Hash[Symbol, untyped] data) -> Hash[Symbol, untyped] # untyped: see Tally#line
+    def described: (Exception error, Array[String] content, Integer limit) -> Hash[Symbol, untyped] # untyped: JSON
+    def causes_of: (Exception error, Array[String] content) -> Array[Hash[Symbol, untyped]] # untyped: JSON
+    def name_of: ((String | _Named) plugin) -> String
+    def named: ((String | _Named) plugin) -> Hash[Symbol, String]
+    def stamp: () -> Hash[Symbol, untyped] # untyped: JSON
+    def terminal: () -> Hash[Symbol, untyped] # untyped: JSON
+    def remember: (Array[String?] key, Tally tally) -> void
+    def repeated: (Tally tally) -> Report
+    def save_count: (Tally tally) -> bool
+    def write: (Hash[Symbol, untyped] line) -> bool # untyped: JSON
+    def reason_of: (Hash[Symbol, untyped] line) -> String # untyped: JSON
+    def report: (String? plugin, String reason, Integer count, bool written) -> Report
+    def now: () -> Float
+  end
+end

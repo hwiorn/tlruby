@@ -1,0 +1,12 @@
+module TLRuby
+  module TUI
+    class App
+      private
+
+      def logged_at: (String where, StandardError error) -> String
+      def watch_for_hangs: (Async::Task task) -> Async::Task?
+      def tell_of_hang: (Float seconds, ErrorLog log) -> void
+      def unwatched: [T] () { () -> T } -> T
+    end
+  end
+end

@@ -1,10 +1,10 @@
 #!/usr/bin/env ruby
 # frozen_string_literal: true
 
-# exe/tlruby with retry delays of milliseconds, passed as the `retries:`
-# argument of CLI.run, which comes before the settings file.
+# exe/tlruby with three retries after delays of milliseconds, passed as the
+# `retries:` argument of CLI.run, which comes before the settings file.
 
 require_relative "../../lib/tlruby"
 require_relative "../../lib/tlruby/llm/retry"
 
-exit TLRuby::CLI.run(ARGV, retries: TLRuby::LLM::Retry::Settings.new(base_delay_ms: 10))
+exit TLRuby::CLI.run(ARGV, retries: TLRuby::LLM::Retry::Settings.new(base_delay_ms: 10, max_retries: 3))

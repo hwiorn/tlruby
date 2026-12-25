@@ -182,7 +182,7 @@ class JsonModeTest < Minitest::Test
   end
 
   def assert_retry_fields(events)
-    assert_equal [{ "type" => "auto_retry_start", "attempt" => 1, "maxAttempts" => 3, "delayMs" => 10,
+    assert_equal [{ "type" => "auto_retry_start", "attempt" => 1, "maxAttempts" => 10, "delayMs" => 10,
                     "errorMessage" => "500 busy" }], of(events, "auto_retry_start")
     assert_equal [{ "type" => "auto_retry_end", "success" => true, "attempt" => 1 }], of(events, "auto_retry_end")
     ends = of(events, "agent_end")
