@@ -8,6 +8,45 @@ require "tmpdir"
 # No test, and no program a test starts, reaches another machine.
 require_relative "support/network_guard"
 
+# bin/test runs some files in several processes, and names in TLRUBY_TEST_SHARE
+# the file that says which tests are this one's: those of its lane (judging no
+# time, or any other) that fall to its number. What the process was offered and
+# what it took are written beside it, for bin/test to check that every test ran
+# once. The programs a test starts must not take a share themselves.
+if (share_file = ENV.delete("TLRUBY_TEST_SHARE"))
+  require "json"
+  require "zlib"
+
+  module TestShare
+    OFFERED = {}
+    TAKEN = {}
+
+    class << self
+      attr_accessor :share
+
+      def mine?(name)
+        lane = share.fetch("untimed").include?(name) ? "untimed" : "timed"
+        lane == share.fetch("lane") && Zlib.crc32(name) % share.fetch("of") == share.fetch("number")
+      end
+    end
+
+    def runnable_methods
+      offered = super
+      OFFERED[self] = offered.map { |name| "#{self}##{name}" }
+      taken = offered.select { |name| TestShare.mine?("#{self}##{name}") }
+      TAKEN[self] = taken.map { |name| "#{self}##{name}" }
+      taken
+    end
+  end
+
+  TestShare.share = JSON.parse(File.read(share_file))
+  Minitest::Test.singleton_class.prepend(TestShare)
+  Minitest.after_run do
+    ran = { offered: TestShare::OFFERED.values.flatten, taken: TestShare::TAKEN.values.flatten }
+    File.write("#{share_file}.ran", JSON.generate(ran))
+  end
+end
+
 # A throwaway copy of the project, so a test can break it and run the real gates.
 class ProjectCopy
   ROOT = File.dirname(__dir__)
