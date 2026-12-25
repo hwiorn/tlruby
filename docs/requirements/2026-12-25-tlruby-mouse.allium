@@ -1,0 +1,8 @@
+# tlruby 마우스와 복사 버튼 requirements
+# 원장: docs/requirements/2026-12-24-tlruby-stage1.ledger.json
+
+# REQ-MOUSE-1
+default copy-button: 답변이나 내 메시지, 도구 결과가 화면에 있다 AND 그 옆의 copy를 누른다 → 메시지 전체가 원문 그대로 클립보드에 들어가고 버튼이 잠깐 copied로 바뀐다
+
+# REQ-MOUSE-2
+default mouse-select-scroll: 마우스를 쓰는 설정이다 AND 대화를 드래그하거나 휠을 돌린다 → 선택한 글이 표시되고 놓으면 복사되며, 화면 폭 때문에 생긴 줄바꿈과 여백과 버튼 글자는 들어가지 않는다

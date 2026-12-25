@@ -600,3 +600,39 @@ end
 - 완료 조건: 플러그인이 자리, 내장 화면, 효과, 루비를 바꾸고 내리면 원래대로 돌아온다
 - 먼저 실패할 시험의 문구: `the slot was not drawn`
 - 검증: `bin/test test/tui/slots_test.rb`, `bin/check`, `bin/test test/e2e/tui_test.rb`, `script/proof 27`
+
+### 작업 28: 셸 명령과 줄바꿈 잇기
+
+- 요구사항: REQ-SH-1, REQ-SH-2 (2026-12-25 추가)
+- 파일: `lib/tlruby/shell_line.rb`, `lib/tlruby/tui/unwrap.rb`, `lib/tlruby/tui/editor.rb`, `lib/tlruby/agent/loop.rb`, `lib/tlruby/config.rb`, `lib/tlruby/tui/app.rb`, `test/shell_line_test.rb`, `test/tui/unwrap_test.rb`, `test/e2e/tui_test.rb`
+- 만들 것: 작업 14의 붙여넣기 뒤에 연결한다. 결과는 실행 중인 턴이 끝난 뒤 대화에 합친다.
+- 완료 조건: !로 시작한 입력이 셸에서 실행되고, 잘린 줄은 이어 붙으며, 입력창 색이 셸 상태를 보여 준다
+- 먼저 실패할 시험의 문구: `the shell line was sent to the model`
+- 검증: `bin/test test/shell_line_test.rb test/tui/unwrap_test.rb`, `bin/check`, `bin/test test/e2e/tui_test.rb`, `script/proof 28`
+
+### 작업 29: 마우스와 복사 버튼
+
+- 요구사항: REQ-MOUSE-1, REQ-MOUSE-2 (2026-12-25 추가)
+- 파일: `lib/tlruby/tui/mouse.rb`, `lib/tlruby/tui/selection.rb`, `lib/tlruby/tui/buttons.rb`, `lib/tlruby/tui/wheel.rb`, `lib/tlruby/tui/screen.rb`, `lib/tlruby/config.rb`, `lib/tlruby/tui/app.rb`, `test/tui/mouse_test.rb`, `test/e2e/tui_test.rb`
+- 만들 것: 작업 15의 스크롤백 위에 연결한다. ratatui-rb 0.4.0의 `terminal.enable_mouse`가 필요하다.
+- 완료 조건: copy 버튼과 드래그 선택으로 복사하고 휠로 스크롤하며, 끝나면 터미널의 마우스가 원래대로 돌아온다
+- 먼저 실패할 시험의 문구: `the copy button is missing`
+- 검증: `bin/test test/tui/mouse_test.rb`, `bin/check`, `bin/test test/e2e/tui_test.rb`, `script/proof 29`
+
+### 작업 30: 모델 목록
+
+- 요구사항: REQ-TUI-12 (2026-12-25 추가)
+- 파일: `lib/tlruby/models.rb`, `lib/tlruby/models/model.rb`, `lib/tlruby/models/custom.rb`, `lib/tlruby/config.rb`, `lib/tlruby/cli.rb`, `lib/tlruby/cli/choice.rb`, `lib/tlruby/agent/loop.rb`, `tlruby.gemspec`, `test/models_test.rb`, `test/models_custom_test.rb`, `test/e2e/tui_test.rb`
+- 만들 것: 작업 16 앞에 한다. 목록에 없는 모델은 지금의 이름 규칙으로 생각 방식을 정한다.
+- 완료 조건: 모델마다 문맥 크기, 출력 한도, 생각 수준, 가격을 알고 실행 중에 모델을 바꿀 수 있다
+- 먼저 실패할 시험의 문구: `Models`
+- 검증: `bin/test test/models_test.rb test/models_custom_test.rb`, `bin/check`, `bin/test test/e2e/tui_test.rb`, `script/proof 30`
+
+### 작업 31: 할 일 목록
+
+- 요구사항: REQ-TODO-1, REQ-TODO-2, REQ-TODO-3 (2026-12-25 추가)
+- 파일: `lib/tlruby/todo.rb`, `lib/tlruby/tools/todo.rb`, `lib/tlruby/agent/todo_guard.rb`, `lib/tlruby/agent/loop.rb`, `lib/tlruby/session/store.rb`, `lib/tlruby/config.rb`, `lib/tlruby/tui/app.rb`, `test/todo_test.rb`, `test/e2e/tui_test.rb`
+- 만들 것: 작업 25의 요약과 함께 연결한다. 프로젝트에 파일을 만들지 않는다.
+- 완료 조건: 모델과 사용자가 목록을 관리하고, 할 일이 남으면 이어 가며, 진전이 없으면 멈춘다
+- 먼저 실패할 시험의 문구: `the to-do list is missing`
+- 검증: `bin/test test/todo_test.rb`, `bin/check`, `bin/test test/e2e/tui_test.rb`, `script/proof 31`

@@ -1,0 +1,8 @@
+# tlruby 셸 명령과 줄바꿈 잇기 requirements
+# 원장: docs/requirements/2026-12-24-tlruby-stage1.ledger.json
+
+# REQ-SH-1
+default shell-line: 입력이 !나 !!로 시작한다 AND Enter를 누른다 → bash로 바로 실행되어 결과가 화면에 흐르고 세션에 Pi 형식으로 남으며, !는 다음 메시지 때 모델에 전달되고 !!는 전달되지 않는다
+
+# REQ-SH-2
+default unwrap-paste: 터미널에서 복사해 화면 폭 때문에 줄이 나뉜 글이 있다 AND 입력창에 붙여넣는다 → 잘린 줄이 윗줄에 이어지고 뜻이 있는 줄바꿈은 남으며 실행 취소 한 번으로 원래대로 돌아온다
