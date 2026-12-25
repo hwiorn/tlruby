@@ -657,11 +657,20 @@ end
 - 먼저 실패할 시험의 문구: `usage limit`
 - 검증: `bin/test test/agent_limit_test.rb test/session_paused_test.rb`, `bin/check`, `bin/test test/e2e/tui_test.rb`, `script/proof 33`
 
-### 작업 34: Pi 폴더 인식과 Windows 단축키
+### 작업 34: Pi에서 가져오기와 Windows 단축키
 
 - 요구사항: REQ-PI-1, REQ-PI-2, REQ-PI-3, REQ-TUI-13 (2026-12-25 추가)
-- 파일: `lib/tlruby/pi_folder.rb`, `lib/tlruby/config.rb`, `lib/tlruby/models.rb`, `lib/tlruby/skills.rb`, `lib/tlruby/prompt_templates.rb`, `lib/tlruby/system_prompt.rb`, `lib/tlruby/instructions.rb`, `lib/tlruby/session/list.rb`, `lib/tlruby/cli.rb`, `lib/tlruby/cli/choice.rb`, `lib/tlruby/cli/live.rb`, `lib/tlruby/tui/keybindings.rb`, `test/pi_folder_test.rb`, `test/pi_sessions_test.rb`, `test/pi_auth_test.rb`, `test/tui/keybindings_test.rb`, `test/e2e/tui_test.rb`, `test/e2e/print_mode_test.rb`
-- 만들 것: 작업 24 뒤에 한다. Pi 폴더를 찾고 읽는 곳은 하나로 두고, Pi 폴더에 쓰는 코드는 두지 않는다.
-- 완료 조건: Pi의 설정, 스킬, 세션, API 키를 읽기만 하며 쓰고, 새 데이터는 tlruby 폴더에만 남으며, Windows에서는 Pi의 Windows 키로 동작한다
-- 먼저 실패할 시험의 문구: `Pi's folder was not read`
-- 검증: `bin/test test/pi_folder_test.rb test/pi_sessions_test.rb test/pi_auth_test.rb test/tui/keybindings_test.rb`, `bin/check`, `bin/test test/e2e/tui_test.rb test/e2e/print_mode_test.rb`, `script/proof 34`
+- 파일: `lib/tlruby/pi_import.rb`, `lib/tlruby/config.rb`, `lib/tlruby/cli.rb`, `lib/tlruby/cli/args.rb`, `lib/tlruby/cli/first_run.rb`, `lib/tlruby/tui/menus.rb`, `lib/tlruby/tui/keybindings.rb`, `test/pi_import_test.rb`, `test/tui/keybindings_test.rb`, `test/e2e/tui_test.rb`
+- 만들 것: 작업 24 뒤에 한다. Pi 폴더를 여는 코드는 가져오기 한 곳에만 두고, Pi 폴더에 쓰는 코드는 두지 않는다.
+- 완료 조건: 첫 실행이나 --import-pi로 Pi의 설정, 스킬, 세션, API 키를 골라 한 번 가져오고 그 뒤로는 Pi의 폴더를 읽지 않으며, Windows에서는 Pi의 Windows 키로 동작한다
+- 먼저 실패할 시험의 문구: `nothing was imported from Pi`
+- 검증: `bin/test test/pi_import_test.rb test/tui/keybindings_test.rb`, `bin/check`, `bin/test test/e2e/tui_test.rb`, `script/proof 34`
+
+### 작업 35: 프로파일
+
+- 요구사항: REQ-PROFILE-1, REQ-PROFILE-2 (2026-12-25 추가)
+- 파일: `lib/tlruby/profile.rb`, `lib/tlruby/config.rb`, `lib/tlruby/cli.rb`, `lib/tlruby/cli/args.rb`, `lib/tlruby/cli/first_run.rb`, `lib/tlruby/pi_import.rb`, `lib/tlruby/session/store.rb`, `lib/tlruby/session/list.rb`, `lib/tlruby/system_prompt.rb`, `lib/tlruby/instructions.rb`, `lib/tlruby/tui/status_line.rb`, `lib/tlruby/tui/builtin_commands.rb`, `lib/tlruby/tui/menus.rb`, `test/profile_test.rb`, `test/e2e/tui_test.rb`, `test/e2e/print_mode_test.rb`
+- 만들 것: 작업 34의 가져오기를 함께 쓴다. ~/.tlruby/agent를 직접 적은 곳을 모두 프로파일의 폴더 하나로 모은다.
+- 완료 조건: --profile이나 TLRUBY_PROFILE로 고른 프로파일의 설정과 세션만 쓰고, 새 프로파일은 빈 채로 만들거나 기본 프로파일이나 Pi에서 한 번 가져온다
+- 먼저 실패할 시험의 문구: `the profile was not used`
+- 검증: `bin/test test/profile_test.rb`, `bin/check`, `bin/test test/e2e/tui_test.rb test/e2e/print_mode_test.rb`, `script/proof 35`
