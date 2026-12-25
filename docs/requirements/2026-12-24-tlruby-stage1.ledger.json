@@ -8448,6 +8448,100 @@
       ]
     },
     {
+      "id": "REQ-TUI-15",
+      "title": "바뀐 줄을 색과 줄 번호로 보여 준다",
+      "level": "L2",
+      "origin": "user_confirmed",
+      "source_ref": "docs/interviews/2026-12-24-tlruby-design.md#diff-표시",
+      "observation": {
+        "given": "모델이 파일을 고치거나 덮어썼거나, 명령의 출력이나 답에 diff가 있다",
+        "when": "그 결과가 화면에 나온다",
+        "then": "더한 줄과 지운 줄을 테마의 색과 +, - 표시로 구별하고, 고친 파일에는 줄 번호와 더하고 지운 줄 수를 보이며, 한 줄만 바뀌었으면 바뀐 낱말을 강조하고, 접힌 상태에서는 앞부분과 남은 줄 수를 보이고 펼치면 전부 보인다"
+      },
+      "rows": [
+        {
+          "lens": "input_classes",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/diff_view_test.rb",
+            "cases": [
+              "edit의 결과",
+              "있던 파일을 덮어쓴 write",
+              "새 파일을 만든 write",
+              "git diff의 출력",
+              "답 안의 diff 코드 블록",
+              "한글과 탭이 있는 줄",
+              "+나 -로 시작하지만 diff가 아닌 출력"
+            ]
+          }
+        },
+        {
+          "lens": "state_order",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/diff_view_test.rb",
+            "cases": [
+              "접었다가 펼침",
+              "창 너비를 바꿈",
+              "저장된 대화를 다시 엶",
+              "흐름 중에 덜 닫힌 diff 블록",
+              "테마를 바꿈"
+            ]
+          }
+        },
+        {
+          "lens": "dependency_failure",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/diff_view_test.rb",
+            "cases": [
+              "diff 정보가 없는 옛 대화는 지금처럼 글로 보임",
+              "실패한 edit은 오류 글을 보임"
+            ]
+          }
+        },
+        {
+          "lens": "trust_boundary",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/diff_view_test.rb",
+            "cases": [
+              "diff 안의 제어 문자가 화면에서 실행되지 않음"
+            ]
+          }
+        },
+        {
+          "lens": "cost",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/diff_view_test.rb",
+            "cases": [
+              "아주 큰 diff도 보이는 줄만 그려 한 프레임의 한도를 지킴"
+            ]
+          }
+        },
+        {
+          "lens": "observability",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/diff_view_test.rb",
+            "cases": [
+              "색이 없는 터미널에서도 +와 -로 구별된다"
+            ]
+          }
+        },
+        {
+          "lens": "reach",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/diff_view_test.rb",
+            "depth": "e2e",
+            "environment": "가짜 LLM 서버와 PTY에서 실제 exe/tlruby 실행"
+          }
+        }
+      ]
+    },
+    {
       "id": "REQ-TYPE-1",
       "title": "모든 코드에 RBS 서명이 있다",
       "level": "L1",
@@ -8697,7 +8791,8 @@
     "docs/requirements/2026-12-25-tlruby-theme.allium",
     "docs/requirements/2026-12-26-tlruby-export.allium",
     "docs/requirements/2026-12-26-tlruby-prompt.allium",
-    "docs/requirements/2026-12-26-tlruby-builtin-skills.allium"
+    "docs/requirements/2026-12-26-tlruby-builtin-skills.allium",
+    "docs/requirements/2026-12-26-tlruby-diff-view.allium"
   ],
   "approvals": [
     {
