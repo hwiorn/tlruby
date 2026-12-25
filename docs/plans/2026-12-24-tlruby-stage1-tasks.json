@@ -1418,6 +1418,220 @@
           "expect_output": "PROOF OK"
         }
       }
+    },
+    {
+      "id": "28",
+      "title": "셸 명령과 줄바꿈 잇기",
+      "acceptance": [
+        "!로 시작한 입력이 셸에서 실행되고, 잘린 줄은 이어 붙으며, 입력창 색이 셸 상태를 보여 준다"
+      ],
+      "depends_on": [],
+      "covers": [
+        "REQ-SH-1",
+        "REQ-SH-2"
+      ],
+      "layers": [
+        "user_contract",
+        "runtime_logic",
+        "wiring"
+      ],
+      "files": [
+        "lib/tlruby/shell_line.rb",
+        "lib/tlruby/tui/unwrap.rb",
+        "lib/tlruby/tui/editor.rb",
+        "lib/tlruby/agent/loop.rb",
+        "lib/tlruby/config.rb",
+        "lib/tlruby/tui/app.rb",
+        "test/shell_line_test.rb",
+        "test/tui/unwrap_test.rb",
+        "test/e2e/tui_test.rb"
+      ],
+      "readiness": [
+        {
+          "command": "bin/test test/shell_line_test.rb test/tui/unwrap_test.rb",
+          "expect_exit": 1,
+          "expect_output": "the shell line was sent to the model"
+        }
+      ],
+      "verification": {
+        "boundary": {
+          "command": "bin/test test/shell_line_test.rb test/tui/unwrap_test.rb",
+          "expect_output": "0 failures, 0 errors"
+        },
+        "blast_radius": {
+          "command": "bin/check",
+          "expect_output": "CHECK OK"
+        },
+        "wiring": {
+          "command": "bin/test test/e2e/tui_test.rb",
+          "expect_output": "0 failures, 0 errors"
+        },
+        "direct_proof": {
+          "command": "script/proof 28",
+          "expect_output": "PROOF OK"
+        }
+      }
+    },
+    {
+      "id": "29",
+      "title": "마우스와 복사 버튼",
+      "acceptance": [
+        "copy 버튼과 드래그 선택으로 복사하고 휠로 스크롤하며, 끝나면 터미널의 마우스가 원래대로 돌아온다"
+      ],
+      "depends_on": [],
+      "covers": [
+        "REQ-MOUSE-1",
+        "REQ-MOUSE-2"
+      ],
+      "layers": [
+        "user_contract",
+        "runtime_logic",
+        "wiring"
+      ],
+      "files": [
+        "lib/tlruby/tui/mouse.rb",
+        "lib/tlruby/tui/selection.rb",
+        "lib/tlruby/tui/buttons.rb",
+        "lib/tlruby/tui/wheel.rb",
+        "lib/tlruby/tui/screen.rb",
+        "lib/tlruby/config.rb",
+        "lib/tlruby/tui/app.rb",
+        "test/tui/mouse_test.rb",
+        "test/e2e/tui_test.rb"
+      ],
+      "readiness": [
+        {
+          "command": "bin/test test/tui/mouse_test.rb",
+          "expect_exit": 1,
+          "expect_output": "the copy button is missing"
+        }
+      ],
+      "verification": {
+        "boundary": {
+          "command": "bin/test test/tui/mouse_test.rb",
+          "expect_output": "0 failures, 0 errors"
+        },
+        "blast_radius": {
+          "command": "bin/check",
+          "expect_output": "CHECK OK"
+        },
+        "wiring": {
+          "command": "bin/test test/e2e/tui_test.rb",
+          "expect_output": "0 failures, 0 errors"
+        },
+        "direct_proof": {
+          "command": "script/proof 29",
+          "expect_output": "PROOF OK"
+        }
+      }
+    },
+    {
+      "id": "30",
+      "title": "모델 목록",
+      "acceptance": [
+        "모델마다 문맥 크기, 출력 한도, 생각 수준, 가격을 알고 실행 중에 모델을 바꿀 수 있다"
+      ],
+      "depends_on": [],
+      "covers": [
+        "REQ-TUI-12"
+      ],
+      "layers": [
+        "user_contract",
+        "runtime_logic",
+        "wiring"
+      ],
+      "files": [
+        "lib/tlruby/models.rb",
+        "lib/tlruby/models/model.rb",
+        "lib/tlruby/models/custom.rb",
+        "lib/tlruby/config.rb",
+        "lib/tlruby/cli.rb",
+        "lib/tlruby/cli/choice.rb",
+        "lib/tlruby/agent/loop.rb",
+        "tlruby.gemspec",
+        "test/models_test.rb",
+        "test/models_custom_test.rb",
+        "test/e2e/tui_test.rb"
+      ],
+      "readiness": [
+        {
+          "command": "bin/test test/models_test.rb test/models_custom_test.rb",
+          "expect_exit": 1,
+          "expect_output": "Models"
+        }
+      ],
+      "verification": {
+        "boundary": {
+          "command": "bin/test test/models_test.rb test/models_custom_test.rb",
+          "expect_output": "0 failures, 0 errors"
+        },
+        "blast_radius": {
+          "command": "bin/check",
+          "expect_output": "CHECK OK"
+        },
+        "wiring": {
+          "command": "bin/test test/e2e/tui_test.rb",
+          "expect_output": "0 failures, 0 errors"
+        },
+        "direct_proof": {
+          "command": "script/proof 30",
+          "expect_output": "PROOF OK"
+        }
+      }
+    },
+    {
+      "id": "31",
+      "title": "할 일 목록",
+      "acceptance": [
+        "모델과 사용자가 목록을 관리하고, 할 일이 남으면 이어 가며, 진전이 없으면 멈춘다"
+      ],
+      "depends_on": [],
+      "covers": [
+        "REQ-TODO-1",
+        "REQ-TODO-2",
+        "REQ-TODO-3"
+      ],
+      "layers": [
+        "user_contract",
+        "runtime_logic",
+        "wiring"
+      ],
+      "files": [
+        "lib/tlruby/todo.rb",
+        "lib/tlruby/tools/todo.rb",
+        "lib/tlruby/agent/todo_guard.rb",
+        "lib/tlruby/agent/loop.rb",
+        "lib/tlruby/session/store.rb",
+        "lib/tlruby/config.rb",
+        "lib/tlruby/tui/app.rb",
+        "test/todo_test.rb",
+        "test/e2e/tui_test.rb"
+      ],
+      "readiness": [
+        {
+          "command": "bin/test test/todo_test.rb",
+          "expect_exit": 1,
+          "expect_output": "the to-do list is missing"
+        }
+      ],
+      "verification": {
+        "boundary": {
+          "command": "bin/test test/todo_test.rb",
+          "expect_output": "0 failures, 0 errors"
+        },
+        "blast_radius": {
+          "command": "bin/check",
+          "expect_output": "CHECK OK"
+        },
+        "wiring": {
+          "command": "bin/test test/e2e/tui_test.rb",
+          "expect_output": "0 failures, 0 errors"
+        },
+        "direct_proof": {
+          "command": "script/proof 31",
+          "expect_output": "PROOF OK"
+        }
+      }
     }
   ]
 }
