@@ -1,0 +1,8 @@
+# tlruby 하단 상태 requirements
+# 원장: docs/requirements/2026-12-24-tlruby-stage1.ledger.json
+
+# REQ-STATUS-1
+default status-area: 내장 mod status-area가 켜진 채 전체 화면으로 대화한다 AND 답변이 오거나 모델, 브랜치, 파일이 바뀐다 → 입력창 아래 줄에 모델과 생각 수준, 브랜치와 바뀐 줄 수, 문맥 막대와 퍼센트와 토큰, 캐시 적중률, 비용, 쓴 도구가 나오고 좁은 화면에서는 덜 중요한 것부터 빠지며 입력과 답변이 밀리지 않는다
+
+# REQ-STATUS-2
+default status-limits: 제공자가 사용 한도나 요청 제한의 남은 양을 알려 준다 AND 답변이 온다 → 쓴 비율과 풀릴 때까지 남은 시간이 아래 줄에 나오고, 알려 주지 않는 제공자에서는 그 자리가 비어 있지 않고 사라진다

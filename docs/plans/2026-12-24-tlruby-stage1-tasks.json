@@ -1876,6 +1876,59 @@
           "expect_output": "PROOF OK"
         }
       }
+    },
+    {
+      "id": "36",
+      "title": "하단 상태 표시 (내장 mod)",
+      "acceptance": [
+        "입력창 아래에 모델, 브랜치, 문맥 막대, 캐시, 비용, 한도, 쓴 도구를 보여 주는 내장 mod가 있고, 끄면 기본 한 줄로 돌아온다"
+      ],
+      "depends_on": [],
+      "covers": [
+        "REQ-STATUS-1",
+        "REQ-STATUS-2"
+      ],
+      "layers": [
+        "user_contract",
+        "runtime_logic",
+        "wiring"
+      ],
+      "files": [
+        "lib/tlruby/mods/status_area.rb",
+        "lib/tlruby/tui/status_line.rb",
+        "lib/tlruby/git_state.rb",
+        "lib/tlruby/usage.rb",
+        "lib/tlruby/llm/limit.rb",
+        "lib/tlruby/config.rb",
+        "lib/tlruby/tui/app.rb",
+        "test/mods/status_area_test.rb",
+        "test/e2e/tui_test.rb"
+      ],
+      "readiness": [
+        {
+          "command": "bin/test test/mods/status_area_test.rb",
+          "expect_exit": 1,
+          "expect_output": "the branch is missing from the status area"
+        }
+      ],
+      "verification": {
+        "boundary": {
+          "command": "bin/test test/mods/status_area_test.rb",
+          "expect_output": "0 failures, 0 errors"
+        },
+        "blast_radius": {
+          "command": "bin/check",
+          "expect_output": "CHECK OK"
+        },
+        "wiring": {
+          "command": "bin/test test/e2e/tui_test.rb",
+          "expect_output": "0 failures, 0 errors"
+        },
+        "direct_proof": {
+          "command": "script/proof 36",
+          "expect_output": "PROOF OK"
+        }
+      }
     }
   ]
 }

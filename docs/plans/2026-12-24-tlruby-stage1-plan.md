@@ -674,3 +674,12 @@ end
 - 완료 조건: --profile이나 TLRUBY_PROFILE로 고른 프로파일의 설정과 세션만 쓰고, 새 프로파일은 빈 채로 만들거나 기본 프로파일이나 Pi에서 한 번 가져온다
 - 먼저 실패할 시험의 문구: `the profile was not used`
 - 검증: `bin/test test/profile_test.rb`, `bin/check`, `bin/test test/e2e/tui_test.rb test/e2e/print_mode_test.rb`, `script/proof 35`
+
+### 작업 36: 하단 상태 표시 (내장 mod)
+
+- 요구사항: REQ-STATUS-1, REQ-STATUS-2 (2026-12-25 추가)
+- 파일: `lib/tlruby/mods/status_area.rb`, `lib/tlruby/tui/status_line.rb`, `lib/tlruby/git_state.rb`, `lib/tlruby/usage.rb`, `lib/tlruby/llm/limit.rb`, `lib/tlruby/config.rb`, `lib/tlruby/tui/app.rb`, `test/mods/status_area_test.rb`, `test/e2e/tui_test.rb`
+- 만들 것: 작업 27 뒤에 한다. 내장 mod로 만들어 플러그인에 공개된 방법만 쓰고 App을 직접 부르지 않는다. 모자란 자리나 값은 작업 27의 구조에 더한다. git은 따로 돌리고 시간 제한을 둔다. 서브에이전트와 백그라운드 작업 줄은 3단계에서 같은 mod에 더한다.
+- 완료 조건: 입력창 아래에 모델, 브랜치, 문맥 막대, 캐시, 비용, 한도, 쓴 도구를 보여 주는 내장 mod가 있고, 끄면 기본 한 줄로 돌아온다
+- 먼저 실패할 시험의 문구: `the branch is missing from the status area`
+- 검증: `bin/test test/mods/status_area_test.rb`, `bin/check`, `bin/test test/e2e/tui_test.rb`, `script/proof 36`
