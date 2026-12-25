@@ -1,0 +1,5 @@
+# tlruby 서브에이전트 모델 표시 requirements
+# 원장: docs/requirements/2026-12-24-tlruby-later.ledger.json
+
+# REQ-SUB-6
+default subagent-model-shown: 모델이 서브에이전트를 부르거나 이미 돌고 있다 AND 대화 화면, 하단 상태, 서브에이전트 목록을 본다 → 부르는 순간부터 이름과 함께 실제로 쓰는 모델과 생각 수준이 보이고, 왜 그 모델인지와 도중에 바뀐 모델도 알 수 있으며, /usage가 서브에이전트의 비용을 모델별로 나눠 보여 준다
