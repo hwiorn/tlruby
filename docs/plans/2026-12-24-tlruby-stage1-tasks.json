@@ -1165,13 +1165,16 @@
       "id": "23",
       "title": "명령 목록과 퍼지 검색 창",
       "acceptance": [
-        "/로 명령을 고르고 Ctrl+R로 이전 입력을 띄엄띄엄 쳐서 찾는다"
+        "/로 명령을 고르고 Ctrl+R로 이전 입력을 띄엄띄엄 쳐서 찾는다",
+        "/usage와 /status가 쓴 양과 상태를 보여 주고 /rewind가 이전 메시지 입력으로 되돌린다"
       ],
       "depends_on": [],
       "covers": [
         "REQ-CMD-1",
         "REQ-CMD-2",
-        "REQ-FUZZY-1"
+        "REQ-FUZZY-1",
+        "REQ-CMD-3",
+        "REQ-CMD-4"
       ],
       "layers": [
         "user_contract",
@@ -1185,7 +1188,11 @@
         "lib/tlruby/tui/picker.rb",
         "test/tui/commands_test.rb",
         "test/tui/fuzzy_test.rb",
-        "test/e2e/tui_test.rb"
+        "test/e2e/tui_test.rb",
+        "lib/tlruby/tui/builtin_commands.rb",
+        "lib/tlruby/tui/menus.rb",
+        "lib/tlruby/usage.rb",
+        "test/tui/rewind_test.rb"
       ],
       "readiness": [
         {
@@ -1196,7 +1203,7 @@
       ],
       "verification": {
         "boundary": {
-          "command": "bin/test test/tui/commands_test.rb test/tui/fuzzy_test.rb",
+          "command": "bin/test test/tui/commands_test.rb test/tui/fuzzy_test.rb test/tui/rewind_test.rb",
           "expect_output": "0 failures, 0 errors"
         },
         "blast_radius": {
