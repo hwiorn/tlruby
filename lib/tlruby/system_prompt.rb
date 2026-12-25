@@ -6,6 +6,7 @@
 # NOTICE.
 
 require_relative "instructions"
+require_relative "tools/todo"
 
 module TLRuby
   # Built once for a run, so that every request of the run starts with the same
@@ -31,14 +32,16 @@ module TLRuby
       "write" => "Create or overwrite files",
       "grep" => "Search file contents for patterns (respects .gitignore)",
       "find" => "Find files by glob pattern (respects .gitignore)",
-      "ls" => "List directory contents"
+      "ls" => "List directory contents",
+      "todo" => Tools::Todo::SNIPPET
     }.freeze
     GUIDELINES = {
       "read" => ["Use read to examine files instead of cat or sed."],
       "edit" => ["Use edit for targeted changes. Batch changes to one file in a single call.",
                  "Each edits[].oldText must exactly and uniquely match the original file. Keep matches short and " \
                  "non-overlapping; merge nearby changes without including large unchanged regions."],
-      "write" => ["Use write only for new files or complete rewrites."]
+      "write" => ["Use write only for new files or complete rewrites."],
+      "todo" => Tools::Todo::GUIDELINES
     }.freeze
     PROJECT_FILES = %w[SYSTEM.md APPEND_SYSTEM.md].freeze
 

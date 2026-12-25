@@ -1109,7 +1109,7 @@ class ACPTest < Minitest::Test
 
       first, second = server.requests
       assert_equal(%w[claude-haiku-4-5 claude-sonnet-5-6], [first, second].map { |request| request.json["model"] })
-      assert_equal [["read"], %w[read bash edit write]], [tools_of(first), tools_of(second)]
+      assert_equal [["read"], %w[read bash edit write todo]], [tools_of(first), tools_of(second)]
       assert_includes system_of(first), "RULE ONE"
       assert_includes system_of(first), "<cwd>\n#{one}\n</cwd>"
       refute_match(/RULE TWO|PROCESS FOLDER/, system_of(first))

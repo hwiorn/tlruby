@@ -16,6 +16,7 @@ module TLRuby
     @loaded: Hash[String, Plugin::Context]
 
     attr_reader failures: Array[String]
+    attr_reader reporter: Reporter?
 
     def initialize: (?warnings: _Warnings, ?reporter: Reporter?) -> void
     def load: (Plugin::_Plugin plugin) -> void

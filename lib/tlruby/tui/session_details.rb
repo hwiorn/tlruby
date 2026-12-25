@@ -7,6 +7,7 @@
 require_relative "../llm/message"
 require_relative "../session/details"
 require_relative "../shell_line"
+require_relative "../todo"
 require_relative "../tools/pipeline"
 require_relative "conversation"
 require_relative "picker"
@@ -183,8 +184,16 @@ module TLRuby
         when "message" then message(record["message"])
         when "compaction" then summary("── Summarized here ──", record["summary"])
         when "branch_summary" then summary("── Summary of another branch ──", record["summary"])
-        when "custom_message" then say(:note, text(record["content"])) unless record["display"] == false
+        when "custom_message" then noted(record)
         end
+      end
+
+      # What the to-do list told the model is said as the running screen says it.
+      def noted(record)
+        content = record["content"]
+        return say(:dim, "To-do: the model was told of the list") if TLRuby::Todo::Notice.notice?(content)
+
+        say(:note, text(content)) unless record["display"] == false
       end
 
       def message(said)

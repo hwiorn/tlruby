@@ -40,7 +40,8 @@ module TLRuby
       "defaultModel" => ->(value) { value.is_a?(String) },
       "defaultThinkingLevel" => ->(value) { Config::THINKING_LEVELS.include?(value) },
       "defaultTools" => ->(value) { value.is_a?(Array) && value.all?(String) },
-      "retry" => ->(value) { FolderImport.retry?(value) }
+      "retry" => ->(value) { FolderImport.retry?(value) },
+      "compaction" => ->(value) { !value.nil? && Compaction::Settings.problem(value).nil? }
     }.freeze
     NOT_TAKEN = {
       "extensions" => "Pi's TypeScript extensions are not imported", "themes" => "themes are not imported",

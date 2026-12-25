@@ -142,7 +142,7 @@ module TLRuby
       def menu_open? = !!(@window || @completion.picker)
 
       def close_menu
-        if @window then close_window
+        if @window then (close_window unless todo_back?)
         elsif @completion.picker then @completion.perform("tui.select.cancel", @editor)
         # The search of the conversation, or what is selected in it.
         else @conversation.dismiss
@@ -231,7 +231,8 @@ module TLRuby
       end
 
       def chosen(window)
-        item = window.picker.selected or return
+        picker = window.picker #: Picker
+        item = picker.selected or return
         @window = nil
         attempt { window.choose.call(item.value) }
         # A session that could not be opened leaves the choice still to make.

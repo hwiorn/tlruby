@@ -1,0 +1,20 @@
+module TLRuby
+  module Compaction
+    # What a message counts as, and what a context does.
+    module Tokens
+      WIDE: Regexp
+
+      def self.of_text: (String text) -> Integer
+      def self.of: (LLM::message message) -> Integer
+      def self.sum: (Array[LLM::message] messages) -> Integer
+      def self.overhead: (String? system_prompt, Array[Plugin::_Tool] tools) -> Integer
+      def self.context: (Array[Item] items, Array[Session::record] branch, Integer overhead) -> Integer
+
+      private
+
+      def self.count: (Array[String | Integer] parts) -> Integer
+      def self.said_in: (LLM::content | LLM::input block) -> (String | Integer)
+      def self.anchor: (Array[Item] items) -> [Integer, Integer, LLM::Usage]?
+    end
+  end
+end

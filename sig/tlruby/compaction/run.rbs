@@ -1,0 +1,97 @@
+module TLRuby
+  module Compaction
+    # The running request whose start a summary request can repeat.
+    class Prefix
+      attr_reader system_prompt: String?
+      attr_reader tools: Array[Plugin::_Tool]
+      attr_reader thinking: String?
+      attr_reader messages: Array[LLM::message]?
+
+      def initialize: (?system_prompt: String?, ?tools: Array[Plugin::_Tool], ?thinking: String?,
+                       ?messages: Array[LLM::message]?) -> void
+    end
+
+    class Result < Data
+      attr_reader status: Symbol
+      attr_reader entry: Session::record?
+      attr_reader error: String?
+      attr_reader tokens_before: Integer
+      attr_reader tokens_after: Integer?
+      attr_reader usage: LLM::Usage
+      attr_reader route: Symbol?
+      attr_reader reply: LLM::AssistantMessage?
+      attr_reader limit: LLM::Limit?
+
+      def initialize: (status: Symbol, entry: Session::record?, error: String?, tokens_before: Integer,
+                       tokens_after: Integer?, usage: LLM::Usage, route: Symbol?, reply: LLM::AssistantMessage?,
+                       limit: LLM::Limit?) -> void
+      def self.new: (status: Symbol, entry: Session::record?, error: String?, tokens_before: Integer,
+                     tokens_after: Integer?, usage: LLM::Usage, route: Symbol?, reply: LLM::AssistantMessage?,
+                     limit: LLM::Limit?) -> instance
+      def with: (?status: Symbol, ?usage: LLM::Usage, ?reply: LLM::AssistantMessage?, ?limit: LLM::Limit?) -> Result
+    end
+
+    # Asks the model for the summary of one plan.
+    class Run
+      type on_retry = ^(Integer attempt, Integer? delay_ms, String? error_message) -> void
+
+      MIN_ROOM: Integer
+      MIN_OUTPUT: Integer
+      THINKING_ROOM: Integer
+
+      class Failed < StandardError
+      end
+
+      class TooLong < Failed
+      end
+
+      class Cancelled < StandardError
+      end
+
+      class Limited < StandardError
+        attr_reader reply: LLM::AssistantMessage
+        attr_reader limit: LLM::Limit
+
+        def initialize: (String message, LLM::AssistantMessage reply, LLM::Limit limit) -> void
+      end
+
+      @plan: Plan
+      @provider: Agent::Loop::_Client
+      @model: String
+      @signal: Agent::Cancel
+      @instructions: String?
+      @prefix: Prefix?
+      @thinking: String?
+      @queued: Array[String]
+      @retries: LLM::Retry
+      @max_tokens: Integer
+      @spec: Models::Model?
+      @open: String
+      @on_retry: on_retry?
+      @usage: LLM::Usage
+      @route: Symbol?
+
+      def initialize: (Plan plan, provider: Agent::Loop::_Client, model: String, signal: Agent::Cancel,
+                       instructions: String?, prefix: Prefix?, thinking: String?, queued: Array[String],
+                       retries: LLM::Retry, max_tokens: Integer, spec: Models::Model?, open: String,
+                       on_retry: on_retry?) -> void
+      def call: () -> Result
+
+      private
+
+      def summary: () -> String
+      def in_place: (Prefix prefix) -> String?
+      def separately: () -> String
+      def asked_apart: (String text, String label) -> String
+      def request: (String text, LLM::Retry retries) -> LLM::Request
+      def thinks?: (String? level) -> bool
+      def reply: (String label) { (LLM::Retry retries) -> LLM::Request } -> String
+      def answer: (LLM::Request request) -> LLM::AssistantMessage
+      def stream: (LLM::Request request) -> LLM::AssistantMessage
+      def checked: (LLM::AssistantMessage answer, String label) -> String
+      def count: (LLM::Usage usage) -> void
+      def compacted: (String text) -> Result
+      def stopped: (Symbol status, String? error) -> Result
+    end
+  end
+end

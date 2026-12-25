@@ -100,6 +100,7 @@ module TLRuby
       def note: (record entry) -> [String?, String?]
       # untyped: parsed JSON of any shape, checked before it is used.
       def message: (untyped said) -> void
+      def summarized: (record entry) -> void
       def counts: (untyped usage) -> record? # untyped: as read from a file
       # untyped: parsed JSON of any shape, checked before it is used.
       def number?: (untyped value) -> bool # as read from a file

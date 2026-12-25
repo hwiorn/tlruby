@@ -267,7 +267,7 @@ class JsonModeTest < Minitest::Test
       events, err, status = json_run(url, "hi")
 
       assert_equal [1, 1], [status, server.requests.size]
-      assert_includes err, "cannot compact it yet"
+      assert_includes err, "there is nothing to summarize"
       assert_balanced(events)
       assert_equal [false], of(events, "agent_end").map { |event| event["willRetry"] }
       assert_empty of(events, "auto_retry_start")

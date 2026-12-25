@@ -274,7 +274,7 @@ class CacheStabilityProtocolsTest < Minitest::Test
                               command: SEARCH_TOOLS)
 
         assert_equal ["둘\n", "Prompt cache: the tool list changed (added grep, find, ls; removed read, bash, edit, " \
-                              "write), so this request cannot reuse the cache.\n"], [out, err], api
+                              "write, todo), so this request cannot reuse the cache.\n"], [out, err], api
       end
     end
   end

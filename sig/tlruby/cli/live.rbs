@@ -43,6 +43,8 @@ module TLRuby
                        resources: Resources, ?agent: String?, ?reporter: Reporter?) -> void
       def about: () -> TUI::BuiltinCommands::About
       def free_reply?: (String provider, String id, LLM::Usage usage) -> bool
+      def todo_board: () -> TLRuby::Todo::Board?
+      def todo_panel?: () -> bool
       def start: () -> [Session::Store, Array[LLM::message], Agent::Loop]
       def models: () -> Array[TUI::Pickers::Model]
       def use_model: (TUI::Pickers::Model model) -> void

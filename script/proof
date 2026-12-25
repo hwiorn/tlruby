@@ -270,7 +270,7 @@ def stop_at_an_overflow(home)
     output, status = Open3.capture2e(FakeLLM.environment(url, home), "bundle", "exec", "exe/tlruby", "-p", "긴 글",
                                      chdir: ROOT, binmode: true)
     puts "$ bundle exec exe/tlruby -p 긴 글", output.force_encoding(Encoding::UTF_8)
-    ended = status.exitstatus == 1 && output.include?("cannot compact it yet") && server.requests.size == 1
+    ended = status.exitstatus == 1 && output.include?("there is nothing to summarize") && server.requests.size == 1
     abort "script/proof: the overflow was not reported at once" unless ended
   end
 end
@@ -1324,6 +1324,89 @@ def use_them(screen, server)
   puts "--- the model was sent the filled template and the skill, and no longer offered the one switched off"
 end
 
+# /compact summarizes on the real screen, and a filled window is summarized on
+# its own while the run goes on.
+def summarize_a_conversation
+  exec("bundle", "exec", "ruby", __FILE__, "25", chdir: ROOT) unless defined?(Bundler)
+  require_relative "../test/support/pty_screen"
+  Dir.mktmpdir("tlruby-proof") do |base|
+    home, project = %w[home project].map { |name| File.join(base, name).tap { |path| Dir.mkdir(path) } }
+    small_window(home)
+    filled = FakeLLM.reply([FakeLLM.message_start({ input_tokens: 37_000, output_tokens: 1 }),
+                            *FakeLLM.tool_block(0, "c1", "bash", { command: "echo ran" }),
+                            *FakeLLM.message_end("tool_use")])
+    replies = ["alpha-answer", "beta-answer", "alpha in short"].map { |text| FakeLLM.reply(FakeLLM.text_events(text)) }
+    replies.push(filled, FakeLLM.reply(FakeLLM.text_events("both in short")),
+                 FakeLLM.reply(FakeLLM.text_events("done-after")))
+    FakeLLM.run(*replies) do |url, server|
+      screen_in(url, home, project) { |screen| summarize_twice(screen) }
+      show_summaries(home, server)
+    end
+  end
+end
+
+def small_window(home)
+  agent = File.join(home, ".tlruby/agent")
+  FileUtils.mkdir_p(agent, mode: 0o700)
+  File.write(File.join(agent, "settings.json"), JSON.generate({ "compaction" => { "keepRecentTokens" => 100 } }))
+  window = { "claude-opus-5-5" => { "contextWindow" => 40_000 } }
+  File.write(File.join(agent, "models.json"),
+             JSON.generate({ "providers" => { "anthropic" => { "modelOverrides" => window } } }))
+end
+
+def summarize_twice(screen)
+  send_line(screen, "alpha question #{"word " * 100}", "alpha-answer")
+  send_line(screen, "beta question #{"word " * 100}", "beta-answer")
+  send_line(screen, "/compact keep the names", "Summarized the conversation: about")
+  show_screen(screen, "/compact")
+  send_line(screen, "gamma question #{"word " * 100}", "done-after")
+  show_screen(screen, "a summary made on its own in the middle of the run")
+end
+
+def show_summaries(home, server)
+  saved = File.readlines(Dir[File.join(home, ".tlruby/agent/sessions/**/*.jsonl")].first)
+  entries = saved.map { |line| JSON.parse(line) }.select { |entry| entry["type"] == "compaction" }
+  entries.each { |entry| puts "session entry: compaction, tokensBefore #{entry["tokensBefore"]}" }
+  abort_unless(entries.size == 2 && server.requests.size == 6, "the conversation was not summarized twice")
+  sent = JSON.generate(server.requests.last.json["messages"])
+  abort_unless(sent.include?("compacted into the following summary") && !sent.include?("alpha question"),
+               "the last request did not carry the summary in place of the older messages")
+end
+
+# The model keeps a to-do list, the user adds to it, open items keep the run
+# going until it stands still, and a reopened session has the list.
+def keep_a_to_do_list
+  exec("bundle", "exec", "ruby", __FILE__, "31", chdir: ROOT) unless defined?(Bundler)
+  require_relative "../test/support/pty_screen"
+  Dir.mktmpdir("tlruby-proof") do |base|
+    home, project = %w[home project].map { |name| File.join(base, name).tap { |path| Dir.mkdir(path) } }
+    items = [{ text: "read the code", status: "in_progress" }, { text: "change the code", status: "pending" }]
+    write = FakeLLM.reply(FakeLLM.tool_events(["c1", "todo", { items: items }]))
+    replies = [write, *%w[stopping still enough].map { |text| FakeLLM.reply(FakeLLM.text_events(text)) }]
+    FakeLLM.run(*replies) do |url, server|
+      screen_in(url, home, project) { |screen| work_on_the_list(screen) }
+      abort_unless(server.requests.size == 4 && Dir.children(project).empty?, "the list did not end the run")
+      puts "requests: #{server.requests.size}, files made in the project: none"
+    end
+    FakeLLM.run(FakeLLM.reply(FakeLLM.text_events("unused"))) do |url, _server|
+      screen_in(url, home, project, args: ["--continue"]) { |screen| show_the_list_again(screen) }
+    end
+  end
+end
+
+def work_on_the_list(screen)
+  send_line(screen, "work", "the to-do list is stuck")
+  screen.wait_for(/Done \d+s/)
+  show_screen(screen, "open items kept the run going until it stood still")
+  send_line(screen, "/todo write the docs", "3 left · 0/3 done")
+  show_screen(screen, "an item of the user's")
+end
+
+def show_the_list_again(screen)
+  screen.wait_for("3 left · 0/3 done")
+  show_screen(screen, "the session opened again")
+end
+
 SCENES = {
   "1" => lambda do
     run_step("exe/tlruby", "--version", expected_output: "tlruby 0.1.0\n")
@@ -1350,10 +1433,12 @@ SCENES = {
   "22" => -> { read_the_files_of_other_tools },
   "23" => -> { ask_the_program },
   "24" => -> { use_skills_and_templates },
+  "25" => -> { summarize_a_conversation },
   "26" => -> { keep_an_error_log },
   "28" => -> { run_shell_lines_and_join_a_paste },
   "29" => -> { copy_with_the_pointer },
   "30" => -> { know_the_models },
+  "31" => -> { keep_a_to_do_list },
   "32" => -> { reopen_a_session },
   "33" => -> { wait_out_a_usage_limit },
   "34" => -> { import_from_pi },

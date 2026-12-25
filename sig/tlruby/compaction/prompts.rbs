@@ -1,0 +1,34 @@
+module TLRuby
+  module Compaction
+    # The words of the summary requests.
+    module Prompts
+      SYSTEM: String
+      SUMMARIZE: String
+      UPDATE_INSTRUCTIONS: String
+      UPDATE: String
+      TURN_PREFIX: String
+      IN_PLACE: String
+      EXISTING: String
+      SPLIT: String
+      RESULT_CHARS: Integer
+      REQUEST_CHARS: Integer
+      EXCERPT_CHARS: Integer
+
+      def self.history: (Plan plan, String remaining, String? instructions) -> String
+      def self.turn_prefix: (Plan plan, String remaining, String? instructions) -> String
+      def self.in_place: (Plan plan, String remaining, String? instructions) -> String
+      def self.remaining: (String? request, Array[String] queued, ?String open) -> String
+      def self.transcript: (Array[LLM::message] messages) -> String
+
+      private
+
+      def self.said: (LLM::message message) -> Array[String]
+      def self.replied: (LLM::AssistantMessage reply) -> Array[String]
+      def self.call: (LLM::ToolCall call) -> String
+      def self.text_of: (String | Array[LLM::input] content) -> String
+      def self.shorten: (String text, Integer limit) -> String
+      def self.kept: (Plan plan) -> String?
+      def self.focus: (String? instructions) -> String
+    end
+  end
+end

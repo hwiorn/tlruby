@@ -36,6 +36,9 @@ require_relative "motion"
 require_relative "screen"
 require_relative "skills_screen"
 require_relative "status_line"
+require_relative "summaries"
+require_relative "todo_command"
+require_relative "todos"
 require_relative "unwrap"
 
 module TLRuby
@@ -177,8 +180,13 @@ module TLRuby
           notice(text, kind)
         end
         @completion = Completion.new(@commands)
-        # Compaction is not here yet.
-        BuiltinCommands.register(@commands, self, without: %w[compact])
+        BuiltinCommands.register(@commands, self)
+        TodoCommand.register(@commands, self)
+        @todo_folded = false
+        @todo_board = nil #: Todo::Board?
+        # What /compact asked for, and whether a summary is being made.
+        @summary_asked = nil #: Array[String?]?
+        @summarizing = false
         # The "/" names of skills and templates, see skills_screen.rb.
         @offered = [] #: Array[^() -> void]
         @others = [] #: Array[String]
@@ -241,6 +249,7 @@ module TLRuby
         @live = live
         # What a part that only takes something to warn is given.
         @warnings = notices
+        watch_todo
         # The prompts wait for the session that is still to be chosen.
         @picking = (prompts if pick_session)
         replay(session.branch)
@@ -285,6 +294,8 @@ module TLRuby
           waiting_for(event)
           notice(Modes::Print.retry_line(event))
         when "auto_retry_end", "limit_wait_start", "limit_wait_end" then waiting_for(event)
+        when "compaction_start", "compaction_end" then summarizing(event)
+        when "summarization_retry_scheduled" then notice(Modes::Print.retry_line(event))
         end
         changed
       end
@@ -427,10 +438,10 @@ module TLRuby
         return [:waiting, "Waiting for your answer", nil] if @question
         return [:working, @reading_says.to_s, "esc to cancel"] if @reading
         return [:working, "Running your command", "esc to stop"] if shell_running? && !@running
-
         waiting = waiting_row
         return waiting if waiting
 
+        return [:working, "Summarizing the conversation", "esc to cancel"] if @summarizing
         return [:working, "Running #{@busy.values.uniq.join(", ")}", "esc to interrupt"] unless @busy.empty?
         return [:working, @writing ? "Writing" : "Thinking", "esc to interrupt"] if @running
 
@@ -587,6 +598,7 @@ module TLRuby
         typed = typed_text(name, modifiers)
         action = bound(name, modifiers)
         @escape.forget unless PRESSED_TWICE.include?(action)
+        return todo_key(name, modifiers, typed) if @window&.picker.is_a?(TodoEditor) && !PRESSED_TWICE.include?(action)
         return window_key(name, modifiers, typed) if @window && !PRESSED_TWICE.include?(action)
         return if suggestion_key?(name, modifiers) || conversed(name, modifiers, typed)
         # A jump waits for a character, whatever that key does otherwise.
@@ -657,7 +669,10 @@ module TLRuby
       def paste(text)
         line = Editor.normalize(text).tr("\n", " ")
         window = @window
-        return window.picker.type(line) if window
+        if window
+          picker = window.picker
+          return picker.is_a?(TodoEditor) ? picker.paste(line) : picker.type(line)
+        end
         return if @conversation.paste(line)
 
         # The files a drop names are read beside the screen.
@@ -796,6 +811,7 @@ module TLRuby
         when "app.suspend" then unwatched { @screen&.suspend }
         when "app.history.search" then open_history
         when "app.clipboard.pasteImage" then paste_clipboard
+        when "app.todo.toggle" then toggle_todo
         when "app.help.show" then show_hotkeys
         when "app.model.select" then attempt { open_models("") }
         when "app.model.cycleForward" then cycle_model(1)
@@ -820,12 +836,13 @@ module TLRuby
         return Escape.clear_draft(@editor, @history) if idle_shell_draft?
 
         going_on = Escape::State.new(menu: menu_open? || @conversation.open?, retrying: @retrying,
+                                     compacting: @summarizing,
                                      working: @running || !@reading.nil? || shell_running?, draft: @editor.text,
                                      branches: true)
         case @escape.next_action(going_on)
         when :close_menu then close_menu
         when :open_branches then attempt { open_branches }
-        when :cancel_retry, :interrupt then stop_one
+        when :cancel_compaction, :cancel_retry, :interrupt then stop_one
         when :clear_draft then Escape.clear_draft(@editor, @history)
         end
       end
@@ -999,12 +1016,11 @@ module TLRuby
       def converse(contents, cancel, not_before)
         agent = @agent or return
         session = @session or return
-        while (content = contents.shift || next_follow_up)
+        while (content = upcoming(contents, cancel))
           # What a shell line gave meanwhile is told with this message.
           attempt { @pending_shell.flush }
           # A change /skills made is told the model with this message.
           attempt { @live&.apply_prompt }
-          size = agent.messages.size
           resumed = content.empty?
           Modes::Print.ask(agent, session, (content unless resumed), signal: cancel,
                                                                      not_before: (not_before if resumed)) do |event|
@@ -1016,7 +1032,7 @@ module TLRuby
           end
           verdict = agent.verdict
           if cancel.aborted? || verdict&.stops?
-            unsent.unshift(content) if agent.messages.size == size && !resumed
+            unsent.unshift(content) if agent.run_messages.empty? && !resumed
             give_back(unsent + contents + @follow_ups.shift(@follow_ups.size))
             contents.clear
             stopped(cancel, verdict)
@@ -1027,6 +1043,8 @@ module TLRuby
       ensure
         @running = false
         @limit_until = nil
+        # A summary that raised ends without saying so.
+        @summarizing = false
         @transcript.settle(@shell_tool)
         @steering.clear
         @drafts.clear
@@ -1045,6 +1063,7 @@ module TLRuby
       def stopped(cancel, verdict)
         if cancel.aborted? then notice("Operation aborted", :error)
         elsif verdict && (verdict.kind == :limit || @agent&.paused&.limit?) then notice(verdict.reason, :error)
+        elsif (halt = @agent&.halt) then notice(halt, :error)
         end
       end
 
@@ -1080,6 +1099,9 @@ module TLRuby
         return unless message.is_a?(LLM::UserMessage)
 
         @user = message
+        content = message.content
+        return todo_noted(content.to_s) if Todo::Notice.notice?(content)
+
         # The first message ends the banner's light.
         @banner&.sent
         text = words(message.content)
@@ -1162,11 +1184,13 @@ module TLRuby
       end
 
       # Puts a conversation gone on with on the screen, from the records of its
-      # branch, so that shell lines show as they ran.
+      # branch, so that shell lines show as they ran. What a summary replaced
+      # for the model is shown too.
       def replay(branch)
-        entries = Session::Entry.context_entries(branch)
-        edits = entries.select { |entry| entry["type"] == "context_edit" }
-        entries.each do |entry|
+        edits = branch.select { |entry| entry["type"] == "context_edit" }
+        branch.each do |entry|
+          next summarized_note(entry) if entry["type"] == "compaction"
+
           execution = ShellLine::Execution.read(entry["message"]) if entry["type"] == "message"
           next show_shell(execution) if execution
 
@@ -1178,7 +1202,9 @@ module TLRuby
       end
 
       def replayed(message)
-        if message.is_a?(LLM::ToolResultMessage)
+        if message.is_a?(LLM::UserMessage) && Todo::Notice.notice?(message.content)
+          todo_replayed(message.content.to_s)
+        elsif message.is_a?(LLM::ToolResultMessage)
           result = Tools::Result.new(message.content, is_error: message.is_error)
           called(message.tool_call_id, result, message.is_error)
         else
@@ -1220,6 +1246,7 @@ module TLRuby
         bottom = box(frame, width, under)
         banner = @banner
         banner.height = height if banner
+        bottom -= draw_todo(frame, width, bottom, at)
         waiting = @steering.map { |text| " Steering: #{@editor.shown(text)}" } +
                   @follow_ups.map { |text| " Follow-up: #{@editor.shown(text)}" }
         queued = waiting.map { |text| Cells.line([[Cells.fit(text.tr("\n", " "), width), :dim]]) }
