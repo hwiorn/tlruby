@@ -6128,6 +6128,89 @@
       ]
     },
     {
+      "id": "REQ-THEME-2",
+      "title": "/theme로 보면서 테마를 고른다",
+      "level": "L2",
+      "origin": "user_confirmed",
+      "source_ref": "docs/interviews/2026-12-24-tlruby-design.md#docs/interviews/2026-12-24-tlruby-design.md#테마",
+      "observation": {
+        "given": "전체 화면으로 대화한다",
+        "when": "/theme를 열어 목록을 움직이거나 /theme 이름을 실행한다",
+        "then": "움직이는 대로 화면이 그 테마로 바뀌어 보이고, Enter로 고르면 사용자 설정에 저장되며, Esc로 닫으면 원래 테마로 돌아온다"
+      },
+      "rows": [
+        {
+          "lens": "input_classes",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/theme_test.rb",
+            "cases": [
+              "system, light, dark 고르기",
+              "/theme 뒤에 이름을 씀",
+              "모르는 이름을 씀",
+              "이미 쓰는 테마를 고름"
+            ]
+          }
+        },
+        {
+          "lens": "state_order",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/theme_test.rb",
+            "cases": [
+              "미리 보다가 Esc",
+              "실행 중에 바꿈",
+              "미리 보는 동안 시스템 테마가 바뀜",
+              "--use-theme으로 켠 뒤 고름"
+            ]
+          }
+        },
+        {
+          "lens": "dependency_failure",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/theme_test.rb",
+            "cases": [
+              "설정 파일을 쓸 수 없음"
+            ]
+          }
+        },
+        {
+          "lens": "trust_boundary",
+          "closure": {
+            "kind": "out_of_scope",
+            "reason": "정해진 이름 세 개 중에서만 고르고 외부 입력을 받지 않는다"
+          }
+        },
+        {
+          "lens": "cost",
+          "closure": {
+            "kind": "out_of_scope",
+            "reason": "테마를 바꾸는 비용은 테마 요구사항의 시험이 잰다"
+          }
+        },
+        {
+          "lens": "observability",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/theme_test.rb",
+            "cases": [
+              "지금 쓰는 테마를 목록에 표시한다"
+            ]
+          }
+        },
+        {
+          "lens": "reach",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/tui_test.rb",
+            "depth": "e2e",
+            "environment": "가짜 LLM 서버와 PTY에서 실제 exe/tlruby 실행"
+          }
+        }
+      ]
+    },
+    {
       "id": "REQ-TODO-1",
       "title": "모델이 할 일 목록을 등록하고 갱신한다",
       "level": "L2",
