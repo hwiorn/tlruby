@@ -18,9 +18,11 @@ ENV["BUNDLE_GEMFILE"] = File.join(ROOT, "Gemfile")
 unless ARGV == ["--signatures"]
   abort "usage: bin/typecheck" unless ARGV.empty?
 
+  # Steep would start a worker for each core, and the tests run many checks at
+  # once: enough threads to overload the machine while other tests judge times.
   stages = {
     "rbs validate" => ["bundle", "exec", "rbs", "-I", "sig", *RBS_LIBRARY_OPTIONS, "validate"],
-    "steep" => %w[bundle exec steep check --severity-level=hint],
+    "steep" => %w[bundle exec steep check --severity-level=hint --jobs=2],
     "signature check" => [RbConfig.ruby, File.join(ROOT, "bin/typecheck"), "--signatures"]
   }
   # Every stage runs, so one run reports everything. A command that cannot

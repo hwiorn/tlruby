@@ -33,6 +33,33 @@ class TypecheckTest < Minitest::Test
     end
   end
 
+  # The tests run many checks at once. With Steep's own count, a worker for each
+  # core, they overload the machine and the tests that judge times fail.
+  def test_runs_no_more_than_two_steep_workers
+    skip "counts the processes in /proc" unless File.exist?("/proc/self/cwd")
+
+    ProjectCopy.open do |copy|
+      folder = copy.run("pwd").first.strip
+      check = Thread.new { copy.typecheck }
+      most = 0
+      while check.alive?
+        most = [most, steep_processes_in(folder)].max
+        sleep 0.05
+      end
+
+      assert_predicate check.value.last, :success?, check.value.first
+      assert_includes 2..3, most, "the Steep processes of one check: its master and at most two workers"
+    end
+  end
+
+  def steep_processes_in(folder)
+    Dir.glob("/proc/[0-9]*").count do |process|
+      File.readlink("#{process}/cwd") == folder && File.read("#{process}/cmdline").include?("steep")
+    rescue SystemCallError
+      false
+    end
+  end
+
   def test_rejects_a_method_without_a_signature
     ProjectCopy.open do |copy|
       copy.write("lib/tlruby/extra.rb", <<~RUBY)
