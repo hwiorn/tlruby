@@ -142,7 +142,7 @@ class ShellLineTest < Minitest::Test
     call = TLRuby::LLM::ToolCall.new(id: "c1", name: "bash", arguments: {})
     store.record(TLRuby::LLM::AssistantMessage.new(model: "m", content: [call], stop_reason: "toolUse"))
 
-    pending.add(run_line("!echo meanwhile"), busy: true)
+    pending.add(run_line("!echo meanwhile"))
     refute_includes store.entries.to_s, "meanwhile"
     refute_predicate pending, :empty?
 
@@ -164,11 +164,12 @@ class ShellLineTest < Minitest::Test
 
       saved << execution.command
     end
-    first = run_line("!echo first")
 
-    assert_raises(TLRuby::Session::Error) { pending.add(first, busy: false) }
+    pending.add(run_line("!echo first"))
+    assert_raises(TLRuby::Session::Error) { pending.flush }
     failing = false
-    pending.add(run_line("!echo second"), busy: false)
+    pending.add(run_line("!echo second"))
+    pending.flush
 
     assert_equal ["echo first", "echo second"], saved
   end
@@ -221,9 +222,9 @@ class ShellLineTest < Minitest::Test
     path = File.join(@dir, "session.jsonl")
     store = TLRuby::Session::Store.new(cwd: @dir, path: path)
     pending = ShellLine::Pending.new { |execution| store.append(execution.entry) }
-    pending.add(run_line("!echo first"), busy: false)
-    pending.add(run_line("!echo second"), busy: false)
-    pending.add(run_line("!!echo hidden"), busy: false)
+    %w[first second].each { |word| pending.add(run_line("!echo #{word}")) }
+    pending.add(run_line("!!echo hidden"))
+    pending.flush
 
     refute_path_exists path, "as in Pi, nothing is written before something is said"
     store.record(TLRuby::LLM::UserMessage.new(content: "what happened?"))

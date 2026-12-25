@@ -1,0 +1,43 @@
+module TLRuby
+  module TUI
+    # What was typed or given to be sent and has not been.
+    class Waiting
+      STEERING: String
+      FOLLOW_UP: String
+
+      @held: Array[Array[String | Paste::found]]?
+      @lined: Array[Array[LLM::Text | LLM::Image]]
+      @going: (String | Array[LLM::Text | LLM::Image])?
+      @steering: Array[[Array[LLM::Text | LLM::Image], String]]
+      @follow_ups: Array[String | Array[LLM::Text | LLM::Image]]
+      @marks: Hash[Array[LLM::Text | LLM::Image], String]
+
+      def self.words: (String | Array[LLM::Text | LLM::Image] content) -> String
+      def initialize: () -> void
+      def hold: (Array[Array[String | Paste::found]]? prompts) -> void
+      def held?: () -> bool
+      def release: () -> Array[Array[String | Paste::found]]
+      def mark: (Array[LLM::Text | LLM::Image] content, String marked) -> void
+      def unmark: (Array[LLM::Text | LLM::Image] content) -> String?
+      def line_up: (Array[Array[LLM::Text | LLM::Image]] contents) -> void
+      def next_lined: () -> Array[LLM::Text | LLM::Image]?
+      def follow: (String | Array[LLM::Text | LLM::Image] waiting) -> void
+      def next_follow_up: () -> (String | Array[LLM::Text | LLM::Image])?
+      def go: ((String | Array[LLM::Text | LLM::Image])? content) -> void
+      def steer: (Agent::Loop agent, Array[LLM::Text | LLM::Image] content, String marked) -> void
+      def sent: (String | Array[LLM::Text | LLM::Image] content) -> void
+      def pending?: () -> bool
+      def requeue: (Agent::Loop agent) -> void
+      def line_after: (Agent::Loop agent) -> void
+      def take_queued: (Agent::Loop agent) -> Array[String | Array[LLM::Text | LLM::Image]]
+      def take_all: (Agent::Loop? agent) -> Array[String | Array[LLM::Text | LLM::Image]]
+      def as_typed: (String | Array[LLM::Text | LLM::Image] content) -> (String | Array[LLM::Text | LLM::Image])
+      def rows: () -> Array[[String, String]]
+      def settle: () -> void
+
+      private
+
+      def untaken: (Agent::Loop agent) -> Array[Array[LLM::Text | LLM::Image]]
+    end
+  end
+end

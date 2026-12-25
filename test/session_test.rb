@@ -397,6 +397,41 @@ class SessionStoreTest < Minitest::Test
     assert_equal ["x" * 4000], texts(open_session.messages)
   end
 
+  # In a process of its own: the disk takes forty bytes of +said+ and then no
+  # more, and has room again for what comes after it.
+  def record_on_a_disk_that_was_full(said)
+    apart do
+      Signal.trap("XFSZ", "IGNORE")
+      store = conversation(Store.open(@path, cwd: @dir, warnings: StringIO.new), user("one"), answer(LLM::Text.new("1")))
+      room = Process.getrlimit(:FSIZE).last
+      Process.setrlimit(:FSIZE, File.size(@path) + 40, room)
+      begin
+        store.record(said)
+        next "nothing was raised"
+      rescue TLRuby::Session::Error
+        Process.setrlimit(:FSIZE, room, room)
+      end
+      store.record(user("three"))
+      "saved"
+    end
+  end
+
+  def test_a_reply_that_only_partly_fitted_is_finished_before_the_next_record_and_written_once
+    assert_equal "saved", record_on_a_disk_that_was_full(answer(LLM::Text.new("two " * 40)))
+
+    ids = File.readlines(@path).map { |line| JSON.parse(line).fetch("id") }
+    assert_equal ids.uniq, ids
+    assert_equal ["one", "1", "two " * 40, "three"], texts(open_session.messages)
+  end
+
+  # The message was not sent, so its sender has it still; the file does not.
+  def test_a_message_that_only_partly_fitted_is_left_as_a_line_of_its_own_and_not_written_again
+    assert_equal "saved", record_on_a_disk_that_was_full(user("two " * 40))
+
+    assert_equal %w[one 1 three], texts(open_session.messages)
+    refute_includes File.read(@path), "two " * 40
+  end
+
   def test_an_unreadable_line_survives_a_migration
     File.write(@path, "#{JSON.generate({ type: "session", id: "old", cwd: @dir })}\nnot json\n")
 

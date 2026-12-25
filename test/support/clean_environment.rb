@@ -51,8 +51,12 @@ module CleanEnvironment
       ENV[MARK] = "#{owner}:#{home}"
     end
     clean(ENV, home)
-    # What Bundler kept of the environment before this ran.
-    clean(Bundler::ORIGINAL_ENV, home) if defined?(Bundler::ORIGINAL_ENV)
+    # What Bundler kept of the environment before this ran; the runs of a copy
+    # of the project start from it.
+    if defined?(Bundler::ORIGINAL_ENV)
+      clean(Bundler::ORIGINAL_ENV, home)
+      Bundler::ORIGINAL_ENV[PROGRAMS] = ENV.fetch(PROGRAMS)
+    end
     remove_at_the_end(home) if owner == Process.pid.to_s
   end
 

@@ -122,7 +122,9 @@ module TLRuby
         choose(Picker.question(pause.question, choices), left: -> { send_first(prompts) }) do |yes|
           next go_on_from(pause, prompts) if yes
 
-          give_up
+          # What the command line said is sent, or comes back to the box, even
+          # when giving up cannot be written.
+          attempt { give_up }
           send_first(prompts)
         end
       end

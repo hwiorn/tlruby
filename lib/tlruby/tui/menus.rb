@@ -170,17 +170,10 @@ module TLRuby
         left = @window&.left
         @window = nil
         return attempt { left.call } if left
-        return unless @picking
+        return unless @waiting.held?
 
         @unpicked = true
         quit(0)
-      end
-
-      # What the command line said to send, held until a session was chosen.
-      def held_prompts
-        prompts = @picking || []
-        @picking = nil
-        prompts
       end
 
       # Ctrl+R: the earlier input, to put one of them into the input box. It is
@@ -203,7 +196,7 @@ module TLRuby
       end
 
       def quit_from_window
-        @unpicked = true if @picking
+        @unpicked = true if @waiting.held?
         @window = nil
         quit(0)
       end
@@ -215,7 +208,7 @@ module TLRuby
         found = @keys.actions(name, modifiers)
         return suspend_screen if found.include?("app.suspend")
         return quit_from_window if window.quits && found.include?("app.exit")
-        return leave_window if @picking && found.include?("app.exit")
+        return leave_window if @waiting.held? && found.include?("app.exit")
         picker = window.picker
         return browse(window, picker, found, typed) if picker.is_a?(SessionBrowser)
 
@@ -248,13 +241,16 @@ module TLRuby
         @window = nil
         attempt { window.choose.call(item.value) }
         # A session that could not be opened leaves the choice still to make.
-        attempt { open_sessions } if @picking && !@window
+        attempt { open_sessions } if @waiting.held? && !@window
       end
 
-      # A failure of what was asked for is shown, and the program goes on.
-      def attempt
+      # A failure of what was asked for is shown, and the program goes on. One
+      # of the class +passing+ is for the caller.
+      def attempt(passing: nil)
         yield
       rescue StandardError => error
+        raise if passing && error.is_a?(passing)
+
         notice("#{error.message}#{logged_at("tui.attempt", error)}", :error)
       end
 
@@ -333,10 +329,11 @@ module TLRuby
         return notice("Already in this session") if mine && File.identical?(mine, path)
         return if switch_cancelled?("resume", path)
 
-        go_to_session("resume") { live.open(path) }
+        return unless go_to_session("resume") { live.open(path) }
+
         notice("Resumed session")
         # The pause is asked about before what the command line said goes out.
-        offer_to_go_on(held_prompts)
+        offer_to_go_on(@waiting.release)
       end
 
       def fork_from(id)
@@ -344,10 +341,13 @@ module TLRuby
         return if fork_cancelled?(id)
 
         said = "" #: String
-        go_to_session("fork") do
+        gone = go_to_session("fork") do
           store, said = live.fork(id)
           store
         end
+        return unless gone
+
+        shelve(@editor.text)
         @editor.replace(said)
         notice("Forked to new session")
       end
@@ -357,48 +357,46 @@ module TLRuby
         leaf, said = Session::Branches.target(session.entries, id)
         return notice("Already at this point") if id == current && !said
         return if tree_cancelled?(id, current)
-        # What waited to be sent comes back to the box, as after an interrupt.
-        stop_run(@task)
-        finish_shell(@task)
+
+        leave_run
         draft = @editor.text
         session, _, agent = live.go_back(leaf)
         take_up_session(session, agent, [])
         tell_moved(leaf, current)
-        written = !draft.strip.empty?
         # /rewind is asked for the message in the box; the tree keeps a draft.
-        if said && rewinding && written
-          @history.add(draft)
-          notice("What was in the input box is in the input history")
+        if said && (rewinding || draft.strip.empty?)
+          shelve(draft)
+          @editor.replace(said)
         end
-        @editor.replace(said) if said && (rewinding || !written)
         notice("Navigated to selected point")
       end
 
       # Opens a session with the block, ends the run and goes on with that
-      # session. What was said while opening it stays in view. What waited to be
-      # sent comes back to the box when the run stops, and stays there when the
-      # session cannot be gone over to.
+      # session, and answers whether it did. What was said while opening it
+      # stays in view. What waited to be sent comes back to the box.
       def go_to_session(reason)
         live = @live or return
         mark = @transcript.mark
         store = yield
+        if reason == "resume" && of_another_folder?(store)
+          store.close
+          return
+        end
         warned = @transcript.since(mark)
-        stop_run(@task)
-        finish_shell(@task)
+        leave_run
         previous = @session&.path
         tell_leaving(reason, store.path)
         mark = @transcript.mark
         session, _, agent = live.switch(store)
-        @steering.clear
-        @follow_ups.clear
-        @editor.replace("")
         take_up_session(session, agent, warned + @transcript.since(mark))
         tell_arrived(reason, previous)
+        true
       end
 
       def take_up_session(session, agent, kept)
         @session = session
         @agent = agent
+        @mend = false
         @conversation.clear
         @banner = @user = @outcome = @sessions = nil
         @parts = {}

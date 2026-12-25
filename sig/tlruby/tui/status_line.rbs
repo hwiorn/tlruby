@@ -19,6 +19,7 @@ module TLRuby
       def show: (model: String, thinking: String?) -> void
 
       def add: (LLM::Usage usage) -> void
+      def count: (Usage::Tally tally) -> void
 
       def reset: () -> void
       def room: (Integer width) -> Integer

@@ -84,9 +84,8 @@ module TLRuby
       @parts: Hash[Integer, Transcript::Said]
       @tools: Hash[String, Transcript::Tool]
       @busy: Hash[String, String]
-      @steering: Array[String]
-      @follow_ups: Array[String]
-      @drafts: Hash[Array[LLM::Text | LLM::Image], String]
+      @taking: bool
+      @halted: bool
       @reading: Agent::Cancel?
       @reading_says: String?
       @user: LLM::UserMessage?
@@ -95,7 +94,6 @@ module TLRuby
       @window: Window?
       @pointer: bool
       @live: CLI::Live?
-      @picking: Array[Array[String | Paste::found]]?
       @unpicked: bool
       @sessions: Array[Session::List::Info]?
       @commands: Commands
@@ -193,7 +191,9 @@ module TLRuby
       def runner: () -> ShellLine::Runner
       def shell_running?: () -> bool
       def show_shell: (ShellLine::Execution execution, ?Transcript::Tool tool, ?ended: Float?) -> void
+      def record_shell: (ShellLine::Execution execution) -> void
       def remember_shell: (ShellLine::Execution execution) -> void
+      def flush_shell: () -> void
       def finish_shell: (Async::Task? task) -> void
       def idle_shell_draft?: () -> bool
       def stoppable: () -> Agent::Cancel?
@@ -219,19 +219,23 @@ module TLRuby
       def clear: () -> void
       def edit: () -> void
       def submit: () -> void
+      def held_back?: (String text) -> bool
+      def sort_out: (String text, ?waits: bool) -> void
       def command?: (String marked) -> bool
       def send_off: (String marked) -> void
       def follow_up: () -> void
       def dequeue: () -> void
-      def unqueued: (String | Array[LLM::Text | LLM::Image] content) -> void
       def next_follow_up: () -> Array[LLM::Text | LLM::Image]?
       def start: (Array[Array[LLM::Text | LLM::Image]] contents, ?not_before: Time?) -> void
       def converse: (Array[Array[LLM::Text | LLM::Image]] contents, Agent::Cancel cancel, Time? not_before) -> void
+      def send_in_turn: (Agent::Loop agent, Session::Store session, Agent::Cancel cancel, Time? not_before) -> void
       def stopped: (Agent::Cancel cancel, Agent::Verdict? verdict) -> void
       def give_back: (Array[String | Array[LLM::Text | LLM::Image]] contents) -> void
       def words:(String | Array[LLM::Text | LLM::Image] content) -> String
       def stop_run: (Async::Task? task) -> void
       def started: (LLM::message? message) -> void
+      def aside?: (LLM::message message) -> boolish
+      def recorded: (LLM::UserMessage message) -> void
       def ended: (LLM::message? message) -> void
       def said: (LLM::message? message, ?live: bool) -> void
       def arrived: (Transcript::Said entry, String text, Float at) -> void
