@@ -831,13 +831,13 @@
             "kind": "test",
             "ref": "test/cli_resume_test.rb",
             "cases": [
-              "전체 id",
-              "id 앞부분",
-              "파일 경로",
-              "값 없음",
-              "없는 id",
-              "여러 세션에 맞는 id 앞부분",
-              "--resume=값"
+              "전체 id -> test_a_full_id_opens_that_session",
+              "id 앞부분 -> test_the_start_of_an_id_opens_the_only_session_it_means",
+              "파일 경로 -> test_a_file_path_opens_that_session",
+              "값 없음 -> test_resume_without_a_value_is_only_for_a_screen",
+              "없는 id -> test_an_id_no_session_has_is_refused_and_nothing_is_started",
+              "여러 세션에 맞는 id 앞부분 -> test_a_start_that_fits_several_sessions_is_refused_with_their_ids_and_names",
+              "--resume=값 -> test_resume_with_an_equals_sign_takes_the_value_after_it"
             ]
           }
         },
@@ -847,8 +847,8 @@
             "kind": "test",
             "ref": "test/cli_resume_test.rb",
             "cases": [
-              "실행 중에 /resume에 id를 준다",
-              "빈 세션으로 끝낸다"
+              "실행 중에 /resume에 id를 준다 -> test_resume_with_an_id_during_a_run_stops_the_run_and_opens_the_session",
+              "빈 세션으로 끝낸다 -> test_leaving_an_empty_session_prints_no_resume_line"
             ]
           }
         },
@@ -868,7 +868,7 @@
             "kind": "test",
             "ref": "test/cli_resume_test.rb",
             "cases": [
-              "제어 문자가 든 id"
+              "제어 문자가 든 id -> test_control_characters_in_an_id_never_reach_the_terminal"
             ]
           }
         },
@@ -6967,6 +6967,12 @@
       "approval": "SPECCHG-20261224-TEST-NAMES",
       "ids": [
         "REQ-TUI-12"
+      ]
+    },
+    {
+      "approval": "SPECCHG-20261224-TEST-NAMES",
+      "ids": [
+        "REQ-CLI-7"
       ]
     }
   ]
