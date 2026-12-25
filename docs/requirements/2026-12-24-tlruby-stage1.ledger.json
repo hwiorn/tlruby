@@ -7615,6 +7615,103 @@
       ]
     },
     {
+      "id": "REQ-TUI-14",
+      "title": "/resume에서 세션의 상세와 전체 기록을 본다",
+      "level": "L2",
+      "origin": "user_confirmed",
+      "source_ref": "docs/interviews/2026-12-24-tlruby-design.md#docs/interviews/2026-12-24-tlruby-design.md#세션-상세",
+      "observation": {
+        "given": "저장된 세션이 여러 개 있다",
+        "when": "/resume이나 -r로 목록을 열고 세션을 펼치거나 전체 기록을 연다",
+        "then": "펼치면 id, 만든 때와 마지막으로 쓴 때, 폴더, 브랜치, 모델, 메시지 수, 비용과 마지막 대화 몇 줄이 보이고, 전체 기록 화면에서 도구 호출과 결과까지 스크롤하고 검색하며, 열기 전에는 지금 세션이 바뀌지 않는다"
+      },
+      "rows": [
+        {
+          "lens": "input_classes",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/session_details_test.rb",
+            "cases": [
+              "메시지가 없는 세션",
+              "이름이 없는 세션",
+              "브랜치 정보가 없는 옛 세션",
+              "이 폴더만과 모든 폴더 거르기",
+              "마지막 사용과 만든 때 정렬",
+              "여러 갈래로 나뉜 세션",
+              "요약된 세션",
+              "좁은 화면"
+            ]
+          }
+        },
+        {
+          "lens": "state_order",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/session_details_test.rb",
+            "cases": [
+              "전체 기록을 닫으면 목록의 같은 자리로 돌아옴",
+              "보는 동안 다른 세션을 고름",
+              "보고 있는 세션에 다른 프로그램이 씀",
+              "실행 중에 목록을 엶"
+            ]
+          }
+        },
+        {
+          "lens": "dependency_failure",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/session_details_test.rb",
+            "cases": [
+              "깨진 세션 파일",
+              "보는 동안 지워진 세션 파일"
+            ]
+          }
+        },
+        {
+          "lens": "trust_boundary",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/session_details_test.rb",
+            "cases": [
+              "제어 문자가 든 기록",
+              "세션에 적힌 폴더가 없어짐"
+            ]
+          }
+        },
+        {
+          "lens": "cost",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/session_details_test.rb",
+            "cases": [
+              "10MB 세션의 상세가 500ms 안에 보이고 화면이 멈추지 않음",
+              "세션 1,000개 목록에서 필요한 것만 읽음"
+            ]
+          }
+        },
+        {
+          "lens": "observability",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/session_details_test.rb",
+            "cases": [
+              "쓸 수 있는 키를 아래에 보여 준다",
+              "읽는 중이면 그렇다고 표시한다"
+            ]
+          }
+        },
+        {
+          "lens": "reach",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/tui_test.rb",
+            "depth": "e2e",
+            "environment": "가짜 LLM 서버와 PTY에서 실제 exe/tlruby 실행"
+          }
+        }
+      ]
+    },
+    {
       "id": "REQ-TYPE-1",
       "title": "모든 코드에 RBS 서명이 있다",
       "level": "L1",
@@ -7858,7 +7955,8 @@
     "docs/requirements/2026-12-25-tlruby-commands.allium",
     "docs/requirements/2026-12-25-tlruby-pi.allium",
     "docs/requirements/2026-12-25-tlruby-profile.allium",
-    "docs/requirements/2026-12-25-tlruby-status.allium"
+    "docs/requirements/2026-12-25-tlruby-status.allium",
+    "docs/requirements/2026-12-25-tlruby-details.allium"
   ],
   "approvals": [
     {
