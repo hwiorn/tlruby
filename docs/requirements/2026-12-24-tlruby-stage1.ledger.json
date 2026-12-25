@@ -5662,6 +5662,188 @@
       ]
     },
     {
+      "id": "REQ-STATUS-1",
+      "title": "화면 아래에 모델, 브랜치, 문맥, 캐시, 비용을 보여 준다",
+      "level": "L2",
+      "origin": "user_confirmed",
+      "source_ref": "docs/interviews/2026-12-24-tlruby-design.md#docs/interviews/2026-12-24-tlruby-design.md#하단-상태",
+      "observation": {
+        "given": "내장 mod status-area가 켜진 채 전체 화면으로 대화한다",
+        "when": "답변이 오거나 모델, 브랜치, 파일이 바뀐다",
+        "then": "입력창 아래 줄에 모델과 생각 수준, 브랜치와 바뀐 줄 수, 문맥 막대와 퍼센트와 토큰, 캐시 적중률, 비용, 쓴 도구가 나오고 좁은 화면에서는 덜 중요한 것부터 빠지며 입력과 답변이 밀리지 않는다"
+      },
+      "rows": [
+        {
+          "lens": "input_classes",
+          "closure": {
+            "kind": "test",
+            "ref": "test/mods/status_area_test.rb",
+            "cases": [
+              "git 저장소가 아님",
+              "브랜치 없이 커밋을 가리킴",
+              "문맥 크기를 모르는 모델",
+              "가격을 모르는 모델",
+              "폭 40, 80, 120칸",
+              "높이가 낮은 화면",
+              "긴 한글 브랜치 이름",
+              "기본이 아닌 프로파일"
+            ]
+          }
+        },
+        {
+          "lens": "state_order",
+          "closure": {
+            "kind": "test",
+            "ref": "test/mods/status_area_test.rb",
+            "cases": [
+              "모델을 바꿈",
+              "세션을 바꿈",
+              "요약 뒤 문맥이 줄어듦",
+              "밖에서 브랜치를 바꿈",
+              "설정으로 mod를 끄면 기본 한 줄로 돌아옴",
+              "다른 플러그인이 같은 자리를 바꿈"
+            ]
+          }
+        },
+        {
+          "lens": "dependency_failure",
+          "closure": {
+            "kind": "test",
+            "ref": "test/mods/status_area_test.rb",
+            "cases": [
+              "git이 없음",
+              "git이 멈춤",
+              "mod가 오류를 내면 기본 한 줄로 돌아옴"
+            ]
+          }
+        },
+        {
+          "lens": "trust_boundary",
+          "closure": {
+            "kind": "test",
+            "ref": "test/mods/status_area_test.rb",
+            "cases": [
+              "제어 문자가 든 브랜치 이름",
+              "저장소의 git 설정이 명령을 실행하지 못함"
+            ]
+          }
+        },
+        {
+          "lens": "cost",
+          "closure": {
+            "kind": "test",
+            "ref": "test/mods/status_area_test.rb",
+            "cases": [
+              "git을 화면 밖에서 돌리고 한 프레임이 16ms 이하",
+              "가만히 있을 때 git을 되풀이해 부르지 않는다"
+            ]
+          }
+        },
+        {
+          "lens": "observability",
+          "closure": {
+            "kind": "test",
+            "ref": "test/mods/status_area_test.rb",
+            "cases": [
+              "문맥이 많이 차면 색과 글자로 알린다"
+            ]
+          }
+        },
+        {
+          "lens": "reach",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/tui_test.rb",
+            "depth": "e2e",
+            "environment": "가짜 LLM 서버와 PTY에서 실제 exe/tlruby 실행"
+          }
+        }
+      ]
+    },
+    {
+      "id": "REQ-STATUS-2",
+      "title": "사용 한도와 풀리는 시각을 아래에 보여 준다",
+      "level": "L2",
+      "origin": "user_confirmed",
+      "source_ref": "docs/interviews/2026-12-24-tlruby-design.md#docs/interviews/2026-12-24-tlruby-design.md#하단-상태",
+      "observation": {
+        "given": "제공자가 사용 한도나 요청 제한의 남은 양을 알려 준다",
+        "when": "답변이 온다",
+        "then": "쓴 비율과 풀릴 때까지 남은 시간이 아래 줄에 나오고, 알려 주지 않는 제공자에서는 그 자리가 비어 있지 않고 사라진다"
+      },
+      "rows": [
+        {
+          "lens": "input_classes",
+          "closure": {
+            "kind": "test",
+            "ref": "test/mods/status_area_test.rb",
+            "cases": [
+              "Anthropic의 요청 제한 헤더",
+              "사용 한도로 기다리는 중",
+              "한도 정보가 없는 제공자"
+            ]
+          }
+        },
+        {
+          "lens": "state_order",
+          "closure": {
+            "kind": "test",
+            "ref": "test/mods/status_area_test.rb",
+            "cases": [
+              "풀리는 시각이 지남",
+              "제공자를 바꿈"
+            ]
+          }
+        },
+        {
+          "lens": "dependency_failure",
+          "closure": {
+            "kind": "test",
+            "ref": "test/mods/status_area_test.rb",
+            "cases": [
+              "빠지거나 깨진 헤더"
+            ]
+          }
+        },
+        {
+          "lens": "trust_boundary",
+          "closure": {
+            "kind": "test",
+            "ref": "test/mods/status_area_test.rb",
+            "cases": [
+              "제어 문자나 터무니없는 값이 든 헤더"
+            ]
+          }
+        },
+        {
+          "lens": "cost",
+          "closure": {
+            "kind": "out_of_scope",
+            "reason": "이미 받은 응답의 헤더만 읽고 따로 요청하지 않는다"
+          }
+        },
+        {
+          "lens": "observability",
+          "closure": {
+            "kind": "test",
+            "ref": "test/mods/status_area_test.rb",
+            "cases": [
+              "남은 양이 적으면 색과 글자로 알린다"
+            ]
+          }
+        },
+        {
+          "lens": "reach",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/tui_test.rb",
+            "depth": "e2e",
+            "environment": "가짜 LLM 서버와 PTY에서 실제 exe/tlruby 실행"
+          }
+        }
+      ]
+    },
+    {
       "id": "REQ-TODO-1",
       "title": "모델이 할 일 목록을 등록하고 갱신한다",
       "level": "L2",
@@ -7675,7 +7857,8 @@
     "docs/requirements/2026-12-25-tlruby-limit.allium",
     "docs/requirements/2026-12-25-tlruby-commands.allium",
     "docs/requirements/2026-12-25-tlruby-pi.allium",
-    "docs/requirements/2026-12-25-tlruby-profile.allium"
+    "docs/requirements/2026-12-25-tlruby-profile.allium",
+    "docs/requirements/2026-12-25-tlruby-status.allium"
   ],
   "approvals": [
     {
