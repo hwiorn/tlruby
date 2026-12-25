@@ -1632,6 +1632,115 @@
           "expect_output": "PROOF OK"
         }
       }
+    },
+    {
+      "id": "32",
+      "title": "세션을 지정해 다시 열기",
+      "acceptance": [
+        "--resume, -r, /resume에 id나 파일을 주면 그 세션이 열리고, 화면을 끝내면 다시 여는 명령이 보인다"
+      ],
+      "depends_on": [],
+      "covers": [
+        "REQ-CLI-7"
+      ],
+      "layers": [
+        "user_contract",
+        "runtime_logic",
+        "wiring"
+      ],
+      "files": [
+        "lib/tlruby/cli/args.rb",
+        "lib/tlruby/cli.rb",
+        "lib/tlruby/session/list.rb",
+        "lib/tlruby/tui/app.rb",
+        "test/cli_resume_test.rb",
+        "test/e2e/tui_test.rb"
+      ],
+      "readiness": [
+        {
+          "command": "bin/test test/cli_resume_test.rb",
+          "expect_exit": 1,
+          "expect_output": "--resume"
+        }
+      ],
+      "verification": {
+        "boundary": {
+          "command": "bin/test test/cli_resume_test.rb",
+          "expect_output": "0 failures, 0 errors"
+        },
+        "blast_radius": {
+          "command": "bin/check",
+          "expect_output": "CHECK OK"
+        },
+        "wiring": {
+          "command": "bin/test test/e2e/tui_test.rb",
+          "expect_output": "0 failures, 0 errors"
+        },
+        "direct_proof": {
+          "command": "script/proof 32",
+          "expect_output": "PROOF OK"
+        }
+      }
+    },
+    {
+      "id": "33",
+      "title": "재시도와 사용 한도",
+      "acceptance": [
+        "일시적인 오류는 약 10분까지 다시 시도하고, 사용 한도는 풀리는 시각에 스스로 이어 가며, 닫았다 열면 확인받고 이어 간다"
+      ],
+      "depends_on": [],
+      "covers": [
+        "REQ-LLM-4",
+        "REQ-LIMIT-1",
+        "REQ-LIMIT-2"
+      ],
+      "layers": [
+        "user_contract",
+        "runtime_logic",
+        "wiring"
+      ],
+      "files": [
+        "lib/tlruby/llm/retry.rb",
+        "lib/tlruby/llm/limit.rb",
+        "lib/tlruby/llm/http.rb",
+        "lib/tlruby/agent/loop.rb",
+        "lib/tlruby/session/paused.rb",
+        "lib/tlruby/session/store.rb",
+        "lib/tlruby/config.rb",
+        "lib/tlruby/modes/print.rb",
+        "lib/tlruby/modes/json.rb",
+        "lib/tlruby/acp/agent.rb",
+        "lib/tlruby/tui/app.rb",
+        "test/llm/retry_test.rb",
+        "test/agent_limit_test.rb",
+        "test/session_paused_test.rb",
+        "test/e2e/tui_test.rb"
+      ],
+      "readiness": [
+        {
+          "command": "bin/test test/agent_limit_test.rb test/session_paused_test.rb",
+          "expect_exit": 1,
+          "expect_output": "usage limit"
+        }
+      ],
+      "verification": {
+        "boundary": {
+          "command": "bin/test test/agent_limit_test.rb test/session_paused_test.rb",
+          "expect_output": "0 failures, 0 errors"
+        },
+        "blast_radius": {
+          "command": "bin/check",
+          "expect_output": "CHECK OK"
+        },
+        "wiring": {
+          "command": "bin/test test/e2e/tui_test.rb",
+          "expect_output": "0 failures, 0 errors"
+        },
+        "direct_proof": {
+          "command": "script/proof 33",
+          "expect_output": "PROOF OK"
+        }
+      }
     }
   ]
 }

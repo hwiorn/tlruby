@@ -636,3 +636,21 @@ end
 - 완료 조건: 모델과 사용자가 목록을 관리하고, 할 일이 남으면 이어 가며, 진전이 없으면 멈춘다
 - 먼저 실패할 시험의 문구: `the to-do list is missing`
 - 검증: `bin/test test/todo_test.rb`, `bin/check`, `bin/test test/e2e/tui_test.rb`, `script/proof 31`
+
+### 작업 32: 세션을 지정해 다시 열기
+
+- 요구사항: REQ-CLI-7 (2026-12-25 추가)
+- 파일: `lib/tlruby/cli/args.rb`, `lib/tlruby/cli.rb`, `lib/tlruby/session/list.rb`, `lib/tlruby/tui/app.rb`, `test/cli_resume_test.rb`, `test/e2e/tui_test.rb`
+- 만들 것: 작업 16의 세션 목록과 함께 연결한다. 찾는 규칙은 --session과 같다.
+- 완료 조건: --resume, -r, /resume에 id나 파일을 주면 그 세션이 열리고, 화면을 끝내면 다시 여는 명령이 보인다
+- 먼저 실패할 시험의 문구: `--resume`
+- 검증: `bin/test test/cli_resume_test.rb`, `bin/check`, `bin/test test/e2e/tui_test.rb`, `script/proof 32`
+
+### 작업 33: 재시도와 사용 한도
+
+- 요구사항: REQ-LLM-4, REQ-LIMIT-1, REQ-LIMIT-2 (2026-12-25 추가)
+- 파일: `lib/tlruby/llm/retry.rb`, `lib/tlruby/llm/limit.rb`, `lib/tlruby/llm/http.rb`, `lib/tlruby/agent/loop.rb`, `lib/tlruby/session/paused.rb`, `lib/tlruby/session/store.rb`, `lib/tlruby/config.rb`, `lib/tlruby/modes/print.rb`, `lib/tlruby/modes/json.rb`, `lib/tlruby/acp/agent.rb`, `lib/tlruby/tui/app.rb`, `test/llm/retry_test.rb`, `test/agent_limit_test.rb`, `test/session_paused_test.rb`, `test/e2e/tui_test.rb`
+- 만들 것: 작업 32 뒤, 작업 25 앞에 한다. 서버가 알려 준 대기 시간과 풀리는 시각이 오류와 함께 루프까지 전달되게 한다.
+- 완료 조건: 일시적인 오류는 약 10분까지 다시 시도하고, 사용 한도는 풀리는 시각에 스스로 이어 가며, 닫았다 열면 확인받고 이어 간다
+- 먼저 실패할 시험의 문구: `usage limit`
+- 검증: `bin/test test/agent_limit_test.rb test/session_paused_test.rb`, `bin/check`, `bin/test test/e2e/tui_test.rb`, `script/proof 33`
