@@ -750,27 +750,14 @@ class EditorTest < Minitest::Test
     assert_equal ["after it", "kept prompt"], Array.new(history.size) { |place| history[place] }
   end
 
-  def test_searching_finds_earlier_input_newest_first
+  # The window of Ctrl+R searches these: see test/tui/fuzzy_test.rb.
+  def test_the_entries_are_listed_the_latest_first_and_apart_from_the_history
     history = TLRuby::TUI::History.new
     ["git commit", "한글 질문", "Git push"].each { |text| history.add(text) }
-    search = TLRuby::TUI::History::Search.new(history)
-    assert_equal "Git push", search.found
+    listed = history.entries
+    history.add("later")
 
-    search.type("git")
-    assert_equal "Git push", search.found
-    search.older
-    assert_equal "git commit", search.found
-    search.older
-    assert_equal "git commit", search.found
-    search.type(" p")
-    assert_equal %w[git\ p Git\ push], [search.query, search.found]
-    search.type("x")
-    assert_nil search.found
-
-    search = TLRuby::TUI::History::Search.new(history)
-    search.type("한글")
-    search.erase
-    assert_equal ["한", "한글 질문"], [search.query, search.found]
+    assert_equal ["Git push", "한글 질문", "git commit"], listed
   end
 
   private

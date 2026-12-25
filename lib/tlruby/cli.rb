@@ -135,14 +135,14 @@ module TLRuby
           retries = @retries || config.retry
           if @notices
             motion = TUI::Motion.new(@env, strength: config.motion)
-            show(prompts, chosen[1], setup, motion: motion, mouse: config.mouse) do |notice|
+            show(prompts, chosen[1], setup, motion: motion, config: config) do |notice|
               Live.new(@args, config: config, choice: choice, kernel: kernel, chosen: chosen, setup: setup,
                               folder: @folder, custom: custom, append: append, limits: limits, retries: retries,
                               home: @home, agent: @profile.folder, warnings: @err, notice: notice,
                               key_source: connection.key_source, instructions: @instructions)
             end
           else
-            converse(prompts, chosen[1], kernel, setup, limits: limits, retries: retries)
+            converse(prompts.map(&:join), chosen[1], kernel, setup, limits: limits, retries: retries)
           end
         ensure
           kernel.plugins.reverse_each { |plugin| kernel.unload(plugin) }
@@ -187,19 +187,19 @@ module TLRuby
       end
 
       # The full screen, until the user leaves it.
-      def show(prompts, model, setup, motion:, mouse:)
+      def show(prompts, model, setup, motion:, config:)
+        mouse = config.mouse
         app = @app = TUI::App.new(cwd: Dir.pwd, model: model, thinking: setup.thinking, home: @home,
                                 keys: TUI::Keybindings.load(@home, @env, folder: @profile.folder),
-                                motion: motion, mouse: mouse, profile: @profile.label)
+                                motion: motion, mouse: mouse, profile: @profile.label,
+                                join_pasted_lines: config.join_pasted_lines)
         live = yield ->(text) { app.notice(text) }
         session, history, agent = live.start
-        contents = prompts.map { |prompt| [LLM::Text.new(prompt)] } #: Array[Array[LLM::Text | LLM::Image]]
-        contents.first&.concat(setup.images)
         # untyped: at a terminal the input is an IO, which can be waited for.
         keys = @input #: untyped
         notices = @notices #: TUI::Notices
         status = app.run(TUI::Screen.new(@env, mouse: mouse), keys, agent: agent, session: session, history: history,
-                                                      prompts: contents, notices: notices,
+                                                      prompts: prompts, notices: notices,
                                                       first_run: FirstRun.new(@profile.folder), context: @listing, live: live,
                                                       pick_session: choosing?)
         farewell(app, status)
@@ -294,34 +294,40 @@ module TLRuby
       end
 
       # Piped text and the @files go in front of the first message, as in Pi.
+      # Each message is in parts: a text, or an image file as [path, type].
       def prompts(attached)
         piped = @input.tty? ? "" : CLI.text(@input.read).strip
         first, *others = @args.messages
-        initial = "#{piped}#{attached}#{first}"
-        initial.empty? ? others : [initial, *others]
+        initial = [piped, *attached, first.to_s].reject { |part| part == "" }
+        later = others.map { |message| [message] } #: Array[Array[String | [String, String]]]
+        initial.empty? ? later : [initial, *later]
       end
 
-      # The text for the @files of the command line, and the images among them.
+      # The parts the @files of the command line stand for, and the images that
+      # are prepared already.
       def files
-        text = +""
+        parts = [] #: Array[String | [String, String]]
         images = [] #: Array[LLM::Image]
-        return [text, images] if @args.file_args.empty?
+        return [parts, images] if @args.file_args.empty?
 
         require_relative "image"
         require_relative "tools/path"
         require_relative "tools/read"
-        @args.file_args.each { |given| attach(given, text, images) }
-        [text, images]
+        @args.file_args.each { |given| attach(given, parts, images) }
+        [parts, images]
       end
 
-      def attach(given, text, images)
+      def attach(given, parts, images)
         _, path = Tools::Path.find(given, Dir.pwd)
         raise Refused, "File not found: #{path}" unless File.exist?(path)
         return if File.empty?(path)
 
         type = Tools::Read.image_type(File.binread(path, Tools::Read::SNIFF_BYTES).to_s)
+        # The screen prepares the images itself, so that it can say that it does.
+        return parts << [path, type] if type && @notices
+
         content = type ? picture(path, type, images) : "\n#{plain(File.binread(path))}\n"
-        text << "<file name=\"#{CLI.text(path)}\">#{content}</file>\n"
+        parts << "<file name=\"#{CLI.text(path)}\">#{content}</file>\n"
       rescue SystemCallError => error
         raise Refused, "Could not read file #{given}: #{error.message}"
       end

@@ -49,6 +49,7 @@ module TLRuby
       def message: (untyped said) -> void
       def summary: (String heading, untyped text) -> void # untyped: as read from a file
       def say: (Symbol kind, untyped text) -> void # untyped: as read from a file
+      def without_images: (untyped content) -> untyped # untyped: as read from a file
       def text: (untyped content) -> String # untyped: as read from a file
       def reply: (Session::record said) -> void
       def answer: (untyped text) -> void # untyped: as read from a file

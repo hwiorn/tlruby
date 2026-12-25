@@ -2,42 +2,13 @@
 
 # Earlier input as Pi keeps it (packages/tui/src/components/editor.ts and the
 # interactive mode of packages/coding-agent at 9d2e941), MIT License,
-# Copyright (c) 2026 Earendil Inc. See NOTICE. The search of it is tlruby's.
+# Copyright (c) 2026 Earendil Inc. See NOTICE.
 
 module TLRuby
   module TUI
     # What the user sent before, newest first and no entry twice.
     class History
       LIMIT = 100
-
-      # A search of the history, as it is being typed.
-      class Search
-        # @dynamic query
-        attr_reader :query
-
-        def initialize(history)
-          @history = history
-          @query = +""
-          # How many matches back the search has gone.
-          @place = 0
-        end
-
-        def type(text)
-          @query += text
-          @place = 0
-        end
-
-        def erase
-          @query = @query.grapheme_clusters[0...-1].to_a.join
-          @place = 0
-        end
-
-        def older
-          @place += 1 if @place + 1 < @history.matching(@query).size
-        end
-
-        def found = @history.matching(@query)[@place]
-      end
 
       # Without the space around it, as JavaScript trims it.
       def self.trim(text) = text.sub(/\A[[:space:]]+/, "").sub(/(?<![[:space:]])[[:space:]]+\z/, "")
@@ -62,11 +33,8 @@ module TLRuby
 
       def [](place) = @entries[place]
 
-      # The entries that hold +query+, in any case of its letters.
-      def matching(query)
-        wanted = query.downcase
-        @entries.select { |entry| entry.downcase.include?(wanted) }
-      end
+      # Every entry, the latest first.
+      def entries = @entries.dup
 
       # Takes up what the user said on the branch of a session, as Pi does when
       # it shows one: only the user's messages, from where the last compaction

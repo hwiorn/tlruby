@@ -239,7 +239,8 @@ module TLRuby
       end
 
       def message(said)
-        @messages += 1
+        # A shell line is no message of the talk.
+        @messages += 1 unless said.is_a?(Hash) && said["role"] == "bashExecution"
         return unless said.is_a?(Hash) && said["role"] == "assistant"
 
         @answered << { "type" => "message",

@@ -62,6 +62,8 @@ module TLRuby
       def follow_up: (LLM::UserMessage message) -> void
       # Gives back the steering messages no request has carried.
       def unqueue: () -> Array[LLM::UserMessage]
+      # Takes messages into the conversation between two runs.
+      def remember: (Array[LLM::message] messages) -> void
 
       # Adds +prompts+ to the conversation and returns every message this run added.
       def run: (Array[LLM::UserMessage] prompts, ?signal: Tools::_Signal?) ?{ (Event event) -> void } -> Array[LLM::message]

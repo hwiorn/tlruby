@@ -5,7 +5,33 @@ module TLRuby
       def call: (String name) -> String?
     end
 
+    type content = Picture | Files | Copied | Failed
     type way = [Array[String], Hash[String, String]]
+
+    class Picture
+      attr_reader data: String
+      attr_reader mime_type: String
+
+      def initialize: (String data, String mime_type) -> void
+    end
+
+    class Files
+      attr_reader paths: Array[String]
+
+      def initialize: (Array[String] paths) -> void
+    end
+
+    class Copied
+      attr_reader text: String
+
+      def initialize: (String text) -> void
+    end
+
+    class Failed
+      attr_reader reason: String
+
+      def initialize: (String reason) -> void
+    end
 
     class Written
       attr_reader sequence: String?
@@ -18,51 +44,79 @@ module TLRuby
     class Broken < StandardError
     end
 
+    class Nothing < Broken
+    end
+
     class Cancelled < StandardError
     end
 
     # One run of one program.
     class Program
+      READ_BYTES: Integer
       POLL_SECONDS: Float
+      ERROR_BYTES: Integer
+      REASON_CHARACTERS: Integer
+      NOTHING: Regexp
 
       @name: String
       @argv: Array[String]
       @env: Hash[String, String]
+      @input: String?
       @pending: String
+      @bytes: Integer
+      @output: String
+      @error: String
+      @open: Array[IO]
       @waiter: Process::Waiter?
       @pid: Integer?
 
-      def initialize: (Array[String] argv, env: Hash[String, String], input: String) -> void
-      def finish: (Numeric seconds, Tools::_Signal? signal) -> void
+      def initialize: (Array[String] argv, env: Hash[String, String], input: String?, bytes: Integer) -> void
+      def finish: (Numeric seconds, Tools::_Signal? signal) -> String
 
       private
 
-      def wait: (Numeric seconds, Tools::_Signal? signal, IO input, IO stdin) -> void
-      def feed: (IO stdin) -> void
-      def spawn: (IO input) -> Integer
-      def ended: () -> void
+      def start: () -> [IO, IO?, IO?]
+      def reading?: () -> bool
+      def spawn: (IO input, IO output, IO errors) -> Integer
+      def pump: (IO stdin, IO? output, IO? errors) -> void
+      def feed: (IO stdin) -> bool
+      def take: (IO? io, String into) -> bool
+      def ended: () -> String
       def stop: () -> void
       def now: () -> Float
     end
 
+    LIST_SECONDS: Float
     SECONDS: Float
+    BYTES: Integer
     OSC52_CHARACTERS: Integer
+    IMAGE_TYPES: Array[String]
+    TEXT_TYPES: Array[String]
+    CHANGED: String
     NO_PROGRAM: String
+    MAC_IMAGE: String
+    WINDOWS_READ: String
     WINDOWS_WRITE: String
 
     @env: Hash[String, String]
     @platform: String
     @which: _Which
+    @list_seconds: Numeric
     @seconds: Numeric
+    @bytes: Integer
+    @readers: Array[Symbol]?
 
-    def initialize: (?env: Hash[String, String], ?platform: String, ?which: _Which?, ?seconds: Numeric) -> void
+    def initialize: (?env: Hash[String, String], ?platform: String, ?which: _Which?, ?list_seconds: Numeric, ?seconds: Numeric, ?bytes: Integer) -> void
+    def read: (?signal: Tools::_Signal?) -> content?
     def write: (String text, ?signal: Tools::_Signal?) -> Written?
 
     private
 
     def outcome: (String text, bool copied, bool none, String? reason) -> Written
     def osc52: (String text) -> String?
+    def readers: () -> Array[Symbol]
     def writers: () -> Array[way]
+    def nothing_to_read_with: () -> String
     def mac?: () -> bool
     def wsl?: () -> bool
     def wayland?: () -> bool
@@ -71,6 +125,17 @@ module TLRuby
     def set?: (String name) -> bool
     def program?: (String name) -> bool
     def installed: (String name) -> String?
-    def run: (Array[String] argv, Tools::_Signal? signal, input: String, env: Hash[String, String]) -> void
+    def run: (Array[String] argv, Tools::_Signal? signal, ?input: String?, ?seconds: Numeric, ?bytes: Integer, ?env: Hash[String, String]) -> String
+    def text_of: (String data) -> String
+    def read_wayland: (Tools::_Signal? signal) -> content?
+    def read_xclip: (Tools::_Signal? signal) -> content?
+    def read_xsel: (Tools::_Signal? signal) -> content
+    def listed: (Array[String] argv, Tools::_Signal? signal) -> Array[String]?
+    def offered: (Array[String] types) { (String type) -> String } -> content?
+    def uris: (String list) -> Array[String]
+    def read_mac: (Tools::_Signal? signal) -> content?
+    def mac_image: (Tools::_Signal? signal) -> Picture
+    def read_windows: (Tools::_Signal? signal) -> content?
+    def wsl_path: (String path, Tools::_Signal? signal) -> String
   end
 end

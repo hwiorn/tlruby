@@ -690,6 +690,41 @@ class SessionDetailsTest < Minitest::Test
     refute_includes screen(list), "Reading"
   end
 
+  # A shell line as tlruby and Pi keep it.
+  def shell(id, parent, command, output, **fields)
+    entry("message", id, parent,
+          message: { role: "bashExecution", command: command, output: output, exitCode: 0, cancelled: false,
+                     truncated: false }.merge(fields))
+  end
+
+  def test_the_transcript_shows_shell_lines_and_pasted_images_as_the_conversation_does
+    picture = entry("message", "a1", nil,
+                    message: { role: "user", content: [{ type: "text", text: "look at [image #1]" },
+                                                       { type: "image", data: "aGk=", mimeType: "image/png" }] })
+    session("shell", picture, said("a2", "a1", "assistant", "Seen."),
+            shell("a3", "a2", "false", "", exitCode: 2),
+            shell("a4", "a3", "cat big", "tail of it", truncated: true, fullOutputPath: "/tmp/full.log"),
+            shell("a5", "a4", "env", "private words", excludeFromContext: true))
+    list = browser
+    transcript(list)
+
+    seen = whole(list)
+    ["look at [image #1]", "$ false", "(exit 2)", "(no output)", "$ cat big", "tail of it",
+     "Output cut. Full output: /tmp/full.log", "$ env", "private words"].each do |wanted|
+      assert_includes seen, wanted
+    end
+    refute_match(/^\s*\[image\]/, seen)
+  end
+
+  def test_shell_lines_are_not_counted_as_messages
+    session("counted", *talk("How?", "So."), shell("a3", "a2", "ls", "file"),
+            shell("a4", "a3", "pwd", "/here", excludeFromContext: true))
+    list = browser
+    details(list)
+
+    assert_includes screen(list), "Messages: 2"
+  end
+
   def test_the_transcript_shows_tool_calls_and_their_whole_results
     output = (1..60).map { |number| "output line #{number}" }.join("\n")
     session("tools", said("a1", nil, "user", "Look around"),
