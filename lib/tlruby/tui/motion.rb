@@ -27,17 +27,30 @@ module TLRuby
       def initialize(env, strength: "subtle")
         @strength = strength
         @truecolor = truecolor_in?(env)
-        @background = background_in(env)
+        @indexed = env["NO_COLOR"].to_s.empty? && env["TERM"].to_s.b.include?("256color")
+        @background = @terminal = background_in(env)
         @remote = SSH_VARIABLES.any? { |name| !env[name].to_s.empty? }
         @reduced = false
       end
 
       def truecolor? = @truecolor
 
-      # :dark or :light where the terminal says, else nil. An answer of the
-      # terminal may set it after the start.
+      # How many colours are drawn: :truecolor, :indexed for 256 of them, else
+      # :basic for sixteen.
+      def depth
+        return :truecolor if @truecolor
+
+        @indexed ? :indexed : :basic
+      end
+
+      # The ground of the theme on the screen, :dark or :light, or nil where it
+      # is not known. It is the terminal's own with the system theme.
       # @dynamic background, background=
       attr_accessor :background
+
+      # The ground of the terminal itself, where it says or has said.
+      # @dynamic terminal, terminal=
+      attr_accessor :terminal
 
       # Whether anything moves at all. Full has nothing over subtle yet.
       def moves? = @strength != "off" && !@reduced

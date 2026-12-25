@@ -4,6 +4,8 @@
 # (packages/coding-agent/src/cli/args.ts and main.ts at 9d2e941), MIT License,
 # Copyright (c) 2026 Earendil Inc. See NOTICE.
 
+require_relative "../theme_name"
+
 module TLRuby
   module CLI
     # The command line of tlruby, read as Pi reads it. An option that Pi has
@@ -27,8 +29,7 @@ module TLRuby
                 "-nbt" => :no_builtin_tools }.freeze
       # They turn off what tlruby does not load anyway.
       IGNORED = %w[--no-extensions -ne --no-skills -ns --no-prompt-templates -np --no-themes --no-mcp].freeze
-      LATER_WITH_VALUE = %w[--models --export -e --extension --skill --prompt-template --theme --use-theme
-                            --tui-mode].freeze
+      LATER_WITH_VALUE = %w[--models --export -e --extension --skill --prompt-template --theme --tui-mode].freeze
       LATER = %w[-a --approve --list-models].freeze
       SESSION_ID = /\A[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?\z/
 
@@ -57,6 +58,7 @@ module TLRuby
           --api-key <key>                 API key; others can see it in the process list, so prefer
                                           the environment or the profile's auth.json
           --thinking <level>              #{THINKING_LEVELS.join(", ")}
+        --use-theme <name>              system, light or dark, for this run
           --system-prompt <text>          Replace the system prompt with a text or a file
           --append-system-prompt <text>   Add a text or a file to the system prompt (repeatable)
           -nc, --no-context-files         Leave AGENTS.md, CLAUDE.md, GEMINI.md and such out
@@ -117,6 +119,8 @@ module TLRuby
       def profile = @values[:profile]
       def import_pi? = flag?(:import_pi)
       def thinking = @values[:thinking]
+      # The theme of this run alone, or nil.
+      def use_theme = @values[:use_theme]
       def append_system_prompt = @lists.fetch(:append_system_prompt, [])
       def tools = @lists[:tools]
       def exclude_tools = @lists[:exclude_tools]
@@ -174,6 +178,7 @@ module TLRuby
         when "--mode" then mode_option
         when "-n", "--name" then name_option(argument)
         when "--thinking" then thinking_option
+        when "--use-theme" then theme_option
         when "--append-system-prompt"
           given = value(argument)
           (@lists[:append_system_prompt] ||= []) << given if given
@@ -239,6 +244,16 @@ module TLRuby
           @values[:thinking] = level
         else
           @warnings << "Invalid thinking level \"#{level}\". Valid values: #{THINKING_LEVELS.join(", ")}"
+        end
+      end
+
+      def theme_option
+        given = value("--use-theme") or return
+        theme = ThemeName.read(given)
+        if theme
+          @values[:use_theme] = theme
+        else
+          @warnings << "Invalid theme \"#{given}\". Valid values: #{ThemeName::ALL.join(", ")}"
         end
       end
 

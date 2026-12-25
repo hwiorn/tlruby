@@ -2883,6 +2883,83 @@ class TUIEndToEndTest < Minitest::Test
     end
   end
 
+  # ledger: REQ-THEME-1 (reach)
+  def test_the_screen_takes_the_theme_of_a_light_terminal_and_the_setting_overrides_it
+    light = { "?u" => "\e[?0u", "c" => "\e[?62;22c", "11?" => "\e]11;rgb:fdfd/f6f6/e3e3\a" }
+    Dir.mktmpdir("tlruby-theme") do |home|
+      with_screen(says("# A title"), home: home, terminal: light) do |screen, _server|
+        ready(screen)
+        ask(screen, "one")
+        screen.wait_for("A title")
+        screen.wait_until("the light theme was not taken") { rule_colour(screen) == 241 }
+        quit(screen)
+      end
+      File.write(File.join(home, ".tlruby", "agent", "settings.json"), %({"theme": "dark"}))
+      with_screen(home: home, terminal: light) do |screen, _server|
+        ready(screen)
+        screen.wait_until("the setting did not win") { rule_colour(screen) == 8 }
+        quit(screen)
+      end
+    end
+  end
+
+  # ledger: REQ-THEME-2 (reach)
+  def test_slash_theme_previews_saves_and_the_next_run_keeps_it
+    Dir.mktmpdir("tlruby-theme") do |home|
+      file = File.join(home, ".tlruby", "agent", "settings.json")
+      with_screen(home: home) do |screen, server|
+        ready(screen)
+        ask(screen, "/theme")
+        screen.wait_for("For a light background", "the list of themes never opened")
+        screen.type("\e[B")
+        screen.wait_until("moving showed nothing") { rule_colour(screen) == 241 }
+        screen.key(:esc)
+        screen.wait_until("Esc did not bring the theme back") { rule_colour(screen) == 8 }
+        ask(screen, "/theme")
+        screen.wait_for("For a light background")
+        screen.type("\e[B")
+        screen.key(:enter)
+        screen.wait_for("Theme: light")
+
+        assert_empty server.requests, "/theme was sent to the model"
+        refute_includes screen.output, "warning:", "saving the theme warned on the screen"
+        quit(screen)
+      end
+
+      assert_equal "light", JSON.parse(File.read(file))["theme"]
+      with_screen(home: home) do |screen, _server|
+        ready(screen)
+        screen.wait_until("the saved theme was not taken") { rule_colour(screen) == 241 }
+        quit(screen)
+      end
+    end
+  end
+
+  # ledger: REQ-THEME-1 (reach)
+  def test_the_system_theme_follows_a_terminal_that_turns_dark_while_in_use
+    answers = { "?u" => "\e[?0u", "c" => "\e[?62;22c", "11?" => "\e]11;rgb:fdfd/f6f6/e3e3\a",
+                "996n" => "\e[?997;2n" }
+    with_screen(says("# A heading"), env: { "COLORFGBG" => nil }, terminal: answers) do |screen, _server|
+      ready(screen)
+      screen.wait_until("the light theme was not drawn") { rule_colour(screen) == 241 }
+      ask(screen, "one")
+      screen.wait_for("A heading")
+      answers["11?"] = "\e]11;rgb:1e1e/1e1e/2e2e\a"
+      screen.type("\e[?997;1n")
+      screen.wait_until("the theme did not follow the terminal") { rule_colour(screen) == 8 }
+
+      assert_equal([""], screen.input_lines.map(&:strip))
+      quit(screen)
+    end
+  end
+
+  # The palette number of the rule over the input box: dim, which the theme
+  # gives.
+  def rule_colour(screen)
+    row = screen.lines.index { it.start_with?("───") }
+    row && screen.styled.fetch(row).first[1].fg
+  end
+
   def test_hooks_hear_the_session_being_named_left_and_a_shell_line_answered
     Dir.mktmpdir("tlruby-hooks") do |dir|
       heard = File.join(dir, "events")

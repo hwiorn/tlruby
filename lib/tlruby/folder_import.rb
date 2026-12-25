@@ -40,6 +40,7 @@ module TLRuby
       "defaultModel" => ->(value) { value.is_a?(String) },
       "defaultThinkingLevel" => ->(value) { Config::THINKING_LEVELS.include?(value) },
       "defaultTools" => ->(value) { value.is_a?(Array) && value.all?(String) },
+      "theme" => ->(value) { !ThemeName.read(value).nil? },
       "retry" => ->(value) { FolderImport.retry?(value) },
       "compaction" => ->(value) { !value.nil? && Compaction::Settings.problem(value).nil? }
     }.freeze

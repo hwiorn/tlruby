@@ -12,40 +12,11 @@ require_relative "../modes/print"
 require_relative "markdown"
 require_relative "scrollback_places"
 require_relative "selection"
+require_relative "theme"
 require_relative "tool_shown"
 
 module TLRuby
   module TUI
-    STYLES = {
-      text: Ratatui::Style.new,
-      # What the user said: filled where the background is known, else bold
-      # behind a bar.
-      user_dark: Ratatui::Style.new.bg(Ratatui::Color.indexed(238)),
-      user_light: Ratatui::Style.new.bg(Ratatui::Color.indexed(254)),
-      user: Ratatui::Style.new.add_modifier(:bold),
-      user_bar: Ratatui::Style.new.fg(Ratatui::Color.indexed(168)),
-      thinking: Ratatui::Style.new.fg(:dark_gray).add_modifier(:italic),
-      heading: Ratatui::Style.new.fg(:yellow).add_modifier(:bold),
-      bullet: Ratatui::Style.new.fg(:cyan),
-      code: Ratatui::Style.new.fg(:green),
-      inline: Ratatui::Style.new.fg(:cyan),
-      tool: Ratatui::Style.new.add_modifier(:bold),
-      output: Ratatui::Style.new.fg(:gray),
-      note: Ratatui::Style.new.fg(:yellow),
-      dim: Ratatui::Style.new.fg(:dark_gray),
-      error: Ratatui::Style.new.fg(:red),
-      # In a list: the item chosen, and the letters of it that were typed.
-      selected: Ratatui::Style.new.fg(:cyan).add_modifier(:bold),
-      match: Ratatui::Style.new.fg(:yellow),
-      # What is laid over the conversation.
-      marked: Ratatui::Style.new.add_modifier(:reversed),
-      found: Ratatui::Style.new.add_modifier(:underlined),
-      current: Ratatui::Style.new.add_modifier(:reversed).add_modifier(:bold),
-      button: Ratatui::Style.new.fg(:dark_gray),
-      copied: Ratatui::Style.new.fg(:green),
-      bar: Ratatui::Style.new.add_modifier(:reversed)
-    }.freeze
-
     # Text from the model, tools, file names and errors, with nothing left in it
     # that a terminal obeys.
     def self.clean(text) = Modes::Print.clean(CLI.text(text)).gsub("\t", "   ")
@@ -374,8 +345,14 @@ module TLRuby
 
         # The line that says what is called and how it stands at +at+.
         def header(at)
+          theme = Theme.current
+          # A mark of the theme is kept by its role, to change with it; a
+          # plugin's own colour is kept as it is.
+          roles = { theme.fetch(:"word_#{@state}") => :"word_#{@state}",
+                    theme.fetch(:"mark_#{@state}") => :"mark_#{@state}" }
           marker = @effects.marker(@state, at: at, began: @began, ended: @ended, tool: shown_to_plugins).map do |span|
-            [span.content, span.style || STYLES.fetch(:text)] #: Cells::run
+            style = span.style || STYLES.fetch(:text)
+            [span.content, roles.fetch(style, style)] #: Cells::run
           end
           Scrollback::Line.new(runs: [[title, :tool], ["  ", :text], *marker], kind: :title)
         end

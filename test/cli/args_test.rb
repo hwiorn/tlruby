@@ -13,7 +13,7 @@ class ArgsTest < Minitest::Test
   # Options and commands Pi has and tlruby does not.
   LATER = [["--models", "a,b"], ["--list-models"], ["--export", "x.jsonl"], ["-e", "x.ts"],
            ["--extension", "x.ts"], ["--skill", "x"], ["--prompt-template", "x"], ["--theme", "dark"],
-           ["--use-theme", "dark"], ["--tui-mode", "regular"], ["-a"], ["--approve"]].freeze
+           ["--tui-mode", "regular"], ["-a"], ["--approve"]].freeze
   VALUE_OPTIONS = %w[--provider --model --api-key --system-prompt --append-system-prompt --session --session-id
                      --fork --session-dir --tools -t --exclude-tools -xt --thinking].freeze
   SUPPORTED = %w[--print --continue --mode --provider --model --api-key --system-prompt --append-system-prompt
@@ -49,6 +49,17 @@ class ArgsTest < Minitest::Test
     refute status.success?, "unsupported option was accepted"
     assert_equal ["", "Error: --theme is not supported by tlruby yet\n"], [out, err],
                  "unsupported option was accepted or refused without its name"
+  end
+
+  def test_use_theme_takes_a_name_as_the_setting_does_and_warns_of_any_other
+    assert_equal "light", parsed("--use-theme", "light").use_theme
+    assert_equal "system", parsed("--use-theme", "light/dark").use_theme
+    assert_nil parsed.use_theme
+    unknown = parsed("--use-theme", "purple")
+
+    assert_nil unknown.use_theme
+    assert_equal [%(Invalid theme "purple". Valid values: system, light, dark)], unknown.warnings
+    assert_includes parse("--use-theme").errors, "--use-theme requires a value"
   end
 
   def test_every_pi_option_without_support_is_named

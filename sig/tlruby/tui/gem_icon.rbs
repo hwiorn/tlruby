@@ -10,12 +10,15 @@ module TLRuby
 
       type shades = Array[[Float, colour]]
 
+      # The colour of a one letter stone: a name, or a number of the 256.
+      type letter = Symbol | Ratatui::Color
+
       # A stone of half blocks and how light lies and moves on it.
       class Cut < Data
         attr_reader rows: Array[Array[Float?]]
         attr_reader shades: Hash[state, shades]
         attr_reader plain: String
-        attr_reader plain_colors: Hash[state, Symbol]
+        attr_reader plain_colors: Hash[state, letter]
         attr_reader period: Float
         attr_reader travel: Integer
         attr_reader first: Integer
@@ -29,11 +32,11 @@ module TLRuby
         attr_reader still_light: Float
 
         def initialize: (rows: Array[Array[Float?]], shades: Hash[state, shades], plain: String,
-                         plain_colors: Hash[state, Symbol], period: Float, travel: Integer, first: Integer,
+                         plain_colors: Hash[state, letter], period: Float, travel: Integer, first: Integer,
                          rest: Float, depth: Float, ripple: Float, twist: Float, shine: Float, reach: Float,
                          slope: Float, still_light: Float) -> void
         def self.new: (rows: Array[Array[Float?]], shades: Hash[state, shades], plain: String,
-                       plain_colors: Hash[state, Symbol], period: Float, travel: Integer, first: Integer,
+                       plain_colors: Hash[state, letter], period: Float, travel: Integer, first: Integer,
                        rest: Float, depth: Float, ripple: Float, twist: Float, shine: Float, reach: Float,
                        slope: Float, still_light: Float) -> instance
         def with: (**untyped changes) -> Cut # untyped: any of the members above
@@ -50,24 +53,18 @@ module TLRuby
         attr_reader flare: colour
         attr_reader still: colour
         attr_reader colors: Hash[Symbol, colour]
-        attr_reader plain_colors: Hash[Symbol, Symbol]
+        attr_reader plain_colors: Hash[Symbol, letter]
         attr_reader scatter: Float
 
         def initialize: (symbol: String, spark: String, period: Float, sparkle: Range[Float], dim: colour,
                          bright: colour, flare: colour, still: colour, colors: Hash[Symbol, colour],
-                         plain_colors: Hash[Symbol, Symbol], scatter: Float) -> void
+                         plain_colors: Hash[Symbol, letter], scatter: Float) -> void
         def self.new: (symbol: String, spark: String, period: Float, sparkle: Range[Float], dim: colour,
                        bright: colour, flare: colour, still: colour, colors: Hash[Symbol, colour],
-                       plain_colors: Hash[Symbol, Symbol], scatter: Float) -> instance
+                       plain_colors: Hash[Symbol, letter], scatter: Float) -> instance
         def with: (**untyped changes) -> Stone # untyped: any of the members above
       end
 
-      EMERALD: colour
-      AMBER: colour
-      WINE: shades
-      GREEN: shades
-      ORANGE: shades
-      STONE_GREY: shades
       RUBY: Cut
       SMALL: Stone
 

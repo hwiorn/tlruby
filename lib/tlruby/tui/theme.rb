@@ -1,0 +1,234 @@
+# frozen_string_literal: true
+
+require_relative "../theme_name"
+
+module TLRuby
+  module TUI
+    # Every colour of the screen. What is written by name takes its style from
+    # the current set by its role; what is drawn from parts takes them from here.
+    # The terminal's own ground is never painted over, but for the band of what
+    # the user said. Ratatui is required by whoever draws with these.
+    module Theme
+      # The theme asked for: its name, the settings file a choice is saved in,
+      # nil for none, and +flag+ when it is for this run alone.
+      Choice = Data.define(:name, :file, :flag)
+
+      class Choice
+        # @dynamic name, file, flag
+        def initialize(name: ThemeName::DEFAULT, file: nil, flag: false) = super
+      end
+
+      # The wine red of the logo and the ruby, from its shadow to its highlight,
+      # and the shades a stone has when it is done, has failed or waits.
+      WINE = [[0.0, [38, 4, 16]], [0.25, [62, 4, 20]], [0.5, [102, 8, 32]], [0.72, [146, 18, 48]],
+              [0.88, [204, 74, 96]], [1.0, [248, 184, 192]]].freeze #: GemIcon::shades
+      GREEN = [[0.0, [0, 46, 22]], [0.25, [6, 122, 44]], [0.5, [18, 205, 68]], [0.72, [72, 255, 114]],
+               [0.88, [170, 255, 202]], [1.0, [246, 255, 255]]].freeze #: GemIcon::shades
+      ORANGE = [[0.0, [46, 25, 20]], [0.25, [122, 67, 20]], [0.5, [205, 113, 20]], [0.72, [255, 140, 20]],
+                [1.0, [255, 140, 20]]].freeze #: GemIcon::shades
+      STONE_GREY = [[0.0, [15, 15, 15]], [0.25, [39, 39, 39]], [0.5, [67, 67, 67]], [0.72, [100, 100, 100]],
+                    [0.88, [142, 142, 142]], [1.0, [174, 174, 174]]].freeze #: GemIcon::shades
+
+      # The colours below are by ground: :dark, :light, or nil for one that is
+      # not known, where they read on black as on white.
+      SUCCESS = { nil => [18, 150, 102], dark: [18, 150, 102], light: [0, 110, 75] }.freeze
+      WARNING = { nil => [196, 122, 10], dark: [196, 122, 10], light: [142, 86, 0] }.freeze
+      # What a stone is whitened towards while the word beside it flashes.
+      FLASH_WHITE = [255, 255, 255].freeze
+      # The word of a call that just ended, on its flash of colour.
+      INK = { nil => [16, 16, 16], dark: [16, 16, 16], light: [255, 255, 255] }.freeze
+      # The newest characters of an answer: at first, and as they fade.
+      GLOW = { nil => [[232, 92, 122], [185, 115, 130]], dark: [[232, 92, 122], [185, 115, 130]],
+               light: [[176, 32, 72], [133, 61, 81]] }.freeze
+      # The colours that run through the words of the work.
+      WAVE = { nil => [[230, 90, 158], [255, 36, 134], [230, 30, 50], [190, 102, 110]].freeze,
+               dark: [[255, 222, 230], [240, 100, 140], [214, 58, 96]].freeze,
+               light: [[224, 20, 110], [196, 16, 20], [96, 6, 34]].freeze }.freeze
+      # The small stone of a tool call while it runs: dim to bright, its flare
+      # and at rest.
+      STONE = { nil => { dim: [150, 28, 58], bright: [214, 92, 114], flare: [240, 112, 140], still: [176, 48, 78] },
+                dark: { dim: [150, 28, 58], bright: [214, 92, 114], flare: [240, 112, 140], still: [176, 48, 78] },
+                light: { dim: [120, 16, 42], bright: [176, 48, 78], flare: [200, 60, 90], still: [146, 18, 48] } }
+              .freeze #: Hash[Symbol?, { dim: Array[Integer], bright: Array[Integer], flare: Array[Integer], still: Array[Integer] }]
+      # The levels of the art's colours its name is drawn in, from top to bottom.
+      NAME_LEVELS = { dark: [0.95, 0.93, 0.91, 0.89, 0.87].freeze, light: [0.72, 0.68, 0.64, 0.6, 0.56].freeze,
+                      nil => [0.91, 0.9, 0.89, 0.88, 0.87].freeze }.freeze
+      # The colour of the logo's name without 24 bit colour.
+      LETTERS = :red
+      # The one letter that stands for the ruby and the stone without 24 bit
+      # colour, by the state they show.
+      CUT_PLAIN = { working: :red, done: :green, failed: :yellow, waiting: :dark_gray }.freeze
+      STONE_PLAIN = { running: :red, done: :green, failed: :yellow }.freeze
+      # The input box while it holds a shell line, the one the model is told and
+      # the private one: in 24 bits and out of 256.
+      SHELL = { dark: { shell: [[86, 194, 236], 81], private_shell: [[112, 146, 166], 67] },
+                light: { shell: [[0, 102, 153], 24], private_shell: [[82, 118, 138], 60] },
+                nil => { shell: [[18, 136, 196], 32], private_shell: [[104, 128, 144], 66] } }
+              .freeze #: Hash[Symbol?, Hash[Symbol, [Array[Integer], Integer]]]
+      # The same by name on sixteen colours and a light ground.
+      SHELL_NAMED = { shell: :blue, private_shell: :dark_gray }.freeze
+
+      # What differs on a light ground: the number among the 256 colours, and
+      # the name among the sixteen. Yellow is not read on white.
+      LIGHT = { heading: [94, :magenta], bullet: [24, :blue], code: [22, :green], inline: [24, :blue],
+                output: [239, :dark_gray], note: [94, :magenta], dim: [241, :dark_gray],
+                thinking: [241, :dark_gray], error: [124, :red], user_bar: [88, :red], selected: [24, :blue],
+                match: [94, :magenta], button: [241, :dark_gray], copied: [22, :green] }
+              .freeze #: Hash[Symbol, [Integer, Symbol]]
+      # The one letters and the marks on a light ground, out of 256.
+      LIGHT_PLAIN = { red: 88, green: 29, yellow: 94, dark_gray: 241 }.freeze
+      LIGHT_NAMED = { red: :red, green: :green, yellow: :magenta, dark_gray: :dark_gray }.freeze
+      # Words in the band of what the user said, where the theme is not the one
+      # of the terminal: out of 256 and by name.
+      BAND = { light: [235, :black], dark: [255, :white] }.freeze #: Hash[Symbol, [Integer, Symbol]]
+
+      # The styles of one ground, depth of colour and terminal.
+      class Set
+        # @dynamic ground, roles
+        attr_reader :ground, :roles
+
+        # +depth+ is :truecolor, :indexed for 256 colours or :basic for
+        # sixteen. +terminal+ is the ground of the terminal, nil when it is not
+        # known.
+        def initialize(ground, depth, terminal = nil)
+          @ground = ground
+          @depth = depth
+          styles = base
+          styles = styles.merge(lightened(styles)) if ground == :light
+          styles = styles.merge(band(styles, terminal))
+          @roles = styles.merge(marks(styles), shell).freeze
+        end
+
+        def fetch(role) = @roles.fetch(role)
+
+        def key?(role) = @roles.key?(role)
+
+        # The colour in +plain+ of a letter standing for a stone.
+        def plain(colour)
+          return colour unless @ground == :light
+
+          @depth == :basic ? LIGHT_NAMED.fetch(colour) : Ratatui::Color.indexed(LIGHT_PLAIN.fetch(colour))
+        end
+
+        private
+
+        def base
+          plain = Ratatui::Style.new
+          dim = plain.fg(:dark_gray)
+          bold = plain.add_modifier(:bold)
+          { text: plain,
+            # What the user said: filled where the background is known, else
+            # bold behind a bar.
+            user_dark: plain.bg(Ratatui::Color.indexed(238)), user_light: plain.bg(Ratatui::Color.indexed(254)),
+            user: bold, user_bar: plain.fg(Ratatui::Color.indexed(168)),
+            thinking: dim.add_modifier(:italic),
+            heading: bold.fg(:yellow),
+            bullet: plain.fg(:cyan),
+            code: plain.fg(:green), inline: plain.fg(:cyan),
+            tool: bold, output: plain.fg(:gray),
+            note: plain.fg(:yellow),
+            dim: dim, error: plain.fg(:red),
+            # In a list: the item chosen and what the typed text matched.
+            selected: bold.fg(:cyan), match: plain.fg(:yellow),
+            # What is laid over the conversation.
+            marked: plain.add_modifier(:reversed), found: plain.add_modifier(:underlined),
+            current: bold.add_modifier(:reversed),
+            button: dim, copied: plain.fg(:green), bar: plain.add_modifier(:reversed) }
+        end
+
+        def lightened(styles)
+          LIGHT.to_h do |role, (number, name)|
+            colour = @depth == :basic ? name : Ratatui::Color.indexed(number)
+            [role, styles.fetch(role).fg(colour)]
+          end
+        end
+
+        # A band in the other ground's colour carries words of its own.
+        def band(styles, terminal)
+          ground = @ground
+          return {} unless ground && terminal && ground != terminal
+
+          number, name = BAND.fetch(ground)
+          role = :"user_#{ground}"
+          { role => styles.fetch(role).fg(@depth == :basic ? name : Ratatui::Color.indexed(number)) }
+        end
+
+        # The marks of calls, which are kept in the conversation by their role.
+        def marks(styles)
+          { mark_running: running, mark_done: finished(SUCCESS, :done), mark_failed: finished(WARNING, :failed),
+            word_running: styles.fetch(:dim), word_done: word(SUCCESS, styles.fetch(:dim)),
+            word_failed: word(WARNING, styles.fetch(:error)) }
+        end
+
+        def running
+          return Ratatui::Style.new.fg(rgb(STONE.fetch(@ground).fetch(:still))) if @depth == :truecolor
+
+          Ratatui::Style.new.fg(plain(STONE_PLAIN.fetch(:running)))
+        end
+
+        def finished(colours, state)
+          return Ratatui::Style.new.fg(rgb(colours.fetch(@ground))) if @depth == :truecolor
+
+          Ratatui::Style.new.fg(plain(STONE_PLAIN.fetch(state)))
+        end
+
+        def word(colours, without)
+          return Ratatui::Style.new.fg(rgb(colours.fetch(@ground))) if @depth == :truecolor
+
+          without
+        end
+
+        def shell
+          SHELL.fetch(@ground).to_h do |role, (parts, number)|
+            [role, Ratatui::Style.new.fg(shell_colour(role, parts, number))]
+          end
+        end
+
+        def shell_colour(role, parts, number)
+          return rgb(parts) if @depth == :truecolor
+          return SHELL_NAMED.fetch(role) if @depth == :basic && @ground == :light
+
+          Ratatui::Color.indexed(number)
+        end
+
+        def rgb(parts) = Ratatui::Color.rgb(parts.fetch(0), parts.fetch(1), parts.fetch(2))
+      end
+
+      @sets = {} #: Hash[[Symbol?, Symbol, Symbol?], Set]
+      @current = nil #: Set?
+
+      class << self
+        # The set for that ground, depth and terminal; the same one each time.
+        def of(ground, depth, terminal = nil) = @sets[[ground, depth, terminal]] ||= Set.new(ground, depth, terminal)
+
+        # The set of the screen +motion+ draws.
+        def for(motion) = of(motion.background, motion.depth, motion.terminal)
+
+        # The set whose styles are written by name from now on.
+        def use(set)
+          @current = set
+        end
+
+        def current = @current || of(nil, :truecolor)
+
+        def fetch(role) = current.fetch(role)
+
+        def key?(role) = current.key?(role)
+
+        # The colours of words that no role names, on +ground+.
+        def text_colours(ground)
+          { wave: WAVE.fetch(ground), glow: GLOW.fetch(ground),
+            marks: [SUCCESS.fetch(ground), WARNING.fetch(ground)],
+            shell: SHELL.fetch(ground).values.map(&:first) }
+        end
+
+        # The colour of the stone of a call at rest, which is a mark and no word.
+        def mark_colours(ground) = [STONE.fetch(ground).fetch(:still)]
+      end
+    end
+
+    # The styles of the current theme, by role. These are the names of styles
+    # that lines of the screen, and plugins, are written with.
+    STYLES = Theme
+  end
+end

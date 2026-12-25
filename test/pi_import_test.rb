@@ -33,7 +33,8 @@ class PiImportTest < Minitest::Test
   def kept?(path) = File.exist?(File.join(target, path))
 
   def a_full_pi_folder
-    in_pi("settings.json", { "defaultProvider" => "anthropic", "defaultModel" => "m1", "theme" => "dark" })
+    in_pi("settings.json", { "defaultProvider" => "anthropic", "defaultModel" => "m1", "theme" => "dark",
+                             "editorPaddingX" => 2 })
     in_pi("models.json", { "providers" => { "local" => { "baseUrl" => "http://127.0.0.1:1", "api" => "openai-completions" } } })
     in_pi("keybindings.json", { "app.exit" => "ctrl+q" })
     in_pi("skills/review/SKILL.md", "review")
@@ -54,7 +55,8 @@ class PiImportTest < Minitest::Test
     report = importer.import(%i[settings skills instructions])
 
     assert kept?("settings.json"), "nothing was imported from Pi"
-    assert_equal({ "defaultProvider" => "anthropic", "defaultModel" => "m1" }, json(".tlruby/agent/settings.json"))
+    assert_equal({ "defaultProvider" => "anthropic", "defaultModel" => "m1", "theme" => "dark" },
+                 json(".tlruby/agent/settings.json"))
     %w[models.json keybindings.json skills/review/SKILL.md skills/note.md prompts/fix.md SYSTEM.md APPEND_SYSTEM.md
        AGENTS.md].each { |path| assert_equal File.binread(File.join(pi, path)), read(".tlruby/agent/#{path}"), path }
     assert File.executable?(File.join(target, "skills/review/run.sh"))
@@ -91,13 +93,13 @@ class PiImportTest < Minitest::Test
   end
 
   def test_pi_settings_tlruby_does_not_know_are_named
-    in_pi("settings.json", { "theme" => "dark", "packages" => ["x"], "httpProxy" => "http://u:#{SECRET}@h",
+    in_pi("settings.json", { "editorPaddingX" => 2, "packages" => ["x"], "httpProxy" => "http://u:#{SECRET}@h",
                              "sessionDir" => "~/.pi/agent/elsewhere", "defaultModel" => "m1" })
 
     report = importer.import(%i[settings])
 
     assert_equal({ "defaultModel" => "m1" }, json(".tlruby/agent/settings.json"))
-    %w[theme packages httpProxy].each do |key|
+    %w[editorPaddingX packages httpProxy].each do |key|
       assert_equal "tlruby does not know this setting", reasons(report)["settings.json #{key}"]
     end
     assert_includes reasons(report)["settings.json sessionDir"], "its own sessions folder"
@@ -126,7 +128,8 @@ class PiImportTest < Minitest::Test
 
     report = importer.import(ALL)
 
-    assert_equal({ "defaultModel" => "mine", "defaultProvider" => "anthropic" }, json(".tlruby/agent/settings.json"))
+    assert_equal({ "defaultModel" => "mine", "defaultProvider" => "anthropic", "theme" => "dark" },
+                 json(".tlruby/agent/settings.json"))
     assert_equal "{}", read(".tlruby/agent/models.json")
     assert_equal "my review", read(".tlruby/agent/skills/review/SKILL.md")
     refute kept?("skills/review/run.sh")
@@ -397,7 +400,7 @@ class PiImportTest < Minitest::Test
     assert_includes taken(report), "settings.json defaultModel"
     assert_includes taken(report), "skills/review"
     assert_includes report.lines, "Imported: AGENTS.md"
-    assert_includes report.lines, "Skipped: settings.json theme: tlruby does not know this setting"
+    assert_includes report.lines, "Skipped: settings.json editorPaddingX: tlruby does not know this setting"
   end
 
   def test_a_mode_without_a_screen_is_not_asked

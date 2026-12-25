@@ -1,0 +1,9 @@
+module TLRuby
+  # The names the theme of the screen is asked for by.
+  module ThemeName
+    ALL: Array[String]
+    DEFAULT: String
+
+    def self.read: (untyped value) -> String? # untyped: what a settings file holds
+  end
+end

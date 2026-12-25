@@ -1,0 +1,27 @@
+module TLRuby
+  module TUI
+    # Which theme is on the screen.
+    class Appearance
+      HOW: Hash[Symbol, String]
+
+      @motion: Motion
+      @name: String
+      @flag: bool
+      @file: String?
+      @preview: String?
+      @how: Symbol?
+
+      attr_reader name: String
+
+      def initialize: (Motion motion, ?Theme::Choice choice) -> void
+      def heard: (Symbol ground, Symbol how) -> void
+      def preview: (String? name) -> void
+      def choose: (String name) -> String?
+      def report: () -> String
+
+      private
+
+      def apply: () -> void
+    end
+  end
+end

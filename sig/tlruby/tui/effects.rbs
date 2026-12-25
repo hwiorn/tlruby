@@ -46,13 +46,13 @@ module TLRuby
       FLASH_LIFT: Float
       GLOW_SECONDS: Float
       GLOW_CHARACTERS: Integer
-      GREY: GemIcon::colour
-      ROSE: GemIcon::colour
-      DARK: GemIcon::colour
       WORDS: Hash[Symbol, String]
       SPACE: Ratatui::Span
 
       @motion: Motion
+      @given_ruby: GemIcon::Cut
+      @given_stone: GemIcon::Stone
+      @theme: Theme::Set
       @ruby: GemIcon::Cut
       @stone: GemIcon::Stone
       @wave: Wave
@@ -84,6 +84,11 @@ module TLRuby
 
       private
 
+      def keep_up: () -> void
+      def take: (Theme::Set theme) -> void
+      def themed_stone: () -> GemIcon::Stone
+      def themed_ruby: () -> GemIcon::Cut
+      def stone_at: (Symbol state, Integer? step) -> Ratatui::Span
       def wheel: () -> Array[Ratatui::Style]
       def weight: (Float share) -> Ratatui::Style
       def shade: (Array[GemIcon::colour] stops, Float share) -> Ratatui::Style

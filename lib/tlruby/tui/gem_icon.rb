@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "ratatui"
+require_relative "theme"
 
 module TLRuby
   module TUI
@@ -19,25 +20,12 @@ module TLRuby
       Stone = Data.define(:symbol, :spark, :period, :sparkle, :dim, :bright, :flare, :still, :colors,
                           :plain_colors, :scatter)
 
-      EMERALD = [18, 150, 102].freeze
-      AMBER = [196, 122, 10].freeze
-      # Wine, from the darkest to the light on a facet, and the shades of the
-      # three still states.
-      WINE = [[0.0, [38, 4, 16]], [0.25, [62, 4, 20]], [0.5, [102, 8, 32]], [0.72, [146, 18, 48]],
-              [0.88, [204, 74, 96]], [1.0, [248, 184, 192]]].freeze #: shades
-      GREEN = [[0.0, [0, 46, 22]], [0.25, [6, 122, 44]], [0.5, [18, 205, 68]], [0.72, [72, 255, 114]],
-               [0.88, [170, 255, 202]], [1.0, [246, 255, 255]]].freeze #: shades
-      ORANGE = [[0.0, [46, 25, 20]], [0.25, [122, 67, 20]], [0.5, [205, 113, 20]], [0.72, [255, 140, 20]],
-                [1.0, [255, 140, 20]]].freeze #: shades
-      STONE_GREY = [[0.0, [15, 15, 15]], [0.25, [39, 39, 39]], [0.5, [67, 67, 67]], [0.72, [100, 100, 100]],
-                    [0.88, [142, 142, 142]], [1.0, [174, 174, 174]]].freeze #: shades
-
       # Five cells: the crown is five wide and the point three.
       RUBY = Cut.new(
         rows: [[0.72, 0.92, 0.66, 0.46, 0.30].freeze, [nil, 0.42, 0.60, 0.24, nil].freeze].freeze,
-        shades: { working: WINE, done: GREEN, failed: ORANGE, waiting: STONE_GREY }.freeze,
+        shades: { working: Theme::WINE, done: Theme::GREEN, failed: Theme::ORANGE, waiting: Theme::STONE_GREY }.freeze,
         plain: "⬥",
-        plain_colors: { working: :red, done: :green, failed: :yellow, waiting: :dark_gray }.freeze,
+        plain_colors: Theme::CUT_PLAIN,
         period: 1.6, travel: 11, first: -3, rest: 0.28, depth: 0.55, ripple: 0.07, twist: 0.9, shine: 0.6,
         reach: 0.8, slope: 0.6,
         # More light loses the brightest facet on a light background.
@@ -45,10 +33,9 @@ module TLRuby
       )
 
       SMALL = Stone.new(
-        symbol: "♦", spark: "✦", period: 2.4, sparkle: (1.2...1.38), dim: [150, 28, 58].freeze,
-        bright: [214, 92, 114].freeze, flare: [240, 112, 140].freeze, still: [176, 48, 78].freeze,
-        colors: { done: EMERALD, failed: AMBER }.freeze,
-        plain_colors: { running: :red, done: :green, failed: :yellow }.freeze,
+        symbol: "♦", spark: "✦", period: 2.4, sparkle: (1.2...1.38), **Theme::STONE.fetch(nil),
+        colors: { done: Theme::SUCCESS.fetch(nil), failed: Theme::WARNING.fetch(nil) }.freeze,
+        plain_colors: Theme::STONE_PLAIN,
         # The golden ratio of the microseconds, so that calls begun together
         # are still out of step.
         scatter: 618_033.9887
@@ -83,7 +70,7 @@ module TLRuby
           return Ratatui::Span.styled(stone.spark, Ratatui::Style.new.fg(rgb(stone.flare)).add_modifier(:bold))
         end
 
-        colour = if state != :running then mix(stone.colors.fetch(state), [255, 255, 255], lift)
+        colour = if state != :running then mix(stone.colors.fetch(state), Theme::FLASH_WHITE, lift)
                  elsif phase
                    mix(stone.dim, stone.bright, (1 - Math.cos(2 * Math::PI * phase / stone.period)) / 2)
                  else stone.still

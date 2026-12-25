@@ -52,7 +52,14 @@ module TLRuby
       HELD: String
       OUTCOMES: Hash[String, [Symbol, Symbol]]
       NO_ENVIRONMENT: Hash[String, String]
-      SHELL_COLOURS: Hash[Symbol?, Hash[ShellLine::state, [Array[Integer], Integer]]]
+
+      @appearance: Appearance
+      @answers: OscAnswer
+      @asked_at: Float
+      @awaited_until: Float
+      @checks: Integer
+      @keyed: bool
+      @replaying: bool
 
       @cwd: String
       @join: bool
@@ -135,7 +142,7 @@ module TLRuby
       def initialize: (cwd: String, model: String, thinking: String?, ?home: String?, ?keys: Keybindings,
                        ?motion: Motion, ?clock: ^() -> Float, ?mouse: bool, ?clipboard: Clipboard, ?profile: String?,
                        ?join_pasted_lines: bool, ?reporter: Reporter?, ?progress: TerminalProgress,
-                       ?registry: Registry?) -> void
+                       ?registry: Registry?, ?theme: Theme::Choice) -> void
       def run: (Screen screen, _Keys input, agent: Agent::Loop, session: Session::Store, history: Array[LLM::message],
                 prompts: Array[Array[String | Paste::found]], notices: Notices, first_run: CLI::FirstRun,
                 ?context: String?, ?live: CLI::Live?, ?pick_session: bool) -> Integer
@@ -148,7 +155,6 @@ module TLRuby
       def draw: (_Terminal terminal) -> void
       def due: () -> Float?
       def greet: () -> void
-      def background: (Symbol? value) -> void
       def copy: (String text, ?Buttons::Press? press, ?String? said) -> void
 
       private
