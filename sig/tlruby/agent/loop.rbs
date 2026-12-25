@@ -29,6 +29,7 @@ module TLRuby
       @steering: Array[LLM::UserMessage]
       @follow_ups: Array[LLM::UserMessage]
       @running: bool
+      @between: bool
       @controller: Controller
       @guard: LLM::PrefixGuard
       @record: (^(Hash[String, LLM::json] verdict) -> void)?
@@ -93,7 +94,9 @@ module TLRuby
       def follow_up: (LLM::UserMessage message) -> void
       # Gives back the steering messages no request has carried.
       def unqueue: () -> Array[LLM::UserMessage]
-      # Takes messages into the conversation between two runs.
+      # Whether a run waits for a limit with no turn open.
+      def idle_wait?: () -> bool
+      # Takes messages into the conversation between two runs or in a wait.
       def remember: (Array[LLM::message] messages) -> void
 
       # Adds +prompts+ to the conversation and returns every message this run added.

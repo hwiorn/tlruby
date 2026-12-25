@@ -1,6 +1,7 @@
 #!/usr/bin/env ruby
 # frozen_string_literal: true
 
+# Usage: bin/check [plain|nested|types]
 # The full check: the type gate, and every test once as it is and once under the
 # RBS runtime type check. The three commands run at the same time.
 #
@@ -8,18 +9,33 @@
 # runtime check, on a copy of the project, and so `bin/test` runs them both
 # ways. The last command is left with that file under the check, without that
 # test.
+#
+# With the name of a part only that one runs, so that each ends sooner:
+#   plain   every test file but test/typecheck_test.rb
+#   nested  the run of all tests under the runtime check, with its time limit
+#   types   the type gate, and the rest of test/typecheck_test.rb under the check
+# Every test is in one of the three.
 
 require "open3"
 
 ROOT = File.dirname(__dir__)
 NESTED = "test_unit_tests_with_the_check_on_finish_within_five_minutes"
-CHECKS = [%w[bin/test], %w[bin/typecheck],
-          ["bin/test", "--rbs", "--exclude=#{NESTED}", "test/typecheck_test.rb"]].freeze
+TYPECHECK = "test/typecheck_test.rb"
+CHECKED = ["bin/test", "--rbs", "--exclude=#{NESTED}", TYPECHECK].freeze
+WHOLE = [%w[bin/test], %w[bin/typecheck], CHECKED].freeze
+PARTS = {
+  "plain" => -> { [["bin/test", *(Dir["test/**/*_test.rb", base: ROOT].sort - [TYPECHECK])]] },
+  "nested" => -> { [["bin/test", "--only=#{NESTED}", TYPECHECK]] },
+  "types" => -> { [%w[bin/typecheck], CHECKED] }
+}.freeze
 
-abort "usage: bin/check" unless ARGV.empty?
+part = PARTS[ARGV.first] if ARGV.size == 1
+abort "usage: bin/check [#{PARTS.keys.join("|")}]" unless ARGV.empty? || part
 
-running = CHECKS.map do |command|
-  [command.join(" "), Thread.new { Open3.capture2e(*command, chdir: ROOT) }]
+running = (part ? part.call : WHOLE).map do |command|
+  # The files of the plain part are too many to name.
+  shown = command.size > 4 ? "#{command.first} (#{command.size - 1} files)" : command.join(" ")
+  [shown, Thread.new { Open3.capture2e(*command, chdir: ROOT) }]
 end
 failed = running.filter_map do |name, thread|
   output, status = thread.value
