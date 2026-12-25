@@ -5484,6 +5484,105 @@
       ]
     },
     {
+      "id": "REQ-SKILL-6",
+      "title": "/skills로 스킬을 보고 끄고 지운다",
+      "level": "L2",
+      "origin": "user_confirmed",
+      "source_ref": "docs/interviews/2026-12-24-tlruby-design.md#docs/interviews/2026-12-24-tlruby-design.md#스킬-관리",
+      "observation": {
+        "given": "여러 폴더에서 읽은 스킬이 있다",
+        "when": "/skills를 열어 스킬을 끄거나 켜거나 지운다",
+        "then": "이름, 위치, 프롬프트에 더하는 글자 수, 빠진 이유가 보이고, 끄면 파일은 그대로인 채 다음 메시지부터 모델에 가지 않으며, tlruby 폴더의 스킬만 확인을 받고 휴지통으로 옮기고 다른 도구의 폴더에 있는 스킬은 지우지 않는다"
+      },
+      "rows": [
+        {
+          "lens": "input_classes",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/skills_window_test.rb",
+            "cases": [
+              "스킬이 없음",
+              "이름으로 찾기",
+              "이름이 겹쳐 빠진 스킬",
+              "형식 오류로 빠진 스킬",
+              "내용 보기",
+              "tlruby 폴더의 스킬 지우기",
+              "프로젝트 폴더의 스킬 지우기",
+              "Claude나 .agents 폴더의 스킬에서 지우기를 누름"
+            ]
+          }
+        },
+        {
+          "lens": "state_order",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/skills_window_test.rb",
+            "cases": [
+              "끈 뒤 다시 시작",
+              "실행 중에 끔",
+              "지우기를 거절",
+              "같은 이름을 두 번 지움",
+              "끈 스킬을 /skill:이름으로 부름",
+              "지운 스킬을 휴지통에서 되돌림"
+            ]
+          }
+        },
+        {
+          "lens": "dependency_failure",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/skills_window_test.rb",
+            "cases": [
+              "설정 파일을 쓸 수 없음",
+              "지울 권한이 없음"
+            ]
+          }
+        },
+        {
+          "lens": "trust_boundary",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/skills_window_test.rb",
+            "cases": [
+              "스킬 폴더 밖을 가리키는 링크를 지움",
+              "제어 문자가 든 설명",
+              "신뢰하지 않은 프로젝트의 스킬"
+            ]
+          }
+        },
+        {
+          "lens": "cost",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/skills_window_test.rb",
+            "cases": [
+              "스킬 500개 목록에서 키당 16ms 이하"
+            ]
+          }
+        },
+        {
+          "lens": "observability",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/skills_window_test.rb",
+            "cases": [
+              "모든 스킬이 프롬프트에 더하는 글자 수를 표시한다",
+              "스킬 목록이 바뀌면 캐시가 새로 만들어진다고 알린다"
+            ]
+          }
+        },
+        {
+          "lens": "reach",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/tui_test.rb",
+            "depth": "e2e",
+            "environment": "가짜 LLM 서버와 PTY에서 실제 exe/tlruby 실행"
+          }
+        }
+      ]
+    },
+    {
       "id": "REQ-SLOT-1",
       "title": "화면의 자리와 내장 화면을 플러그인이 채우거나 교체한다",
       "level": "L2",
@@ -7956,7 +8055,8 @@
     "docs/requirements/2026-12-25-tlruby-pi.allium",
     "docs/requirements/2026-12-25-tlruby-profile.allium",
     "docs/requirements/2026-12-25-tlruby-status.allium",
-    "docs/requirements/2026-12-25-tlruby-details.allium"
+    "docs/requirements/2026-12-25-tlruby-details.allium",
+    "docs/requirements/2026-12-25-tlruby-skills.allium"
   ],
   "approvals": [
     {
