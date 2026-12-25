@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+# First, so that nothing reads what is of whoever runs the tests.
+require_relative "support/clean_environment"
 require "minitest/autorun"
 require "fileutils"
 require "open3"

@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require_relative "clean_environment"
 require "pty"
 require "io/console"
 require "minitest"
@@ -75,13 +76,18 @@ class PTYScreen
     def feed(bytes, &asked)
       @pending << bytes
       text = @pending.dup.force_encoding(Encoding::UTF_8)
-      # A character cut by the read waits for the rest.
-      cut = 0
-      cut += 1 while cut < 4 && !text.byteslice(0, text.bytesize - cut).valid_encoding?
-      cut = 0 unless text.byteslice(0, text.bytesize - cut).valid_encoding?
+      cut = Grid.cut(text)
       scanner = StringScanner.new(text.byteslice(0, text.bytesize - cut).scrub)
       nil while !scanner.eos? && step(scanner, &asked)
       @pending = (scanner.rest + text.byteslice(text.bytesize - cut, cut).to_s).b
+    end
+
+    # How many bytes at the end of +text+ are of a character that a read cut,
+    # which wait for the rest.
+    def self.cut(text)
+      cut = 0
+      cut += 1 while cut < 4 && !text.byteslice(0, text.bytesize - cut).valid_encoding?
+      text.byteslice(0, text.bytesize - cut).valid_encoding? ? cut : 0
     end
 
     private
@@ -281,7 +287,11 @@ class PTYScreen
   # Every row as cells of [character, Pen].
   def styled = @lock.synchronize { @grid.styled }
 
-  def output = @lock.synchronize { @output.dup.force_encoding(Encoding::UTF_8) }
+  # All that was written, but for a character the last read cut.
+  def output
+    text = @lock.synchronize { @output.dup }.force_encoding(Encoding::UTF_8)
+    text.byteslice(0, text.bytesize - Grid.cut(text)).to_s
+  end
 
   def bytes = @lock.synchronize { @output.bytesize }
 

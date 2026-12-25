@@ -721,7 +721,8 @@ class TUIEndToEndTest < Minitest::Test
       File.write(File.join(project, "GEMINI.md"), "Answer in haiku.\n")
       File.write(File.join(base, "outside.md"), "private words")
       listing = "Context files: #{File.join(project, "GEMINI.md")}"
-      with_screen(says("fine"), project: project, home: home) do |screen, server, _|
+      # The banner of half blocks is drawn in 24 bit colour.
+      with_screen(says("fine"), project: project, home: home, env: { "COLORTERM" => "truecolor" }) do |screen, server, _|
         ready(screen)
         screen.wait_until("the file that was read is not shown, or the banner is missing") do
           unwrapped(screen).include?(listing) && screen.lines.any? { |line| line.include?("▀" * 12) }
@@ -2614,6 +2615,14 @@ class TUIEndToEndTest < Minitest::Test
     with_screen(*replies, command: WITH_MODS, env: { "TLRUBY_TEST_MODS" => mods }.merge(env), **terminal, &block)
   end
 
+  # Waits for +answer+ and for the end of its run. The answer shows before the
+  # run has ended, and a message typed in between steers that run; one typed
+  # after its last look is not sent (lib/tlruby/tui/app.rb, converse).
+  def settled(screen, answer)
+    answered(screen, answer)
+    screen.wait_until("the run of #{answer} never ended") { screen.lines[-2].include?("Done") }
+  end
+
   def quit_by_two_presses(screen)
     screen.key(:ctrl_c)
     screen.key(:ctrl_c)
@@ -2896,9 +2905,9 @@ class TUIEndToEndTest < Minitest::Test
                                                                    env: { "TLRUBY_TEST_EVENTS" => heard }) do |screen, _|
           ready(screen)
           ask(screen, "first ask")
-          answered(screen, "one-done")
+          settled(screen, "one-done")
           ask(screen, "second ask")
-          answered(screen, "two-done")
+          settled(screen, "two-done")
           ask(screen, "/tree")
           screen.wait_for("Session tree")
           screen.type(UP)

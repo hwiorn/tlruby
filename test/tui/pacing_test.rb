@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-require "minitest/autorun"
+require "test_helper"
 require "tlruby/tui/pacing"
 
 # How much of an answer that has arrived is shown at a given time.
