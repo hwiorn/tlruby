@@ -537,6 +537,12 @@ module TLRuby
         entry
       end
 
+      # A line with a button that copies it, such as a command to run.
+      def copyable(text)
+        entry = said(:note, "#{text}\n")
+        attach(entry.block, :tool) { text }
+      end
+
       def tool(name, arguments, began: nil)
         @before_next&.call
         block = @view.append([], open: true)

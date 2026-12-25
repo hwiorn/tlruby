@@ -136,7 +136,7 @@ module TLRuby
       @held: Array[Execution]
 
       def initialize: () { (Execution execution) -> void } -> void
-      def add: (Execution execution, busy: bool) -> void
+      def add: (Execution execution) -> void
       def flush: () -> void
       def empty?: () -> bool
     end

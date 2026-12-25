@@ -19,7 +19,12 @@ class OldestRubyTest < Minitest::Test
     Warning.define_singleton_method(:warn, warn_as_before)
     $stderr.write(said.grep(/`it` calls/).join)
     require "bundler"
-    Bundler.ui.silence { Bundler.setup(:default) }
+    begin
+      Bundler.ui.silence { Bundler.setup(:default) }
+    rescue Bundler::GemNotFound
+      puts "no bundle"
+      exit
+    end
     files.each { |file| require file }
     puts files.size
   RUBY
@@ -45,12 +50,52 @@ class OldestRubyTest < Minitest::Test
     rubies = self.class.installed_rubies
     skip "Ruby #{OLDEST}, the oldest supported, is not installed with mise" unless rubies.key?(OLDEST)
 
+    check_lib(rubies)
+  end
+
+  def test_a_ruby_without_its_bundle_is_passed_over_and_named
+    Dir.mktmpdir("tlruby-no-bundle") do |folder|
+      out, = capture_io { check_lib({ "9.9" => bundleless(folder), "0.0" => RbConfig.ruby }) }
+
+      assert_equal "Ruby 9.9 compiles lib/ but does not load it: its bundle is not installed in this checkout\n", out
+    end
+  end
+
+  def test_the_check_fails_when_no_ruby_could_load_lib
+    Dir.mktmpdir("tlruby-no-bundle") do |folder|
+      error = assert_raises(Minitest::Assertion) { capture_io { check_lib({ "9.9" => bundleless(folder) }) } }
+
+      assert_includes error.message, "no Ruby could load lib/"
+    end
+  end
+
+  private
+
+  # +ruby+ as it is where this checkout has no gems installed for it.
+  def bundleless(folder)
+    File.join(folder, "ruby").tap do |path|
+      File.write(path, "#!/bin/sh\nBUNDLE_APP_CONFIG='#{folder}' BUNDLE_PATH='#{folder}' exec '#{RbConfig.ruby}' \"$@\"\n")
+      File.chmod(0o755, path)
+    end
+  end
+
+  # Compiles lib/ with each of +rubies+, which needs no gem, and loads it with
+  # those that have their bundle in this checkout; the others are named. One at
+  # least has to load it.
+  def check_lib(rubies)
     lib = File.join(ProjectCopy::ROOT, "lib")
     env = ProjectCopy::ENVIRONMENT.merge("BUNDLE_GEMFILE" => File.join(ProjectCopy::ROOT, "Gemfile"))
-    rubies.each do |minor, ruby|
+    loaded = rubies.select do |minor, ruby|
       out, err, status = Open3.capture3(env, ruby, "-e", CHECK, lib, unsetenv_others: true)
 
-      assert_equal ["#{Dir[File.join(lib, "**/*.rb")].size}\n", "", true], [out, err, status.success?], minor
+      assert_equal ["", true], [err, status.success?], minor
+      if out == "no bundle\n"
+        puts "Ruby #{minor} compiles lib/ but does not load it: its bundle is not installed in this checkout"
+        next false
+      end
+      assert_equal "#{Dir[File.join(lib, "**/*.rb")].size}\n", out, minor
     end
+
+    refute_empty loaded, "no Ruby could load lib/: none of #{rubies.keys.join(", ")} has its bundle here"
   end
 end

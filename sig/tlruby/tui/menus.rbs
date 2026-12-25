@@ -41,13 +41,12 @@ module TLRuby
       def menu_open?: () -> bool
       def close_menu: () -> void
       def leave_window: () -> void
-      def held_prompts: () -> Array[Array[String | Paste::found]]
       def open_history: () -> void
       def choose: (Picker | SessionBrowser | SkillsWindow | TodoEditor | HooksWindow picker, ?again: String?, ?left: (^() -> void)?, ?quits: bool, ?moved: (^(untyped value) -> void)?) { (untyped value) -> void } -> void # untyped: what an item stands for
       def quit_from_window: () -> void
       def window_key: (Symbol | String name, Array[Symbol] modifiers, String? typed) -> void
       def chosen: (Window window) -> void
-      def attempt: () { () -> void } -> void
+      def attempt: (?passing: Class?) { () -> void } -> void
       def suggestion_key?: (Symbol | String name, Array[Symbol] modifiers) -> bool
       def suggest_again: (String? action) -> void
       def cycle_model: (Integer by) -> void
@@ -58,7 +57,7 @@ module TLRuby
       def resume_at: (String path) -> void
       def fork_from: (String id) -> void
       def go_back_to: (String id, String? current, ?rewinding: bool) -> void
-      def go_to_session: (String reason) { () -> Session::Store } -> void
+      def go_to_session: (String reason) { () -> Session::Store } -> bool?
       def take_up_session: (Session::Store session, Agent::Loop agent, Array[Transcript::entry] kept) -> void
     end
   end

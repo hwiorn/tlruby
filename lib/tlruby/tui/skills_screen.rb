@@ -27,7 +27,7 @@ module TLRuby
       # trust: the list of sessions, or the question of a paused session and
       # then the messages of the command line.
       def go_on(prompts)
-        if @picking then attempt { open_sessions }
+        if @waiting.held? then attempt { open_sessions }
         else attempt { offer_to_go_on(prompts) }
         end
       end

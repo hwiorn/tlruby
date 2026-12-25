@@ -179,7 +179,40 @@ module TestMods
     end
   end
 
-  ALL = [Notes, Boxed, Talk, Shine, Broken, Crashbox, Keeper, Bar, Recorder, Guard, Slow, Taker, Values, BadValues]
+  # Keeps a hook of the end of a run, of the input or before a tool call from
+  # coming back while a test says so, for what is typed in that moment.
+  # TLRUBY_TEST_HELD names the folder: the test makes "<what>.hold", the hook
+  # answers with "<what>.held" and waits until the first is gone. An input that
+  # starts with "slow " is held, and one that starts with "slow drop" is then
+  # taken for good.
+  class Held
+    def name = "held"
+
+    def apply(context)
+      folder = ENV.fetch("TLRUBY_TEST_HELD")
+      context.on("agent_settled", limit: 30) { hold(folder, "settled") }
+      context.on("tool_call", limit: 30) { hold(folder, "tool") }
+      context.on("input", limit: 30) do |event|
+        next unless event[:text].start_with?("slow ")
+
+        hold(folder, "input")
+        { action: "handled" } if event[:text].start_with?("slow drop")
+      end
+    end
+
+    private
+
+    def hold(folder, what)
+      wanted = File.join(folder, "#{what}.hold")
+      return unless File.exist?(wanted)
+
+      File.write(File.join(folder, "#{what}.held"), "")
+      sleep 0.01 while File.exist?(wanted)
+      nil
+    end
+  end
+
+  ALL = [Notes, Boxed, Talk, Shine, Broken, Crashbox, Keeper, Bar, Recorder, Guard, Slow, Taker, Values, BadValues, Held]
         .to_h { |mod| [mod.new.name, mod] }.freeze
 
   def self.named(names) = names.split(",").map { |name| ALL.fetch(name).new }

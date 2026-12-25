@@ -193,7 +193,7 @@ class ModelsCustomTest < Minitest::Test
     assert_equal 16_384, other.max_tokens
     assert_equal ["off"], other.thinking_levels
     assert_equal "tlruby knows nothing of lab/other: it takes it to read text only and not to think, asks for at " \
-                 "most 16384 tokens, does not know its context window and counts no cost. " \
+                 "most 16384 tokens, and does not know its context window or its price. " \
                  "~/.tlruby/agent/models.json can describe it.", other.note
   end
 

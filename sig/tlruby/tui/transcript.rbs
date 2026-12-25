@@ -131,6 +131,7 @@ module TLRuby
       def open_with: (Logo::Banner banner, String hint) -> void
       def repaint: () -> void
       def said: (Symbol kind, ?String text) -> Said
+      def copyable: (String text) -> void
       def tool: (String name, Hash[String, LLM::json] arguments, ?began: Float?) -> Tool
       def write: (Said | Tool entry, Integer from, Array[Scrollback::Line] lines) -> void
       def finished: (Tool tool, Tools::Result result) -> void

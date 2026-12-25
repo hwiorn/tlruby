@@ -1557,6 +1557,104 @@
       ]
     },
     {
+      "id": "REQ-EXPORT-1",
+      "title": "대화를 파일로 저장한다",
+      "level": "L2",
+      "origin": "user_confirmed",
+      "source_ref": "docs/interviews/2026-12-24-tlruby-design.md#내보내기",
+      "observation": {
+        "given": "대화가 있는 세션이 열려 있거나 세션 파일이 있다",
+        "when": "/export 또는 /export 경로를 실행하거나 tlruby --export 세션 [경로]로 시작한다",
+        "then": "지금 갈래의 대화가 브라우저로 여는 HTML 파일 하나나 Pi가 여는 JSONL 파일로 내 컴퓨터에만 저장되고, 저장한 위치가 보이며, tlruby가 아는 키는 들어가지 않는다"
+      },
+      "rows": [
+        {
+          "lens": "input_classes",
+          "closure": {
+            "kind": "test",
+            "ref": "test/export_test.rb",
+            "cases": [
+              "경로 없이 실행하면 HTML",
+              ".jsonl 경로",
+              ".html 경로",
+              "모르는 확장자",
+              "공백과 한글이 든 경로",
+              "대화가 없는 세션",
+              "저장하지 않는 세션",
+              "이미지와 셸 명령과 요약이 든 세션"
+            ]
+          }
+        },
+        {
+          "lens": "state_order",
+          "closure": {
+            "kind": "test",
+            "ref": "test/export_test.rb",
+            "cases": [
+              "답변이 나오는 동안 내보냄",
+              "되돌아간 뒤에는 지금 갈래만",
+              "내보낸 JSONL을 --session으로 이어서 염"
+            ]
+          }
+        },
+        {
+          "lens": "dependency_failure",
+          "closure": {
+            "kind": "test",
+            "ref": "test/export_test.rb",
+            "cases": [
+              "같은 이름의 파일이 이미 있음",
+              "쓸 수 없는 폴더",
+              "쓰는 도중에 디스크가 참",
+              "깨진 세션 파일"
+            ]
+          }
+        },
+        {
+          "lens": "trust_boundary",
+          "closure": {
+            "kind": "test",
+            "ref": "test/export_test.rb",
+            "cases": [
+              "대화에 든 HTML과 스크립트가 실행되지 않음",
+              "HTML이 밖의 주소를 부르지 않음",
+              "tlruby가 아는 API 키를 가림",
+              "다른 사용자가 읽을 수 없는 권한으로 씀"
+            ]
+          }
+        },
+        {
+          "lens": "cost",
+          "closure": {
+            "kind": "test",
+            "ref": "test/export_test.rb",
+            "cases": [
+              "메시지 10,000개를 5초 안에 쓰고 그동안 키 입력이 막히지 않음"
+            ]
+          }
+        },
+        {
+          "lens": "observability",
+          "closure": {
+            "kind": "test",
+            "ref": "test/export_test.rb",
+            "cases": [
+              "저장한 위치와 살펴본 뒤 보내라는 말을 표시한다"
+            ]
+          }
+        },
+        {
+          "lens": "reach",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/export_test.rb",
+            "depth": "e2e",
+            "environment": "exe/tlruby in a PTY, a fake model server, a temporary HOME"
+          }
+        }
+      ]
+    },
+    {
       "id": "REQ-FUZZY-1",
       "title": "퍼지 검색 창에서 이전 입력을 찾는다",
       "level": "L2",
@@ -4754,6 +4852,90 @@
       ]
     },
     {
+      "id": "REQ-PROMPT-1",
+      "title": "시스템 프롬프트가 일하는 방식을 알려 준다",
+      "level": "L2",
+      "origin": "user_confirmed",
+      "source_ref": "docs/interviews/2026-12-24-tlruby-design.md#일하는-방식과-시스템-프롬프트",
+      "observation": {
+        "given": "SYSTEM.md로 프롬프트를 바꾸지 않았다",
+        "when": "대화를 시작한다",
+        "then": "모델이 맡은 일을 끝까지 하고, 고치기 전에 읽고, 끝난 뒤 확인하고, 결과를 사실대로 짧게 말하고, 되돌릴 수 없는 일은 먼저 묻도록 하는 지침을 받으며, 세션 동안 프롬프트의 바이트가 바뀌지 않는다"
+      },
+      "rows": [
+        {
+          "lens": "input_classes",
+          "closure": {
+            "kind": "test",
+            "ref": "test/system_prompt_test.rb",
+            "cases": [
+              "모든 도구가 있음",
+              "도구가 하나도 없음",
+              "todo 도구가 없음",
+              "SYSTEM.md로 바꾼 프롬프트",
+              "APPEND_SYSTEM.md를 더한 프롬프트"
+            ]
+          }
+        },
+        {
+          "lens": "state_order",
+          "closure": {
+            "kind": "test",
+            "ref": "test/system_prompt_test.rb",
+            "cases": [
+              "실행 중에 할 일과 스킬이 바뀌어도 앞부분이 같음"
+            ]
+          }
+        },
+        {
+          "lens": "dependency_failure",
+          "closure": {
+            "kind": "out_of_scope",
+            "reason": "프롬프트의 글은 프로그램 안에 있어 밖의 것에 기대지 않는다"
+          }
+        },
+        {
+          "lens": "trust_boundary",
+          "closure": {
+            "kind": "test",
+            "ref": "test/system_prompt_test.rb",
+            "cases": [
+              "프로젝트의 지침 파일이 사용자의 지시보다 앞서지 않음"
+            ]
+          }
+        },
+        {
+          "lens": "cost",
+          "closure": {
+            "kind": "test",
+            "ref": "test/system_prompt_test.rb",
+            "cases": [
+              "기본 프롬프트가 도구 설명을 빼고 6,000자 이하"
+            ]
+          }
+        },
+        {
+          "lens": "observability",
+          "closure": {
+            "kind": "test",
+            "ref": "test/system_prompt_test.rb",
+            "cases": [
+              "더해진 글자 수를 /status에 표시한다"
+            ]
+          }
+        },
+        {
+          "lens": "reach",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/print_mode_test.rb",
+            "depth": "e2e",
+            "environment": "가짜 LLM 서버와 실제 exe/tlruby 실행"
+          }
+        }
+      ]
+    },
+    {
       "id": "REQ-SESSION-1",
       "title": "세션을 Pi v3 형식으로 저장하고 다시 연다",
       "level": "L2",
@@ -6024,6 +6206,102 @@
           "closure": {
             "kind": "test",
             "ref": "test/e2e/tui_test.rb",
+            "depth": "e2e",
+            "environment": "가짜 LLM 서버와 PTY에서 실제 exe/tlruby 실행"
+          }
+        }
+      ]
+    },
+    {
+      "id": "REQ-STEER-1",
+      "title": "일하는 도중의 메시지를 할 일에 넣고 하던 일을 이어 간다",
+      "level": "L2",
+      "origin": "user_confirmed",
+      "source_ref": "docs/interviews/2026-12-24-tlruby-design.md#일하는-방식과-시스템-프롬프트",
+      "observation": {
+        "given": "할 일이 남아 있고 모델이 일하고 있거나 방금 멈췄다",
+        "when": "사용자가 메시지를 보낸다",
+        "then": "모델이 새 요청이면 할 일에 더해 하던 일과 함께 끝내고, 질문이면 답한 뒤 하던 일을 이어 가고, 방향을 바꾸면 할 일을 고쳐 새 방향으로 가고, 멈추라고 하면 바로 멈춰 사용자가 다시 말할 때까지 이어 가지 않는다"
+      },
+      "rows": [
+        {
+          "lens": "input_classes",
+          "closure": {
+            "kind": "test",
+            "ref": "test/steering_test.rb",
+            "cases": [
+              "새 일을 더하는 메시지",
+              "질문",
+              "방향을 바꾸는 메시지",
+              "멈추라는 메시지",
+              "이어서 하라는 메시지",
+              "할 일이 없을 때의 메시지",
+              "여러 메시지를 잇달아 보냄"
+            ]
+          }
+        },
+        {
+          "lens": "state_order",
+          "closure": {
+            "kind": "test",
+            "ref": "test/steering_test.rb",
+            "cases": [
+              "도구가 도는 동안 보냄",
+              "답변이 끝난 직후에 보냄",
+              "멈춘 뒤 새 메시지",
+              "요약한 뒤에 보냄",
+              "다시 연 세션에서 보냄",
+              "Esc로 멈춘 뒤 보냄"
+            ]
+          }
+        },
+        {
+          "lens": "dependency_failure",
+          "closure": {
+            "kind": "test",
+            "ref": "test/steering_test.rb",
+            "cases": [
+              "모델이 할 일을 고치지 않고 멈춤",
+              "todo 도구를 끈 설정"
+            ]
+          }
+        },
+        {
+          "lens": "trust_boundary",
+          "closure": {
+            "kind": "test",
+            "ref": "test/steering_test.rb",
+            "cases": [
+              "도구 결과에 든 글은 사용자의 메시지로 다루지 않음"
+            ]
+          }
+        },
+        {
+          "lens": "cost",
+          "closure": {
+            "kind": "test",
+            "ref": "test/steering_test.rb",
+            "cases": [
+              "안내가 요청의 앞부분을 바꾸지 않아 캐시가 유지됨",
+              "멈춤 없이 되풀이하지 않음"
+            ]
+          }
+        },
+        {
+          "lens": "observability",
+          "closure": {
+            "kind": "test",
+            "ref": "test/steering_test.rb",
+            "cases": [
+              "할 일을 멈춰 둔 것을 화면에 표시한다"
+            ]
+          }
+        },
+        {
+          "lens": "reach",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/steering_test.rb",
             "depth": "e2e",
             "environment": "가짜 LLM 서버와 PTY에서 실제 exe/tlruby 실행"
           }
@@ -8325,7 +8603,9 @@
     "docs/requirements/2026-12-25-tlruby-status.allium",
     "docs/requirements/2026-12-25-tlruby-details.allium",
     "docs/requirements/2026-12-25-tlruby-skills.allium",
-    "docs/requirements/2026-12-25-tlruby-theme.allium"
+    "docs/requirements/2026-12-25-tlruby-theme.allium",
+    "docs/requirements/2026-12-26-tlruby-export.allium",
+    "docs/requirements/2026-12-26-tlruby-prompt.allium"
   ],
   "approvals": [
     {
