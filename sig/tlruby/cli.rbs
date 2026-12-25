@@ -51,6 +51,7 @@ module TLRuby
       @limits: Agent::Limits?
       @retries: LLM::Retry::Settings?
       @home: String
+      @profile: Profile
       @plugins: Array[TLRuby::Plugin::_Plugin]
       @app: TUI::App?
       @notices: TUI::Notices?

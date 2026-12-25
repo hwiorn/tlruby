@@ -1,0 +1,182 @@
+module TLRuby
+  # Copies chosen parts of another agent folder, Pi's or another profile's.
+  class FolderImport
+    class Refused < StandardError
+    end
+
+    class Left < StandardError
+    end
+
+    class Full < StandardError
+    end
+
+    MARKER: String
+    STAGING: String
+    CHOSEN: Array[Symbol]
+    SETTINGS_FILES: Array[String]
+    PROMPT_FILES: Array[String]
+    # untyped: a value of parsed JSON, of any shape until the check has run.
+    SHARED: Hash[String, ^(untyped) -> boolish]
+    NOT_TAKEN: Hash[String, String]
+    PRIVATE: Array[String]
+    CONTROL: Regexp
+    HEADER_BYTES: Integer
+
+    class Item
+      attr_reader name: String
+      attr_reader reason: String?
+
+      def self.new: (name: String, reason: String?) -> Item
+      def initialize: (name: String, reason: String?) -> void
+    end
+
+    class Part
+      attr_reader key: Symbol
+      attr_reader names: Array[String]
+      attr_reader chosen: bool
+
+      def self.new: (key: Symbol, names: Array[String], chosen: bool) -> Part
+      def initialize: (key: Symbol, names: Array[String], chosen: bool) -> void
+    end
+
+    class Sessions
+      attr_reader count: Integer
+      attr_reader bytes: Integer
+
+      def self.new: (count: Integer, bytes: Integer) -> Sessions
+      def initialize: (count: Integer, bytes: Integer) -> void
+    end
+
+    class Found
+      attr_reader folder: String
+      attr_reader file: String
+      attr_reader path: String
+      attr_reader bytes: Integer
+
+      def self.new: (folder: String, file: String, path: String, bytes: Integer) -> Found
+      def initialize: (folder: String, file: String, path: String, bytes: Integer) -> void
+    end
+
+    class Offer
+      attr_reader source: String
+      attr_reader parts: Array[Part]
+      attr_reader here: Sessions
+      attr_reader all: Sessions
+      attr_reader elsewhere: String?
+
+      def self.new: (source: String, parts: Array[Part], here: Sessions, all: Sessions, elsewhere: String?) -> Offer
+      def initialize: (source: String, parts: Array[Part], here: Sessions, all: Sessions, elsewhere: String?) -> void
+      def lines: () -> Array[String]
+
+      private
+
+      def summary: (Part part) -> String
+      def counted: (Integer count, String word) -> String
+      def unchosen: (bool chosen) -> String?
+      def sessions_line: () -> String
+    end
+
+    class Report
+      attr_reader taken: Array[Item]
+      attr_reader skipped: Array[Item]
+
+      @complete: bool
+
+      def initialize: () -> void
+      def complete?: () -> bool
+      def take: (String name) -> void
+      def skip: (String name, String reason) -> void
+      def stop: (String name, String reason) -> void
+      def lines: () -> Array[String]
+    end
+
+    @source: String
+    @target: String
+    @kind: Symbol
+    @cwd: String
+    @home: String
+    @env: Config::_Env
+    NO_ENVIRONMENT: Hash[String, String]
+    @uid: Integer
+    @staging: String?
+
+    def self.pi_folder: (String home, Config::_Env env, String cwd) -> String?
+    def self.ask?: (source: String?, target: String?, screen: bool) -> bool
+    def self.answered: (String target) -> String?
+    def self.size: (Integer bytes) -> String
+    # untyped: a value of parsed JSON, checked here before it is copied.
+    def self.retry?: (untyped value) -> bool
+
+    def initialize: (source: String, target: String, kind: Symbol, cwd: String, ?home: String, ?env: Config::_Env,
+                     ?uid: Integer) -> void
+    def offer: () -> Offer?
+    def import: (Array[Symbol] parts, ?sessions: Symbol?) -> Report
+
+    private
+
+    def copy_parts: (Array[Symbol] parts, Report report) -> void
+    def unit: (Report report, String name) { () -> void } -> void
+    def canonical: (String path) -> String
+    def inside?: (String path, String root) -> bool
+    def separate: () -> void
+    def readable: (String path) -> String?
+    def present: (String path) -> String?
+    def destination: (String relative) -> String
+    def there?: (String path) -> bool
+    def fresh: () -> String
+    def discard: () -> void
+    def write: (String path, String content, Integer mode) -> void
+    def publish: (String staged, String path) -> void
+    def replace: (String path, String content, ?Integer? mode) -> void
+    def bytes: (String path) -> String
+    # untyped: parsed JSON of any shape; each reader checks the entry it uses.
+    def object: (String path, ?String problem) -> Hash[String, untyped]
+    # untyped: parsed JSON of any shape; each reader checks the entry it uses.
+    def own: (String relative, String path) -> Hash[String, untyped]
+    def entries: (String folder) -> Array[String]
+    def listed: (String from) -> Array[String]
+    def sessions_elsewhere: () -> String?
+    def sessions_setting: () -> String?
+    def present_names: (Array[String] names) -> Array[String]
+    def instruction_names: () -> Array[String]
+    def unprintable?: (String name) -> bool
+    def copy_settings: (Report report) -> void
+    # untyped: parsed JSON of any shape, copied as it is once checked.
+    def new_settings: (Hash[String, untyped] theirs, Hash[String, untyped] mine, Report report) -> Hash[String, untyped]
+    # untyped: a value of parsed JSON, walked whatever its shape.
+    def without_secrets: (String key, untyped value, Report report) -> untyped
+    # untyped: a value of parsed JSON, checked here before it is copied.
+    def refusal: (String key, untyped value) -> String?
+    # untyped: a value of parsed JSON, walked whatever its shape.
+    def scrub: (untyped value, Array[String] taken, ?String? at) -> untyped
+    # untyped: a value of parsed JSON of any shape.
+    def secret?: (untyped value) -> bool
+    # untyped: a value of parsed JSON of any shape.
+    def reads_source?: (untyped value) -> bool
+    def copy_models: (Report report, bool with_keys) -> void
+    def left_out: (Array[String] taken, bool with_keys, Report report) -> void
+    def copy_keyboard: (Report report) -> void
+    def copy_entries: (String folder, Report report) -> void
+    def copy_instructions: (Report report) -> void
+    def add: (String name, String from, Report report) -> void
+    def copy: (String from, String to, String name, Report report, Array[String] walked) -> void
+    def copy_folder: (String from, String to, String name, Report report, Array[String] walked) -> void
+    def private?: (String path) -> bool
+    def credentials: (Report report) -> Hash[String, String]
+    # untyped: one entry of parsed JSON, of any shape until it is checked.
+    def each_provider: (String file, String? under) { (String provider, untyped entry) -> void } -> void
+    def model_keys: (Hash[String, String] found, Report report) -> void
+    # untyped: one entry of parsed JSON, checked here.
+    def not_a_key: (untyped entry) -> String?
+    def providers_with_a_model_key: () -> Array[String]
+    def copy_keys: (Array[String] had, Report report) -> void
+    def found_sessions: (Report report) -> Array[Found]
+    def sessions_in: (String root, String folder, Array[Found] found, Report report) -> void
+    def total: (Array[Found] found) -> Sessions
+    def copy_sessions: (Symbol which, Report report) -> void
+    def tell_sessions: (Hash[Symbol, Integer] tally, Report report) -> void
+    def copy_session: (Found file, Hash[String, bool] ids, Hash[Symbol, Integer] tally, Report report) -> void
+    def session_id: (String line) -> String?
+    def ids_in: (String folder) -> Hash[String, bool]
+  end
+end

@@ -429,8 +429,7 @@ class ModelsCustomTest < Minitest::Test
   def test_an_api_key_of_the_command_line_is_for_the_provider_the_run_started_with
     with_models_json(lab) do |home, load|
       args = TLRuby::CLI::Args.parse(["--api-key", "from-the-line", "--model", "claude-opus-5-5"])
-      choice = TLRuby::CLI::Choice.new(args, config: load.call, home: home, cwd: home, tools: [],
-                                             warnings: StringIO.new)
+      choice = TLRuby::CLI::Choice.new(args, config: load.call, cwd: home, tools: [], warnings: StringIO.new)
 
       choice.model(nil)
 

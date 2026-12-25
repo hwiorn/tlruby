@@ -123,11 +123,17 @@ class SessionInteropTest < Minitest::Test
 
   def test_pi_continues_a_session_tlruby_wrote
     path = File.join(@project, "talk.jsonl")
+    # The header then records a branch, which Pi does not know of.
+    FileUtils.mkdir_p(File.join(@project, ".git"))
+    File.write(File.join(@project, ".git", "HEAD"), "ref: refs/heads/feature/interop\n")
     FakeLLM.run(*first_turn("tlruby saw it"), FakeLLM.reply(FakeLLM.text_events("pi goes on")),
                 FakeLLM.reply(FakeLLM.text_events("back again"))) do |url, server|
       continue_with_tlruby(url, path, "look at dot.png")
+      header = File.readlines(path).first
 
+      assert_equal "feature/interop", JSON.parse(header)["gitBranch"]
       assert_equal "pi goes on\n", pi(url, "--session", path, "-p", "what did you see?")
+      assert_equal header, File.readlines(path).first, "Pi did not keep the header as it was"
       assert_history(server.requests.last)
       assert_includes said(server.requests.last), "tlruby saw it"
 

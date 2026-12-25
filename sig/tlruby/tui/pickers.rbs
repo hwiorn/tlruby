@@ -8,9 +8,6 @@ module TLRuby
         def initialize: (String provider, String id) -> void
       end
 
-      def self.sessions: () -> Picker
-      def self.load: (Picker picker, Session::List list, Integer count, now: Time, ?current: String?) -> void
-      def self.session: (Session::List::Info info, Time now, String? current) -> Picker::Item
       def self.models: (Array[Model] models, ?current: Model?, ?query: String) -> Picker
       def self.thinking: (Array[String] levels, ?current: String?) -> Picker
       def self.branches: (Array[Session::Branches::Row] rows) -> Picker

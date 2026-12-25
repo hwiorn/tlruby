@@ -1,0 +1,55 @@
+module TLRuby
+  # One folder of settings, keys, sessions and logs, and the name it goes by.
+  class Profile
+    class Refused < StandardError
+    end
+
+    DEFAULT: String
+    NAME: Regexp
+    NAME_BYTES: Integer
+    STAGING: String
+
+    @home: String
+
+    attr_reader name: String
+    attr_reader folder: String?
+    attr_reader notices: Array[String]
+
+    def self.select: (home: String, env: Config::_Env, ?option: String?, ?cwd: String) -> Profile
+    def self.names: (String home) -> Array[String]
+    def self.expand: (String path, String home, String cwd) -> String
+    def self.session_folder_name: (String cwd) -> String
+    def self.printable: (String text) -> String
+    def self.shown: (String path, String home) -> String
+    def self.reason: (SystemCallError error) -> String
+    def self.sweep: (String root, String prefix) -> void
+
+    private
+
+    def self.checked: (String text) -> String
+    def self.name?: (String name) -> bool
+    def self.listed?: (String root, String entry) -> bool
+    def self.running?: (Integer pid) -> bool
+
+    public
+
+    def initialize: (String name, home: String, env: Config::_Env, cwd: String) -> void
+    def default?: () -> bool
+    def label: () -> String?
+    def reopen_arguments: () -> String?
+    def exist?: () -> bool
+    def session_folder: (String cwd) -> String?
+    def shown: (?String? file) -> String
+    def check: () -> void
+    def similar: () -> Array[String]
+    def missing: (?screen: bool) -> String
+    def create: () ?{ (String staging) -> void } -> void
+
+    private
+
+    def stage: (String root) -> String
+    def close?: (String one, String other) -> bool
+    def distance: (String one, String other) -> Integer
+    def step: (Array[Array[Integer]] rows, String from, String to, Integer i, Integer j) -> Integer
+  end
+end

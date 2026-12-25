@@ -24,7 +24,7 @@ module TLRuby
       # user should know. +key_source+ names where the key was read from, and
       # +instructions+ lists the instruction files that were read, for /status.
       def initialize(args, config:, choice:, kernel:, chosen:, setup:, folder:, custom:, append:, limits:, retries:,
-                     home:, warnings:, notice:, key_source:, instructions:)
+                     home:, warnings:, notice:, key_source:, instructions:, agent: nil)
         @args = args
         @config = config
         @choice = choice
@@ -42,6 +42,8 @@ module TLRuby
         @prompt = setup.system_prompt
         @folder = folder
         @home = home
+        # The profile's folder, where the sessions of other folders are.
+        @profile_folder = agent
         # With --resume, what --model and --name say is for the session that is
         # still to be chosen.
         @choosing = args.resume? && !args.resume
@@ -122,10 +124,13 @@ module TLRuby
         Fiber.blocking { Session::Branches.fork(@session, id, cwd: @cwd, warnings: @warnings, folder: written) }
       end
 
-      # The sessions of this folder, or nil where none are kept.
-      def saved
+      # The sessions of this folder or, with +everywhere+, of every folder, in
+      # +order+ (:used or :created), or nil where none are kept.
+      def saved(everywhere: false, order: :used)
         folder = @folder or return
-        Session::List.new(File.directory?(folder) ? File.realpath(folder) : folder, cwd: @cwd)
+        folder = File.realpath(folder) if File.directory?(folder)
+        Session::List.browse(folder, cwd: @cwd, chosen: !@choice.session_folder.nil?, everywhere: everywhere,
+                                     order: order)
       end
 
       # What was saved for this folder, newest first.
@@ -134,7 +139,9 @@ module TLRuby
       # The file of the session +argument+ names, looked up as --resume does.
       def find(argument)
         folder = @folder if @choice.session_folder
-        Fiber.blocking { Session::List.find(argument, home: @home, cwd: @cwd, folder: folder) }
+        Fiber.blocking do
+          Session::List.find(argument, home: @home, cwd: @cwd, folder: folder, agent: @profile_folder)
+        end
       end
 
       # Goes on with +store+, with the model it was held with, and releases the

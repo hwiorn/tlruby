@@ -2,17 +2,19 @@ module TLRuby
   module TUI
     class App
       class Window
-        attr_reader picker: Picker
+        attr_reader picker: Picker | SessionBrowser
         attr_reader choose: ^(untyped value) -> void # untyped: what an item of the list stands for
 
-        def initialize: (Picker picker, ^(untyped value) -> void choose) -> void # untyped: as above
+        def initialize: (Picker | SessionBrowser picker, ^(untyped value) -> void choose) -> void # untyped: as above
       end
 
-      LOADED_AT_ONCE: Integer
+      @reading: SessionBrowser?
+
       WINDOW_KEYS: Array[String]
       SUGGESTION_KEYS: Array[String]
 
       def session: () -> Session::Store
+      def profile: () -> String?
       def models: () -> Array[Pickers::Model]
       def use_model: (Pickers::Model model) -> void
       def open_models: (String query) -> void
@@ -36,7 +38,7 @@ module TLRuby
       def close_menu: () -> void
       def leave_window: () -> void
       def send_held_prompts: () -> void
-      def choose: (Picker picker) { (untyped value) -> void } -> void # untyped: what an item stands for
+      def choose: (Picker | SessionBrowser picker) { (untyped value) -> void } -> void # untyped: what an item stands for
       def window_key: (Symbol | String name, Array[Symbol] modifiers, String? typed) -> void
       def chosen: (Window window) -> void
       def attempt: () { () -> void } -> void
@@ -44,8 +46,9 @@ module TLRuby
       def suggest_again: (String? action) -> void
       def cycle_model: (Integer by) -> void
       def show_model: () -> void
-      def read_sessions: (Picker picker, Session::List list) -> void
-      def load_sessions: (Picker picker, Session::List list) -> void
+      def read_browser: (SessionBrowser browser) -> void
+      def browse: (Window window, SessionBrowser browser, Array[String] found, String? typed) -> void
+      def close_window: () -> void
       def resume_at: (String path) -> void
       def fork_from: (String id) -> void
       def go_back_to: (String id, String? current, ?rewinding: bool) -> void

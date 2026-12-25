@@ -1,0 +1,16 @@
+module TLRuby
+  module Session
+    module GitBranch
+      LIMIT: Integer
+      HEAD: Regexp
+
+      def self.of: (String directory) -> String?
+
+      private
+
+      def self.find: (String directory) -> String?
+      def self.linked: (String dot) -> String?
+      def self.read: (String path) -> String?
+    end
+  end
+end

@@ -1208,6 +1208,185 @@ class TUIEndToEndTest < Minitest::Test
     end
   end
 
+  # ledger: REQ-PROFILE-2 reach
+  def test_a_profile_that_is_not_there_is_asked_about_made_and_used
+    with_saved_session do |home, project|
+      with_screen(args: ["--profile", "work"], home: home, project: project) do |screen, _server|
+        screen.wait_for('There is no profile "work".', "the missing profile was not asked about")
+        screen.wait_for("Create it?")
+        screen.type("y")
+        screen.wait_for("Start work with", "no choice of how to start the profile")
+        screen.key(:enter)
+        ready(screen)
+        screen.wait_for("profile work", "the status line does not name the profile")
+        saved_in_profile(home, project, "work", id: OTHER, asked: "work question", answer: "work answer")
+        ask(screen, "hi")
+        answered(screen, "ok")
+        ask(screen, "/status")
+        screen.wait_for("Profile: work")
+        ask(screen, "/resume #{OTHER}")
+        answered(screen, "work answer")
+        quit(screen)
+
+        assert_includes screen.output, "tlruby --profile work --resume"
+      end
+      assert_path_exists File.join(home, ".tlruby", "profiles", "work", "sessions")
+    end
+  end
+
+  # ledger: REQ-PROFILE-2 reach
+  def test_declining_a_new_profile_makes_nothing_and_ends
+    with_home do |home|
+      with_screen(args: ["--profile", "play"], home: home) do |screen, server|
+        screen.wait_for("Create it?")
+        screen.key(:enter)
+
+        assert_equal 1, left(screen)
+        assert_includes screen.output, "Profile play was not made."
+        assert_empty server.requests
+      end
+      refute_path_exists File.join(home, ".tlruby", "profiles", "play")
+    end
+  end
+
+  # A Pi folder with settings, a key and one session of +project+.
+  def pi_folder(home, project)
+    pi = File.join(home, ".pi", "agent")
+    real = File.realpath(project)
+    sessions = File.join(pi, "sessions", TLRuby::Profile.session_folder_name(real))
+    FileUtils.mkdir_p(sessions, mode: 0o700)
+    File.write(File.join(pi, "settings.json"), JSON.generate(defaultModel: "claude-haiku-4-5"))
+    File.write(File.join(pi, "auth.json"), JSON.generate(anthropic: { type: "api_key", key: "sk-from-pi" }),
+               perm: 0o600)
+    write_session(File.join(sessions, "2025-01-01T00-00-00-000Z_#{OTHER}.jsonl"), header(real, id: OTHER),
+                  entry("message", "u1", nil, message: spoken_by("user", "pi question")),
+                  entry("message", "a1", "u1", message: spoken_by("assistant", "pi answer", stopReason: "stop",
+                                                                 provider: "anthropic", model: MODEL,
+                                                                 api: "anthropic-messages")))
+  end
+
+  def with_pi_folder
+    with_home do |home|
+      Dir.mktmpdir("tlruby-project") do |project|
+        pi_folder(home, project)
+        yield home, project
+      end
+    end
+  end
+
+  # ledger: REQ-PI-1 reach
+  # ledger: REQ-PI-2 reach
+  # ledger: REQ-PI-3 reach
+  def test_the_first_run_imports_what_is_marked_from_pi
+    with_pi_folder do |home, project|
+      with_screen(home: home, project: project) do |screen, server|
+        screen.wait_for("Import from Pi's folder ~/.pi/agent?", "the first run did not ask about Pi")
+        screen.type("y")
+        screen.wait_for("[ ] keys", "the keys are not offered apart")
+        screen.type(DOWN)
+        screen.type(" ")
+        screen.wait_for("[x] keys")
+        screen.key(:enter)
+        screen.wait_for("Import sessions too?")
+        screen.type(DOWN)
+        screen.key(:enter)
+        ready(screen)
+        screen.wait_for("Imported: settings.json defaultModel")
+        ask(screen, "hi")
+        answered(screen, "ok")
+
+        assert_equal "claude-haiku-4-5", server.requests.last.json["model"]
+        assert_equal "sk-from-pi", server.requests.last.headers["x-api-key"]
+        ask(screen, "/resume #{OTHER}")
+        answered(screen, "pi answer")
+        quit(screen)
+
+        refute_includes screen.output, "sk-from-pi"
+      end
+      with_screen(home: home, project: project) do |screen, _server|
+        ready(screen)
+        refute_includes screen.output, "Import from Pi"
+        quit(screen)
+      end
+    end
+  end
+
+  def test_import_pi_asks_reports_and_ends
+    with_pi_folder do |home, project|
+      with_screen(args: ["--import-pi"], home: home, project: project) do |screen, server|
+        screen.wait_for("[x] settings", "--import-pi did not ask what to take")
+        screen.key(:enter)
+        screen.wait_for("Import sessions too?")
+        screen.key(:enter)
+
+        assert_equal 0, left(screen)
+        assert_includes screen.output, "Imported: settings.json defaultModel"
+        assert_empty server.requests
+      end
+      assert_path_exists File.join(home, ".tlruby", "agent", "settings.json")
+      refute_path_exists File.join(home, ".tlruby", "agent", "auth.json")
+    end
+  end
+
+  # ledger: REQ-TUI-13 reach
+  def test_wsl_has_the_windows_keys_and_the_start_hint_shows_the_keys_in_use
+    with_home do |home|
+      FileUtils.mkdir_p(File.join(home, ".tlruby", "agent"), mode: 0o700)
+      File.write(File.join(home, ".tlruby", "agent", "keybindings.json"),
+                 JSON.generate("tui.input.newLine" => "ctrl+j"))
+      with_screen(home: home, env: { "WSL_DISTRO_NAME" => "Ubuntu" }) do |screen, _server|
+        ready(screen)
+        screen.wait_for("enter send · ctrl+j new line · esc interrupt", "the hint does not show the keys in use")
+        screen.type("\x06")
+        screen.wait_for("Find:", "ctrl+f did not search the conversation under WSL")
+        screen.key(:esc)
+        screen.wait_gone("Find:")
+        quit(screen)
+      end
+    end
+  end
+
+  # ledger: REQ-TUI-14 reach
+  def test_the_details_and_the_transcript_of_a_saved_session_are_shown
+    with_saved_session do |home, project|
+      FileUtils.mkdir_p(File.join(project, ".git"))
+      File.write(File.join(project, ".git", "HEAD"), "ref: refs/heads/feature/details\n")
+      with_screen(says("new-answer"), home: home, project: project) do |screen, server|
+        ready(screen)
+        ask(screen, "new question")
+        answered(screen, "new-answer")
+        ask(screen, "/new")
+        screen.wait_gone("new-answer")
+        ask(screen, "/resume")
+        screen.wait_for("new question", "the session's details were not shown")
+        screen.type("\x05")
+        screen.wait_for("Branch", "the session's details were not shown")
+        screen.wait_for("feature/details")
+        screen.type("\x14")
+        screen.wait_for("Read only", "the transcript was not opened")
+        screen.wait_for("new-answer")
+        screen.key(:esc)
+        screen.wait_for("Resume session", "esc did not go back to the list")
+        screen.key(:esc)
+        screen.wait_gone("Resume session")
+        quit(screen)
+
+        assert_equal 1, server.requests.size
+      end
+    end
+  end
+
+  def saved_in_profile(home, project, name, id:, asked:, answer:)
+    real = File.realpath(project)
+    folder = File.join(home, ".tlruby", "profiles", name, "sessions", TLRuby::Profile.session_folder_name(real))
+    FileUtils.mkdir_p(folder, mode: 0o700)
+    write_session(File.join(folder, "2025-01-01T00-00-00-000Z_#{id}.jsonl"), header(real, id: id),
+                  entry("message", "u1", nil, message: spoken_by("user", asked)),
+                  entry("message", "a1", "u1", message: spoken_by("assistant", answer, stopReason: "stop",
+                                                                 provider: "anthropic", model: MODEL,
+                                                                 api: "anthropic-messages")))
+  end
+
   # The text of the message a request ends with.
   def said(request) = request.json.fetch("messages").last.fetch("content").filter_map { |block| block["text"] }.join
 end

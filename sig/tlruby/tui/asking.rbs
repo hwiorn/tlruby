@@ -1,0 +1,27 @@
+module TLRuby
+  module TUI
+    # Asks questions on the screen before a conversation starts.
+    class Asking
+      WAIT_SECONDS: Float
+
+      @screen: Screen
+      @input: IO
+      @signals: IO
+      @keys: Keybindings
+
+      def self.open: [T] (Screen screen, IO input, keys: Keybindings) { (Asking) -> T } -> T
+      def initialize: (Screen screen, IO input, IO signals, Keybindings keys) -> void
+      def yes?: (String heading) -> bool
+      def choose: (String heading, Array[[String, Symbol]] choices) -> Symbol?
+      def several: (String heading, Array[Checklist::choice] choices) -> Array[Symbol]?
+
+      private
+
+      def chosen?: (Picker | Checklist window) -> bool
+      # untyped: an event of the gem, which differs by its type
+      def take: (Picker | Checklist window, Hash[Symbol, untyped] event) -> Picker::outcome?
+      def draw: (Picker | Checklist window) -> void
+      def signalled: () -> void
+    end
+  end
+end

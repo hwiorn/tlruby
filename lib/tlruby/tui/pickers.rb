@@ -23,27 +23,6 @@ module TLRuby
         end
       end
 
-      # The resume list, empty until load fills it. +current+ is the file of the
-      # session in use, and the value of an item is a session's file.
-      def self.sessions
-        Picker.new(heading: "Resume session", side: :right, empty: "No sessions found", loading: true)
-      end
-
-      # Reads up to +count+ more sessions into +picker+, so that the list is
-      # shown before every file is read.
-      def self.load(picker, list, count, now:, current: nil)
-        picker.add(list.read(count).map { |info| session(info, now, current) })
-        picker.loading = !list.done?
-        broken = list.broken
-        picker.note = "#{broken} broken session file#{"s" unless broken == 1} skipped" if broken.positive?
-      end
-
-      def self.session(info, now, current)
-        Picker::Item.new(value: info.path, title: info.title, search: info.title,
-                         description: "#{info.messages} #{Session::List.age(info.modified, now)}",
-                         marks: info.path == current ? ["(current)"] : [])
-      end
-
       # +current+ comes first and is marked. +query+ is searched for at once.
       def self.models(models, current: nil, query: "")
         first, rest = models.partition { |model| same?(model, current) }

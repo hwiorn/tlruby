@@ -10,10 +10,11 @@ require "json"
 require_relative "agent/controller"
 require_relative "instructions"
 require_relative "models"
+require_relative "profile"
 require_relative "llm/retry"
 
 module TLRuby
-  # The settings of ~/.tlruby/agent and of the project's .tlruby folder. A
+  # The settings of a profile's folder and of the project's .tlruby folder. A
   # project's files come from whoever wrote the project: they cannot say where
   # requests go, which key they carry or what is run, and they can only tighten
   # limits, retries and the tools that change things.
@@ -212,21 +213,21 @@ module TLRuby
       end
     end
 
-    # The folder of the user's own files under +home+, if there is a home.
-    def self.agent_dir(home) = (File.join(home, ".tlruby", "agent") unless home.empty?)
-
-    def self.load(home:, cwd:, env:, project: true, command_seconds: COMMAND_SECONDS)
-      new(home: home, cwd: cwd, env: env, command_seconds: command_seconds).read(project: project)
+    # +folder+ is the profile's, nil when there is none; only the user chooses
+    # it, never a project.
+    def self.load(home:, cwd:, env:, folder: Profile.select(home: home, env: env, cwd: cwd).folder, project: true,
+                  command_seconds: COMMAND_SECONDS)
+      new(home: home, cwd: cwd, env: env, folder: folder, command_seconds: command_seconds).read(project: project)
     end
 
     # @dynamic default_provider, default_model, default_thinking, user_thinking, default_tools, session_dir
-    # @dynamic retry, limits, motion, mouse, notices, context_files, catalog
+    # @dynamic retry, limits, motion, mouse, notices, context_files, catalog, folder
     attr_reader :default_provider, :default_model, :default_thinking, :user_thinking, :default_tools,
-                :session_dir, :retry, :limits, :motion, :mouse, :notices, :context_files, :catalog
+                :session_dir, :retry, :limits, :motion, :mouse, :notices, :context_files, :catalog, :folder
 
-    def initialize(home:, cwd:, env:, command_seconds:)
+    def initialize(home:, cwd:, env:, folder:, command_seconds:)
       @home = home
-      @agent = Config.agent_dir(home)
+      @folder = folder
       @cwd = cwd
       @env = env
       @secret = Secret.new(env, folder: (home unless home.empty?), seconds: command_seconds)
@@ -238,7 +239,7 @@ module TLRuby
       @motion = DEFAULT_MOTION
       @mouse = true
       @context_files = SystemPrompt::Instructions::Settings.new
-      @catalog = Models::Catalog.new
+      @catalog = Models::Catalog.new(file: shown("models.json"))
     end
 
     # A broken file of the user's stops the run, where Pi warns and goes on:
@@ -273,6 +274,9 @@ module TLRuby
       Models.key?([@keys[provider], @providers.dig(provider, "apiKey")], @secret)
     end
 
+    # The path of +file+ in the profile's folder, as a message shows it.
+    def shown(file) = folder ? Profile.shown(File.join(folder.to_s, file), @home) : file
+
     private
 
     def key_of(provider, api_key)
@@ -281,7 +285,7 @@ module TLRuby
       stored = { "auth.json" => @keys[provider], "models.json" => @providers.dig(provider, "apiKey") }
       stored.each do |file, value|
         found = present(value) && @secret.resolve(value.to_s)
-        return [found, "~/.tlruby/agent/#{file}"] if found
+        return [found, shown(file)] if found
       end
       variable = KEY_VARIABLES[provider]
       found = environment(variable)
@@ -298,8 +302,8 @@ module TLRuby
     end
 
     def user_source(name)
-      agent = @agent
-      Source.new(File.join(agent, name)) if agent
+      kept = folder
+      Source.new(File.join(kept, name)) if kept
     end
 
     # The settings tlruby uses, checked. Pi's other settings are passed over.
@@ -507,7 +511,7 @@ module TLRuby
     end
 
     def catalog_of(source, providers)
-      catalog = Models::Catalog.new(providers)
+      catalog = Models::Catalog.new(providers, file: shown("models.json"))
       catalog.notices.each { |notice| warn("#{source.path}: #{notice}") }
       catalog
     rescue Models::Invalid => error

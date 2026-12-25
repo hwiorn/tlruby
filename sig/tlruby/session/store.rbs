@@ -21,18 +21,18 @@ module TLRuby
       attr_reader header: record
       attr_reader entries: Array[record]
 
-      def self.folder: (String home, String cwd) -> String
+      def self.folder: (String home, String cwd, ?agent: String?) -> String
       def self.create: (String folder, cwd: String, warnings: Kernel::_Warnings, ?id: String?) -> Store
       def self.open: (String path, cwd: String, warnings: Kernel::_Warnings) -> Store
       def self.memory: (cwd: String, ?id: String?) -> Store
       def self.fork: (String source, cwd: String, warnings: Kernel::_Warnings, ?folder: String?, ?id: String?) -> Store
       def self.recent: (String folder, cwd: String) -> String?
       def self.local: (String folder, String id, cwd: String) -> String?
-      def self.find: (String argument, home: String, cwd: String, ?folder: String?) -> String
+      def self.find: (String argument, home: String, cwd: String, ?folder: String?, ?agent: String?) -> String
 
       private
 
-      def self.elsewhere: (String home, String argument) -> [String, record]?
+      def self.elsewhere: (String agent, String argument) -> [String, record]?
       def self.match: (String folder, String argument) -> [String, record]?
       def self.read_records: (String path) -> Array[record]
       def self.headers: (String folder) -> Array[[String, record]]
