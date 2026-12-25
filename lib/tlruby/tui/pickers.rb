@@ -23,27 +23,6 @@ module TLRuby
         end
       end
 
-      # The resume list, empty until load fills it. +current+ is the file of the
-      # session in use, and the value of an item is a session's file.
-      def self.sessions
-        Picker.new(heading: "Resume session", side: :right, empty: "No sessions found", loading: true)
-      end
-
-      # Reads up to +count+ more sessions into +picker+, so that the list is
-      # shown before every file is read.
-      def self.load(picker, list, count, now:, current: nil)
-        picker.add(list.read(count).map { |info| session(info, now, current) })
-        picker.loading = !list.done?
-        broken = list.broken
-        picker.note = "#{broken} broken session file#{"s" unless broken == 1} skipped" if broken.positive?
-      end
-
-      def self.session(info, now, current)
-        Picker::Item.new(value: info.path, title: info.title, search: info.title,
-                         description: "#{info.messages} #{Session::List.age(info.modified, now)}",
-                         marks: info.path == current ? ["(current)"] : [])
-      end
-
       # +current+ comes first and is marked. +query+ is searched for at once.
       def self.models(models, current: nil, query: "")
         first, rest = models.partition { |model| same?(model, current) }
@@ -88,6 +67,22 @@ module TLRuby
         items = messages.map { |id, text| Picker::Item.new(value: id, title: Picker.line(text), search: text) }
         Picker.new(items, heading: "Rewind to before a message", empty: "No message to rewind to",
                           note: "Files on disk are not changed.")
+      end
+
+      # How much of an earlier input its row shows: more than any screen is wide,
+      # so that a long one costs no more to draw than a short one.
+      SHOWN_OF_INPUT = 1000
+
+      # Earlier input, +entries+ the latest first: each on one row with its breaks
+      # marked, searched as it reads and given back as it was. The block says how
+      # an entry that holds pasted things reads.
+      def self.history(entries)
+        items = entries.map do |entry|
+          text = block_given? ? yield(entry) : entry
+          row = text[0, SHOWN_OF_INPUT].to_s.gsub("\n", " ⏎ ")
+          Picker::Item.new(value: entry, title: Picker.line(row), search: text)
+        end
+        Picker.new(items, heading: "Search history", empty: "No earlier input")
       end
 
       # The model +by+ places from +current+, around the ends.

@@ -83,7 +83,12 @@ module TLRuby
       # names is read before, from where it was typed.
       def call
         require_relative "cli/choice"
+        require_relative "cli/onboarding"
         require_relative "session/list"
+        @profile = Onboarding.profile(@args, home: @home, env: @env, input: @input, screen: !@notices.nil?,
+                                             say: @err)
+        # The profile may only have been made just now.
+        CLI.place_log(@reporter, @env, @args.profile)
         here = Dir.pwd
         attached, images = files
         prompts = prompts(attached)
@@ -104,11 +109,11 @@ module TLRuby
       private
 
       def load_config
-        Config.load(home: @home, cwd: Dir.pwd, env: @env, project: !@args.no_approve?)
+        Config.load(home: @home, cwd: Dir.pwd, env: @env, folder: @profile.folder, project: !@args.no_approve?)
       end
 
       def run(config, session, prompts, images, custom, append)
-        choice = Choice.new(@args, config: config, home: @home, cwd: Dir.pwd, tools: @tools, warnings: @err)
+        choice = Choice.new(@args, config: config, cwd: Dir.pwd, tools: @tools, warnings: @err)
         config.notices.each { |notice| choice.say(notice) }
         name = @args.name
         # With a session still to be chosen, the name is for the chosen one.
@@ -122,6 +127,7 @@ module TLRuby
         connection = choice.connection(provider, keyed: needed, model: spec)
         @reporter.log.session_id = session.id
         @reporter.log.add_secret(connection.key)
+        config.written_keys.each { |key| @reporter.log.add_secret(key) }
         if needed && !connection.key
           choice.say(choice.missing_key(provider))
           return 1
@@ -140,14 +146,14 @@ module TLRuby
           retries = @retries || config.retry
           if @notices
             motion = TUI::Motion.new(@env, strength: config.motion)
-            show(prompts, chosen[1], setup, motion: motion, mouse: config.mouse) do |notice|
+            show(prompts, chosen[1], setup, motion: motion, config: config) do |notice|
               Live.new(@args, config: config, choice: choice, kernel: kernel, chosen: chosen, setup: setup,
                               folder: @folder, custom: custom, append: append, limits: limits, retries: retries,
-                              home: @home, warnings: @err, notice: notice, key_source: connection.key_source,
-                              instructions: @instructions, reporter: @reporter)
+                              home: @home, agent: @profile.folder, warnings: @err, notice: notice,
+                              key_source: connection.key_source, instructions: @instructions, reporter: @reporter)
             end
           else
-            converse(prompts, chosen[1], kernel, setup, limits: limits, retries: retries)
+            converse(prompts.map(&:join), chosen[1], kernel, setup, limits: limits, retries: retries)
           end
         ensure
           kernel.plugins.reverse_each { |plugin| kernel.unload(plugin) }
@@ -193,7 +199,7 @@ module TLRuby
       # The first run says once that tools run without asking.
       def introduce
         require_relative "cli/first_run"
-        first = FirstRun.new(@home)
+        first = FirstRun.new(@profile.folder)
         return unless first.due?
 
         @err.puts FirstRun::NOTICE
@@ -202,14 +208,14 @@ module TLRuby
       end
 
       # The full screen, until the user leaves it.
-      def show(prompts, model, setup, motion:, mouse:)
+      def show(prompts, model, setup, motion:, config:)
+        mouse = config.mouse
         app = @app = TUI::App.new(cwd: Dir.pwd, model: model, thinking: setup.thinking, home: @home,
-                                keys: TUI::Keybindings.load(@home, @env), motion: motion, mouse: mouse,
-                                reporter: @reporter)
+                                keys: TUI::Keybindings.load(@home, @env, folder: @profile.folder),
+                                motion: motion, mouse: mouse, profile: @profile.label,
+                                join_pasted_lines: config.join_pasted_lines, reporter: @reporter)
         live = yield ->(text) { app.notice(text) }
         session, history, agent = live.start
-        contents = prompts.map { |prompt| [LLM::Text.new(prompt)] } #: Array[Array[LLM::Text | LLM::Image]]
-        contents.first&.concat(setup.images)
         # untyped: at a terminal the input is an IO, which can be waited for.
         keys = @input #: untyped
         notices = @notices #: TUI::Notices
@@ -218,8 +224,9 @@ module TLRuby
         status = marker.guard do
           last = marker.sweep
           app.notice(last) if last
-          app.run(screen, keys, agent: agent, session: session, history: history, prompts: contents, notices: notices,
-                                first_run: FirstRun.new(@home), context: @listing, live: live, pick_session: choosing?)
+          app.run(screen, keys, agent: agent, session: session, history: history, prompts: prompts, notices: notices,
+                                first_run: FirstRun.new(@profile.folder), context: @listing, live: live,
+                                pick_session: choosing?)
         end
         farewell(app, status)
         status
@@ -241,7 +248,7 @@ module TLRuby
         return if status == 128 + Signal.list.fetch("HUP")
         return @out.puts("No session selected") if app.unpicked?
 
-        command = Session::List.command_to_reopen(app.session, folder: @lookup)
+        command = Session::List.command_to_reopen(app.session, folder: @lookup, profile: @profile.reopen_arguments)
         @out.puts("Resume this session with: #{command}") if command
       end
 
@@ -251,7 +258,7 @@ module TLRuby
         named = @args.resume
         return dir ? Session::Store.create(dir, cwd: cwd, warnings: @err) : unsaved(cwd, nil) unless named
 
-        path = Session::List.find(named, home: @home, cwd: cwd, folder: folder)
+        path = Session::List.find(named, home: @home, cwd: cwd, folder: folder, agent: @profile.folder)
         Session::Store.open(path, cwd: cwd, warnings: @err)
       end
 
@@ -261,11 +268,11 @@ module TLRuby
         id = @args.session_id
         given = @args.session_dir
         folder = given ? File.expand_path(given) : config.session_dir
-        dir = folder || (Session::Store.folder(@home, cwd) unless @home.empty?)
+        dir = folder || @profile.session_folder(cwd)
         # Where the screen looks for the sessions to resume, and where --resume
         # will look when tlruby is started here again.
         @folder = dir
-        @lookup = config.session_dir || (Session::Store.folder(@home, cwd) unless @home.empty?)
+        @lookup = config.session_dir || @profile.session_folder(cwd)
         return Session::Store.memory(cwd: cwd, id: id) if @args.no_session?
 
         return fork_session(cwd, folder, dir) if @args.fork
@@ -274,7 +281,7 @@ module TLRuby
         # An empty name is no name, as in Pi.
         argument = @args.session.to_s
         unless argument.empty?
-          path = Session::Store.find(argument, home: @home, cwd: cwd, folder: folder)
+          path = Session::Store.find(argument, home: @home, cwd: cwd, folder: folder, agent: @profile.folder)
           return Session::Store.open(path, cwd: cwd, warnings: @err)
         end
         dir ? session_in(dir, cwd, id) : unsaved(cwd, id)
@@ -300,7 +307,7 @@ module TLRuby
         id = @args.session_id
         raise Refused, "Session already exists with id '#{id}'" if id && dir && Session::Store.local(dir, id, cwd: cwd)
 
-        source = Session::Store.find(@args.fork.to_s, home: @home, cwd: cwd, folder: folder)
+        source = Session::Store.find(@args.fork.to_s, home: @home, cwd: cwd, folder: folder, agent: @profile.folder)
         Session::Store.fork(source, cwd: cwd, warnings: @err, folder: dir, id: id)
       end
 
@@ -317,34 +324,40 @@ module TLRuby
       end
 
       # Piped text and the @files go in front of the first message, as in Pi.
+      # Each message is in parts: a text, or an image file as [path, type].
       def prompts(attached)
         piped = @input.tty? ? "" : CLI.text(@input.read).strip
         first, *others = @args.messages
-        initial = "#{piped}#{attached}#{first}"
-        initial.empty? ? others : [initial, *others]
+        initial = [piped, *attached, first.to_s].reject { |part| part == "" }
+        later = others.map { |message| [message] } #: Array[Array[String | [String, String]]]
+        initial.empty? ? later : [initial, *later]
       end
 
-      # The text for the @files of the command line, and the images among them.
+      # The parts the @files of the command line stand for, and the images that
+      # are prepared already.
       def files
-        text = +""
+        parts = [] #: Array[String | [String, String]]
         images = [] #: Array[LLM::Image]
-        return [text, images] if @args.file_args.empty?
+        return [parts, images] if @args.file_args.empty?
 
         require_relative "image"
         require_relative "tools/path"
         require_relative "tools/read"
-        @args.file_args.each { |given| attach(given, text, images) }
-        [text, images]
+        @args.file_args.each { |given| attach(given, parts, images) }
+        [parts, images]
       end
 
-      def attach(given, text, images)
+      def attach(given, parts, images)
         _, path = Tools::Path.find(given, Dir.pwd)
         raise Refused, "File not found: #{path}" unless File.exist?(path)
         return if File.empty?(path)
 
         type = Tools::Read.image_type(File.binread(path, Tools::Read::SNIFF_BYTES).to_s)
+        # The screen prepares the images itself, so that it can say that it does.
+        return parts << [path, type] if type && @notices
+
         content = type ? picture(path, type, images) : "\n#{plain(File.binread(path))}\n"
-        text << "<file name=\"#{CLI.text(path)}\">#{content}</file>\n"
+        parts << "<file name=\"#{CLI.text(path)}\">#{content}</file>\n"
       rescue SystemCallError => error
         raise Refused, "Could not read file #{given}: #{error.message}"
       end
@@ -373,6 +386,7 @@ module TLRuby
       return about(args, out) if args.version? || args.help?
 
       reporter = made = CLI.reporter(env, err)
+      CLI.place_log(made, env, args.profile)
       if args.acp?
         return serve_acp(args, err: err, env: env, tools: tools, limits: limits, retries: retries, plugins: plugins,
                                reporter: made)
@@ -382,6 +396,11 @@ module TLRuby
       # not a terminal.
       screen = !(args.mode == "json" || args.print? || !terminal?(input) || !terminal?(out))
       raise Refused, "--resume without a session needs a terminal" if args.resume? && !args.resume && !screen
+
+      if args.import_pi?
+        require_relative "cli/onboarding"
+        return Onboarding.command(args, home: env["HOME"].to_s, env: env, input: input, out: out, screen: screen)
+      end
 
       Start.new(args, out: out, err: err, input: input, env: env, tools: tools, limits: limits, retries: retries,
                       reporter: made, plugins: plugins, screen: screen).call

@@ -7,7 +7,7 @@ module TLRuby
 
       @path: String?
 
-      def initialize: (String home) -> void
+      def initialize: (String? folder) -> void
       def due?: () -> bool
       def record: () -> String?
     end

@@ -218,10 +218,12 @@ module TLRuby
       def status_report
         about = @host.about or return
         session = @host.session
-        ["tlruby #{VERSION}", "Provider: #{about.provider}", "Model: #{about.model}",
-         "Thinking: #{about.thinking || "off"}", "API key: #{about.key_source || "unknown"}",
-         "Folder: #{about.folder}", "Session name: #{session_name || "none"}", "Session id: #{session.id}",
-         "Session file: #{session.path || "not saved"}", about.instructions || "Context files: none"].join("\n")
+        ["tlruby #{VERSION}", ("Profile: #{@host.profile}" if @host.profile), "Provider: #{about.provider}",
+         "Model: #{about.model}", "Thinking: #{about.thinking || "off"}",
+         "API key: #{about.key_source || "unknown"}", "Folder: #{about.folder}",
+         "Session name: #{session_name || "none"}", "Session id: #{session.id}",
+         "Session file: #{session.path || "not saved"}",
+         about.instructions || "Context files: none"].compact.join("\n")
       end
 
       def grouped(number) = number.to_s.reverse.scan(/\d{1,3}/).join(",").reverse

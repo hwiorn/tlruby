@@ -3,6 +3,8 @@ module TLRuby
     # What the built-in commands ask of whoever runs them, which is App.
     interface _CommandHost
       def session: () -> Session::Store
+      # The name of a profile that is not the default.
+      def profile: () -> String?
       def notice: (String text, ?Symbol kind) -> void
       # The models that can be used now.
       def models: () -> Array[Pickers::Model]

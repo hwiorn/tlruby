@@ -173,4 +173,44 @@ class ErrorWiringTest < Minitest::Test
     assert_match(/\AError: .*upcase.* \(details in ~\/\.tlruby\/agent\/logs\/errors\.jsonl\)$/, err)
     assert_equal ["cli.run"], lines.map { |line| line["where"] }
   end
+
+  def profile_folder(name) = File.join(@home, ".tlruby", "profiles", name)
+
+  def test_the_log_is_under_the_folder_of_the_chosen_profile
+    FileUtils.mkdir_p(profile_folder("work"), mode: 0o700)
+
+    status, err = run_cli("--profile", "work", "-p", "hi", plugins: [plugin("unready") { raise "no" }])
+
+    assert_equal 1, status
+    assert_includes err, "(details in ~/.tlruby/profiles/work/logs/errors.jsonl)"
+    assert_path_exists File.join(profile_folder("work"), "logs", "errors.jsonl")
+    refute_path_exists File.join(@agent_dir, "logs")
+  end
+
+  def test_what_is_refused_before_a_profile_is_known_makes_no_file
+    [["--profile", "no/such", "-p", "hi"], ["--profile", "missing", "-p", "hi"], ["--nonsense"],
+     ["--profile", "missing", "--import-pi"]].each do |argv|
+      status, = run_cli(*argv)
+
+      assert_equal 1, status, argv.join(" ")
+      assert_empty Dir.glob("**/*", File::FNM_DOTMATCH, base: @home).grep(/errors|profiles|logs/), argv.join(" ")
+    end
+  end
+
+  def test_the_keys_of_the_profiles_files_are_taken_out_of_the_log
+    FileUtils.mkdir_p(@agent_dir, mode: 0o700)
+    File.write(File.join(@agent_dir, "auth.json"),
+               JSON.generate("openai" => { "type" => "api_key", "key" => "stored-openai-key-0001" }), perm: 0o600)
+    File.write(File.join(@agent_dir, "models.json"),
+               JSON.generate("providers" => { "local" => { "baseUrl" => "http://127.0.0.1:1", "api" => "openai-completions",
+                                                           "apiKey" => "stored-local-key-0002",
+                                                           "models" => [{ "id" => "m" }] } }), perm: 0o600)
+    telling = plugin("telling") { raise "stored-openai-key-0001 and stored-local-key-0002 were refused" }
+
+    run_cli("-p", "hi", plugins: [telling])
+
+    assert_equal ["plugin.load"], lines.map { |line| line["where"] }
+    refute_includes JSON.generate(lines), "stored-openai-key-0001"
+    refute_includes JSON.generate(lines), "stored-local-key-0002"
+  end
 end

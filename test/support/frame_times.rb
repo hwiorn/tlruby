@@ -96,7 +96,10 @@ end
 # The processor time of a key and its frame in an input of 10,000 lines.
 def long_input(_app)
   box = InputBox.new
-  box.paste(Array.new(10_000) { |number| "line #{number} 한글 내용 and some words" }.join("\n"))
+  lines = Array.new(10_000) { |number| "line #{number} 한글 내용 and some words" }
+  # A paste of more than ten lines is one marker, so the lines go in by ten.
+  lines.each_slice(9) { |some| box.paste("#{some.join("\n")}\n") }
+  abort "long_input: a paste was folded" if box.screen.include?("[paste #")
   keys = [["x"], [:backspace], [:up], [:down], [:left, :ctrl], [:right, :ctrl], ["w", :ctrl], ["y", :ctrl],
           ["-", :ctrl], [:enter, :shift], ["k", :ctrl], ["a", :ctrl], ["u", :ctrl], [:page_up], [:page_down],
           ["]", :ctrl], ["w"], ["?"]]

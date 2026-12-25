@@ -59,13 +59,13 @@ module TLRuby
     attr_accessor :session_id
 
     # +agent_dir+ is nil when there is no home folder. +secrets+ are the keys
-    # known at start; #add_secret takes those learned later.
+    # known at start; #add_secret takes those learned later. With +later:+ the
+    # folder is not known yet, and nothing is written until #place_under.
     def initialize(agent_dir, home: nil, env: ENV, secrets: [], max_bytes: MAX_BYTES, terminal_size: nil,
-                   notify: nil)
-      folder = agent_dir && File.join(agent_dir, "logs")
-      @folder = folder
-      @path = folder && File.join(folder, FILE_NAME)
-      @sink = folder && Sink.new(folder, FILE_NAME, max_bytes)
+                   notify: nil, later: false)
+      @max_bytes = max_bytes
+      settle_in(agent_dir)
+      @later = later
       @home = home
       @redactor = Redactor.new(env, secrets)
       @terminal = { TERM: env["TERM"], TERM_PROGRAM: env["TERM_PROGRAM"] }
@@ -75,6 +75,14 @@ module TLRuby
       @tallies = {}
       @session_id = nil
       @failure = nil
+    end
+
+    # Where a log made with +later:+ goes, once the profile is chosen.
+    def place_under(agent_dir)
+      @lock.synchronize do
+        settle_in(agent_dir)
+        @later = false
+      end
     end
 
     def add_secret(value)
@@ -142,6 +150,13 @@ module TLRuby
     end
 
     private
+
+    def settle_in(agent_dir)
+      folder = agent_dir && File.join(agent_dir, "logs")
+      @folder = folder
+      @path = folder && File.join(folder, FILE_NAME)
+      @sink = folder && Sink.new(folder, FILE_NAME, @max_bytes)
+    end
 
     def entry(where, error, handled, plugin, data)
       content = @redactor.content(data.values)
@@ -233,6 +248,8 @@ module TLRuby
     end
 
     def write(line)
+      return false if @later
+
       sink = @sink
       return fail_with(IOError.new("there is no home folder")) unless sink
 

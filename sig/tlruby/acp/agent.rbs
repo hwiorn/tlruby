@@ -52,6 +52,7 @@ module TLRuby
       @system_prompt: String
       @thinking: String?
       @missing: String?
+      @profile: Profile
       @first_run: CLI::FirstRun?
       @reporter: Reporter?
       @watch: Watch
@@ -68,8 +69,9 @@ module TLRuby
       private
 
       def answer: (Array[LLM::Text] content, TLRuby::Agent::Cancel cancel) -> Messages::payload
+      def profile_of: (CLI::Args args, LLM::Anthropic::_Env env) -> Profile
       def chosen_for: (CLI::Args args, LLM::Anthropic::_Env env, Array[String] tools) -> [CLI::Choice, Config, CLI::chosen, Config::Connection]
-      def open_store: (CLI::Args args, String home, String? folder) -> Session::Store
+      def open_store: (CLI::Args args, String? folder) -> Session::Store
       def start_session: (CLI::Args args, CLI::Choice choice, CLI::chosen chosen, Config::Connection link) -> void
       def boot: (CLI::Choice choice, String provider, Config::Connection link, Array[Plugin::_Plugin] plugins) -> Kernel
       def run: (Array[LLM::Text] content, TLRuby::Agent::Cancel cancel) -> Messages::payload

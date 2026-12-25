@@ -23,8 +23,9 @@ module TLRuby
       @built_in: Hash[String, Array[definition]]
       @definitions: Hash[String, Array[definition]]
       @models: Hash[String, Array[Model]]
+      @file: String
 
-      def initialize: (?record providers) -> void
+      def initialize: (?record providers, ?file: String) -> void
       def notices: () -> Array[String]
       def providers: () -> Array[String]
       def models: (String provider) -> Array[Model]

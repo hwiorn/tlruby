@@ -1,6 +1,7 @@
 module TLRuby
   module CLI
     def self.reporter: (LLM::Anthropic::_Env env, _Output err) -> Reporter
+    def self.place_log: (Reporter reporter, LLM::Anthropic::_Env env, String? option) -> void
     def self.say_at_start: (_Output err, String line) -> void
     def self.close: (Reporter? reporter) -> void
     def self.ended: (Reporter reporter, StandardError error) -> String

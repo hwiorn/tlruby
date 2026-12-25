@@ -4,6 +4,7 @@ require_relative "../session/branches"
 require_relative "completion"
 require_relative "picker"
 require_relative "pickers"
+require_relative "session_details"
 
 module TLRuby
   module TUI
@@ -14,17 +15,16 @@ module TLRuby
       # A list that stands in place of the input box, and what choosing in it
       # does.
       class Window
-        # @dynamic picker, choose
-        attr_reader :picker, :choose
+        # @dynamic picker, choose, again
+        attr_reader :picker, :choose, :again
 
-        def initialize(picker, choose)
+        def initialize(picker, choose, again)
           @picker = picker
           @choose = choose
+          @again = again
         end
       end
 
-      # How many session files are read between two frames.
-      LOADED_AT_ONCE = 50
       # What a key does in a list window, and under the input box.
       WINDOW_KEYS = %w[tui.select.up tui.select.down tui.select.pageUp tui.select.pageDown tui.select.confirm
                        tui.select.cancel tui.editor.cursorLineStart tui.editor.cursorLineEnd
@@ -35,6 +35,8 @@ module TLRuby
       # What the slash commands ask of the program.
 
       def session = @session #: Session::Store
+
+      def profile = @profile
 
       def models
         live = @live
@@ -92,10 +94,12 @@ module TLRuby
       end
 
       def open_sessions
-        list = @live&.saved
-        picker = Pickers.sessions
-        choose(picker) { |path| resume_at(path) }
-        list ? read_sessions(picker, list) : picker.loading = false
+        source = ->(everywhere, order) { @live&.saved(everywhere: everywhere, order: order) }
+        free = ->(provider, id, usage) { @live&.free_reply?(provider, id, usage) }
+        browser = SessionBrowser.new(source, effects: @effects, keys: @keys, current: @session&.path, home: @home,
+                                             free: free, mouse: @pointer)
+        choose(browser) { |path| resume_at(path) }
+        read_browser(browser)
       end
 
       def open_forks
@@ -131,15 +135,22 @@ module TLRuby
 
       private
 
-      def menu_open? = !!(@search || @window || @completion.picker)
+      def menu_open? = !!(@window || @completion.picker)
 
       def close_menu
-        if @window then leave_window
-        elsif @search then @search = nil
+        if @window then close_window
         elsif @completion.picker then @completion.perform("tui.select.cancel", @editor)
         # The search of the conversation, or what is selected in it.
         else @conversation.dismiss
         end
+      end
+
+      # A view inside the list of sessions is left before the list is.
+      def close_window
+        browser = @window&.picker
+        return leave_window unless browser.is_a?(SessionBrowser) && browser.back
+
+        changed(typed: true)
       end
 
       # --resume asks for a session before anything else: without one there is
@@ -156,13 +167,21 @@ module TLRuby
       def send_held_prompts
         prompts = @picking or return
         @picking = nil
-        start(prompts) unless prompts.empty?
+        send_prompts(prompts) unless prompts.empty?
       end
 
-      def choose(picker, &choose)
-        @search = nil
+      # Ctrl+R: the earlier input, to put one of them into the input box. It is
+      # not sent, and Esc leaves the box as it was.
+      def open_history
+        list = Pickers.history(@history.entries) { |entry| @editor.shown(entry) }
+        choose(list, again: "app.history.search") { |text| @editor.replace(text) }
+      end
+
+      # +again+ is the key that opened the list and moves down it when pressed
+      # once more.
+      def choose(picker, again: nil, &choose)
         @completion.close
-        @window = Window.new(picker, choose)
+        @window = Window.new(picker, choose, again)
         changed
       end
 
@@ -173,15 +192,29 @@ module TLRuby
         found = @keys.actions(name, modifiers)
         return unwatched { @screen&.suspend } if found.include?("app.suspend")
         return leave_window if @picking && found.include?("app.exit")
+        picker = window.picker
+        return browse(window, picker, found, typed) if picker.is_a?(SessionBrowser)
 
-        action = found.find { |one| WINDOW_KEYS.include?(one) }
-        result = if action then window.picker.perform(action)
-                 elsif typed then window.picker.type(typed)
+        action = found.include?(window.again) ? "tui.select.down" : found.find { |one| WINDOW_KEYS.include?(one) }
+        result = if action then picker.perform(action)
+                 elsif typed then picker.type(typed)
                  end
         case result
         when :chosen then chosen(window)
         when :cancelled then leave_window
         end
+      end
+
+      # A press in the list of sessions, which has views of its own.
+      def browse(window, browser, found, typed)
+        case (outcome = browser.key(found, typed))
+        when :chosen then chosen(window)
+        when :cancelled then leave_window
+        # A copy in the transcript: no notice in the running conversation.
+        when Conversation::Request then take(outcome, nil)
+        end
+        read_browser(browser) if @window.equal?(window)
+        changed(typed: true)
       end
 
       def chosen(window)
@@ -243,25 +276,28 @@ module TLRuby
         @status.show(model: live.model.id, thinking: live.thinking)
       end
 
-      # The list is shown at once, and filled while the screen goes on.
-      def read_sessions(picker, list)
-        load_sessions(picker, list)
-        return unless picker.loading
+      # The list is shown at once, and filled while the screen goes on; so is
+      # what one of its views reads. With the fiber blocking, as in Live: reading
+      # must not warn on the screen.
+      def read_browser(browser)
+        return if @browsing.equal?(browser) || !browser.busy?
 
-        @task&.async do
+        Fiber.blocking { browser.step }
+        task = @task
+        return unless browser.busy? && task
+
+        @browsing = browser
+        task.async do
           watched do
-            while picker.loading && @window&.picker.equal?(picker)
+            while browser.busy? && @window&.picker.equal?(browser)
               sleep(0)
-              load_sessions(picker, list)
+              Fiber.blocking { browser.step }
               changed
             end
+          ensure
+            @browsing = nil if @browsing.equal?(browser)
           end
         end
-      end
-
-      # With the fiber blocking, as in Live: reading must not warn on the screen.
-      def load_sessions(picker, list)
-        Fiber.blocking { Pickers.load(picker, list, LOADED_AT_ONCE, now: Time.now, current: @session&.path) }
       end
 
       def resume_at(path)
@@ -293,9 +329,10 @@ module TLRuby
 
         # What waited to be sent comes back to the box, as after an interrupt.
         stop_run(@task)
+        finish_shell(@task)
         draft = @editor.text
-        session, history, agent = live.go_back(leaf)
-        take_up_session(session, history, agent, [])
+        session, _, agent = live.go_back(leaf)
+        take_up_session(session, agent, [])
         written = !draft.strip.empty?
         # /rewind is asked for the message in the box; the tree keeps a draft.
         if said && rewinding && written
@@ -316,15 +353,16 @@ module TLRuby
         store = yield
         warned = @transcript.since(mark)
         stop_run(@task)
+        finish_shell(@task)
         mark = @transcript.mark
-        session, history, agent = live.switch(store)
+        session, _, agent = live.switch(store)
         @steering.clear
         @follow_ups.clear
         @editor.replace("")
-        take_up_session(session, history, agent, warned + @transcript.since(mark))
+        take_up_session(session, agent, warned + @transcript.since(mark))
       end
 
-      def take_up_session(session, history, agent, kept)
+      def take_up_session(session, agent, kept)
         @session = session
         @agent = agent
         @conversation.clear
@@ -334,7 +372,7 @@ module TLRuby
         @busy.clear
         @status.reset
         @history.clear
-        replay(history)
+        replay(session.branch)
         @history.load(session.branch)
         @transcript.add(kept)
         show_model

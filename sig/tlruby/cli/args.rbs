@@ -38,6 +38,8 @@ module TLRuby
       def session_id: () -> String?
       def fork: () -> String?
       def session_dir: () -> String?
+      def profile: () -> String?
+      def import_pi?: () -> bool
       def thinking: () -> String?
       def append_system_prompt: () -> Array[String]
       def tools: () -> Array[String]?
@@ -75,6 +77,7 @@ module TLRuby
       def later: (String option) -> void
       def check: () -> void
       def check_resume: () -> void
+      def check_import: () -> void
       def check_together: (String option, Array[String?] others) -> void
     end
   end

@@ -1363,4 +1363,52 @@ class PrintModeTest < Minitest::Test
 
     assert_equal 4, requests
   end
+
+  # ledger: REQ-PROFILE-1 reach
+  def test_a_profile_gives_the_run_its_own_settings_keys_and_sessions
+    in_a_project do |home, project|
+      FakeLLM.run(text: "ok") do |url, server|
+        user_file(home, "settings.json", { defaultModel: "claude-haiku-4-5" })
+        work = File.join(home, ".tlruby", "profiles", "work")
+        write_file(File.join(work, "settings.json"), JSON.generate(defaultModel: "claude-sonnet-5-6"))
+        key = write_file(File.join(work, "auth.json"),
+                         JSON.generate(anthropic: { type: "api_key", key: "sk-of-work" }))
+        File.chmod(0o600, key)
+        write_file(File.join(work, "tools-notice-shown"), "")
+
+        prints(url, "-p", "one", "--profile", "work", home: home, chdir: project)
+        prints(url, "-p", "two", "-c", home: home, chdir: project, env: { "TLRUBY_PROFILE" => "work" })
+        prints(url, "-p", "three", "-c", home: home, chdir: project)
+
+        assert_equal %w[claude-sonnet-5-6 claude-sonnet-5-6 claude-haiku-4-5],
+                     sent(server).map { it["model"] }
+        assert_equal(%w[sk-of-work sk-of-work test-key], server.requests.map { it.headers["x-api-key"] })
+        assert_equal [3, 1], sent(server).drop(1).map { it["messages"].size }
+        assert_equal 1, Dir.glob(File.join(work, "sessions", "*", "*.jsonl")).size
+      end
+    end
+  end
+
+  # ledger: REQ-PROFILE-1 reach
+  def test_a_missing_profile_fails_a_run_without_a_screen_and_is_not_made
+    in_a_project do |home, project|
+      FakeLLM.run(text: "unused") do |url, server|
+        said = "Error: There is no profile \"work\". Profiles: default. " \
+               "tlruby makes a profile only when it can ask: start it in a terminal with --profile work.\n"
+        assert_failure url, "-p", "a", "--profile", "work", stderr: said, home: home, chdir: project
+        assert_empty server.requests
+        refute_path_exists File.join(home, ".tlruby", "profiles")
+      end
+    end
+  end
+
+  def test_the_import_from_pi_needs_a_terminal
+    in_a_project do |home, project|
+      FakeLLM.run(text: "unused") do |url, server|
+        assert_failure url, "--import-pi", stderr: "Error: --import-pi asks what to take, so it needs a terminal.\n",
+                                           home: home, chdir: project
+        assert_empty server.requests
+      end
+    end
+  end
 end

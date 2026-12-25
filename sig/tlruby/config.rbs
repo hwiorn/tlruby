@@ -57,8 +57,6 @@ module TLRuby
       def now: () -> Float
     end
 
-    def self.agent_dir: (String home) -> String?
-
     DEFAULT_URLS: Hash[String, String]
     APIS: Hash[String, Array[String]]
     KEY_VARIABLES: Hash[String, String]
@@ -77,10 +75,10 @@ module TLRuby
 
     # The tools +list+ chooses, starting from +base+.
     def self.choose_tools: (Array[String]? list, Array[String] base) -> Array[String]
-    def self.load: (home: String, cwd: String, env: _Env, ?project: bool, ?command_seconds: Float | Integer) -> Config
+    def self.load: (home: String, cwd: String, env: _Env, ?folder: String?, ?project: bool,
+                    ?command_seconds: Float | Integer) -> Config
 
     @home: String
-    @agent: String?
     @cwd: String
     @env: _Env
     @secret: Secret
@@ -97,14 +95,18 @@ module TLRuby
     attr_reader limits: Agent::Limits
     attr_reader motion: String
     attr_reader mouse: bool
+    attr_reader join_pasted_lines: bool
     attr_reader notices: Array[String]
     attr_reader context_files: SystemPrompt::Instructions::Settings
     attr_reader catalog: Models::Catalog
+    attr_reader folder: String?
 
-    def initialize: (home: String, cwd: String, env: _Env, command_seconds: Float | Integer) -> void
+    def initialize: (home: String, cwd: String, env: _Env, folder: String?, command_seconds: Float | Integer) -> void
     def read: (project: bool) -> self
     def connection: (String provider, ?api_key: String?, ?keyed: bool, ?model: Models::Model?) -> Connection
     def key?: (String provider, ?api_key: String?) -> bool
+    def written_keys: () -> Array[String]
+    def shown: (String file) -> String
 
     private
 
@@ -123,6 +125,7 @@ module TLRuby
     def merge_context_files: (record? mine, record? theirs, String path) -> void
     def checked_motion: (Source source, record found) -> String?
     def checked_mouse: (Source source, record found) -> bool?
+    def checked_join: (Source source, record found) -> bool?
     def merged_tools: (Array[String]? mine, Array[String]? theirs, String path) -> Array[String]?
     def lowered: (record mine, record theirs, record defaults) -> record
     def below?: (String key, Numeric value, Numeric ceiling) -> bool

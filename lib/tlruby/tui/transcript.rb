@@ -313,13 +313,19 @@ module TLRuby
       # A tool call: what it does, how it stands and a part of what it said.
       class Tool
         SHOWN_LINES = 5
+        # What a view of everything keeps of one output, how long a piece of a
+        # line is wrapped at once, and the length of a call that a row may cut.
+        WHOLE_LINES = 10_000
+        PIECE = /.{1,2000}/m
+        ROW_CALL = 60
 
         # @dynamic block, block=
         attr_accessor :block
 
         # +began+ is when the call was seen to start, nil for one that is read
-        # from a saved conversation.
-        def initialize(name, arguments, page, effects, block, began: nil)
+        # from a saved conversation. With +whole+, all of the output is shown.
+        def initialize(name, arguments, page, effects, block, began: nil, whole: false)
+          @whole = whole
           @name = name
           @arguments = arguments
           @page = page
@@ -348,8 +354,12 @@ module TLRuby
         # What is kept is still; the row that says how the call stands is made
         # anew while it moves.
         def lines
-          [Scrollback::Line.new(kind: :blank), header(nil),
-           *preview.map { |line| Scrollback::Line.new(runs: [[line, :output]], kind: :preview) }]
+          said = if @whole
+                   [*whole_call, *whole_lines(@output.split("\n"), :output)]
+                 else
+                   preview.map { |line| Scrollback::Line.new(runs: [[line, :output]], kind: :preview) }
+                 end
+          [Scrollback::Line.new(kind: :blank), header(nil), *said]
         end
 
         # The line that says what is called and how it stands at +at+.
@@ -380,8 +390,31 @@ module TLRuby
           when "bash" then "$ #{given["command"]}"
           when "read", "write", "edit", "ls" then "#{@name} #{given["path"]}"
           when "grep", "find" then "#{@name} #{given["pattern"]} #{given["path"]}".rstrip
-          else "#{@name} #{JSON.generate(given)}"
+          # A saved call may be nested deeper than JSON writes by default.
+          else "#{@name} #{JSON.generate(given, max_nesting: false)}"
           end
+        end
+
+        # The whole call, when the row over the output may have cut it.
+        def whole_call
+          text = TUI.clean(call).rstrip
+          return [] unless text.include?("\n") || text.length > ROW_CALL
+
+          whole_lines(text.split("\n"), :dim)
+        end
+
+        # Every one of +lines+, wrapped on the screen rather than cut. A very
+        # long one is taken in pieces, so that no frame has all of it to wrap.
+        def whole_lines(lines, style)
+          shown = lines.first(WHOLE_LINES).flat_map do |line|
+            first, *rest = line.scan(PIECE)
+            [Scrollback::Line.new(runs: [["  #{first}", style]], kind: :output, indent: 2),
+             *rest.map { |piece| Scrollback::Line.new(runs: [[piece.to_s, style]], kind: :more, indent: 2) }]
+          end
+          hidden = lines.size - WHOLE_LINES
+          return shown unless hidden.positive?
+
+          [*shown, Scrollback::Line.new(runs: [["  ... (#{hidden} more lines)", :dim]], kind: :output)]
         end
 
         # As Pi, the end of what a command printed and the start of anything
@@ -408,7 +441,10 @@ module TLRuby
       # @dynamic last_answer
       attr_reader :last_answer
 
-      def initialize(effects)
+      # With +whole+, the output of every tool call is shown in full, as for a
+      # saved session that is read.
+      def initialize(effects, whole: false)
+        @whole = whole
         @effects = effects
         @view = Scrollback.new(method(:layout))
         # What may still change, in the order it was added.
@@ -491,7 +527,7 @@ module TLRuby
 
       def tool(name, arguments, began: nil)
         block = @view.append([], open: true)
-        entry = Tool.new(name, arguments, self, @effects, block, began: began)
+        entry = Tool.new(name, arguments, self, @effects, block, began: began, whole: @whole)
         @kinds << :tool
         @open << entry
         @moving << entry if began
@@ -524,8 +560,9 @@ module TLRuby
         attach(answer.block, :assistant, &source)
       end
 
-      # Nothing that is open will change any more.
-      def settle = @open.dup.each { |entry| close(entry) }
+      # Nothing that is open will change any more, but for +going+, the call that
+      # goes on beside the run.
+      def settle(going = nil) = @open.dup.each { |entry| close(entry) unless entry.equal?(going) }
 
       # What was said, as [kind, text], newest last: the text as it is shown,
       # without the wrapping. Read from the blocks when asked for, and those

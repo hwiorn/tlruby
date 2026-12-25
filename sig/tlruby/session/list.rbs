@@ -9,17 +9,20 @@ module TLRuby
         attr_reader first_message: String?
         attr_reader modified: Time
         attr_reader messages: Integer
+        attr_reader created: Time
 
         def initialize: (path: String, id: String, cwd: String, name: String?, first_message: String?, modified: Time,
-                         messages: Integer) -> void
+                         messages: Integer, created: Time) -> void
         def title: () -> String
       end
 
       MESSAGE: String
+      SHELL: String
       NAME: String
       TITLE_LIMIT: Integer
       SHORT_ID: Integer
       TYPED_ID: Regexp
+      MADE: Regexp
 
       @cwd: String?
       @waiting: Array[[String, Time]]
@@ -29,15 +32,16 @@ module TLRuby
 
       def self.age: (Time time, Time now) -> String
 
-      def initialize: (String folder, ?cwd: String?) -> void
-      def self.find: (String argument, home: String, cwd: String, ?folder: String?) -> String
-      def self.command_to_reopen: (Store session, folder: String?) -> String?
+      def initialize: (String folder, ?cwd: String?, ?nested: bool, ?order: Symbol) -> void
+      def self.browse: (String folder, cwd: String, chosen: bool, ?everywhere: bool, ?order: Symbol) -> List
+      def self.find: (String argument, home: String, cwd: String, ?folder: String?, ?agent: String?) -> String
+      def self.command_to_reopen: (Store session, folder: String?, ?profile: String?) -> String?
 
       private
 
       def self.file_at: (String argument, String cwd) -> String
       def self.matching: (Array[Info] sessions, String argument) -> Array[Info]
-      def self.elsewhere: (String argument, String home, String cwd, String? folder) -> String
+      def self.elsewhere: (String argument, home: String, cwd: String, folder: String?, agent: String?) -> String
       def self.several: (String argument, Array[Info] matches) -> String
       def self.spoken?: (Array[record] entries) -> bool
       def self.short_id: (String id, String path, String? folder) -> String?
@@ -46,18 +50,24 @@ module TLRuby
       public
 
       def done?: () -> bool
-      def read: (Integer count) -> Array[Info]
+      def read: (Integer count, ?known: Hash[String, Info]) -> Array[Info]
       def all: () -> Array[Info]
 
       private
 
       def files: (String folder) -> Array[[String, Time]]
+      def subfolders: (String folder) -> Array[String]
+      def children: (String folder) -> Array[String]
+      def sorted: (Array[[String, Time]] found, Symbol order) -> Array[[String, Time]]
+      def made: (String path, Time modified) -> String
+      def created: (untyped stamp) -> Time? # untyped: as read from a file
       def file: (String path) -> [String, Time]?
       def info: (String path, Time modified) -> Info?
       def header: (String data) -> record?
       def parse: (String line) -> record?
       def line_after: (String data, Integer at) -> String
       def count: (String data) -> Integer
+      def shell_lines: (String data) -> Integer
       def name: (String data) -> String?
       def first_message: (String data) -> String?
       def said: (record? entry) -> String?

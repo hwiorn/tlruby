@@ -251,10 +251,10 @@ class KeybindingsTest < Minitest::Test
 
     shown = box.rows.map(&:strip).join(" ")
     ["ctrl+x undo", "enter send", "shift+enter, ctrl+j new line", "alt+enter send after this run",
-     "ctrl+r search history", "? show these keys", "ctrl+c clear",
+     "ctrl+r search history", "ctrl+v paste an image or text", "? show these keys", "ctrl+c clear",
      "ctrl+l choose a model"].each { |entry| assert_includes shown, entry }
     assert_equal "", box.text
-    ["ctrl+v", "shift+tab", "alt+a"].each { |key| refute_match(/#{Regexp.escape(key)}(?![A-Za-z])/, shown) }
+    ["shift+tab", "alt+a"].each { |key| refute_match(/#{Regexp.escape(key)}(?![A-Za-z])/, shown) }
   end
 
   def test_the_view_lists_every_action_that_has_a_key_and_no_other
@@ -346,5 +346,94 @@ class KeybindingsTest < Minitest::Test
       File.write(path, content)
       yield TLRuby::TUI::Keybindings.load(home, {}), path
     end
+  end
+end
+
+# REQ-TUI-13: the keys of Windows and WSL.
+class WindowsKeybindingsTest < Minitest::Test
+  # Where Pi's Windows keys differ (core/keybindings.ts); undo keeps tlruby's Ctrl+7.
+  SHARED = {
+    "app.model.cycleBackward" => %w[alt+p], "app.message.followUp" => %w[ctrl+q],
+    "app.message.dequeue" => %w[alt+q], "tui.altScreen.search" => %w[ctrl+f],
+    "app.clipboard.pasteImage" => %w[alt+v ctrl+v]
+  }.freeze
+  WINDOWS = SHARED.merge("tui.editor.undo" => %w[ctrl+z ctrl+7], "app.suspend" => []).freeze
+  WSL = SHARED.merge("tui.editor.undo" => %w[alt+z ctrl+7]).freeze
+
+  Keys = TLRuby::TUI::Keybindings
+
+  def table(keys) = Keys::DEFAULTS.keys.to_h { [it, keys.keys(it)] }
+
+  def test_windows_has_pis_windows_keys_for_every_action
+    assert_equal Keys::DEFAULTS.merge(WINDOWS), table(Keys.new(env: {}, platform: :windows))
+  end
+
+  def test_wsl_has_pis_windows_keys_for_every_action
+    assert_equal Keys::DEFAULTS.merge(WSL), table(Keys.new(env: {}, platform: :wsl))
+  end
+
+  def test_linux_and_macos_keep_their_keys
+    linux = Keys.platform({}, host: "linux", release: "Linux version 6.1.0-generic")
+    mac = Keys.platform({ "WSLENV" => "x" }, host: "darwin24", release: "")
+
+    [linux, mac].each { assert_equal Keys::DEFAULTS, table(Keys.new(env: {}, platform: it)) }
+    assert_equal Keys::DEFAULTS, table(Keys.new)
+  end
+
+  def test_the_platform_is_told_from_the_platform_and_the_environment
+    assert_equal :windows, Keys.platform({}, host: "mingw32", release: "")
+    assert_equal :windows, Keys.platform({}, host: "mswin64", release: "")
+    %w[WSL_DISTRO_NAME WSL_INTEROP WSLENV].each do |name|
+      assert_equal :wsl, Keys.platform({ name => "x" }, host: "linux", release: ""), name
+    end
+    assert_equal :wsl, Keys.platform({}, host: "linux", release: "Linux version 5.15-microsoft-standard-WSL2")
+    assert_equal :unix, Keys.platform({ "WSLENV" => "" }, host: "linux-gnu", release: "")
+  end
+
+  def test_the_keys_a_user_set_win_over_the_windows_keys
+    keys = Keys.new({ "tui.altScreen.search" => "ctrl+l", "tui.editor.undo" => [] }, env: {}, platform: :windows)
+
+    assert_equal %w[ctrl+l], keys.keys("tui.altScreen.search")
+    assert_empty keys.keys("tui.editor.undo")
+    assert_equal %w[ctrl+q], keys.keys("app.message.followUp")
+  end
+
+  def test_the_windows_keys_are_the_ones_that_act
+    keys = Keys.new(env: {}, platform: :windows)
+
+    assert_includes keys.actions("f", [:ctrl]), "tui.altScreen.search"
+    refute_includes keys.actions("z", [:ctrl]), "app.suspend"
+    assert_includes keys.actions("z", [:ctrl]), "tui.editor.undo"
+    assert_includes keys.actions("q", [:ctrl]), "app.message.followUp"
+  end
+
+  def test_the_keys_are_read_from_the_profiles_folder
+    Dir.mktmpdir do |home|
+      agent = File.join(home, ".tlruby", "agent")
+      work = File.join(home, ".tlruby", "profiles", "work")
+      { agent => "ctrl+l", work => "ctrl+k" }.each do |folder, key|
+        FileUtils.mkdir_p(folder)
+        File.write(File.join(folder, "keybindings.json"), JSON.generate("app.interrupt" => key))
+      end
+
+      assert_equal %w[ctrl+k], Keys.load(home, {}, folder: work).keys("app.interrupt")
+      assert_equal %w[ctrl+l], Keys.load(home, {}).keys("app.interrupt")
+      assert_equal %w[ctrl+k], Keys.load(home, { "TLRUBY_PROFILE" => "work" }).keys("app.interrupt")
+      assert_equal %w[escape], Keys.load(home, {}, folder: nil).keys("app.interrupt")
+    end
+  end
+
+  def test_the_start_hint_shows_the_keys_in_use
+    assert_equal "enter send · shift+enter or ctrl+j new line · esc interrupt · ctrl+c twice quit", Keys.new.hint
+    mine = Keys.new({ "tui.input.newLine" => "ctrl+j", "app.interrupt" => [], "app.clear" => "ctrl+q" })
+
+    assert_equal "enter send · ctrl+j new line · ctrl+q twice quit", mine.hint
+  end
+
+  def test_the_list_of_keys_shows_the_windows_keys
+    listed = Keys.new(env: {}, platform: :windows).help.join("\n")
+
+    assert_match(/ctrl\+f/, listed)
+    refute_match(/ctrl\+shift\+f/, listed)
   end
 end

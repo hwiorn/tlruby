@@ -14,6 +14,7 @@ require "tlruby/agent/loop"
 require "tlruby/session/list"
 require "tlruby/session/store"
 require "tlruby/tui/pickers"
+require "tlruby/tui/session_details"
 
 # The windows that choose a session, a model or a branch, and what choosing in
 # them does.
@@ -104,18 +105,25 @@ class PickersTest < Minitest::Test
     FileUtils.remove_entry(@folder)
   end
 
+  # The list of sessions of the folder of work, not read yet.
+  def browser(current: nil)
+    source = ->(_everywhere, _order) { TLRuby::Session::List.new(@folder, cwd: "/work") }
+    effects = TLRuby::TUI::Effects.new(TLRuby::TUI::Motion.new({ "TERM" => "dumb" }))
+    TLRuby::TUI::SessionBrowser.new(source, effects: effects, keys: TLRuby::TUI::Keybindings.new, current: current,
+                                            clock: -> { NOW })
+  end
+
   def sessions(current: nil)
-    list = TLRuby::Session::List.new(@folder, cwd: "/work")
-    picker = TLRuby::TUI::Pickers.sessions
-    TLRuby::TUI::Pickers.load(picker, list, list.total, now: NOW, current: current)
-    picker
+    browser = browser(current: current)
+    browser.step while browser.busy?
+    browser.picker
   end
 
   # ledger: REQ-TUI-12 "목록이 비어 있음"
   def test_an_empty_list_says_so_and_chooses_nothing
     picker = sessions
 
-    assert_equal ["Resume session", "> ", "  No sessions found"], drawn(picker)
+    assert_equal ["> ", "  No sessions found"], drawn(picker)
     assert_nil picker.selected
     assert_equal :handled, picker.perform("tui.select.confirm")
     %w[up down pageUp pageDown].each { |way| picker.perform("tui.select.#{way}") }
@@ -222,25 +230,25 @@ class PickersTest < Minitest::Test
     picker = sessions(current: File.join(@folder, "s1.jsonl"))
     picker.resize(50, 10)
 
-    assert_equal "→ hello (current)#{" " * 29}2 3h", drawn(picker).fetch(2)
+    assert_equal "→ hello (current)#{" " * 29}2 3h", drawn(picker).fetch(1)
   end
 
   def test_sessions_come_in_as_they_are_read
-    1.upto(5) { |number| write_talk(@folder, "s#{number}", "talk #{number}", at: NOW - number) }
-    list = TLRuby::Session::List.new(@folder)
-    picker = TLRuby::TUI::Pickers.sessions
+    1.upto(60) { |number| write_talk(@folder, "s#{number}", "talk #{number}", at: NOW - number) }
+    browser = browser()
+    picker = browser.picker
 
     assert_includes drawn(picker), "  loading…"
-    TLRuby::TUI::Pickers.load(picker, list, 2, now: NOW)
+    browser.step
 
-    assert_equal ["talk 1", "talk 2"], titles(picker)
-    assert_equal "  loading…", drawn(picker).last
+    assert_equal 50, picker.items.size
+    assert_includes drawn(picker).last, "loading…"
     picker.perform("tui.select.down")
-    TLRuby::TUI::Pickers.load(picker, list, 3, now: NOW)
+    browser.step
 
     assert_equal "talk 2", picker.selected.title, "the choice moved as more came in"
-    assert_equal 5, picker.items.size
-    refute_includes drawn(picker), "  loading…"
+    assert_equal 60, picker.items.size
+    refute_includes drawn(picker).join, "loading…"
   end
 
   def test_what_is_being_searched_for_holds_for_what_comes_in_later

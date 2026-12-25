@@ -4,21 +4,6 @@ module TLRuby
     class History
       LIMIT: Integer
 
-      # A search of the history, as it is being typed.
-      class Search
-        @history: History
-        @query: String
-        @place: Integer
-
-        attr_reader query: String
-
-        def initialize: (History history) -> void
-        def type: (String text) -> void
-        def erase: () -> void
-        def older: () -> void
-        def found: () -> String?
-      end
-
       @entries: Array[String]
 
       def self.trim: (String text) -> String
@@ -29,7 +14,7 @@ module TLRuby
 
       def size: () -> Integer
       def []: (Integer place) -> String?
-      def matching: (String query) -> Array[String]
+      def entries: () -> Array[String]
       def load: (Array[Session::record] branch) -> void
 
       private

@@ -21,10 +21,9 @@ module TLRuby
 
       # +tools+ are those offered when nothing chooses others, and +warnings+
       # takes what the user should know.
-      def initialize(args, config:, home:, cwd:, tools:, warnings:)
+      def initialize(args, config:, cwd:, tools:, warnings:)
         @args = args
         @config = config
-        @home = home
         @cwd = cwd
         @base = tools
         @warnings = warnings
@@ -59,8 +58,11 @@ module TLRuby
 
       def missing_key(provider)
         variable = Config::KEY_VARIABLES[provider]
-        where = variable ? "Set #{variable}, add it to ~/.tlruby/agent/auth.json" : "Add it as apiKey to " \
-          "~/.tlruby/agent/models.json or to auth.json"
+        where = if variable
+                  "Set #{variable}, add it to #{@config.shown("auth.json")}"
+                else
+                  "Add it as apiKey to #{@config.shown("models.json")} or to auth.json"
+                end
         "No API key for provider: #{provider}. #{where}, or pass --api-key with --model."
       end
 
@@ -107,8 +109,7 @@ module TLRuby
       # the command line.
       def system_prompt(chosen, names, custom:, append:, tell: true)
         provider, model, = chosen
-        agent_dir = File.join(@home, ".tlruby", "agent") unless @home.empty?
-        prompt = SystemPrompt.build(cwd: @cwd, agent_dir: agent_dir, tools: names, model: model, provider: provider,
+        prompt = SystemPrompt.build(cwd: @cwd, agent_dir: @config.folder, tools: names, model: model, provider: provider,
                                     custom: custom, append: append, context_files: !@args.no_context_files?,
                                     settings: @config.context_files)
         prompt.notices.each { |notice| say(notice) } if tell

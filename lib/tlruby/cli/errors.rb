@@ -1,13 +1,14 @@
 # frozen_string_literal: true
 
 require_relative "../error_log"
+require_relative "../profile"
 require_relative "../reporter"
 
 module TLRuby
   # The error log of a command of the command line.
   module CLI
-    # The log in the agent folder of the HOME of +env+, whose lines go to +err+
-    # until a mode says otherwise.
+    # A log with no place yet, whose lines go to +err+ until a mode says
+    # otherwise. Its place is the folder of a profile: #place_log.
     def self.reporter(env, err)
       home = env["HOME"].to_s
       reporter = nil #: Reporter?
@@ -17,9 +18,19 @@ module TLRuby
         rows, columns = IO.console&.winsize
         [columns, rows] if columns && rows
       end #: ^() -> [Integer, Integer]?
-      log = ErrorLog.new(Config.agent_dir(home), home: home, env: pairs, terminal_size: size,
-                                                 notify: ->(line) { reporter&.tell(line) })
+      log = ErrorLog.new(nil, home: home, env: pairs, terminal_size: size, later: true,
+                              notify: ->(line) { reporter&.tell(line) })
       reporter = Reporter.new(log, ->(line) { say_at_start(err, line) })
+    end
+
+    # Puts the log under the folder of the profile that +option+ and +env+
+    # choose, where that is there: the log makes no profile. A refused name is
+    # said by the start itself.
+    def self.place_log(reporter, env, option)
+      profile = Profile.select(home: env["HOME"].to_s, env: env, option: option, cwd: Dir.pwd)
+      reporter.log.place_under(profile.folder) if profile.exist?
+    rescue Profile::Refused
+      nil
     end
 
     # Print mode is loaded only when there is something to say.

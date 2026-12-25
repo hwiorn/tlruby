@@ -1,0 +1,48 @@
+module TLRuby
+  module CLI
+    # What is asked before a conversation: whether to make a profile that is not
+    # there, and what to import into one.
+    class Onboarding
+      # What asks the questions; TUI::Asking is one.
+      interface _Questions
+        def yes?: (String heading) -> bool
+        def choose: (String heading, Array[[String, Symbol]] choices) -> Symbol?
+        def several: (String heading, Array[[String, Symbol, bool]] choices) -> Array[Symbol]?
+      end
+
+      SESSION_QUESTION: String
+
+      @home: String
+      @cwd: String
+      @env: Config::_Env
+      # untyped: yields a _Questions to the block and returns what it returns,
+      # which RBS cannot write for a lambda.
+      @asker: untyped
+
+      def self.profile: (Args args, home: String, env: Config::_Env, input: _Input, screen: bool, say: _Output) -> Profile
+      def self.command: (Args args, home: String, env: Config::_Env, input: _Input, out: _Output, screen: bool) -> Integer
+      def self.chosen_profile: (Args args, String home, Config::_Env env) -> Profile
+      def self.here: (String home, Config::_Env env, _Input input, bool screen) -> Onboarding
+      # untyped: a lambda that takes the folder whose keys to use and a block
+      def self.screen_asker: (String home, Config::_Env env, _Input input) -> untyped
+
+      # untyped: see @asker
+      def initialize: (home: String, cwd: String, env: Config::_Env, asker: untyped) -> void
+      def prepare: (Profile profile) -> Array[String]
+      def import: (Profile profile) -> [Array[String], bool]
+
+      private
+
+      def ask: [T] (String folder) { (_Questions) -> T } -> T
+      def pi_folder: () -> String?
+      def importer: (String source, String target, Symbol kind) -> FolderImport
+      def first_run: (Profile profile) -> Array[String]
+      def create: (Profile profile, ?from: Symbol?) -> Array[String]
+      def starts: () -> Array[[String, Symbol]]
+      def default_folder: () -> String
+      def fill: (_Questions asking, Profile profile, String staging, Symbol kind) -> FolderImport::Report
+      def declined: (Profile profile) -> bot
+      def take: (_Questions asking, FolderImport importer) -> FolderImport::Report?
+    end
+  end
+end

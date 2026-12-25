@@ -29,7 +29,7 @@ module TLRuby
 
       attr_reader transcript: Transcript
 
-      def initialize: (Effects effects, ?mouse: bool) -> void
+      def initialize: (Effects effects, ?mouse: bool, ?whole: bool) -> void
       def clear: () -> void
       def rows: (Integer width, Integer height, ?at: Float?) -> Array[Array[Cells::run]]
       def key: (Array[String] actions, String? typed) -> Request?
