@@ -116,6 +116,11 @@ module TLRuby
         @store = Tools::Files.apart { open_store(args, choice.session_folder) }
         @reporter&.log&.session_id = @store.id
         @kernel = boot(choice, provider, link, plugins)
+        if config.disable_all_hooks
+          @kernel.registry.disable_plugin_hooks
+          @log.puts("warning: #{Hooks::DISABLED}")
+        end
+        @kernel.registry.pi.fire("session_start") { { reason: "startup" } }
         @client = @kernel.service("llm") #: Conversation::_Client
         start_session(args, choice, chosen, link)
         @guard = LLM::PrefixGuard.new(@store.last_prefix)
@@ -157,6 +162,7 @@ module TLRuby
       end
 
       def close
+        @kernel.registry.pi.fire("session_shutdown") { { reason: "quit" } }
         @kernel.plugins.reverse_each { |name| @kernel.unload(name) }
       end
 
@@ -255,11 +261,25 @@ module TLRuby
           choice.system_prompt(chosen, pipeline.tools.map(&:name), custom: custom, append: append)
         end
         @system_prompt = prompt.text
-        @compactor = TLRuby::Agent::Compactor.new(session: @store, settings: choice.compaction, reporter: @reporter)
+        @compactor = TLRuby::Agent::Compactor.new(session: @store, settings: choice.compaction, reporter: @reporter,
+                                                  events: @kernel.registry.pi)
         @todo = keep_todo(choice.todo, pipeline)
         @thinking, asked = choice.thinking(link, chosen, used: @store.thinking, asked_before: @store.asked_thinking)
         @store.start(provider: @client.provider, model: @model, thinking: @thinking, asked: asked)
         choice.tell(chosen, link, prompt)
+      end
+
+      # +content+ as hooks of input leave the text +sent+ and the images, and
+      # whether one took the prompt for itself.
+      def heard(content, sent, events)
+        images = content.drop(1).grep(LLM::Image) #: Array[LLM::Image]
+        text, kept = events.input(sent, images, source: "rpc")
+        return [content, true] unless text
+        return [content, false] if text == sent && kept == images
+
+        rest = content.drop(1).grep_v(LLM::Image) #: Array[LLM::Text]
+        made = [LLM::Text.new(text), *rest, *kept.to_a] #: Array[LLM::input]
+        [made, false]
       end
 
       def run(content, cancel)
@@ -280,6 +300,10 @@ module TLRuby
         return finished("end_turn", refused) unless sent
 
         content = [LLM::Text.new(sent), *content.drop(1)] unless sent == first.text
+        events = @kernel.registry.pi
+        content, taken = heard(content, sent, events)
+        return finished("end_turn", "a hook took the prompt") if taken
+
         overflowed = false
         pipeline = @kernel.service("tools") #: Tools::Pipeline
         agent = @agent = TLRuby::Agent::Loop.new(
@@ -289,9 +313,10 @@ module TLRuby
           messages: @store.resume, controller: TLRuby::Agent::Controller.new(limits: @limits), guard: @guard,
           record: ->(verdict) { @store.keep_verdict(verdict) }, notice: ->(text) { @log.puts(text) },
           retries: @retries, on_overflow: ->(_reply) { overflowed = true },
-          gate: @gate, keep_pause: ->(pause) { TLRuby::Session::Paused.keep(@store, pause) }
+          gate: @gate, keep_pause: ->(pause) { TLRuby::Session::Paused.keep(@store, pause) }, events: events
         )
         agent.run([LLM::UserMessage.new(content: content)], signal: cancel) { |event| handle(event) }
+        events.fire("agent_settled") { { aborted: cancel.aborted? } }
         ending(agent, cancel, overflowed)
       end
 

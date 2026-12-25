@@ -9,16 +9,18 @@ module TLRuby
     class PluginError < StandardError
     end
 
-    # @dynamic failures, reporter
+    # @dynamic failures, reporter, registry
     attr_reader :failures
     # Takes errors to the error log, nil where there is none.
     attr_reader :reporter
+    # The hooks, places, parts and effects that plugins registered.
+    attr_reader :registry
 
-    def initialize(warnings: $stderr, reporter: nil)
+    def initialize(warnings: $stderr, reporter: nil, registry: nil)
       @warnings = warnings
       @reporter = reporter
       @tools = {}
-      @hooks = {}
+      @registry = registry || Registry.new(->(where, owner, text, error, data) { told(where, owner, text, error, data) })
       @services = {}
       @loaded = {}
       @failures = []
@@ -29,7 +31,8 @@ module TLRuby
       raise PluginError, "a plugin needs a name" if name.strip.empty?
       raise PluginError, "plugin #{name} is already loaded" if @loaded.key?(name)
 
-      context = Plugin::Context.new(@tools, @hooks, @services, owner: name, reporter: @reporter)
+      context = Plugin::Context.new(@tools, @registry, @services, owner: name, reporter: @reporter)
+      @registry.built_in(name) if own?(plugin)
       apply(plugin, context)
       @loaded[name] = context
     end
@@ -44,6 +47,7 @@ module TLRuby
 
       @loaded.delete(name)
       release(name, context)
+      @registry.forget(name)
       true
     end
 
@@ -57,12 +61,21 @@ module TLRuby
 
     def plugins = @loaded.keys
 
-    def emit(event, payload)
-      # A copy, so a hook may load or unload plugins.
-      @hooks.fetch(event, []).dup.each { |hook| hook.call(payload) }
-    end
+    def emit(event, payload) = @registry.hooks.emit(event, payload)
 
     private
+
+    def own?(plugin) = plugin.class.name.to_s.start_with?("TLRuby::")
+
+    # What a hook, a place or an effect of a plugin did wrong, once.
+    def told(where, owner, text, error, data)
+      reporter = @reporter or return @warnings.puts("Plugin #{owner}: #{text}")
+
+      problem = Watch::Problem.new(text)
+      problem.set_backtrace(error&.backtrace || ["#{owner}: #{text}"])
+      reporter.report(where, problem, handled: "did not use what the plugin gave", plugin: owner,
+                                      data: data ? { given: data } : {})
+    end
 
     # Writes down why a plugin did not load. Returns where, to go after the
     # reason: a built-in plugin's reason is what the user set, and says enough.
@@ -70,8 +83,7 @@ module TLRuby
       reporter = @reporter or return ""
 
       entry = reporter.record("plugin.load", error, handled: "did not load the plugin", plugin: plugin.name)
-      own = plugin.class.name.to_s.start_with?("TLRuby::")
-      own || !entry.written ? "" : " (details in #{reporter.log.shown_path})"
+      own?(plugin) || !entry.written ? "" : " (details in #{reporter.log.shown_path})"
     end
 
     # Takes back what a plugin registered when it does not finish loading.

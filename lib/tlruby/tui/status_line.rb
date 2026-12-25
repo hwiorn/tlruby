@@ -20,10 +20,23 @@ module TLRuby
         @tokens = Usage::Tally.new
       end
 
+      # The model and its thinking level, each alone.
+      # @dynamic named, level
+      attr_reader :named, :level
+
       # The model the next request goes to, and its thinking level.
       def show(model:, thinking:)
+        @named = TUI.clean(model).freeze
+        @level = thinking && TUI.clean(thinking).freeze
         @model = TUI.clean(thinking ? "#{model} · #{thinking}" : model)
       end
+
+      # What a part that draws the line is told, the profile with the folder,
+      # which is never left out.
+      def shown = { folder: [@folder, @profile].compact.join("  ").freeze, model: @model.dup.freeze, tokens: tokens }
+
+      # The tokens of the conversation so far.
+      def used = @tokens
 
       def add(usage) = @tokens.add(usage)
 

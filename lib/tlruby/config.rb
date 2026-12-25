@@ -187,7 +187,7 @@ module TLRuby
     # Settings that say where requests go, which key they carry, what is run or
     # where files are written.
     NOT_FOR_A_PROJECT = %w[providers apiKey baseUrl headers api authHeader shellPath shellCommandPrefix
-                           npmCommand httpProxy hooks sessionDir].freeze
+                           npmCommand httpProxy hooks sessionDir disableAllHooks].freeze
     # What the catalog does not take of a provider yet, beside what it names
     # itself.
     NOT_YET = %w[headers authHeader].freeze
@@ -228,11 +228,11 @@ module TLRuby
 
     # @dynamic default_provider, default_model, default_thinking, user_thinking, default_tools, session_dir
     # @dynamic retry, limits, motion, mouse, join_pasted_lines, notices, context_files, catalog, folder
-    # @dynamic skill_settings, project_skill_settings, compaction, todo
+    # @dynamic skill_settings, project_skill_settings, compaction, todo, disable_all_hooks
     attr_reader :default_provider, :default_model, :default_thinking, :user_thinking, :default_tools,
                 :session_dir, :retry, :limits, :motion, :mouse, :join_pasted_lines, :notices, :context_files, :catalog,
                 :folder, :skill_settings, :project_skill_settings
-    attr_reader :compaction, :todo
+    attr_reader :compaction, :todo, :disable_all_hooks
 
     def initialize(home:, cwd:, env:, folder:, command_seconds:)
       @compaction = Compaction::Settings.new
@@ -250,6 +250,7 @@ module TLRuby
       @motion = DEFAULT_MOTION
       @mouse = true
       @join_pasted_lines = true
+      @disable_all_hooks = false
       @context_files = SystemPrompt::Instructions::Settings.new
       @catalog = Models::Catalog.new(file: shown("models.json"))
       @skill_settings = SkillSettings.new
@@ -353,6 +354,10 @@ module TLRuby
       settings["mouse"] = mouse unless mouse.nil?
       joined = checked_join(source, found)
       settings["joinPastedLines"] = joined unless joined.nil?
+      off = found["disableAllHooks"]
+      # Passing over a wrong value would run the hooks it meant to stop.
+      source.invalid("disableAllHooks must be true or false") unless [nil, true, false].include?(off)
+      settings["disableAllHooks"] = off unless off.nil?
       context = found["contextFiles"]
       problem = SystemPrompt::Instructions::Settings.problem(context)
       source.invalid(problem) if problem
@@ -462,6 +467,8 @@ module TLRuby
       @motion = theirs["motion"] || mine["motion"] || DEFAULT_MOTION
       @mouse = theirs.fetch("mouse") { mine.fetch("mouse", true) }
       @join_pasted_lines = theirs.fetch("joinPastedLines") { mine.fetch("joinPastedLines", true) }
+      # The user's alone: a project could otherwise take away a guard of theirs.
+      @disable_all_hooks = mine.fetch("disableAllHooks", false)
       folder = mine["sessionDir"]
       @session_dir = File.expand_path(folder.sub(%r{\A~(?=/|\z)}) { @home }, @cwd) if folder
       merge_context_files(mine["contextFiles"], theirs["contextFiles"], path)

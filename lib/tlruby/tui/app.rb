@@ -33,6 +33,7 @@ require_relative "error_watch"
 require_relative "limits"
 require_relative "menus"
 require_relative "motion"
+require_relative "plugged"
 require_relative "screen"
 require_relative "skills_screen"
 require_relative "status_line"
@@ -125,7 +126,9 @@ module TLRuby
 
       def initialize(cwd:, model:, thinking:, home: nil, keys: Keybindings.new, motion: Motion.new(NO_ENVIRONMENT),
                      clock: -> { Process.clock_gettime(Process::CLOCK_MONOTONIC) }, mouse: true,
-                     clipboard: Clipboard.new, profile: nil, join_pasted_lines: true, reporter: nil)
+                     clipboard: Clipboard.new, profile: nil, join_pasted_lines: true, reporter: nil, registry: nil)
+        # What plugins put on the screen, see plugged.rb.
+        @registry = registry
         @reporter = reporter
         @watch = nil #: HangWatch?
         # The name of a profile that is not the default, for /status.
@@ -219,12 +222,14 @@ module TLRuby
         @folder = TUI.clean(home && !home.empty? && "#{cwd}/".start_with?("#{home}/") ? "~#{cwd.delete_prefix(home)}" : cwd)
         @transcript.said(:dim, "tlruby #{VERSION} · #{keys.hint}")
         keys.problems.each { |problem| notice(problem) }
+        plug_in
       end
 
       # Opens a new conversation: the banner stands first, and the keys follow
       # it without naming the program again.
       def greet
         banner = @banner = Logo::Banner.new(motion: @motion, version: VERSION, model: @model, folder: @folder, at: now)
+        banner.plugins = @effects.plugins
         @transcript.open_with(banner, @keys.hint)
         changed
       end
@@ -282,9 +287,12 @@ module TLRuby
       # Takes one event of the loop.
       def receive(event)
         case event.type
+        when "turn_start" then @turns += 1
         when "message_start" then started(event.message)
         when "message_update" then said(event.message, live: true)
-        when "message_end" then ended(event.message)
+        # A message of the user's is shown as it starts; a hook may have put
+        # another in its place since.
+        when "message_end" then ended(event.message) unless event.message.is_a?(LLM::UserMessage)
         when "tool_execution_start"
           calling(event.tool_call_id.to_s, event.tool_name.to_s, event.args, began: now)
         when "tool_execution_update" then partly(event.tool_call_id.to_s, event.partial_result)
@@ -337,6 +345,9 @@ module TLRuby
       end
 
       def notice(text, kind = :note)
+        held = @held_notices
+        return held << [text, kind] if held
+
         @transcript.said(kind, "#{TUI.clean(text)}\n")
         changed
       end
@@ -370,7 +381,7 @@ module TLRuby
         @conversation.tick(began)
         count_down
         session_view&.tick(began)
-        terminal.draw(synchronized: true) { |frame| render(frame, began) }
+        terminal.draw(synchronized: true) { |frame| holding_notices { render(frame, began) } }
         @shown = began
         @drawn = now
         @cost = @drawn - began
@@ -382,7 +393,7 @@ module TLRuby
         return now unless @copied.empty?
         return @drawn + (@typed ? Motion::FRAME_SECONDS : @motion.change_seconds) if @dirty
 
-        [effect_due, banner_due, hint_due, countdown_due, @escape.waits_until, @conversation.due(now),
+        [effect_due, banner_due, hint_due, countdown_due, plugged_due, @escape.waits_until, @conversation.due(now),
          session_view&.due(now)].compact.min
       end
 
@@ -601,6 +612,7 @@ module TLRuby
         return todo_key(name, modifiers, typed) if @window&.picker.is_a?(TodoEditor) && !PRESSED_TWICE.include?(action)
         return window_key(name, modifiers, typed) if @window && !PRESSED_TWICE.include?(action)
         return if suggestion_key?(name, modifiers) || conversed(name, modifiers, typed)
+        return if key_taken?(name, modifiers)
         # A jump waits for a character, whatever that key does otherwise.
         return @editor.type(typed) if typed && @editor.jumping?
 
@@ -741,7 +753,10 @@ module TLRuby
       # from where the session stopped.
       def send_prompts(prompts, first: [], not_before: nil)
         unless prompts.first&.any?(Array)
-          contents = prompts.filter_map { |parts| content_of(opened(parts)) }
+          contents = prompts.filter_map do |parts|
+            content = content_of(opened(parts))
+            content && hooked_content(content, nil)
+          end
           return start(first + contents, not_before: not_before)
         end
 
@@ -750,7 +765,8 @@ module TLRuby
           warn_of_images(marked.join)
           next give_back(marked) if cancel.aborted?
 
-          start(first + marked.filter_map { |text| content_of(text) }, not_before: not_before)
+          start(first + marked.filter_map { |text| (content = content_of(text)) && hooked_content(content, nil) },
+                not_before: not_before)
         end
       end
 
@@ -911,7 +927,7 @@ module TLRuby
       end
 
       def run_command(line, tool, cancel)
-        execution = runner.run(line, signal: cancel) do |partial|
+        execution = hooked_execution(line, cancel) || runner.run(line, signal: cancel) do |partial|
           tool.show(Tools::Result.new([LLM::Text.new(partial)]))
           changed
         end
@@ -962,6 +978,7 @@ module TLRuby
         agent = @agent or return
         @history.add(marked)
         content = content_of(marked) or return
+        content = hooked_content(content, ("steer" if @running)) or return
         return start([content]) unless @running
 
         @steering << marked
@@ -1040,6 +1057,7 @@ module TLRuby
             contents.unshift(*unsent)
           end
         end
+        tell_settled(cancel)
       ensure
         @running = false
         @limit_until = nil
@@ -1055,7 +1073,8 @@ module TLRuby
       # The next follow-up to send; one that is not to be sent is passed over.
       def next_follow_up
         while (text = @follow_ups.shift)
-          content = content_of(text)
+          typed = content_of(text)
+          content = typed && hooked_content(typed, "followUp")
           return content if content
         end
       end
@@ -1097,7 +1116,8 @@ module TLRuby
         @parts = {}
         @writing = false
         return unless message.is_a?(LLM::UserMessage)
-
+        # What a hook added for the model alone is not shown.
+        return if message.is_a?(PiHooks::Values::CustomMessage) && !message.display
         @user = message
         content = message.content
         return todo_noted(content.to_s) if Todo::Notice.notice?(content)
@@ -1240,22 +1260,27 @@ module TLRuby
         view = session_view
         return full_view(frame, view) if view
 
+        @size = [width, height]
         foot_rows = foot(width, at).last(height)
         under = height - foot_rows.size
         foot_rows.each_with_index { |row, y| frame.render_widget(row, Ratatui::Rect.new(0, under + y, width, 1)) }
         bottom = box(frame, width, under)
         banner = @banner
         banner.height = height if banner
+        bottom -= draw_places(frame, width, bottom)
         bottom -= draw_todo(frame, width, bottom, at)
+        width = draw_side(frame, width, bottom)
         waiting = @steering.map { |text| " Steering: #{@editor.shown(text)}" } +
                   @follow_ups.map { |text| " Follow-up: #{@editor.shown(text)}" }
         queued = waiting.map { |text| Cells.line([[Cells.fit(text.tr("\n", " "), width), :dim]]) }
+        room = Cells.at_least(bottom - queued.size, 0)
+        replaced = replaced_conversation(width, room, at)
         # While a question waits the calls above it stand still.
-        said = @conversation.rows(width, Cells.at_least(bottom - queued.size, 0), at: (at unless @question))
+        said = replaced || @conversation.rows(width, room, at: (at unless @question))
         rows = said.map { |runs| Cells.line(runs) } + queued
         shown = rows.last(bottom)
         shown.each_with_index { |row, y| frame.render_widget(row, Ratatui::Rect.new(0, y, width, 1)) }
-        freshen(frame, width, shown.size - queued.size, at)
+        freshen(frame, width, shown.size - queued.size, at) unless replaced
       end
 
       # The rows under the input box: the status, and what a second press does
@@ -1263,12 +1288,12 @@ module TLRuby
       # the model and the tokens, never of what the run says of itself.
       def foot(width, at)
         above, lead = lead(width, at)
-        above + status_rows(width, at, lead)
+        above + status_rows(width, at, with_status_items(width, lead)) + rows_below(width, @size.fetch(1))
       end
 
       # The status row led by +lead+, with what a second press does.
       def status_rows(width, at, lead)
-        forms = @escape.hint(@keys, at) or return [@status.line(width, lead)]
+        forms = @escape.hint(@keys, at) or return [status_line(width, lead)]
 
         room = Cells.at_least(width - 2, 0)
         text = forms.find { |form| Cells.sum(form.grapheme_clusters) <= room } || Cells.fit(forms.last.to_s, room)
@@ -1278,7 +1303,7 @@ module TLRuby
         beside = [Ratatui::Span.raw(" "), *lead, Ratatui::Span.raw("  "), hint]
         return [Ratatui::Line.new(beside)] if beside.sum(&:width) <= width
 
-        [@status.line(width, lead), Ratatui::Line.new([hint])]
+        [status_line(width, lead), Ratatui::Line.new([hint])]
       end
 
       # The rows above the status row, and the spans of that row that say the
@@ -1315,7 +1340,7 @@ module TLRuby
         entry = @glowing
         return unless entry && ending.positive? && entry.equal?(@transcript.newest)
 
-        glow = @effects.glow(@glow, at: at)
+        glow = glow_styles(at)
         return if glow.empty?
 
         first = ending - entry.last(width, ending).size
@@ -1325,6 +1350,8 @@ module TLRuby
       # Draws the input box with its suggestions, the list window, or the
       # question that waits, above row +under+ and returns its first row.
       def box(frame, width, under)
+        return draw_replaced_box(frame, width, under) if box_replaced?
+
         ruled = under >= 3
         room = Cells.at_least(under - (ruled ? 2 : 0), 0)
         lines, cursor = content(width, under, room)

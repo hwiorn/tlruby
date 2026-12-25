@@ -3,6 +3,7 @@
 require "time"
 require_relative "../compaction"
 require_relative "../llm/prefix_guard"
+require_relative "../pi_hooks"
 require_relative "compaction_event"
 
 module TLRuby
@@ -21,7 +22,9 @@ module TLRuby
       # What the error log is told of a summary that failed.
       class SummaryFailed < StandardError; end
 
-      def initialize(session:, settings: Compaction::Settings.new, now: -> { Time.now }, reporter: nil)
+      def initialize(session:, settings: Compaction::Settings.new, now: -> { Time.now }, reporter: nil,
+                     events: PiHooks.none)
+        @events = events
         @reporter = reporter
         @session = session
         @settings = settings
@@ -72,6 +75,9 @@ module TLRuby
       # or what the summary comes to when it is not asked again.
       def summarize(context, reason:, signal:, instructions: nil, queued: [], will_retry: false, wait: nil, &emit)
         plan = plan(context) or return
+        cancelled = @events.compaction_cancelled?(plan, @session.branch, instructions: instructions, reason: reason,
+                                                                        will_retry: will_retry)
+        return skipped(plan) if cancelled
 
         emit&.call(CompactionEvent.new(type: "compaction_start", reason: reason))
         result = asked_until_it_stands(plan, context, reason, signal, instructions, queued, wait, &emit)
@@ -79,10 +85,18 @@ module TLRuby
         record_failure(result, instructions)
         retrying = will_retry && result.status == :compacted
         emit&.call(CompactionEvent.new(type: "compaction_end", reason: reason, summary: result, will_retry: retrying))
+        @events.compacted(result, reason: reason, will_retry: retrying)
         result
       end
 
       private
+
+      # What a summary comes to that a hook left out: nothing is asked.
+      def skipped(plan)
+        Compaction::Result.new(status: :skipped, entry: nil, error: "a plugin hook cancelled the summary",
+                               tokens_before: plan.tokens_before, tokens_after: nil, usage: LLM::Usage.new,
+                               route: nil, reply: nil, limit: nil)
+      end
 
       # The summary of +plan+, asked for again after each usage limit that +wait+
       # waited out. Its usage is that of every request.

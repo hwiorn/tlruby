@@ -1,0 +1,58 @@
+module TLRuby
+  class Registry
+    @watches: Array[Watch]
+    # untyped: what the plugin was given, see Watch::report.
+    @report: ^(String where, String owner, String text, Exception? error, untyped data) -> void
+    @clock: ^() -> Float
+    @slots: TUI::Slots?
+    @parts: TUI::Parts?
+    @effects: TUI::EffectSlots?
+
+    attr_reader hooks: Hooks
+    attr_reader pi: PiHooks
+
+    # untyped: as in @report
+    def initialize: (^(String where, String owner, String text, Exception? error, untyped data) -> void report,
+                     ?clock: ^() -> Float) -> void
+    def slots: () -> TUI::Slots
+    def parts: () -> TUI::Parts
+    def effects: () -> TUI::EffectSlots
+    def built_in: (String plugin) -> untyped # untyped: nothing reads it
+    def disable_plugin_hooks: () -> void
+    def forget: (String plugin) -> void
+    def who: () -> Array[[Symbol | String, String | Symbol, Integer]]
+
+    private
+
+    def watch: (String where) -> Watch
+  end
+
+  module Plugin
+    interface _Disposing
+      def on_dispose: () { () -> void } -> void
+    end
+
+    class Screen
+      @plugin: String
+      @context: _Disposing
+      @registry: Registry
+
+      def initialize: (String plugin, _Disposing context, Registry registry) -> void
+      # untyped: what a plugin draws is checked.
+      def place: (Symbol place, ?order: Integer)
+          { (TUI::Slots::View view, Integer width, Integer room, TUI::ToolShown? tool) -> untyped } # untyped: rows
+          -> TUI::Slots::Handle
+      # untyped: a plugin's part, whose answers are checked
+      def replace: (Symbol part, version: Integer, with: untyped) -> nil
+      def effect: (Symbol point) { (TUI::EffectSlots::Scene scene) -> untyped } -> nil # untyped: checked
+      # untyped: colours as given, checked at once
+      def restyle: (Symbol point, ?colors: untyped, ?period: Numeric?) -> nil
+      def without: (Symbol point) -> nil
+      def art: (Symbol point, **untyped picture) -> nil # untyped: picture data, checked
+
+      private
+
+      def keep: (^() -> void remover) -> nil
+    end
+  end
+end

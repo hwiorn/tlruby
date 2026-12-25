@@ -1,0 +1,118 @@
+module TLRuby
+  module TUI
+    class Slots
+      class State < Data
+        attr_reader model: String
+        attr_reader cwd: String
+        attr_reader thinking: String
+        attr_reader running: bool
+        attr_reader tools: Array[String]
+        attr_reader turns: Integer
+        attr_reader seconds: Float
+        attr_reader tokens_in: Integer
+        attr_reader tokens_out: Integer
+
+        def initialize: (model: String, cwd: String, thinking: String, running: bool, tools: Array[String],
+                         turns: Integer, seconds: Float, tokens_in: Integer, tokens_out: Integer) -> void
+        def self.new: (model: String, cwd: String, thinking: String, running: bool, tools: Array[String],
+                       turns: Integer, seconds: Float, tokens_in: Integer, tokens_out: Integer) -> instance
+        def self.members: () -> Array[Symbol]
+        def with: (**untyped changes) -> State # untyped: any of the members above
+      end
+
+      class View
+        @state: State
+
+        attr_reader read: Hash[Symbol, untyped] # untyped: any member of State
+        attr_reader wanted: Float?
+
+        def initialize: (State state) -> void
+        def model: () -> String
+        def cwd: () -> String
+        def thinking: () -> String
+        def running: () -> bool
+        def tools: () -> Array[String]
+        def turns: () -> Integer
+        def seconds: () -> Float
+        def tokens_in: () -> Integer
+        def tokens_out: () -> Integer
+        def again_in: (Integer | Float seconds) -> void
+
+        private
+
+        def note: (Symbol field) -> untyped # untyped: the member read
+      end
+
+      # untyped: what a plugin draws is checked before it is taken for rows.
+      type drawer = ^(View view, Integer width, Integer room, ToolShown? tool) -> untyped
+
+      class Item < Data
+        attr_reader place: Symbol
+        attr_reader plugin: String
+        attr_reader order: Integer
+        attr_reader serial: Integer
+        attr_reader limit: Float?
+        attr_reader draw: drawer
+
+        def initialize: (place: Symbol, plugin: String, order: Integer, serial: Integer, limit: Float?,
+                         draw: drawer) -> void
+        def self.new: (place: Symbol, plugin: String, order: Integer, serial: Integer, limit: Float?,
+                       draw: drawer) -> instance
+      end
+
+      class Handle
+        @slots: Slots
+
+        attr_reader item: Item
+
+        def initialize: (Slots slots, Item item) -> void
+        def changed: () -> void
+      end
+
+      class Kept < Data
+        attr_reader rows: Array[Runs::row]
+        attr_reader read: Hash[Symbol, untyped] # untyped: see View
+        attr_reader width: Integer
+        attr_reader room: Integer
+        attr_reader due: Float?
+
+        def initialize: (rows: Array[Runs::row], read: Hash[Symbol, untyped], width: Integer, room: Integer, # untyped: State
+                         due: Float?) -> void
+        def self.new: (rows: Array[Runs::row], read: Hash[Symbol, untyped], width: Integer, room: Integer, # untyped: State
+                       due: Float?) -> instance
+      end
+
+      PLACES: Array[Symbol]
+      LIMIT: Float
+      SOONEST: Float
+      KEPT_MOST: Integer
+
+      @watch: Watch
+      @items: Hash[Symbol, Array[Item]]
+      @kept: Hash[Item, Hash[ToolShown?, Kept]]
+      @serial: Integer
+      @listener: (^() -> void)?
+      @drawing: Item?
+
+      def initialize: (Watch watch) -> void
+      def on_change: () { () -> void } -> void
+      def add: (Symbol place, plugin: String, ?order: Integer, ?limit: Float?)
+          { (View view, Integer width, Integer room, ToolShown? tool) -> untyped } -> Handle # untyped: rows
+      def remove: (Handle handle) -> void
+      def changed: (Item item) -> void
+      def draw: (Symbol place, State state, width: Integer, room: Integer, now: Float, ?tool: ToolShown?)
+          -> Array[Runs::row]
+      def any?: (Symbol place) -> bool
+      def due: (Float shown) -> Float?
+      def who: () -> Array[[Symbol, String, Integer]]
+
+      private
+
+      def there?: (Item item) -> bool
+      def across: (Array[Item] items, State state, Integer width, Float now) -> Array[Runs::row]
+      def picture: (Item item, State state, Integer width, Integer room, Float now, ToolShown? tool)
+          -> Array[Runs::row]
+      def checked: (Item item, untyped rows, Integer width, Integer room) -> Array[Runs::row] # untyped: see drawer
+    end
+  end
+end

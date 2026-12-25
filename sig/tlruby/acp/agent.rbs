@@ -78,6 +78,7 @@ module TLRuby
       def open_store: (CLI::Args args, String? folder) -> Session::Store
       def start_session: (CLI::Args args, CLI::Choice choice, CLI::chosen chosen, Config::Connection link) -> void
       def boot: (CLI::Choice choice, String provider, Config::Connection link, Array[Plugin::_Plugin] plugins) -> Kernel
+      def heard: (Array[LLM::input] content, String sent, PiHooks events) -> [Array[LLM::input], bool]
       def run: (Array[LLM::Text] content, TLRuby::Agent::Cancel cancel) -> Messages::payload
       def ending: (TLRuby::Agent::Loop agent, TLRuby::Agent::Cancel cancel, bool overflowed) -> Messages::payload
       def cut_off?: (TLRuby::Agent::Loop agent) -> bool

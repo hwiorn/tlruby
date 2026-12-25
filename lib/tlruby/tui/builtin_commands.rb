@@ -44,6 +44,7 @@ module TLRuby
         plain("usage", "Show tokens, cost and how full the context is") { show(usage_report) }
         plain("status", "Show version, model, session and context files") { show(status_report) }
         plain("skills", "Show, switch and delete skills") { @host.open_skills }
+        plain("hooks", "Show the hooks and where they come from") { @host.open_hooks }
         plain("fork", "Create a new fork from a previous user message") { @host.open_forks }
         plain("rewind", "Go back to before an earlier message of yours") { @host.open_rewind }
         plain("new", "Start a new session") { @host.new_session }
@@ -163,6 +164,7 @@ module TLRuby
           return @host.notice("Usage: /name <name>", :error)
         end
         @host.session.rename(name)
+        @host.session_named(name)
         @host.notice("Session name set: #{name}")
       end
 

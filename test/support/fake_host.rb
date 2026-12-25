@@ -53,6 +53,14 @@ class FakeHost
     @calls << [:resume_session, named]
   end
 
+  def open_hooks
+    @calls << [:open_hooks]
+  end
+
+  def session_named(name)
+    @calls << [:session_named, name]
+  end
+
   def use_model(model)
     @calls << [:use_model, "#{model.provider}/#{model.id}"]
   end

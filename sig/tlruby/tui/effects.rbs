@@ -66,10 +66,14 @@ module TLRuby
 
       def initialize: (Motion motion, ?ruby: GemIcon::Cut, ?stone: GemIcon::Stone, ?wave: Wave) -> void
       def moves?: () -> bool
+      attr_accessor plugins: App?
+      def icon: (Activity activity, Float at) -> Array[Ratatui::Span]
+      def phrase: (Activity activity, Float at) -> Array[Ratatui::Span]
+      def note: (Activity activity, Float at, bool timed) -> Array[Ratatui::Span]
       def background: () -> Symbol?
       def repaint: () -> void
       def frame: (Activity activity, at: Float, ?icon: bool, ?timed: bool) -> Array[Ratatui::Span]
-      def marker: (Symbol state, at: Float?, began: Float?, ended: Float?) -> Array[Ratatui::Span]
+      def marker: (Symbol state, at: Float?, began: Float?, ended: Float?, ?tool: ToolShown?) -> Array[Ratatui::Span]
       def marker_width: (Symbol state) -> Integer
       def stone: (at: Float?, began: Float?) -> Ratatui::Span
       def marker_moves?: (Symbol state, at: Float, began: Float?, ended: Float?) -> bool
@@ -87,8 +91,6 @@ module TLRuby
       def quiet_styles: () -> Hash[Symbol, Ratatui::Style]
       def gem: (Symbol phase, Float? at) -> Array[Ratatui::Span]
       def small: (Symbol state, Float? at, Float? began) -> Ratatui::Span
-      def phrase: (Activity activity, Float at) -> Array[Ratatui::Span]
-      def note: (Activity activity, Float at, bool timed) -> Array[Ratatui::Span]
       def elapsed: (Float seconds) -> String
       def waved: (String text, Float seconds) -> Array[Ratatui::Span]
       def letters: (String text) -> Array[[String, Integer]]

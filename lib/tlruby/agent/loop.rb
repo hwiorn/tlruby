@@ -16,6 +16,7 @@ require_relative "todo_guard"
 require_relative "../llm/overflow"
 require_relative "../llm/prefix_guard"
 require_relative "../llm/retry"
+require_relative "../pi_hooks"
 require_relative "../tools/pipeline"
 
 module TLRuby
@@ -77,7 +78,7 @@ module TLRuby
                      guard: LLM::PrefixGuard.new, record: nil, notice: nil, system_prompt: nil, thinking: nil,
                      clock: -> { Process.clock_gettime(Process::CLOCK_MONOTONIC) },
                      retries: LLM::Retry.new, context_window: nil, on_overflow: nil, spec: nil, compactor: nil,
-                     todo: nil, gate: nil, keep_pause: nil)
+                     todo: nil, gate: nil, keep_pause: nil, events: PiHooks.none)
         @todo = todo
         @compactor = compactor
         # Where in the messages those of the run begin, after those of it that
@@ -113,6 +114,9 @@ module TLRuby
         @summary_stop = nil #: Verdict?
         @spent = Usage::Tally.new
         @steering = []
+        @events = events
+        # The system prompt a hook gave for the run in progress.
+        @run_prompt = nil
         @follow_ups = []
         @running = false
         # Set from the start of a turn until its verdict is in.
@@ -195,7 +199,11 @@ module TLRuby
           @paused = nil
           @declined = false
           @stalls = 0
-          Sync { turns(prompts, signal, not_before, listener || ->(_event) {}) }
+          Sync do
+            Hooks.interrupted_by(signal) do
+              turns(prompts, signal, not_before, @events.listening(listener || ->(_event) {}))
+            end
+          end
         rescue StandardError => error
           break_off(:blocked, "the run failed: #{error.message}")
           raise
@@ -213,8 +221,9 @@ module TLRuby
         @replaced = []
         @halt = nil
         @started ||= @clock.call
+        added, @run_prompt, blocked = before_start(prompts)
         emit.call(Event.new(type: "agent_start"))
-        refused = @controller.admit(spent: @spent, seconds: elapsed) unless signal&.aborted?
+        refused = blocked || (@controller.admit(spent: @spent, seconds: elapsed) unless signal&.aborted?)
         if !refused && not_before && @gate
           announce_wait(not_before, emit)
           refused = await(not_before, @model_changes, signal, emit)
@@ -225,7 +234,7 @@ module TLRuby
         end
 
         emit.call(Event.new(type: "turn_start"))
-        prompts.each { |prompt| add(prompt, emit) }
+        [*prompts, *added].each { |prompt| add(prompt, emit) }
         # A new message is sent even when a summary for it freed too little.
         tell(make_room(signal, emit))
         return stop_at_summary(emit) if @summary_stop
@@ -461,6 +470,22 @@ module TLRuby
         @notice&.call(notice) if notice
       end
 
+      # [the messages hooks add to the prompts, the system prompt they give,
+      # what a guarding one stopped the run with]. A run that only goes on has
+      # no prompt to tell of.
+      def before_start(prompts)
+        return [[], nil, nil] if prompts.empty?
+
+        added, system_prompt = @events.before_agent_start(prompts, @system_prompt)
+        [added, system_prompt, nil]
+      rescue Hooks::Refused => error
+        [[], nil, Verdict.new(:blocked, error.message)]
+      end
+
+      # The hooks have their say on the body first, so that the guard of the
+      # prompt cache sees what is sent.
+      def sending(payload) = tell(@guard.sent(@events.before_provider_request(payload)))
+
       def finish(emit)
         added = run_messages
         emit.call(Event.new(type: "agent_end", messages: added))
@@ -473,26 +498,40 @@ module TLRuby
         if signal&.aborted?
           reply = aborted(client.blank(@model))
         else
-          request = LLM::Request.new(model: @model, messages: @messages.dup, tools: @pipeline.tools,
-                                     spec: @spec, max_tokens: output_limit,
-                                     system_prompt: @system_prompt, thinking: @thinking,
-                                     on_payload: ->(payload) { tell(@guard.sent(payload)) },
-                                     signal: deadline(signal), retries: retries)
-          reply = ask(client, request, signal) do |event|
-            case event.type
-            when "start"
-              started = true
-              emit.call(Event.new(type: "message_start", message: event.message))
-            when "done", "error" then next
-            else
-              emit.call(Event.new(type: "message_update", message: event.message, assistant_event: event)) if started
+          begin
+            request = LLM::Request.new(model: @model, messages: @events.context(@messages), tools: @pipeline.tools,
+                                       spec: @spec, max_tokens: output_limit,
+                                       system_prompt: @run_prompt || @system_prompt, thinking: @thinking,
+                                       on_payload: ->(payload) { sending(payload) },
+                                       signal: deadline(signal), retries: retries)
+            retries.listener = @events.response_listener
+            retries.rewriter = @events.header_rewriter
+            reply = ask(client, request, signal) do |event|
+              case event.type
+              when "start"
+                started = true
+                emit.call(Event.new(type: "message_start", message: event.message))
+              when "done", "error" then next
+              else
+                emit.call(Event.new(type: "message_update", message: event.message, assistant_event: event)) if started
+              end
             end
+            account(request, reply)
+          # A guarding hook on what is sent failed, so nothing is sent.
+          rescue Hooks::Refused => error
+            reply = failed(client.blank(@model), error.message)
           end
-          account(request, reply)
         end
         emit.call(Event.new(type: "message_start", message: reply)) unless started
+        reply = @events.message_end(reply) #: LLM::AssistantMessage
         @messages << reply
         emit.call(Event.new(type: "message_end", message: reply))
+        reply
+      end
+
+      def failed(reply, why)
+        reply.stop_reason = "error"
+        reply.error_message = why
         reply
       end
 
@@ -761,8 +800,10 @@ module TLRuby
           @todo&.prompted
         end
         emit.call(Event.new(type: "message_start", message: message))
+        message = @events.message_end(message)
         @messages << message
         emit.call(Event.new(type: "message_end", message: message))
+        message
       end
 
       # The calls are prepared one by one, then run together. Their results join
@@ -798,8 +839,7 @@ module TLRuby
       def deliver(calls, results, warning, emit)
         calls.each_with_index.map do |call, index|
           message = result_message(call, results.fetch(index), (warning if index == calls.size - 1))
-          add(message, emit)
-          message
+          add(message, emit) #: LLM::ToolResultMessage
         end
       end
 

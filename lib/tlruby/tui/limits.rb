@@ -55,7 +55,7 @@ module TLRuby
         activity = @activity or return [[], []]
         return waiting_spans(activity, at, width, used) if activity.key && (@limit_until || @retrying)
 
-        [[], @effects.frame(activity, at: at, icon: width >= ICON_COLUMNS)]
+        [[], activity_spans(activity, at, width >= ICON_COLUMNS)]
       end
 
       # A wait whose key that stops it does not fit beside all its words gives
