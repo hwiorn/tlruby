@@ -11,11 +11,13 @@ module TLRuby
         attr_reader changed: Float
         attr_reader before: String?
         attr_reader key: String?
+        attr_reader late: bool
 
         def initialize: (phase: Symbol, phrase: String, since: Float, changed: Float, before: String?,
-                         key: String?) -> void
+                         key: String?, ?late: bool) -> void
         def self.new: (phase: Symbol, phrase: String, since: Float, changed: Float, before: String?,
-                       key: String?) -> instance
+                       key: String?, ?late: bool) -> instance
+        def with: (**untyped changes) -> Activity # untyped: any of the members above
       end
 
       # The wave of colour on the words of work.

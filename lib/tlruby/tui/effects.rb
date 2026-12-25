@@ -16,8 +16,14 @@ module TLRuby
     class Effects
       # What the row under the input box says: +phase+ is :working, :waiting,
       # :done or :failed, +since+ when the work began, +changed+ when the words
-      # became +phrase+ and +before+ what they were. +key+ stops the work.
-      Activity = Data.define(:phase, :phrase, :since, :changed, :before, :key)
+      # became +phrase+ and +before+ what they were. +key+ stops the work, and
+      # +late+ says that it is not the key of the words before.
+      Activity = Data.define(:phase, :phrase, :since, :changed, :before, :key, :late)
+
+      class Activity
+        # @dynamic phase, phrase, since, changed, before, key, late, with
+        def initialize(phase:, phrase:, since:, changed:, before:, key:, late: false) = super
+      end
 
       # The wave of colour on the words of work. +colors+ holds, for a dark and
       # a light background and for one not known, the shades it goes round, the
@@ -293,8 +299,11 @@ module TLRuby
       # does not count the time, which it would not keep up to date.
       def note(activity, at, timed)
         counted = timed && moves?
+        # Another key than that of the words on their way out waits for the new
+        # ones.
+        key = activity.key unless activity.late && moves? && at - activity.changed < CHANGE_SECONDS
         said = case activity.phase
-               when :working then [(elapsed(at - activity.since) if counted), activity.key].compact.join(" · ")
+               when :working then [(elapsed(at - activity.since) if counted), key].compact.join(" · ")
                when :done then elapsed(activity.changed - activity.since)
                else ""
                end

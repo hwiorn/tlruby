@@ -1,0 +1,16 @@
+module TLRuby
+  module Mods
+    class StatusArea
+      # Whether the terminal shows colours for blocks, and whether words stand
+      # for the marks.
+      class Paint
+        @coloured: bool
+        @words: bool
+
+        def initialize: (coloured: bool, words: bool) -> void
+        def coloured?: () -> bool
+        def words?: () -> bool
+      end
+    end
+  end
+end

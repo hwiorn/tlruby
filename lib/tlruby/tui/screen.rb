@@ -37,6 +37,7 @@ module TLRuby
         @background = nil #: Symbol?
         @how = :asked
         @typed = ""
+        @returns = 0
         @farewell = -> { "" } #: ^() -> String
       end
 
@@ -46,6 +47,10 @@ module TLRuby
       attr_writer :farewell
 
       def open? = !@terminal.nil?
+
+      # How often the terminal came back from another program or a stop.
+      # @dynamic returns
+      attr_reader :returns
 
       # :dark or :light as the terminal said when it was last asked, else nil,
       # and whether that was its colour (:asked) or its setting (:reported).
@@ -148,16 +153,17 @@ module TLRuby
         @terminal&.draw(synchronized: synchronized, &block)
       end
 
-      # Gives a stopped and continued terminal its modes again.
+      # Gives a stopped and continued terminal its modes again, and asks for
+      # its background again.
       def reopen
+        @returns += 1
         close
+        forget_answer
         open
       end
 
-      # Stops the job, as Ctrl+Z does in a shell, and comes back with it. A
-      # terminal that answered before is asked for its background again.
+      # Stops the job, as Ctrl+Z does in a shell, and comes back with it.
       def suspend
-        @asked = false if @answered
         outside do
           Process.kill(:TSTP, 0)
           # The stop takes hold before this returns.
@@ -215,8 +221,16 @@ module TLRuby
           yield
         ensure
           before.each { |name, handler| trap(name, handler) }
+          @returns += 1
+          forget_answer
           open
         end
+      end
+
+      # A terminal that answered before is asked again when it is opened next:
+      # its theme may have changed while it was away.
+      def forget_answer
+        @asked = false if @answered
       end
 
       # Asks for the extended keyboard protocol.
@@ -225,7 +239,7 @@ module TLRuby
       end
 
       # Asks for the background, before the gem's reader can take the answer
-      # for keys: once, and again after a suspend.
+      # for keys: at first, and again when the terminal comes back.
       def ask_background(cooked)
         @asked = true
         tty = IO.console or return
@@ -235,9 +249,10 @@ module TLRuby
 
         @typed += answer.typed
         @owed = answer.colour.nil?
-        @reports = answer.reports?
         return unless (background = answer.background)
 
+        # A terminal that is slow to answer this time can still tell of changes.
+        @reports = answer.reports?
         @answered = true
         @background = background
         @how = answer.how

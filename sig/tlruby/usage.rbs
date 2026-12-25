@@ -33,6 +33,7 @@ module TLRuby
     def self.paid: (Session::record entry) -> Session::record?
     def self.by_model: (Array[Session::record] entries) { (String provider, String id, LLM::Usage usage) -> boolish } -> Hash[String?, Tally]
     def self.in_context: (Array[Session::record] branch) -> Integer?
+    def self.last_reply: (Array[Session::record] branch) -> LLM::Usage?
     def self.estimate!: (LLM::Request request, LLM::AssistantMessage reply) -> void
     def self.estimate_text: (String text) -> Integer
     def self.estimate_request: (LLM::Request request) -> Integer

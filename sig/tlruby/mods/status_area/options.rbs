@@ -1,0 +1,27 @@
+module TLRuby
+  module Mods
+    class StatusArea
+      class Options < Data
+        attr_reader enabled: bool
+        attr_reader items: Array[Symbol]
+        attr_reader look: Symbol?
+
+        def initialize: (enabled: bool, items: Array[Symbol], look: Symbol?) -> void
+        def self.new: (enabled: bool, items: Array[Symbol], look: Symbol?) -> instance
+        def self.members: () -> Array[Symbol]
+      end
+
+      ITEMS: Array[Symbol]
+      DEFAULTS: Options
+      LOOKS: Hash[String, Symbol]
+
+      # untyped: what a settings file holds, checked here
+      def self.options: (untyped value) -> [Options, Array[String]]
+
+      private
+
+      # untyped: what a settings file holds, checked here
+      def self.items_of: (untyped value, Array[String] problems) -> Array[Symbol]
+    end
+  end
+end

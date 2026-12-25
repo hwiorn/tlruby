@@ -171,20 +171,20 @@ class BackgroundTest < Minitest::Test
     end
   end
 
-  def test_after_the_external_editor_no_second_question_is_asked_and_after_a_suspend_one_is
+  def test_after_the_external_editor_and_after_a_suspend_the_terminal_is_asked_once_each
     on_terminal(terminal(LIGHT), shell: PTYScreen::JOB_SHELL) do |screen, _server, mark|
       ready(screen)
       screen.key(:ctrl_g)
       screen.wait_until("the editor never ran") { File.exist?(mark) }
       ready(screen)
-      assert_equal 1, screen.output.scan("\e]11;?").size
+      screen.wait_until("the terminal was not asked after the editor") { screen.output.scan("\e]11;?").size == 2 }
       screen.key(:ctrl_z)
       screen.wait_for("STOPPED")
       screen.type("\n")
       screen.wait_until("the screen did not come back") { screen.alternate? }
 
       assert_equal :light, seen_background(screen)
-      assert_equal 2, screen.output.scan("\e]11;?").size
+      assert_equal 3, screen.output.scan("\e]11;?").size
       screen.key(:ctrl_c)
       screen.key(:ctrl_d)
       screen.wait_for("DONE")

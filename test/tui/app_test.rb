@@ -31,9 +31,10 @@ class AppTest < Minitest::Test
       assert_operator screen.row_of("say hello"), :<, screen.row_of("Hello there")
       assert_equal ["─" * 80] * 2, rules(screen).last(2).map(&:rstrip)
       assert_equal [""], screen.input_lines
-      screen.wait_for("↓5", "the tokens never appeared")
-      status = screen.lines.last
-      ["project", MODEL, "high", "↑12", "↓5"].each { |part| assert_includes status, part }
+      screen.wait_for("cache 0%", "the tokens never appeared")
+      status, figures = screen.lines.last(2)
+      ["◆ Opus 5.5 high", "0% 17/1.0M"].each { |part| assert_includes status, part }
+      assert_includes figures, "$0.00"
     end
   end
 
@@ -85,7 +86,7 @@ class AppTest < Minitest::Test
       answered(screen, "the-end")
 
       assert_equal ["─" * 100] * 2, rules(screen).last(2).map(&:rstrip)
-      assert_includes screen.lines.last, MODEL
+      assert_includes screen.lines[-2], "◆ Opus 5.5"
       assert_includes screen.text, "word300"
     end
   end
@@ -149,6 +150,16 @@ class AppTest < Minitest::Test
 
     assert_includes drawn.fetch("shown"), "more298"
     result = timing("frame", drawn.fetch("times"))
+    assert_operator result.median, :<=, 8.0
+    assert_operator result.p95, :<=, 8.0
+  end
+
+  def test_a_frame_with_the_status_area_takes_at_most_8_milliseconds
+    drawn = frames("status_area")
+
+    assert_includes drawn.fetch("shown"), "more298"
+    assert_includes drawn.fetch("shown"), "48% 483k/1.0M", "the status area was dropped or drew nothing"
+    result = timing("frame with the status area", drawn.fetch("times"))
     assert_operator result.median, :<=, 8.0
     assert_operator result.p95, :<=, 8.0
   end
@@ -223,7 +234,7 @@ class AppTest < Minitest::Test
       ready(screen)
       ask(screen, "wait")
       screen.wait_until("the running command never showed in the status line") do
-        screen.lines.last.include?("bash")
+        screen.lines[-2].include?("bash")
       end
 
       assert(screen.lines.any? { |line| line.include?("$ sleep 30") && line.include?("running") })
@@ -272,7 +283,7 @@ class AppTest < Minitest::Test
       ready(screen)
       ask(screen, "go")
       answered(screen, "done")
-      screen.wait_for("↓5")
+      screen.wait_for("cache 0%")
       sleep 0.5
       before = screen.bytes
       sleep 1.0
@@ -401,7 +412,7 @@ class AppTest < Minitest::Test
         screen.wait_for("Steering: more please")
         answered(screen, "steered")
         # The reply is on the screen while it streams; it is kept once the run ends.
-        screen.wait_until("the run never ended") { !screen.lines.last.include?("esc") }
+        screen.wait_until("the run never ended") { !screen.lines[-2].include?("esc") }
 
         assert_equal 2, server.requests.size
         assert_equal "more please",

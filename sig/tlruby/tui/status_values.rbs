@@ -1,0 +1,14 @@
+module TLRuby
+  module TUI
+    class App
+      @told: Array[untyped]? # untyped: what was looked at when the plugins were last told
+
+      private
+
+      def tell_status_values: () -> void
+      def status_values: (Session::Store session, Models::Model? spec) -> Hash[Symbol, untyped] # untyped: values of several kinds
+      def spent: (Usage::Tally tally, Models::Model? spec) -> Float?
+      def tell: (^(Hash[Symbol, untyped]) -> void hook, Hash[Symbol, untyped] values) -> void # untyped: see status_values
+    end
+  end
+end

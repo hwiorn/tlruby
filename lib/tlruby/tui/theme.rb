@@ -43,7 +43,7 @@ module TLRuby
       # The colours that run through the words of the work.
       WAVE = { nil => [[230, 90, 158], [255, 36, 134], [230, 30, 50], [190, 102, 110]].freeze,
                dark: [[255, 222, 230], [240, 100, 140], [214, 58, 96]].freeze,
-               light: [[224, 20, 110], [196, 16, 20], [96, 6, 34]].freeze }.freeze
+               light: [[218, 18, 106], [196, 16, 20], [96, 6, 34]].freeze }.freeze
       # The small stone of a tool call while it runs: dim to bright, its flare
       # and at rest.
       STONE = { nil => { dim: [150, 28, 58], bright: [214, 92, 114], flare: [240, 112, 140], still: [176, 48, 78] },
@@ -82,6 +82,43 @@ module TLRuby
       # of the terminal: out of 256 and by name.
       BAND = { light: [235, :black], dark: [255, :white] }.freeze #: Hash[Symbol, [Integer, Symbol]]
 
+      # The roles of the ruby's colours, for plugins to name in their runs as
+      # they name the others: :body, the theme's own tint for words; :muted;
+      # :accent; :ruby; :added and :removed lines; :warning; and :track, the
+      # part of a bar that is not filled. nil is the terminal's own colour. On
+      # sixteen colours they have none, but the weight of a strong one. With
+      # them go :strong, bold and no colour, and those below.
+      TONES = {
+        dark: { body: [0xD8, 0xCC, 0xD0], muted: [0x8D, 0x83, 0x87], accent: [0xF8, 0xB8, 0xC0],
+                ruby: [0xD3, 0x62, 0x75], added: [0x6C, 0xB8, 0x8C], removed: [0xD3, 0x62, 0x75],
+                warning: [0xE8, 0xA8, 0x48], track: [0x4A, 0x40, 0x44] },
+        light: { body: [0x2A, 0x1A, 0x1E], muted: [0x62, 0x55, 0x59], accent: [0x8A, 0x10, 0x30],
+                 ruby: [0xA8, 0x24, 0x3F], added: [0x00, 0x5F, 0x3A], removed: [0xA8, 0x24, 0x3F],
+                 warning: [0x87, 0x50, 0x00], track: [0xD8, 0xCC, 0xD0] },
+        nil => { body: nil, muted: [0x76, 0x76, 0x76], accent: [0xAF, 0x5F, 0x5F], ruby: [0xAF, 0x5F, 0x5F],
+                 added: [0x00, 0x87, 0x5F], removed: [0xAF, 0x5F, 0x5F], warning: nil, track: [0x80, 0x80, 0x80] }
+      }.freeze #: Hash[Symbol?, Hash[Symbol, Array[Integer]?]]
+      # Those of TONES that a strong role, such as :ruby_strong, has in bold.
+      STRONG = %i[accent ruby warning].freeze
+      # The roles :ribbon_1 to :ribbon_4, blocks side by side, each as [words,
+      # ground]. An unknown ground takes the dark ones, which bring their own.
+      DARK_RIBBON = [[[0xFF, 0xE8, 0xEC], [0x92, 0x12, 0x30]], [[0xF8, 0xB8, 0xC0], [0x66, 0x08, 0x20]],
+                     [[0xF8, 0xB8, 0xC0], [0x3E, 0x04, 0x14]], [[0xF8, 0xB8, 0xC0], [0x26, 0x04, 0x10]]].freeze
+      RIBBONS = { dark: DARK_RIBBON, nil => DARK_RIBBON,
+                  light: [[[0x3E, 0x04, 0x14], [0xE8, 0xA0, 0xAC]], [[0x3E, 0x04, 0x14], [0xF0, 0xBC, 0xC4]],
+                          [[0x3E, 0x04, 0x14], [0xF6, 0xD4, 0xDA]], [[0x3E, 0x04, 0x14], [0xFB, 0xE8, 0xEB]]] }
+                .freeze #: Hash[Symbol?, Array[Array[Array[Integer]]]]
+      # The role :alert, a block of what runs low, as [words, ground].
+      ALERT = [[0x26, 0x10, 0x04], [0xE8, 0xA8, 0x48]].freeze
+      # The shades a bar runs along from left to right, for the roles
+      # :ramp_AT_of_LAST, the colour AT steps of LAST along.
+      RAMP = { dark: [[0x66, 0x08, 0x20], [0x92, 0x12, 0x30], [0xCC, 0x4A, 0x60], [0xF8, 0xB8, 0xC0]],
+               light: [[0x66, 0x08, 0x20], [0x92, 0x12, 0x30], [0xB8, 0x34, 0x50], [0xCC, 0x4A, 0x60]],
+               nil => [[0xAF, 0x5F, 0x5F], [0xD7, 0x5F, 0x87]] }.freeze #: Hash[Symbol?, Array[Array[Integer]]]
+      RAMP_ROLE = /\Aramp_(\d{1,3})_of_(\d{1,3})\z/
+      # The levels of red, green and blue in the cube of the 256 colours.
+      LEVELS = [0, 95, 135, 175, 215, 255].freeze
+
       # The styles of one ground, depth of colour and terminal.
       class Set
         # @dynamic ground, roles
@@ -96,12 +133,13 @@ module TLRuby
           styles = base
           styles = styles.merge(lightened(styles)) if ground == :light
           styles = styles.merge(band(styles, terminal))
-          @roles = styles.merge(marks(styles), shell).freeze
+          @roles = styles.merge(marks(styles), shell, toned).freeze
+          @ramps = {} #: Hash[Symbol, Ratatui::Style]
         end
 
-        def fetch(role) = @roles.fetch(role)
+        def fetch(role) = @roles.fetch(role) { @ramps[role] ||= ramp(role) }
 
-        def key?(role) = @roles.key?(role)
+        def key?(role) = @roles.key?(role) || !share(role).nil?
 
         # The colour in +plain+ of a letter standing for a stone.
         def plain(colour)
@@ -191,6 +229,47 @@ module TLRuby
           Ratatui::Color.indexed(number)
         end
 
+        def toned
+          tones = TONES.fetch(@ground).transform_values { |parts| painted(parts) }
+          strong = STRONG.to_h { |name| [:"#{name}_strong", tones.fetch(name).add_modifier(:bold)] }
+          blocks = RIBBONS.fetch(@ground).each_with_index.to_h do |(front, back), at|
+            [:"ribbon_#{at + 1}", painted(front, back)]
+          end
+          tones.merge(strong, blocks, alert: painted(ALERT.fetch(0), ALERT.fetch(1)),
+                                      strong: Ratatui::Style.new.add_modifier(:bold))
+        end
+
+        # Words of +front+ on +back+, each [red, green, blue] or nil for the
+        # terminal's own.
+        def painted(front, back = nil)
+          made = Ratatui::Style.new
+          return made if @depth == :basic
+
+          made = made.fg(at_depth(front)) if front
+          made = made.bg(at_depth(back)) if back
+          made
+        end
+
+        def at_depth(parts) = @depth == :indexed ? Ratatui::Color.indexed(Theme.nearest(parts)) : rgb(parts)
+
+        # How far along the ramp +role+ is, nil for any other role.
+        def share(role)
+          at, last = RAMP_ROLE.match(role.to_s)&.captures&.map(&:to_i) if role.is_a?(Symbol)
+          at.fdiv(last) if at && last && last.positive? && at <= last
+        end
+
+        def ramp(role)
+          along = share(role) or raise KeyError, "the theme has no role #{role.inspect}"
+          shades = RAMP.fetch(@ground)
+          place = along * (shades.size - 1)
+          low = place.floor.clamp(0, shades.size - 2).to_i
+          part = place - low
+          mixed = shades.fetch(low).zip(shades.fetch(low + 1)).map do |from, to|
+            (from + ((to.to_i - from) * part)).round
+          end
+          painted(mixed)
+        end
+
         def rgb(parts) = Ratatui::Color.rgb(parts.fetch(0), parts.fetch(1), parts.fetch(2))
       end
 
@@ -198,9 +277,22 @@ module TLRuby
       @current = nil #: Set?
 
       class << self
+        # The number among the 256 colours that is nearest to +parts+. The
+        # first sixteen are left out: each terminal has its own.
+        def nearest(parts)
+          cube = parts.map { |part| LEVELS.each_index.min_by { (LEVELS.fetch(it) - part).abs }.to_i }
+          # The grey ramp goes from 8 in steps of 10, against the mean of three.
+          total = parts.sum #: Integer
+          step = (total - 9).div(30).clamp(0, 23).to_i
+          grey = Array.new(3, 8 + (10 * step)) #: Array[Integer]
+          near = cube.map { LEVELS.fetch(it) }
+          return 232 + step if distance(parts, grey) < distance(parts, near)
+
+          16 + (36 * cube.fetch(0)) + (6 * cube.fetch(1)) + cube.fetch(2)
+        end
+
         # The set for that ground, depth and terminal; the same one each time.
         def of(ground, depth, terminal = nil) = @sets[[ground, depth, terminal]] ||= Set.new(ground, depth, terminal)
-
         # The set of the screen +motion+ draws.
         def for(motion) = of(motion.background, motion.depth, motion.terminal)
 
@@ -224,6 +316,10 @@ module TLRuby
 
         # The colour of the stone of a call at rest, which is a mark and no word.
         def mark_colours(ground) = [STONE.fetch(ground).fetch(:still)]
+
+        private
+
+        def distance(one, two) = one.zip(two).sum { |a, b| (a - b.to_i)**2 }
       end
     end
 

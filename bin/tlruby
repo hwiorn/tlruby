@@ -1,0 +1,39 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# Starts tlruby from a checkout, from any folder, with the gems of the
+# checkout's own bundle. tlruby and every command it runs get the environment
+# as the user gave it: what Bundler changes in it is undone once the gems are on
+# the load path. The working folder stays the user's.
+
+# Under `bundle exec` of another project Bundler is already set up for that one,
+# so this starts again as it would without it.
+if defined?(Bundler) && ENV.key?("BUNDLE_BIN_PATH")
+  exec(Bundler.original_env, RbConfig.ruby, __FILE__, *ARGV, unsetenv_others: true)
+end
+
+user = ENV.to_h
+require "bundler"
+
+checkout = File.dirname(__dir__)
+ENV["BUNDLE_GEMFILE"] = File.join(checkout, "Gemfile")
+ENV.delete("BUNDLE_LOCKFILE")
+# A folder may select another Ruby than the one the checkout was set up with.
+running = "Ruby #{RUBY_VERSION} is running (#{RbConfig.ruby})"
+needed = Gem::Specification.load(File.join(checkout, "tlruby.gemspec")).required_ruby_version
+abort "tlruby: needs Ruby #{needed}, but #{running}" unless needed.satisfied_by?(Gem.ruby_version)
+
+begin
+  Bundler.ui.silence { Bundler.setup(:default) }
+rescue Bundler::BundlerError
+  path = Bundler.settings[:path]
+  made_for = path ? Dir[File.join(File.expand_path(path, checkout), "ruby", "*")].map { File.basename(_1) } : []
+  unless made_for.empty? || made_for.include?(RbConfig::CONFIG.fetch("ruby_version"))
+    abort "tlruby: #{running}, but the gems of #{checkout} are installed for Ruby #{made_for.join(", ")}: " \
+          "use that one, or run `bundle install` in that folder with this one"
+  end
+  abort "tlruby: the gems of #{checkout} are not installed: run `bundle install` in that folder"
+end
+ENV.replace(user)
+
+load File.join(checkout, "exe/tlruby")
