@@ -715,9 +715,10 @@ end
 
 ### Task 40: 일하는 방식과 도중의 메시지
 
-- 요구사항: REQ-PROMPT-1, REQ-STEER-1 (2026-12-26 추가)
+- 요구사항: REQ-PROMPT-1, REQ-STEER-1, REQ-STEER-2 (2026-12-26 추가)
 - 기본 시스템 프롬프트가 일하는 방식을 알려 준다
 - 일하는 도중의 메시지를 할 일에 넣고 이어 가며, 멈춤과 방향 바꿈을 따른다
+- 쌓인 메시지가 다음 요청에 순서대로 모두 들어간다
 - 파일: `lib/tlruby/system_prompt.rb`, `lib/tlruby/system_prompt/working.rb`, `lib/tlruby/todo.rb`, `lib/tlruby/tools/todo.rb`, `lib/tlruby/agent/todo_guard.rb`, `lib/tlruby/agent/loop.rb`, `lib/tlruby/tui/todos.rb`, `lib/tlruby/tui/todo_panel.rb`, `test/system_prompt_test.rb`, `test/steering_test.rb`, `test/e2e/steering_test.rb`, `test/e2e/print_mode_test.rb`
 - 실패하는 시험을 먼저 쓰고 `script/proof 40`으로 끝낸다.
 
