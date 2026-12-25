@@ -2896,10 +2896,10 @@
             "kind": "test",
             "ref": "test/tui/logo_test.rb",
             "cases": [
-              "좁은 화면에서는 한 줄 표시",
-              "트루컬러가 없는 터미널",
-              "이어서 연 세션에는 나오지 않음",
-              "off에서는 멈춰 있음"
+              "좁은 화면에서는 한 줄 표시 -> test_a_narrow_or_low_screen_shows_one_line_with_the_small_icon",
+              "트루컬러가 없는 터미널 -> test_without_true_colour_the_ruby_is_a_still_cut_stone_in_the_terminals_own_red",
+              "이어서 연 세션에는 나오지 않음 -> test_a_continued_conversation_opens_without_the_banner",
+              "off에서는 멈춰 있음 -> test_off_and_reduced_motion_keep_the_ruby_still"
             ]
           }
         },
@@ -2909,8 +2909,8 @@
             "kind": "test",
             "ref": "test/tui/logo_test.rb",
             "cases": [
-              "첫 메시지를 보내면 빛이 멈춤",
-              "60초 동안 입력이 없으면 쉬고 키를 누르면 다시 지나감"
+              "첫 메시지를 보내면 빛이 멈춤 -> test_the_app_ends_the_light_when_the_first_message_is_under_way",
+              "60초 동안 입력이 없으면 쉬고 키를 누르면 다시 지나감 -> test_the_glint_rests_after_a_minute_without_a_key_and_a_key_starts_it_again"
             ]
           }
         },
@@ -2934,7 +2934,7 @@
             "kind": "test",
             "ref": "test/tui/logo_test.rb",
             "cases": [
-              "시작 시간이 20ms 넘게 늘지 않음"
+              "시작 시간이 20ms 넘게 늘지 않음 -> test_loading_the_logo_takes_at_most_20_ms"
             ]
           }
         },
@@ -6056,6 +6056,12 @@
         "REQ-FX-2",
         "REQ-FX-3",
         "REQ-FX-4"
+      ]
+    },
+    {
+      "approval": "SPECCHG-20261224-TEST-NAMES",
+      "ids": [
+        "REQ-LOGO-2"
       ]
     }
   ]
