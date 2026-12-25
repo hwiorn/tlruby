@@ -13,8 +13,6 @@ Gem::Specification.new do |spec|
   spec.bindir = "exe"
   spec.executables = ["tlruby"]
   spec.add_dependency "async", "~> 2.46"
-  # Resizes images with Ratatui::ImageData.fit. The published 0.3.0 does not
-  # have it yet although the branch that does is still numbered 0.3.0: raise
-  # this requirement once a new version is published.
-  spec.add_dependency "ratatui-rb", "~> 0.3"
+  # 0.4.0 is the first with Ratatui::ImageData.fit and Terminal#enable_mouse.
+  spec.add_dependency "ratatui-rb", "~> 0.4.0"
 end
