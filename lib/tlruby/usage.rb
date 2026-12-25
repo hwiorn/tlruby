@@ -76,11 +76,23 @@ module TLRuby
 
     # The total of a session, from the entries of its file. Every reply and
     # summary counts, those on other branches too, because each was paid for.
-    def self.of_entries(entries)
+    # The block is as in by_model; without one no recorded 0 is a price.
+    def self.of_entries(entries, &free)
       entries.each_with_object(Tally.new) do |entry, tally|
-        said = paid(entry)&.fetch("usage", nil)
-        tally.add(restored(said)) if said.is_a?(Hash)
+        message = paid(entry)
+        tally.add(priced(message, &free)) if message && message["usage"].is_a?(Hash)
       end
+    end
+
+    # The usage +message+ records. A file records 0 for a price that was not
+    # known, so the block says whether such a reply truly cost nothing.
+    def self.priced(message)
+      usage = restored(message["usage"])
+      return usage if usage.cost&.fetch(:total)&.positive?
+
+      free = block_given? && yield(message["provider"].to_s, message["model"].to_s, usage)
+      usage.cost = ({ total: 0.0 } if free)
+      usage
     end
 
     # The entry of tlruby's own that keeps what a summary that was not made
@@ -103,9 +115,9 @@ module TLRuby
 
     # What each model of a session used, by "provider/model" in the order they
     # first answered, and under nil all of them together. Every branch counts,
-    # as each reply was paid for. A file records 0 for a price that was not
-    # known, so the block says whether such a reply truly cost nothing.
-    def self.by_model(entries)
+    # as each reply was paid for. The block says whether a reply that records no
+    # cost truly cost nothing.
+    def self.by_model(entries, &free)
       total = Tally.new
       models = {} #: Hash[String?, Tally]
       entries.each do |entry|
@@ -113,14 +125,11 @@ module TLRuby
         # A summary another program wrote does not say which model made it.
         next unless message && message["usage"].is_a?(Hash) && message["model"]
 
-        usage = restored(message["usage"])
+        usage = priced(message, &free)
         next unless reported?(usage)
 
-        provider = message["provider"].to_s
-        id = message["model"].to_s
-        usage.cost = ({ total: 0.0 } if yield(provider, id, usage)) unless usage.cost&.fetch(:total)&.positive?
         total.add(usage)
-        (models["#{provider}/#{id}"] ||= Tally.new).add(usage)
+        (models["#{message["provider"]}/#{message["model"]}"] ||= Tally.new).add(usage)
       end
       models.merge(nil => total)
     end
