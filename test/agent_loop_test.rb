@@ -307,6 +307,38 @@ class AgentLoopTest < Minitest::Test
     end
   end
 
+  # A reply cut at the output limit while it wrote a call, different each time.
+  def cut_call(number)
+    FakeLLM.reply([FakeLLM.message_start,
+                   *FakeLLM.block(0, { type: "tool_use", id: "t#{number}", name: "probe",
+                                       input: { "path" => "part #{number}" } }),
+                   *FakeLLM.message_end("max_tokens")])
+  end
+
+  def test_calls_cut_turn_after_turn_end_the_run_as_blocked_whatever_their_arguments
+    probe = Probe.new { |*| flunk "a cut call ran" }
+    with_loop(*(1..6).map { |number| cut_call(number) }, tools: [probe]) do |agent, server|
+      run_loop(agent)
+
+      assert_equal [5, :blocked], [server.requests.size, agent.verdict.kind], agent.verdict.reason
+      assert_includes agent.verdict.reason, "5 replies in a row were cut at the output limit"
+      assert_includes agent.verdict.reason, "smaller pieces"
+      warned = server.requests.map { |request| JSON.generate(answers(request)).include?("smaller pieces") }
+      assert_equal [false, false, false, false, true], warned
+    end
+  end
+
+  def test_a_turn_that_gets_on_between_cut_replies_starts_their_count_again
+    probe = Probe.new { |*| text_result("ran") }
+    replies = [*(1..4).map { |number| cut_call(number) }, calls(["ok", "probe", {}]),
+               *(5..8).map { |number| cut_call(number) }, says("끝")]
+    with_loop(*replies, tools: [probe]) do |agent, server|
+      run_loop(agent)
+
+      assert_equal [10, :done], [server.requests.size, agent.verdict.kind], agent.verdict.reason
+    end
+  end
+
   def test_an_aborted_run_answers_every_call_and_asks_the_model_no_more
     signal = Signal.new
     ran = []

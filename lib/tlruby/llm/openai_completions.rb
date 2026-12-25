@@ -391,7 +391,8 @@ module TLRuby
         end
 
         # The cached tokens are part of the prompt's count.
-        def usage(counts)
+        def usage(sent)
+          counts = Usage.counted(sent)
           details = counts["prompt_tokens_details"] || {}
           read = details["cached_tokens"] || counts["prompt_cache_hit_tokens"] || counts["cached_tokens"] || 0
           write = details["cache_write_tokens"] || 0

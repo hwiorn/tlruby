@@ -257,7 +257,10 @@ class FakeLLM
       headers[name.downcase] = value.strip
     end
     # A client killed while it was sending leaves no whole request.
-    body = socket.read(headers.fetch("content-length", "0").to_i) or return
+    size = headers.fetch("content-length", "0").to_i
+    body = socket.read(size)
+    return unless body && body.bytesize == size
+
     Request.new(request_line: request_line.strip, headers: headers, body: body.force_encoding(Encoding::UTF_8),
                 connection: connection)
   end

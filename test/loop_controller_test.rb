@@ -274,13 +274,42 @@ class LoopControllerTest < Minitest::Test
   def test_the_token_limit_is_checked_before_a_request_is_sent
     records = []
     with_loop(says("하나"), says("둘"), limits: limits(tokens: 10), record: ->(data) { records << data }) do |agent, server|
+      agent.follow_up(user("more"))
       agent.run([user("go")])
-      added = agent.run([user("more")])
 
       assert_equal 1, server.requests.size
-      assert_empty added
-      assert_equal %w[done limit], records.map { |data| data["verdict"] }
+      assert_equal %w[limit], records.map { |data| data["verdict"] }
       assert_includes records.last["reason"], "token limit of 10 reached"
+    end
+  end
+
+  def test_a_new_prompt_is_not_refused_for_the_tokens_earlier_runs_spent
+    records = []
+    with_loop(says("하나"), says("둘"), limits: limits(tokens: 10), record: ->(data) { records << data }) do |agent, server|
+      agent.run([user("go")])
+      agent.run([user("more")])
+
+      assert_equal 2, server.requests.size
+      assert_equal %w[done done], records.map { |data| data["verdict"] }
+      assert_equal 34, records.last.dig("usage", "totalTokens"), "what is recorded stays the total"
+      assert_equal 34, agent.spent.total
+    end
+  end
+
+  def test_the_time_limit_counts_from_the_prompt_not_from_earlier_runs_or_idle_time
+    now = 0.0
+    with_loop(says("하나"), says("둘"), limits: limits(seconds: 10), clock: -> { now }) do |agent, server|
+      agent.run([user("go")])
+      now = 100.0
+      agent.run([user("more")])
+
+      assert_equal [2, :done], [server.requests.size, agent.verdict.kind], agent.verdict.reason
+    end
+  end
+
+  def test_print_mode_gives_each_prompt_the_limits_anew
+    in_print_mode(says("하나"), says("둘"), prompts: %w[go more], limits: limits(tokens: 10)) do |status, out, err, _, server|
+      assert_equal [0, "둘\n", 2], [status, out, server.requests.size], err
     end
   end
 

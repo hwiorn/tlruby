@@ -221,7 +221,8 @@ module TLRuby
         end
 
         # Keeps a count the server did not send again.
-        def usage(counts)
+        def usage(sent)
+          counts = Usage.counted(sent)
           usage = @message.usage
           usage.input = counts["input_tokens"] || usage.input
           usage.output = counts["output_tokens"] || usage.output

@@ -177,17 +177,20 @@ module TLRuby
         command = [@env["VISUAL"], @env["EDITOR"]].compact.reject(&:empty?).first || "nano"
         Dir.mktmpdir("tlruby-editor") do |folder|
           path = File.join(folder, "prompt.md")
-          File.write(path, text)
+          # Reading or writing in the reactor makes Ruby warn about IO::Buffer.
+          Fiber.blocking { File.write(path, text) }
           ran = nil #: bool?
           outside do
-            IO.console&.write("Launching external editor: #{command}\ntlruby will resume when the editor exits.\n")
+            Fiber.blocking do
+              IO.console&.write("Launching external editor: #{command}\ntlruby will resume when the editor exits.\n")
+            end
             # With the path there are always two words or more, so no shell reads them.
             ran = system(*command.split, path)
           end
           next [nil, "Failed to launch external editor: #{command}"] if ran.nil?
           next [nil, "External editor exited with code #{Process.last_status&.exitstatus}; prompt unchanged"] unless ran
 
-          [File.read(path).scrub.delete_prefix("\uFEFF").chomp, nil]
+          [Fiber.blocking { File.read(path) }.scrub.delete_prefix("\uFEFF").chomp, nil]
         end
       rescue SystemCallError => error
         [nil, "External editor failed: #{error.message}; prompt unchanged"]

@@ -131,6 +131,16 @@ module TLRuby
         @input = @output = @cache_read = @cache_write = 0
       end
 
+      # A provider's counts with nil for what is no number to add up, such as
+      # 1e999, which reads as Infinity, or a number written as a text.
+      def self.counted(value)
+        case value
+        when Hash then value.to_h { |key, member| [key, counted(member)] }
+        when Integer then value
+        when Float then value if value.finite?
+        end
+      end
+
       def to_h
         { input: input, output: output, cacheRead: cache_read, cacheWrite: cache_write, cacheWrite1h: cache_write_1h,
           reasoning: reasoning, estimated: estimated, totalTokens: input + output + cache_read + cache_write,
@@ -286,6 +296,9 @@ module TLRuby
       NEEDS_REPAIR = /\\(?![u"\\\/bfnrt])|\\u(?!\h{4})|[\x00-\x1f]/
       LITERALS = { "true" => true, "false" => false, "null" => nil }.freeze
       NOTHING = Object.new
+      # Deeper arguments could not be written again once a message, a request or
+      # an event holds them: JSON.generate stops at 100.
+      MAX_DEPTH = 64
 
       # Escapes raw control characters and doubles the backslash of an invalid
       # escape inside strings. Ruby's parser reads "\H" as "H" without it.
@@ -302,18 +315,32 @@ module TLRuby
       def self.parse_arguments(text)
         return [{}, nil] if text.strip.empty?
 
-        value = JSON.parse(repair(text))
-        value.is_a?(Hash) ? [value, nil] : failed("Tool arguments must be a JSON object", text)
+        value = JSON.parse(repair(text), max_nesting: MAX_DEPTH)
+        return failed("Tool arguments must be a JSON object", text) unless value.is_a?(Hash)
+        return failed("Tool arguments hold a number too large for JSON", text) unless finite?(value)
+
+        [value, nil]
       rescue JSON::ParserError => error
         failed(error.message, text)
       end
 
-      # What can be read of unfinished arguments. Never raises on bad text.
+      # What can be read of unfinished arguments, up to the first part that
+      # cannot be. Never raises on bad text.
       def self.partial(text)
         scanner = StringScanner.new(text)
-        return object(scanner) if scanner.skip(/\s*\{/)
+        return object(scanner, 1) if scanner.skip(/\s*\{/)
 
         empty = {} #: Hash[String, json]
+      end
+
+      # A number such as 1e999 is read as Infinity, which JSON cannot hold.
+      def self.finite?(value)
+        case value
+        when Hash then value.each_value.all? { |member| finite?(member) }
+        when Array then value.all? { |member| finite?(member) }
+        when Float then value.finite?
+        else true
+        end
       end
 
       def self.escape(hit)
@@ -324,18 +351,21 @@ module TLRuby
 
       def self.failed(reason, text) = [{}, "#{reason}\n\nReceived arguments:\n#{text}"]
 
-      def self.value(scanner)
+      def self.value(scanner, depth)
         scanner.skip(/[\s,:]*/)
-        if scanner.skip(/\{/) then object(scanner)
-        elsif scanner.skip(/\[/) then array(scanner)
-        elsif scanner.skip(/"/) then string(scanner)
-        elsif (number = scanner.scan(/-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/)) then JSON.parse(number)
-        else
-          literal(scanner.scan(/[a-z]+/).to_s)
-        end
+        read = if scanner.skip(/\{/) then depth < MAX_DEPTH ? object(scanner, depth + 1) : NOTHING
+               elsif scanner.skip(/\[/) then depth < MAX_DEPTH ? array(scanner, depth + 1) : NOTHING
+               elsif scanner.skip(/"/) then string(scanner)
+               elsif (digits = scanner.scan(/-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/)) then number(digits)
+               else
+                 literal(scanner.scan(/[a-z]+/).to_s)
+               end
+        # Nothing after what cannot be read belongs where it seems to.
+        scanner.terminate if read.equal?(NOTHING)
+        read
       end
 
-      def self.object(scanner)
+      def self.object(scanner, depth)
         result = {} #: Hash[String, json]
         loop do
           scanner.skip(/[\s,]*/)
@@ -343,21 +373,27 @@ module TLRuby
 
           # A member whose key or value has not arrived is left out.
           key = scanner.scan(STRING) or break
-          member = value(scanner)
+          name = decode(key.delete_prefix('"').delete_suffix('"'))
+          if name.equal?(NOTHING)
+            scanner.terminate
+            break
+          end
+
+          member = value(scanner, depth)
           break if member.equal?(NOTHING)
 
-          result[decode(key.delete_prefix('"').delete_suffix('"'))] = member
+          result[name] = member
         end
         result
       end
 
-      def self.array(scanner)
+      def self.array(scanner, depth)
         result = [] #: Array[json]
         loop do
           scanner.skip(/[\s,]*/)
           break if scanner.skip(/\]/)
 
-          element = value(scanner)
+          element = value(scanner, depth)
           break if element.equal?(NOTHING)
 
           result << element
@@ -367,10 +403,18 @@ module TLRuby
 
       def self.string(scanner)
         body = scanner.scan(/(?:[^"\\]|\\.)*/m).to_s
-        # An escape cut off at the end waits for the rest of it.
-        return decode(body.sub(/(?<!\\)(?:\\\\)*\K\\u\h{0,3}\z/, "")) unless scanner.skip(/"/)
+        return decode(body) if scanner.skip(/"/)
 
-        decode(body)
+        # An escape cut off at the end, and the first half of a character
+        # written as two, wait for the rest.
+        decode(body.sub(/(?<!\\)(?:\\\\)*\K(?:\\u[dD][89abAB]\h\h)?(?:\\u\h{0,3})?\z/, ""))
+      end
+
+      def self.number(digits)
+        read = JSON.parse(digits)
+        read.is_a?(Float) && !read.finite? ? NOTHING : read
+      rescue JSON::ParserError
+        NOTHING
       end
 
       def self.literal(word)
@@ -378,9 +422,13 @@ module TLRuby
         name ? LITERALS[name] : NOTHING
       end
 
-      def self.decode(body) = JSON.parse(repair("\"#{body}\""))
+      def self.decode(body)
+        JSON.parse(repair("\"#{body}\""))
+      rescue JSON::ParserError
+        NOTHING
+      end
 
-      private_class_method :escape, :failed, :value, :object, :array, :string, :literal, :decode
+      private_class_method :finite?, :escape, :failed, :value, :object, :array, :string, :number, :literal, :decode
     end
   end
 end
