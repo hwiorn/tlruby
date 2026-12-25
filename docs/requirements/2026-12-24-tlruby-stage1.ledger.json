@@ -4599,6 +4599,256 @@
       ]
     },
     {
+      "id": "REQ-TODO-1",
+      "title": "모델이 할 일 목록을 등록하고 갱신한다",
+      "level": "L2",
+      "origin": "user_confirmed",
+      "source_ref": "docs/interviews/2026-12-24-tlruby-design.md#할 일 목록 (Q44)",
+      "observation": {
+        "given": "여러 단계가 필요한 일을 부탁했다",
+        "when": "모델이 todo 도구로 목록을 만들거나 상태를 바꾼다",
+        "then": "하네스가 목록을 세션에 남기고 입력창 위에 보여 주며 프로젝트에는 파일을 만들지 않는다"
+      },
+      "rows": [
+        {
+          "lens": "input_classes",
+          "closure": {
+            "kind": "test",
+            "ref": "test/todo_test.rb",
+            "cases": [
+              "빈 목록",
+              "진행 중이 둘인 갱신",
+              "없는 항목의 갱신",
+              "아주 긴 항목",
+              "한글 항목"
+            ]
+          }
+        },
+        {
+          "lens": "state_order",
+          "closure": {
+            "kind": "test",
+            "ref": "test/todo_test.rb",
+            "cases": [
+              "세션을 이어 열면 같은 목록",
+              "분기하면 그 시점의 목록",
+              "모두 끝나면 화면에서 사라짐"
+            ]
+          }
+        },
+        {
+          "lens": "dependency_failure",
+          "closure": {
+            "kind": "test",
+            "ref": "test/todo_test.rb",
+            "cases": [
+              "세션을 저장하지 않는 실행에서도 동작"
+            ]
+          }
+        },
+        {
+          "lens": "trust_boundary",
+          "closure": {
+            "kind": "test",
+            "ref": "test/todo_test.rb",
+            "cases": [
+              "항목에 든 제어 문자"
+            ]
+          }
+        },
+        {
+          "lens": "cost",
+          "closure": {
+            "kind": "test",
+            "ref": "test/todo_test.rb",
+            "cases": [
+              "항목 100개에서 프레임 p95 8ms 이하"
+            ]
+          }
+        },
+        {
+          "lens": "observability",
+          "closure": {
+            "kind": "test",
+            "ref": "test/todo_test.rb",
+            "cases": [
+              "남은 개수와 진행 중인 항목을 표시"
+            ]
+          }
+        },
+        {
+          "lens": "reach",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/tui_test.rb",
+            "depth": "e2e",
+            "environment": "가짜 LLM 서버와 PTY에서 실제 exe/tlruby 실행"
+          }
+        }
+      ]
+    },
+    {
+      "id": "REQ-TODO-2",
+      "title": "사용자가 할 일을 직접 고친다",
+      "level": "L2",
+      "origin": "user_confirmed",
+      "source_ref": "docs/interviews/2026-12-24-tlruby-design.md#할 일 목록 (Q44)",
+      "observation": {
+        "given": "대화 화면이 열려 있다",
+        "when": "/todo나 /todo 할 일을 실행한다",
+        "then": "추가하거나 목록에서 고치고 지우고 순서를 바꾸며, 바꾼 내용이 다음 요청 때 모델에 전달된다"
+      },
+      "rows": [
+        {
+          "lens": "input_classes",
+          "closure": {
+            "kind": "test",
+            "ref": "test/todo_test.rb",
+            "cases": [
+              "인자가 있는 /todo",
+              "목록이 비어 있을 때 /todo"
+            ]
+          }
+        },
+        {
+          "lens": "state_order",
+          "closure": {
+            "kind": "test",
+            "ref": "test/todo_test.rb",
+            "cases": [
+              "모델이 작업 중일 때 고침",
+              "모델과 사용자가 같은 항목을 바꿈"
+            ]
+          }
+        },
+        {
+          "lens": "dependency_failure",
+          "closure": {
+            "kind": "out_of_scope",
+            "reason": "로컬 파일과 메모리만 쓰고 외부 서비스에 기대지 않는다"
+          }
+        },
+        {
+          "lens": "trust_boundary",
+          "closure": {
+            "kind": "out_of_scope",
+            "reason": "프로세스 안의 값만 다루고 외부 입력을 받지 않는다"
+          }
+        },
+        {
+          "lens": "cost",
+          "closure": {
+            "kind": "out_of_scope",
+            "reason": "호출당 고정된 작은 작업이라 규모에 따른 비용이 없다"
+          }
+        },
+        {
+          "lens": "observability",
+          "closure": {
+            "kind": "test",
+            "ref": "test/todo_test.rb",
+            "cases": [
+              "사용자가 바꾼 것임을 모델에 알림"
+            ]
+          }
+        },
+        {
+          "lens": "reach",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/tui_test.rb",
+            "depth": "e2e",
+            "environment": "가짜 LLM 서버와 PTY에서 실제 exe/tlruby 실행"
+          }
+        }
+      ]
+    },
+    {
+      "id": "REQ-TODO-3",
+      "title": "할 일이 남으면 이어 간다",
+      "level": "L2",
+      "origin": "user_confirmed",
+      "source_ref": "docs/interviews/2026-12-24-tlruby-design.md#할 일 목록 (Q44)",
+      "observation": {
+        "given": "할 일이 남아 있다",
+        "when": "모델이 멈추거나 대화를 요약한다",
+        "then": "남은 항목을 알려 다음 턴을 시작하고, 진전 없이 거듭 멈추면 막힘으로 끝내고 알린다"
+      },
+      "rows": [
+        {
+          "lens": "input_classes",
+          "closure": {
+            "kind": "test",
+            "ref": "test/todo_test.rb",
+            "cases": [
+              "남은 항목이 없음",
+              "모두 취소됨"
+            ]
+          }
+        },
+        {
+          "lens": "state_order",
+          "closure": {
+            "kind": "test",
+            "ref": "test/todo_test.rb",
+            "cases": [
+              "요약한 뒤 이어 감",
+              "진전 없이 두 번 멈춤",
+              "사용자가 Esc로 중단",
+              "모델이 사용자에게 물음",
+              "토큰 상한에 닿음"
+            ]
+          }
+        },
+        {
+          "lens": "dependency_failure",
+          "closure": {
+            "kind": "test",
+            "ref": "test/todo_test.rb",
+            "cases": [
+              "요약이 실패해도 목록은 남음"
+            ]
+          }
+        },
+        {
+          "lens": "trust_boundary",
+          "closure": {
+            "kind": "out_of_scope",
+            "reason": "프로세스 안의 값만 다루고 외부 입력을 받지 않는다"
+          }
+        },
+        {
+          "lens": "cost",
+          "closure": {
+            "kind": "test",
+            "ref": "test/todo_test.rb",
+            "cases": [
+              "목록을 바꿔도 요청 앞부분의 캐시가 유지됨"
+            ]
+          }
+        },
+        {
+          "lens": "observability",
+          "closure": {
+            "kind": "test",
+            "ref": "test/todo_test.rb",
+            "cases": [
+              "이어 가는 이유를 화면에 표시"
+            ]
+          }
+        },
+        {
+          "lens": "reach",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/tui_test.rb",
+            "depth": "e2e",
+            "environment": "가짜 LLM 서버와 PTY에서 실제 exe/tlruby 실행"
+          }
+        }
+      ]
+    },
+    {
       "id": "REQ-TOOL-1",
       "title": "read가 파일과 이미지를 읽는다",
       "level": "L2",
@@ -6281,7 +6531,8 @@
     "docs/requirements/2026-12-25-tlruby-image.allium",
     "docs/requirements/2026-12-25-tlruby-q38.allium",
     "docs/requirements/2026-12-25-tlruby-shell.allium",
-    "docs/requirements/2026-12-25-tlruby-mouse.allium"
+    "docs/requirements/2026-12-25-tlruby-mouse.allium",
+    "docs/requirements/2026-12-25-tlruby-todo.allium"
   ],
   "approvals": [
     {
