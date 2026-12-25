@@ -563,14 +563,15 @@ end
 
 ### 작업 24: 스킬, 프롬프트 템플릿, 프로젝트 신뢰
 
-- 요구사항: REQ-SKILL-3, REQ-SKILL-4, REQ-TRUST-1, REQ-SKILL-5 (2026-12-25 추가)
+- 요구사항: REQ-SKILL-3, REQ-SKILL-4, REQ-TRUST-1, REQ-SKILL-5, REQ-SKILL-6 (2026-12-25 추가)
 - 먼저 끝나야 하는 작업: 23
 - 파일: `lib/tlruby/skills.rb`, `lib/tlruby/prompt_templates.rb`, `lib/tlruby/project_trust.rb`, `lib/tlruby/resource_files.rb`, `lib/tlruby/cli/choice.rb`, `lib/tlruby/tui/app.rb`, `test/skills_test.rb`, `test/prompt_templates_test.rb`, `test/project_trust_test.rb`, `test/e2e/tui_test.rb`
 - 만들 것: 신뢰를 묻는 창에는 실제로 읽을 폴더를 보여 준다. print와 JSON, ACP에서는 묻지 않고 쓰지 않는다.
 - 완료 조건: Pi 형식의 스킬과 템플릿이 목록에 나오고, 프로젝트의 것은 신뢰한 뒤에만 쓴다
 - 먼저 실패할 시험의 문구: `the skill was not offered`
-- 검증: `bin/test test/skills_test.rb test/prompt_templates_test.rb test/project_trust_test.rb`, `bin/check`, `bin/test test/e2e/tui_test.rb`, `script/proof 24`
+- 검증: `bin/test test/skills_test.rb test/prompt_templates_test.rb test/project_trust_test.rb test/tui/skills_window_test.rb`, `bin/check`, `bin/test test/e2e/tui_test.rb`, `script/proof 24`
 - 2026-12-25 추가: 신뢰한 프로젝트의 .claude/skills는 저절로, ~/.claude/skills는 설정에서 켰을 때 인식한다. 더하는 파일: `lib/tlruby/config.rb`
+- 2026-12-25 추가: /skills로 스킬을 보고, 파일을 그대로 둔 채 끄고, tlruby 폴더의 것만 휴지통으로 지운다. 더하는 파일: `lib/tlruby/skill_manager.rb`, `lib/tlruby/tui/skills_window.rb`, `lib/tlruby/tui/builtin_commands.rb`, `lib/tlruby/tui/menus.rb`, `test/tui/skills_window_test.rb`
 
 ### 작업 25: 대화 요약과 이어 가기
 

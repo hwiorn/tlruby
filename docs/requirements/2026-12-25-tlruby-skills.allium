@@ -1,0 +1,5 @@
+# tlruby 스킬 관리 requirements
+# 원장: docs/requirements/2026-12-24-tlruby-stage1.ledger.json
+
+# REQ-SKILL-6
+default manage-skills: 여러 폴더에서 읽은 스킬이 있다 AND /skills를 열어 스킬을 끄거나 켜거나 지운다 → 이름, 위치, 프롬프트에 더하는 글자 수, 빠진 이유가 보이고, 끄면 파일은 그대로인 채 다음 메시지부터 모델에 가지 않으며, tlruby 폴더의 스킬만 확인을 받고 휴지통으로 옮기고 다른 도구의 폴더에 있는 스킬은 지우지 않는다

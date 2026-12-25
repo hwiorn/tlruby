@@ -1225,14 +1225,16 @@
       "title": "스킬, 프롬프트 템플릿, 프로젝트 신뢰",
       "acceptance": [
         "Pi 형식의 스킬과 템플릿이 목록에 나오고, 프로젝트의 것은 신뢰한 뒤에만 쓴다",
-        "신뢰한 프로젝트의 .claude/skills는 저절로, ~/.claude/skills는 설정에서 켰을 때 인식한다"
+        "신뢰한 프로젝트의 .claude/skills는 저절로, ~/.claude/skills는 설정에서 켰을 때 인식한다",
+        "/skills로 스킬을 보고, 파일을 그대로 둔 채 끄고, tlruby 폴더의 것만 휴지통으로 지운다"
       ],
       "depends_on": [],
       "covers": [
         "REQ-SKILL-3",
         "REQ-SKILL-4",
         "REQ-TRUST-1",
-        "REQ-SKILL-5"
+        "REQ-SKILL-5",
+        "REQ-SKILL-6"
       ],
       "layers": [
         "user_contract",
@@ -1250,7 +1252,12 @@
         "test/prompt_templates_test.rb",
         "test/project_trust_test.rb",
         "test/e2e/tui_test.rb",
-        "lib/tlruby/config.rb"
+        "lib/tlruby/config.rb",
+        "lib/tlruby/skill_manager.rb",
+        "lib/tlruby/tui/skills_window.rb",
+        "lib/tlruby/tui/builtin_commands.rb",
+        "lib/tlruby/tui/menus.rb",
+        "test/tui/skills_window_test.rb"
       ],
       "readiness": [
         {
@@ -1261,7 +1268,7 @@
       ],
       "verification": {
         "boundary": {
-          "command": "bin/test test/skills_test.rb test/prompt_templates_test.rb test/project_trust_test.rb",
+          "command": "bin/test test/skills_test.rb test/prompt_templates_test.rb test/project_trust_test.rb test/tui/skills_window_test.rb",
           "expect_output": "0 failures, 0 errors"
         },
         "blast_radius": {
