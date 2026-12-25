@@ -16,6 +16,9 @@ module TLRuby
       def self.branches: (Array[Session::Branches::Row] rows) -> Picker
       def self.forks: (Array[[String, String]] messages) -> Picker
       def self.rewind: (Array[[String, String]] messages) -> Picker
+      SHOWN_OF_INPUT: Integer
+
+      def self.history: (Array[String] entries) ?{ (String entry) -> String } -> Picker
       def self.cycle: (Array[Model] models, Model? current, Integer by) -> Model?
       def self.same?: (Model one, Model? other) -> bool
     end

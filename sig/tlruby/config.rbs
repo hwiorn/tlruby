@@ -97,6 +97,7 @@ module TLRuby
     attr_reader limits: Agent::Limits
     attr_reader motion: String
     attr_reader mouse: bool
+    attr_reader join_pasted_lines: bool
     attr_reader notices: Array[String]
     attr_reader context_files: SystemPrompt::Instructions::Settings
     attr_reader catalog: Models::Catalog
@@ -123,6 +124,7 @@ module TLRuby
     def merge_context_files: (record? mine, record? theirs, String path) -> void
     def checked_motion: (Source source, record found) -> String?
     def checked_mouse: (Source source, record found) -> bool?
+    def checked_join: (Source source, record found) -> bool?
     def merged_tools: (Array[String]? mine, Array[String]? theirs, String path) -> Array[String]?
     def lowered: (record mine, record theirs, record defaults) -> record
     def below?: (String key, Numeric value, Numeric ceiling) -> bool

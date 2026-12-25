@@ -6,6 +6,7 @@
 # NOTICE.
 
 require_relative "history"
+require_relative "paste"
 require_relative "transcript"
 
 module TLRuby
@@ -36,6 +37,11 @@ module TLRuby
       # Where a line may wrap without a space, U+3000 to U+303F being the
       # punctuation these scripts share.
       CJK = /[\p{Han}\p{Hiragana}\p{Katakana}\p{Hangul}\p{Bopomofo}\u3000-\u303F]/
+      # What stands in the text for something pasted: one private-use character
+      # each, so that the cursor, deletion, undo, the kill ring and the history
+      # take it as one, and nothing typed can be mistaken for it.
+      MARKS = /[\u{100000}-\u{10FFFD}]/
+      FIRST_MARK = 0x100000
 
       # Where words start and end in a line. Ruby has no dictionary for words of
       # Han characters, so a run of them is one word.
@@ -46,7 +52,9 @@ module TLRuby
           last = clusters.last
           if last
             run = kind(last)
-            clusters.pop while (before = clusters.last) && kind(before) == run
+            clusters.pop
+            # Each marker is a word of its own.
+            clusters.pop while run != :mark && (before = clusters.last) && kind(before) == run
           end
           clusters.sum(&:length)
         end
@@ -57,7 +65,8 @@ module TLRuby
           first = clusters[at]
           if first
             run = kind(first)
-            at += 1 while (cluster = clusters[at]) && kind(cluster) == run
+            at += 1
+            at += 1 while run != :mark && (cluster = clusters[at]) && kind(cluster) == run
           end
           col + clusters.take(at).sum(&:length)
         end
@@ -65,6 +74,7 @@ module TLRuby
         def self.kind(cluster)
           case cluster
           when SPACE then :space
+          when /\A#{MARKS}/o then :mark
           when /\A\p{Han}/ then :han
           when /\A\p{Hiragana}/ then :hiragana
           when /\A\p{Katakana}/ then :katakana
@@ -74,16 +84,19 @@ module TLRuby
         end
       end
 
-      # Text from outside as the editor keeps it: one kind of line break, no tab
-      # and nothing a terminal obeys.
+      # Text from outside as the editor keeps it: one kind of line break, no tab,
+      # nothing a terminal obeys and no character that marks a paste.
       def self.normalize(text)
-        TUI.clean(CLI.text(text).gsub(/\r\n?/, "\n").gsub("\t", "    "))
+        TUI.clean(CLI.text(text).gsub(/\r\n?/, "\n").gsub("\t", "    ").gsub(MARKS, ""))
       end
 
       def initialize(text = "", history: History.new)
         @history = history
         @lines = [""]
         @row = @col = 0
+        # What each mark stands for. A mark is never given out twice, so undo,
+        # the kill ring and the history bring the same content back.
+        @held = {} #: Hash[String, held]
         @undo = [] #: Array[[Array[String], Integer, Integer]]
         @kills = [] #: Array[String]
         # What the last edit was, for what is undone and killed together.
@@ -128,6 +141,7 @@ module TLRuby
       # One typed character, which may be what a jump waits for.
       def type(character)
         return jump(character) if @jump
+        return if character.match?(MARKS)
 
         leave_history
         save if character.match?(SPACE) || @last != :type
@@ -136,15 +150,95 @@ module TLRuby
       end
 
       # Pasted text, put in at the cursor as one step.
-      def insert_paste(text)
+      def insert_paste(text) = put([text])
+
+      # Pastes +joined+, which is +raw+ without the breaks a screen's width put
+      # into it, and keeps the paste as it was copied one undo away.
+      def insert_joined(raw, joined)
+        insert_paste(raw)
+        copied = snapshot
+        lines, row, col = @undo.fetch(-1)
+        restore([lines.dup, row, col])
+        insert_paste(joined)
+        @undo[-1] = copied
+      end
+
+      # The first line that holds more than space, which says whether the box
+      # holds a shell line, without joining the whole text.
+      def head = @lines.find { |line| !line.strip.empty? }.to_s
+
+      # Puts in pasted texts and pasted things, a space between them, as one
+      # step.
+      def put(pieces)
         @jump = nil
         change
-        splice(Editor.normalize(text))
+        pieces.each_with_index do |piece, index|
+          splice(" ") if index.positive?
+          splice(piece.is_a?(String) ? pasted(piece) : hold(piece))
+        end
+      end
+
+      # The mark that stands for +held+ from now on, not yet in the text.
+      def hold(held)
+        mark = (FIRST_MARK + @held.size).chr(Encoding::UTF_8)
+        @held[mark] = held
+        mark
+      end
+
+      # What +marked+ holds, by mark, in the order it was pasted, each with its
+      # number among those of its kind, as Pi numbers its pastes.
+      def numbered(marked = text)
+        counts = {} #: Hash[Symbol, Integer]
+        found = {} #: Hash[String, [held, Integer]]
+        marked.scan(MARKS).map(&:to_s).uniq.sort.each do |mark|
+          held = @held[mark] or next
+          number = counts.fetch(held.series, 0) + 1
+          counts[held.series] = number
+          found[mark] = [held, number]
+        end
+        found
+      end
+
+      # +marked+ as the user reads it, each mark by its name.
+      def shown(marked = text)
+        names = labels(marked)
+        marked.gsub(MARKS) { |mark| names.fetch(mark, mark) }
+      end
+
+      # +marked+ with every mark replaced by what it stands for.
+      def expanded(marked = text)
+        found = numbered(marked)
+        marked.gsub(MARKS) do |mark|
+          held, number = found[mark]
+          held && number ? held.expansion(number) : mark
+        end
+      end
+
+      # The text for an external editor: pasted texts in full, images by name.
+      def exported(marked = text) = written(marked, numbered(marked))
+
+      # Takes up what an external editor made of #exported: each image's name,
+      # where it was written, is its mark again.
+      def import(returned)
+        marked = text
+        places = [] #: Array[[String, String, Integer]]
+        found = numbered(marked)
+        found.each do |mark, (held, number)|
+          next unless held.series == :image
+
+          name = held.label(number)
+          before = marked[0, marked.index(mark).to_i].to_s
+          # The user may have typed the same name earlier in the text.
+          places << [mark, name, written(before, found).scan(name).size]
+        end
+        edited = Editor.normalize(returned)
+        places.each { |mark, name, nth| edited = put_mark(edited, mark, name, nth) }
+        replace(edited)
       end
 
       # All of the text, with the cursor at its end.
       def replace(text)
-        text = Editor.normalize(text)
+        text = own(text)
         leave_history
         @last = nil
         save if text != self.text
@@ -188,14 +282,16 @@ module TLRuby
           above += 1
         end
         rows = [] #: Array[String]
+        # Without a paste there is no mark to name, and the text is not joined.
+        names = @held.empty? ? {} : labels(text) #: Hash[String, String]
         # @type var at: place?
         at = first
         while at && rows.size < most
-          rows << @lines.fetch(at[0])[wrap(@lines.fetch(at[0])).fetch(at[1])].to_s
+          rows << drawn(@lines.fetch(at[0])[wrap(@lines.fetch(at[0])).fetch(at[1])].to_s, names)
           at = step(at, 1)
         end
         start = wrap(line).fetch(cursor[1]).begin
-        [rows, [Cells.sum(line[start...@col].to_s.grapheme_clusters), above]]
+        [rows, [line[start...@col].to_s.grapheme_clusters.sum { |cluster| cells(cluster, names) }, above]]
       end
 
       private
@@ -489,7 +585,7 @@ module TLRuby
         else
           @lines = [""]
           @row = @col = 0
-          splice(Editor.normalize(@history[place].to_s))
+          splice(own(@history[place].to_s))
           # Going up the text is read from its start, going down from its end.
           move_to(0, 0) if direction == -1
         end
@@ -500,10 +596,72 @@ module TLRuby
         @draft = nil
       end
 
+      # +part+ of a text as an external editor gets it, its marks numbered as
+      # +found+ has them for the whole.
+      def written(part, found)
+        part.gsub(MARKS) do |mark|
+          held, number = found[mark]
+          next mark unless held && number
+
+          held.series == :image ? held.label(number) : held.expansion(number)
+        end
+      end
+
+      # A text of this editor's own, normalized with its marks kept.
+      def own(text)
+        parts = CLI.text(text).split(/(#{MARKS})/o)
+        parts.map { |part| @held.key?(part) ? part : Editor.normalize(part) }.join
+      end
+
+      # A paste as it goes into the text: cleaned, apart from a word it would
+      # run into when it is a path, and folded when it is long.
+      def pasted(text)
+        text = Paste.clean(text)
+        text = " #{text}" if text.match?(%r{\A[/~.]}) && line[0, @col].to_s.match?(/\w\z/)
+        folded = Paste.fold(text)
+        folded ? hold(folded) : text
+      end
+
+      # +edited+ with the +nth+ place of +name+, or the last there is, made
+      # +mark+. An image whose name was removed is removed.
+      def put_mark(edited, mark, name, nth)
+        places = [] #: Array[Integer]
+        # @type var at: Integer?
+        at = edited.index(name)
+        while at
+          places << at
+          at = edited.index(name, at + name.length)
+        end
+        at = places[nth] || places.last or return edited
+
+        "#{edited[0, at]}#{mark}#{edited[at + name.length..]}"
+      end
+
+      def labels(marked)
+        numbered(marked).to_h { |mark, (held, number)| [mark, held.label(number)] }
+      end
+
+      # +row+ as drawn: each mark by its name, cut to the width of the box.
+      def drawn(row, names)
+        row.gsub(MARKS) do |mark|
+          name = names.fetch(mark, mark)
+          name.length > @width ? "#{name[0, @width - 1]}]" : name
+        end
+      end
+
+      def cells(cluster, names)
+        return Cells.width(cluster) unless cluster.match?(MARKS)
+
+        Cells.sum(drawn(cluster, names).grapheme_clusters)
+      end
+
       # The characters of each row +text+ takes, wrapped as Pi wraps.
       def wrap(text)
+        marked = text.match?(MARKS)
         # No grapheme takes more than two cells for each of its characters.
-        return [0...text.length] if text.length * 2 <= @width
+        return [0...text.length] if !marked && text.length * 2 <= @width
+
+        names = marked ? labels(self.text) : {} #: Hash[String, String]
 
         rows = [] #: Array[Range[Integer]]
         start = used = at = 0
@@ -511,7 +669,7 @@ module TLRuby
         break_used = 0
         clusters = text.grapheme_clusters
         clusters.each_with_index do |cluster, index|
-          cells = Cells.width(cluster)
+          cells = cells(cluster, names)
           if used + cells > @width
             if break_at && used - break_used + cells <= @width
               rows << (start...break_at)

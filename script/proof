@@ -877,9 +877,31 @@ def ask_the_program
         screen.wait_for("second-answer")
         show_screen(screen, "sent again")
         abort_unless(server.requests.last.json.fetch("messages").size == 1, "the old turn was sent again")
+        search_earlier_input(screen)
+        abort_unless(server.requests.size == 2, "what the search put in the box was sent")
       end
     end
   end
+end
+
+# Ctrl+R: the list narrows by scattered letters, Esc brings the draft back and
+# Enter puts the choice into the box.
+def search_earlier_input(screen)
+  screen.type("draft")
+  screen.wait_until("the draft did not show") { screen.input_lines == ["draft"] }
+  screen.type("\x12")
+  screen.wait_for("Search history")
+  screen.type("fqa")
+  screen.wait_for("> fqa")
+  screen.wait_for("→ first question again")
+  show_screen(screen, "Ctrl+R, then the letters fqa")
+  screen.key(:esc)
+  screen.wait_until("Esc did not bring the draft back") { screen.input_lines == ["draft"] }
+  screen.type("\x12fqa")
+  screen.wait_for("> fqa")
+  screen.key(:enter)
+  screen.wait_until("Enter did not put the input in the box") { screen.input_lines == ["first question again"] }
+  show_screen(screen, "Enter: in the box, not sent")
 end
 
 # The copy button and a drag reach the clipboard program.
@@ -929,6 +951,76 @@ def drag_over(screen, word)
   screen.type("\e[<0;#{column + word.length};#{row + 1}m")
 end
 
+# A long paste folds into a marker, Ctrl+V attaches the picture of the
+# clipboard, and the model gets the text in full with the picture.
+def paste_text_and_a_picture
+  exec("bundle", "exec", "ruby", __FILE__, "14", chdir: ROOT) unless defined?(Bundler)
+  require_relative "../test/support/pty_screen"
+  Dir.mktmpdir("tlruby-proof") do |base|
+    home, project = %w[home project].map { |name| File.join(base, name).tap { |path| Dir.mkdir(path) } }
+    # A stand-in for wl-paste that holds a picture, so the clipboard of whoever
+    # runs this is left alone.
+    File.binwrite(File.join(base, "picture.png"), TestImages.png(4, 4))
+    script = "#!/bin/sh\ncase \"$1\" in\n--list-types) echo image/png ;;\n*) cat '#{base}/picture.png' ;;\nesac\n"
+    File.write(File.join(base, "wl-paste"), script, perm: 0o755)
+    env = { "PATH" => "#{base}:#{ENV.fetch("PATH")}", "WAYLAND_DISPLAY" => "proof", "DISPLAY" => nil,
+            "SSH_CONNECTION" => nil, "SSH_CLIENT" => nil, "SSH_TTY" => nil }
+    FakeLLM.run(text: "seen") do |url, server|
+      settings = FakeLLM.environment(url, home, env.merge("TERM" => "xterm-256color"))
+      PTYScreen.run([FakeLLM::EXE], env: settings, chdir: project) do |screen|
+        screen.wait_for("───")
+        screen.type("look at \e[200~#{(1..11).map { "line #{it}" }.join("\n")}\e[201~ and \x16")
+        screen.wait_until("the markers did not show") do
+          screen.input_lines == ["look at [paste #1 +11 lines] and [image #1]"]
+        end
+        show_screen(screen, "a paste of 11 lines and Ctrl+V")
+        screen.key(:enter)
+        screen.wait_for("seen")
+        sent = server.requests.last.json.fetch("messages").last.fetch("content")
+        puts "--- the model was sent #{sent.map { it["type"] }.join(" and ")}: #{sent.first["text"].lines.size} lines"
+        abort_unless(sent.first["text"].include?("line 11 and [image #1]"), "the pasted text was not sent in full")
+        abort_unless(sent.last["type"] == "image", "the picture was not sent")
+        screen.key(:ctrl_d)
+        screen.wait_for("DONE")
+        abort_unless(screen.restored?, "the screen did not end as it should")
+      end
+    end
+  end
+end
+
+# A shell line runs without the model, a private one stays out of what it is
+# told, and lines that a screen cut are joined when they are pasted.
+def run_shell_lines_and_join_a_paste
+  exec("bundle", "exec", "ruby", __FILE__, "28", chdir: ROOT) unless defined?(Bundler)
+  require_relative "../test/support/pty_screen"
+  Dir.mktmpdir("tlruby-proof") do |base|
+    home, project = %w[home project].map { |name| File.join(base, name).tap { |path| Dir.mkdir(path) } }
+    cut = ["Every pull request is built on a clean machine, and the build fails when a test",
+           "leaves a file behind in the working folder, so that nothing depends on what ran", "before it."]
+    FakeLLM.run(text: "seen") do |url, server|
+      screen_in(url, home, project) do |screen|
+        send_line(screen, "!printf 'pub''lic-out'", "public-out")
+        send_line(screen, "!!printf 'pri''vate-out'", "private-out")
+        screen.type("!!")
+        screen.wait_for("Shell, not sent to the model")
+        show_screen(screen, "two shell lines, and a box in the private shell state")
+        abort_unless(server.requests.empty?, "a shell line was sent to the model")
+        screen.key(:esc)
+        screen.wait_gone("Shell, not sent to the model")
+        screen.type("\e[200~#{cut.join("\n")}\e[201~")
+        screen.wait_for("cut by the screen width")
+        show_screen(screen, "three cut lines pasted")
+        screen.key(:enter)
+        screen.wait_for("seen")
+        told = server.requests.last.json.fetch("messages").to_json
+        abort_unless(told.include?("public-out") && !told.include?("private-out"), "the wrong lines were told")
+        abort_unless(told.include?(cut.join(" ")), "the pasted lines were not joined")
+        puts "--- the model was told of public-out, not of private-out, and was sent the sentence on one line"
+      end
+    end
+  end
+end
+
 SCENES = {
   "1" => lambda do
     run_step("exe/tlruby", "--version", expected_output: "tlruby 0.1.0\n")
@@ -946,6 +1038,7 @@ SCENES = {
   "11" => -> { talk_on_the_screen },
   "12" => -> { edit_the_input_box },
   "13" => -> { leave_one_step_at_a_time },
+  "14" => -> { paste_text_and_a_picture },
   "15" => -> { scroll_and_search },
   "16" => -> { choose_in_windows },
   "17" => -> { move_while_working },
@@ -953,6 +1046,7 @@ SCENES = {
   "21" => -> { open_with_the_banner },
   "22" => -> { read_the_files_of_other_tools },
   "23" => -> { ask_the_program },
+  "28" => -> { run_shell_lines_and_join_a_paste },
   "29" => -> { copy_with_the_pointer },
   "30" => -> { know_the_models },
   "32" => -> { reopen_a_session }

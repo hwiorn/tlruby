@@ -14,12 +14,13 @@ module TLRuby
       # A list that stands in place of the input box, and what choosing in it
       # does.
       class Window
-        # @dynamic picker, choose
-        attr_reader :picker, :choose
+        # @dynamic picker, choose, again
+        attr_reader :picker, :choose, :again
 
-        def initialize(picker, choose)
+        def initialize(picker, choose, again)
           @picker = picker
           @choose = choose
+          @again = again
         end
       end
 
@@ -131,11 +132,10 @@ module TLRuby
 
       private
 
-      def menu_open? = !!(@search || @window || @completion.picker)
+      def menu_open? = !!(@window || @completion.picker)
 
       def close_menu
         if @window then leave_window
-        elsif @search then @search = nil
         elsif @completion.picker then @completion.perform("tui.select.cancel", @editor)
         # The search of the conversation, or what is selected in it.
         else @conversation.dismiss
@@ -156,13 +156,21 @@ module TLRuby
       def send_held_prompts
         prompts = @picking or return
         @picking = nil
-        start(prompts) unless prompts.empty?
+        send_prompts(prompts) unless prompts.empty?
       end
 
-      def choose(picker, &choose)
-        @search = nil
+      # Ctrl+R: the earlier input, to put one of them into the input box. It is
+      # not sent, and Esc leaves the box as it was.
+      def open_history
+        list = Pickers.history(@history.entries) { |entry| @editor.shown(entry) }
+        choose(list, again: "app.history.search") { |text| @editor.replace(text) }
+      end
+
+      # +again+ is the key that opened the list and moves down it when pressed
+      # once more.
+      def choose(picker, again: nil, &choose)
         @completion.close
-        @window = Window.new(picker, choose)
+        @window = Window.new(picker, choose, again)
         changed
       end
 
@@ -174,7 +182,7 @@ module TLRuby
         return @screen&.suspend if found.include?("app.suspend")
         return leave_window if @picking && found.include?("app.exit")
 
-        action = found.find { |one| WINDOW_KEYS.include?(one) }
+        action = found.include?(window.again) ? "tui.select.down" : found.find { |one| WINDOW_KEYS.include?(one) }
         result = if action then window.picker.perform(action)
                  elsif typed then window.picker.type(typed)
                  end
@@ -292,9 +300,10 @@ module TLRuby
 
         # What waited to be sent comes back to the box, as after an interrupt.
         stop_run(@task)
+        finish_shell(@task)
         draft = @editor.text
-        session, history, agent = live.go_back(leaf)
-        take_up_session(session, history, agent, [])
+        session, _, agent = live.go_back(leaf)
+        take_up_session(session, agent, [])
         written = !draft.strip.empty?
         # /rewind is asked for the message in the box; the tree keeps a draft.
         if said && rewinding && written
@@ -315,15 +324,16 @@ module TLRuby
         store = yield
         warned = @transcript.since(mark)
         stop_run(@task)
+        finish_shell(@task)
         mark = @transcript.mark
-        session, history, agent = live.switch(store)
+        session, _, agent = live.switch(store)
         @steering.clear
         @follow_ups.clear
         @editor.replace("")
-        take_up_session(session, history, agent, warned + @transcript.since(mark))
+        take_up_session(session, agent, warned + @transcript.since(mark))
       end
 
-      def take_up_session(session, history, agent, kept)
+      def take_up_session(session, agent, kept)
         @session = session
         @agent = agent
         @conversation.clear
@@ -333,7 +343,7 @@ module TLRuby
         @busy.clear
         @status.reset
         @history.clear
-        replay(history)
+        replay(session.branch)
         @history.load(session.branch)
         @transcript.add(kept)
         show_model

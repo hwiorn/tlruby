@@ -1,0 +1,63 @@
+module TLRuby
+  module TUI
+    # What a paste becomes, and what is sent for it.
+    module Paste
+      type piece = Picture | String
+      type notice = [String, Symbol]
+      type found = [String, String]
+
+      LINES: Integer
+      CHARACTERS: Integer
+      PATHS_BYTES: Integer
+      PATH_START: Regexp
+      CONTROL_KEY: Regexp
+
+      class Folded
+        attr_reader content: String
+        @size: String
+
+        def initialize: (String content) -> void
+        def series: () -> Symbol
+        def label: (Integer number) -> String
+        def expansion: (Integer _number) -> String
+      end
+
+      class Picture
+        attr_reader image: LLM::Image
+        attr_reader note: String?
+        attr_reader path: String?
+
+        def initialize: (LLM::Image image, ?note: String?, ?path: String?) -> void
+        def series: () -> Symbol
+        def label: (Integer number) -> String
+        def expansion: (Integer number) -> String
+      end
+
+      class Taken
+        attr_reader pieces: Array[piece]
+        attr_reader notices: Array[notice]
+
+        def initialize: (?Array[piece] pieces, ?Array[notice] notices) -> void
+      end
+
+      def self.clean: (String text) -> String
+      def self.fold: (String text) -> Folded?
+      def self.image_paths: (String text) -> Array[found]?
+      def self.words: (String line) -> Array[String]
+      def self.images_at: (Array[String] words) -> Array[found]?
+      def self.image_at: (String word) -> found?
+      def self.load: (Array[found] paths, ?signal: Tools::_Signal?) -> Taken
+      def self.prepare_file: (String path, String type, Tools::_Signal? signal) -> TLRuby::Image::Prepared?
+      def self.take: (Clipboard::content? content, ?signal: Tools::_Signal?) -> Taken
+      def self.take_text: (String text, Tools::_Signal? signal) -> Taken
+      def self.take_image: (Clipboard::Picture content, Tools::_Signal? signal) -> Taken
+      def self.take_files: (Array[String] paths, Tools::_Signal? signal) -> Taken
+      def self.put: (Editor editor, Taken taken) -> Array[notice]
+      def self.message: (Editor editor, String marked) -> Array[LLM::input]
+      def self.warning: (Editor editor, String marked, Models::Model? model) -> String?
+      def self.opening: (Editor editor, Array[String | found] parts, ?signal: Tools::_Signal?) -> [String, Array[notice]]
+      def self.held_text: (Editor editor, String text) -> String
+      def self.opening_image: (Editor editor, found part, Tools::_Signal? signal) -> String
+    end
+  end
+end
