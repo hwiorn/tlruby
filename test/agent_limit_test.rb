@@ -193,8 +193,10 @@ class AgentLimitTest < Minitest::Test
     start, = ran.of("limit_wait_start")
 
     assert_equal START + 7980, start.resets_at
-    assert_equal ["Usage limit reached. Resumes at", "(in 2h 13m)"],
-                 ran.kept.first.notice(now: START).split(/ \d\d:\d\d /).values_at(0, -1)
+    in_utc do
+      assert_equal ["Usage limit reached. Resumes at", "(in 2h 13m)"],
+                   ran.kept.first.notice(now: START).split(/ \d\d:\d\d /).values_at(0, -1)
+    end
     assert_match(/usage_limit_reached/, start.error_message)
     assert_equal [true], ran.of("limit_wait_end").map(&:success)
   end

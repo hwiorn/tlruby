@@ -51,6 +51,9 @@ def long_answer(app)
     app.receive(event("message_update", live))
     timed(FRAME_CLOCK) { app.draw(terminals[(number % 50) == 49 ? 1 : 0]) }
   end
+  # The words appear at an even pace: what still waits is drawn once it is due.
+  sleep TLRuby::TUI::Pacing::LIMIT_SECONDS
+  app.draw(terminals[0])
   { times: times, shown: shown(terminals[0]) }
 end
 

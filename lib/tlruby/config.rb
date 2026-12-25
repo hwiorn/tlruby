@@ -205,6 +205,8 @@ module TLRuby
     # How much the screen moves, as "motion" in the settings says it.
     MOTIONS = %w[off subtle full].freeze
     DEFAULT_MOTION = "subtle"
+    # What "terminal" in the settings can turn off; the first is tlruby's own.
+    TERMINAL_SWITCHES = %w[showTerminalTitle showTerminalProgress].freeze
 
     def self.choose_tools(list, base)
       return base unless list
@@ -233,6 +235,9 @@ module TLRuby
                 :session_dir, :retry, :limits, :motion, :mouse, :join_pasted_lines, :notices, :context_files, :catalog,
                 :folder, :skill_settings, :project_skill_settings
     attr_reader :compaction, :todo
+    # Whether the terminal is told the title and the progress of the work.
+    # @dynamic terminal_title, terminal_progress
+    attr_reader :terminal_title, :terminal_progress
 
     def initialize(home:, cwd:, env:, folder:, command_seconds:)
       @compaction = Compaction::Settings.new
@@ -250,6 +255,7 @@ module TLRuby
       @motion = DEFAULT_MOTION
       @mouse = true
       @join_pasted_lines = true
+      @terminal_title = @terminal_progress = true
       @context_files = SystemPrompt::Instructions::Settings.new
       @catalog = Models::Catalog.new(file: shown("models.json"))
       @skill_settings = SkillSettings.new
@@ -353,6 +359,7 @@ module TLRuby
       settings["mouse"] = mouse unless mouse.nil?
       joined = checked_join(source, found)
       settings["joinPastedLines"] = joined unless joined.nil?
+      settings["terminal"] = checked_terminal(source, found)
       context = found["contextFiles"]
       problem = SystemPrompt::Instructions::Settings.problem(context)
       source.invalid(problem) if problem
@@ -401,6 +408,24 @@ module TLRuby
 
       warn("#{source.path}: joinPastedLines must be true or false; using true")
       nil
+    end
+
+    # What tlruby tells the terminal of itself, under Pi's key. Like the other
+    # settings of the screen, a wrong value is said and passed over.
+    def checked_terminal(source, found)
+      terminal = found["terminal"]
+      return {} if terminal.nil?
+
+      unless terminal.is_a?(Hash)
+        warn("#{source.path}: terminal must be an object; using the defaults")
+        return {}
+      end
+      terminal.slice(*TERMINAL_SWITCHES).select do |key, value|
+        next true if value == true || value == false
+
+        warn("#{source.path}: terminal.#{key} must be true or false; using true")
+        false
+      end
     end
 
     def checked_retry(source, found, name)
@@ -462,6 +487,9 @@ module TLRuby
       @motion = theirs["motion"] || mine["motion"] || DEFAULT_MOTION
       @mouse = theirs.fetch("mouse") { mine.fetch("mouse", true) }
       @join_pasted_lines = theirs.fetch("joinPastedLines") { mine.fetch("joinPastedLines", true) }
+      terminal = section(mine, "terminal").merge(section(theirs, "terminal"))
+      @terminal_title = terminal.fetch("showTerminalTitle", true)
+      @terminal_progress = terminal.fetch("showTerminalProgress", true)
       folder = mine["sessionDir"]
       @session_dir = File.expand_path(folder.sub(%r{\A~(?=/|\z)}) { @home }, @cwd) if folder
       merge_context_files(mine["contextFiles"], theirs["contextFiles"], path)

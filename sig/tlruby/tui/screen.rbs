@@ -16,9 +16,11 @@ module TLRuby
       @asked: bool
       @background: Symbol?
       @typed: String
+      @farewell: ^() -> String
 
       def initialize: (LLM::Anthropic::_Env env, ?mouse: bool, ?log: ErrorLog?) -> void
       def open?: () -> bool
+      attr_writer farewell: ^() -> String
       def enhanced?: () -> bool
       attr_reader background: Symbol?
       def take_typed: () -> String

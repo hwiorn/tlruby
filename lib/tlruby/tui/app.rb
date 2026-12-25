@@ -33,6 +33,7 @@ require_relative "error_watch"
 require_relative "limits"
 require_relative "menus"
 require_relative "motion"
+require_relative "paced"
 require_relative "screen"
 require_relative "skills_screen"
 require_relative "status_line"
@@ -125,8 +126,11 @@ module TLRuby
 
       def initialize(cwd:, model:, thinking:, home: nil, keys: Keybindings.new, motion: Motion.new(NO_ENVIRONMENT),
                      clock: -> { Process.clock_gettime(Process::CLOCK_MONOTONIC) }, mouse: true,
-                     clipboard: Clipboard.new, profile: nil, join_pasted_lines: true, reporter: nil)
+                     clipboard: Clipboard.new, profile: nil, join_pasted_lines: true, reporter: nil,
+                     progress: TerminalProgress.new(NO_ENVIRONMENT))
         @reporter = reporter
+        # What the terminal is told of the work.
+        @progress = progress
         @watch = nil #: HangWatch?
         # The name of a profile that is not the default, for /status.
         @profile = profile
@@ -146,6 +150,9 @@ module TLRuby
         @pointer = mouse
         @conversation = Conversation.new(@effects, mouse: mouse)
         @transcript = @conversation.transcript
+        # The block that appears at an even pace, and its pace.
+        @paced = nil #: [Transcript::Said, Pacing]?
+        @transcript.before_next { flush }
         @clipboard = clipboard
         # What the clipboard answered and is not said yet, and the copy that runs.
         @copied = Thread::Queue.new
@@ -345,6 +352,7 @@ module TLRuby
       # which no answer refuses.
       def ask(question, call)
         answer = Thread::Queue.new
+        flush
         @question = Question.new(question, call, answer, Picker.yes_no(""), false)
         forget = @cancel&.on_abort { answer << false }
         begin
@@ -370,7 +378,9 @@ module TLRuby
         @conversation.tick(began)
         count_down
         session_view&.tick(began)
+        reveal_paced(began)
         terminal.draw(synchronized: true) { |frame| render(frame, began) }
+        tell_terminal(began)
         @shown = began
         @drawn = now
         @cost = @drawn - began
@@ -382,8 +392,8 @@ module TLRuby
         return now unless @copied.empty?
         return @drawn + (@typed ? Motion::FRAME_SECONDS : @motion.change_seconds) if @dirty
 
-        [effect_due, banner_due, hint_due, countdown_due, @escape.waits_until, @conversation.due(now),
-         session_view&.due(now)].compact.min
+        [effect_due, paced_due, banner_due, hint_due, countdown_due, progress_due, @escape.waits_until,
+         @conversation.due(now), session_view&.due(now)].compact.min
       end
 
       private
@@ -453,6 +463,7 @@ module TLRuby
         Sync do |task|
           tasks = [] #: Array[Async::Task]
           begin
+            screen.farewell = -> { @progress.leave }
             screen.open
             take_up(screen)
             notices.show_in(self)
@@ -1130,23 +1141,18 @@ module TLRuby
         return unless message.is_a?(LLM::AssistantMessage)
 
         message.content.each_with_index do |block, place|
+          growing = live && place == message.content.size - 1
           case block
-          when LLM::Text
-            entry = part(place, :assistant)
-            added = entry.update(block.text)
-            arrived(entry, added) if live
-          when LLM::Thinking
-            @writing = false unless part(place, :thinking).update(block.thinking).empty?
+          when LLM::Text then take_in(part(place, :assistant), block.text, live: live, growing: growing)
+          when LLM::Thinking then take_in(part(place, :thinking), block.thinking, live: live, growing: growing)
           end
         end
       end
 
-      def arrived(entry, text)
+      def arrived(entry, text, at)
         count = text.scrub.each_grapheme_cluster.count { |cluster| !cluster.match?(/\A\s/) }
         return if count.zero?
 
-        at = now
-        @writing = true
         @glow.clear unless entry.equal?(@glowing)
         @glow.reject! { |came, _| at - came >= Effects::GLOW_SECONDS }
         @glowing = entry
