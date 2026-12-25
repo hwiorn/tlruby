@@ -73,7 +73,7 @@ module TLRuby
       def initialize(folder, cwd: nil, nested: false, order: :used)
         @cwd = cwd
         @broken = 0
-        found = nested ? subfolders(folder).flat_map { |one| files(one) } : files(folder)
+        found = nested ? subfolders(folder).flat_map { |one| readable(one) } : files(folder)
         @waiting = sorted(found, order)
         @total = @waiting.size + @broken
       end
@@ -188,6 +188,13 @@ module TLRuby
 
       def subfolders(folder)
         children(folder).map { |name| File.join(folder, name) }.select { |path| File.directory?(path) }
+      end
+
+      # The files of one of everyone's folders, none when it cannot be read.
+      def readable(folder)
+        files(folder)
+      rescue Error
+        []
       end
 
       def children(folder)

@@ -2,6 +2,8 @@ module TLRuby
   class Watch
     STRIKES: Integer
     MONOTONIC: ^() -> Float
+    PROCESSOR: ^() -> Float
+    HANG: Float
 
     class Problem < StandardError
     end
@@ -14,11 +16,13 @@ module TLRuby
 
     @report: report
     @clock: ^() -> Float
+    @waited: (^() -> Float)?
+    @spared: Hash[String, bool]
     @strikes: Hash[[String, String], Integer]
     @off: Hash[[String, String], bool]
     @said: Hash[[String, String, String], bool]
 
-    def initialize: (report report, ?clock: ^() -> Float) -> void
+    def initialize: (report report, ?clock: ^() -> Float, ?waited: (^() -> Float)?, ?spared: Hash[String, bool]) -> void
     def now: () -> Float
     def off?: (String owner, Symbol | String point) -> bool
     def took: (String owner, Symbol | String point, Float seconds, limit? limit) -> void

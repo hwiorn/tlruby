@@ -88,10 +88,15 @@ module TLRuby
       end
 
       # The session of another directory that +argument+ names, and its header.
+      # A folder of another directory that cannot be read is passed over.
       def self.elsewhere(agent, argument)
         root = File.join(agent, "sessions")
         names = Dir.exist?(root) ? Dir.children(root) : [] #: Array[String]
-        found = names.filter_map { |name| match(File.join(root, name), argument) }
+        found = names.filter_map do |name|
+          match(File.join(root, name), argument)
+        rescue SystemCallError
+          nil
+        end
         found.find { |_, header| header["id"] == argument } || found.first
       end
 
@@ -106,11 +111,20 @@ module TLRuby
       def self.headers(folder)
         return [] unless Dir.exist?(folder)
 
-        files = Dir.children(folder).grep(/\.jsonl\z/).map { |name| File.join(folder, name) }
-        files.sort_by { |path| File.mtime(path) }.reverse.filter_map do |path|
+        files = Dir.children(folder).grep(/\.jsonl\z/).filter_map { |name| changed(File.join(folder, name)) }
+        files.sort_by { |_, at| at }.reverse.filter_map do |path, _|
           header = read_header(path)
           [path, header] if header
         end
+      end
+
+      # [path, time of the last change] of a file that can be read. A link to
+      # nothing, a file that is gone by now and a pipe are passed over.
+      def self.changed(path)
+        stat = File.stat(path)
+        [path, stat.mtime] if stat.file?
+      rescue SystemCallError
+        nil
       end
 
       def self.read_records(path)
@@ -133,7 +147,7 @@ module TLRuby
         nil
       end
 
-      private_class_method :elsewhere, :match, :headers, :read_records, :read_header
+      private_class_method :elsewhere, :match, :headers, :changed, :read_records, :read_header
 
       def initialize(cwd:, warnings: $stderr, path: nil, folder: nil, id: nil, parent: nil, entries: [])
         @warnings = warnings

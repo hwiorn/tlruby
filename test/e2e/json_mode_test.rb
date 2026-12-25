@@ -218,6 +218,58 @@ class JsonModeTest < Minitest::Test
     end
   end
 
+  # A provider's reply with +number+ written into it as it stands, which
+  # JSON.generate would refuse to write.
+  def raw_reply(events, number)
+    FakeLLM.raw(*events.map { |event| FakeLLM.sse(event).gsub("777777", number) })
+  end
+
+  def test_nothing_a_reply_holds_stops_a_line_from_being_written
+    usage = [FakeLLM.message_start({ input_tokens: 777_777, output_tokens: 1 }),
+             *FakeLLM.text_block(0, "half \u{1F600}"), *FakeLLM.message_end("end_turn", { output_tokens: 777_777 })]
+    calls = FakeLLM.reply([FakeLLM.message_start,
+                           *FakeLLM.block(0, { type: "tool_use", id: "toolu_1", name: "read", input: {} },
+                                          { type: "input_json_delta", partial_json: '{"path":"\ud83d' },
+                                          { type: "input_json_delta", partial_json: '\ude00","offset":1e999}' }),
+                           *FakeLLM.message_end("tool_use")])
+    FakeLLM.run(calls, raw_reply(usage, "1e999")) do |url, server|
+      events, err, status = json_run(url, "go")
+
+      assert_equal ["", 0], [err, status]
+      assert_includes of(events, "tool_execution_end").fetch(0).dig("result", "content", 0, "text"),
+                      "a number too large for JSON"
+      assert_equal 2, server.requests.size
+      said = of(events, "message_end").last.fetch("message")
+      assert_equal [0, 1], said.fetch("usage").values_at("input", "output"), "a count of 1e999 counts as not sent"
+    end
+    FakeLLM.run(FakeLLM.reply(FakeLLM.text_events("again"))) do |url, _server|
+      _, err, status = json_run(url, "-c", "more")
+
+      assert_equal ["", 0], [err, status]
+    end
+  end
+
+  # A reply whose text holds +bytes+ as they stand.
+  def reply_with(bytes)
+    events = [FakeLLM.message_start, *FakeLLM.text_block(0, "a-MARK-b"), *FakeLLM.message_end]
+    FakeLLM.raw(*events.map { |event| FakeLLM.sse(event).b.sub("MARK".b) { bytes.b } })
+  end
+
+  def test_bytes_that_are_no_utf8_and_half_a_character_leave_every_line_written
+    ["\xff\xfe", "\\ud800"].each do |bytes|
+      FakeLLM.run(reply_with(bytes), FakeLLM.reply(FakeLLM.text_events("again"))) do |url, _server|
+        events, = json_run(url, "go")
+
+        refute_empty of(events, "agent_end"), bytes.inspect
+      end
+      FakeLLM.run(FakeLLM.reply(FakeLLM.text_events("more"))) do |url, _server|
+        _, err, status = json_run(url, "-c", "more")
+
+        assert_equal ["", 0], [err, status], bytes.inspect
+      end
+    end
+  end
+
   def test_a_time_limit_during_the_wait_for_a_retry_ends_the_run_once
     settings({ retry: { baseDelayMs: 30_000 }, limits: { seconds: 1 } })
     FakeLLM.run(busy) do |url, server|

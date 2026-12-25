@@ -707,7 +707,57 @@ class SlotsTest < Minitest::Test
 
     assert_equal built_in, effect(:status_words, text: "Thinking", at: 0.5)
     assert_equal "Plugin slow: status_words was slow 3 times in a row and is skipped", @reports.last
-    assert_equal 2, @reports.size
+    assert_equal 1, @reports.size, "it is said once"
+  end
+
+  def test_one_late_draw_is_not_told
+    plugin("once") do |c|
+      c.screen.effect(:status_words) do |scene|
+        @clock += 0.02
+        [[scene.text, :tool]]
+      end
+    end
+    effect(:status_words, text: "Thinking", at: 0.5)
+
+    assert_empty @reports
+  end
+
+  # The clocks of the machine, as a screen outside a test has them.
+  def timed_by_the_machine
+    report = ->(_where, owner, text, _error, _data) { @reports << "Plugin #{owner}: #{text}" }
+    @kernel = TLRuby::Kernel.new(warnings: StringIO.new, registry: TLRuby::Registry.new(report))
+  end
+
+  # Five draws of an effect that does +work+ first: what was shown last.
+  def drawn_after(name, &work)
+    timed_by_the_machine
+    plugin(name) do |c|
+      c.screen.effect(:status_words) do |_scene|
+        work.call
+        [["mine", :tool]]
+      end
+    end
+    5.times.map { shown(effect(:status_words, text: "Thinking", at: 0.5)) }.last
+  end
+
+  def test_a_draw_that_only_waits_for_a_busy_machine_is_not_slow
+    assert_equal "mine", drawn_after("waits") { sleep 0.01 }
+    assert_empty @reports
+  end
+
+  def test_a_draw_that_works_too_long_again_and_again_is_dropped
+    spin = lambda do
+      from = Process.clock_gettime(Process::CLOCK_THREAD_CPUTIME_ID)
+      nil until Process.clock_gettime(Process::CLOCK_THREAD_CPUTIME_ID) - from > 0.01
+    end
+
+    assert_equal "Thinking", drawn_after("works", &spin)
+    assert_equal ["Plugin works: status_words was slow 3 times in a row and is skipped"], @reports
+  end
+
+  def test_a_draw_that_hangs_again_and_again_is_dropped
+    assert_equal "Thinking", drawn_after("hangs") { sleep 0.15 }
+    assert_equal ["Plugin hangs: status_words was slow 3 times in a row and is skipped"], @reports
   end
 
   def test_a_place_and_an_effect_of_one_name_are_switched_off_apart

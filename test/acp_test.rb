@@ -47,12 +47,18 @@ class ACPTest < Minitest::Test
       File.write(File.join(profile, "prompts", "review.md"), "Review $1 with care.\n")
 
       app.initialize!
-      app.response_to(app.prompt(app.new_session(work), "/review follow.rb"))
+      session = app.new_session(work)
+      app.response_to(app.prompt(session, "/review follow.rb"))
       request = server.requests.last.json
 
       assert_includes JSON.generate(request.fetch("system")), "<name>of-work</name>"
       refute_includes JSON.generate(request.fetch("system")), "of-default"
       assert_includes JSON.generate(request.fetch("messages")), "Review follow.rb with care."
+
+      app.response_to(app.prompt(session, "/skill:of-work"))
+
+      assert_includes JSON.generate(server.requests.last.json.fetch("messages")), "Steps."
+      refute_includes app.errors, "IO::Buffer", "Ruby warned while the skill was read"
     end
   end
 
@@ -693,6 +699,42 @@ class ACPTest < Minitest::Test
       assert_equal "end_turn", stop_reason(response)
       app.close
       assert_match(/HOME is not set/, app.errors)
+    end
+  end
+
+  def test_arguments_and_counts_that_json_cannot_hold_leave_every_line_written
+    deep = "{\"path\":#{"[" * 98}#{"]" * 98}}"
+    usage = [FakeLLM.message_start({ input_tokens: 777_777, output_tokens: 1 }), *FakeLLM.text_block(0, "done"),
+             *FakeLLM.message_end]
+    counted = FakeLLM.raw(*usage.map { |event| FakeLLM.sse(event).gsub("777777", "1e999") })
+    calls = tool_reply(["toolu_1", "read", deep], ["toolu_2", "read", '{"path":"a","offset":1e999}'])
+    with_app(calls, counted, text_reply("again")) do |app, server, work|
+      app.initialize!
+      session = app.new_session(work)
+
+      assert_equal "end_turn", stop_reason(app.response_to(app.prompt(session, "go")))
+      assert_equal "end_turn", stop_reason(app.response_to(app.prompt(session, "more")))
+      assert_equal 3, server.requests.size
+    end
+  end
+
+  # The log is one for the process, the conversations are not.
+  def test_an_error_is_logged_under_the_conversation_it_happened_in
+    with_app(text_reply("one")) do |app, _server, work, home|
+      app.initialize!
+      first = app.new_session(work)
+      app.new_session(work)
+      sessions = File.join(home, ".tlruby", "agent", "sessions")
+      folders = Dir[File.join(sessions, "*")]
+      File.chmod(0o500, *folders)
+      begin
+        app.response_to(app.prompt(first, "hi"))
+      ensure
+        File.chmod(0o700, *folders)
+      end
+      logged = File.readlines(File.join(home, ".tlruby", "agent", "logs", "errors.jsonl")).map { JSON.parse(it) }
+
+      assert_equal [first], logged.filter_map { it["session"] if it.fetch("where") == "acp.prompt" }
     end
   end
 

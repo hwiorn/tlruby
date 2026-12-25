@@ -114,7 +114,8 @@ module TLRuby
         spec = @spec = choice.spec(chosen)
         @log.puts("warning: #{spec.note}") if spec&.note
         @store = Tools::Files.apart { open_store(args, choice.session_folder) }
-        @reporter&.log&.session_id = @store.id
+        @session_id = @store.id
+        @reporter&.log&.session_id = @session_id
         @kernel = boot(choice, provider, link, plugins)
         if config.disable_all_hooks
           @kernel.registry.disable_plugin_hooks
@@ -135,6 +136,7 @@ module TLRuby
       def start(content, &answered)
         cancel = @cancel = TLRuby::Agent::Cancel.new
         @task = Async do
+          Fiber[ErrorLog::SESSION] = @session_id
           answered.call(answer(content, cancel))
         rescue RequestError => error
           answered.call(error)
@@ -293,9 +295,12 @@ module TLRuby
         # A skill or a prompt template the first block calls is filled in.
         first = content.fetch(0)
         refused = +""
-        sent = @resources.expand(first.text) do |message|
-          @log.puts("warning: #{message}")
-          refused << message
+        # The file is read apart from the reactor, where Ruby warns about IO::Buffer.
+        sent = Fiber.blocking do
+          @resources.expand(first.text) do |message|
+            @log.puts("warning: #{message}")
+            refused << message
+          end
         end
         return finished("end_turn", refused) unless sent
 
