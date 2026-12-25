@@ -9,6 +9,7 @@ require_relative "../fuzzy"
 require_relative "../session/store"
 require_relative "../usage"
 require_relative "commands"
+require_relative "export_command"
 require_relative "pickers"
 
 module TLRuby
@@ -39,6 +40,7 @@ module TLRuby
         plain("tree", "Navigate session tree (switch branches)") { @host.open_branches }
         add("thinking", "Set thinking level", hint: "<level>",
                                               completions: ->(typed) { levels(typed) }) { |word| thinking(word) }
+        add("export", ExportCommand::DESCRIPTION, hint: "<path>") { |path| ExportCommand.run(path, @host) }
         plain("copy", "Copy last agent message to clipboard") { copy }
         add("name", "Set session display name") { |name| rename(name) }
         plain("usage", "Show tokens, cost and how full the context is") { show(usage_report) }

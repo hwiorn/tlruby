@@ -58,7 +58,10 @@ and reports by which a terminal says it is dark or light, mode 2031
 background_query.rb).
 Also the test cases of the footer's branch lookup (test/git_state_test.rb).
 Also the estimate of tokens from characters, and the floor and lifetime by
-which a lost prompt cache is told.
+which a lost prompt cache is told. Also the export of a session: its two forms,
+the header and parent chain of the JSONL file, what the HTML page shows, the
+taking of the path after /export, and --export (core/session-export.ts,
+core/export-html, modes/interactive/interactive-mode.ts and utils/paths.ts).
 
 MIT License
 

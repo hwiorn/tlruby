@@ -69,3 +69,38 @@ To go on with a Pi session:
 
 Pi does not lock a session. Do not use Pi and tlruby on one file at the same
 time.
+
+## Save a conversation to a file
+
+| Command | What it does |
+|---|---|
+| `/export` | An HTML page in the folder tlruby works in |
+| `/export <path>` | A file at that path. `.html` is a page, `.jsonl` is a session file |
+| `tlruby --export <session> [path]` | The same for a saved session, without the screen |
+
+Without a path the name is made of the date and time of the export and the first
+eight characters of the session id, as in
+`tlruby-session-2026-12-26-143005-0199a1b2.html`.
+
+A path with spaces goes in quotes: `/export "bug 12.html"`. `~` is your home
+folder. Without quotes the path ends at the first space. Any other ending is
+refused.
+
+`<session>` is what `--session` takes: a file, or a full or partial id of a
+session of this folder. No key and no model are needed.
+
+- The file holds the current branch only. After `/tree` or `/rewind`, what you
+  left behind is not in it.
+- During an answer, what is finished so far is written. The run goes on.
+- An existing file is not replaced. Give another name.
+- Only you can read the file. Nothing is uploaded.
+- The keys tlruby knows are replaced with `[redacted]`. Other secrets stay. Look
+  at the file before you give it to anyone. See
+  [Privacy and security](privacy.md#exported-files).
+
+The HTML page is one file that needs no network and runs no script. It follows
+your system's light or dark setting. Long output is folded; click it to open.
+The system prompt is not in the page.
+
+The `.jsonl` file is a session file. `tlruby --session <file>` and
+`pi --session <file>` go on with it.
