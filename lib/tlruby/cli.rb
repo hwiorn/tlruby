@@ -436,6 +436,10 @@ module TLRuby
       screen = !(args.mode == "json" || args.print? || !terminal?(input) || !terminal?(out))
       raise Refused, "--resume without a session needs a terminal" if args.resume? && !args.resume && !screen
 
+      if args.export
+        require_relative "cli/export"
+        return ExportFile.run(args, env: env, input: input, out: out, err: err)
+      end
       if args.import_pi?
         require_relative "cli/onboarding"
         return Onboarding.command(args, home: env["HOME"].to_s, env: env, input: input, out: out, screen: screen)

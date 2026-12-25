@@ -11,7 +11,7 @@ require "tlruby"
 
 class ArgsTest < Minitest::Test
   # Options and commands Pi has and tlruby does not.
-  LATER = [["--models", "a,b"], ["--list-models"], ["--export", "x.jsonl"], ["-e", "x.ts"],
+  LATER = [["--models", "a,b"], ["--list-models"], ["-e", "x.ts"],
            ["--extension", "x.ts"], ["--skill", "x"], ["--prompt-template", "x"], ["--theme", "dark"],
            ["--tui-mode", "regular"], ["-a"], ["--approve"]].freeze
   VALUE_OPTIONS = %w[--provider --model --api-key --system-prompt --append-system-prompt --session --session-id

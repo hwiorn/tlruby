@@ -31,6 +31,18 @@ is nothing for them to turn off.
 - A run that gets the same tool results again and again is stopped.
   `limits.tokens` and `limits.seconds` can stop it too.
 - More names of instruction files are read, with size limits.
+- `/export` and `--export`:
+  - There is no share command and no link to a web page. Nothing is uploaded.
+  - The HTML page has no script, so no search, no tree view and no switches.
+  - The system prompt and the tool definitions are not in the page. Pi puts
+    them in.
+  - The keys tlruby knows are taken out, and only you can read the file.
+  - An existing file is refused. Pi replaces it.
+  - An ending other than `.html` or `.jsonl` is refused. Pi writes HTML.
+  - Missing folders are not made.
+  - `--export` also takes a session id and writes `.jsonl`. Pi takes a file and
+    writes HTML.
+  - The default name starts with `tlruby-session-`.
 
 ## Added
 
