@@ -2,8 +2,7 @@
 
 require "test_helper"
 require "rbconfig"
-require "rubygems/installer"
-require "rubygems/package"
+require "support/installed_gem"
 
 # REQ-DOC-1: what an installed gem holds and says. The gem is built and then
 # installed into a folder of its own, without its dependencies and without the
@@ -26,47 +25,17 @@ class ReleaseTest < Minitest::Test
     "ansi-regex" => %w[shell_line]
   }.freeze
 
-  # The folder of the installed gem. Everything built and installed stays below
-  # one temporary folder, which goes away after the run.
-  def self.installed
-    @installed ||= begin
-      temporary = Dir.mktmpdir("tlruby-release")
-      Minitest.after_run { FileUtils.rm_rf(temporary) }
-      apart(temporary) { install(temporary) }
-    end
+  # The folder of the installed gem, in a temporary folder that goes away after
+  # the run.
+  def self.temporary
+    @temporary ||= Dir.mktmpdir("tlruby-release").tap { |folder| Minitest.after_run { FileUtils.rm_rf(folder) } }
   end
 
-  # What the environment says of the home folder and of installed gems while the
-  # gem is built, installed and run: all of it below +temporary+.
-  def self.elsewhere(temporary)
-    home = File.join(temporary, "gems")
-    { "HOME" => temporary, "GEM_HOME" => home, "GEM_PATH" => home, "GEM_SPEC_CACHE" => File.join(temporary, "specs") }
-  end
-
-  # Runs the block with RubyGems and the environment turned to +temporary+.
-  def self.apart(temporary)
-    environment = ENV.to_h
-    paths = [Gem.dir, Gem.path]
-    ENV.update(elsewhere(temporary))
-    Gem.use_paths(ENV.fetch("GEM_HOME"), [ENV.fetch("GEM_HOME")])
-    yield
-  ensure
-    ENV.replace(environment)
-    Gem.use_paths(*paths)
-  end
-
-  def self.install(temporary)
-    spec = Gem::Specification.load(File.join(ROOT, "tlruby.gemspec"))
-    file = File.join(temporary, "#{spec.full_name}.gem")
-    Gem::DefaultUserInteraction.use_ui(Gem::SilentUI.new) do
-      Dir.chdir(ROOT) { Gem::Package.build(spec, false, false, file) }
-      Gem::Installer.at(file, install_dir: Gem.dir, ignore_dependencies: true, wrappers: true).install.gem_dir
-    end
-  end
+  def self.installed = @installed ||= InstalledGem.install(temporary)
 
   def installed = self.class.installed
 
-  def packaged = Dir.glob("**/*", File::FNM_DOTMATCH, base: installed).select { File.file?(File.join(installed, it)) }
+  def packaged = InstalledGem.files(installed)
 
   def packaged_file(name)
     assert(packaged.include?(name), "the gem does not ship #{name}")
@@ -74,6 +43,33 @@ class ReleaseTest < Minitest::Test
   end
 
   def comments(name) = packaged_file(name).scan(/^\s*#(.*)$/).flatten.map(&:strip).join(" ")
+
+  # The comment a file starts with.
+  def top(name)
+    packaged_file(name)[/\A(?:#.*\n|\n)*/].scan(/^#(.*)$/).flatten.map(&:strip).join(" ")
+  end
+
+  def test_the_marks_stand_at_the_top_in_the_usual_form
+    %w[tui/menus usage llm/prefix_guard folder_import].each do |name|
+      said = top("lib/tlruby/#{name}.rb")
+
+      assert_match(/\bPi\b|\bpackages\//, said, name)
+      assert_match(/\bMIT License\b/, said, name)
+      assert_includes said, "Copyright (c) 2026 Earendil Inc.", name
+      assert_match(/See NOTICE/, said, name)
+    end
+  end
+
+  # NOTICE names whom the licence files of the projects name, and no file names
+  # anyone else.
+  def test_every_copyright_a_file_names_is_one_notice_names
+    notice = packaged_file("NOTICE")
+    packaged.grep(%r{\Alib/.*\.rb\z}).each do |file|
+      comments(file).scan(/Copyright \(c\)(?: [\d-]+)? [A-Z]\w+(?: [A-Z]\w+)*(?: Inc)?/).each do |holder|
+        assert_includes notice, holder, "#{file} names a copyright that NOTICE does not"
+      end
+    end
+  end
 
   def test_ships_the_required_notices
     notice = packaged_file("NOTICE")
@@ -126,9 +122,8 @@ class ReleaseTest < Minitest::Test
   end
 
   def test_the_installed_command_answers_from_the_files_of_the_gem_alone
-    # The environment of the tests' copies: no bundle, and the guard against
-    # other machines.
-    environment = ProjectCopy::ENVIRONMENT.merge(self.class.elsewhere(File.dirname(installed, 3)))
+    # No bundle, and the guard against other machines.
+    environment = InstalledGem.environment(self.class.temporary, NetworkGuard::OPTION)
     output, status = Open3.capture2e(environment, RbConfig.ruby, File.join(installed, "exe/tlruby"), "--version",
                                      chdir: installed, unsetenv_others: true)
 

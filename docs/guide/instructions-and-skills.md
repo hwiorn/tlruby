@@ -62,3 +62,9 @@ answer is kept in `trust.json` in your profile. Where it cannot ask, as with
 
 Instruction files such as `AGENTS.md` are read without that question. Look at
 them in a project you do not know.
+
+## Leave them out
+
+`-ns` starts without skills and `-np` without prompt templates. A name of one is
+then sent as you typed it. tlruby asks about a project only when something of it
+would be used.

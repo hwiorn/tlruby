@@ -15,11 +15,9 @@ does not write to `~/.pi` on its own.
 - Themes of your own, and `--theme`.
 - Completion of `@file` in the input box.
 
-An option or command of Pi that tlruby does not have is an error that names it,
-with one exception: `--no-skills` (`-ns`) and `--no-prompt-templates` (`-np`)
-are accepted and do nothing. Skills and templates are still loaded. `-ne`,
-`--no-extensions`, `--no-themes` and `--no-mcp` are accepted too, as there is
-nothing for them to turn off.
+An option or command of Pi that tlruby does not have is an error that names it.
+`-ne`, `--no-extensions`, `--no-themes` and `--no-mcp` are accepted, as there
+is nothing for them to turn off.
 
 ## Other behaviour
 

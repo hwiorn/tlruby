@@ -19,7 +19,7 @@ class ArgsTest < Minitest::Test
   SUPPORTED = %w[--print --continue --mode --provider --model --api-key --system-prompt --append-system-prompt
                  --name --no-session --session --session-id --fork --session-dir --tools --exclude-tools
                  --no-tools --no-builtin-tools --thinking --no-context-files --no-approve --offline --verbose
-                 --help --version --acp].freeze
+                 --help --version --acp --no-skills --no-prompt-templates].freeze
 
   def parse(*argv) = TLRuby::CLI::Args.parse(argv)
 
@@ -173,8 +173,20 @@ class ArgsTest < Minitest::Test
   end
 
   def test_options_that_turn_off_what_tlruby_never_loads_are_accepted
-    parsed("-ne", "--no-extensions", "-ns", "--no-skills", "-np", "--no-prompt-templates", "--no-themes",
-           "--no-mcp", "-p", "hi")
+    parsed("-ne", "--no-extensions", "--no-themes", "--no-mcp", "-p", "hi")
+  end
+
+  def test_skills_and_prompt_templates_are_turned_off_in_both_spellings
+    %w[--no-skills -ns].each do |switch|
+      args = parsed(switch, "-p", "hi")
+
+      assert_equal [true, false], [args.no_skills?, args.no_prompt_templates?], switch
+    end
+    %w[--no-prompt-templates -np].each do |switch|
+      args = parsed(switch, "-p", "hi")
+
+      assert_equal [false, true], [args.no_skills?, args.no_prompt_templates?], switch
+    end
   end
 
   def test_mode_takes_pi_s_values

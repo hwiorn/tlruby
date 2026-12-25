@@ -33,12 +33,14 @@ module TLRuby
       # on is left to be asked about where there is a +screen+, and is not trusted
       # otherwise. --no-approve asks nothing and uses none of the project's.
       def open(screen:)
-        return load(false) if @args.no_approve?
+        return load(false) if @args.no_approve? || nothing_of_the_project?
 
         asker = ->(folder, _used) { @question = folder; nil } if screen # rubocop:disable Style/Semicolon
         answer = trust.resolve(@cwd, skills: @config.skill_settings, &asker)
         answer.notices + load(answer.trusted?) + (screen ? [] : unused(answer))
       end
+
+      def skills_off? = @args.no_skills?
 
       # Takes the user's answer about #question, which is kept, and reads again.
       def answer(yes)
@@ -89,10 +91,22 @@ module TLRuby
 
       def load(trusted)
         @trusted = trusted
-        @skills = Skills.load(home: @home, cwd: @cwd, trusted: trusted, agent_dir: @agent_dir,
-                              settings: @config.skill_settings)
-        @templates = PromptTemplates.load(cwd: @cwd, trusted: trusted, agent_dir: @agent_dir)
+        unless @args.no_skills?
+          @skills = Skills.load(home: @home, cwd: @cwd, trusted: trusted, agent_dir: @agent_dir,
+                                settings: @config.skill_settings)
+        end
+        @templates = PromptTemplates.load(cwd: @cwd, trusted: trusted, agent_dir: @agent_dir) unless
+          @args.no_prompt_templates?
         (@skills.skipped + @skills.warnings + @templates.skipped).map { |note| "Warning: #{note.path}: #{note.reason}" }
+      end
+
+      # With --no-skills or --no-prompt-templates a project may hold nothing this
+      # run would use: then nothing is asked and nothing is said.
+      def nothing_of_the_project?
+        kinds = ProjectTrust::KINDS.reject do |kind|
+          kind == :skills ? @args.no_skills? : @args.no_prompt_templates?
+        end
+        kinds != ProjectTrust::KINDS && !trust.required?(@cwd, skills: @config.skill_settings, kinds: kinds)
       end
     end
   end

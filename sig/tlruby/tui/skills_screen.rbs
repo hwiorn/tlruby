@@ -2,6 +2,8 @@ module TLRuby
   module TUI
     # Skills and prompt templates on the screen.
     class App
+      SKILLS_OFF: String
+
       @offered: Array[^() -> void]
       @others: Array[String]
       @shadowed: Array[String]

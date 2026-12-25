@@ -2286,6 +2286,59 @@ class TUIEndToEndTest < Minitest::Test
     end
   end
 
+  def test_without_skills_nothing_is_asked_offered_or_run_and_the_window_says_so
+    with_resources do |home, project|
+      lay_skill(project, ".tlruby/skills", "deploy")
+      lay_skill(home, ".tlruby/agent/skills", "pdf")
+      with_screen(says("one-done"), args: ["--no-skills"], home: home, project: project) do |screen, server|
+        ready(screen)
+        screen.type("/pd")
+        screen.wait_until("the text never showed") { screen.input_lines == ["/pd"] }
+        refute_includes screen.output, "Does pdf.", "a skill was suggested"
+        screen.key(:ctrl_c)
+        ask(screen, "/skills")
+        screen.wait_for("Skills are off for this run", "/skills did not say that skills are off")
+        ask(screen, "/deploy now")
+        answered(screen, "one-done")
+
+        assert_equal "/deploy now", said(server.requests.last)
+        refute_includes system_of(server.requests.last), "<name>"
+        refute_includes screen.output, "will be used."
+        refute_path_exists File.join(home, ".tlruby/agent/settings.json")
+        refute_path_exists File.join(home, ".tlruby/agent/trust.json")
+        quit(screen)
+      end
+    end
+  end
+
+  def test_the_question_is_asked_only_when_something_of_the_project_would_be_used
+    with_resources do |home, project|
+      lay_skill(project, ".tlruby/skills", "deploy")
+      lay(project, ".tlruby/prompts/review.md", "Review the project.\n")
+      with_screen(says("one-done"), args: ["-ns", "-np"], home: home, project: project) do |screen, server|
+        ready(screen)
+        ask(screen, "/review")
+        answered(screen, "one-done")
+
+        assert_equal "/review", said(server.requests.last)
+        refute_includes screen.output, "will be used."
+        quit(screen)
+      end
+      with_screen(says("two-done"), args: ["-ns"], home: home, project: project) do |screen, server|
+        screen.wait_for("→ No", "a template of the project was taken without asking")
+        screen.type("\e[A")
+        screen.key(:enter)
+        screen.wait_gone("→ No")
+        ask(screen, "/review")
+        answered(screen, "two-done")
+
+        assert_equal "Review the project.", said(server.requests.last)
+        refute_includes system_of(server.requests.last), "<name>deploy</name>"
+        quit(screen)
+      end
+    end
+  end
+
   # ledger: REQ-SKILL-6 reach
   def test_the_skills_window_switches_a_skill_off_for_the_next_message
     with_resources do |home, project|

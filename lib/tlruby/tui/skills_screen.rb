@@ -9,8 +9,12 @@ module TLRuby
     # Skills and prompt templates on the screen: the question of trust, their
     # "/" names, the text such a line is sent as, and /skills.
     class App
+      SKILLS_OFF = "Skills are off for this run (--no-skills)."
+
       def open_skills
         live = @live or return
+        return notice(SKILLS_OFF) if live.skills_off?
+
         manager = live.skill_manager(taken: taken)
         return notice("/skills needs a home folder") unless manager
 
