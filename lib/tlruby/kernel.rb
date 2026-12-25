@@ -12,8 +12,9 @@ module TLRuby
     # @dynamic failures
     attr_reader :failures
 
-    def initialize(warnings: $stderr)
+    def initialize(warnings: $stderr, reporter: nil)
       @warnings = warnings
+      @reporter = reporter
       @tools = {}
       @hooks = {}
       @services = {}
@@ -26,7 +27,7 @@ module TLRuby
       raise PluginError, "a plugin needs a name" if name.strip.empty?
       raise PluginError, "plugin #{name} is already loaded" if @loaded.key?(name)
 
-      context = Plugin::Context.new(@tools, @hooks, @services)
+      context = Plugin::Context.new(@tools, @hooks, @services, owner: name, reporter: @reporter)
       apply(plugin, context)
       @loaded[name] = context
     end
@@ -61,6 +62,16 @@ module TLRuby
 
     private
 
+    # Writes down why a plugin did not load. Returns where, to go after the
+    # reason: a built-in plugin's reason is what the user set, and says enough.
+    def logged(plugin, error)
+      reporter = @reporter or return ""
+
+      entry = reporter.record("plugin.load", error, handled: "did not load the plugin", plugin: plugin.name)
+      own = plugin.class.name.to_s.start_with?("TLRuby::")
+      own || !entry.written ? "" : " (details in #{reporter.log.shown_path})"
+    end
+
     # Takes back what a plugin registered when it does not finish loading.
     def apply(plugin, context)
       applied = false
@@ -68,7 +79,8 @@ module TLRuby
         plugin.apply(context)
         applied = true
       rescue StandardError => error
-        raise PluginError, "plugin #{plugin.name} failed to load: #{error.message}"
+        place = logged(plugin, error)
+        raise PluginError, "plugin #{plugin.name} failed to load: #{error.message}#{place}"
       ensure
         release(plugin.name, context) unless applied
       end
@@ -76,6 +88,7 @@ module TLRuby
 
     def release(name, context)
       context.dispose.each do |error|
+        @reporter&.record("plugin.release", error, handled: "kept releasing the rest", plugin: name)
         failure = "plugin #{name} did not release everything: #{error.class}: #{error.message}"
         @failures << failure
         @warnings.puts(failure)

@@ -22,10 +22,12 @@ module TLRuby
                    "Set #{SKIP_VARIABLE}=1 to start without it; Shift+Enter is then not told from Enter.".freeze
       SIGNALS = %w[INT TERM HUP TSTP CONT WINCH].freeze
 
-      # +mouse+ is whether the pointer is asked for, as the settings say.
-      def initialize(env, mouse: false)
+      # +mouse+ is whether the pointer is asked for, as the settings say, and
+      # +log+ the error log, told when the terminal does not answer.
+      def initialize(env, mouse: false, log: nil)
         @env = env
         @mouse = mouse
+        @log = log
         @terminal = nil #: Ratatui::Terminal?
         @lost = @asked = @enhanced = false
         @background = nil #: Symbol?
@@ -226,6 +228,7 @@ module TLRuby
         console&.write("\e[?2004l\e[?1049l\e[?25h")
         console.console_mode = cooked if console && cooked
         $stderr.puts(UNANSWERED)
+        @log&.note("screen", "the terminal did not answer; tlruby ended")
         # The thread that asked is stuck in the gem and runs no exit handler.
         exit!(1)
       end

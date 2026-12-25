@@ -29,8 +29,9 @@ module TLRuby
       @log: Kernel::_Warnings
       @pending: Hash[Integer, Thread::Queue]
       @last_id: Integer
+      @reporter: Reporter?
 
-      def initialize: (Stdio stdio, Kernel::_Warnings log) -> void
+      def initialize: (Stdio stdio, Kernel::_Warnings log, ?reporter: Reporter?) -> void
       def serve: (_Handler handler) -> void
       def respond: (LLM::json id, Hash[Symbol, LLM::json] result) -> void
       def refuse: (LLM::json id, RequestError error) -> void

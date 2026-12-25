@@ -5,6 +5,7 @@
 
 require "async"
 require_relative "../agent/loop"
+require_relative "../session/paused"
 require_relative "../session/store"
 require_relative "../tools/files"
 
@@ -52,6 +53,7 @@ module TLRuby
                                 controller: Agent::Controller.new(limits: limits),
                                 guard: LLM::PrefixGuard.new(session.last_prefix),
                                 record: ->(verdict) { session.keep_verdict(verdict) }, notice: notice,
+                                keep_pause: ->(pause) { Session::Paused.keep(session, pause) },
                                 retries: LLM::Retry.new(retries || LLM::Retry::Settings.new))
         [session, history, agent]
       end
@@ -69,18 +71,23 @@ module TLRuby
             ask(agent, session, [LLM::Text.new(prompt), *images], &listener)
             images = [] #: Array[LLM::Image]
             # A limit ends the run, not only this prompt.
-            break if agent.verdict&.kind == :limit
+            break if agent.verdict&.kind == :limit || agent.paused&.limit?
           end
         end
         [history.size, agent]
       end
 
-      # One prompt, kept in the session as it happens, in every mode.
-      def self.ask(agent, session, content, signal: nil)
-        agent.run([LLM::UserMessage.new(content: content)], signal: signal) do |event|
+      # One prompt, kept in the session as it happens, in every mode. Without
+      # +content+ the conversation goes on from where it stopped, at
+      # +not_before+ when a limit has not lifted yet.
+      def self.ask(agent, session, content, signal: nil, not_before: nil)
+        prompts = content ? [LLM::UserMessage.new(content: content)] : [] #: Array[LLM::UserMessage]
+        agent.run(prompts, signal: signal, not_before: not_before) do |event|
           said = event.message
           session.record(said) if said && event.type == "message_end"
-          session.omit_failed_reply if event.type == "auto_retry_start"
+          # A reply that failed and is asked for again is left out. A wait
+          # before the first request has none.
+          session.omit_failed_reply if event.type == "auto_retry_start" || (said && event.type == "limit_wait_start")
           yield event if block_given?
         end
       end
@@ -134,7 +141,7 @@ module TLRuby
 
       def self.clean(text) = text.scrub("").gsub(CONTROL, "")
 
-      private_class_method :retrying, :say, :report, :failed
+      private_class_method :retrying, :report, :failed
     end
   end
 end

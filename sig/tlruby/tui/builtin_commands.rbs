@@ -23,6 +23,8 @@ module TLRuby
       def open_rewind: () -> void
       # What the program is running with, or nil before it runs.
       def about: () -> BuiltinCommands::About?
+      # What /usage says of a usage limit that is waited out, or nil.
+      def limit_notice: () -> String?
       # Whether a reply of +usage+ by this model truly cost nothing.
       def free_reply?: (String provider, String id, LLM::Usage usage) -> boolish
       def quit: () -> void

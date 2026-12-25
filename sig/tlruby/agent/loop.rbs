@@ -4,6 +4,7 @@ module TLRuby
     # until it answers without calling one.
     class Loop
       READERS: Integer
+      STALLS: Integer
 
       interface _Client
         def blank: (String model) -> LLM::AssistantMessage
@@ -40,6 +41,17 @@ module TLRuby
       @on_overflow: (^(LLM::AssistantMessage reply) -> void)?
       @started: Float?
       @open: bool
+      @gate: LLM::Limit::Gate?
+      @keep_pause: (^(LLM::Pause? pause) -> void)?
+      @model_changes: Integer
+      @steered: Integer
+      @declined: bool
+      @stalls: Integer
+
+      # The Pause the last run stopped with, or nil.
+      attr_reader paused: LLM::Pause?
+      # Where a loop built without one waits for usage limits.
+      attr_writer gate: LLM::Limit::Gate?
 
       # Every message of the conversation so far.
       attr_reader messages: Array[LLM::message]
@@ -53,8 +65,11 @@ module TLRuby
                        ?messages: Array[LLM::message], ?controller: Controller, ?guard: LLM::PrefixGuard,
                        ?record: (^(Hash[String, LLM::json] verdict) -> void)?, ?notice: (^(String text) -> void)?,
                        ?system_prompt: String?, ?thinking: String?, ?clock: ^() -> Float, ?retries: LLM::Retry,
-                       ?context_window: Integer?, ?on_overflow: (^(LLM::AssistantMessage reply) -> void)?, ?spec: Models::Model?) -> void
+                       ?context_window: Integer?, ?on_overflow: (^(LLM::AssistantMessage reply) -> void)?, ?spec: Models::Model?,
+                       ?gate: LLM::Limit::Gate?, ?keep_pause: (^(LLM::Pause? pause) -> void)?) -> void
 
+      # Gives up the wait for a usage limit.
+      def decline: () -> void
       # Taken before the next request, one message a turn.
       def change: (client: _Client, model: String, thinking: String?, ?spec: Models::Model?, ?system_prompt: String?) -> void
       def steer: (LLM::UserMessage message) -> void
@@ -64,13 +79,13 @@ module TLRuby
       def unqueue: () -> Array[LLM::UserMessage]
 
       # Adds +prompts+ to the conversation and returns every message this run added.
-      def run: (Array[LLM::UserMessage] prompts, ?signal: Tools::_Signal?) ?{ (Event event) -> void } -> Array[LLM::message]
+      def run: (Array[LLM::UserMessage] prompts, ?signal: Tools::_Signal?, ?not_before: Time?) ?{ (Event event) -> void } -> Array[LLM::message]
 
       private
 
-      def turns: (Array[LLM::UserMessage] prompts, Tools::_Signal? signal, listener emit) -> Array[LLM::message]
+      def turns: (Array[LLM::UserMessage] prompts, Tools::_Signal? signal, Time? not_before, listener emit) -> Array[LLM::message]
       def finish: (Integer first, listener emit) -> Array[LLM::message]
-      def respond: (Tools::_Signal? signal, listener emit) -> LLM::AssistantMessage
+      def respond: (LLM::Retry retries, Tools::_Signal? signal, listener emit) -> LLM::AssistantMessage
       # A reply, asked for again while the retry rules allow it, with the
       # verdict of a limit that forbids one more request.
       def ask: (_Client client, LLM::Request request, Tools::_Signal? signal) { (LLM::Event event) -> void } -> LLM::AssistantMessage
@@ -79,6 +94,16 @@ module TLRuby
       def aborted: (LLM::AssistantMessage reply) -> LLM::AssistantMessage
       def deadline: (Tools::_Signal? signal) -> Deadline
       def settle: (Tools::_Signal? signal, listener emit) -> [LLM::AssistantMessage, Verdict?]
+      def settled: (LLM::AssistantMessage reply, Integer announced, Tools::_Signal? signal,
+                    listener emit) -> [LLM::AssistantMessage, Verdict?]
+      def standing: (LLM::AssistantMessage reply, Integer announced) -> LLM::Pause?
+      def hold:(LLM::AssistantMessage reply, LLM::Limit met, Integer model, Tools::_Signal? signal,
+                 listener emit) -> Verdict?
+      def waits?: (Integer model) -> bool
+      def stop_for: (LLM::Pause pause) -> Verdict
+      def keep: (LLM::Pause? pause) -> void
+      def announce_wait: (Time resets_at, listener emit, ?LLM::AssistantMessage? reply) -> void
+      def await: (Time resets_at, Integer model, Tools::_Signal? signal, listener emit) -> Verdict?
       def announce: (LLM::AssistantMessage reply, Integer attempt, Integer delay_ms, listener emit) -> void
       def retried: (LLM::AssistantMessage reply, Integer attempt, listener emit, ?limit: Verdict?,
                     ?cancelled: bool) -> [LLM::AssistantMessage, Verdict?]

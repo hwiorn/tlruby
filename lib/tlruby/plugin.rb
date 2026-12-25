@@ -8,10 +8,14 @@ module TLRuby
       # @dynamic provided
       attr_reader :provided
 
-      def initialize(tools, hooks, services)
+      # +owner+ is the plugin's name, which the error log is told with what one
+      # of its hooks raises.
+      def initialize(tools, hooks, services, owner: nil, reporter: nil)
         @tools = tools
         @hooks = hooks
         @services = services
+        @owner = owner
+        @reporter = reporter
         @disposers = []
         @provided = []
         @injected = []
@@ -33,7 +37,13 @@ module TLRuby
 
       def hook(event, &block)
         # One lambda per registration, so the same block can be registered twice.
-        entry = ->(payload) { block.call(payload) }
+        entry = lambda do |payload|
+          block.call(payload)
+        rescue StandardError, ScriptError, SystemStackError => error
+          @reporter&.report("plugin.hook", error, handled: "left it to whoever ran the hook", plugin: @owner,
+                                                  data: { payload: payload })
+          raise
+        end
         list = (@hooks[event] ||= [])
         list << entry
         @disposers << -> { list.delete(entry) }

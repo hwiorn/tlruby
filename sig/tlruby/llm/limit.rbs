@@ -1,0 +1,85 @@
+module TLRuby
+  module LLM
+    # What a server answered with when it refused a request.
+    class Failure
+      attr_reader status: Integer
+      attr_reader headers: Hash[String, String]
+      attr_reader body: String
+
+      def initialize: (status: Integer, ?headers: Hash[String, String], ?body: String?) -> void
+    end
+
+    # The reading of a failed request.
+    class Limit
+      MAX_AHEAD: Integer
+      USAGE_CODES: Array[String]
+      BILLING_CODES: Array[String]
+      USAGE: Regexp
+      BILLING: Regexp
+      FATAL: Regexp
+      TEMPORARY: Regexp
+      DATED: Regexp
+      RELATIVE: Regexp
+      UNITS: Hash[String, Integer]
+      CONTROL: Regexp
+      SHOWN_CHARACTERS: Integer
+
+      attr_reader kind: Symbol
+      attr_reader resets_at: Time?
+      attr_reader wait: Float?
+
+      def self.clean: (String? text) -> String
+      def self.of: (String? text, ?Failure? failure, ?now: Time) -> Limit
+      def self.asked_ms: (Hash[String, String] headers, Time now) -> Float?
+      def self.time_at: (json seconds, Time now) -> Time?
+      def self.retry_notice: (Integer attempt, Integer max_attempts, Integer delay_ms, String? error_message) -> String
+
+      def self.error_of: (String? raw) -> Hash[String, json]?
+      def self.kind_of: (String text, Integer? status, Hash[String, json] error) -> Symbol
+      def self.reset_time: (String text, Hash[String, json] error, Hash[String, String] headers, Time now) -> Time?
+      def self.wait_of: (Hash[String, json] error, Hash[String, String] headers, Time now) -> Float?
+      def self.exhausted: (Hash[String, String] headers, Time now) -> Time?
+      def self.stamp: (String? text) -> Time?
+      def self.dated: (String words, Time now) -> Time?
+      def self.relative: (String words, Time now) -> Time?
+      def self.believed: (Time time, Time now) -> Time?
+      def self.number: (String? text) -> Float?
+      def self.until_date: (String text, Time now) -> Float?
+
+      def initialize: (Symbol kind, ?resets_at: Time?, ?wait: Float?) -> void
+      def to_a: () -> [Symbol, Time?, Float?]
+
+      # Where loops wait for a usage limit to lift.
+      class Gate
+        POLL_SECONDS: Float
+
+        @now: ^() -> Time
+        @pause: ^(Float) -> void
+        @waiting: Hash[Object, Time]
+
+        def initialize: (?now: ^() -> Time, ?pause: ^(Float) -> void) -> void
+        def resets_at: () -> Time?
+        def wait: (Time resets_at, Tools::_Signal? signal) ?{ () -> boolish } -> Symbol
+      end
+    end
+
+    # Why a run stopped, or waits, for its provider.
+    class Pause
+      WHYS: Array[String]
+
+      attr_reader why: String
+      attr_reader message: String
+      attr_reader resets_at: Time?
+
+      def initialize: (why: String, message: String, ?resets_at: Time?) -> void
+      def limit?: () -> bool
+      def notice: (?now: Time) -> String
+      def question: (?now: Time) -> String
+
+      private
+
+      def reset_words: (Time now) -> String
+      def span: (Float seconds) -> String
+    end
+  end
+end

@@ -9,6 +9,7 @@ require "async/semaphore"
 require_relative "cancel"
 require_relative "controller"
 require_relative "events"
+require_relative "../llm/limit"
 require_relative "../llm/message"
 require_relative "../llm/overflow"
 require_relative "../llm/prefix_guard"
@@ -18,6 +19,9 @@ require_relative "../tools/pipeline"
 module TLRuby
   module Agent
     class Loop
+      # After this many usage limits without an answer, waiting is given up.
+      STALLS = 3
+
       # The most calls that only read which run at the same time.
       READERS = 4
 
@@ -39,6 +43,14 @@ module TLRuby
       # The verdict on the latest turn.
       attr_reader :verdict
 
+      # The Pause the last run stopped with, or nil.
+      # @dynamic paused
+      attr_reader :paused
+
+      # Where a loop built without one waits for usage limits from now on.
+      # @dynamic gate=
+      attr_writer :gate
+
       # +messages+ is a conversation to go on with. +controller+ decides after
       # each turn, +record+ keeps what it decided, +guard+ watches the start of
       # the requests and +notice+ is told what the user should know of it.
@@ -47,10 +59,14 @@ module TLRuby
       # its window when there is no spec; without either only an overflow the
       # server reports is seen. +on_overflow+ is
       # told of the reply that showed one, which is where compaction will go.
+      # +gate+ is where a usage limit is waited out; without one the run stops
+      # there. +keep_pause+ is given the Pause of a run that stops or waits for
+      # its provider or another error, and nil when the user gives the wait up.
       def initialize(client:, pipeline:, model:, messages: [], controller: Controller.new,
                      guard: LLM::PrefixGuard.new, record: nil, notice: nil, system_prompt: nil, thinking: nil,
                      clock: -> { Process.clock_gettime(Process::CLOCK_MONOTONIC) },
-                     retries: LLM::Retry.new, context_window: nil, on_overflow: nil, spec: nil)
+                     retries: LLM::Retry.new, context_window: nil, on_overflow: nil, spec: nil,
+                     gate: nil, keep_pause: nil)
         @client = client
         @pipeline = pipeline
         @model = model
@@ -68,6 +84,14 @@ module TLRuby
         # The tokens of the conversation as the last reply told them.
         @sent = nil
         @on_overflow = on_overflow
+        @gate = gate
+        @keep_pause = keep_pause
+        # What can end a wait early, counted so that a wait sees what is new.
+        @model_changes = 0
+        @steered = 0
+        @declined = false
+        # The limits met in a row without an answer in between.
+        @stalls = 0
         @spent = Usage::Tally.new
         @steering = []
         @follow_ups = []
@@ -87,9 +111,20 @@ module TLRuby
         @context_window = spec&.context_window
         # The cache holds nothing of this model, which is no news.
         @guard = LLM::PrefixGuard.new
+        @model_changes += 1
       end
 
+      # Gives up the wait for a usage limit, as Esc does: the run ends cancelled
+      # and the pause is forgotten. Aborting the signal alone, as on quit, ends
+      # the wait and keeps the pause.
+      def decline
+        @declined = true
+      end
+
+      # A message while a limit is waited out goes out at once, after what was
+      # stopped.
       def steer(message)
+        @steered += 1
         @steering << message
       end
 
@@ -100,12 +135,17 @@ module TLRuby
       # Gives back the steering messages no request has carried.
       def unqueue = @steering.slice!(0, @steering.size).to_a
 
-      def run(prompts, signal: nil, &listener)
+      # +not_before+ is the reset time of the pause a reopened session goes on
+      # from: it is waited for before the first request.
+      def run(prompts, signal: nil, not_before: nil, &listener)
         raise "the loop is already running; use steer or follow_up" if @running
 
         begin
           @running = true
-          Sync { turns(prompts, signal, listener || ->(_event) {}) }
+          @paused = nil
+          @declined = false
+          @stalls = 0
+          Sync { turns(prompts, signal, not_before, listener || ->(_event) {}) }
         rescue StandardError => error
           break_off(:blocked, "the run failed: #{error.message}")
           raise
@@ -118,11 +158,15 @@ module TLRuby
 
       private
 
-      def turns(prompts, signal, emit)
+      def turns(prompts, signal, not_before, emit)
         first = @messages.size
         @started ||= @clock.call
         emit.call(Event.new(type: "agent_start"))
         refused = @controller.admit(spent: @spent, seconds: elapsed) unless signal&.aborted?
+        if !refused && not_before && @gate
+          announce_wait(not_before, emit)
+          refused = await(not_before, @model_changes, signal, emit)
+        end
         if refused
           conclude(refused)
           return finish(first, emit)
@@ -206,7 +250,7 @@ module TLRuby
         added
       end
 
-      def respond(signal, emit)
+      def respond(retries, signal, emit)
         started = false
         client = @client
         if signal&.aborted?
@@ -216,7 +260,7 @@ module TLRuby
                                      spec: @spec, max_tokens: output_limit,
                                      system_prompt: @system_prompt, thinking: @thinking,
                                      on_payload: ->(payload) { tell(@guard.sent(payload)) },
-                                     signal: deadline(signal), retries: @retries)
+                                     signal: deadline(signal), retries: retries)
           reply = ask(client, request, signal) do |event|
             case event.type
             when "start"
@@ -284,25 +328,129 @@ module TLRuby
       # time being up.
       def deadline(signal) = Deadline.new(signal) { @controller.overdue?(elapsed) }
 
-      # A reply, asked for again while the retry rules allow it, with the
-      # verdict of a limit that forbids one more request. All the attempts are
-      # one turn, so a retried failure is never taken for the end of a run.
+      # A reply, asked for again while the retry rules allow it and after the
+      # usage limits it met, with the verdict of what forbids one more request.
+      # All the attempts are one turn, so a retried failure is never taken for
+      # the end of a run.
       def settle(signal, emit)
-        attempt = 0
+        # The retries made, the client's resends among them, and the number of
+        # the last one announced.
+        tried = 0
+        announced = 0
+        since = nil #: Float?
         loop do
-          reply = respond(signal, emit)
-          delay = @retries.delay_ms(reply, attempt + 1, context_window: @context_window) unless signal&.aborted?
-          return retried(reply, attempt, emit) unless delay
+          model = @model_changes
+          retries = @retries.allowing(@retries.settings.max_retries - tried)
+          reply = respond(retries, signal, emit)
+          tried += retries.resent
+          since ||= @retries.time if reply.stop_reason == "error"
+          step = @retries.step(reply, tried + 1, context_window: @context_window, since: since) unless signal&.aborted?
+          met = step&.limit
+          if met
+            retried(reply, announced, emit)
+            stopped = hold(reply, met, model, signal, emit)
+            return [reply, stopped] if stopped
+
+            tried = announced = 0
+            since = nil
+            next
+          end
+          delay = step&.delay_ms
+          return settled(reply, announced, signal, emit) unless delay
 
           limit = @controller.admit(spent: @spent, seconds: elapsed)
-          return retried(reply, attempt, emit, limit: limit) if limit
+          return retried(reply, announced, emit, limit: limit) if limit
 
-          attempt += 1
-          announce(reply, attempt, delay, emit)
+          announced = tried += 1
+          announce(reply, announced, delay, emit)
           waited = @retries.wait(delay, deadline(signal))
           limit = @controller.admit(spent: @spent, seconds: elapsed) unless signal&.aborted?
-          return retried(reply, attempt, emit, limit: limit, cancelled: !waited) if limit || !waited
+          return retried(reply, announced, emit, limit: limit, cancelled: !waited) if limit || !waited
         end
+      end
+
+      # The last reply of a turn. An error that stands is kept as a pause, so
+      # that the session can be gone on with; what the user stopped, or what
+      # does not fit the model, is not.
+      def settled(reply, announced, signal, emit)
+        if reply.stop_reason != "error"
+          @stalls = 0
+          @paused = nil
+        elsif !signal&.aborted? && !LLM::Overflow.context_overflow?(reply, context_window: @context_window)
+          keep(standing(reply, announced))
+        end
+        retried(reply, announced, emit)
+      end
+
+      # The pause an error that stands leaves. A request that can never work
+      # when sent again leaves none, and takes back an earlier one.
+      def standing(reply, announced)
+        kind = LLM::Limit.of(reply.error_message.to_s, reply.failure).kind
+        return if kind == :fatal
+
+        why = announced.positive? && kind == :temporary ? "retries" : "error"
+        LLM::Pause.new(why: why, message: reply.error_message.to_s)
+      end
+
+      # A usage limit or a bill. Waits for a limit with a known end and returns
+      # nil to ask again; returns the verdict when the run ends here.
+      def hold(reply, met, model, signal, emit)
+        @stalls += 1
+        pause = LLM::Pause.new(why: met.kind == :billing ? "billing" : "usage_limit",
+                               message: reply.error_message.to_s, resets_at: met.resets_at)
+        resets_at = pause.resets_at
+        return stop_for(pause) unless resets_at && waits?(model)
+
+        @messages.pop
+        announce_wait(resets_at, emit, reply)
+        keep(pause)
+        steered = @steered
+        stopped = await(resets_at, model, signal, emit)
+        @steering.shift(1).each { |message| add(message, emit) } if !stopped && @steered != steered
+        stopped
+      end
+
+      # A third limit without progress is not waited for, unless the model it
+      # was met with is no longer the one in use.
+      def waits?(model)
+        !!@gate && @retries.settings.enabled && (@stalls < STALLS || @model_changes != model)
+      end
+
+      def stop_for(pause)
+        keep(pause)
+        again = "Stopped after #{STALLS} usage limits in a row without progress. " if @stalls >= STALLS
+        Verdict.new(:blocked, "#{again}#{pause.notice(now: @retries.now)}\n#{pause.message}")
+      end
+
+      def keep(pause)
+        @paused = pause
+        @keep_pause&.call(pause)
+      end
+
+      # Who keeps the session takes the failed +reply+ out of it on this event,
+      # as for a retry. There is none before the first request.
+      def announce_wait(resets_at, emit, reply = nil)
+        emit.call(Event.new(type: "limit_wait_start", message: reply, resets_at: resets_at,
+                            error_message: reply&.error_message))
+      end
+
+      # Waits until +resets_at+. Another model than the one of +model+, a new
+      # message or a decline end the wait early. Returns the verdict that ends
+      # the run, or nil to go on.
+      def await(resets_at, model, signal, emit)
+        steered = @steered
+        changed = -> { @model_changes != model || @steered != steered }
+        @gate&.wait(resets_at, deadline(signal)) { @declined || changed.call }
+        keep(nil) if @declined
+        stopped = if @declined || signal&.aborted?
+                    Verdict.new(:cancelled, "the run was cancelled")
+                  else
+                    @controller.admit(spent: @spent, seconds: elapsed)
+                  end
+        # The user did something about it, so the count of limits starts again.
+        @stalls = 0 if !stopped && changed.call
+        emit.call(Event.new(type: "limit_wait_end", success: !stopped))
+        stopped
       end
 
       # As in Pi, the failed reply leaves what the model sees. Who keeps the

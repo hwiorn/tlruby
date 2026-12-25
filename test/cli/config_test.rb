@@ -176,7 +176,7 @@ class ConfigTest < Minitest::Test
   end
 
   def test_without_retry_settings_pi_s_defaults_are_used
-    assert_equal [true, 3, 2000, 60_000, 0, 60_000], retries_of(load_config)
+    assert_equal [true, 10, 2000, 120_000, 0, 60_000], retries_of(load_config)
   end
 
   def test_the_user_s_retry_settings_keep_pi_s_names
@@ -195,7 +195,7 @@ class ConfigTest < Minitest::Test
 
     user_file "settings.json", { retry: { enabled: false } }
     project_file "settings.json", { retry: { enabled: true, maxRetries: 4, provider: { maxRetries: 3 } } }
-    assert_equal [false, 3, 2000, 60_000, 0, 60_000], retries_of(load_config)
+    assert_equal [false, 4, 2000, 120_000, 0, 60_000], retries_of(load_config)
   end
 
   # A cap of 0 means no cap, so it is the highest value there is.
@@ -230,6 +230,8 @@ class ConfigTest < Minitest::Test
   def test_a_key_command_runs_only_when_its_key_is_needed
     marker = File.join(@dir, "ran")
     user_file "auth.json", { openai: { type: "api_key", key: "!touch #{marker}; printf sk-from-command" } }
+    # The fake server speaks Anthropic only, so the OpenAI request fails.
+    user_file "settings.json", { retry: { enabled: false } }
     FakeLLM.run(text: "ok") do |url, _server|
       [["--help"], ["--version"], ["-p", "hi"]].each { |args| cli(url, *args) }
       cli(url, "-p", "hi", "--model", "openai/gpt-4o", "--api-key", "sk-flag",

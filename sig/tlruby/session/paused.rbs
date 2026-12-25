@@ -1,0 +1,24 @@
+module TLRuby
+  module Session
+    # Where a session stopped for its provider or another error.
+    module Paused
+      KIND: String
+      DAMAGED: String
+      CARRIED: Array[String]
+
+      def self.keep: (Store store, LLM::Pause? pause) -> void
+      def self.decline: (Store store) -> void
+      def self.find: (Store store, ?now: Time, ?warnings: Kernel::_Warnings?) -> LLM::Pause?
+      def self.go_on: (Store store) -> Array[LLM::message]
+
+      def self.recorded?: (Array[record] branch) -> bool
+      def self.record: (LLM::Pause pause, Array[record] branch) -> record
+      # +data+ is whatever the file holds.
+      def self.read: (untyped data, Array[record] branch, Time now) -> LLM::Pause?
+      def self.said: (record entry) -> record?
+      def self.failed?: (record entry) -> bool
+      def self.moved_on?: (record entry) -> bool
+      def self.ends_with_failure?: (Array[record] branch) -> bool
+    end
+  end
+end

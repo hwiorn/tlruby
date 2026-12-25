@@ -38,6 +38,8 @@ module TLRuby
       @shown: Hash[String, bool]
       @warnings: Array[String]
       @cancel: TLRuby::Agent::Cancel?
+      @agent: TLRuby::Agent::Loop?
+      @gate: TLRuby::LLM::Limit::Gate
       @task: Async::Task?
       @message_id: String
       @streamed: bool
@@ -51,9 +53,10 @@ module TLRuby
       @thinking: String?
       @missing: String?
       @first_run: CLI::FirstRun?
+      @reporter: Reporter?
       @watch: Watch
 
-      def initialize: (String cwd, connection: Connection, log: Kernel::_Warnings, notices: bool, args: CLI::Args, env: LLM::Anthropic::_Env, tools: Array[String], limits: TLRuby::Agent::Limits?, retries: LLM::Retry::Settings?, plugins: Array[Plugin::_Plugin]) -> void
+      def initialize: (String cwd, connection: Connection, log: Kernel::_Warnings, notices: bool, args: CLI::Args, env: LLM::Anthropic::_Env, tools: Array[String], limits: TLRuby::Agent::Limits?, retries: LLM::Retry::Settings?, plugins: Array[Plugin::_Plugin], ?reporter: Reporter?) -> void
       def id: () -> String
       def running?: () -> bool
       def start: (Array[LLM::Text] content) { (Messages::payload | RequestError answer) -> void } -> void
@@ -79,6 +82,7 @@ module TLRuby
       def stream: (LLM::Event? event) -> void
       def record: (LLM::message? message) -> void
       def retrying: (TLRuby::Agent::Event event) -> void
+      def waiting: (TLRuby::Agent::Event event) -> void
       def tool_started: (TLRuby::Agent::Event event) -> void
       def unused: (String call_id) -> String
       def tool_id: (String call_id) -> String
@@ -112,8 +116,8 @@ module TLRuby
       @initialized: bool
       @notices: bool
 
-      def self.serve: (args: CLI::Args, env: LLM::Anthropic::_Env, tools: Array[String], limits: TLRuby::Agent::Limits?, retries: LLM::Retry::Settings?, plugins: Array[Plugin::_Plugin]) -> Integer
-      def initialize: (Stdio stdio, Log log) { (String cwd, Connection connection, bool notices) -> Conversation } -> void
+      def self.serve: (args: CLI::Args, env: LLM::Anthropic::_Env, tools: Array[String], limits: TLRuby::Agent::Limits?, retries: LLM::Retry::Settings?, plugins: Array[Plugin::_Plugin], reporter: Reporter) -> Integer
+      def initialize: (Stdio stdio, Log log, ?reporter: Reporter?) { (String cwd, Connection connection, bool notices) -> Conversation } -> void
       def run: () -> Integer
       def request: (String name, LLM::json params, LLM::json id) -> void
       def notification: (String name, LLM::json params) -> void

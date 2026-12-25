@@ -25,6 +25,8 @@ module TLRuby
       def parameters: () -> Hash[String, LLM::json]
       def changed_path: (Hash[String, LLM::json] arguments) -> String?
       def respond_to?: (Symbol name) -> bool
+      # Tells a tool of tlruby's own from a plugin's.
+      def class: () -> Class
       def execute: (Hash[String, LLM::json] arguments, signal: _Signal?) ?{ (Result partial) -> void } -> Result
     end
 
@@ -115,9 +117,10 @@ module TLRuby
 
       @registry: _Registry
       @asker: _Asker?
+      @reporter: Reporter?
       @files: FileQueue
 
-      def initialize: (_Registry registry, ?asker: _Asker?) -> void
+      def initialize: (_Registry registry, ?asker: _Asker?, ?reporter: Reporter?) -> void
       def tools: () -> Array[TLRuby::Plugin::_Tool]
       def call: (LLM::ToolCall tool_call, ?signal: _Signal?) ?{ (Result partial) -> void } -> Result
       def prepare: (LLM::ToolCall tool_call, ?signal: _Signal?) -> (Prepared | Result)
@@ -129,7 +132,9 @@ module TLRuby
       def gate: (LLM::ToolCall call, Hash[String, LLM::json] arguments) -> (Hash[String, LLM::json] | Result)
       def run: (Prepared prepared, _Signal? signal) ?{ (Result partial) -> void } -> Result
       def review: (LLM::ToolCall call, Result result) -> Result
-      def sendable: (Result result, _Signal? signal) -> Result
+      def sendable: (Prepared prepared, Result result, _Signal? signal) -> Result
+      def traced: [T] (String where, _Runnable tool, Hash[String, LLM::json] arguments) { () -> T } -> T
+      def expected?: (_Runnable tool, Exception error) -> bool
       def one_at_a_time: (String? path) { () -> Result } -> Result
       def refusal: (String text) -> Result
     end

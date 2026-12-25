@@ -861,12 +861,45 @@ class ACPTest < Minitest::Test
     end
   end
 
+  def usage_limit_reply(resets_at)
+    error = { type: "usage_limit_reached", resets_at: resets_at.to_i, message: "limit" }
+    FakeLLM.raw(JSON.generate({ type: "error", error: error }), status: 429)
+  end
+
+  def test_a_usage_limit_is_told_and_cancelling_the_wait_gives_it_up
+    with_app(usage_limit_reply(Time.now + 3600), text_reply("unused")) do |app, server, work, home|
+      app.initialize!
+      session = app.new_session(work)
+      id = app.prompt(session, "go")
+      wait_until(5) { app.errors.include?("Usage limit reached. Resumes at") }
+
+      assert_operator cancel_and_time(app, session, id), :<=, CANCEL_SECONDS
+      assert_equal 1, server.requests.size
+      pauses = records(session_files(home).fetch(0)).select { |record| record["customType"] == "tlruby.pause" }
+      assert_equal ["usage_limit", nil], pauses.map { |record| record.dig("data", "why") }
+      assert_equal({ "cleared" => true }, pauses.last["data"])
+    end
+  end
+
+  def test_a_usage_limit_that_lifts_is_waited_out_and_the_prompt_is_answered
+    with_app(usage_limit_reply(Time.now + 2), text_reply("done")) do |app, server, work, home|
+      app.initialize!
+      session = app.new_session(work)
+      response = app.response_to(app.prompt(session, "go"))
+
+      assert_equal ["end_turn", 2], [stop_reason(response), server.requests.size]
+      kept = records(session_files(home).fetch(0))
+      assert_equal 1, kept.count { |record| record["type"] == "context_edit" }
+      assert_equal 1, kept.count { |record| record.dig("message", "role") == "user" }
+    end
+  end
+
   def test_cancels_a_retry_wait_within_100ms
     with_app(error_reply(529, "Overloaded")) do |app, server, work|
       app.initialize!
       session = app.new_session(work)
       id = app.prompt(session, "go")
-      wait_until(5) { app.errors.include?("retry 1 of 3") }
+      wait_until(5) { app.errors.include?("retry 1 of 10") }
 
       assert_operator cancel_and_time(app, session, id), :<=, CANCEL_SECONDS
       assert_equal 1, server.requests.size

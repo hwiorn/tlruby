@@ -8,6 +8,7 @@ module TLRuby
     end
 
     @warnings: _Warnings
+    @reporter: Reporter?
     @tools: Hash[String, Plugin::_Tool]
     @hooks: Hash[String, Array[Plugin::hook]]
     # Each service has its own interface; whoever asks for it names it.
@@ -16,7 +17,7 @@ module TLRuby
 
     attr_reader failures: Array[String]
 
-    def initialize: (?warnings: _Warnings) -> void
+    def initialize: (?warnings: _Warnings, ?reporter: Reporter?) -> void
     def load: (Plugin::_Plugin plugin) -> void
     def unload: (String name) -> bool
     def service: (String name) -> untyped # see @services
@@ -26,6 +27,7 @@ module TLRuby
 
     private
 
+    def logged: (Plugin::_Plugin plugin, StandardError error) -> String
     def apply: (Plugin::_Plugin plugin, Plugin::Context context) -> void
     def release: (String name, Plugin::Context context) -> void
   end

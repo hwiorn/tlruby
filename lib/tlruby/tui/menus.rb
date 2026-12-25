@@ -171,7 +171,7 @@ module TLRuby
       def window_key(name, modifiers, typed)
         window = @window or return
         found = @keys.actions(name, modifiers)
-        return @screen&.suspend if found.include?("app.suspend")
+        return unwatched { @screen&.suspend } if found.include?("app.suspend")
         return leave_window if @picking && found.include?("app.exit")
 
         action = found.find { |one| WINDOW_KEYS.include?(one) }
@@ -196,7 +196,7 @@ module TLRuby
       def attempt
         yield
       rescue StandardError => error
-        notice(error.message, :error)
+        notice("#{error.message}#{logged_at("tui.attempt", error)}", :error)
       end
 
       # Whether the open suggestions took the press. Esc and Ctrl+C close them
@@ -272,6 +272,7 @@ module TLRuby
         go_to_session { live.open(path) }
         notice("Resumed session")
         send_held_prompts
+        offer_to_go_on
       end
 
       def fork_from(id)

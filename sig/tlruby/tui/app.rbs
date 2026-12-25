@@ -111,9 +111,11 @@ module TLRuby
       @task: Async::Task?
       @run: Async::Task?
       @failure: StandardError?
+      @reporter: Reporter?
+      @watch: HangWatch?
 
       def initialize: (cwd: String, model: String, thinking: String?, ?home: String?, ?keys: Keybindings,
-                       ?motion: Motion, ?clock: ^() -> Float, ?mouse: bool, ?clipboard: Clipboard) -> void
+                       ?motion: Motion, ?clock: ^() -> Float, ?mouse: bool, ?clipboard: Clipboard, ?reporter: Reporter?) -> void
       def run: (Screen screen, _Keys input, agent: Agent::Loop, session: Session::Store, history: Array[LLM::message],
                 prompts: Array[Array[LLM::Text | LLM::Image]], notices: Notices, first_run: CLI::FirstRun,
                 ?context: String?, ?live: CLI::Live?, ?pick_session: bool) -> Integer
@@ -175,8 +177,8 @@ module TLRuby
       def dequeue: () -> void
       def unqueued: (String text) -> void
       def next_follow_up: () -> Array[LLM::Text | LLM::Image]?
-      def start: (Array[Array[LLM::Text | LLM::Image]] contents) -> void
-      def converse: (Array[Array[LLM::Text | LLM::Image]] contents, Agent::Cancel cancel) -> void
+      def start: (Array[Array[LLM::Text | LLM::Image]] contents, ?not_before: Time?) -> void
+      def converse: (Array[Array[LLM::Text | LLM::Image]] contents, Agent::Cancel cancel, Time? not_before) -> void
       def stopped: (Agent::Cancel cancel, Agent::Verdict? verdict) -> void
       def give_back: (Array[String | Array[LLM::Text | LLM::Image]] contents) -> void
       def left_behind: (Integer count) -> void

@@ -121,7 +121,8 @@ class DurabilityTest < Minitest::Test
       out, err, status = run_in_project(url, "-p", "go", at: "file-size-limit", rlimit_fsize: 4000)
 
       assert_equal [1, ""], [status.exitstatus, out]
-      assert_match(/\Acannot save the session to .*File too large.*\n\z/, err)
+      # The error log is on the same full disk, which is said once, after.
+      assert_match(/\Acannot save the session to .*File too large.*\ncannot write the error log at .*\n\z/, err)
       refute_path_exists @written
       assert_equal 1, server.requests.size
     end

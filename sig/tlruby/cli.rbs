@@ -34,8 +34,9 @@ module TLRuby
 
       @names: Array[String]
       @asker: Tools::_Asker?
+      @reporter: Reporter?
 
-      def initialize: (Array[String] names, ?asker: Tools::_Asker?) -> void
+      def initialize: (Array[String] names, ?asker: Tools::_Asker?, ?reporter: Reporter?) -> void
       def name: () -> String
       def apply: (TLRuby::Plugin::Context context) -> void
     end
@@ -51,6 +52,7 @@ module TLRuby
       @limits: Agent::Limits?
       @retries: LLM::Retry::Settings?
       @home: String
+      @reporter: Reporter
       @plugins: Array[TLRuby::Plugin::_Plugin]
       @app: TUI::App?
       @notices: TUI::Notices?
@@ -61,7 +63,7 @@ module TLRuby
 
       def initialize: (Args args, out: _Output, err: _Output, input: _Input, env: LLM::Anthropic::_Env,
                        tools: Array[String], limits: Agent::Limits?, retries: LLM::Retry::Settings?,
-                       ?plugins: Array[TLRuby::Plugin::_Plugin], ?screen: bool) -> void
+                       reporter: Reporter, ?plugins: Array[TLRuby::Plugin::_Plugin], ?screen: bool) -> void
       def call: () -> Integer
 
       private
@@ -74,6 +76,7 @@ module TLRuby
                 String? custom, Array[String] append) -> Integer
       def converse: (Array[String] prompts, String model, Kernel kernel, Modes::Print::Setup setup,
                      limits: Agent::Limits, retries: LLM::Retry::Settings?) -> Integer
+      def marked: () { () -> Integer } -> Integer
       def setup: (Choice choice, Session::Store session, Kernel kernel, Config::Connection connection, chosen chosen,
                   String? custom, Array[String] append, Array[LLM::Image] images) -> Modes::Print::Setup
       def open_session: (Config config) -> Session::Store
@@ -95,14 +98,15 @@ module TLRuby
                    ?tools: Array[String], ?limits: Agent::Limits?,
                    ?retries: LLM::Retry::Settings?, ?plugins: Array[TLRuby::Plugin::_Plugin]) -> Integer
     def self.boot: (LLM::Anthropic::_Env env, warnings: Kernel::_Warnings, ?tools: Array[String],
-                    ?provider: String, ?cwd: String, ?asker: Tools::_Asker?, ?images: bool) -> Kernel
+                    ?provider: String, ?cwd: String, ?asker: Tools::_Asker?, ?images: bool,
+                    ?reporter: Reporter?) -> Kernel
     def self.text: (String bytes) -> String
 
     private
 
     def self.serve_acp: (Args args, err: _Output, env: LLM::Anthropic::_Env, tools: Array[String],
                           limits: Agent::Limits?, retries: LLM::Retry::Settings?,
-                          plugins: Array[TLRuby::Plugin::_Plugin]) -> Integer
+                          plugins: Array[TLRuby::Plugin::_Plugin], reporter: Reporter) -> Integer
     def self.beside_acp: (Args args) -> Array[String]
     def self.about: (Args args, _Output out) -> Integer
     # untyped: a stream of the caller's, asked whether it is a terminal only if it can say.

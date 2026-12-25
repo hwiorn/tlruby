@@ -27,6 +27,8 @@ require_relative "escape"
 require_relative "history"
 require_relative "keybindings"
 require_relative "logo"
+require_relative "error_watch"
+require_relative "limits"
 require_relative "menus"
 require_relative "motion"
 require_relative "screen"
@@ -108,7 +110,9 @@ module TLRuby
 
       def initialize(cwd:, model:, thinking:, home: nil, keys: Keybindings.new, motion: Motion.new(NO_ENVIRONMENT),
                      clock: -> { Process.clock_gettime(Process::CLOCK_MONOTONIC) }, mouse: true,
-                     clipboard: Clipboard.new)
+                     clipboard: Clipboard.new, reporter: nil)
+        @reporter = reporter
+        @watch = nil #: HangWatch?
         @motion = motion
         @clock = clock
         @effects = Effects.new(motion)
@@ -139,11 +143,16 @@ module TLRuby
         @picking = nil #: Array[Array[LLM::Text | LLM::Image]]?
         @unpicked = false
         @sessions = nil #: Array[Session::List::Info]?
-        @commands = Commands.new { |text, kind| notice(text, kind) }
+        @commands = Commands.new(failed: ->(error) { logged_at("tui.command", error) }) do |text, kind|
+          notice(text, kind)
+        end
         @completion = Completion.new(@commands)
         # Compaction is not here yet.
         BuiltinCommands.register(@commands, self, without: %w[compact])
         @running = @retrying = @dirty = @typed = @writing = false
+        @retried = nil #: Agent::Event?
+        @retry_due = 0.0
+        @limit_until = nil #: Time?
         @drawn = @yielded = @shown = @cost = @flashed = 0.0
         @escape = Escape.new(clock: clock)
         # The name and modifiers of the press that waits.
@@ -236,9 +245,9 @@ module TLRuby
         when "tool_execution_end"
           called(event.tool_call_id.to_s, event.result, event.is_error == true, ended: now)
         when "auto_retry_start"
-          @retrying = true
+          waiting_for(event)
           notice(Modes::Print.retry_line(event))
-        when "auto_retry_end" then @retrying = false
+        when "auto_retry_end", "limit_wait_start", "limit_wait_end" then waiting_for(event)
         end
         changed
       end
@@ -273,6 +282,7 @@ module TLRuby
             @wake << true
           end
         rescue StandardError => error
+          @reporter&.record("tui.copy", error, handled: "showed the error")
           @copied << [Clipboard::Written.new(failure: "Clipboard unavailable: #{error.message}"), press, said]
           @wake << true
         end
@@ -310,6 +320,7 @@ module TLRuby
         @dirty = @typed = false
         began = now
         @conversation.tick(began)
+        count_down
         terminal.draw(synchronized: true) { |frame| render(frame, began) }
         @shown = began
         @drawn = now
@@ -322,7 +333,7 @@ module TLRuby
         return now unless @copied.empty?
         return @drawn + (@typed ? Motion::FRAME_SECONDS : @motion.change_seconds) if @dirty
 
-        [effect_due, banner_due, hint_due, @escape.waits_until, @conversation.due(now)].compact.min
+        [effect_due, banner_due, hint_due, countdown_due, @escape.waits_until, @conversation.due(now)].compact.min
       end
 
       private
@@ -375,7 +386,9 @@ module TLRuby
       # The phase, the words and the key that stops it, or nil with nothing to say.
       def doing
         return [:waiting, "Waiting for your answer", nil] if @question
-        return [:working, "Retrying", "esc to cancel"] if @retrying
+        waiting = waiting_row
+        return waiting if waiting
+
         return [:working, "Running #{@busy.values.uniq.join(", ")}", "esc to interrupt"] unless @busy.empty?
         return [:working, @writing ? "Writing" : "Thinking", "esc to interrupt"] if @running
 
@@ -394,12 +407,16 @@ module TLRuby
             @task = task
             tasks = [task.async { watched { read(input) } }, task.async { watched { paint(screen) } },
                      task.async { watched { hear(signals) } }, task.async { watched { still_if_asked } }]
+            beating = watch_for_hangs(task)
+            tasks << beating if beating
             if @picking then attempt { open_sessions }
             elsif !prompts.empty? then start(prompts)
+            else attempt { offer_to_go_on }
             end
             changed
             @quit.pop
           ensure
+            @watch&.stop
             stop_run(task)
             tasks.each(&:stop)
             stop_copying
@@ -413,6 +430,8 @@ module TLRuby
       def watched
         yield
       rescue StandardError => error
+        # The first is raised and written where it is caught.
+        @reporter&.record("tui.loop", error, handled: "closed the screen") if @failure
         @failure ||= error
         quit(1)
       end
@@ -478,7 +497,7 @@ module TLRuby
         while signals.wait_readable
           Fiber.blocking { signals.read_nonblock(256) }.each_line(chomp: true) do |name|
             case name
-            when "TSTP" then screen.suspend
+            when "TSTP" then unwatched { screen.suspend }
             when "CONT" then screen.reopen
             when "WINCH" then next changed(typed: true)
             else quit(128 + Signal.list.fetch(name))
@@ -644,7 +663,7 @@ module TLRuby
         when "app.clear" then clear
         when "app.exit" then quit(0)
         when "app.editor.external" then edit
-        when "app.suspend" then @screen&.suspend
+        when "app.suspend" then unwatched { @screen&.suspend }
         when "app.history.search" then @search = History::Search.new(@history)
         when "app.help.show" then show_hotkeys
         when "app.model.select" then attempt { open_models("") }
@@ -693,7 +712,9 @@ module TLRuby
         case @escape.next_action(going_on)
         when :close_menu then close_menu
         when :open_branches then attempt { open_branches }
-        when :cancel_retry, :interrupt then @cancel&.abort!
+        when :cancel_retry, :interrupt
+          @agent&.decline
+          @cancel&.abort!
         when :clear_draft then Escape.clear_draft(@editor, @history)
         end
       end
@@ -709,7 +730,7 @@ module TLRuby
 
       def edit
         screen = @screen or return
-        text, failed = screen.edit(@editor.text)
+        text, failed = unwatched { screen.edit(@editor.text) }
         text ? @editor.replace(text) : notice(failed.to_s, :error)
       end
 
@@ -766,21 +787,25 @@ module TLRuby
         @steering.delete_at(at) if at
       end
 
-      def start(contents)
+      def start(contents, not_before: nil)
         task = @task or return
         @running = true
         @outcome = nil
         cancel = @cancel = Agent::Cancel.new
-        @run = task.async { watched { converse(contents, cancel) } }
+        @run = task.async { watched { converse(contents, cancel, not_before) } }
       end
 
       # Sends each of +contents+ in turn, and what was queued meanwhile.
-      def converse(contents, cancel)
+      # An empty content adds no message: the conversation goes on from where it
+      # stopped, at +not_before+ when a limit has not lifted yet.
+      def converse(contents, cancel, not_before)
         agent = @agent or return
         session = @session or return
         while (content = contents.shift || next_follow_up)
           size = agent.messages.size
-          Modes::Print.ask(agent, session, content, signal: cancel) do |event|
+          resumed = content.empty?
+          Modes::Print.ask(agent, session, (content unless resumed), signal: cancel,
+                                                                     not_before: (not_before if resumed)) do |event|
             receive(event)
             breathe
           end
@@ -789,7 +814,7 @@ module TLRuby
           end
           verdict = agent.verdict
           if cancel.aborted? || verdict&.stops?
-            unsent.unshift(content) if agent.messages.size == size
+            unsent.unshift(content) if agent.messages.size == size && !resumed
             give_back(unsent + contents + @follow_ups.shift(@follow_ups.size))
             contents.clear
             stopped(cancel, verdict)
@@ -799,6 +824,7 @@ module TLRuby
         end
       ensure
         @running = false
+        @limit_until = nil
         @transcript.settle
         @steering.clear
         changed
@@ -811,7 +837,7 @@ module TLRuby
 
       def stopped(cancel, verdict)
         if cancel.aborted? then notice("Operation aborted", :error)
-        elsif verdict && verdict.kind == :limit then notice(verdict.reason, :error)
+        elsif verdict && (verdict.kind == :limit || @agent&.paused&.limit?) then notice(verdict.reason, :error)
         end
       end
 

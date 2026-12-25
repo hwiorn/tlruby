@@ -3,6 +3,8 @@ module TLRuby
     interface _Plugin
       def name: () -> String
       def apply: (Context context) -> void
+      # Tells a plugin of tlruby's own from another.
+      def class: () -> Class
     end
 
     interface _Tool
@@ -21,6 +23,8 @@ module TLRuby
       @hooks: Hash[String, Array[hook]]
       # Each service has its own interface; whoever asks for it names it.
       @services: Hash[String, untyped]
+      @owner: String?
+      @reporter: Reporter?
       @disposers: Array[^() -> void]
       @provided: Array[String]
       @injected: Array[String]
@@ -28,7 +32,8 @@ module TLRuby
       attr_reader provided: Array[String]
 
       # The values of +services+ are untyped for the reason given at @services.
-      def initialize: (Hash[String, _Tool] tools, Hash[String, Array[hook]] hooks, Hash[String, untyped] services) -> void
+      def initialize: (Hash[String, _Tool] tools, Hash[String, Array[hook]] hooks, Hash[String, untyped] services,
+                       ?owner: String?, ?reporter: Reporter?) -> void
 
       def tool: (_Tool tool) -> void
       def tools: () -> Array[_Tool]

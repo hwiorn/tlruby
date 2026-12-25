@@ -24,7 +24,8 @@ module TLRuby
       # user should know. +key_source+ names where the key was read from, and
       # +instructions+ lists the instruction files that were read, for /status.
       def initialize(args, config:, choice:, kernel:, chosen:, setup:, folder:, custom:, append:, limits:, retries:,
-                     home:, warnings:, notice:, key_source:, instructions:)
+                     home:, warnings:, notice:, key_source:, instructions:, reporter: nil)
+        @reporter = reporter
         @args = args
         @config = config
         @choice = choice
@@ -55,6 +56,7 @@ module TLRuby
         @notice = notice
         @session = kernel.service("session") #: Session::Store
         @agent = nil #: Agent::Loop?
+        @gate = LLM::Limit::Gate.new
       end
 
       # The session, what was said in it and the loop that goes on with it.
@@ -66,6 +68,8 @@ module TLRuby
                                                                          client: @client)
         @session = session
         @agent = agent
+        agent.gate = @gate
+        @reporter&.log&.session_id = session.id
         [session, history, agent]
       end
 
@@ -170,6 +174,7 @@ module TLRuby
         connection = @choice.connection(provider, keyed: true, model: spec)
         raise Refused, @choice.missing_key(provider) unless connection.key
 
+        @reporter&.log&.add_secret(connection.key)
         clients = @kernel.service("llm_clients") #: LLM::Clients
         client = clients.build(provider: provider, api: connection.api, key: connection.key,
                                base_url: connection.base_url, images: !spec || spec.images?) #: Modes::Print::_Provided

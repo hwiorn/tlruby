@@ -30,15 +30,16 @@ module TLRuby
 
       def self.start: (String model, Kernel kernel, limits: Agent::Limits, retries: LLM::Retry::Settings?, setup: Setup,
                        notice: ^(String text) -> void, ?client: _Provided) -> [Session::Store, Array[LLM::message], Agent::Loop]
-      def self.ask: (Agent::Loop agent, Session::Store session, Array[LLM::Text | LLM::Image] content,
-                     ?signal: Tools::_Signal?) ?{ (Agent::Event) -> void } -> void
+      def self.ask: (Agent::Loop agent, Session::Store session, Array[LLM::Text | LLM::Image]? content,
+                     ?signal: Tools::_Signal?, ?not_before: Time?) ?{ (Agent::Event) -> void } -> void
       def self.retry_line: (Agent::Event event) -> String
+
+      def self.say: (CLI::_Output err, String text) -> void
 
       private
 
       def self.retrying: (Agent::Event event, CLI::_Output err) -> void
-      def self.say: (CLI::_Output err, String text) -> void
-      def self.report: (Array[LLM::message] messages, Integer before, Agent::Verdict? verdict, CLI::_Output out,
+      def self.report:(Array[LLM::message] messages, Integer before, Agent::Verdict? verdict, CLI::_Output out,
                         CLI::_Output err) -> Integer
       def self.failed: (LLM::AssistantMessage answer, Agent::Verdict? verdict, CLI::_Output err) -> Integer
     end
