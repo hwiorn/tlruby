@@ -3820,10 +3820,10 @@
             "kind": "test",
             "ref": "test/tui/mouse_test.rb",
             "cases": [
-              "마크다운 답변은 원문으로 복사",
-              "한글과 이모지",
-              "화면보다 긴 메시지",
-              "좁은 화면에서도 글을 가리지 않음"
+              "마크다운 답변은 원문으로 복사 -> test_a_markdown_answer_is_copied_as_its_source",
+              "한글과 이모지 -> test_korean_and_emoji_are_copied_whole_and_the_button_does_not_cover_them",
+              "화면보다 긴 메시지 -> test_a_message_longer_than_the_screen_is_copied_whole",
+              "좁은 화면에서도 글을 가리지 않음 -> test_the_button_never_covers_text_on_a_narrow_screen"
             ]
           }
         },
@@ -3833,9 +3833,9 @@
             "kind": "test",
             "ref": "test/tui/mouse_test.rb",
             "cases": [
-              "스트리밍 중에는 버튼이 없음",
-              "버튼을 누른 채 밖에서 놓음",
-              "스크롤한 뒤 누름"
+              "스트리밍 중에는 버튼이 없음 -> test_a_streaming_answer_has_no_button",
+              "버튼을 누른 채 밖에서 놓음 -> test_releasing_off_the_button_presses_nothing",
+              "스크롤한 뒤 누름 -> test_a_button_is_pressed_after_scrolling"
             ]
           }
         },
@@ -3845,7 +3845,7 @@
             "kind": "test",
             "ref": "test/tui/mouse_test.rb",
             "cases": [
-              "클립보드 프로그램이 없으면 OSC 52를 쓰거나 이유를 알림"
+              "클립보드 프로그램이 없으면 OSC 52를 쓰거나 이유를 알림 -> test_without_a_clipboard_program_the_terminal_is_asked_or_the_reason_told"
             ]
           }
         },
@@ -3855,7 +3855,7 @@
             "kind": "test",
             "ref": "test/tui/mouse_test.rb",
             "cases": [
-              "복사한 글에 제어 문자가 없음"
+              "복사한 글에 제어 문자가 없음 -> test_copied_text_has_no_control_characters"
             ]
           }
         },
@@ -3865,7 +3865,7 @@
             "kind": "test",
             "ref": "test/tui/mouse_test.rb",
             "cases": [
-              "마우스를 움직여도 다시 그리지 않음"
+              "마우스를 움직여도 다시 그리지 않음 -> test_moving_the_pointer_draws_nothing"
             ]
           }
         },
@@ -3875,7 +3875,7 @@
             "kind": "test",
             "ref": "test/tui/mouse_test.rb",
             "cases": [
-              "복사 결과를 버튼에 표시"
+              "복사 결과를 버튼에 표시 -> test_the_button_says_how_the_copy_went_for_a_while"
             ]
           }
         },
@@ -3908,11 +3908,11 @@
             "kind": "test",
             "ref": "test/tui/mouse_test.rb",
             "cases": [
-              "한 줄 안의 선택",
-              "이어진 줄에 걸친 선택",
-              "한글 중간에서 시작한 선택",
-              "두 번 눌러 낱말 선택",
-              "화면 끝까지 끌면 스크롤하며 선택"
+              "한 줄 안의 선택 -> test_a_selection_within_a_line",
+              "이어진 줄에 걸친 선택 -> test_a_selection_across_wrapped_rows_has_no_breaks_of_its_own",
+              "한글 중간에서 시작한 선택 -> test_a_selection_starting_in_the_middle_of_korean",
+              "두 번 눌러 낱말 선택 -> test_a_double_click_takes_a_word",
+              "화면 끝까지 끌면 스크롤하며 선택 -> test_dragging_to_the_edge_scrolls_while_selecting"
             ]
           }
         },
@@ -3922,9 +3922,9 @@
             "kind": "test",
             "ref": "test/tui/mouse_test.rb",
             "cases": [
-              "선택 중에 새 답변이 도착",
-              "Esc로 선택을 지움",
-              "종료와 일시 정지 뒤 터미널의 마우스가 원래대로 돌아옴"
+              "선택 중에 새 답변이 도착 -> test_a_new_answer_while_selecting_leaves_the_selection",
+              "Esc로 선택을 지움 -> test_clearing_the_selection",
+              "종료와 일시 정지 뒤 터미널의 마우스가 원래대로 돌아옴 -> test_leaving_and_suspending_give_the_pointer_back"
             ]
           }
         },
@@ -3934,7 +3934,7 @@
             "kind": "test",
             "ref": "test/tui/mouse_test.rb",
             "cases": [
-              "마우스를 지원하지 않는 터미널에서도 그대로 동작"
+              "마우스를 지원하지 않는 터미널에서도 그대로 동작 -> test_a_terminal_without_mouse_reports_works_as_before"
             ]
           }
         },
@@ -3951,7 +3951,7 @@
             "kind": "test",
             "ref": "test/tui/mouse_test.rb",
             "cases": [
-              "선택하는 동안 프레임 p95 8ms 이하"
+              "선택하는 동안 프레임 p95 8ms 이하 -> test_a_frame_while_selecting_takes_at_most_8_ms"
             ]
           }
         },
@@ -3961,7 +3961,7 @@
             "kind": "test",
             "ref": "test/tui/mouse_test.rb",
             "cases": [
-              "설정에서 끄면 버튼과 선택이 사라짐"
+              "설정에서 끄면 버튼과 선택이 사라짐 -> test_switched_off_there_are_no_buttons_and_no_selection"
             ]
           }
         },
@@ -7158,6 +7158,13 @@
       "ids": [
         "REQ-TUI-10",
         "REQ-TUI-11"
+      ]
+    },
+    {
+      "approval": "SPECCHG-20261224-TEST-NAMES",
+      "ids": [
+        "REQ-MOUSE-1",
+        "REQ-MOUSE-2"
       ]
     }
   ]
