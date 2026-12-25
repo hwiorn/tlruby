@@ -989,7 +989,7 @@
       "source_ref": "docs/interviews/2026-12-24-tlruby-design.md#1단계 추가 기능 (Q38)",
       "observation": {
         "given": "대화 화면이 열려 있다",
-        "when": "/resume, /new, /model, /thinking, /fork, /session, /name, /copy, /hotkeys, /quit를 실행한다",
+        "when": "/resume, /new, /model, /thinking, /fork, /name, /copy, /quit를 실행한다",
         "then": "Pi와 같은 결과가 나오고 명령 글은 모델에 가지 않는다"
       },
       "rows": [
@@ -7145,6 +7145,12 @@
       "approval": "SPECCHG-20261224-TEST-NAMES",
       "ids": [
         "REQ-CLI-7"
+      ]
+    },
+    {
+      "approval": "SPECCHG-20261225-COMMANDS",
+      "ids": [
+        "REQ-CMD-2"
       ]
     }
   ]
