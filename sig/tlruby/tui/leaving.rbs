@@ -1,0 +1,22 @@
+module TLRuby
+  module TUI
+    # The ways out of a run that change the session, and the one taken when the
+    # session cannot be written.
+    class App
+      @waiting: Waiting
+      @mend: bool
+      @profile_option: String?
+
+      def leave_run: () -> void
+      def shelve: (String draft) -> void
+
+      private
+
+      def of_another_folder?: (Session::Store store) -> bool
+      def same_folder?: (String one, String other) -> bool
+      def command_to_open: (String folder, String path) -> String
+      def unsaved: (Session::Error error) -> void
+      def mended?: () -> bool
+    end
+  end
+end

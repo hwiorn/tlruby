@@ -29,6 +29,7 @@ module TLRuby
       @steering: Array[LLM::UserMessage]
       @follow_ups: Array[LLM::UserMessage]
       @running: bool
+      @between: bool
       @controller: Controller
       @guard: LLM::PrefixGuard
       @record: (^(Hash[String, LLM::json] verdict) -> void)?
@@ -40,6 +41,7 @@ module TLRuby
       @sent: Integer?
       @on_overflow: (^(LLM::AssistantMessage reply) -> void)?
       @started: Float?
+      @run_spent: Usage::Tally
       @open: bool
       @gate: LLM::Limit::Gate?
       @keep_pause: (^(LLM::Pause? pause) -> void)?
@@ -93,7 +95,9 @@ module TLRuby
       def follow_up: (LLM::UserMessage message) -> void
       # Gives back the steering messages no request has carried.
       def unqueue: () -> Array[LLM::UserMessage]
-      # Takes messages into the conversation between two runs.
+      # Whether a run waits for a limit with no turn open.
+      def idle_wait?: () -> bool
+      # Takes messages into the conversation between two runs or in a wait.
       def remember: (Array[LLM::message] messages) -> void
 
       # Adds +prompts+ to the conversation and returns every message this run added.
@@ -134,7 +138,7 @@ module TLRuby
       def stop_for: (LLM::Pause pause) -> Verdict
       def keep: (LLM::Pause? pause) -> void
       def announce_wait: (Time resets_at, listener emit, ?LLM::AssistantMessage? reply, ?said: LLM::AssistantMessage?) -> void
-      def await: (Time resets_at, Integer model, Tools::_Signal? signal, listener emit) -> Verdict?
+      def await: (Time resets_at, Integer model, Integer steered, Tools::_Signal? signal, listener emit) -> Verdict?
       def announce: (LLM::AssistantMessage reply, Integer attempt, Integer delay_ms, listener emit) -> void
       def retried: (LLM::AssistantMessage reply, Integer attempt, listener emit, ?limit: Verdict?,
                     ?cancelled: bool) -> [LLM::AssistantMessage, Verdict?]
@@ -148,6 +152,8 @@ module TLRuby
                     listener emit) -> Array[LLM::ToolResultMessage]
       def said_of: (LLM::ToolCall call, Tools::Result result) -> Turn::Call
       def account: (LLM::Request request, LLM::AssistantMessage reply) -> void
+      def start_run: () -> void
+      def limit_met: () -> Verdict?
       def elapsed: () -> Float
       def judge: (LLM::AssistantMessage reply, Array[Turn::Call] said, Tools::_Signal? signal, prompted: bool,
                   queued: bool) -> Verdict

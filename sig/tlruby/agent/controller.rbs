@@ -51,8 +51,10 @@ module TLRuby
     # Decides after every turn.
     class Controller
       TRUNCATED: String
+      SMALLER: String
 
       @repetition: Repetition?
+      @cut: Integer
 
       attr_reader limits: Limits
 
@@ -65,6 +67,10 @@ module TLRuby
       private
 
       def remember: (Turn turn) -> Repetition::Streak?
+      def cut?: (Turn turn) -> bool
+      def cut_count: (Turn turn) -> Integer
+      def cut_off: (Turn turn) -> Verdict?
+      def cut_warning: (Integer repeats) -> String
       def finished: (Turn turn) -> Verdict
       def going_on: (Turn turn) -> Verdict
       def circling: (Turn turn, Repetition::Streak? streak) -> Verdict?

@@ -113,12 +113,15 @@ module TLRuby
         # What ends the run when a limit stopped a summary.
         @summary_stop = nil #: Verdict?
         @spent = Usage::Tally.new
+        @run_spent = Usage::Tally.new
         @steering = []
         @events = events
         # The system prompt a hook gave for the run in progress.
         @run_prompt = nil
         @follow_ups = []
         @running = false
+        # Set in a wait for a limit that no turn is open around.
+        @between = false
         # Set from the start of a turn until its verdict is in.
         @open = false
       end
@@ -170,7 +173,7 @@ module TLRuby
         @declined = false
         @stalls = 0
         @summary_stop = nil
-        @started ||= @clock.call
+        start_run
         wait = summary_wait(signal, listener || ->(_event) {})
         result = compactor.summarize(context, reason: "manual", signal: signal, instructions: instructions,
                                               queued: waiting, wait: wait, &listener)
@@ -181,10 +184,15 @@ module TLRuby
       # Gives back the steering messages no request has carried.
       def unqueue = @steering.slice!(0, @steering.size).to_a
 
-      # Takes +messages+ into the conversation between two runs, as what a shell
-      # line of the user gave.
+      # A run that waits for a limit with no turn open, so that #remember can be
+      # used in it.
+      def idle_wait? = @running && @between
+
+      # Takes +messages+ into the conversation, as what a shell line of the user
+      # gave: between two runs, or in such a wait, where they go with the next
+      # request and end nothing.
       def remember(messages)
-        raise "the loop is running; what it is told comes after the run" if @running
+        raise "the loop is running; what it is told comes after the run" if @running && !@between
 
         @messages.concat(messages)
       end
@@ -196,6 +204,7 @@ module TLRuby
 
         begin
           @running = true
+          @between = false
           @paused = nil
           @declined = false
           @stalls = 0
@@ -220,13 +229,15 @@ module TLRuby
         @first = @messages.size
         @replaced = []
         @halt = nil
-        @started ||= @clock.call
+        # A run that goes on by itself is still the one a prompt began.
+        start_run if !prompts.empty? || !@started
         added, @run_prompt, blocked = before_start(prompts)
         emit.call(Event.new(type: "agent_start"))
-        refused = blocked || (@controller.admit(spent: @spent, seconds: elapsed) unless signal&.aborted?)
+        refused = blocked || (limit_met unless signal&.aborted?)
         if !refused && not_before && @gate
+          steered = @steered
           announce_wait(not_before, emit)
-          refused = await(not_before, @model_changes, signal, emit)
+          refused = await(not_before, @model_changes, steered, signal, emit)
         end
         if refused
           conclude(refused)
@@ -262,7 +273,7 @@ module TLRuby
             results = reply.stop_reason == "length" ? refuse(calls, emit) : answer(calls, signal, emit)
             said = calls.each_with_index.map { |call, index| said_of(call, results.fetch(index)) }
             @todo&.observe(said)
-            warning = @controller.warning(Turn.new(calls: said, prompted: prompted))
+            warning = @controller.warning(Turn.new(calls: said, prompted: prompted, stop_reason: reply.stop_reason))
             delivered = deliver(calls, results, warning, emit)
             emit.call(Event.new(type: "turn_end", message: reply, tool_results: delivered))
             more = !calls.empty?
@@ -333,7 +344,7 @@ module TLRuby
         return [] unless guard && reply && !@compactor&.halted?
 
         decision = guard.after(reply, cancelled: @declined || signal&.aborted? == true,
-                                      refused: @controller.admit(spent: @spent, seconds: elapsed))
+                                      refused: limit_met)
         message = decision.message
         if message
           tell(decision.verdict.reason)
@@ -374,7 +385,7 @@ module TLRuby
         @summary_stop = nil
         compactor = @compactor or return
         # A run that is over asks for nothing more.
-        return if signal&.aborted? || @controller.admit(spent: @spent, seconds: elapsed)
+        return if signal&.aborted? || limit_met
 
         result, why = compactor.make_room(context, signal: cancel_of(signal), queued: waiting,
                                                    wait: summary_wait(signal, emit)) { |event| emit.call(event) }
@@ -412,6 +423,7 @@ module TLRuby
       # conversation.
       def adopt(result)
         @spent.add(result.usage)
+        @run_spent.add(result.usage)
         # A wait that the summary came through leaves no pause.
         keep(nil) if @paused && !@summary_stop
         compactor = @compactor
@@ -440,12 +452,20 @@ module TLRuby
         end
       end
 
+      # The limits are of one run: its seconds and tokens are counted from here.
+      def start_run
+        @started = @clock.call
+        @run_spent = Usage::Tally.new
+      end
+
+      def limit_met = @controller.admit(spent: @run_spent, seconds: elapsed)
+
       def elapsed = @clock.call - @started.to_f
 
       # Has the controller decide on the turn that ended and records it.
       def judge(reply, said, signal, prompted:, queued:)
         turn = Turn.new(stop_reason: reply.stop_reason, error_message: reply.error_message, calls: said,
-                        queued: queued, cancelled: signal&.aborted? == true, prompted: prompted, spent: @spent,
+                        queued: queued, cancelled: signal&.aborted? == true, prompted: prompted, spent: @run_spent,
                         seconds: elapsed)
         conclude(@controller.decide(turn))
       end
@@ -614,13 +634,13 @@ module TLRuby
           delay = step&.delay_ms
           return settled(reply, announced, signal, emit) unless delay
 
-          limit = @controller.admit(spent: @spent, seconds: elapsed)
+          limit = limit_met
           return retried(reply, announced, emit, limit: limit) if limit
 
           announced = tried += 1
           announce(reply, announced, delay, emit)
           waited = @retries.wait(delay, deadline(signal))
-          limit = @controller.admit(spent: @spent, seconds: elapsed) unless signal&.aborted?
+          limit = limit_met unless signal&.aborted?
           return retried(reply, announced, emit, limit: limit, cancelled: !waited) if limit || !waited
         end
       end
@@ -659,10 +679,11 @@ module TLRuby
         return stop_for(pause) unless resets_at && waits?(model)
 
         @messages.pop unless summary
+        # Taken first: a message can be sent while the wait is being announced.
+        steered = @steered
         announce_wait(resets_at, emit, reply, said: (reply unless summary))
         keep(pause)
-        steered = @steered
-        stopped = await(resets_at, model, signal, emit)
+        stopped = await(resets_at, model, steered, signal, emit)
         # Typed during the wait for a summary, it stays queued until the next turn.
         @steering.shift(1).each { |message| add(message, emit) } if !summary && !stopped && @steered != steered
         stopped
@@ -689,25 +710,28 @@ module TLRuby
       # event, as for a retry. There is none before the first request, and the
       # reply to a summary request was never kept.
       def announce_wait(resets_at, emit, reply = nil, said: reply)
+        # The wait for a summary stands in the middle of what is being summed up.
+        @between = !reply || !said.nil?
         emit.call(Event.new(type: "limit_wait_start", message: said, resets_at: resets_at,
                             error_message: reply&.error_message))
       end
 
       # Waits until +resets_at+. Another model than the one of +model+, a new
-      # message or a decline end the wait early. Returns the verdict that ends
-      # the run, or nil to go on.
-      def await(resets_at, model, signal, emit)
-        steered = @steered
+      # message or a decline end the wait early; +steered+ is how many messages
+      # had been sent before. Returns the verdict that ends the run, or nil to
+      # go on.
+      def await(resets_at, model, steered, signal, emit)
         changed = -> { @model_changes != model || @steered != steered }
         @gate&.wait(resets_at, deadline(signal)) { @declined || changed.call }
         keep(nil) if @declined
         stopped = if @declined || signal&.aborted?
                     Verdict.new(:cancelled, "the run was cancelled")
                   else
-                    @controller.admit(spent: @spent, seconds: elapsed)
+                    limit_met
                   end
         # The user did something about it, so the count of limits starts again.
         @stalls = 0 if !stopped && changed.call
+        @between = false
         emit.call(Event.new(type: "limit_wait_end", success: !stopped))
         stopped
       end
@@ -770,7 +794,7 @@ module TLRuby
         return Verdict.new(:cancelled, "the run was cancelled") if result&.status == :cancelled
         return too_long(reply, result&.error || "and there is nothing to summarize") unless result&.status == :compacted
 
-        @controller.admit(spent: @spent, seconds: elapsed) || :retry
+        limit_met || :retry
       end
 
       def too_long(reply, why)
@@ -789,6 +813,7 @@ module TLRuby
         Usage.estimate!(request, reply) unless reported || (failed && reply.content.empty?)
         reply.usage.cost = request.spec&.cost_of(reply.usage)
         @spent.add(reply.usage)
+        @run_spent.add(reply.usage)
         usage = reply.usage
         @sent = usage.input + usage.cache_read + usage.cache_write + usage.output if reported
         tell(@guard.answered(reply.usage)) if reported

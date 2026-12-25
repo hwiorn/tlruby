@@ -2107,6 +2107,176 @@
           "expect_output": "PROOF OK"
         }
       }
+    },
+    {
+      "id": "40",
+      "title": "일하는 방식과 도중의 메시지",
+      "acceptance": [
+        "기본 시스템 프롬프트가 일하는 방식을 알려 준다",
+        "일하는 도중의 메시지를 할 일에 넣고 이어 가며, 멈춤과 방향 바꿈을 따른다"
+      ],
+      "depends_on": [],
+      "covers": [
+        "REQ-PROMPT-1",
+        "REQ-STEER-1"
+      ],
+      "layers": [
+        "user_contract",
+        "runtime_logic",
+        "wiring"
+      ],
+      "files": [
+        "lib/tlruby/system_prompt.rb",
+        "lib/tlruby/system_prompt/working.rb",
+        "lib/tlruby/todo.rb",
+        "lib/tlruby/tools/todo.rb",
+        "lib/tlruby/agent/todo_guard.rb",
+        "lib/tlruby/agent/loop.rb",
+        "lib/tlruby/tui/todos.rb",
+        "lib/tlruby/tui/todo_panel.rb",
+        "test/system_prompt_test.rb",
+        "test/steering_test.rb",
+        "test/e2e/steering_test.rb",
+        "test/e2e/print_mode_test.rb"
+      ],
+      "readiness": [
+        {
+          "command": "bin/test test/steering_test.rb",
+          "expect_exit": 1,
+          "expect_output": "the open work was not taken up again"
+        }
+      ],
+      "verification": {
+        "boundary": {
+          "command": "bin/test test/system_prompt_test.rb test/steering_test.rb",
+          "expect_output": "0 failures, 0 errors"
+        },
+        "blast_radius": {
+          "command": "bin/check",
+          "expect_output": "CHECK OK"
+        },
+        "wiring": {
+          "command": "bin/test test/e2e/steering_test.rb test/e2e/print_mode_test.rb",
+          "expect_output": "0 failures, 0 errors"
+        },
+        "direct_proof": {
+          "command": "script/proof 40",
+          "expect_output": "PROOF OK"
+        }
+      }
+    },
+    {
+      "id": "41",
+      "title": "빌트인 스킬",
+      "acceptance": [
+        "/review, /init, /commit이 들어 있고 부를 때만 프롬프트에 들어간다",
+        "사용자의 같은 이름 스킬이 먼저이고 /skills에서 끌 수 있다"
+      ],
+      "depends_on": [],
+      "covers": [
+        "REQ-SKILL-7"
+      ],
+      "layers": [
+        "user_contract",
+        "runtime_logic",
+        "wiring"
+      ],
+      "files": [
+        "lib/tlruby/skills/review/SKILL.md",
+        "lib/tlruby/skills/init/SKILL.md",
+        "lib/tlruby/skills/commit/SKILL.md",
+        "lib/tlruby/skills.rb",
+        "lib/tlruby/resource_files.rb",
+        "lib/tlruby/skill_manager.rb",
+        "lib/tlruby/tui/skills_window.rb",
+        "tlruby.gemspec",
+        "NOTICE",
+        "docs/guide/instructions-and-skills.md",
+        "test/builtin_skills_test.rb",
+        "test/e2e/builtin_skills_test.rb"
+      ],
+      "readiness": [
+        {
+          "command": "bin/test test/builtin_skills_test.rb",
+          "expect_exit": 1,
+          "expect_output": "the built-in skill is missing"
+        }
+      ],
+      "verification": {
+        "boundary": {
+          "command": "bin/test test/builtin_skills_test.rb",
+          "expect_output": "0 failures, 0 errors"
+        },
+        "blast_radius": {
+          "command": "bin/check",
+          "expect_output": "CHECK OK"
+        },
+        "wiring": {
+          "command": "bin/test test/e2e/builtin_skills_test.rb",
+          "expect_output": "0 failures, 0 errors"
+        },
+        "direct_proof": {
+          "command": "script/proof 41",
+          "expect_output": "PROOF OK"
+        }
+      }
+    },
+    {
+      "id": "42",
+      "title": "diff 표시",
+      "acceptance": [
+        "edit과 write의 결과가 줄 번호와 색이 있는 diff로 보인다",
+        "명령 출력과 답 안의 diff에 색이 있다",
+        "색이 없는 터미널, 좁은 창, 다시 연 대화에서도 읽힌다"
+      ],
+      "depends_on": [],
+      "covers": [
+        "REQ-TUI-15"
+      ],
+      "layers": [
+        "user_contract",
+        "runtime_logic",
+        "wiring"
+      ],
+      "files": [
+        "lib/tlruby/tui/diff_view.rb",
+        "lib/tlruby/tui/transcript.rb",
+        "lib/tlruby/tui/markdown.rb",
+        "lib/tlruby/tui/theme.rb",
+        "lib/tlruby/tools/line_diff.rb",
+        "lib/tlruby/tools/edit_diff.rb",
+        "lib/tlruby/tools/write.rb",
+        "lib/tlruby/session/export/page.rb",
+        "sig/tlruby/tui/diff_view.rbs",
+        "docs/guide/screen.md",
+        "test/tui/diff_view_test.rb",
+        "test/e2e/diff_view_test.rb"
+      ],
+      "readiness": [
+        {
+          "command": "bin/test test/tui/diff_view_test.rb",
+          "expect_exit": 1,
+          "expect_output": "the diff view is missing"
+        }
+      ],
+      "verification": {
+        "boundary": {
+          "command": "bin/test test/tui/diff_view_test.rb",
+          "expect_output": "0 failures, 0 errors"
+        },
+        "blast_radius": {
+          "command": "bin/check",
+          "expect_output": "CHECK OK"
+        },
+        "wiring": {
+          "command": "bin/test test/e2e/diff_view_test.rb",
+          "expect_output": "0 failures, 0 errors"
+        },
+        "direct_proof": {
+          "command": "script/proof 42",
+          "expect_output": "PROOF OK"
+        }
+      }
     }
   ]
 }

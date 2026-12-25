@@ -9,8 +9,8 @@ module TLRuby
 
       private
 
-      def upcoming: (Array[Array[LLM::Text | LLM::Image]] contents, Agent::Cancel cancel) -> Array[LLM::Text | LLM::Image]?
-      def summarize_asked: (Array[Array[LLM::Text | LLM::Image]] contents, Agent::Cancel cancel) -> void
+      def upcoming: (Agent::Cancel cancel) -> Array[LLM::Text | LLM::Image]?
+      def summarize_asked: (Agent::Cancel cancel) -> void
       def summarizing: (Agent::Event event) -> void
       def summarized_note: (Session::record entry) -> void
     end
