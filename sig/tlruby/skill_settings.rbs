@@ -1,0 +1,49 @@
+module TLRuby
+  # What the settings say about where skills are: Pi's "skills" and tlruby's
+  # "claudeSkills".
+  class SkillSettings
+    PATHS: String
+    CLAUDE: String
+    OVERRIDES: String
+    STATES: Array[String]
+    ON: String
+    NAME_ONLY: String
+    USER_ONLY: String
+    OFF: String
+    PATTERN: Regexp
+
+    # The skills that are not "on", by name.
+    attr_reader overrides: Hash[String, String]
+    attr_reader project_overrides: Hash[String, String]
+
+    # The listed files and folders of the user's and of the project's settings.
+    attr_reader user_paths: Array[String]
+    attr_reader project_paths: Array[String]
+    # Where the user's Claude Code keeps skills, whether they are read or not.
+    attr_reader claude_folder: String?
+    attr_reader notes: Array[ResourceFiles::Note]
+
+    @claude: bool
+
+    def self.problem: (ResourceFiles::data settings) -> String?
+    def self.read: (ResourceFiles::data mine, ResourceFiles::data theirs, home: String?, cwd: String, env: _Env, agent_dir: String?) -> SkillSettings
+
+    def initialize: (?user_paths: Array[String], ?project_paths: Array[String], ?claude_folder: String?, ?claude: bool, ?notes: Array[ResourceFiles::Note], ?overrides: Hash[String, String], ?project_overrides: Hash[String, String]) -> void
+    def claude?: () -> bool
+    def state: (String name, ?hidden: bool) -> String
+    def project_state: (String name) -> String
+
+    private
+
+    def self.states: (ResourceFiles::data settings, String file, Array[ResourceFiles::Note] notes) -> Hash[String, String]
+
+    def self.path?: (untyped value) -> bool # untyped: what the settings file holds
+    def self.listed: (Array[String]? entries, String? base, String? home, Array[ResourceFiles::Note] notes) -> Array[String]
+    def self.expand: (String entry, String? base, String? home) -> String?
+    def self.claudes: (String? home, String moved) -> String?
+
+    interface _Env
+      def []: (String name) -> String?
+    end
+  end
+end

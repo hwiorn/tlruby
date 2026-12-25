@@ -1272,6 +1272,58 @@ def run_shell_lines_and_join_a_paste
   end
 end
 
+def lay_skill(folder, name)
+  path = File.join(folder, name, "SKILL.md")
+  FileUtils.mkdir_p(File.dirname(path))
+  File.write(path, "---\ndescription: Does #{name}.\n---\nSteps of #{name}.\n")
+end
+
+# A new project is asked about, its skills and templates are then sent, and
+# /skills switches one of them off.
+def use_skills_and_templates
+  exec("bundle", "exec", "ruby", __FILE__, "24", chdir: ROOT) unless defined?(Bundler)
+  require_relative "../test/support/pty_screen"
+  Dir.mktmpdir("tlruby-proof") do |base|
+    home, project = %w[home project].map { |name| File.join(base, name) }
+    FileUtils.mkdir_p([File.join(home, ".tlruby/agent/prompts"), File.join(project, ".git")])
+    lay_skill(File.join(project, ".tlruby/skills"), "deploy")
+    lay_skill(File.join(home, ".tlruby/agent/skills"), "notes")
+    File.write(File.join(home, ".tlruby/agent/prompts/review.md"), "Review $1 with care.\n")
+    replies = %w[filled-seen skill-seen].map { |answer| FakeLLM.reply(FakeLLM.text_events(answer)) }
+    FakeLLM.run(*replies) do |url, server|
+      screen_in(url, home, project) do |screen|
+        screen.wait_for("Its skills and prompt templates will be used.")
+        show_screen(screen, "a project not yet decided on: the question starts at No")
+        screen.type("\e[A")
+        screen.wait_for("→ Yes")
+        screen.key(:enter)
+        screen.wait_gone("→ Yes")
+        use_them(screen, server)
+      end
+    end
+  end
+end
+
+def use_them(screen, server)
+  told = -> { server.requests.last.json }
+  send_line(screen, "/review main.rb", "filled-seen")
+  abort_unless(told.call["messages"].to_json.include?("Review main.rb with care."), "the template was not filled in")
+  abort_unless(told.call["system"].to_json.include?("<name>deploy</name>"), "the project's skill was not offered")
+  screen.type("/skills")
+  screen.key(:enter)
+  screen.wait_for("characters in every prompt")
+  show_screen(screen, "/skills")
+  3.times { screen.type(" ") }
+  screen.wait_for("off")
+  screen.key(:esc)
+  screen.wait_for("anew once")
+  send_line(screen, "/skill:deploy ship it", "skill-seen")
+  abort_unless(told.call["messages"].to_json.include?("Steps of deploy."), "the skill was not sent")
+  abort_unless(!told.call["system"].to_json.include?("<name>notes</name>"), "the skill that is off is still offered")
+  show_screen(screen, "after a skill was switched off and another sent by name")
+  puts "--- the model was sent the filled template and the skill, and no longer offered the one switched off"
+end
+
 SCENES = {
   "1" => lambda do
     run_step("exe/tlruby", "--version", expected_output: "tlruby 0.1.0\n")
@@ -1297,6 +1349,7 @@ SCENES = {
   "21" => -> { open_with_the_banner },
   "22" => -> { read_the_files_of_other_tools },
   "23" => -> { ask_the_program },
+  "24" => -> { use_skills_and_templates },
   "26" => -> { keep_an_error_log },
   "28" => -> { run_shell_lines_and_join_a_paste },
   "29" => -> { copy_with_the_pointer },

@@ -49,7 +49,7 @@ class CommandListTest < Minitest::Test
   def test_a_slash_in_an_empty_box_opens_the_list_of_all_commands
     type("/")
 
-    assert_equal %w[model tree thinking copy name usage status fork rewind new compact resume quit], listed,
+    assert_equal %w[model tree thinking copy name usage status skills fork rewind new compact resume quit], listed,
                  "the command list did not open"
     assert_includes @completion.picker.rows.first.map(&:first).join, "<provider/model> — Select model"
   end
@@ -154,7 +154,7 @@ class CommandListTest < Minitest::Test
     rows = @completion.picker.rows.map { |row| row.map(&:first).join }
 
     assert_equal 6, rows.size
-    assert_equal "  (1/13)", rows.last
+    assert_equal "  (1/14)", rows.last
     assert_equal :handled, key("tui.select.up")
     assert_includes @completion.picker.rows.map { |row| row.map(&:first).join }.join("\n"), "→ quit"
     assert_equal :handled, key("tui.select.pageUp")

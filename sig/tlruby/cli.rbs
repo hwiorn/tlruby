@@ -78,6 +78,7 @@ module TLRuby
       def converse: (Array[String] prompts, String model, Kernel kernel, Modes::Print::Setup setup,
                      limits: Agent::Limits, retries: LLM::Retry::Settings?) -> Integer
       def marked: () { () -> Integer } -> Integer
+      def resources_of: (Config config, Choice choice) -> Resources
       def setup: (Choice choice, Session::Store session, Kernel kernel, Config::Connection connection, chosen chosen,
                   String? custom, Array[String] append, Array[LLM::Image] images) -> Modes::Print::Setup
       def open_session: (Config config) -> Session::Store

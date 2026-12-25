@@ -362,9 +362,11 @@ class ErrorLogTest < Minitest::Test
             "bearer-token-1234567890", "url-password-9876", "query-value-5555",
             "AIzaSyA-abcdefghijklmnopqrstuvwxyz012345"]
     env = { "OPENAI_API_KEY" => keys[1], "DB_PASSWORD" => keys[3], "EMPTY_API_KEY" => "", "PWD" => @home }
-    log = open_log(env:, secrets: [keys[0], nil, ""])
-    log.add_secret(keys[2])
-    log.add_secret(nil)
+    mask = TLRuby::KeyMask.new
+    mask.add(keys[0], nil, "")
+    log = open_log(env:, mask: mask)
+    # A key learned after the log was made, as that of another model.
+    mask.add(keys[2])
     message = <<~TEXT
       401 from https://user:#{keys[7]}@api.example.com/v1?key=#{keys[8]}&x=1
       Authorization: Bearer #{keys[6]} x-api-key: #{keys[4]} #{keys[0]} #{keys[1]} #{keys[2]}

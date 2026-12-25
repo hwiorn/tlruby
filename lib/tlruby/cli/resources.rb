@@ -1,0 +1,99 @@
+# frozen_string_literal: true
+
+require_relative "../project_trust"
+require_relative "../prompt_templates"
+require_relative "../skills"
+
+module TLRuby
+  module CLI
+    # The skills and prompt templates of a run: what is read, as far as the
+    # project is trusted, and what a typed line stands for.
+    class Resources
+      # @dynamic skills, templates, question, trusted
+      attr_reader :skills, :templates
+      # The folder the user is still to be asked about, nil when there is none.
+      attr_reader :question
+      attr_reader :trusted
+
+      # +agent_dir+ is tlruby's folder of the user's, nil where there is none.
+      def initialize(args, config:, home:, cwd:, env:, agent_dir:)
+        @args = args
+        @config = config
+        @home = home
+        @cwd = cwd
+        @env = env
+        @agent_dir = agent_dir
+        @trusted = false
+        @question = nil #: String?
+        @skills = Skills.new
+        @templates = PromptTemplates.new
+      end
+
+      # Reads both and returns what is to be said. A project that was not decided
+      # on is left to be asked about where there is a +screen+, and is not trusted
+      # otherwise. --no-approve asks nothing and uses none of the project's.
+      def open(screen:)
+        return load(false) if @args.no_approve?
+
+        asker = ->(folder, _used) { @question = folder; nil } if screen # rubocop:disable Style/Semicolon
+        answer = trust.resolve(@cwd, skills: @config.skill_settings, &asker)
+        answer.notices + load(answer.trusted?) + (screen ? [] : unused(answer))
+      end
+
+      # Takes the user's answer about #question, which is kept, and reads again.
+      def answer(yes)
+        found = trust.resolve(@cwd, skills: @config.skill_settings) { yes }
+        @question = nil
+        found.notices + load(found.trusted?)
+      end
+
+      # What +line+ stands for: a skill's text, a filled-in template, or itself.
+      # What is wrong is yielded; nil is returned for a line that is not to be
+      # sent, one that calls a skill that is off.
+      def expand(line, taken: ->(name) { !@templates.find(name).nil? })
+        sent = @skills.expand(line, taken: taken)
+        sent == line ? @templates.expand(line) : sent
+      rescue Skills::Off => error
+        yield error.message
+        nil
+      rescue Skills::Unreadable => error
+        yield error.message
+        line
+      end
+
+      # What /skills works on, nil without a folder of the user's to keep its
+      # settings in. +taken+ says whether a name is that of another command.
+      def manager(taken:)
+        agent_dir = @agent_dir or return
+        require_relative "../skill_manager"
+        SkillManager.new(home: @home, cwd: @cwd, trusted: @trusted, env: @env, agent_dir: agent_dir,
+                         project_settings: @config.project_skill_settings, taken: taken)
+      end
+
+      # The skills as /skills left them.
+      def adopt(skills) = @skills = skills
+
+      private
+
+      def trust = ProjectTrust.new(home: @home, agent_dir: @agent_dir)
+
+      # Without a screen a folder that was refused before is named too, as
+      # nothing else would tell why its skills are missing.
+      def unused(answer)
+        return [] if answer.trusted? || !answer.notices.empty?
+        return [] unless trust.required?(@cwd, skills: @config.skill_settings)
+
+        ["Project skills and prompt templates in #{ResourceFiles.clean(ResourceFiles.real(@cwd))} are not used: " \
+         "this folder is not trusted."]
+      end
+
+      def load(trusted)
+        @trusted = trusted
+        @skills = Skills.load(home: @home, cwd: @cwd, trusted: trusted, agent_dir: @agent_dir,
+                              settings: @config.skill_settings)
+        @templates = PromptTemplates.load(cwd: @cwd, trusted: trusted, agent_dir: @agent_dir)
+        (@skills.skipped + @skills.warnings + @templates.skipped).map { |note| "Warning: #{note.path}: #{note.reason}" }
+      end
+    end
+  end
+end

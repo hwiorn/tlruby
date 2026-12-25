@@ -21,9 +21,11 @@ module TLRuby
       IDENTIFIER: Regexp
 
       @secrets: Array[String]
+      @mask: KeyMask
+      @known: Array[String]
+      @removed: Array[String]
 
-      def initialize: (ErrorLog::_Env env, ?Array[String?] secrets) -> void
-      def add: (String? value) -> void
+      def initialize: (ErrorLog::_Env env, ?KeyMask mask) -> void
 
       # A name or a phrase: keys removed, one line.
       def plain: (String text) -> String
@@ -44,6 +46,10 @@ module TLRuby
       def kind?: (Exception error, String name) -> bool
       def utf8: (String text) -> String
       def secretless: (String text) -> String
+      def removed: () -> Array[String]
+      def add: (String? value) -> void
+      def forms: (String value) -> Array[String]
+      def longest_first: (Array[String] values) -> Array[String]
       def without: (String text, Array[String] content) -> String
       def covered: (String text, Array[String] content) -> String
       def mark: (Array[bool] marks, String text, String data, Integer start, Integer at) -> void

@@ -18,8 +18,9 @@ module TLRuby
     class BuiltinCommands
       # What /status and /usage are told of the program: +key_source+ names
       # where the API key was read from, never the key, +context_window+ is nil
-      # when it is not known, and +instructions+ lists the files that were read.
-      About = Data.define(:provider, :model, :thinking, :key_source, :context_window, :folder, :instructions)
+      # when it is not known, +instructions+ lists the files that were read, and
+      # +skills+ says what skills add to every prompt, nil without skills.
+      About = Data.define(:provider, :model, :thinking, :key_source, :context_window, :folder, :instructions, :skills)
 
       # Adds them all, but for the names in +without+, and returns what takes
       # them back. What App cannot do yet is left out, not offered.
@@ -42,6 +43,7 @@ module TLRuby
         add("name", "Set session display name") { |name| rename(name) }
         plain("usage", "Show tokens, cost and how full the context is") { show(usage_report) }
         plain("status", "Show version, model, session and context files") { show(status_report) }
+        plain("skills", "Show, switch and delete skills") { @host.open_skills }
         plain("fork", "Create a new fork from a previous user message") { @host.open_forks }
         plain("rewind", "Go back to before an earlier message of yours") { @host.open_rewind }
         plain("new", "Start a new session") { @host.new_session }
@@ -223,7 +225,7 @@ module TLRuby
          "API key: #{about.key_source || "unknown"}", "Folder: #{about.folder}",
          "Session name: #{session_name || "none"}", "Session id: #{session.id}",
          "Session file: #{session.path || "not saved"}",
-         about.instructions || "Context files: none"].compact.join("\n")
+         about.instructions || "Context files: none", about.skills].compact.join("\n")
       end
 
       def grouped(number) = number.to_s.reverse.scan(/\d{1,3}/).join(",").reverse

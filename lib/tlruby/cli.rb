@@ -84,6 +84,7 @@ module TLRuby
       def call
         require_relative "cli/choice"
         require_relative "cli/onboarding"
+        require_relative "cli/resources"
         require_relative "session/list"
         @profile = Onboarding.profile(@args, home: @home, env: @env, input: @input, screen: !@notices.nil?,
                                              say: @err)
@@ -126,8 +127,6 @@ module TLRuby
         choice.say("Warning: #{spec.note}") if spec&.note
         connection = choice.connection(provider, keyed: needed, model: spec)
         @reporter.log.session_id = session.id
-        @reporter.log.add_secret(connection.key)
-        config.written_keys.each { |key| @reporter.log.add_secret(key) }
         if needed && !connection.key
           choice.say(choice.missing_key(provider))
           return 1
@@ -141,6 +140,7 @@ module TLRuby
         begin
           kernel.load(Session::Plugin.new(session, warnings: @err))
           @plugins.each { |plugin| kernel.load(plugin) }
+          resources = resources_of(config, choice)
           setup = setup(choice, session, kernel, connection, chosen, custom, append, images)
           limits = @limits || config.limits
           retries = @retries || config.retry
@@ -150,14 +150,25 @@ module TLRuby
               Live.new(@args, config: config, choice: choice, kernel: kernel, chosen: chosen, setup: setup,
                               folder: @folder, custom: custom, append: append, limits: limits, retries: retries,
                               home: @home, agent: @profile.folder, warnings: @err, notice: notice,
-                              key_source: connection.key_source, instructions: @instructions, reporter: @reporter)
+                              key_source: connection.key_source, instructions: @instructions, reporter: @reporter,
+                              resources: resources)
             end
           else
-            converse(prompts.map(&:join), chosen[1], kernel, setup, limits: limits, retries: retries)
+            sent = prompts.map { |parts| resources.expand(parts.join) { |text| choice.say(text) } }
+            sent.include?(nil) ? 1 : converse(sent.compact, chosen[1], kernel, setup, limits: limits, retries: retries)
           end
         ensure
           kernel.plugins.reverse_each { |plugin| kernel.unload(plugin) }
         end
+      end
+
+      # Skills and prompt templates, and the skills the system prompt is to name.
+      def resources_of(config, choice)
+        resources = Resources.new(@args, config: config, home: @home, cwd: Dir.pwd, env: @env,
+                                         agent_dir: @profile.folder)
+        resources.open(screen: !@notices.nil?).each { |text| choice.say(text) }
+        choice.skills = resources.skills.prompt
+        resources
       end
 
       def setup(choice, session, kernel, connection, chosen, custom, append, images)

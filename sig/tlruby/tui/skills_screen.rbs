@@ -1,0 +1,23 @@
+module TLRuby
+  module TUI
+    # Skills and prompt templates on the screen.
+    class App
+      @offered: Array[^() -> void]
+      @others: Array[String]
+      @shadowed: Array[String]
+
+      def open_skills: () -> void
+
+      private
+
+      def go_on: (Array[Array[String | Paste::found]] prompts) -> void
+      def ask_trust: (Array[Array[String | Paste::found]] prompts) -> bool
+      def offer_resources: () -> void
+      def taken: () -> (^(String) -> bool)
+      def offer: (String name, String path, description: String, hint: String,
+                  source: Commands::source) -> (^() -> void)?
+      def expanded: (String marked) -> String?
+      def skills_closed: (CLI::Live live, SkillManager manager) -> void
+    end
+  end
+end

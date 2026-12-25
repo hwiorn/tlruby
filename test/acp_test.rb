@@ -35,6 +35,27 @@ class ACPTest < Minitest::Test
     end
   end
 
+  def test_an_editor_gets_the_skills_and_templates_of_the_chosen_profile
+    with_app(text_reply("done"), args: %w[--acp --profile work]) do |app, server, work, home|
+      agent = File.join(home, ".tlruby", "agent")
+      profile = File.join(home, ".tlruby", "profiles", "work")
+      { agent => "of-default", profile => "of-work" }.each do |folder, name|
+        FileUtils.mkdir_p(File.join(folder, "skills", name))
+        File.write(File.join(folder, "skills", name, "SKILL.md"), "---\ndescription: Does #{name}.\n---\nSteps.\n")
+      end
+      FileUtils.mkdir_p(File.join(profile, "prompts"))
+      File.write(File.join(profile, "prompts", "review.md"), "Review $1 with care.\n")
+
+      app.initialize!
+      app.response_to(app.prompt(app.new_session(work), "/review follow.rb"))
+      request = server.requests.last.json
+
+      assert_includes JSON.generate(request.fetch("system")), "<name>of-work</name>"
+      refute_includes JSON.generate(request.fetch("system")), "of-default"
+      assert_includes JSON.generate(request.fetch("messages")), "Review follow.rb with care."
+    end
+  end
+
   def now = Process.clock_gettime(Process::CLOCK_MONOTONIC)
 
   def text_reply(*pieces) = FakeLLM.reply(FakeLLM.text_events(*pieces))

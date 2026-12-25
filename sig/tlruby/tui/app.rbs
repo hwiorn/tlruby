@@ -194,9 +194,10 @@ module TLRuby
       def attach: (String says) { (Agent::Cancel cancel) -> Paste::Taken } -> void
       def reading: (String says) { (Agent::Cancel cancel) -> void } -> void
       def warn_of_images: (String marked) -> void
-      def send_prompts: (Array[Array[String | Paste::found]] prompts) -> void
+      def send_prompts: (Array[Array[String | Paste::found]] prompts, ?first: Array[Array[LLM::Text | LLM::Image]],
+                         ?not_before: Time?) -> void
       def opened: (Array[String | Paste::found] parts, ?Agent::Cancel? cancel) -> String
-      def content_of: (String marked) -> Array[LLM::Text | LLM::Image]
+      def content_of: (String marked) -> Array[LLM::Text | LLM::Image]?
       def reply: (Symbol | String name, Array[Symbol] modifiers) -> void
       def choose_answer: (Question question, Array[String] found) -> void
       def content: (Integer width, Integer under, Integer room) -> [Array[Ratatui::Line], [Integer, Integer]?]

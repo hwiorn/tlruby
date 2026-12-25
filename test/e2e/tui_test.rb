@@ -1344,6 +1344,110 @@ class TUIEndToEndTest < Minitest::Test
     end
   end
 
+  def lay_review_template(home) = lay(home, ".tlruby/agent/prompts/review.md", "Review $1 with care.\n")
+
+  def test_a_template_queued_during_a_wait_is_filled_in_once_after_the_resumed_request
+    with_resources do |home, project|
+      lay_review_template(home)
+      replies = [limited(6), says("after-the-limit"), says("noted")]
+      with_screen(*replies, home: home, project: project) do |screen, server|
+        ready(screen)
+        ask(screen, "hello")
+        screen.wait_for("esc to stop waiting")
+        screen.type("/review follow.rb\e\r")
+        screen.wait_for("Follow-up: /review follow.rb")
+        answered(screen, "after-the-limit")
+        answered(screen, "noted")
+
+        assert_equal "hello", said(server.requests[1])
+        assert_equal "Review follow.rb with care.", said(server.requests[2]).strip
+        assert_equal 1, server.requests[2].json.to_json.scan("Review follow.rb with care.").size
+        quit(screen)
+      end
+    end
+  end
+
+  def test_a_paused_session_is_asked_about_before_the_command_lines_message_goes_out
+    with_resources do |home, project|
+      stop_for_billing(home, project)
+      lay_review_template(home)
+      args = ["--continue", "/review follow.rb"]
+      with_screen(says("gone-on"), says("noted"), args: args, home: home, project: project) do |screen, server|
+        screen.wait_for("Go on from where it stopped?")
+
+        assert_empty server.requests, "the command line's message went out before the answer"
+        screen.type("y")
+        answered(screen, "gone-on")
+        answered(screen, "noted")
+
+        assert_equal "hello", said(server.requests[0])
+        assert_equal "Review follow.rb with care.", said(server.requests[1]).strip
+        quit(screen)
+      end
+    end
+  end
+
+  def test_no_and_esc_at_a_paused_session_still_send_the_command_lines_message
+    { "n" => "n", "esc" => :esc }.each do |name, answer|
+      with_kept_folders do |home, project|
+        stop_for_billing(home, project)
+        with_screen(args: ["--continue", "and then"], home: home, project: project) do |screen, server|
+          screen.wait_for("Go on from where it stopped?")
+          answer.is_a?(Symbol) ? screen.key(answer) : screen.type(answer)
+          answered(screen, "ok")
+
+          assert_equal [1, "and then"], [server.requests.size, said(server.requests.last)], name
+          quit(screen)
+        end
+      end
+    end
+  end
+
+  def test_the_start_asks_about_trust_then_shows_the_list_then_asks_about_the_pause
+    with_resources do |home, project|
+      stop_for_billing(home, project)
+      lay_skill(project, ".tlruby/skills", "deploy")
+      # Before -r, which would take a word after it for the session's name.
+      args = ["after all", "-r"]
+      with_screen(says("gone-on"), says("noted"), args: args, home: home, project: project) do |screen, server|
+        screen.wait_for("will be used.", "the question of trust was not asked")
+
+        refute_includes screen.text, "Resume session"
+        screen.key(:esc)
+        screen.wait_for("Resume session", "Esc at the question of trust skipped the list")
+        screen.wait_gone("will be used.")
+        refute_includes screen.text, "Go on from where it stopped?"
+        screen.key(:enter)
+        screen.wait_for("Go on from where it stopped?")
+
+        assert_empty server.requests
+        screen.type("y")
+        answered(screen, "gone-on")
+        answered(screen, "noted")
+
+        assert_equal "after all", said(server.requests.last)
+        quit(screen)
+      end
+    end
+  end
+
+  def test_ctrl_c_and_ctrl_d_at_the_question_of_trust_leave_the_program_with_and_without_r
+    [[], ["-r"]].product(%i[ctrl_c ctrl_d]).each do |args, key|
+      with_resources do |home, project|
+        lay_skill(project, ".tlruby/skills", "deploy")
+        with_screen(args: ["hi", *args], home: home, project: project) do |screen, server|
+          screen.wait_for("will be used.", "the question of trust was not asked")
+          screen.key(key)
+
+          assert_equal 0, left(screen), "#{key} #{args}"
+          assert_empty server.requests, "#{key} #{args}"
+          refute_includes screen.output, "Resume session", "#{key} #{args}"
+        end
+        refute_path_exists File.join(home, ".tlruby", "agent", "trust.json")
+      end
+    end
+  end
+
   def test_resume_of_a_paused_session_asks_too
     with_kept_folders do |home, project|
       stop_for_billing(home, project)
@@ -1731,6 +1835,66 @@ class TUIEndToEndTest < Minitest::Test
     end
   end
 
+  # One folder: what a profile keeps of skills, templates, their settings and
+  # the answer about a project is its own, not the default's.
+  def test_a_profiles_skills_templates_settings_and_trust_are_in_its_own_folder
+    with_resources do |home, project|
+      work = File.join(home, ".tlruby", "profiles", "work")
+      lay_skill(home, ".tlruby/agent/skills", "of-default")
+      lay_skill(work, "skills", "of-work")
+      lay_skill(work, "listed", "of-settings")
+      lay(work, "settings.json", JSON.generate("skills" => ["listed"]))
+      lay(work, "prompts/review.md", "Review $1 with care.\n")
+      lay_skill(project, ".tlruby/skills", "of-project")
+      args = ["--profile", "work"]
+      with_screen(says("one-done"), args: args, home: home, project: project) do |screen, server|
+        screen.wait_for("will be used.", "the question of trust was not asked")
+        screen.type(UP)
+        screen.key(:enter)
+        ask(screen, "/review follow.rb")
+        answered(screen, "one-done")
+        system = system_of(server.requests.last)
+
+        assert_equal "Review follow.rb with care.", said(server.requests.last).strip
+        %w[of-work of-settings of-project].each { |name| assert_includes system, "<name>#{name}</name>" }
+        refute_includes system, "of-default"
+        quit(screen)
+      end
+      assert_path_exists File.join(work, "trust.json")
+      refute_path_exists File.join(home, ".tlruby", "agent", "trust.json")
+    end
+  end
+
+  def test_import_pi_brings_skills_and_templates_that_the_next_start_offers
+    with_pi_folder do |home, project|
+      pi = File.join(home, ".pi", "agent")
+      lay_skill(File.join(pi, "skills"), ".", "notes")
+      lay(pi, "prompts/review.md", "Review $1 with care.\n")
+      with_screen(args: ["--import-pi"], home: home, project: project) do |screen, _server|
+        screen.wait_for("[x] skills", "--import-pi did not offer the skills")
+        screen.key(:enter)
+        screen.wait_for("Import sessions too?")
+        screen.key(:enter)
+
+        assert_equal 0, left(screen)
+      end
+      with_screen(says("one-done"), says("two-done"), home: home, project: project) do |screen, server|
+        ready(screen)
+        ask(screen, "/review follow.rb")
+        answered(screen, "one-done")
+
+        assert_equal "Review follow.rb with care.", said(server.requests.last).strip
+        assert_includes system_of(server.requests.last), "<name>notes</name>"
+        ask(screen, "/skill:notes")
+        screen.key(:enter)
+        answered(screen, "two-done")
+
+        assert_includes said(server.requests.last), "Steps of notes."
+        quit(screen)
+      end
+    end
+  end
+
   def test_import_pi_asks_reports_and_ends
     with_pi_folder do |home, project|
       with_screen(args: ["--import-pi"], home: home, project: project) do |screen, server|
@@ -1777,6 +1941,34 @@ class TUIEndToEndTest < Minitest::Test
           ready(screen)
           screen.type("\x16")
           screen.wait_for("The model claude-opus-5-5 cannot read images. Delete [image #1]")
+
+          assert_empty server.requests
+          quit(screen)
+        end
+      end
+    end
+  end
+
+  # ledger: REQ-TUI-9 "이미지를 못 읽는 모델이면 보내기 전에 알림"
+  def test_a_model_chosen_after_a_picture_is_attached_is_named_when_it_reads_none
+    with_home do |home|
+      FileUtils.mkdir_p(File.join(home, ".tlruby", "agent"), mode: 0o700)
+      text_only = %w[claude-haiku-4-5 claude-haiku-4-5-20251001].to_h { |id| [id, { input: ["text"] }] }
+      File.write(File.join(home, ".tlruby", "agent", "models.json"),
+                 JSON.generate({ providers: { anthropic: { modelOverrides: text_only } } }), perm: 0o600)
+      with_picture_on_the_clipboard(png(4, 4)) do |env|
+        with_screen(env: env, home: home, cols: 120) do |screen, server|
+          ready(screen)
+          screen.type("\x16")
+          input_shows(screen, "[image #1]")
+          screen.type(CTRL_L)
+          screen.wait_for("claude-fable-5-1", "Ctrl+L opened no list")
+          screen.type("haiku-4-5")
+          screen.wait_gone("claude-fable-5-1")
+          screen.key(:enter)
+          screen.wait_for("The model claude-haiku-4-5 cannot read images. Delete [image #1]")
+          screen.type(CTRL_P)
+          screen.wait_for("The model claude-haiku-4-5-20251001 cannot read images. Delete [image #1]")
 
           assert_empty server.requests
           quit(screen)
@@ -1898,4 +2090,242 @@ class TUIEndToEndTest < Minitest::Test
 
   # The text of the message a request ends with.
   def said(request) = request.json.fetch("messages").last.fetch("content").filter_map { |block| block["text"] }.join
+
+  def system_of(request) = JSON.generate(request.json.fetch("system"))
+
+  # A home and a project, the project with a repository of its own so that no
+  # folder above it is looked into.
+  def with_resources
+    Dir.mktmpdir("tlruby-resources") do |base|
+      home, project = %w[home project].map { |name| File.join(base, name) }
+      FileUtils.mkdir_p([home, File.join(project, ".git")])
+      yield home, project
+    end
+  end
+
+  def lay(folder, path, content)
+    target = File.join(folder, path)
+    FileUtils.mkdir_p(File.dirname(target))
+    File.write(target, content)
+  end
+
+  def lay_skill(folder, path, name)
+    lay(folder, "#{path}/#{name}/SKILL.md", "---\ndescription: Does #{name}.\n---\nSteps of #{name}.\n")
+  end
+
+  # ledger: REQ-SKILL-4 reach
+  def test_templates_and_skills_are_filled_in_in_a_follow_up_and_built_in_names_win
+    with_resources do |home, project|
+      lay_skill(home, ".tlruby/agent/skills", "status")
+      lay(home, ".tlruby/agent/prompts/model.md", "Taken by a built-in.\n")
+      lay(home, ".tlruby/agent/prompts/review.md", "Review $1 with care.\n")
+      lay(home, ".tlruby/agent/skills/bare/SKILL.md", "No front matter.\n")
+      first = says("one-", "done", pause: 0.4)
+      with_screen(first, says("two-done"), says("three-done"), home: home, project: project) do |screen, server|
+        screen.wait_for("description is required", "a skill left out was not named with the reason")
+        screen.wait_for("/model is not offered", "a template named like a command was not named")
+        screen.wait_for("/skill:status", "a skill named like a command was not named")
+        ask(screen, "go")
+        screen.type("/review follow.rb\e\r")
+        screen.wait_for("Follow-up: /review follow.rb")
+        answered(screen, "two-done")
+
+        assert_equal "Review follow.rb with care.", said(server.requests.last).strip
+        ask(screen, "/status")
+        screen.wait_for("Skills: 1 (1 offered to the model,")
+        assert_equal 2, server.requests.size
+        ask(screen, "/skill:status now")
+        answered(screen, "three-done")
+
+        assert_includes said(server.requests.last), "Steps of status."
+        quit(screen)
+      end
+    end
+  end
+
+  # ledger: REQ-TRUST-1 reach
+  def test_the_question_comes_before_the_list_of_sessions_and_the_held_prompt
+    with_saved_session do |home, project|
+      FileUtils.mkdir_p(File.join(project, ".git"))
+      lay_skill(project, ".tlruby/skills", "deploy")
+      with_screen(says("held-done"), args: ["-r", "--verbose", "/deploy held"], home: home,
+                                     project: project) do |screen, server|
+        screen.wait_for("→ No", "the question was not asked")
+        refute_includes screen.text, "Resume session"
+        screen.type(UP)
+        screen.wait_for("→ Yes")
+        screen.key(:enter)
+        screen.wait_for("parser work", "no list of sessions after the question")
+        assert_empty server.requests
+        screen.key(:enter)
+        answered(screen, "held-done")
+
+        assert_includes said(server.requests.last), "Steps of deploy."
+        assert said(server.requests.last).end_with?("</skill>\n\nheld")
+        quit(screen)
+      end
+    end
+  end
+
+  # ledger: REQ-SKILL-3 reach
+  def test_a_skill_of_the_user_is_offered_to_the_model_and_runs_by_its_name
+    with_resources do |home, project|
+      lay_skill(home, ".tlruby/agent/skills", "pdf")
+      with_screen(says("one-done"), says("two-done"), home: home, project: project) do |screen, server|
+        ready(screen)
+        ask(screen, "/skill:pdf report.pdf")
+        answered(screen, "one-done")
+
+        assert_includes system_of(server.requests.last), "<name>pdf</name>"
+        refute_includes system_of(server.requests.last), "Steps of pdf."
+        assert_match(/\A<skill name="pdf" location=.*Steps of pdf.\n<\/skill>\n\nreport.pdf\z/m,
+                     said(server.requests.last))
+        ask(screen, "/pdf other.pdf")
+        answered(screen, "two-done")
+
+        assert_includes said(server.requests.last), "Steps of pdf."
+        assert said(server.requests.last).end_with?("</skill>\n\nother.pdf")
+        quit(screen)
+      end
+    end
+  end
+
+  # ledger: REQ-SKILL-4 reach
+  def test_a_prompt_template_is_filled_in_with_its_arguments
+    with_resources do |home, project|
+      lay(home, ".tlruby/agent/prompts/review.md", "---\ndescription: Reviews a file\n---\nReview $1 with care.\n")
+      with_screen(says("one-done"), home: home, project: project) do |screen, server|
+        ready(screen)
+        ask(screen, "/review main.rb")
+        answered(screen, "one-done")
+
+        assert_equal "Review main.rb with care.", said(server.requests.last).strip
+        quit(screen)
+      end
+    end
+  end
+
+  # ledger: REQ-TRUST-1 reach, REQ-SKILL-5 reach
+  def test_a_new_project_is_asked_about_once_and_its_skills_are_used_after_yes
+    with_resources do |home, project|
+      lay_skill(project, ".tlruby/skills", "deploy")
+      lay_skill(project, ".claude/skills", "lint")
+      with_screen(says("one-done"), args: ["held question"], home: home, project: project) do |screen, server|
+        screen.wait_for("Its skills and prompt templates will be used.", "the question was not asked")
+        screen.wait_for("→ No", "the question does not start at No")
+        assert_empty server.requests
+        screen.type(UP)
+        screen.wait_for("→ Yes")
+        screen.key(:enter)
+        answered(screen, "one-done")
+
+        assert_includes system_of(server.requests.last), "<name>deploy</name>"
+        assert_includes system_of(server.requests.last), "<name>lint</name>"
+        assert_equal "held question", said(server.requests.last)
+        quit(screen)
+      end
+      with_screen(says("two-done"), home: home, project: project) do |screen, server|
+        ready(screen)
+        ask(screen, "/deploy now")
+        answered(screen, "two-done")
+
+        assert_includes said(server.requests.last), "Steps of deploy."
+        refute_includes screen.output, "will be used."
+        quit(screen)
+      end
+    end
+  end
+
+  # ledger: REQ-TRUST-1 reach
+  def test_an_enter_typed_at_once_trusts_nothing_and_esc_keeps_no_answer
+    with_resources do |home, project|
+      lay_skill(project, ".tlruby/skills", "deploy")
+      with_screen(says("one-done"), home: home, project: project) do |screen, server|
+        screen.wait_for("→ No", "the question was not asked")
+        screen.key(:esc)
+        screen.wait_gone("→ No")
+        ask(screen, "hi")
+        answered(screen, "one-done")
+
+        refute_includes system_of(server.requests.last), "<name>deploy</name>"
+        quit(screen)
+      end
+      with_screen(says("two-done"), home: home, project: project) do |screen, server|
+        screen.wait_for("→ No", "Esc kept an answer")
+        screen.key(:enter)
+        ask(screen, "hi")
+        answered(screen, "two-done")
+
+        refute_includes system_of(server.requests.last), "<name>deploy</name>"
+        quit(screen)
+      end
+      with_screen(says("three-done"), home: home, project: project) do |screen, server|
+        ready(screen)
+        ask(screen, "hi")
+        answered(screen, "three-done")
+
+        refute_includes screen.output, "will be used."
+        refute_includes system_of(server.requests.last), "<name>deploy</name>"
+        quit(screen)
+      end
+    end
+  end
+
+  # ledger: REQ-SKILL-6 reach
+  def test_the_skills_window_switches_a_skill_off_for_the_next_message
+    with_resources do |home, project|
+      lay_skill(home, ".tlruby/agent/skills", "pdf")
+      lay_skill(home, ".tlruby/agent/skills", "notes")
+      with_screen(says("one-done"), says("two-done"), home: home, project: project) do |screen, server|
+        ready(screen)
+        ask(screen, "/status")
+        screen.wait_for("Skills: 2 (2 offered to the model,", "/status does not show what skills add")
+        ask(screen, "hi")
+        answered(screen, "one-done")
+        ask(screen, "/skills")
+        screen.wait_for("characters in every prompt", "the window did not open")
+        screen.wait_for(/→.*\bnotes\b/)
+        3.times { screen.type(" ") }
+        screen.wait_for(/→.*\bnotes\b.*\boff\b/, "the skill was not switched off")
+        screen.key(:esc)
+        screen.wait_for("prompt cache is made anew once", "the change was not said")
+        ask(screen, "/notes")
+        screen.wait_for("skill notes is off", "an off skill was run")
+        ask(screen, "hi again")
+        answered(screen, "two-done")
+
+        assert_equal 2, server.requests.size
+        assert_includes system_of(server.requests.last), "<name>pdf</name>"
+        refute_includes system_of(server.requests.last), "<name>notes</name>"
+        assert_equal({ "notes" => "off" },
+                     JSON.parse(File.read(File.join(home, ".tlruby/agent/settings.json"))).fetch("skillOverrides"))
+        quit(screen)
+      end
+    end
+  end
+
+  # ledger: REQ-SKILL-6 reach
+  def test_the_skills_window_moves_a_deleted_skill_to_the_trash
+    with_resources do |home, project|
+      lay_skill(home, ".tlruby/agent/skills", "pdf")
+      with_screen(home: home, project: project) do |screen, server|
+        ready(screen)
+        ask(screen, "/skills")
+        screen.wait_for(/→.*\bpdf\b/, "the window did not open")
+        screen.key(:delete)
+        screen.wait_for("Move the skill pdf to the trash?", "no question")
+        screen.type("y")
+        screen.wait_for("Skills: 0", "the skill stayed")
+        screen.key(:esc)
+        screen.wait_gone("Skills: 0")
+        ask(screen, "hi")
+        answered(screen, "ok")
+
+        refute_includes system_of(server.requests.last), "<name>pdf</name>"
+        refute_path_exists File.join(home, ".tlruby/agent/skills/pdf")
+        assert_equal 1, Dir.glob("*/pdf/SKILL.md", base: File.join(home, ".tlruby/agent/trash")).size
+        quit(screen)
+      end
+    end
+  end
 end

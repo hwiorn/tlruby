@@ -23,6 +23,8 @@ module TLRuby
       def open_branches: () -> void
       # Opens the list of the user's messages to go back to.
       def open_rewind: () -> void
+      # Opens /skills.
+      def open_skills: () -> void
       # What the program is running with, or nil before it runs.
       def about: () -> BuiltinCommands::About?
       # What /usage says of a usage limit that is waited out, or nil.
@@ -50,11 +52,12 @@ module TLRuby
         attr_reader context_window: Integer?
         attr_reader folder: String
         attr_reader instructions: String?
+        attr_reader skills: String?
 
         def self.new: (provider: String, model: String, thinking: String?, key_source: String?, context_window: Integer?,
-                       folder: String, instructions: String?) -> instance
+                       folder: String, instructions: String?, skills: String?) -> instance
 
-        def with: (?context_window: Integer?, ?instructions: String?) -> instance
+        def with: (?context_window: Integer?, ?instructions: String?, ?skills: String?) -> instance
       end
 
       @commands: Commands

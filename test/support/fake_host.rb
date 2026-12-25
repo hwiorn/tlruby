@@ -21,7 +21,7 @@ class FakeHost
     @opened = []
     @about = TLRuby::TUI::BuiltinCommands::About.new(
       provider: "anthropic", model: "claude-opus-5-5", thinking: "high", key_source: "ANTHROPIC_API_KEY",
-      context_window: 1_000_000, folder: "/work", instructions: "Context files: /work/AGENTS.md"
+      context_window: 1_000_000, folder: "/work", instructions: "Context files: /work/AGENTS.md", skills: nil
     )
   end
 
@@ -69,7 +69,7 @@ class FakeHost
     @calls << [:compact, instructions]
   end
 
-  %i[new_session open_sessions open_thinking open_forks open_branches open_rewind quit].each do |name|
+  %i[new_session open_sessions open_thinking open_forks open_branches open_rewind open_skills quit].each do |name|
     define_method(name) { @calls << [name] }
   end
 end

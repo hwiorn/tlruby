@@ -2,11 +2,13 @@ module TLRuby
   module TUI
     class App
       class Window
-        attr_reader picker: Picker | SessionBrowser
+        attr_reader picker: Picker | SessionBrowser | SkillsWindow
         attr_reader choose: ^(untyped value) -> void # untyped: what an item of the list stands for
         attr_reader again: String?
+        attr_reader left: (^() -> void)?
+        attr_reader quits: bool
 
-        def initialize: (Picker | SessionBrowser picker, ^(untyped value) -> void choose, String? again) -> void # untyped: as above
+        def initialize: (Picker | SessionBrowser | SkillsWindow picker, ^(untyped value) -> void choose, String? again, (^() -> void)? left, bool quits) -> void # untyped: as above
       end
 
       @browsing: SessionBrowser?
@@ -38,9 +40,10 @@ module TLRuby
       def menu_open?: () -> bool
       def close_menu: () -> void
       def leave_window: () -> void
-      def send_held_prompts: () -> void
+      def held_prompts: () -> Array[Array[String | Paste::found]]
       def open_history: () -> void
-      def choose: (Picker | SessionBrowser picker, ?again: String?) { (untyped value) -> void } -> void # untyped: what an item stands for
+      def choose: (Picker | SessionBrowser | SkillsWindow picker, ?again: String?, ?left: (^() -> void)?, ?quits: bool) { (untyped value) -> void } -> void # untyped: what an item stands for
+      def quit_from_window: () -> void
       def window_key: (Symbol | String name, Array[Symbol] modifiers, String? typed) -> void
       def chosen: (Window window) -> void
       def attempt: () { () -> void } -> void
