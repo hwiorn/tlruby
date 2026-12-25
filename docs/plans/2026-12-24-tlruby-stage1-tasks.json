@@ -2220,6 +2220,63 @@
           "expect_output": "PROOF OK"
         }
       }
+    },
+    {
+      "id": "42",
+      "title": "diff 표시",
+      "acceptance": [
+        "edit과 write의 결과가 줄 번호와 색이 있는 diff로 보인다",
+        "명령 출력과 답 안의 diff에 색이 있다",
+        "색이 없는 터미널, 좁은 창, 다시 연 대화에서도 읽힌다"
+      ],
+      "depends_on": [],
+      "covers": [
+        "REQ-TUI-15"
+      ],
+      "layers": [
+        "user_contract",
+        "runtime_logic",
+        "wiring"
+      ],
+      "files": [
+        "lib/tlruby/tui/diff_view.rb",
+        "lib/tlruby/tui/transcript.rb",
+        "lib/tlruby/tui/markdown.rb",
+        "lib/tlruby/tui/theme.rb",
+        "lib/tlruby/tools/line_diff.rb",
+        "lib/tlruby/tools/edit_diff.rb",
+        "lib/tlruby/tools/write.rb",
+        "lib/tlruby/session/export/page.rb",
+        "sig/tlruby/tui/diff_view.rbs",
+        "docs/guide/screen.md",
+        "test/tui/diff_view_test.rb",
+        "test/e2e/diff_view_test.rb"
+      ],
+      "readiness": [
+        {
+          "command": "bin/test test/tui/diff_view_test.rb",
+          "expect_exit": 1,
+          "expect_output": "the diff view is missing"
+        }
+      ],
+      "verification": {
+        "boundary": {
+          "command": "bin/test test/tui/diff_view_test.rb",
+          "expect_output": "0 failures, 0 errors"
+        },
+        "blast_radius": {
+          "command": "bin/check",
+          "expect_output": "CHECK OK"
+        },
+        "wiring": {
+          "command": "bin/test test/e2e/diff_view_test.rb",
+          "expect_output": "0 failures, 0 errors"
+        },
+        "direct_proof": {
+          "command": "script/proof 42",
+          "expect_output": "PROOF OK"
+        }
+      }
     }
   ]
 }
