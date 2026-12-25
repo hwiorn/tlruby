@@ -553,13 +553,13 @@ end
 
 ### 작업 23: 명령 목록과 퍼지 검색 창
 
-- 요구사항: REQ-CMD-1, REQ-CMD-2, REQ-FUZZY-1 (2026-12-25 추가)
+- 요구사항: REQ-CMD-1, REQ-CMD-2, REQ-CMD-3, REQ-CMD-4, REQ-FUZZY-1 (2026-12-25 추가)
 - 먼저 끝나야 하는 작업: 16
 - 파일: `lib/tlruby/fuzzy.rb`, `lib/tlruby/tui/app.rb`, `lib/tlruby/tui/commands.rb`, `lib/tlruby/tui/picker.rb`, `test/tui/commands_test.rb`, `test/tui/fuzzy_test.rb`, `test/e2e/tui_test.rb`
 - 만들 것: 명령을 등록하는 곳 하나를 두고 내장 명령, 스킬, 템플릿, 나중의 mod가 같이 쓴다. 목록 화면은 작업 16의 것을 쓴다.
-- 완료 조건: /로 명령을 고르고 Ctrl+R로 이전 입력을 띄엄띄엄 쳐서 찾는다
+- 완료 조건: /로 명령을 고르고 Ctrl+R로 이전 입력을 띄엄띄엄 쳐서 찾는다. /usage와 /status가 쓴 양과 상태를 보여 주고 /rewind가 이전 메시지 입력으로 되돌린다
 - 먼저 실패할 시험의 문구: `the command list did not open`
-- 검증: `bin/test test/tui/commands_test.rb test/tui/fuzzy_test.rb`, `bin/check`, `bin/test test/e2e/tui_test.rb`, `script/proof 23`
+- 검증: `bin/test test/tui/commands_test.rb test/tui/fuzzy_test.rb test/tui/rewind_test.rb`, `bin/check`, `bin/test test/e2e/tui_test.rb`, `script/proof 23`
 
 ### 작업 24: 스킬, 프롬프트 템플릿, 프로젝트 신뢰
 

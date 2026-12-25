@@ -1,0 +1,8 @@
+# tlruby 명령 목록 requirements
+# 원장: docs/requirements/2026-12-24-tlruby-stage1.ledger.json
+
+# REQ-CMD-3
+default usage-and-status: 대화 중이거나 막 시작했다 AND /usage나 /status를 실행한다 → /usage는 모델별 토큰, 캐시, 비용과 문맥이 찬 정도를, /status는 버전, 모델, 생각 수준, 키를 읽은 곳, 폴더, 세션, 읽은 지침 파일을 보여 주고 모델에 요청하지 않는다
+
+# REQ-CMD-4
+default rewind: 보낸 메시지가 있는 대화다 AND /rewind를 실행하고 메시지를 고른다 → 그 메시지를 보내기 전으로 대화가 돌아가고 그 글이 입력창에 들어오며, 되돌린 대화는 세션에 남고 파일은 바뀌지 않는다
