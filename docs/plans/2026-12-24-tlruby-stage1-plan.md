@@ -563,13 +563,14 @@ end
 
 ### 작업 24: 스킬, 프롬프트 템플릿, 프로젝트 신뢰
 
-- 요구사항: REQ-SKILL-3, REQ-SKILL-4, REQ-TRUST-1 (2026-12-25 추가)
+- 요구사항: REQ-SKILL-3, REQ-SKILL-4, REQ-TRUST-1, REQ-SKILL-5 (2026-12-25 추가)
 - 먼저 끝나야 하는 작업: 23
 - 파일: `lib/tlruby/skills.rb`, `lib/tlruby/prompt_templates.rb`, `lib/tlruby/project_trust.rb`, `lib/tlruby/resource_files.rb`, `lib/tlruby/cli/choice.rb`, `lib/tlruby/tui/app.rb`, `test/skills_test.rb`, `test/prompt_templates_test.rb`, `test/project_trust_test.rb`, `test/e2e/tui_test.rb`
 - 만들 것: 신뢰를 묻는 창에는 실제로 읽을 폴더를 보여 준다. print와 JSON, ACP에서는 묻지 않고 쓰지 않는다.
 - 완료 조건: Pi 형식의 스킬과 템플릿이 목록에 나오고, 프로젝트의 것은 신뢰한 뒤에만 쓴다
 - 먼저 실패할 시험의 문구: `the skill was not offered`
 - 검증: `bin/test test/skills_test.rb test/prompt_templates_test.rb test/project_trust_test.rb`, `bin/check`, `bin/test test/e2e/tui_test.rb`, `script/proof 24`
+- 2026-12-25 추가: 신뢰한 프로젝트의 .claude/skills는 저절로, ~/.claude/skills는 설정에서 켰을 때 인식한다. 더하는 파일: `lib/tlruby/config.rb`
 
 ### 작업 25: 대화 요약과 이어 가기
 
@@ -593,13 +594,14 @@ end
 
 ### 작업 27: 화면 자리와 효과의 교체 구조
 
-- 요구사항: REQ-SLOT-1, REQ-SLOT-2 (2026-12-25 추가)
+- 요구사항: REQ-SLOT-1, REQ-SLOT-2, REQ-HOOK-1 (2026-12-25 추가)
 - 먼저 끝나야 하는 작업: 21, 23
 - 파일: `lib/tlruby/plugin.rb`, `lib/tlruby/kernel.rb`, `lib/tlruby/tui/app.rb`, `lib/tlruby/tui/slots.rb`, `lib/tlruby/tui/effects.rb`, `test/tui/slots_test.rb`, `test/e2e/tui_test.rb`
 - 만들 것: 내장 입력창, 대화, 상태 줄, 효과도 같은 방법으로 등록한다. 교체한 것과 상관없이 Esc 중단과 Ctrl+C 두 번 종료가 동작한다. mod 파일 읽기는 2단계다.
 - 완료 조건: 플러그인이 자리, 내장 화면, 효과, 루비를 바꾸고 내리면 원래대로 돌아온다
 - 먼저 실패할 시험의 문구: `the slot was not drawn`
-- 검증: `bin/test test/tui/slots_test.rb`, `bin/check`, `bin/test test/e2e/tui_test.rb`, `script/proof 27`
+- 검증: `bin/test test/tui/slots_test.rb test/pi_hooks_test.rb`, `bin/check`, `bin/test test/e2e/tui_test.rb`, `script/proof 27`
+- 2026-12-25 추가: 플러그인 훅이 Pi의 이벤트 이름과 값을 따른다. 더하는 파일: `lib/tlruby/hooks.rb`, `lib/tlruby/registrations.rb`, `lib/tlruby/agent/loop.rb`, `test/pi_hooks_test.rb`
 
 ### 작업 28: 셸 명령과 줄바꿈 잇기
 
@@ -654,3 +656,12 @@ end
 - 완료 조건: 일시적인 오류는 약 10분까지 다시 시도하고, 사용 한도는 풀리는 시각에 스스로 이어 가며, 닫았다 열면 확인받고 이어 간다
 - 먼저 실패할 시험의 문구: `usage limit`
 - 검증: `bin/test test/agent_limit_test.rb test/session_paused_test.rb`, `bin/check`, `bin/test test/e2e/tui_test.rb`, `script/proof 33`
+
+### 작업 34: Pi 폴더 인식과 Windows 단축키
+
+- 요구사항: REQ-PI-1, REQ-PI-2, REQ-PI-3, REQ-TUI-13 (2026-12-25 추가)
+- 파일: `lib/tlruby/pi_folder.rb`, `lib/tlruby/config.rb`, `lib/tlruby/models.rb`, `lib/tlruby/skills.rb`, `lib/tlruby/prompt_templates.rb`, `lib/tlruby/system_prompt.rb`, `lib/tlruby/instructions.rb`, `lib/tlruby/session/list.rb`, `lib/tlruby/cli.rb`, `lib/tlruby/cli/choice.rb`, `lib/tlruby/cli/live.rb`, `lib/tlruby/tui/keybindings.rb`, `test/pi_folder_test.rb`, `test/pi_sessions_test.rb`, `test/pi_auth_test.rb`, `test/tui/keybindings_test.rb`, `test/e2e/tui_test.rb`, `test/e2e/print_mode_test.rb`
+- 만들 것: 작업 24 뒤에 한다. Pi 폴더를 찾고 읽는 곳은 하나로 두고, Pi 폴더에 쓰는 코드는 두지 않는다.
+- 완료 조건: Pi의 설정, 스킬, 세션, API 키를 읽기만 하며 쓰고, 새 데이터는 tlruby 폴더에만 남으며, Windows에서는 Pi의 Windows 키로 동작한다
+- 먼저 실패할 시험의 문구: `Pi's folder was not read`
+- 검증: `bin/test test/pi_folder_test.rb test/pi_sessions_test.rb test/pi_auth_test.rb test/tui/keybindings_test.rb`, `bin/check`, `bin/test test/e2e/tui_test.rb test/e2e/print_mode_test.rb`, `script/proof 34`

@@ -1224,13 +1224,15 @@
       "id": "24",
       "title": "스킬, 프롬프트 템플릿, 프로젝트 신뢰",
       "acceptance": [
-        "Pi 형식의 스킬과 템플릿이 목록에 나오고, 프로젝트의 것은 신뢰한 뒤에만 쓴다"
+        "Pi 형식의 스킬과 템플릿이 목록에 나오고, 프로젝트의 것은 신뢰한 뒤에만 쓴다",
+        "신뢰한 프로젝트의 .claude/skills는 저절로, ~/.claude/skills는 설정에서 켰을 때 인식한다"
       ],
       "depends_on": [],
       "covers": [
         "REQ-SKILL-3",
         "REQ-SKILL-4",
-        "REQ-TRUST-1"
+        "REQ-TRUST-1",
+        "REQ-SKILL-5"
       ],
       "layers": [
         "user_contract",
@@ -1247,7 +1249,8 @@
         "test/skills_test.rb",
         "test/prompt_templates_test.rb",
         "test/project_trust_test.rb",
-        "test/e2e/tui_test.rb"
+        "test/e2e/tui_test.rb",
+        "lib/tlruby/config.rb"
       ],
       "readiness": [
         {
@@ -1379,12 +1382,14 @@
       "id": "27",
       "title": "화면 자리와 효과의 교체 구조",
       "acceptance": [
-        "플러그인이 자리, 내장 화면, 효과, 루비를 바꾸고 내리면 원래대로 돌아온다"
+        "플러그인이 자리, 내장 화면, 효과, 루비를 바꾸고 내리면 원래대로 돌아온다",
+        "플러그인 훅이 Pi의 이벤트 이름과 값을 따른다"
       ],
       "depends_on": [],
       "covers": [
         "REQ-SLOT-1",
-        "REQ-SLOT-2"
+        "REQ-SLOT-2",
+        "REQ-HOOK-1"
       ],
       "layers": [
         "user_contract",
@@ -1398,7 +1403,11 @@
         "lib/tlruby/tui/slots.rb",
         "lib/tlruby/tui/effects.rb",
         "test/tui/slots_test.rb",
-        "test/e2e/tui_test.rb"
+        "test/e2e/tui_test.rb",
+        "lib/tlruby/hooks.rb",
+        "lib/tlruby/registrations.rb",
+        "lib/tlruby/agent/loop.rb",
+        "test/pi_hooks_test.rb"
       ],
       "readiness": [
         {
@@ -1409,7 +1418,7 @@
       ],
       "verification": {
         "boundary": {
-          "command": "bin/test test/tui/slots_test.rb",
+          "command": "bin/test test/tui/slots_test.rb test/pi_hooks_test.rb",
           "expect_output": "0 failures, 0 errors"
         },
         "blast_radius": {
@@ -1745,6 +1754,71 @@
         },
         "direct_proof": {
           "command": "script/proof 33",
+          "expect_output": "PROOF OK"
+        }
+      }
+    },
+    {
+      "id": "34",
+      "title": "Pi 폴더 인식과 Windows 단축키",
+      "acceptance": [
+        "Pi의 설정, 스킬, 세션, API 키를 읽기만 하며 쓰고, 새 데이터는 tlruby 폴더에만 남으며, Windows에서는 Pi의 Windows 키로 동작한다"
+      ],
+      "depends_on": [],
+      "covers": [
+        "REQ-PI-1",
+        "REQ-PI-2",
+        "REQ-PI-3",
+        "REQ-TUI-13"
+      ],
+      "layers": [
+        "user_contract",
+        "runtime_logic",
+        "storage_os",
+        "wiring"
+      ],
+      "files": [
+        "lib/tlruby/pi_folder.rb",
+        "lib/tlruby/config.rb",
+        "lib/tlruby/models.rb",
+        "lib/tlruby/skills.rb",
+        "lib/tlruby/prompt_templates.rb",
+        "lib/tlruby/system_prompt.rb",
+        "lib/tlruby/instructions.rb",
+        "lib/tlruby/session/list.rb",
+        "lib/tlruby/cli.rb",
+        "lib/tlruby/cli/choice.rb",
+        "lib/tlruby/cli/live.rb",
+        "lib/tlruby/tui/keybindings.rb",
+        "test/pi_folder_test.rb",
+        "test/pi_sessions_test.rb",
+        "test/pi_auth_test.rb",
+        "test/tui/keybindings_test.rb",
+        "test/e2e/tui_test.rb",
+        "test/e2e/print_mode_test.rb"
+      ],
+      "readiness": [
+        {
+          "command": "bin/test test/pi_folder_test.rb test/pi_sessions_test.rb test/pi_auth_test.rb test/tui/keybindings_test.rb",
+          "expect_exit": 1,
+          "expect_output": "Pi's folder was not read"
+        }
+      ],
+      "verification": {
+        "boundary": {
+          "command": "bin/test test/pi_folder_test.rb test/pi_sessions_test.rb test/pi_auth_test.rb test/tui/keybindings_test.rb",
+          "expect_output": "0 failures, 0 errors"
+        },
+        "blast_radius": {
+          "command": "bin/check",
+          "expect_output": "CHECK OK"
+        },
+        "wiring": {
+          "command": "bin/test test/e2e/tui_test.rb test/e2e/print_mode_test.rb",
+          "expect_output": "0 failures, 0 errors"
+        },
+        "direct_proof": {
+          "command": "script/proof 34",
           "expect_output": "PROOF OK"
         }
       }
