@@ -683,3 +683,12 @@ end
 - 완료 조건: 입력창 아래에 모델, 브랜치, 문맥 막대, 캐시, 비용, 한도를 보여 주는 내장 mod가 있고, 끄면 기본 한 줄로 돌아온다
 - 먼저 실패할 시험의 문구: `the branch is missing from the status area`
 - 검증: `bin/test test/mods/status_area_test.rb`, `bin/check`, `bin/test test/e2e/tui_test.rb`, `script/proof 36`
+
+### 작업 37: 세션 상세와 전체 기록
+
+- 요구사항: REQ-TUI-14 (2026-12-25 추가)
+- 파일: `lib/tlruby/tui/session_details.rb`, `lib/tlruby/tui/pickers.rb`, `lib/tlruby/tui/picker.rb`, `lib/tlruby/tui/menus.rb`, `lib/tlruby/session/list.rb`, `lib/tlruby/tui/conversation.rb`, `test/tui/session_details_test.rb`, `test/e2e/tui_test.rb`
+- 만들 것: 작업 35 뒤에 한다. 전체 기록은 작업 15의 스크롤백과 검색을 그대로 쓰고 지금 대화의 것과 섞이지 않게 따로 둔다.
+- 완료 조건: /resume 목록에서 세션을 펼쳐 정보와 마지막 대화를 보고, 전체 기록을 스크롤하고 검색한 뒤 열지 정한다
+- 먼저 실패할 시험의 문구: `the session's details were not shown`
+- 검증: `bin/test test/tui/session_details_test.rb`, `bin/check`, `bin/test test/e2e/tui_test.rb`, `script/proof 37`

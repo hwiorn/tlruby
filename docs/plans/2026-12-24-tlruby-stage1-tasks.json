@@ -1929,6 +1929,57 @@
           "expect_output": "PROOF OK"
         }
       }
+    },
+    {
+      "id": "37",
+      "title": "세션 상세와 전체 기록",
+      "acceptance": [
+        "/resume 목록에서 세션을 펼쳐 정보와 마지막 대화를 보고, 전체 기록을 스크롤하고 검색한 뒤 열지 정한다"
+      ],
+      "depends_on": [],
+      "covers": [
+        "REQ-TUI-14"
+      ],
+      "layers": [
+        "user_contract",
+        "runtime_logic",
+        "wiring"
+      ],
+      "files": [
+        "lib/tlruby/tui/session_details.rb",
+        "lib/tlruby/tui/pickers.rb",
+        "lib/tlruby/tui/picker.rb",
+        "lib/tlruby/tui/menus.rb",
+        "lib/tlruby/session/list.rb",
+        "lib/tlruby/tui/conversation.rb",
+        "test/tui/session_details_test.rb",
+        "test/e2e/tui_test.rb"
+      ],
+      "readiness": [
+        {
+          "command": "bin/test test/tui/session_details_test.rb",
+          "expect_exit": 1,
+          "expect_output": "the session's details were not shown"
+        }
+      ],
+      "verification": {
+        "boundary": {
+          "command": "bin/test test/tui/session_details_test.rb",
+          "expect_output": "0 failures, 0 errors"
+        },
+        "blast_radius": {
+          "command": "bin/check",
+          "expect_output": "CHECK OK"
+        },
+        "wiring": {
+          "command": "bin/test test/e2e/tui_test.rb",
+          "expect_output": "0 failures, 0 errors"
+        },
+        "direct_proof": {
+          "command": "script/proof 37",
+          "expect_output": "PROOF OK"
+        }
+      }
     }
   ]
 }

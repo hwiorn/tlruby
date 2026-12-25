@@ -1,0 +1,5 @@
+# tlruby 세션 상세 requirements
+# 원장: docs/requirements/2026-12-24-tlruby-stage1.ledger.json
+
+# REQ-TUI-14
+default session-details: 저장된 세션이 여러 개 있다 AND /resume이나 -r로 목록을 열고 세션을 펼치거나 전체 기록을 연다 → 펼치면 id, 만든 때와 마지막으로 쓴 때, 폴더, 브랜치, 모델, 메시지 수, 비용과 마지막 대화 몇 줄이 보이고, 전체 기록 화면에서 도구 호출과 결과까지 스크롤하고 검색하며, 열기 전에는 지금 세션이 바뀌지 않는다
