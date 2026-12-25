@@ -12,11 +12,12 @@ class ClockedApp
 
   attr_reader :app, :draws, :motion, :time
 
-  def initialize(env = TRUECOLOR, strength: "subtle", cols: 80, rows: 24)
+  # +app+ goes to App as it is: a clipboard of the test's, or no mouse.
+  def initialize(env = TRUECOLOR, strength: "subtle", cols: 80, rows: 24, **app)
     @time = 100.0
     @motion = TLRuby::TUI::Motion.new(env, strength: strength)
     @app = TLRuby::TUI::App.new(cwd: "/tmp/project", model: MODEL, thinking: "high",
-                                motion: @motion, clock: -> { @time })
+                                motion: @motion, clock: -> { @time }, **app)
     @terminal = Ratatui::Terminal.test(cols, rows)
     @cols = cols
     @rows = rows

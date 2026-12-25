@@ -1,0 +1,70 @@
+module TLRuby
+  module TUI
+    def self.plain: (String text) -> String
+
+    # Text selected with the pointer in the conversation.
+    class Selection
+      # The block, the line in the block and the character in the line.
+      type position = [Integer, Integer, Integer]
+      # Where a stretch of text begins and ends.
+      type spot = [position, position]
+
+      class Mark
+        attr_reader row: Integer
+        attr_reader from: Integer
+        attr_reader upto: Integer
+
+        def self.new: (row: Integer, from: Integer, upto: Integer) -> Mark
+      end
+
+      MULTI_CLICK_SECONDS: Float
+      SCROLL_SECONDS: Float
+      CONTINUED: Array[Symbol]
+      WORD: Regexp
+
+      @scrollback: Scrollback
+      @width: ^(String) -> Integer
+      @anchor: spot?
+      @focus: spot?
+      @unit: Symbol
+      @dragged: bool
+      @pressed: bool
+      @clicks: Integer
+      @clicked: [spot, Float]?
+      @pointer: [Integer, Integer]
+      @rows: Array[Scrollback::Place]
+      @height: Integer
+      @way: Integer?
+      @scroll_at: Float
+
+      def initialize: (Scrollback scrollback, width: ^(String) -> Integer) -> void
+      def press: (Integer column, Integer row, Float now, Array[Scrollback::Place] rows, Integer height) -> bool
+      def drag: (Integer column, Integer row, Float now) -> bool
+      def release: () -> String?
+      def pressed?: () -> bool
+      def active?: () -> bool
+      def clear: () -> bool
+      def due: () -> Float?
+      def tick: (Float now) -> bool
+      def drawn: (Array[Scrollback::Place] rows) -> void
+      def scrolled: (Array[Scrollback::Place] rows) -> void
+      def marks: (Array[Scrollback::Place] rows) -> Array[Mark]
+      def text: () -> String?
+
+      private
+
+      def range: () -> spot?
+      def point: (Integer column, Integer row) -> spot?
+      def character: (Scrollback::Shown shown, Integer column) -> [Integer, Integer]
+      def unit_at: (spot point) -> spot?
+      def word: (spot point) -> spot?
+      def paragraph: (spot point) -> spot?
+      def focus_on: (Integer column, Integer row) -> bool
+      def chosen: () -> spot?
+      def edge: (Float now) -> void
+      def pin: () -> void
+      def stop: () -> false
+      def column: (Scrollback::Shown shown, Integer at) -> Integer
+    end
+  end
+end

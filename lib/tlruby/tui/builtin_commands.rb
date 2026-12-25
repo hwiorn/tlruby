@@ -7,6 +7,7 @@
 
 require_relative "../fuzzy"
 require_relative "../session/store"
+require_relative "../usage"
 require_relative "commands"
 require_relative "pickers"
 
@@ -15,6 +16,11 @@ module TLRuby
     # tlruby's own commands. What needs the screen or the run is asked of the
     # host, which is App; see its interface in the signature.
     class BuiltinCommands
+      # What /status and /usage are told of the program: +key_source+ names
+      # where the API key was read from, never the key, +context_window+ is nil
+      # when it is not known, and +instructions+ lists the files that were read.
+      About = Data.define(:provider, :model, :thinking, :key_source, :context_window, :folder, :instructions)
+
       # Adds them all, but for the names in +without+, and returns what takes
       # them back. What App cannot do yet is left out, not offered.
       def self.register(commands, host, without: []) = new(commands, host, without).register
@@ -34,9 +40,10 @@ module TLRuby
                                               completions: ->(typed) { levels(typed) }) { |word| thinking(word) }
         plain("copy", "Copy last agent message to clipboard") { copy }
         add("name", "Set session display name") { |name| rename(name) }
-        plain("session", "Show session info and stats") { @host.notice(report) }
-        plain("hotkeys", "Show all keyboard shortcuts") { @host.show_hotkeys }
+        plain("usage", "Show tokens, cost and how full the context is") { show(usage_report) }
+        plain("status", "Show version, model, session and context files") { show(status_report) }
         plain("fork", "Create a new fork from a previous user message") { @host.open_forks }
+        plain("rewind", "Go back to before an earlier message of yours") { @host.open_rewind }
         plain("new", "Start a new session") { @host.new_session }
         add("compact", "Manually compact the session context") do |instructions|
           whole_host.compact(instructions.empty? ? nil : instructions)
@@ -119,8 +126,8 @@ module TLRuby
         text = last_answer(@host.session.branch)
         return @host.notice("No agent messages to copy yet.", :error) unless text
 
+        # The host says how it went, once the clipboard has answered.
         whole_host.copy(text)
-        @host.notice("Copied last agent message to clipboard")
       end
 
       # The text of the model's last message, past those that were stopped
@@ -163,44 +170,55 @@ module TLRuby
         name unless name.to_s.empty?
       end
 
-      # What /session shows, counted over every entry of the session.
-      def report
-        session = @host.session
-        messages = session.entries.filter_map { |entry| entry["message"] if entry["type"] == "message" }
-        name = session_name
-        info = ["Session Info", ""]
-        info << "Name: #{name}" if name
-        info.push("File: #{session.path || "In-memory"}", "ID: #{session.id}", "")
-        (info + counted(messages) + tokens(messages)).join("\n")
-      end
+      def show(text) = (@host.notice(text) if text)
 
-      def counted(messages)
-        roles = messages.map { |message| message["role"] }.tally
-        calls = messages.sum { |message| blocks(message["content"], "toolCall").size }
-        ["Messages", "Total: #{messages.size}", "User: #{roles.fetch("user", 0)}",
-         "Assistant: #{roles.fetch("assistant", 0)}",
-         "Tools: #{calls} calls, #{roles.fetch("toolResult", 0)} results", ""]
-      end
-
-      def tokens(messages)
-        used = messages.filter_map { |message| message["usage"] if message["usage"].is_a?(Hash) }
-        input, output, read, written = %w[input output cacheRead cacheWrite].map do |kind|
-          used.sum { |usage| usage[kind].to_i }
-        end #: [Integer, Integer, Integer, Integer]
-        sent = input + read + written
-        lines = ["Tokens", "Input: #{grouped(sent)}"]
-        if read.positive? || written.positive?
-          share = sent.zero? ? 0.0 : read * 100.0 / sent
-          lines << "  Cached: #{grouped(read)} (#{format("%.1f", share)}%)"
-          lines << "  Uncached: #{grouped(input + written)} (#{grouped(written)} written to cache)"
+      # What /usage shows: the tokens and cost of every model in the session
+      # file, and how much of its window the conversation takes. All of it is in
+      # memory; nothing is asked of a model or a service.
+      def usage_report
+        about = @host.about or return
+        used = Usage.by_model(@host.session.entries) { |provider, id, usage| @host.free_reply?(provider, id, usage) }
+        total = used.delete(nil) #: Usage::Tally
+        lines = ["Usage of this session"]
+        if used.empty?
+          lines << "No tokens used yet."
+        else
+          used.each { |name, tally| lines << "#{Picker.line(name.to_s)}: #{spent(tally)}" }
+          lines << "Total: #{spent(total)}"
         end
-        lines.push("Output: #{grouped(output)}", "Total: #{grouped(sent + output)}")
-        lines + cost(used)
+        lines.push(context_line(about.context_window)).join("\n")
       end
 
-      def cost(used)
-        total = used.sum { |usage| usage["cost"].is_a?(Hash) ? usage["cost"]["total"].to_f : 0.0 }
-        total.positive? ? ["", "Cost", "Total: $#{format("%.3f", total)}"] : []
+      def spent(tally)
+        counts = { "input" => tally.input, "output" => tally.output, "cache read" => tally.cache_read,
+                   "cache write" => tally.cache_write }
+        "#{"about " if tally.estimated?}" \
+          "#{counts.map { |kind, count| "#{kind} #{grouped(count)}" }.join(" · ")} · #{dollars(tally)}"
+      end
+
+      # An unknown price is said to be unknown, never counted as nothing.
+      def dollars(tally)
+        known = "$#{format("%.3f", tally.cost)}"
+        return known unless tally.unpriced?
+
+        tally.priced? ? "#{known} and an unknown cost" : "cost unknown"
+      end
+
+      def context_line(window)
+        held = Usage.in_context(@host.session.branch)
+        share = " (#{format("%.1f", held * 100.0 / window)}%)" if held && window
+        "Context: #{held ? "#{grouped(held)} tokens" : "not counted before a reply"}#{share}, " \
+          "#{window ? "window #{grouped(window)} tokens" : "window size unknown"}"
+      end
+
+      # What /status shows. Of the key it says only where it was read from.
+      def status_report
+        about = @host.about or return
+        session = @host.session
+        ["tlruby #{VERSION}", "Provider: #{about.provider}", "Model: #{about.model}",
+         "Thinking: #{about.thinking || "off"}", "API key: #{about.key_source || "unknown"}",
+         "Folder: #{about.folder}", "Session name: #{session_name || "none"}", "Session id: #{session.id}",
+         "Session file: #{session.path || "not saved"}", about.instructions || "Context files: none"].join("\n")
       end
 
       def grouped(number) = number.to_s.reverse.scan(/\d{1,3}/).join(",").reverse

@@ -1,0 +1,65 @@
+module TLRuby
+  module TUI
+    # The part of the screen that shows the conversation.
+    class Conversation
+      # What it wants done.
+      class Request
+        attr_reader kind: Symbol
+        attr_reader value: (String | Buttons::Press | [Integer, Integer] | Integer)?
+        attr_reader press: Buttons::Press?
+
+        def self.new: (kind: Symbol, ?value: (String | Buttons::Press | [Integer, Integer] | Integer)?, ?press: Buttons::Press?) -> Request
+
+        def initialize: (kind: Symbol, ?value: (String | Buttons::Press | [Integer, Integer] | Integer)?, ?press: Buttons::Press?) -> void
+      end
+
+      REDRAW: Request
+      SEARCH_SECONDS: Float
+      NEW_BELOW: String
+      SCROLLING: Hash[String, Symbol]
+      ACTIONS: Array[String]
+      BUTTON_STYLES: Hash[Symbol, Symbol]
+
+      @view: Scrollback
+      @mouse: Mouse
+      @query: String?
+      @search: Search?
+      @from: Integer
+      @revealed: bool
+
+      attr_reader transcript: Transcript
+
+      def initialize: (Effects effects, ?mouse: bool) -> void
+      def clear: () -> void
+      def rows: (Integer width, Integer height, ?at: Float?) -> Array[Array[Cells::run]]
+      def key: (Array[String] actions, String? typed) -> Request?
+      def given: (Integer width, Integer height, ?at: Float?) -> { width: Integer, height: Integer, entries: Array[Transcript::entry], rows: Array[Array[Cells::run]], top_line: Integer, unseen: bool }
+      def searching?: () -> bool
+      def open?: () -> bool
+      def dismiss: () -> Request?
+      def paste: (String text) -> Request?
+      def mouse: (Mouse::event event, Float now) -> Request?
+      def copied: (Buttons::Press press, Float now, ?reason: String?) -> void
+      def open_search: () -> Request
+      def tick: (Float now) -> bool
+      def due: (Float now) -> Float?
+
+      private
+
+      def monotonic: () -> Float
+      def scroll: (Array[String] actions) -> Request?
+      def copy_answer: () -> Request
+      def find_key: (Array[String] actions, String? typed) -> Request?
+      def closing?: (Array[String] actions) -> bool
+      def close_search: () -> Request
+      def look_for: (String query) -> Request
+      def step_to: (Symbol direction) -> Request
+      def reveal_first: (Search search) -> void
+      def new_below: (Integer width, Integer rows) -> [Integer, Range[Integer]]?
+      def found: (Array[Array[Cells::run]] rows, Array[Scrollback::Shown] shown) -> void
+      def search_box: (Array[Array[Cells::run]] rows, Integer width) -> void
+      def paint: (Array[Array[Cells::run]] rows, Integer index, Range[Integer] range, Symbol over) -> void
+      def put: (Array[Array[Cells::run]] rows, Integer index, Integer column, Array[Cells::run] over) -> void
+    end
+  end
+end

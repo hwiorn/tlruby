@@ -25,6 +25,9 @@ module TLRuby
       def open_sessions: () -> void
       def open_forks: () -> void
       def open_branches: () -> void
+      def open_rewind: () -> void
+      def about: () -> BuiltinCommands::About?
+      def free_reply?: (String provider, String id, LLM::Usage usage) -> bool
       def show_hotkeys: () -> void
 
       private
@@ -45,10 +48,10 @@ module TLRuby
       def load_sessions: (Picker picker, Session::List list) -> void
       def resume_at: (String path) -> void
       def fork_from: (String id) -> void
-      def go_back_to: (String id, String? current) -> void
+      def go_back_to: (String id, String? current, ?rewinding: bool) -> void
       def go_to_session: () { () -> Session::Store } -> void
       def take_up_session: (Session::Store session, Array[LLM::message] history, Agent::Loop agent,
-                            Array[Transcript::Entry] kept) -> void
+                            Array[Transcript::entry] kept) -> void
     end
   end
 end

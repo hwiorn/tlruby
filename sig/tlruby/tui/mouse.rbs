@@ -1,0 +1,70 @@
+module TLRuby
+  module TUI
+    # What the pointer does: the one place mouse events go to.
+    class Mouse
+      # Where things are on the screen. +conversation+ is the number of its rows,
+      # from the top; +indicator+ is a row and its columns.
+      class Areas
+        attr_reader conversation: Integer
+        attr_reader columns: Integer
+        attr_reader indicator: [Integer, Range[Integer]]?
+        attr_reader input: Range[Integer]?
+        attr_reader list: Range[Integer]?
+
+        def self.new: (conversation: Integer, columns: Integer, ?indicator: [Integer, Range[Integer]]?, ?input: Range[Integer]?, ?list: Range[Integer]?) -> Areas
+
+        def initialize: (conversation: Integer, columns: Integer, ?indicator: [Integer, Range[Integer]]?, ?input: Range[Integer]?, ?list: Range[Integer]?) -> void
+      end
+
+      # What the caller has to do. +kind+ is :redraw, :copy (value: the selected
+      # text), :press, :input_click (value: column and row), :list_click or
+      # :list_scroll (value: a row or a count).
+      class Result
+        attr_reader kind: Symbol
+        attr_reader value: (String | Buttons::Press | [Integer, Integer] | Integer)?
+
+        def self.new: (kind: Symbol, ?value: (String | Buttons::Press | [Integer, Integer] | Integer)?) -> Result
+
+        def initialize: (kind: Symbol, ?value: (String | Buttons::Press | [Integer, Integer] | Integer)?) -> void
+      end
+
+      class Frame
+        attr_reader marks: Array[Selection::Mark]
+        attr_reader buttons: Array[Buttons::Placement]
+
+        def self.new: (marks: Array[Selection::Mark], buttons: Array[Buttons::Placement]) -> Frame
+      end
+
+      type event = Hash[Symbol, untyped] # the gem's event hash, whose values differ by key
+
+      ALT_LINES: Integer
+      REDRAW: Result
+
+      @scrollback: Scrollback
+      @wheel: Wheel
+      @enabled: bool
+      @rows: Array[Scrollback::Place]
+      @areas: Areas?
+      @lines: Integer
+      @on_indicator: bool
+
+      attr_reader selection: Selection
+      attr_reader buttons: Buttons
+
+      def initialize: (Scrollback scrollback, width: ^(String) -> Integer, ?wheel: Wheel, ?enabled: bool) -> void
+      def clear: () -> void
+      def enabled?: () -> bool
+      def draw: (Array[Scrollback::Shown] shown, Areas areas) -> Frame
+      def handle: (event event, Float now) -> Result?
+      def settle: (Float now) -> bool
+      def due: () -> Float?
+
+      private
+
+      def turn: (Integer way, event event, Float now, Areas areas) -> Result
+      def down: (Integer column, Integer row, Float now, Areas areas) -> Result?
+      def up: (Integer column, Integer row, Areas areas) -> Result?
+      def indicator?: (Integer column, Integer row, Areas areas) -> bool
+    end
+  end
+end

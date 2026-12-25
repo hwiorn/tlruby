@@ -22,8 +22,10 @@ module TLRuby
                    "Set #{SKIP_VARIABLE}=1 to start without it; Shift+Enter is then not told from Enter.".freeze
       SIGNALS = %w[INT TERM HUP TSTP CONT WINCH].freeze
 
-      def initialize(env)
+      # +mouse+ is whether the pointer is asked for, as the settings say.
+      def initialize(env, mouse: false)
         @env = env
+        @mouse = mouse
         @terminal = nil #: Ratatui::Terminal?
         @lost = @asked = @enhanced = false
         @background = nil #: Symbol?
@@ -72,6 +74,8 @@ module TLRuby
           # Before anything else reads or draws.
           ask_keyboard(terminal, cooked) if @env[SKIP_VARIABLE].to_s.empty?
           terminal.enable_bracketed_paste
+          # Not every ratatui-rb can ask; closing the terminal undoes it.
+          terminal.enable_mouse(motion: :drag) if @mouse && terminal.respond_to?(:enable_mouse)
           opened = true
         ensure
           close unless opened
@@ -83,12 +87,23 @@ module TLRuby
         @terminal = nil
         discard_output if gone?
         begin
+          # What the pointer sent and was not read would reach the shell.
+          Ratatui::Events.read while @mouse && !@lost && Ratatui::Events.poll(0)
           terminal.show_cursor
         ensure
           terminal.close
         end
       rescue RuntimeError, IOError, SystemCallError
         # The terminal is gone, as after a hang-up: nothing is left to restore.
+      end
+
+      # Sends +sequence+ to the terminal as it is, such as one that sets its
+      # clipboard.
+      def write(sequence)
+        IO.console&.write(sequence)
+        IO.console&.flush
+      rescue SystemCallError, IOError
+        # A terminal that is gone takes nothing.
       end
 
       # One synchronized frame, or nothing while the terminal is lent.

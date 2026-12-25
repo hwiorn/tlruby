@@ -1,0 +1,158 @@
+module TLRuby
+  module TUI
+    # The rows of one conversation and the place in it that is looked at.
+    class Scrollback
+      # A name of a style, or a style object. It is stored and given back.
+      type style = Symbol | Ratatui::Style
+      type run = [String, style]
+      type row = Array[run]
+
+      # What makes the rows of a line at a width.
+      interface _Layout
+        def call: (Line line, Integer width) -> Array[row]
+      end
+
+      # One line of text before it is wrapped.
+      class Line < Data
+        attr_reader runs: Array[run]
+        attr_reader kind: Symbol
+        attr_reader indent: Integer
+
+        def initialize: (?runs: Array[run], ?kind: Symbol, ?indent: Integer) -> void
+        def self.new: (?runs: Array[run], ?kind: Symbol, ?indent: Integer) -> instance
+        def self.of: (String | Line line) -> Line
+        def text: () -> String
+
+        private
+
+        def self.safe: (String text) -> String
+      end
+
+      # One row on the screen, and which part of which line it shows.
+      class Shown < Data
+        attr_reader line: Integer
+        attr_reader row: Integer
+        attr_reader at: Integer
+        attr_reader lead: Integer
+        attr_reader length: Integer
+        attr_reader runs: row
+
+        def initialize: (line: Integer, row: Integer, at: Integer, lead: Integer, length: Integer, runs: row) -> void
+        def self.new: (line: Integer, row: Integer, at: Integer, lead: Integer, length: Integer, runs: row) -> instance
+      end
+
+      # Finished lines, compressed by the chunk.
+      class Store
+        # The kind of a line, how far it is set in, and for each run the number
+        # of its style and its bytes.
+        type meta = [Symbol, Integer, Array[Integer]]
+        type chunk = [Array[String], Array[meta]]
+
+        OPENED: Integer
+
+        attr_reader size: Integer
+
+        @packed: Array[[String, String]]
+        @texts: Array[String]
+        @metas: Array[meta]
+        @codes: Hash[style, Integer]
+        @values: Array[style]
+        @opened: Hash[Integer, chunk]
+
+        def initialize: () -> void
+        def push: (Line line) -> void
+        def line: (Integer index) -> Line
+        def texts: (Integer first, Integer count) -> Array[String]
+        def packed_bytes: () -> Integer
+        def opened: () -> Integer
+
+        private
+
+        def pack: () -> void
+        def open: (Integer number) -> chunk
+        def deflate: (String blob) -> String
+        def inflate_texts: (String blob) -> Array[String]
+        def code: (style value) -> Integer
+      end
+
+      # The place looked at: a line of a block, the character its top row starts
+      # with, and that row's number at the width it was read at.
+      class Anchor < Data
+        attr_reader block: Integer
+        attr_reader line: Integer
+        attr_reader at: Integer
+        attr_reader row: Integer
+        attr_reader width: Integer
+
+        def initialize: (block: Integer, line: Integer, at: Integer, row: Integer, width: Integer) -> void
+        def self.new: (block: Integer, line: Integer, at: Integer, row: Integer, width: Integer) -> instance
+      end
+
+      # One thing in the conversation that is not compressed yet.
+      class Block
+        attr_accessor lines: Array[Line]
+        attr_accessor open: bool
+
+        def initialize: (Array[Line] lines, bool open) -> void
+      end
+
+      CHUNK: Integer
+      OVERLAP: Integer
+      NOT_BLANK: Regexp
+
+      attr_reader revision: Integer
+      @width: Integer
+      @height: Integer
+
+      @layout: _Layout
+      @store: Store
+      @starts: Array[Integer]
+      @pending: Array[Block]
+      @anchor: Anchor?
+      @unseen: bool
+
+      def initialize: (_Layout layout) -> void
+      def clear: () -> void
+      def append: (Array[String | Line] lines, ?open: bool) -> Integer
+      def update: (Integer id, Array[String | Line] lines, ?from: Integer) -> void
+      def replace_first: (*Array[String | Line] blocks) -> void
+      def height_of: (Integer index) -> Integer
+      def close: (Integer id, ?Array[String | Line]? lines) -> void
+      def size: () -> Integer
+      def sealed: () -> Integer
+      def line: (Integer index) -> Line
+      def texts: (Integer first, Integer count) -> Array[String]
+      def packed_bytes: () -> Integer
+      def opened: () -> Integer
+      def resize: (Integer width, Integer height) -> void
+      def shown: () -> Array[Shown]
+      def visible: () -> Array[row]
+      def top_line: () -> Integer
+      def following?: () -> bool
+      def unseen?: () -> bool
+      def page_up: (?Integer count) -> void
+      def page_down: (?Integer count) -> void
+      def top: () -> void
+      def bottom: () -> void
+      def reveal: (Integer line, Integer at) -> void
+
+      private
+
+      def page: () -> Integer
+      def pending: (Integer id) -> Block
+      def arrived: (Integer id) -> void
+      def seal: () -> void
+      def locate: (Integer index) -> [Integer, Integer]
+      def first_line: (Integer id) -> Integer
+      def lines_in: (Integer id) -> Integer
+      def laid: (Integer index) -> Array[Shown]
+      def forward: (Integer index, Integer row, Integer count) -> Array[Shown]
+      def tail: (Integer count) -> Array[Shown]
+      def above: (Integer index, Integer row, Integer count) -> [Integer, Integer]
+      def position: () -> [Integer, Integer]?
+      def anchor_row: (Array[Shown] rows, Anchor anchor) -> Integer
+      def hold: (Integer index, Integer row) -> void
+      def settle: () -> void
+    end
+  end
+end

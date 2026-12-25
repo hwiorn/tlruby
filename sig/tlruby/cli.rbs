@@ -55,6 +55,7 @@ module TLRuby
       @app: TUI::App?
       @notices: TUI::Notices?
       @listing: String?
+      @instructions: String?
       @folder: String?
       @lookup: String?
 
@@ -66,7 +67,7 @@ module TLRuby
       private
 
       def introduce: () -> void
-      def show: (Array[String] prompts, String model, Modes::Print::Setup setup, motion: TUI::Motion)
+      def show: (Array[String] prompts, String model, Modes::Print::Setup setup, motion: TUI::Motion, mouse: bool)
                   { (^(String text) -> void notice) -> Live } -> Integer
       def load_config: () -> Config
       def run: (Config config, Session::Store session, Array[String] prompts, Array[LLM::Image] images,

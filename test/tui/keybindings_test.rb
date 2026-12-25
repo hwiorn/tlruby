@@ -47,7 +47,7 @@ class KeybindingsTest < Minitest::Test
 
   def test_names_each_key_of_the_terminal_as_pi_does
     keys = keybindings
-    { [:esc, []] => "app.interrupt", [:page_up, []] => "tui.editor.pageUp",
+    { [:esc, []] => "app.interrupt", [:page_up, []] => "tui.altScreen.pageUp",
       [:page_down, %i[ctrl]] => "tui.editor.pageDown", [:enter, %i[shift]] => "tui.input.newLine",
       [:enter, %i[alt]] => "app.message.followUp", [:up, %i[alt]] => "app.message.dequeue",
       ["]", %i[ctrl]] => "tui.editor.jumpForward", ["]", %i[ctrl alt]] => "tui.editor.jumpBackward",

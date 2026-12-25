@@ -445,7 +445,7 @@ class LogoTest < Minitest::Test
 
   # The cells of the row the user's words stand in.
   def said_by_the_user(clocked)
-    y = clocked.lines.index { |line| line.strip.delete_prefix("▌") == "hi" } or
+    y = clocked.lines.index { |line| line.strip.delete_suffix("copy").rstrip.delete_prefix("▌") == "hi" } or
       flunk "the message is not on the screen:\n#{clocked.lines.join("\n")}"
     [clocked.cell(0, y), clocked.cell(1, y)]
   end

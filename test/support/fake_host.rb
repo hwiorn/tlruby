@@ -4,19 +4,27 @@
 # The lists it opens are the real ones.
 
 require "tlruby/session/store"
+require "tlruby/tui/builtin_commands"
 require "tlruby/tui/pickers"
 
 class FakeHost
   attr_reader :calls, :notices, :opened
-  attr_accessor :session, :copy_failure
+  # +about+ is what /status and /usage are told of the program.
+  attr_accessor :session, :about
 
   def initialize(session = TLRuby::Session::Store.memory(cwd: "/work"))
     @session = session
     @calls = []
     @notices = []
     @opened = []
-    @copy_failure = nil
+    @about = TLRuby::TUI::BuiltinCommands::About.new(
+      provider: "anthropic", model: "claude-opus-5-5", thinking: "high", key_source: "ANTHROPIC_API_KEY",
+      context_window: 1_000_000, folder: "/work", instructions: "Context files: /work/AGENTS.md"
+    )
   end
+
+  # The one model here whose replies truly cost nothing.
+  def free_reply?(_provider, id, _usage) = id == "local-free"
 
   def notice(text, kind = :note)
     @notices << [text, kind]
@@ -52,8 +60,6 @@ class FakeHost
   end
 
   def copy(text)
-    raise @copy_failure if @copy_failure
-
     @calls << [:copy, text]
   end
 
@@ -61,7 +67,7 @@ class FakeHost
     @calls << [:compact, instructions]
   end
 
-  %i[new_session open_sessions open_thinking open_forks open_branches show_hotkeys quit].each do |name|
+  %i[new_session open_sessions open_thinking open_forks open_branches open_rewind quit].each do |name|
     define_method(name) { @calls << [name] }
   end
 end

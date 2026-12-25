@@ -1035,6 +1035,179 @@ class TUIEndToEndTest < Minitest::Test
     end
   end
 
+  # The left button pressed and let go on the column and row of the screen.
+  def click(screen, column, row)
+    screen.type("\e[<0;#{column + 1};#{row + 1}M")
+    screen.type("\e[<0;#{column + 1};#{row + 1}m")
+  end
+
+  # The column and row of the first place +text+ is on the screen.
+  def place_of(screen, text)
+    screen.lines.each_with_index do |line, row|
+      column = line.index(text)
+      return [column, row] if column
+    end
+    flunk "#{text.inspect} is not on the screen:\n#{screen.text}"
+  end
+
+  def counted_answer = (1..60).map { |number| "row-#{number}\n" }.join
+
+  # ledger: REQ-TUI-10 reach
+  def test_page_up_stays_where_it_is_read_while_an_answer_arrives
+    with_screen(says(counted_answer), says("came-later")) do |screen|
+      ready(screen)
+      ask(screen, "count")
+      answered(screen, "row-60")
+      ask(screen, "again")
+      screen.type("\e[5~")
+      screen.wait_gone("row-60")
+      screen.wait_for("New messages")
+
+      refute_includes screen.text, "came-later"
+      screen.type("\e[1;5F")
+      screen.wait_for("came-later")
+      screen.wait_gone("New messages")
+      quit(screen)
+    end
+  end
+
+  # ledger: REQ-TUI-11 reach
+  def test_ctrl_shift_f_searches_the_conversation
+    with_screen(says(counted_answer)) do |screen, server|
+      ready(screen)
+      ask(screen, "count")
+      answered(screen, "row-60")
+      screen.type("\e[102;6u")
+      screen.wait_for("Find:", "the search box did not open")
+      screen.type("row-7")
+      screen.wait_for("1/1", "the match was not counted")
+      screen.wait_for("row-7")
+      screen.key(:esc)
+      screen.wait_gone("Find:")
+
+      assert_equal 1, server.requests.size
+      quit(screen)
+    end
+  end
+
+  # ledger: REQ-MOUSE-1 reach
+  # ledger: REQ-MOUSE-2 reach
+  def test_the_copy_button_and_a_drag_reach_the_clipboard
+    with_clipboard("cat > 'TAKEN'") do |env, taken|
+      with_screen(says("alpha beta gamma"), env: env) do |screen|
+        ready(screen)
+        ask(screen, "say")
+        answered(screen, "alpha beta gamma")
+        screen.wait_until("the answer has no button") do
+          screen.lines.any? { |line| line.include?("alpha beta gamma") && line.include?("copy") }
+        end
+        _, row = place_of(screen, "alpha beta gamma")
+        click(screen, screen.lines.fetch(row).rindex("copy"), row)
+        screen.wait_for("copied", "the button did not say copied")
+
+        assert_equal "alpha beta gamma", File.read(taken)
+        column, row = place_of(screen, "beta")
+        screen.type("\e[<0;#{column + 1};#{row + 1}M")
+        screen.type("\e[<32;#{column + 4};#{row + 1}M")
+        screen.type("\e[<0;#{column + 4};#{row + 1}m")
+        screen.wait_until("the selection was not copied") { File.read(taken) == "beta" }
+        quit(screen)
+      end
+    end
+  end
+
+  def test_a_clipboard_program_that_hangs_holds_up_neither_keys_nor_leaving
+    with_clipboard("echo $$ >> 'TAKEN'; exec sleep 30") do |env, taken|
+      with_screen(says("the reply"), env: env) do |screen|
+        ready(screen)
+        ask(screen, "hello")
+        answered(screen, "the reply")
+        screen.wait_until("the answer has no button") do
+          screen.lines.any? { |line| line.include?("the reply") && line.include?("copy") }
+        end
+        _, row = place_of(screen, "the reply")
+        click(screen, screen.lines.fetch(row).rindex("copy"), row)
+        screen.wait_until("the clipboard program never started") { File.size?(taken) }
+        screen.type("typed meanwhile")
+        input_shows(screen, "typed meanwhile", within: 2)
+        screen.key(:ctrl_c)
+        screen.wait_until("Ctrl+C waited for the clipboard", within: 2) { screen.input_lines == [""] }
+        screen.wait_for("copy failed", "the button never said how it went", within: 10)
+        assert_includes screen.text, "gave no answer in 5.0 seconds"
+
+        screen.type("\x18")
+        screen.wait_until("the second clipboard program never started") { File.readlines(taken).size == 2 }
+        program = Integer(File.readlines(taken).last)
+        screen.key(:ctrl_d)
+        assert_equal 0, left(screen)
+        wait_until(2) { !group_alive?(program) }
+      end
+    end
+  end
+
+  # ledger: REQ-CMD-3 reach
+  def test_usage_and_status_answer_from_the_program
+    with_screen(says("counted")) do |screen, server|
+      ready(screen)
+      ask(screen, "count")
+      answered(screen, "counted")
+      ask(screen, "/usage")
+      screen.wait_for("Total: input", "/usage showed no total")
+
+      assert_includes screen.text, "anthropic/claude-opus-5-5: input"
+      assert_includes screen.text, "window 1,000,000 tokens"
+      ask(screen, "/status")
+      screen.wait_for("Session file:", "/status showed nothing")
+      assert_includes screen.text, "Model: claude-opus-5-5"
+      assert_equal 1, server.requests.size
+      quit(screen)
+    end
+  end
+
+  # ledger: REQ-CMD-4 reach
+  def test_rewind_takes_a_message_back_into_the_box
+    with_screen(says("one-done"), says("two-done")) do |screen, server|
+      ready(screen)
+      ask(screen, "first ask")
+      answered(screen, "one-done")
+      ask(screen, "/rewind")
+      screen.wait_for("Rewind to before a message", "the list did not open")
+      screen.key(:enter)
+      screen.wait_until("the message did not come back") { screen.input_lines == ["first ask"] }
+      screen.wait_gone("one-done")
+      screen.key(:enter)
+      answered(screen, "two-done")
+
+      assert_equal 1, server.requests.last.json.fetch("messages").size
+      quit(screen)
+    end
+  end
+
+  def test_a_session_that_cannot_be_taken_up_leaves_what_waited_in_the_box
+    with_screen(long_answer(400, pause: 0.05)) do |screen, _server, project|
+      unfinished = File.join(project, "unfinished.jsonl")
+      call = [{ type: "toolCall", id: "c1", name: "bash", arguments: { command: "ls" } }]
+      write_session(unfinished, header(File.realpath(project), id: "unfinished"),
+                    entry("message", "u1", nil, message: spoken_by("user", "list")),
+                    entry("message", "a1", "u1", message: { role: "assistant", content: call, timestamp: 1,
+                                                            stopReason: "toolUse", provider: "anthropic",
+                                                            model: "claude-opus-5-5", api: "anthropic-messages" }))
+      File.chmod(0o400, unfinished)
+      ready(screen)
+      ask(screen, "go on")
+      screen.wait_until("the run never started") { screen.text.include?("esc to interrupt") }
+      screen.type("and then this")
+      screen.type("\e\r")
+      screen.wait_for("Follow-up: and then this")
+      ask(screen, "/resume #{unfinished}")
+      screen.wait_until("what waited was lost") { screen.input_lines == ["and then this"] }
+
+      refute_includes screen.text, "Resumed session"
+      assert_includes screen.text, "cannot save"
+      quit(screen)
+    end
+  end
+
   # The text of the message a request ends with.
   def said(request) = request.json.fetch("messages").last.fetch("content").filter_map { |block| block["text"] }.join
 end

@@ -113,6 +113,20 @@ module TLRuby
         choose(Pickers.branches(rows)) { |id| go_back_to(id, current) }
       end
 
+      # The user's messages the model is still told, the newest first. Choosing
+      # one goes back to before it was sent, as choosing it in the tree does.
+      def open_rewind
+        kept = Session::Entry.context_entries(session.branch)
+        current = session.leaf_id
+        choose(Pickers.rewind(Session::Branches.user_messages(kept).reverse)) do |id|
+          go_back_to(id, current, rewinding: true)
+        end
+      end
+
+      def about = @live&.about
+
+      def free_reply?(provider, id, usage) = !!@live&.free_reply?(provider, id, usage)
+
       def show_hotkeys = notice(@keys.help.join("\n"))
 
       private
@@ -122,7 +136,9 @@ module TLRuby
       def close_menu
         if @window then leave_window
         elsif @search then @search = nil
-        else @completion.perform("tui.select.cancel", @editor)
+        elsif @completion.picker then @completion.perform("tui.select.cancel", @editor)
+        # The search of the conversation, or what is selected in it.
+        else @conversation.dismiss
         end
       end
 
@@ -269,31 +285,40 @@ module TLRuby
         notice("Forked to new session")
       end
 
-      def go_back_to(id, current)
+      def go_back_to(id, current, rewinding: false)
         live = @live or return
         leaf, said = Session::Branches.target(session.entries, id)
         return notice("Already at this point") if id == current && !said
 
         # What waited to be sent comes back to the box, as after an interrupt.
         stop_run(@task)
+        draft = @editor.text
         session, history, agent = live.go_back(leaf)
         take_up_session(session, history, agent, [])
-        @editor.replace(said) if said && @editor.text.strip.empty?
+        written = !draft.strip.empty?
+        # /rewind is asked for the message in the box; the tree keeps a draft.
+        if said && rewinding && written
+          @history.add(draft)
+          notice("What was in the input box is in the input history")
+        end
+        @editor.replace(said) if said && (rewinding || !written)
         notice("Navigated to selected point")
       end
 
       # Opens a session with the block, ends the run and goes on with that
-      # session. What was said while opening it stays in view.
+      # session. What was said while opening it stays in view. What waited to be
+      # sent comes back to the box when the run stops, and stays there when the
+      # session cannot be gone over to.
       def go_to_session
         live = @live or return
         mark = @transcript.mark
         store = yield
         warned = @transcript.since(mark)
-        @steering.clear
-        @follow_ups.clear
         stop_run(@task)
         mark = @transcript.mark
         session, history, agent = live.switch(store)
+        @steering.clear
+        @follow_ups.clear
         @editor.replace("")
         take_up_session(session, history, agent, warned + @transcript.since(mark))
       end
@@ -301,7 +326,7 @@ module TLRuby
       def take_up_session(session, history, agent, kept)
         @session = session
         @agent = agent
-        @transcript.clear
+        @conversation.clear
         @banner = @user = @outcome = @sessions = nil
         @parts = {}
         @tools.clear

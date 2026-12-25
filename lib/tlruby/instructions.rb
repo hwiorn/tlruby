@@ -122,6 +122,14 @@ module TLRuby
       IMPORT = /(?<!\S)@((?:\\ |[^\s\0])+)/
       # What opens and ends HTML comments, code spans and paragraphs.
       MARKS = /<!--|-->|`+|\n[ \t\r]*(?=\n)/
+      # What a mark is, by its first byte, and the kinds that are not runs of
+      # backticks, whose kind is their length.
+      BACKTICK = "`".ord
+      LESS_THAN = "<".ord
+      HYPHEN = "-".ord
+      COMMENT_OPEN = -1
+      COMMENT_END = -2
+      BLANK_LINE = 0
       FENCE = /\A[ \t]*(?:>[ \t]*)*(`{3,}(?=[^`]*\z)|~{3,})/
       LIST_ITEM = /\A {0,3}(?:[-*+]|\d{1,9}[.)])(?:\s|\z)/
       FRONT_MATTER = /\A---[ \t]*\r?\n(.*?)^---[ \t]*\r?$/m
@@ -479,49 +487,64 @@ module TLRuby
 
       # The text with a mark in place of each HTML comment and code span. It is
       # read once forward for its marks and once back to pair them, so that the
-      # time grows with the length of the text whatever it holds.
+      # time grows with the length of the text whatever it holds. A hostile file
+      # is mostly marks, so no mark costs a string.
       def without_spans(text)
-        marks = marks_of(text)
-        stops = stops_of(marks, text.bytesize)
-        kept = +""
+        froms, kinds = marks_of(text)
+        stops = stops_of(froms, kinds, text.bytesize)
+        # Pieces are moved as bytes: in characters, each move would read what
+        # is already kept again.
+        bytes = text.b
+        kept = "".b
         done = 0
-        marks.each_with_index do |(from, _), index|
+        froms.each_with_index do |from, index|
           stop = stops[index]
           next unless stop && from >= done
 
-          kept << text.byteslice(done, from - done).to_s << "`"
+          kept.bytesplice(kept.bytesize, 0, bytes, done, from - done)
+          kept << "`"
           done = stop
         end
-        kept << text.byteslice(done, text.bytesize - done).to_s
+        kept.bytesplice(kept.bytesize, 0, bytes, done, bytes.bytesize - done)
+        kept.force_encoding(text.encoding)
       end
 
-      # Each mark with the byte it starts at.
+      # The byte each mark starts at, and what it is: the length of a run of
+      # backticks, or one of the three others.
       def marks_of(text)
         scanner = StringScanner.new(text)
-        marks = [] #: Array[[Integer, String]]
-        while scanner.scan_until(MARKS)
-          mark = scanner.matched.to_s
-          marks << [scanner.pos - mark.bytesize, mark]
+        froms = [] #: Array[Integer]
+        kinds = [] #: Array[Integer]
+        while scanner.skip_until(MARKS)
+          size = scanner.matched_size.to_i
+          from = scanner.pos - size
+          froms << from
+          kinds << case text.getbyte(from)
+                   when BACKTICK then size
+                   when LESS_THAN then COMMENT_OPEN
+                   when HYPHEN then COMMENT_END
+                   else BLANK_LINE
+                   end
         end
-        marks
+        [froms, kinds]
       end
 
       # Where what each mark opens ends, or nil where it opens nothing. A run of
       # backticks is closed by the next run of its length in the same paragraph,
       # and a comment without an end runs to the end of the text.
-      def stops_of(marks, size)
-        stops = Array.new(marks.size) #: Array[Integer?]
+      def stops_of(froms, kinds, size)
+        stops = Array.new(kinds.size) #: Array[Integer?]
         runs = {} #: Hash[Integer, Integer]
         comment = size
-        (marks.size - 1).downto(0) do |index|
-          from, mark = marks.fetch(index)
-          case mark
-          when "-->" then comment = from + mark.length
-          when "<!--" then stops[index] = comment
-          when /\A`/
-            stops[index] = runs[mark.length]
-            runs[mark.length] = from + mark.length
-          else runs.clear
+        (kinds.size - 1).downto(0) do |index|
+          kind = kinds.fetch(index)
+          case kind
+          when COMMENT_END then comment = froms.fetch(index) + "-->".bytesize
+          when COMMENT_OPEN then stops[index] = comment
+          when BLANK_LINE then runs.clear
+          else
+            stops[index] = runs[kind]
+            runs[kind] = froms.fetch(index) + kind
           end
         end
         stops

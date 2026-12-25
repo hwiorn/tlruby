@@ -43,7 +43,9 @@ class BackgroundTest < Minitest::Test
     screen.key(:ctrl_c)
     ask(screen, "said")
     screen.wait_for("Done")
-    row = screen.styled.find { |cells| cells.map(&:first).join.strip.delete_prefix("▌") == "said" }
+    row = screen.styled.find do |cells|
+      cells.map(&:first).join.strip.delete_suffix("copy").rstrip.delete_prefix("▌") == "said"
+    end
     flunk "the message is not on the screen:\n#{screen.text}" unless row
     return :unknown if row.first.first == "▌"
 

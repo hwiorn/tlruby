@@ -15,6 +15,7 @@ module TLRuby
       def self.thinking: (Array[String] levels, ?current: String?) -> Picker
       def self.branches: (Array[Session::Branches::Row] rows) -> Picker
       def self.forks: (Array[[String, String]] messages) -> Picker
+      def self.rewind: (Array[[String, String]] messages) -> Picker
       def self.cycle: (Array[Model] models, Model? current, Integer by) -> Model?
       def self.same?: (Model one, Model? other) -> bool
     end

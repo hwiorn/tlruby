@@ -1,0 +1,176 @@
+# frozen_string_literal: true
+
+require_relative "selection"
+
+module TLRuby
+  module TUI
+    # The buttons that belong to blocks of the conversation. They are drawn flush
+    # right on a row of the block that is on the screen, and never over text.
+    class Buttons
+      # A kind of button: what it is called in the program and on the screen, and
+      # the kinds of block it is on.
+      Definition = Data.define(:action, :label, :done, :on)
+      Press = Data.define(:block, :action)
+      Placement = Data.define(:press, :row, :column, :width, :text, :state)
+      Said = Data.define(:text, :state, :over)
+
+      HOLD_SECONDS = 1.5
+      GAP = 1
+      KINDS = %i[user assistant tool].freeze
+
+      def initialize(scrollback, width:)
+        @scrollback = scrollback
+        @width = width
+        @definitions = {} #: Hash[Symbol, Definition]
+        @blocks = {} #: Hash[Integer, [Symbol, ^() -> String?]]
+        @said = {} #: Hash[Press, Said]
+        @placed = [] #: Array[Placement]
+        @held = nil
+        define(:copy, label: "copy", done: "copied")
+      end
+
+      # Adds a button, or changes what one says. +done+ is what it says for a
+      # while after it did its work.
+      def define(action, label:, done: label, on: KINDS)
+        @definitions[action] = Definition.new(action: action, label: label, done: done, on: on)
+      end
+
+      # Gives +block+ the buttons of its +kind+. The block returns the text its
+      # buttons work on, as it was written.
+      def attach(block, kind, &source)
+        @blocks[block] = [kind, source]
+      end
+
+      # Forgets the blocks of a conversation that is gone.
+      def clear
+        @blocks.clear
+        @said.clear
+        @placed = []
+        @held = nil
+      end
+
+      def source(block)
+        _, source = @blocks[block]
+        text = source&.call
+        TUI.plain(text) if text
+      end
+
+      # Where the buttons of the drawn rows go, +columns+ wide: once for each
+      # block on the screen. A block still being written has none.
+      def placements(rows, columns)
+        @placed = rows.each_index.group_by { |index| rows.fetch(index).block }.flat_map do |block, indices|
+          kind, = @blocks[block]
+          next [] unless kind && !@scrollback.open?(block)
+
+          buttons = buttons(block, kind)
+          row, room = spot(rows, block, indices, buttons, columns)
+          row && room ? line_up(buttons, row, room, columns) : []
+        end
+      end
+
+      def at(column, row)
+        found = @placed.find { |spot| spot.row == row && column >= spot.column && column < spot.column + spot.width }
+        found&.press
+      end
+
+      # Whether the pointer went down on a button.
+      def press(column, row)
+        @held = at(column, row)
+        !@held.nil?
+      end
+
+      def held? = !@held.nil?
+
+      # The button pressed: the one the pointer went down and came up on.
+      def release(column, row)
+        held = @held
+        @held = nil
+        held if held && at(column, row) == held
+      end
+
+      # Says on the button how its work went, with +reason+ when it failed.
+      def done(press, now, reason: nil)
+        @said[press] = Said.new(text: reason, state: reason ? :failed : :done, over: now + HOLD_SECONDS)
+      end
+
+      def due = @said.values.map(&:over).min
+
+      # Whether a button went back to its label.
+      def expire(now)
+        before = @said.size
+        @said.delete_if { |_, said| said.over <= now }
+        @said.size < before
+      end
+
+      private
+
+      # What each button of a block says, and the width kept for it: wide enough
+      # for its two labels, so it does not move from one row to another.
+      def buttons(block, kind)
+        @definitions.values.filter_map do |definition|
+          next unless definition.on.include?(kind)
+
+          press = Press.new(block: block, action: definition.action)
+          said = @said[press]
+          text = said ? said.text || definition.done : definition.label
+          slot = [definition.label, definition.done, text].map { |label| display(label) }.max.to_i
+          [press, text, slot, said ? said.state : :idle]
+        end
+      end
+
+      # The buttons side by side up to the last column, those that do not fit in
+      # +room+ left out from the end.
+      def line_up(buttons, row, room, columns)
+        total = -GAP
+        fitting = buttons.take_while { |_, _, slot, _| (total += slot + GAP) <= room }
+        column = columns - fitting.sum { |_, _, slot, _| slot + GAP } + GAP
+        fitting.map do |press, text, slot, state|
+          width = display(text)
+          placement = Placement.new(press: press, row: row, column: column + slot - width,
+                                    width: width, text: text, state: state)
+          column += slot + GAP
+          placement
+        end
+      end
+
+      # The row the buttons of +block+ go on, of those at +indices+, and the
+      # columns free on it. The first row of its text on the screen comes first;
+      # where that starts the message, the blank row above is next; then the rows
+      # under it, so the button stays in reach when the start has scrolled off.
+      # The first with room for all wins, else the first with room for one.
+      def spot(rows, block, indices, buttons, columns)
+        head = @scrollback.head(block) or return
+        text = indices.select { |index| rows.fetch(index).offset >= head }
+        first = text.first
+        narrowest = buttons.first
+        return unless first && narrowest
+
+        start = rows.fetch(first)
+        above = separator(rows, first) if start.offset == head && start.shown.row.zero?
+        wanted = buttons.sum { |_, _, slot, _| slot + GAP } - GAP
+        fallback = nil #: [Integer, Integer]?
+        (above ? [first, above, *text.drop(1)] : text).each do |index|
+          room = free(rows.fetch(index), columns)
+          found = [index, room] #: [Integer, Integer]
+          return found if room >= wanted
+
+          fallback ||= found if room >= narrowest[2]
+        end
+        fallback
+      end
+
+      def free(place, columns)
+        used = display(place.shown.runs.map(&:first).join.rstrip)
+        used.zero? ? columns : columns - used - GAP
+      end
+
+      def display(text) = text.each_grapheme_cluster.sum { |cluster| @width.call(cluster) }
+
+      # The row of the blank line above, when it is on the screen.
+      def separator(rows, index)
+        above = rows.fetch(index - 1, nil) if index.positive?
+        index - 1 if above && above.block == rows.fetch(index).block && above.offset.zero?
+      end
+    end
+  end
+end

@@ -220,9 +220,9 @@ module TLRuby
     end
 
     # @dynamic default_provider, default_model, default_thinking, user_thinking, default_tools, session_dir
-    # @dynamic retry, limits, motion, notices, context_files, catalog
+    # @dynamic retry, limits, motion, mouse, notices, context_files, catalog
     attr_reader :default_provider, :default_model, :default_thinking, :user_thinking, :default_tools,
-                :session_dir, :retry, :limits, :motion, :notices, :context_files, :catalog
+                :session_dir, :retry, :limits, :motion, :mouse, :notices, :context_files, :catalog
 
     def initialize(home:, cwd:, env:, command_seconds:)
       @home = home
@@ -236,6 +236,7 @@ module TLRuby
       @retry = LLM::Retry::Settings.new
       @limits = Agent::Limits.new
       @motion = DEFAULT_MOTION
+      @mouse = true
       @context_files = SystemPrompt::Instructions::Settings.new
       @catalog = Models::Catalog.new
     end
@@ -317,6 +318,8 @@ module TLRuby
       settings["defaultTools"] = tools if tools
       motion = checked_motion(source, found)
       settings["motion"] = motion if motion
+      mouse = checked_mouse(source, found)
+      settings["mouse"] = mouse unless mouse.nil?
       context = found["contextFiles"]
       problem = SystemPrompt::Instructions::Settings.problem(context)
       source.invalid(problem) if problem
@@ -339,6 +342,14 @@ module TLRuby
       return motion if motion.nil? || MOTIONS.include?(motion)
 
       warn("#{source.path}: motion must be #{MOTIONS.join(", ")}; using #{DEFAULT_MOTION}")
+      nil
+    end
+
+    def checked_mouse(source, found)
+      mouse = found["mouse"]
+      return mouse if mouse.nil? || mouse == true || mouse == false
+
+      warn("#{source.path}: mouse must be true or false; using true")
       nil
     end
 
@@ -399,6 +410,7 @@ module TLRuby
       @retry = retry_settings(lowered(section(mine, "retry"), section(theirs, "retry"), DEFAULT_RETRY))
       @limits = tightened(section(mine, "limits"), section(theirs, "limits"))
       @motion = theirs["motion"] || mine["motion"] || DEFAULT_MOTION
+      @mouse = theirs.fetch("mouse") { mine.fetch("mouse", true) }
       folder = mine["sessionDir"]
       @session_dir = File.expand_path(folder.sub(%r{\A~(?=/|\z)}) { @home }, @cwd) if folder
       merge_context_files(mine["contextFiles"], theirs["contextFiles"], path)

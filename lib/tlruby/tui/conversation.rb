@@ -1,0 +1,282 @@
+# frozen_string_literal: true
+
+# The keys of the full screen mode, its search box and its way back to the end
+# follow Pi (packages/tui/src/tui-alt-screen.ts and
+# packages/coding-agent/src/modes/interactive/tui-renderer.ts at 9d2e941), MIT
+# License, Copyright (c) 2026 Earendil Inc. See NOTICE.
+
+require_relative "mouse"
+require_relative "search"
+require_relative "transcript"
+
+module TLRuby
+  module TUI
+    # The part of the screen that shows the conversation, with its scrolling,
+    # search, selection and copy buttons. Its contract:
+    #
+    #   in:  what is said, through +transcript+; keys as the names of their
+    #        actions; mouse events; the size of its place and the time
+    #   out: rows of runs of text and style; what it wants done, as a Request;
+    #        when it wants to be drawn again
+    #
+    # Esc and Ctrl+C stay with the caller, which decides what they do: while
+    # open? is true, closing this is the first thing, by dismiss.
+    #
+    # It touches no terminal, clipboard or clock of its own, but for the clock
+    # that cuts a long search into slices.
+    class Conversation
+      # +kind+ is :redraw, :copy (value: the text; press: the button, or nil),
+      # or one of the mouse's for the input box and lists under it.
+      Request = Data.define(:kind, :value, :press)
+
+      class Request
+        # @dynamic kind, value, press
+        def initialize(kind:, value: nil, press: nil) = super
+      end
+
+      REDRAW = Request.new(kind: :redraw)
+      # How long one slice of a search may hold up keys and frames.
+      SEARCH_SECONDS = 0.004
+      NEW_BELOW = " ↓ New messages · Ctrl+End "
+      SCROLLING = { "tui.altScreen.pageUp" => :page_up, "tui.altScreen.pageDown" => :page_down,
+                    "tui.altScreen.top" => :top, "tui.altScreen.bottom" => :bottom }.freeze
+      # The actions that are the conversation's alone.
+      ACTIONS = [*SCROLLING.keys, "tui.altScreen.search", "tui.altScreen.searchNext", "tui.altScreen.searchPrevious",
+                 "tui.altScreen.searchClose", "app.message.copy"].freeze
+      BUTTON_STYLES = { idle: :button, done: :copied, failed: :error }.freeze
+
+      # @dynamic transcript
+      attr_reader :transcript
+
+      def initialize(effects, mouse: true)
+        @transcript = Transcript.new(effects)
+        @view = @transcript.view
+        @mouse = Mouse.new(@view, width: ->(cluster) { Cells.width(cluster) }, enabled: mouse)
+        @transcript.on_source { |block, kind, source| @mouse.buttons.attach(block, kind, &source) }
+        # The words looked for, or nil while the search box is closed.
+        @query = nil #: String?
+        @search = nil #: Search?
+        @from = 0
+        @revealed = false
+      end
+
+      # The rows of its place, +width+ by +height+, as they look at +at+
+      # seconds, or as they stand when +at+ is nil.
+      def rows(width, height, at: nil)
+        shown = @transcript.shown(width, height, at: at)
+        below = new_below(width, shown.size)
+        frame = @mouse.draw(shown, Mouse::Areas.new(conversation: height, columns: width, indicator: below))
+        rows = shown.map(&:runs)
+        frame.marks.each { |mark| paint(rows, mark.row, mark.from...mark.upto, :marked) }
+        found(rows, shown)
+        frame.buttons.each do |button|
+          put(rows, button.row, button.column, [[button.text, BUTTON_STYLES.fetch(button.state)]])
+        end
+        put(rows, below.fetch(0), below.fetch(1).begin, [[NEW_BELOW, :bar]]) if below
+        search_box(rows, width)
+        rows
+      end
+
+      # What a part that replaces this one in its place is given: the size,
+      # what was said, the rows as this one shows them, the first line looked
+      # at and whether something new arrived below.
+      def given(width, height, at: nil)
+        rows = rows(width, height, at: at)
+        { width: width, height: height, entries: @transcript.entries, rows: rows,
+          top_line: @view.top_line, unseen: @view.unseen? }
+      end
+
+      # A key, as the actions bound to it and the text it types. Returns nil
+      # when the key is not for the conversation.
+      def key(actions, typed)
+        return find_key(actions, typed) if @query
+        return if typed
+
+        scrolled = scroll(actions)
+        return scrolled if scrolled
+        return open_search if actions.include?("tui.altScreen.search")
+
+        copy_answer if actions.include?("app.message.copy")
+      end
+
+      def searching? = !@query.nil?
+
+      # Starts over, for another conversation: nothing of the last one can be
+      # scrolled to, found, selected or copied.
+      def clear
+        @transcript.clear
+        @mouse.clear
+        close_search
+      end
+
+      # Whether something is open over the conversation: the search box or a
+      # selection.
+      def open? = searching? || @mouse.selection.active?
+
+      # Closes what is open, the search box first.
+      def dismiss = searching? ? close_search : (REDRAW if @mouse.selection.clear)
+
+      # Pasted text goes into the search box while it is open.
+      def paste(text)
+        query = @query or return
+
+        look_for(query + text.tr("\r\n", "  "))
+      end
+
+      def mouse(event, now)
+        result = @mouse.handle(event, now) or return
+        value = result.value
+        case value
+        when Buttons::Press
+          Request.new(kind: :copy, value: @mouse.buttons.source(value.block), press: value)
+        else
+          Request.new(kind: result.kind, value: value)
+        end
+      end
+
+      # The button of +press+ was copied from, or not for +reason+.
+      def copied(press, now, reason: nil) = @mouse.buttons.done(press, now, reason: reason)
+
+      def open_search
+        @query = +""
+        @search = nil
+        @from = @view.top_line
+        REDRAW
+      end
+
+      # Does what has come due before a frame: scrolling by the wheel or at an
+      # edge, a slice of a search. Whether anything changed.
+      def tick(now)
+        changed = @mouse.settle(now)
+        search = @search
+        return changed if !search || search.done?
+
+        deadline = monotonic + SEARCH_SECONDS
+        search.step
+        search.step until search.done? || monotonic > deadline
+        reveal_first(search)
+        true
+      end
+
+      # When tick has something to do without an event, or nil.
+      def due(now)
+        search = @search
+        search && !search.done? ? now : @mouse.due
+      end
+
+      private
+
+      def monotonic = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+
+      def scroll(actions)
+        action = actions.find { |name| SCROLLING.key?(name) } or return
+        @view.public_send(SCROLLING.fetch(action))
+        REDRAW
+      end
+
+      def copy_answer
+        source = @transcript.last_answer
+        return Request.new(kind: :copy, value: TUI.plain(source.call)) if source
+
+        @transcript.said(:error, "No agent messages to copy yet.\n")
+        REDRAW
+      end
+
+      # A key while the search box is open: all are its, but Esc, Ctrl+C and
+      # the one that stops the program's job.
+      def find_key(actions, typed)
+        return if %w[app.interrupt app.clear app.suspend].any? { |action| actions.include?(action) }
+
+        query = @query.to_s
+        return look_for(query + typed) if typed
+        return step_to(:previous_match) if actions.include?("tui.altScreen.searchPrevious")
+        return step_to(:next_match) if actions.include?("tui.altScreen.searchNext")
+        return close_search if closing?(actions)
+        return look_for(query.grapheme_clusters[0...-1].to_a.join) if actions.include?("tui.editor.deleteCharBackward")
+        scroll(actions) || REDRAW
+      end
+
+      def closing?(actions)
+        %w[tui.altScreen.searchClose tui.altScreen.search].any? { |action| actions.include?(action) }
+      end
+
+      def close_search
+        @query = @search = nil
+        REDRAW
+      end
+
+      def look_for(query)
+        @query = query
+        @from = @search&.current&.line || @from
+        @search = (Search.new(@view, query, width: ->(cluster) { Cells.width(cluster) }, from: @from) unless query.strip.empty?)
+        @revealed = false
+        REDRAW
+      end
+
+      def step_to(direction)
+        search = @search
+        match = direction == :next_match ? search&.next_match : search&.previous_match
+        @view.reveal(match.line, match.at) if match
+        REDRAW
+      end
+
+      def reveal_first(search)
+        return if @revealed
+
+        match = search.current or return
+        @view.reveal(match.line, match.at)
+        @revealed = true
+      end
+
+      # Where the note of new messages goes, on the last row: the row and its
+      # columns. Nil when there is nothing new or no room for it.
+      def new_below(width, rows)
+        columns = Cells.sum(NEW_BELOW.grapheme_clusters)
+        return unless @view.unseen? && rows.positive? && width >= columns
+
+        left = (width - columns) / 2
+        [rows - 1, left...(left + columns)]
+      end
+
+      def found(rows, shown)
+        search = @search or return
+
+        search.marks(shown).each do |mark|
+          paint(rows, mark.row, mark.from...mark.upto, mark.current ? :current : :found)
+        end
+      end
+
+      # The box of the search, at the right of the first row.
+      def search_box(rows, width)
+        query = @query or return
+
+        status = @search&.status.to_s
+        text = " Find: #{query}▏ #{"#{status} " unless status.empty?}"
+        clusters = text.grapheme_clusters
+        # A long query shows its end, where it is typed.
+        clusters.shift while clusters.size > 1 && Cells.sum(clusters) > width
+        rows << [] if rows.empty?
+        put(rows, 0, Cells.at_least(width - Cells.sum(clusters), 0), [[clusters.join, :bar]])
+      end
+
+      # Lays the style +over+ on the columns +range+ of row +index+.
+      def paint(rows, index, range, over)
+        runs = rows[index] or return
+        inside = Cells.cut(runs, range).map do |text, style|
+          [text, Cells.style(style).patch(STYLES.fetch(over))] #: Cells::run
+        end
+        rows[index] = Cells.cut(runs, 0...range.begin) + inside + Cells.cut(runs, range.end...)
+      end
+
+      # Puts the runs +over+ on row +index+ from +column+ on, over what is there.
+      def put(rows, index, column, over)
+        runs = rows[index] or return
+        before = Cells.cut(runs, 0...column)
+        gap = column - before.sum { |text, _| Cells.sum(text.grapheme_clusters) }
+        before << [" " * gap, :text] if gap.positive?
+        upto = column + over.sum { |text, _| Cells.sum(text.grapheme_clusters) }
+        rows[index] = before + over + Cells.cut(runs, upto...)
+      end
+    end
+  end
+end

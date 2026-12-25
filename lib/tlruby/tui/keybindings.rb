@@ -17,7 +17,9 @@ module TLRuby
 
       # What tlruby does with a key and the keys it has when nothing is set, in
       # the order in which a key with several actions goes to them, which is
-      # Pi's. The history search and the view of the keys are tlruby's own.
+      # Pi's. The history search and the view of the keys are tlruby's own. The
+      # keys of the conversation go before those of the input box, as in Pi's full
+      # screen.
       DEFAULTS = {
         "app.interrupt" => %w[escape], "app.exit" => %w[ctrl+d], "tui.editor.historyPrevious" => NONE,
         "tui.editor.historyNext" => NONE, "app.message.followUp" => %w[alt+enter], "app.clear" => %w[ctrl+c],
@@ -35,8 +37,12 @@ module TLRuby
         "tui.input.newLine" => %w[shift+enter ctrl+j], "tui.input.submit" => %w[enter],
         "tui.editor.cursorUp" => %w[up], "tui.editor.cursorDown" => %w[down],
         "tui.editor.cursorRight" => %w[right ctrl+f], "tui.editor.cursorLeft" => %w[left ctrl+b],
+        "tui.altScreen.pageUp" => %w[pageUp], "tui.altScreen.pageDown" => %w[pageDown],
+        "tui.altScreen.top" => %w[ctrl+home], "tui.altScreen.bottom" => %w[ctrl+end], "app.message.copy" => %w[ctrl+x],
         "tui.editor.pageUp" => %w[pageUp ctrl+pageUp], "tui.editor.pageDown" => %w[pageDown ctrl+pageDown],
         "tui.editor.jumpForward" => ["ctrl+]"], "tui.editor.jumpBackward" => ["ctrl+alt+]"],
+        "tui.altScreen.search" => %w[ctrl+shift+f], "tui.altScreen.searchNext" => %w[enter ctrl+g],
+        "tui.altScreen.searchPrevious" => %w[shift+enter ctrl+shift+g], "tui.altScreen.searchClose" => %w[escape],
         "tui.input.tab" => %w[tab],
         "tui.select.up" => %w[up], "tui.select.down" => %w[down],
         "tui.select.pageUp" => %w[pageUp], "tui.select.pageDown" => %w[pageDown],
@@ -47,13 +53,11 @@ module TLRuby
 
       # Pi's actions that tlruby does not have yet. A file may name them.
       LATER = %w[
-        tui.input.copy 
-        tui.altScreen.pageUp tui.altScreen.pageDown tui.altScreen.halfPageUp
+        tui.input.copy tui.altScreen.halfPageUp
         tui.altScreen.halfPageDown tui.altScreen.lineUp tui.altScreen.lineDown tui.altScreen.previousPrompt
-        tui.altScreen.nextPrompt tui.altScreen.search tui.altScreen.searchNext tui.altScreen.searchPrevious
-        tui.altScreen.searchClose tui.altScreen.top tui.altScreen.bottom app.thinking.cycle app.thinking.save
+        tui.altScreen.nextPrompt app.thinking.cycle app.thinking.save
         app.tools.expand app.thinking.toggle
-        app.session.toggleNamedFilter app.message.copy app.clipboard.pasteImage app.session.new app.session.tree
+        app.session.toggleNamedFilter app.clipboard.pasteImage app.session.new app.session.tree
         app.session.fork app.session.resume app.tree.foldOrUp app.tree.unfoldOrDown app.tree.editLabel
         app.tree.toggleLabelTimestamp app.session.togglePath app.session.toggleSort app.session.rename
         app.session.delete app.session.deleteNoninvasive app.models.save app.models.enableAll app.models.clearAll
@@ -112,6 +116,9 @@ module TLRuby
                      "tui.select.down" => "item below", "tui.select.pageUp" => "items above",
                      "tui.select.pageDown" => "items below", "tui.select.confirm" => "choose",
                      "tui.select.cancel" => "close the list" },
+        "Conversation" => { "tui.altScreen.pageUp" => "scroll up", "tui.altScreen.pageDown" => "scroll down",
+                            "tui.altScreen.top" => "to the start", "tui.altScreen.bottom" => "to the end",
+                            "tui.altScreen.search" => "search", "app.message.copy" => "copy the last answer" },
         "Run" => { "app.interrupt" => "stop the run", "app.clear" => "clear, twice quits",
                    "app.exit" => "quit when empty", "app.suspend" => "suspend",
                    "app.model.select" => "choose a model", "app.model.cycleForward" => "next model",

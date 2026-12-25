@@ -1,9 +1,12 @@
 # frozen_string_literal: true
 
 require "test_helper"
+require "tlruby"
+require "support/clocked_app"
 require "support/fake_host"
 require "support/session_records"
 require "support/timing"
+require "support/tui_session"
 require "open3"
 require "rbconfig"
 require "tlruby/tui/builtin_commands"
@@ -46,7 +49,7 @@ class CommandListTest < Minitest::Test
   def test_a_slash_in_an_empty_box_opens_the_list_of_all_commands
     type("/")
 
-    assert_equal %w[model tree thinking copy name session hotkeys fork new compact resume quit], listed,
+    assert_equal %w[model tree thinking copy name usage status fork rewind new compact resume quit], listed,
                  "the command list did not open"
     assert_includes @completion.picker.rows.first.map(&:first).join, "<provider/model> — Select model"
   end
@@ -151,11 +154,11 @@ class CommandListTest < Minitest::Test
     rows = @completion.picker.rows.map { |row| row.map(&:first).join }
 
     assert_equal 6, rows.size
-    assert_equal "  (1/12)", rows.last
+    assert_equal "  (1/13)", rows.last
     assert_equal :handled, key("tui.select.up")
     assert_includes @completion.picker.rows.map { |row| row.map(&:first).join }.join("\n"), "→ quit"
     assert_equal :handled, key("tui.select.pageUp")
-    assert_equal "hotkeys", @completion.picker.selected.value
+    assert_equal "fork", @completion.picker.selected.value
   end
 
   def test_no_window_is_taller_than_pi_shows_it
@@ -336,11 +339,11 @@ class CommandRunTest < Minitest::Test
   end
 
   def test_each_built_in_command_asks_for_its_own_thing
-    %w[/resume /new /fork /tree /hotkeys /quit /thinking /model].each { |line| assert run_line(line), line }
+    %w[/resume /new /fork /tree /rewind /quit /thinking /model].each { |line| assert run_line(line), line }
     run_line("/compact")
     run_line("/compact keep the file names")
 
-    assert_equal [[:open_sessions], [:new_session], [:open_forks], [:open_branches], [:show_hotkeys], [:quit],
+    assert_equal [[:open_sessions], [:new_session], [:open_forks], [:open_branches], [:open_rewind], [:quit],
                   [:open_thinking], [:open_models, ""], [:compact, nil], [:compact, "keep the file names"]], @host.calls
   end
 
@@ -418,7 +421,7 @@ class CommandRunTest < Minitest::Test
     run_line("/copy")
 
     assert_equal [[:copy, "마지막 답"]], @host.calls
-    assert_equal ["Copied last agent message to clipboard", :note], @host.notices.last
+    assert_empty @host.notices, "how it went is said when the clipboard has answered"
   end
 
   # ledger: REQ-CMD-2 "답변이 없을 때 /copy"
@@ -428,15 +431,6 @@ class CommandRunTest < Minitest::Test
 
     assert_empty @host.calls
     assert_equal ["No agent messages to copy yet.", :error], @host.notices.last
-  end
-
-  # ledger: REQ-CMD-2 "클립보드 프로그램이 없으면 이유를 알림"
-  def test_copy_says_why_the_clipboard_could_not_be_written
-    said("assistant", words("answer"), stopReason: "stop")
-    @host.copy_failure = IOError.new("no clipboard program: install wl-clipboard or xclip")
-
-    assert run_line("/copy")
-    assert_equal ["/copy failed: no clipboard program: install wl-clipboard or xclip", :error], @host.notices.last
   end
 
   # ledger: REQ-CMD-2 "실패한 명령의 이유를 화면에 표시"
@@ -452,41 +446,6 @@ class CommandRunTest < Minitest::Test
     assert run_line("/new", running: true)
     assert_equal [[:new_session]], @host.calls
     assert_empty @host.notices
-  end
-
-  def test_session_tells_what_the_session_holds
-    said("user", words("q"))
-    said("assistant", [{ "type" => "text", "text" => "a" }, { "type" => "toolCall", "id" => "c", "name" => "read",
-                                                            "arguments" => {} }],
-         usage: { "input" => 1000, "output" => 250, "cacheRead" => 3000, "cacheWrite" => 500,
-                  "cost" => { "total" => 0.0126 } })
-    said("toolResult", words("r"))
-    @host.session.rename("이름")
-    run_line("/session")
-
-    assert_equal(<<~TEXT.chomp, @host.notices.last.first)
-      Session Info
-
-      Name: 이름
-      File: In-memory
-      ID: #{@host.session.id}
-
-      Messages
-      Total: 3
-      User: 1
-      Assistant: 1
-      Tools: 1 calls, 1 results
-
-      Tokens
-      Input: 4,500
-        Cached: 3,000 (66.7%)
-        Uncached: 1,500 (500 written to cache)
-      Output: 250
-      Total: 4,750
-
-      Cost
-      Total: $0.013
-    TEXT
   end
 
   # ledger: REQ-CMD-2 "/fork 뒤에도 원래 세션이 그대로임"
@@ -517,6 +476,174 @@ class CommandRunTest < Minitest::Test
       assert_equal 4, File.readlines(fork.path).size
       fork.close
       @host.session.close
+    end
+  end
+end
+
+class UsageStatusTest < Minitest::Test
+  include CommandScene
+  include SessionRecords
+  include TUISession
+
+  def reply(model, provider: "anthropic", cost: 0, **tokens)
+    usage = { "input" => 0, "output" => 0, "cacheRead" => 0, "cacheWrite" => 0 }
+            .merge(tokens.transform_keys(&:to_s)).merge("cost" => { "total" => cost })
+    @host.session.append({ "type" => "message",
+                           "message" => { "role" => "assistant", "content" => words("answer"), "provider" => provider,
+                                          "model" => model, "stopReason" => "stop", "usage" => usage } })
+  end
+
+  def said_by(line, running: false)
+    assert run_line(line, running: running), "#{line} was sent to the model"
+    assert_empty @host.calls, "#{line} asked the program to do something"
+    @host.notices.last.first.lines(chomp: true)
+  end
+
+  # ledger: REQ-CMD-3 "아직 답변이 없는 세션의 /usage"
+  def test_usage_before_any_reply_says_that_nothing_is_used_yet
+    assert_equal ["Usage of this session", "No tokens used yet.",
+                  "Context: not counted before a reply, window 1,000,000 tokens"], said_by("/usage")
+  end
+
+  # ledger: REQ-CMD-3 "모델을 바꿔 쓴 세션의 /usage"
+  def test_usage_counts_each_model_and_the_whole_session
+    reply("claude-opus-5-5", input: 1000, output: 200, cacheRead: 3000, cacheWrite: 500, cost: 0.0125)
+    reply("gpt-6.2-sol", provider: "openai", input: 10, output: 5, cost: 0.25)
+    reply("claude-opus-5-5", input: 2000, output: 100, cost: 0.01)
+
+    assert_equal ["Usage of this session",
+                  "anthropic/claude-opus-5-5: input 3,000 · output 300 · cache read 3,000 · cache write 500 · $0.022",
+                  "openai/gpt-6.2-sol: input 10 · output 5 · cache read 0 · cache write 0 · $0.250",
+                  "Total: input 3,010 · output 305 · cache read 3,000 · cache write 500 · $0.272",
+                  "Context: 2,100 tokens (0.2%), window 1,000,000 tokens"], said_by("/usage")
+  end
+
+  # ledger: REQ-CMD-3 "가격을 모르는 모델의 /usage"
+  def test_usage_says_that_a_price_is_unknown_rather_than_nothing
+    reply("local-unpriced", provider: "openai", input: 100, output: 50)
+
+    shown = said_by("/usage")
+
+    assert_equal "openai/local-unpriced: input 100 · output 50 · cache read 0 · cache write 0 · cost unknown", shown[1]
+    assert_equal "Total: input 100 · output 50 · cache read 0 · cache write 0 · cost unknown", shown[2]
+    refute_includes shown.join, "$"
+
+    reply("claude-opus-5-5", input: 10, cost: 0.5)
+    reply("local-free", provider: "openai", input: 7)
+    shown = said_by("/usage")
+
+    assert_includes shown, "openai/local-free: input 7 · output 0 · cache read 0 · cache write 0 · $0.000"
+    assert_includes shown,
+                    "Total: input 117 · output 50 · cache read 0 · cache write 0 · $0.500 and an unknown cost"
+  end
+
+  # ledger: REQ-CMD-3 "실행 중에 /usage"
+  def test_usage_during_a_run_answers_at_once_and_sends_nothing
+    reply("claude-opus-5-5", input: 10, output: 2, cost: 0.001)
+
+    assert_includes said_by("/usage", running: true).last, "Context: 12 tokens"
+  end
+
+  # ledger: REQ-CMD-3 "/rewind 뒤의 /usage가 되돌리기 전 비용도 센다"
+  def test_usage_counts_what_a_rewind_left_behind
+    @host.session.append({ "type" => "message", "message" => { "role" => "user", "content" => words("q") } })
+    asked = @host.session.entries.last
+    reply("claude-opus-5-5", input: 100, output: 10, cost: 0.1)
+    @host.session.move_to(asked.fetch("parentId"))
+    reply("claude-opus-5-5", input: 7, output: 3, cost: 0.02)
+
+    shown = said_by("/usage")
+
+    assert_equal "Total: input 107 · output 13 · cache read 0 · cache write 0 · $0.120", shown[2]
+    assert_equal "Context: 10 tokens (0.0%), window 1,000,000 tokens", shown[3]
+  end
+
+  # ledger: REQ-CMD-3 "문맥 크기를 모르는 모델"
+  def test_usage_says_that_the_window_of_a_model_is_unknown
+    @host.about = @host.about.with(context_window: nil)
+    reply("claude-opus-5-5", input: 10, output: 2, cost: 0.001)
+
+    assert_equal "Context: 12 tokens, window size unknown", said_by("/usage").last
+  end
+
+  # ledger: REQ-CMD-3 "저장하지 않는 세션의 /status"
+  def test_status_of_a_session_that_is_not_saved_says_so
+    assert_equal ["tlruby #{TLRuby::VERSION}", "Provider: anthropic", "Model: claude-opus-5-5", "Thinking: high",
+                  "API key: ANTHROPIC_API_KEY", "Folder: /work", "Session name: none",
+                  "Session id: #{@host.session.id}", "Session file: not saved",
+                  "Context files: /work/AGENTS.md"], said_by("/status")
+  end
+
+  # ledger: REQ-CMD-3 "이름이 있는 세션의 /status"
+  def test_status_of_a_named_session_gives_its_name_and_file
+    Dir.mktmpdir("tlruby-status") do |folder|
+      path = write_records(File.join(folder, "one.jsonl"), head("one"), spoken("u1", nil, "user", words("q")))
+      @host.session = TLRuby::Session::Store.open(path, cwd: "/work", warnings: $stderr)
+      @host.session.rename("정리\e[31m 작업")
+      @host.about = @host.about.with(instructions: nil)
+
+      shown = said_by("/status", running: true)
+
+      assert_equal ["Session name: 정리 작업", "Session id: one", "Session file: #{path}", "Context files: none"],
+                   shown.last(4)
+      @host.session.close
+    end
+  end
+
+  # ledger: REQ-CMD-3 "API 키는 읽은 곳만 보이고 값은 보이지 않는다"
+  def test_status_in_the_program_names_where_the_key_came_from_and_never_the_key
+    key = "sk-test-do-not-show"
+    with_screen(env: { "ANTHROPIC_API_KEY" => key }) do |screen, server|
+      ready(screen)
+      ask(screen, "/status")
+      screen.wait_until("the status never appeared") { screen.text.include?("Session id:") }
+
+      assert_includes screen.text, "API key: ANTHROPIC_API_KEY"
+      refute_includes screen.output, key
+      assert_empty server.requests, "/status was sent to the model"
+    end
+  end
+end
+
+# /copy and the copy key as the program wires them, with a clipboard program or
+# without one.
+class CopyCommandTest < Minitest::Test
+  include TUISession
+
+  def copied_after_an_answer(env)
+    with_screen(says("the last answer"), env: env) do |screen|
+      ready(screen)
+      ask(screen, "say something")
+      answered(screen, "the last answer")
+      ask(screen, "/copy")
+      yield screen
+    end
+  end
+
+  def test_copy_puts_the_last_answer_on_the_clipboard_and_says_so
+    with_clipboard("cat > 'TAKEN'") do |env, taken|
+      copied_after_an_answer(env) do |screen|
+        screen.wait_for("Copied last agent message to clipboard")
+
+        assert_equal "the last answer", File.read(taken)
+      end
+    end
+  end
+
+  # ledger: REQ-CMD-2 "클립보드 프로그램이 없으면 이유를 알림"
+  def test_copy_without_a_clipboard_program_says_why
+    copied_after_an_answer(NO_CLIPBOARD) do |screen|
+      screen.wait_for("No clipboard program was found")
+    end
+  end
+
+  def test_copy_says_why_the_clipboard_program_failed
+    with_clipboard("exit 1") do |env, _taken|
+      copied_after_an_answer(env) do |screen|
+        screen.wait_for("Clipboard unavailable:")
+
+        refute_includes screen.text, "Copied last agent message"
+      end
     end
   end
 end

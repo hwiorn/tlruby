@@ -14,6 +14,22 @@ module TUISession
 
   MODEL = "claude-opus-5-5"
 
+  # A terminal here, with no clipboard program in reach unless one is added.
+  NO_CLIPBOARD = %w[SSH_CONNECTION SSH_CLIENT SSH_TTY MOSH_CONNECTION DISPLAY WAYLAND_DISPLAY WSL_DISTRO_NAME WSLENV]
+                 .to_h { |name| [name, nil] }.freeze
+
+  # Yields the variables of a system whose clipboard program is a script of
+  # +body+, in which TAKEN is a file for what it takes, and that file.
+  def with_clipboard(body)
+    Dir.mktmpdir("tlruby-clipboard") do |dir|
+      path = File.join(dir, "wl-copy")
+      taken = File.join(dir, "taken")
+      File.write(path, "#!/bin/sh\n#{body.gsub("TAKEN", taken)}\n")
+      File.chmod(0o755, path)
+      yield NO_CLIPBOARD.merge("WAYLAND_DISPLAY" => "test", "PATH" => "#{dir}:#{ENV.fetch("PATH")}"), taken
+    end
+  end
+
   # Yields the screen of tlruby in a new project folder named "project", the
   # server it talks to and the folder.
   def with_screen(*replies, args: [], env: {}, command: FakeLLM::EXE, home: nil, project: nil, first_run: false,

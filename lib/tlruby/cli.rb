@@ -132,10 +132,11 @@ module TLRuby
           retries = @retries || config.retry
           if @notices
             motion = TUI::Motion.new(@env, strength: config.motion)
-            show(prompts, chosen[1], setup, motion: motion) do |notice|
+            show(prompts, chosen[1], setup, motion: motion, mouse: config.mouse) do |notice|
               Live.new(@args, config: config, choice: choice, kernel: kernel, chosen: chosen, setup: setup,
                               folder: @folder, custom: custom, append: append, limits: limits, retries: retries,
-                              home: @home, warnings: @err, notice: notice)
+                              home: @home, warnings: @err, notice: notice, key_source: connection.key_source,
+                              instructions: @instructions)
             end
           else
             converse(prompts, chosen[1], kernel, setup, limits: limits, retries: retries)
@@ -151,8 +152,10 @@ module TLRuby
         level, asked = choice.thinking(connection, chosen, used: session.thinking,
                                                            asked_before: session.asked_thinking)
         choice.tell(chosen, connection, prompt)
-        # The full screen lists them itself, unless --verbose has said them.
-        @listing = SystemPrompt::Instructions.listing(prompt.files) unless @args.verbose?
+        # The full screen lists them itself, unless --verbose has said them, and
+        # /status lists them either way.
+        @instructions = SystemPrompt::Instructions.listing(prompt.files)
+        @listing = @instructions unless @args.verbose?
         Modes::Print::Setup.new(system_prompt: prompt.text, thinking: level, asked: asked, images: images,
                                 spec: choice.spec(chosen))
       end
@@ -181,9 +184,9 @@ module TLRuby
       end
 
       # The full screen, until the user leaves it.
-      def show(prompts, model, setup, motion:)
+      def show(prompts, model, setup, motion:, mouse:)
         app = @app = TUI::App.new(cwd: Dir.pwd, model: model, thinking: setup.thinking, home: @home,
-                                keys: TUI::Keybindings.load(@home, @env), motion: motion)
+                                keys: TUI::Keybindings.load(@home, @env), motion: motion, mouse: mouse)
         live = yield ->(text) { app.notice(text) }
         session, history, agent = live.start
         contents = prompts.map { |prompt| [LLM::Text.new(prompt)] } #: Array[Array[LLM::Text | LLM::Image]]
@@ -191,7 +194,7 @@ module TLRuby
         # untyped: at a terminal the input is an IO, which can be waited for.
         keys = @input #: untyped
         notices = @notices #: TUI::Notices
-        status = app.run(TUI::Screen.new(@env), keys, agent: agent, session: session, history: history,
+        status = app.run(TUI::Screen.new(@env, mouse: mouse), keys, agent: agent, session: session, history: history,
                                                       prompts: contents, notices: notices,
                                                       first_run: FirstRun.new(@home), context: @listing, live: live,
                                                       pick_session: choosing?)

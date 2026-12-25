@@ -817,6 +817,118 @@ def reopen_a_session
   end
 end
 
+def abort_unless(held, what) = (abort "script/proof: #{what}" unless held)
+
+# A conversation is scrolled and searched while an answer arrives.
+def scroll_and_search
+  exec("bundle", "exec", "ruby", __FILE__, "15", chdir: ROOT) unless defined?(Bundler)
+  require_relative "../test/support/pty_screen"
+  Dir.mktmpdir("tlruby-proof") do |base|
+    home, project = %w[home project].map { |name| File.join(base, name).tap { |path| Dir.mkdir(path) } }
+    rows = (1..60).map { |number| "row-#{number}\n" }.join
+    answers = [rows, "came-later"].map { FakeLLM.reply(FakeLLM.text_events(it)) }
+    FakeLLM.run(*answers) do |url, _server|
+      screen_in(url, home, project) do |screen|
+        send_line(screen, "count", "row-60")
+        screen.type("again\r")
+        screen.type("\e[5~")
+        screen.wait_for("New messages")
+        show_screen(screen, "PageUp while the next answer arrives")
+        abort_unless(!screen.text.include?("came-later"), "the view moved when new lines arrived")
+        screen.type("\e[1;5F")
+        screen.wait_for("came-later")
+        screen.type("\e[102;6u")
+        screen.wait_for("Find:")
+        screen.type("row-7")
+        screen.wait_for("1/1")
+        show_screen(screen, "Ctrl+Shift+F and row-7")
+        screen.key(:esc)
+        screen.wait_gone("Find:")
+      end
+    end
+  end
+end
+
+# What /usage, /status and /rewind show and do.
+def ask_the_program
+  exec("bundle", "exec", "ruby", __FILE__, "23", chdir: ROOT) unless defined?(Bundler)
+  require_relative "../test/support/pty_screen"
+  Dir.mktmpdir("tlruby-proof") do |base|
+    home, project = %w[home project].map { |name| File.join(base, name).tap { |path| Dir.mkdir(path) } }
+    answers = %w[first-answer second-answer].map { FakeLLM.reply(FakeLLM.text_events(it)) }
+    FakeLLM.run(*answers) do |url, server|
+      screen_in(url, home, project) do |screen|
+        send_line(screen, "first question", "first-answer")
+        screen.type("/")
+        screen.wait_for("Select model")
+        show_screen(screen, "the command list")
+        screen.key(:esc)
+        screen.key(:backspace)
+        send_line(screen, "/usage", "Total: input")
+        show_screen(screen, "/usage")
+        send_line(screen, "/status", "Session file:")
+        show_screen(screen, "/status")
+        send_line(screen, "/rewind", "Files on disk are not changed.")
+        show_screen(screen, "/rewind")
+        screen.key(:enter)
+        screen.wait_until("the message did not come back") { screen.input_lines == ["first question"] }
+        screen.type(" again")
+        screen.key(:enter)
+        screen.wait_for("second-answer")
+        show_screen(screen, "sent again")
+        abort_unless(server.requests.last.json.fetch("messages").size == 1, "the old turn was sent again")
+      end
+    end
+  end
+end
+
+# The copy button and a drag reach the clipboard program.
+def copy_with_the_pointer
+  exec("bundle", "exec", "ruby", __FILE__, "29", chdir: ROOT) unless defined?(Bundler)
+  require_relative "../test/support/pty_screen"
+  Dir.mktmpdir("tlruby-proof") do |base|
+    home, project = %w[home project].map { |name| File.join(base, name).tap { |path| Dir.mkdir(path) } }
+    # A stand-in for wl-copy, so the clipboard of whoever runs this is left alone.
+    taken = File.join(base, "taken")
+    File.write(File.join(base, "wl-copy"), "#!/bin/sh\ncat > '#{taken}'\n", perm: 0o755)
+    env = { "PATH" => "#{base}:#{ENV.fetch("PATH")}", "WAYLAND_DISPLAY" => "proof", "DISPLAY" => nil,
+            "SSH_CONNECTION" => nil, "SSH_CLIENT" => nil, "SSH_TTY" => nil }
+    FakeLLM.run(text: "alpha beta gamma") do |url, _server|
+      settings = FakeLLM.environment(url, home, env.merge("TERM" => "xterm-256color"))
+      PTYScreen.run([FakeLLM::EXE], env: settings, chdir: project) do |screen|
+        screen.wait_for("───")
+        send_line(screen, "say", "alpha beta gamma")
+        screen.wait_until("no copy button") { screen.lines.any? { it.include?("alpha beta gamma  ") } }
+        click_copy(screen, "alpha beta gamma")
+        screen.wait_for("copied")
+        show_screen(screen, "the button was pressed")
+        puts "--- the clipboard holds #{File.read(taken).inspect}"
+        drag_over(screen, "beta")
+        screen.wait_until("the selection was not copied") { File.read(taken) == "beta" }
+        puts "--- after a drag over one word the clipboard holds #{File.read(taken).inspect}"
+        screen.key(:ctrl_d)
+        screen.wait_for("DONE")
+        abort_unless(screen.restored?, "the screen did not end as it should")
+      end
+    end
+  end
+end
+
+def click_copy(screen, beside)
+  row = screen.lines.index { it.include?(beside) && it.include?("copy") } or abort "script/proof: no copy button"
+  column = screen.lines[row].rindex("copy")
+  screen.type("\e[<0;#{column + 1};#{row + 1}M")
+  screen.type("\e[<0;#{column + 1};#{row + 1}m")
+end
+
+def drag_over(screen, word)
+  row = screen.lines.index { it.include?(word) }
+  column = screen.lines[row].index(word)
+  screen.type("\e[<0;#{column + 1};#{row + 1}M")
+  screen.type("\e[<32;#{column + word.length};#{row + 1}M")
+  screen.type("\e[<0;#{column + word.length};#{row + 1}m")
+end
+
 SCENES = {
   "1" => lambda do
     run_step("exe/tlruby", "--version", expected_output: "tlruby 0.1.0\n")
@@ -834,11 +946,14 @@ SCENES = {
   "11" => -> { talk_on_the_screen },
   "12" => -> { edit_the_input_box },
   "13" => -> { leave_one_step_at_a_time },
+  "15" => -> { scroll_and_search },
   "16" => -> { choose_in_windows },
   "17" => -> { move_while_working },
   "20" => -> { send_large_images },
   "21" => -> { open_with_the_banner },
   "22" => -> { read_the_files_of_other_tools },
+  "23" => -> { ask_the_program },
+  "29" => -> { copy_with_the_pointer },
   "30" => -> { know_the_models },
   "32" => -> { reopen_a_session }
 }.freeze

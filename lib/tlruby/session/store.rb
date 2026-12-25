@@ -20,9 +20,9 @@ module TLRuby
     # file that takes its place.
     class Store
       # How far into a file its header is looked for when only that is wanted.
+      HEADER_LIMIT = 1 << 20
       # What --session and --resume take for a file path rather than an id.
       PATH = %r{[/\\]|\.jsonl\z}
-      HEADER_LIMIT = 1 << 20
       # The session entry a turn's verdict is kept in.
       VERDICT = "tlruby.verdict"
       # The custom entry that keeps the level the user asked for by name.
