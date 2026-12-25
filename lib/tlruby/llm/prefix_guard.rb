@@ -93,6 +93,13 @@ module TLRuby
         "Prompt cache: #{change}, so this request cannot reuse the cache." if change
       end
 
+      # After a summary the messages sent before are gone: the next request is
+      # held to the rest of the start only, and may read nothing from the cache.
+      def summarized
+        @fingerprint = @fingerprint&.merge("count" => 0, "messages" => digest([]))
+        @prompt = nil
+      end
+
       # Takes what the provider counted for the reply, and returns what to tell
       # the user about a miss that the request does not explain.
       def answered(usage)

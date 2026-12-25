@@ -11,15 +11,18 @@ module TLRuby
         attr_reader asked: String?
         attr_reader images: Array[LLM::Image]
         attr_reader spec: Models::Model?
+        attr_reader compaction: Compaction::Settings
+        attr_reader todo: Todo::Settings
 
-        def initialize: (?system_prompt: String?, ?thinking: String?, ?asked: String?, ?images: Array[LLM::Image], ?spec: Models::Model?) -> void
+        def initialize: (?system_prompt: String?, ?thinking: String?, ?asked: String?, ?images: Array[LLM::Image], ?spec: Models::Model?,
+                         ?compaction: Compaction::Settings, ?todo: Todo::Settings) -> void
       end
 
       def self.run: (Array[String] prompts, model: String, kernel: Kernel, out: CLI::_Output, err: CLI::_Output,
                      ?limits: Agent::Limits?, ?retries: LLM::Retry::Settings?, ?setup: Setup) -> Integer
 
       def self.converse: (Array[String] prompts, String model, Kernel kernel, Agent::Limits limits,
-                          LLM::Retry::Settings? retries, CLI::_Output err, Setup setup) ?{ (Agent::Event) -> void } -> [Integer, Agent::Loop]
+                          LLM::Retry::Settings? retries, CLI::_Output err, Setup setup) ?{ (Agent::Event) -> void } -> [Array[LLM::message], Agent::Loop]
       def self.clean: (String text) -> String
 
       # A client that also says which provider it asks.
@@ -30,15 +33,17 @@ module TLRuby
 
       def self.start: (String model, Kernel kernel, limits: Agent::Limits, retries: LLM::Retry::Settings?, setup: Setup,
                        notice: ^(String text) -> void, ?client: _Provided) -> [Session::Store, Array[LLM::message], Agent::Loop]
-      def self.ask: (Agent::Loop agent, Session::Store session, Array[LLM::Text | LLM::Image] content,
+      def self.todo_guard: (Kernel kernel, Session::Store session, Tools::Pipeline pipeline, Todo::Settings settings) -> Agent::TodoGuard?
+      def self.ask:(Agent::Loop agent, Session::Store session, Array[LLM::Text | LLM::Image] content,
                      ?signal: Tools::_Signal?) ?{ (Agent::Event) -> void } -> void
       def self.retry_line: (Agent::Event event) -> String
 
       private
 
       def self.retrying: (Agent::Event event, CLI::_Output err) -> void
+      def self.summarized: (Agent::Event event, CLI::_Output err) -> void
       def self.say: (CLI::_Output err, String text) -> void
-      def self.report: (Array[LLM::message] messages, Integer before, Agent::Verdict? verdict, CLI::_Output out,
+      def self.report: (Array[LLM::message] messages, Array[LLM::message] said, Agent::Verdict? verdict, CLI::_Output out,
                         CLI::_Output err) -> Integer
       def self.failed: (LLM::AssistantMessage answer, Agent::Verdict? verdict, CLI::_Output err) -> Integer
     end

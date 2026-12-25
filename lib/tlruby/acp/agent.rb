@@ -10,6 +10,7 @@ require_relative "../session/store"
 require_relative "../tools/files"
 require_relative "../tools/path"
 require_relative "../tools/pipeline"
+require_relative "../tools/todo"
 require_relative "messages"
 
 module TLRuby
@@ -204,8 +205,20 @@ module TLRuby
                                                               cwd: @cwd, asker: asker,
                                                               images: @spec&.images? != false)
         @watch = Watch.new(@cwd) { |call| send_update(Messages.tool_update(tool_id(call.id), "in_progress")) }
-        [Session::Plugin.new(@store, warnings: @log), *plugins, @watch].each { |plugin| kernel.load(plugin) }
+        [Session::Plugin.new(@store, warnings: @log), Tools::Todo::Plugin.new, *plugins, @watch].each do |plugin|
+          kernel.load(plugin)
+        end
         kernel
+      end
+
+      # One guard for the session, so that it knows what was asked before. The
+      # editor is shown the list as its plan.
+      def keep_todo(settings, pipeline)
+        board = @kernel.service("todo") #: Todo::Board
+        board.attach(@store)
+        board.watch { |list| send_update(Messages.plan(list.items)) }
+        offered = pipeline.tools.any? { |tool| tool.name == "todo" }
+        TLRuby::Agent::TodoGuard.new(board, on: settings.go_on && offered)
       end
 
       # The system prompt is built once, so that every request of the session
@@ -218,6 +231,8 @@ module TLRuby
           choice.system_prompt(chosen, pipeline.tools.map(&:name), custom: custom, append: append)
         end
         @system_prompt = prompt.text
+        @compactor = TLRuby::Agent::Compactor.new(session: @store, settings: choice.compaction)
+        @todo = keep_todo(choice.todo, pipeline)
         @thinking, asked = choice.thinking(link, chosen, used: @store.thinking, asked_before: @store.asked_thinking)
         @store.start(provider: @client.provider, model: @model, thinking: @thinking, asked: asked)
         choice.tell(chosen, link, prompt)
@@ -244,6 +259,7 @@ module TLRuby
         overflowed = false
         pipeline = @kernel.service("tools") #: Tools::Pipeline
         agent = TLRuby::Agent::Loop.new(
+          compactor: @compactor, todo: @todo,
           client: @client, pipeline: pipeline, model: @model,
           system_prompt: @system_prompt, thinking: @thinking, spec: @spec,
           messages: @store.resume, controller: TLRuby::Agent::Controller.new(limits: @limits), guard: @guard,
@@ -265,6 +281,8 @@ module TLRuby
           tokens = @limits.tokens
           stopped(tokens && agent.spent.total >= tokens ? "max_tokens" : "max_turn_requests", verdict.reason)
         when :blocked
+          return stopped("end_turn", verdict.reason) if @todo&.blocked
+
           unless overflowed || cut_off?(agent)
             raise RequestError.new(verdict.reason, code: RequestError::INTERNAL_ERROR)
           end
@@ -295,7 +313,16 @@ module TLRuby
         when "tool_execution_start" then tool_started(event)
         when "tool_execution_update" then tool_progress(event)
         when "tool_execution_end" then tool_ended(event)
+        when "compaction_end" then summarized(event)
+        when "summarization_retry_scheduled"
+          @log.puts("the summary request failed and is made again: #{event.error_message}")
         end
+      end
+
+      def summarized(event)
+        event = event #: TLRuby::Agent::CompactionEvent
+        line = event.line
+        tell("tlruby summarized", line) if line
       end
 
       def new_message

@@ -1,0 +1,61 @@
+module TLRuby
+  module Agent
+    # Summarizes the conversation of a loop and appends the summary to its
+    # session.
+    class Compactor
+      MAX_OUTPUT: Integer
+
+      # What the loop sends now.
+      class Context < Data
+        attr_reader client: Loop::_Client
+        attr_reader model: String
+        attr_reader system_prompt: String?
+        attr_reader tools: Array[Plugin::_Tool]
+        attr_reader thinking: String?
+        attr_reader spec: Models::Model?
+        attr_reader window: Integer?
+        attr_reader retries: LLM::Retry
+        attr_reader open: String
+
+        def initialize: (client: Loop::_Client, model: String, system_prompt: String?,
+                         tools: Array[Plugin::_Tool], thinking: String?, spec: Models::Model?, window: Integer?,
+                         retries: LLM::Retry, open: String) -> void
+        def self.new: (client: Loop::_Client, model: String, system_prompt: String?,
+                       tools: Array[Plugin::_Tool], thinking: String?, spec: Models::Model?, window: Integer?,
+                       retries: LLM::Retry, open: String) -> instance
+      end
+
+      @session: Session::Store
+      @settings: Compaction::Settings
+      @now: ^() -> Time
+      @policy: Compaction::Policy?
+      @window: Integer?
+      @stuck: bool
+      @failed: bool
+
+      def initialize: (session: Session::Store, ?settings: Compaction::Settings, ?now: ^() -> Time) -> void
+      def prompted: () -> void
+      def halted?: () -> bool
+      def check: (LLM::AssistantMessage reply, Context context) -> Symbol
+      def possible?: (Context context) -> bool
+      def omit_failed_reply: () -> void
+      def messages: () -> Array[LLM::message]
+      def make_room: (Context context, signal: Cancel, queued: Array[String]) ?{ (Event event) -> void } -> [Compaction::Result?, String?]
+      def summarize: (Context context, reason: String, signal: Cancel, ?instructions: String?, ?queued: Array[String],
+                      ?will_retry: bool) ?{ (Event event) -> void } -> Compaction::Result?
+
+      private
+
+      def retry_event: (String reason, Context context, Integer attempt, Integer? delay, String? error) -> Event
+
+      def policy: (Integer? window) -> Compaction::Policy
+      def tokens: (Context context) -> Integer
+      def plan: (Context context) -> Compaction::Plan?
+      def due?: (Context context) -> bool
+      def ask: (Compaction::Plan plan, Context context, Cancel signal, String? instructions, Array[String] queued) { (Integer attempt, Integer? delay_ms, String? error_message) -> void } -> Compaction::Result
+      def warm?: (Context context) -> bool
+      def append: (Compaction::Result result, Context context) -> void
+      def too_little: (Compaction::Result? result, Context context) -> String?
+    end
+  end
+end

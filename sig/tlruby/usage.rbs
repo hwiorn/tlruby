@@ -29,6 +29,7 @@ module TLRuby
     def self.cost_said: (untyped said) -> Hash[Symbol, Numeric]? # untyped: what a session file holds
     def self.reported?: (LLM::Usage usage) -> bool
     def self.of_entries: (Array[Session::record] entries) -> Tally
+    def self.paid: (Session::record entry) -> Session::record?
     def self.by_model: (Array[Session::record] entries) { (String provider, String id, LLM::Usage usage) -> boolish } -> Hash[String?, Tally]
     def self.in_context: (Array[Session::record] branch) -> Integer?
     def self.estimate!: (LLM::Request request, LLM::AssistantMessage reply) -> void

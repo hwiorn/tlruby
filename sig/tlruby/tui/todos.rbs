@@ -1,0 +1,23 @@
+module TLRuby
+  module TUI
+    # The to-do list on the screen.
+    class App
+      TODO_ROWS: Integer
+      TOLD_OF_CHANGES: String
+      REMINDED: String
+
+      def todo_board: () -> TLRuby::Todo::Board
+      def open_todos: (TodoEditor editor) -> void
+
+      private
+
+      def watch_todo: () -> (^() -> void)
+      def toggle_todo: () -> void
+      def todo_key: (Symbol | String name, Array[Symbol] modifiers, String? typed) -> void
+      def todo_back?: () -> bool
+      def draw_todo: (Ratatui::Frame frame, Integer width, Integer bottom, Float at) -> Integer
+      def todo_noted: (String content) -> void
+      def todo_replayed: (String content) -> void
+    end
+  end
+end

@@ -1,0 +1,51 @@
+module TLRuby
+  module Agent
+    # Decides, when the model has stopped, whether the run goes on because of
+    # the to-do list.
+    class TodoGuard
+      IDLE_STOPS: Integer
+      MOST_PUSHES: Integer
+      TAIL: Integer
+      REFUSAL: String
+      QUESTION: Regexp
+      ASKING: Regexp
+      ASKING_KOREAN: Regexp
+
+      class Decision
+        attr_reader verdict: Verdict
+        # The message the run goes on with, nil when it does not.
+        attr_reader message: TLRuby::Todo::Notice?
+
+        def initialize: (Verdict verdict, ?TLRuby::Todo::Notice? message) -> void
+      end
+
+      @on: bool
+      @revision: Integer
+      @idle: Integer
+      @pushes: Integer
+      @done_before: Hash[[String, Hash[String, LLM::json]], bool]
+      @lists: Hash[Array[[Integer, String, String]], bool]
+      @worked: bool
+      @refused: bool
+
+      attr_reader board: TLRuby::Todo::Board
+      # Whether the last decision ended the run as blocked.
+      attr_reader blocked: bool
+
+      def initialize: (TLRuby::Todo::Board board, ?on: bool) -> void
+      def prompted: () -> void
+      def observe: (Array[Turn::Call] calls) -> void
+      def news: () -> TLRuby::Todo::Notice?
+      def after: (LLM::AssistantMessage reply, ?cancelled: bool, ?refused: Verdict?) -> Decision
+      def asked?: (LLM::AssistantMessage reply) -> bool
+
+      private
+
+      def stay: (Verdict::kind kind, String reason) -> Decision
+      def quiet: (LLM::AssistantMessage reply) -> String?
+      def stuck: (String why) -> Decision
+      def push: () -> Decision
+      def moved?: () -> bool
+    end
+  end
+end

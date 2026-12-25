@@ -78,12 +78,20 @@ module TLRuby
           "#{prefix}_API" => connection.api }
       end
 
+      # How the conversation is summarized, as the settings say.
+      def compaction = @config.compaction
+
+      # How the to-do list works, as the settings say.
+      def todo = @config.todo
+
       # Pi's order: the settings, --no-tools, --tools, then --exclude-tools.
+      # The to-do tool is one of the default tools unless it is off.
       def tools
         chosen = Config.choose_tools(@config.default_tools, @base)
         chosen = chosen.take(0) if @args.no_tools? || @args.no_builtin_tools?
         chosen = Config.choose_tools(@args.tools, chosen)
         excluded = @args.exclude_tools.to_a
+        excluded += ["todo"] unless todo.tool
         chosen.reject { |name| excluded.any? { |pattern| File.fnmatch(pattern, name) } }
       end
 

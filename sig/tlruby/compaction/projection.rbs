@@ -1,0 +1,26 @@
+module TLRuby
+  module Compaction
+    # An entry that is part of the context, and where it stands on the branch.
+    class Item < Data
+      attr_reader entry: Session::record
+      attr_reader at: Integer
+      attr_reader messages: Array[LLM::message]
+
+      def initialize: (entry: Session::record, at: Integer, messages: Array[LLM::message]) -> void
+      def self.new: (entry: Session::record, at: Integer, messages: Array[LLM::message]) -> instance
+
+      def compaction?: () -> bool
+    end
+
+    module Projection
+      def self.of: (Array[Session::record] branch) -> Array[Item]
+      def self.edits: (Array[Session::record] branch) -> Hash[String, Session::record]
+      def self.visible?: (Session::record entry) -> bool
+
+      private
+
+      def self.selected: (Array[Session::record] branch, Integer? newest) -> Array[Integer]
+      def self.messages: (Session::record entry, Session::record? edit) -> Array[LLM::message]
+    end
+  end
+end

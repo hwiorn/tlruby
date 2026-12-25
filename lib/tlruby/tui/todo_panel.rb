@@ -1,0 +1,105 @@
+# frozen_string_literal: true
+
+require_relative "../todo"
+require_relative "transcript"
+
+module TLRuby
+  module TUI
+    # The to-do list above the input box, as rows of runs: a function of the
+    # list and the room, without state and without the terminal. Every status
+    # has its own mark, so that it reads without colour. The run styled :stone
+    # is the gem of the item in progress, which +lines+ takes from the caller
+    # because it moves with time.
+    module TodoPanel
+      TITLE = "To-do"
+      STONE = "♦"
+      MARKS = { "pending" => "○", "in_progress" => STONE, "completed" => "✓", "cancelled" => "✗" }.freeze
+
+      # At most +room+ rows of at most +width+ cells; none when every item is
+      # finished.
+      def self.rows(list, width:, room:, collapsed: false)
+        return [] if width < 1 || room < 1 || list.open.empty?
+
+        head = header(list)
+        current = list.current
+        if (collapsed || room == 1) && current
+          return [cut([*head, [" · ", :dim], [MARKS.fetch(current.status), current_style(current)],
+                       [" #{current.text}", :text]], width)]
+        end
+
+        [head, *window(list, room - 1)].map { |runs| cut(runs, width) }
+      end
+
+      def self.lines(rows, stone:)
+        rows.map do |runs|
+          spans = runs.map do |text, style|
+            style == :stone ? stone : Ratatui::Span.styled(text, STYLES.fetch(style))
+          end
+          Ratatui::Line.new(spans)
+        end
+      end
+
+      def self.header(list)
+        [[TITLE, :tool], ["  #{list.open.size} left · #{list.done}/#{list.total} done", :dim]]
+      end
+
+      # +slots+ rows of items that include the current one and say how many are
+      # left out above and below.
+      def self.window(list, slots)
+        items = list.items
+        return items.map { |one| item(one) } if items.size <= slots
+
+        current = items.index(list.current).to_i
+        return [item(items.fetch(current))] if slots == 1
+        return [item(items.fetch(current)), [["  … #{items.size - 1} more", :dim]]] if slots == 2
+
+        start = (current - 1).clamp(0, items.size - slots + 1)
+        above = start.positive? ? 1 : 0
+        count = slots - above
+        count -= 1 if start + count < items.size
+        start = current - count + 1 if current >= start + count
+        below = items.size - start - count
+        shown = items[start, count].to_a.map { |one| item(one) }
+        shown.unshift([["  … #{start} above", :dim]]) if start.positive?
+        shown.push([["  … #{below} below", :dim]]) if below.positive?
+        shown
+      end
+
+      def self.item(item)
+        mark = [MARKS.fetch(item.status), current_style(item)] #: Cells::run
+        style = case item.status
+                when "in_progress" then :tool
+                when "pending" then :text
+                else :dim
+                end
+        [["  ", :text], mark, [" ", :text], [TUI.clean(item.text), style]]
+      end
+
+      def self.current_style(item)
+        case item.status
+        when "in_progress" then :stone
+        when "pending" then :text
+        else :dim
+        end
+      end
+
+      # +runs+ cut to +width+ cells, with "…" where text is left out.
+      def self.cut(runs, width)
+        room = width
+        kept = [] #: Array[Cells::run]
+        runs.each do |text, style|
+          break if room < 1
+
+          shown = Cells.fit(text, room)
+          kept << [shown, style]
+          break unless shown == text
+
+          room -= Cells.sum(shown.grapheme_clusters)
+        end
+        kept
+      end
+
+      private_class_method :header, :window, :item, :current_style, :cut
+    end
+  end
+end

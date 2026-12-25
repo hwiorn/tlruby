@@ -1,0 +1,154 @@
+module TLRuby
+  # The to-do list the harness keeps for a conversation.
+  module Todo
+    KIND: String
+    STATUSES: Array[String]
+    MAX_ITEMS: Integer
+    MAX_TEXT: Integer
+    NAMED: Integer
+    ESCAPES: Regexp
+    UNPRINTABLE: Regexp
+
+    def self.clean: (String text) -> String
+    def self.lines: (Array[Item] items, ?most: Integer) -> Array[String]
+
+    class Error < StandardError
+    end
+
+    class Settings
+      KEYS: Array[String]
+
+      # untyped: parsed JSON of any shape, checked before use.
+      def self.problem: (untyped found) -> String?
+      # untyped: parsed JSON that .problem passed.
+      def self.read: (*Hash[String, untyped]? layers) -> Settings
+
+      attr_reader tool: bool
+      attr_reader panel: bool
+      attr_reader go_on: bool
+
+      def initialize: (?tool: bool, ?panel: bool, ?go_on: bool) -> void
+    end
+
+    class Item
+      attr_reader id: Integer
+      attr_reader text: String
+      attr_reader status: String
+      attr_reader by: Symbol
+
+      def initialize: (id: Integer, text: String, status: String, by: Symbol) -> void
+      def with: (?text: String, ?status: String, ?by: Symbol) -> Item
+      def open?: () -> bool
+      def record: () -> Hash[String, LLM::json]
+    end
+
+    # One change of the user's that the model has not been told of.
+    class Change
+      KINDS: Array[Symbol]
+
+      attr_reader kind: Symbol
+      attr_reader id: Integer
+      attr_reader text: String
+
+      def initialize: (kind: Symbol, id: Integer, ?text: String) -> void
+      def record: () -> Hash[String, LLM::json]
+    end
+
+    class List
+      attr_reader items: Array[Item]
+      attr_reader news: Array[Change]
+      attr_reader next_id: Integer
+
+      def self.from: (LLM::json data) -> List
+      def self.listed: (LLM::json value) -> Array[LLM::json]
+      def self.item: (LLM::json data) -> Item?
+      def self.change: (LLM::json data) -> Change?
+
+      def initialize: (?items: Array[Item], ?news: Array[Change], ?next_id: Integer) -> void
+      def find: (Integer id) -> Item?
+      def open: () -> Array[Item]
+      def current: () -> Item?
+      def finished?: () -> bool
+      def done: () -> Integer
+      def total: () -> Integer
+      def signature: () -> Array[[Integer, String, String]]
+      def write: (Array[Hash[String, LLM::json]] entries) -> [List, Array[String]]
+      def add: (String text) -> List
+      def edit: (Integer id, String text) -> List
+      def remove: (Integer id) -> List
+      def mark: (Integer id, String status) -> List
+      def move: (Integer id, Integer offset) -> List
+      def told: () -> List
+      def account: () -> Array[String]
+      def remaining: () -> String
+      def record: () -> Hash[String, LLM::json]
+
+      private
+
+      def fetch: (Integer id) -> Item
+      def valid: (String text, String of) -> String
+      def claimed: (Array[Hash[String, LLM::json]] entries) -> Hash[Integer, bool]
+      def match: (Hash[String, LLM::json] entry, Hash[Integer, bool] claimed) -> (Item | :removed)?
+      def removed?: (Integer id) -> bool
+      def change: (Symbol kind, Integer id) -> Change?
+      def noted: (Array[Change] news, Symbol kind, Integer id, ?String text) -> Array[Change]
+      def written: (Array[Hash[String, LLM::json]] entries) -> [Array[Item], Integer]
+      def within_limit: (Integer count) -> void
+      def touched?: (Integer id) -> bool
+      def proposed: (Hash[String, LLM::json] entry, Item? found, Integer number, Integer id) -> Item
+      def only_one_started: (Array[Item] rows) -> void
+      def merged: (Array[Item] rows) -> Array[Item]
+      def kept: (Item row) -> Item
+      def ordered: (Array[Item] rows) -> Array[Item]
+      def one_started: (Array[Item] rows) -> Array[Item]
+      def told_of: (Change change, Array[Item] rows) -> String
+      def changed: (Array[Item] items, Array[Change] news, ?next_id: Integer) -> List
+    end
+
+    # The message that tells the model about the list. It is a user message to
+    # the model and a custom message in the session.
+    class Notice < LLM::UserMessage
+      OPENING: String
+
+      def self.about: (*String lines) -> Notice
+      def self.notice?: (LLM::json | Array[LLM::input] content) -> bool
+
+      def entry: () -> Hash[String, LLM::json]
+    end
+
+    # What a session is to the list: where it is written and read back from.
+    interface _Session
+      def append: (*Session::record records) -> Array[Session::record]
+      def branch: () -> Array[Session::record]
+    end
+
+    # The list in use: the one place that changes it.
+    class Board
+      @keep: (^(Hash[String, LLM::json] data) -> void)?
+      @lock: Thread::Mutex
+      @watchers: Array[^(List list) -> void]
+
+      attr_reader list: List
+      # Counts the changes of the items, so that a change can be noticed.
+      attr_reader revision: Integer
+
+      def initialize: () -> void
+      def attach: (_Session session) -> void
+      def restore: (Array[Session::record] branch) -> void
+      def watch: () { (List list) -> void } -> ^() -> void
+      def write: (Array[Hash[String, LLM::json]] entries) -> Array[String]
+      def add: (String text) -> Item
+      def edit: (Integer id, String text) -> void
+      def remove: (Integer id) -> void
+      def mark: (Integer id, String status) -> void
+      def move: (Integer id, Integer offset) -> void
+      def news: () -> Notice?
+
+      private
+
+      def change: () { (List list) -> List } -> List
+      def show: (List list) -> void
+      def announce: (List list) -> void
+    end
+  end
+end

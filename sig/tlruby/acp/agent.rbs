@@ -48,6 +48,8 @@ module TLRuby
       @model: String
       @spec: Models::Model?
       @system_prompt: String
+      @compactor: TLRuby::Agent::Compactor?
+      @todo: TLRuby::Agent::TodoGuard?
       @thinking: String?
       @missing: String?
       @first_run: CLI::FirstRun?
@@ -81,6 +83,8 @@ module TLRuby
       def stream: (LLM::Event? event) -> void
       def record: (LLM::message? message) -> void
       def retrying: (TLRuby::Agent::Event event) -> void
+      def summarized: (TLRuby::Agent::Event event) -> void
+      def keep_todo: (Todo::Settings settings, Tools::Pipeline pipeline) -> TLRuby::Agent::TodoGuard
       def tool_started: (TLRuby::Agent::Event event) -> void
       def unused: (String call_id) -> String
       def tool_id: (String call_id) -> String

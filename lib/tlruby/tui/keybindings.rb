@@ -49,7 +49,9 @@ module TLRuby
         "tui.select.pageUp" => %w[pageUp], "tui.select.pageDown" => %w[pageDown],
         "tui.select.confirm" => %w[enter], "tui.select.cancel" => %w[escape ctrl+c],
         "app.model.select" => %w[ctrl+l],
-        "app.model.cycleForward" => %w[ctrl+p], "app.model.cycleBackward" => %w[shift+ctrl+p]
+        "app.model.cycleForward" => %w[ctrl+p], "app.model.cycleBackward" => %w[shift+ctrl+p],
+        # tlruby's own, over the input box.
+        "app.todo.toggle" => %w[alt+t]
       }.freeze
 
       # Pi's actions that tlruby does not have yet. A file may name them.
@@ -124,7 +126,7 @@ module TLRuby
         "Run" => { "app.interrupt" => "stop the run", "app.clear" => "clear, twice quits",
                    "app.exit" => "quit when empty", "app.suspend" => "suspend",
                    "app.model.select" => "choose a model", "app.model.cycleForward" => "next model",
-                   "app.model.cycleBackward" => "previous model" }
+                   "app.model.cycleBackward" => "previous model", "app.todo.toggle" => "fold the to-do list" }
       }.freeze
 
       MODIFIERS = %w[ctrl shift alt super].freeze
