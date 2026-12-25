@@ -1,0 +1,8 @@
+# tlruby 프로파일 requirements
+# 원장: docs/requirements/2026-12-24-tlruby-stage1.ledger.json
+
+# REQ-PROFILE-1
+default separate-profiles: 프로파일이 여러 개 있다 AND tlruby --profile 이름이나 TLRUBY_PROFILE로 실행한다 → 그 프로파일 폴더의 설정, 키, 모델, 단축키, 스킬, 지침, 세션, 로그만 쓰고 다른 프로파일의 것은 읽지도 바꾸지도 않으며, 주지 않으면 지금까지의 ~/.tlruby/agent를 쓴다
+
+# REQ-PROFILE-2
+default new-profile: 없는 이름의 프로파일을 준다 AND tlruby --profile 이름으로 실행한다 → 만들지 묻고, 빈 채로 시작하거나 기본 프로파일이나 Pi에서 골라 한 번 가져오며, 그 뒤로는 서로 이어지지 않는다
