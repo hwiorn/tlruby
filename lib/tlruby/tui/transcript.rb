@@ -12,6 +12,7 @@ require_relative "../modes/print"
 require_relative "markdown"
 require_relative "scrollback_places"
 require_relative "selection"
+require_relative "tool_shown"
 
 module TLRuby
   module TUI
@@ -359,12 +360,12 @@ module TLRuby
                  else
                    preview.map { |line| Scrollback::Line.new(runs: [[line, :output]], kind: :preview) }
                  end
-          [Scrollback::Line.new(kind: :blank), header(nil), *said]
+          [Scrollback::Line.new(kind: :blank), header(nil), *said, *plugin_lines]
         end
 
         # The line that says what is called and how it stands at +at+.
         def header(at)
-          marker = @effects.marker(@state, at: at, began: @began, ended: @ended).map do |span|
+          marker = @effects.marker(@state, at: at, began: @began, ended: @ended, tool: shown_to_plugins).map do |span|
             [span.content, span.style || STYLES.fetch(:text)] #: Cells::run
           end
           Scrollback::Line.new(runs: [[title, :tool], ["  ", :text], *marker], kind: :title)
@@ -376,6 +377,26 @@ module TLRuby
         def still?(at) = @state != :running && !moving?(at)
 
         private
+
+        # The call as plugins are told of it, one for each state, or nil with
+        # no plugins to tell.
+        def shown_to_plugins
+          return unless @effects.plugins
+
+          shown = @shown_to_plugins
+          return shown if shown && shown.state == @state
+
+          @shown_to_plugins = ToolShown.new(name: @name, arguments: @arguments, state: @state,
+                                            failed: @state == :failed)
+        end
+
+        def plugin_lines
+          plugins = @effects.plugins
+          tool = shown_to_plugins
+          return [] unless plugins && tool
+
+          plugins.plugin_rows_under(tool).map { |runs| Scrollback::Line.new(runs: runs, kind: :output) }
+        end
 
         def title
           @title ||= begin

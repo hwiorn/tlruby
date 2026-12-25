@@ -1,0 +1,38 @@
+module TLRuby
+  class PiHooks
+    class Unavailable < ArgumentError
+    end
+
+    module Events
+      class Spec
+        attr_reader name: String
+        attr_reader fires: String
+        attr_reader value: String
+        attr_reader answer: String
+        attr_reader role: Symbol
+        attr_reader guard: bool
+        attr_reader tool: bool
+        attr_reader feature: String?
+
+        def initialize: (name: String, fires: String, value: String, answer: String, role: Symbol, guard: bool,
+                         tool: bool, feature: String?) -> void
+
+        def order: () -> String
+      end
+
+      ORDER: Hash[Symbol, String]
+      CANCEL: String
+      ALL: Hash[String, Spec]
+
+      def self.fetch: (String | Symbol name) -> Spec
+      def self.markdown: () -> String
+
+      private
+
+      def self.seen: (String name, String fires, String value, ?tool: bool, ?feature: String?) -> Spec
+
+      def self.asked: (String name, String fires, String value, String answer, ?role: Symbol, ?guard: bool,
+                       ?tool: bool, ?feature: String?) -> Spec
+    end
+  end
+end

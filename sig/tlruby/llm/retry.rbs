@@ -40,6 +40,10 @@ module TLRuby
 
       attr_reader settings: Settings
       attr_reader resent: Integer
+      # untyped: the response as Net::HTTP gives it.
+      attr_writer listener: (^(untyped response) -> void)?
+      # untyped: header names and values as the client built them.
+      attr_writer rewriter: (^(Hash[String, untyped] headers) -> Hash[String, untyped])?
 
       @clock: ^() -> Float
       @pause: ^(Float) -> void

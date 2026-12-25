@@ -1,0 +1,34 @@
+module TLRuby
+  class PiHooks
+    module Values
+      FREE: Array[Symbol]
+      ROLES: Array[String]
+
+      class CustomMessage < LLM::UserMessage
+        attr_reader custom_type: String
+        attr_reader display: bool
+        # untyped: the hook that added the message has its own details.
+        attr_reader details: Hash[Symbol | String, untyped]?
+
+        # untyped: as the details above.
+        def initialize: (custom_type: String, content: Array[LLM::input], ?display: bool,
+                         ?details: Hash[Symbol | String, untyped]?, ?timestamp: Integer) -> void # untyped: as above
+
+        def to_h: () -> Hash[Symbol, untyped] # untyped: the message as JSON
+        def record: () -> Session::record
+      end
+
+      # untyped throughout: JSON-shaped values of any depth, to and from plugins.
+      def self.wire: (untyped value) -> untyped
+      def self.plain: (untyped value) -> untyped # untyped: see above
+      def self.camel: (untyped value) -> untyped # untyped: see above
+      def self.message: (untyped said) -> LLM::message? # untyped: see above
+      def self.messages: (Array[LLM::message] originals, Array[fields] answered) -> Array[LLM::message]
+      def self.blocks: (Array[fields] list) -> Array[LLM::input]
+      # untyped: the content of a message, of the kind the message holds.
+      def self.masked: (untyped blocks) -> untyped
+      def self.result: (Tools::Result result) -> fields
+      def self.model: (Models::Model model) -> fields
+    end
+  end
+end

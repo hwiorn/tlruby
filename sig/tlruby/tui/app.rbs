@@ -134,7 +134,7 @@ module TLRuby
 
       def initialize: (cwd: String, model: String, thinking: String?, ?home: String?, ?keys: Keybindings,
                        ?motion: Motion, ?clock: ^() -> Float, ?mouse: bool, ?clipboard: Clipboard, ?profile: String?,
-                       ?join_pasted_lines: bool, ?reporter: Reporter?) -> void
+                       ?join_pasted_lines: bool, ?reporter: Reporter?, ?registry: Registry?) -> void
       def run: (Screen screen, _Keys input, agent: Agent::Loop, session: Session::Store, history: Array[LLM::message],
                 prompts: Array[Array[String | Paste::found]], notices: Notices, first_run: CLI::FirstRun,
                 ?context: String?, ?live: CLI::Live?, ?pick_session: bool) -> Integer

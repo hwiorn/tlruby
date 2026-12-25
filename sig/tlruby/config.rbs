@@ -97,6 +97,7 @@ module TLRuby
     attr_reader motion: String
     attr_reader mouse: bool
     attr_reader join_pasted_lines: bool
+    attr_reader disable_all_hooks: bool
     attr_reader notices: Array[String]
     attr_reader context_files: SystemPrompt::Instructions::Settings
     attr_reader catalog: Models::Catalog

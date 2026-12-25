@@ -87,11 +87,13 @@ module TLRuby
         listed.map { |spec| TUI::Pickers::Model.new(spec.provider, spec.id) }
       end
 
-      def use_model(model)
+      def use_model(model, source: "set")
+        before = [@spec, @thinking] #: [Models::Model?, String?]
         spec, client, connection = reach(model.provider, model.id)
         Fiber.blocking { take(model, spec, client, level_for(spec, connection), connection.key_source) }
         change
         @session.change_model(provider: model.provider, model: model.id, thinking: @thinking)
+        tell_selected(before, source)
       end
 
       # What the program runs with, as /status and /usage show it.
@@ -120,11 +122,13 @@ module TLRuby
       end
 
       def use_thinking(level)
+        before = [@spec, @thinking] #: [Models::Model?, String?]
         @asked = @wanted = level
         listed = listed(@spec)
         @thinking = listed ? listed.clamp_thinking(level) : level
         change
         @session.start(provider: @model.provider, model: @model.id, thinking: @thinking, asked: level)
+        tell_selected(before, "set")
       end
 
       # A session with nothing in it yet.
@@ -167,13 +171,16 @@ module TLRuby
       # session in use. When that fails, +store+ is closed and nothing changes.
       def switch(store)
         Fiber.blocking do
+          before = [@spec, @thinking] #: [Models::Model?, String?]
           restored = take_over(store)
           adopt(store, restored)
           name = @name
           store.rename(name) if name
           @name = nil
           @choosing = false
-          start
+          started = start
+          tell_selected(before, "restore")
+          started
         end
       end
 
@@ -184,6 +191,17 @@ module TLRuby
       end
 
       private
+
+      # Tells the hooks of a model or a thinking level other than the one
+      # +before+, as [spec, level].
+      def tell_selected(before, source)
+        spec, level = before
+        now = @spec
+        thinking = @thinking
+        events = @kernel.registry.pi
+        events.thinking_level_select(thinking, level) if thinking && level
+        events.model_select(now, spec, source) if now && now != spec
+      end
 
       # Where new sessions are written, or nil when they are kept in memory.
       def written = (@folder unless @args.no_session?)

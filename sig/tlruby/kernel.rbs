@@ -10,15 +10,16 @@ module TLRuby
     @warnings: _Warnings
     @reporter: Reporter?
     @tools: Hash[String, Plugin::_Tool]
-    @hooks: Hash[String, Array[Plugin::hook]]
+    @registry: Registry
     # Each service has its own interface; whoever asks for it names it.
     @services: Hash[String, untyped]
     @loaded: Hash[String, Plugin::Context]
 
     attr_reader failures: Array[String]
     attr_reader reporter: Reporter?
+    attr_reader registry: Registry
 
-    def initialize: (?warnings: _Warnings, ?reporter: Reporter?) -> void
+    def initialize: (?warnings: _Warnings, ?reporter: Reporter?, ?registry: Registry?) -> void
     def load: (Plugin::_Plugin plugin) -> void
     def unload: (String name) -> bool
     def service: (String name) -> untyped # see @services
@@ -28,6 +29,9 @@ module TLRuby
 
     private
 
+    def own?: (Plugin::_Plugin plugin) -> bool
+    # untyped: what the plugin was given, see Watch::report.
+    def told: (String where, String owner, String text, Exception? error, untyped data) -> void
     def logged: (Plugin::_Plugin plugin, StandardError error) -> String
     def apply: (Plugin::_Plugin plugin, Plugin::Context context) -> void
     def release: (String name, Plugin::Context context) -> void

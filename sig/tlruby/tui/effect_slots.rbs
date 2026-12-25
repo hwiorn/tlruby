@@ -1,0 +1,105 @@
+module TLRuby
+  module TUI
+    class EffectSlots
+      class Scene < Data
+        attr_reader at: Float?
+        attr_reader text: String
+        attr_reader state: Symbol?
+        attr_reader width: Integer?
+        attr_reader height: Integer?
+        attr_reader began: Float?
+        attr_reader ended: Float?
+        attr_reader arrivals: Array[Effects::arrival]?
+        attr_reader model: String
+        attr_reader version: String
+        attr_reader truecolor: bool
+        attr_reader background: Symbol?
+        attr_reader tool: ToolShown?
+
+        def initialize: (?at: Float?, ?text: String, ?state: Symbol?, ?width: Integer?, ?height: Integer?,
+                         ?began: Float?, ?ended: Float?, ?arrivals: Array[Effects::arrival]?, ?model: String,
+                         ?version: String, ?truecolor: bool, ?background: Symbol?,
+                         ?tool: ToolShown?) -> void
+        def self.new: (?at: Float?, ?text: String, ?state: Symbol?, ?width: Integer?, ?height: Integer?,
+                       ?began: Float?, ?ended: Float?, ?arrivals: Array[Effects::arrival]?, ?model: String,
+                       ?version: String, ?truecolor: bool, ?background: Symbol?,
+                       ?tool: ToolShown?) -> instance
+        def with: (**untyped changes) -> Scene # untyped: any of the members above
+      end
+
+      # untyped: what a plugin draws is checked before it is shown.
+      type drawer = ^(Scene scene) -> untyped
+      # What a plugin changes of a built-in effect; untyped: colours, a period
+      # or a picture.
+      type look = Hash[Symbol, untyped]
+      # One row of runs, the rows of a banner, or the glow of streamed text.
+      type shown = Array[untyped] # untyped: which of the three the point says
+
+      class Effect < Data
+        attr_reader point: Symbol
+        attr_reader plugin: String
+        attr_reader serial: Integer
+        attr_reader draw: drawer?
+        attr_reader look: look
+        attr_reader off: bool
+
+        def initialize: (point: Symbol, plugin: String, serial: Integer, draw: drawer?, look: look, off: bool) -> void
+        def self.new: (point: Symbol, plugin: String, serial: Integer, draw: drawer?, look: look,
+                       off: bool) -> instance
+      end
+
+      POINTS: Array[Symbol]
+      LIMIT: Float
+      WORDS_WIDTH: Integer
+      STILL_MOST: Integer
+      RESTYLED: Hash[Symbol, Array[Symbol]]
+
+      @watch: Watch
+      @effects: Hash[Symbol, Array[Effect]]
+      @still: Hash[Array[Integer | Scene], shown]
+      @engines: Hash[look, Effects]
+      @serial: Integer
+
+      def initialize: (Watch watch) -> void
+      def effect: (Symbol point, plugin: String) { (Scene scene) -> untyped } -> (^() -> void) # untyped: checked here
+      def off: (Symbol point, plugin: String) -> (^() -> void)
+      # untyped: colours as a plugin gives them, checked here
+      def restyle: (Symbol point, plugin: String, ?colors: untyped, ?period: Numeric?) -> (^() -> void)
+      # untyped: a plugin's picture data, checked here
+      def art: (Symbol point, plugin: String, **untyped picture) -> (^() -> void)
+      def draw: (Symbol point, Motion motion, Scene scene) -> shown
+      def any?: (Symbol point) -> bool
+      def who: () -> Array[[Symbol, String, Integer]]
+
+      private
+
+      def register: (Symbol point, String plugin, ?draw: drawer?, ?look: look, ?off: bool) -> (^() -> void)
+      def keep_still: (Array[Integer | Scene] key, shown shown) -> void
+      def refuse: (Symbol point, String plugin, String problem) -> (^() -> void)
+      def unfit: (Symbol point, look look) -> String?
+      def unfit_colors: (Symbol point, untyped colors) -> String? # untyped: a plugin's colours, checked here
+      def stop?: (untyped stop) -> bool # untyped: as unfit_colors
+      def level?: (untyped value) -> bool # untyped: as unfit_colors
+      def shown_by: (Effect effect, Symbol point, Motion motion, Scene scene) -> shown?
+      # untyped: the block gives what is shown, or a String saying what is wrong
+      def guarded: (Effect effect, Symbol point, Scene scene) { () -> untyped } -> shown?
+      def finished: (Symbol point, shown given, Scene scene) -> shown
+      def cleaned: (Runs::row row, Scene scene) -> Runs::row
+      def problem: (Symbol point, untyped given, Scene scene) -> String? # untyped: a plugin's answer
+      def promised: (Symbol point, Scene scene) -> Integer
+      def turned_off: (Symbol point, Motion motion, Scene scene) -> shown
+      def built_in: (Symbol point, Motion motion, Scene scene, look look) -> shown
+      def engine: (Motion motion, look look) -> Effects
+      def words: (Motion motion, Scene scene, look look) -> Array[Ratatui::Span]
+      def icon: (Scene scene, look look) -> Array[Ratatui::Span]
+      def small: (Scene scene, look look) -> Ratatui::Span
+      def banner: (Motion motion, Scene scene, look look) -> Array[Runs::row]
+      def run: (Ratatui::Span span) -> Runs::run
+      def colour?: (untyped parts) -> bool # untyped: as colours
+      def picture: (Symbol point, Hash[Symbol, untyped] given) -> (GemIcon::Cut | GemIcon::Stone | GemArt) # untyped: checked here
+      def gem_art: (Hash[Symbol, untyped] given) -> GemArt # untyped: a plugin's picture data
+      def cut: (Hash[Symbol, untyped] given) -> GemIcon::Cut # untyped: a plugin's picture data
+      def stone: (Hash[Symbol, untyped] given) -> GemIcon::Stone # untyped: a plugin's picture data
+    end
+  end
+end

@@ -75,6 +75,7 @@ module TLRuby
         @state: Symbol
         @output: String
         @title: String?
+        @shown_to_plugins: ToolShown?
 
         attr_accessor block: Integer
 
@@ -89,6 +90,8 @@ module TLRuby
         private
 
         def title: () -> String
+        def shown_to_plugins: () -> ToolShown?
+        def plugin_lines: () -> Array[Scrollback::Line]
         def call: () -> String
         def preview: () -> Array[String]
         def whole_call: () -> Array[Scrollback::Line]
