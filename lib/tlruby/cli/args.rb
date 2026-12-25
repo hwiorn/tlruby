@@ -26,9 +26,10 @@ module TLRuby
                 "--no-context-files" => :no_context_files, "-nc" => :no_context_files, "--offline" => :offline,
                 "--verbose" => :verbose, "--no-approve" => :no_approve, "-na" => :no_approve,
                 "--no-tools" => :no_tools, "-nt" => :no_tools, "--no-builtin-tools" => :no_builtin_tools,
-                "-nbt" => :no_builtin_tools }.freeze
+                "-nbt" => :no_builtin_tools, "--no-skills" => :no_skills, "-ns" => :no_skills,
+                "--no-prompt-templates" => :no_prompt_templates, "-np" => :no_prompt_templates }.freeze
       # They turn off what tlruby does not load anyway.
-      IGNORED = %w[--no-extensions -ne --no-skills -ns --no-prompt-templates -np --no-themes --no-mcp].freeze
+      IGNORED = %w[--no-extensions -ne --no-themes --no-mcp].freeze
       LATER_WITH_VALUE = %w[--models --export -e --extension --skill --prompt-template --theme --tui-mode].freeze
       LATER = %w[-a --approve --list-models].freeze
       SESSION_ID = /\A[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?\z/
@@ -58,10 +59,12 @@ module TLRuby
           --api-key <key>                 API key; others can see it in the process list, so prefer
                                           the environment or the profile's auth.json
           --thinking <level>              #{THINKING_LEVELS.join(", ")}
-        --use-theme <name>              system, light or dark, for this run
+          --use-theme <name>              system, light or dark, for this run
           --system-prompt <text>          Replace the system prompt with a text or a file
           --append-system-prompt <text>   Add a text or a file to the system prompt (repeatable)
           -nc, --no-context-files         Leave AGENTS.md, CLAUDE.md, GEMINI.md and such out
+          -ns, --no-skills                Use no skills, those the settings list included
+          -np, --no-prompt-templates      Use no prompt templates
           -t, --tools <names>             Offer only these tools (* matches), or +name and -name
           -xt, --exclude-tools <names>    Do not offer these tools (* matches)
           -nt, --no-tools                 Offer no tools
@@ -134,6 +137,8 @@ module TLRuby
       def version? = flag?(:version)
       def no_session? = flag?(:no_session)
       def no_context_files? = flag?(:no_context_files)
+      def no_skills? = flag?(:no_skills)
+      def no_prompt_templates? = flag?(:no_prompt_templates)
       def offline? = flag?(:offline)
       def verbose? = flag?(:verbose)
       def no_approve? = flag?(:no_approve)

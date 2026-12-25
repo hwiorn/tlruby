@@ -50,7 +50,8 @@ end
 # A throwaway copy of the project, so a test can break it and run the real gates.
 class ProjectCopy
   ROOT = File.dirname(__dir__)
-  ENTRIES = %w[.bundle Gemfile Gemfile.lock Steepfile bin exe lib script sig tlruby.gemspec].freeze
+  ENTRIES = %w[.bundle Gemfile Gemfile.lock LICENSE NOTICE README.md Steepfile bin docs/guide exe lib script sig
+               tlruby.gemspec].freeze
   # The copy must not inherit this process's bundle or runtime-check settings.
   # It keeps the guard of the tests against other machines.
   ENVIRONMENT = Bundler.unbundled_env.reject { |key, _| key.start_with?("RBS_TEST_") }.tap do |env|
@@ -84,7 +85,10 @@ class ProjectCopy
     @dir = dir
     ENTRIES.each do |entry|
       source = File.join(ROOT, entry)
-      FileUtils.cp_r(source, File.join(dir, entry)) if File.exist?(source)
+      next unless File.exist?(source)
+
+      FileUtils.mkdir_p(File.dirname(File.join(dir, entry)))
+      FileUtils.cp_r(source, File.join(dir, entry))
     end
     File.symlink(File.join(ROOT, "vendor"), File.join(dir, "vendor"))
     FileUtils.mkdir_p(File.join(dir, "test"))

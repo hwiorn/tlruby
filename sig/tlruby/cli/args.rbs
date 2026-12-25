@@ -54,6 +54,8 @@ module TLRuby
       def version?: () -> bool
       def no_session?: () -> bool
       def no_context_files?: () -> bool
+      def no_skills?: () -> bool
+      def no_prompt_templates?: () -> bool
       def offline?: () -> bool
       def verbose?: () -> bool
       def no_approve?: () -> bool

@@ -1,10 +1,8 @@
 # frozen_string_literal: true
 
 # The folder layout, the file names and the credential entries are Pi's
-# (core/auth-storage.ts, config.ts).
-# Copyright (c) 2025 Mario Zechner, Copyright (c) 2025-2026 Earendil Works
-# MIT License, see NOTICE.
-# Source: https://github.com/earendil-works/pi at 9d2e941.
+# (packages/coding-agent/src/core/auth-storage.ts and config.ts at 9d2e941),
+# MIT License, Copyright (c) 2026 Earendil Inc. See NOTICE.
 
 require "json"
 require "fileutils"

@@ -18,6 +18,8 @@ module TLRuby
   class ProjectTrust
     LOCK_TRIES = 50
     LOCK_PAUSE = 0.02
+    # What a trusted folder's project may give.
+    KINDS = %i[skills templates].freeze
 
     # The trust file cannot be read or is not what it should be.
     class Unreadable < StandardError
@@ -49,8 +51,9 @@ module TLRuby
       @path = ResourceFiles.user_folder(agent_dir, "trust.json")
     end
 
-    # Whether +cwd+ holds anything that is loaded only from a trusted folder.
-    def required?(cwd, skills: SkillSettings.new) = !used_folders(cwd, skills).empty?
+    # Whether +cwd+ holds anything of the +kinds+ that is loaded only from a
+    # trusted folder.
+    def required?(cwd, skills: SkillSettings.new, kinds: KINDS) = !used_folders(cwd, skills, kinds).empty?
 
     # true or false as saved for +cwd+, or nil when nothing was said.
     def decision(cwd)
@@ -112,11 +115,17 @@ module TLRuby
     private
 
     # The folders of +cwd+'s project that are there and would be loaded from,
-    # and what its settings list as skills.
-    def used_folders(cwd, settings)
-      skills = ResourceFiles.project_skill_folders(cwd, @home, user: @user, claude: settings.claude_folder)
-      folders = [*skills.map(&:first), ResourceFiles.project_prompt_folder(cwd)]
-      folders.select { |folder| File.directory?(folder) } + settings.project_paths.select { |path| File.exist?(path) }
+    # and what its settings list as skills, of the +kinds+ asked about.
+    def used_folders(cwd, settings, kinds = KINDS)
+      folders = [] #: Array[String]
+      listed = [] #: Array[String]
+      if kinds.include?(:skills)
+        found = ResourceFiles.project_skill_folders(cwd, @home, user: @user, claude: settings.claude_folder)
+        folders.concat(found.map(&:first))
+        listed = settings.project_paths
+      end
+      folders << ResourceFiles.project_prompt_folder(cwd) if kinds.include?(:templates)
+      folders.select { |folder| File.directory?(folder) } + listed.select { |path| File.exist?(path) }
     end
 
     def remember(cwd, value)

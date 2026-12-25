@@ -293,6 +293,7 @@ module TLRuby
 
         # The set for that ground, depth and terminal; the same one each time.
         def of(ground, depth, terminal = nil) = @sets[[ground, depth, terminal]] ||= Set.new(ground, depth, terminal)
+
         # The set of the screen +motion+ draws.
         def for(motion) = of(motion.background, motion.depth, motion.terminal)
 

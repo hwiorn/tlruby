@@ -1,0 +1,195 @@
+# Using tlruby
+
+## Ways to run
+
+| Command | What it does |
+|---|---|
+| `tlruby` | Opens the full screen |
+| `tlruby "fix the failing test"` | Opens the full screen and sends that first |
+| `tlruby -p "what does this project do?"` | Prints the answer and exits |
+| `tlruby --mode json "..."` | Writes one JSON event per line |
+| `tlruby --acp` | Serves an editor. See [Editor integration](editor-integration.md) |
+
+Without a terminal on input or output, tlruby works as with `-p`.
+
+```sh
+git diff | tlruby -p "Review this change"
+tlruby -p @notes.txt "Summarize these notes"
+tlruby @screenshot.png "What is wrong in this picture?"
+```
+
+`@path` puts a file into the first message. Text from a pipe, the files and the
+first message are sent together. Each further message follows on its own.
+
+The exit status is 0 after an answer and 1 after an error. Ctrl+C in print mode
+gives 130.
+
+## The input box
+
+- Enter sends. Shift+Enter or Ctrl+J starts a new line. A backslash and then
+  Enter starts a new line too, for terminals that cannot tell Shift+Enter.
+- Up and Down walk through what you sent before. Ctrl+R searches it.
+- Ctrl+G opens the text in `$VISUAL`, else `$EDITOR`, else `nano`.
+- `?` in an empty box shows every key. See [Keys](keys.md).
+
+## While the model works
+
+- Enter sends a message that steers the run. The model gets it after its
+  current step.
+- Alt+Enter queues a message for after the run.
+- Alt+Up takes queued messages back into the box.
+- Esc stops the run. Queued messages come back into the box.
+- Ctrl+C clears the box. A second press within two seconds quits.
+
+## Commands
+
+Type `/` to see them.
+
+| Command | What it does |
+|---|---|
+| `/model` | Choose a model, or name one as `/model provider/model` |
+| `/thinking <level>` | Change how much the model thinks |
+| `/resume` | Open another saved session |
+| `/new` | Start a new session |
+| `/name <name>` | Name the session |
+| `/tree` | Move to another point of the conversation, also on another branch |
+| `/fork` | Make a new session from one of your earlier messages |
+| `/rewind` | Go back to before one of your messages. Files on disk are not changed |
+| `/compact [instructions]` | Summarize the older part of the conversation now |
+| `/todo [text]` | Add a to-do item, or edit the list |
+| `/skills` | Show your skills, switch or delete them |
+| `/hooks` | Show the hooks of plugins |
+| `/usage` | Tokens, cost and the room left in the context |
+| `/status` | Version, profile, model, key source, session and files in use |
+| `/copy` | Copy the last answer |
+| `/theme` | Choose light, dark or system. See [Themes](themes.md) |
+| `/quit` | Leave |
+
+Skills and prompt templates add commands of their own. See
+[Instructions and skills](instructions-and-skills.md).
+
+## Tools
+
+| Tool | What it does | On by default |
+|---|---|---|
+| `read` | Reads a file or an image | yes |
+| `bash` | Runs a command | yes |
+| `edit` | Replaces text in a file | yes |
+| `write` | Writes a file | yes |
+| `todo` | Keeps a to-do list | yes |
+| `grep` | Searches file contents | no |
+| `find` | Finds files by name | no |
+| `ls` | Lists a folder | no |
+
+```sh
+tlruby --tools +grep,+find,+ls        # add to the default tools
+tlruby --tools read,grep,find,ls      # only these
+tlruby --exclude-tools write,edit     # all default tools but these
+tlruby --no-tools                     # none
+```
+
+The `defaultTools` setting does the same for every start.
+
+A long output of a command is cut to its last 2000 lines or 50 KB. The model is
+told where the whole output is. A command has no time limit unless the model
+sets one. Esc stops it.
+
+## Your own commands: ! and !!
+
+Start a line with `!` to run a command yourself:
+
+- `!git status` runs it. The command and its output go to the model with the
+  conversation.
+- `!!cat notes.txt` runs it and keeps it from the model. The session file still
+  keeps it.
+
+The command runs without a terminal. A program that takes over the screen is
+stopped. A password prompt cannot be answered. One command runs at a time. Esc
+stops it.
+
+## Paste
+
+- A paste of more than 10 lines or 1000 characters shows as a short marker such
+  as `[paste #1 +40 lines]`. The whole text is sent.
+- Lines that a screen cut at its width are joined again. One undo brings the
+  cut lines back. Turn this off with the `joinPastedLines` setting.
+- Ctrl+V takes an image, files or text from the system clipboard. Dropping an
+  image file attaches it too.
+- A model that cannot read images gets a warning first.
+
+Over SSH, tlruby cannot read your clipboard. Use your terminal's paste key.
+
+## Long conversations: /compact
+
+When the context window is nearly full, tlruby asks the model for a summary of
+the older part and goes on with that. The newest part stays as it was. The
+session file keeps every message.
+
+`/compact` does this now. You can add what to keep, for example
+`/compact keep the list of open bugs`. A summary is a request to the model and
+costs tokens. See `compaction` in [Settings](settings.md).
+
+## To-do list: /todo
+
+The model keeps a list of its steps with the `todo` tool. It is shown above the
+input box. Alt+T hides or shows it.
+
+- `/todo write the tests` adds an item of yours. The model is told.
+- `/todo` alone opens the list. Space changes the status, `a` adds, `e` edits,
+  `d` deletes, `K` and `J` move, Esc closes.
+
+While items are open, tlruby asks the model to go on when it stops. It does not
+do so after you stop it, at a limit, or when the reply asks you something. It
+gives up when nothing moves. The `todo.continue` setting turns this off. The
+list is kept in the session.
+
+## Hooks: /hooks
+
+A hook is code of a plugin that runs when something happens, such as before a
+tool call. `/hooks` shows the hooks by event and where each comes from. tlruby's
+own built-in parts set some, marked as built-in. You cannot load hooks of your
+own yet, so a normal install shows no others. The `disableAllHooks` setting
+turns off the hooks that are not built in.
+
+## All options
+
+`tlruby --help` prints these.
+
+| Option | What it does |
+|---|---|
+| `-p`, `--print` | Answer and exit |
+| `--mode <text\|json>` | Text output (default) or one JSON event per line |
+| `-c`, `--continue` | Go on with the newest session of this folder |
+| `-r`, `--resume [<session>]` | Choose a session, or open the named one |
+| `--session <path\|id>` | Open a session by file or by id |
+| `--session-id <id>` | Open this folder's session with the id, or create it |
+| `--fork <path\|id>` | Copy a session into this folder and go on with the copy |
+| `--session-dir <dir>` | Keep and look for sessions in this folder |
+| `--no-session` | Do not save the session |
+| `--profile <name>` | Use that profile |
+| `--import-pi` | Choose what to import from Pi's folder, then exit |
+| `-n`, `--name <name>` | Name the session |
+| `--provider <name>` | `anthropic` or `openai`. Needs `--model` |
+| `--model <pattern>` | A model id or `provider/id`, with an optional `:<thinking>` |
+| `--api-key <key>` | API key. Others can see it in the process list |
+| `--thinking <level>` | `off`, `minimal`, `low`, `medium`, `high`, `xhigh` or `max` |
+| `--system-prompt <text>` | Replace the system prompt with a text or a file |
+| `--append-system-prompt <text>` | Add a text or a file to it. Can be repeated |
+| `-nc`, `--no-context-files` | Leave out `AGENTS.md`, `CLAUDE.md` and such |
+| `-ns`, `--no-skills` | Use no skills, those of the `skills` setting included. `/skills` says they are off |
+| `-np`, `--no-prompt-templates` | Use no prompt templates |
+| `-t`, `--tools <names>` | Offer only these tools, or `+name` and `-name` |
+| `-xt`, `--exclude-tools <names>` | Do not offer these tools |
+| `-nt`, `--no-tools` | Offer no tools |
+| `-nbt`, `--no-builtin-tools` | Offer no built-in tools |
+| `-na`, `--no-approve` | Ignore the project's `.tlruby/settings.json` |
+| `--offline` | Do nothing on the network besides asking the model |
+| `--verbose` | Say which model, key source and instruction files are used |
+| `--use-theme <name>` | `system`, `light` or `dark`, for this run |
+| `--acp` | Serve an editor over the Agent Client Protocol |
+| `-h`, `--help` | Show the help |
+| `-v`, `--version` | Show the version |
+| `--` | Take everything after it as messages and files |
+
+`-r` takes a value, unlike in Pi. The word after it is always the session,
+never a message.
