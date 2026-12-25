@@ -1,0 +1,80 @@
+module TLRuby
+  # What /skills shows and does: the states, and deleting into the trash.
+  class SkillManager
+    ORIGINS: Array[Symbol]
+    KEY: String
+    NOTE: String
+    CHANGED: String
+
+    # What was asked for is not done; the message says why.
+    class Refused < StandardError
+    end
+
+    # A row: a skill, or what was left out of them.
+    class Entry
+      attr_reader name: String
+      attr_reader origin: Symbol
+      attr_reader path: String
+      attr_reader reason: String?
+      attr_reader skill: Skills::Skill?
+
+      def initialize: (name: String, origin: Symbol, path: String, ?reason: String?, ?skill: Skills::Skill?) -> void
+    end
+
+    # What a confirmed delete would move, as it was when the user was asked.
+    class Removal
+      attr_reader entry: Entry
+      attr_reader target: String
+      attr_reader root: String
+      attr_reader identity: [Integer, Integer, String, String]
+      attr_reader tracked: bool
+
+      def initialize: (entry: Entry, target: String, root: String, identity: [Integer, Integer, String, String], tracked: bool) -> void
+    end
+
+    attr_reader skills: Skills
+    attr_reader settings: SkillSettings
+
+    @home: String
+    @cwd: String
+    @trusted: bool
+    @env: SkillSettings::_Env
+    @project_settings: ResourceFiles::data
+    @taken: ^(String) -> boolish
+    @agent_dir: String
+    @rename: ^(String, String) -> void
+    @clock: ^() -> Time
+    @user_settings: ResourceFiles::data
+    @broken: ResourceFiles::Note?
+    @given: String
+
+    def initialize: (home: String, cwd: String, trusted: bool, env: SkillSettings::_Env, agent_dir: String, ?project_settings: ResourceFiles::data?, ?taken: ^(String) -> boolish, ?rename: ^(String, String) -> void, ?clock: ^() -> Time) -> void
+    def reload: () -> void
+    def settings_path: () -> String
+    def trash: () -> String
+    def entries: () -> Array[Entry]
+    def chars: (Entry entry) -> Integer
+    def shadowed?: (Entry entry) -> bool
+    def short: (String path) -> String
+    def cycle: (Entry entry) -> void
+    def removal: (Entry entry) -> Removal
+    def delete: (Removal removal) -> String
+    def text: (Entry entry) -> Array[String]
+    def changed?: () -> bool
+    def notice: () -> String?
+
+    private
+
+    def read_settings: () -> void
+    def roots: () -> Array[String]
+    def shared: () -> Array[String]
+    def under?: (String path, String folder) -> bool
+    def check: (String name, String target, String root) -> void
+    def identity: (String target) -> [Integer, Integer, String, String]
+    def tracked?: (String target) -> bool
+    def trash_folder: (String name) -> String
+    def move: (String from, String to) -> void
+    def copy: (String from, String to) -> void
+    def same?: (String one, String other) -> bool
+  end
+end

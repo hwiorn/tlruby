@@ -34,6 +34,7 @@ require_relative "limits"
 require_relative "menus"
 require_relative "motion"
 require_relative "screen"
+require_relative "skills_screen"
 require_relative "status_line"
 require_relative "unwrap"
 
@@ -178,6 +179,10 @@ module TLRuby
         @completion = Completion.new(@commands)
         # Compaction is not here yet.
         BuiltinCommands.register(@commands, self, without: %w[compact])
+        # The "/" names of skills and templates, see skills_screen.rb.
+        @offered = [] #: Array[^() -> void]
+        @others = [] #: Array[String]
+        @shadowed = [] #: Array[String]
         @running = @retrying = @dirty = @typed = @writing = false
         @retried = nil #: Agent::Event?
         @retry_due = 0.0
@@ -242,6 +247,7 @@ module TLRuby
         greet if history.empty?
         # The instruction files that went into the system prompt.
         notice(context, :dim) if context
+        offer_resources
         @history.load(session.branch)
         status = 0
         stderr = $stderr
@@ -445,10 +451,7 @@ module TLRuby
                      task.async { watched { hear(signals) } }, task.async { watched { still_if_asked } }]
             beating = watch_for_hangs(task)
             tasks << beating if beating
-            if @picking then attempt { open_sessions }
-            elsif !prompts.empty? then send_prompts(prompts)
-            else attempt { offer_to_go_on }
-            end
+            go_on(prompts) unless ask_trust(prompts)
             changed
             @quit.pop
           ensure
@@ -719,15 +722,20 @@ module TLRuby
       # Sends what the command line said. The pictures of its first message are
       # prepared while the screen is open; Esc sends nothing and leaves the
       # messages in the input box.
-      def send_prompts(prompts)
-        return start(prompts.map { |parts| content_of(opened(parts)) }) unless prompts.first&.any?(Array)
+      # +first+ goes before them: an empty content, with +not_before+, goes on
+      # from where the session stopped.
+      def send_prompts(prompts, first: [], not_before: nil)
+        unless prompts.first&.any?(Array)
+          contents = prompts.filter_map { |parts| content_of(opened(parts)) }
+          return start(first + contents, not_before: not_before)
+        end
 
         reading("Preparing the attached images") do |cancel|
           marked = prompts.map { |parts| opened(parts, cancel) }
           warn_of_images(marked.join)
           next give_back(marked) if cancel.aborted?
 
-          start(marked.map { |text| content_of(text) })
+          start(first + marked.filter_map { |text| content_of(text) }, not_before: not_before)
         end
       end
 
@@ -739,9 +747,13 @@ module TLRuby
       end
 
       # The message +marked+ stands for, remembered so that one that was not
-      # sent comes back to the box with its markers.
+      # sent comes back to the box with its markers. A skill or a template it
+      # names is filled in; the pictures are those of what was typed. Nil when
+      # nothing is to be sent.
       def content_of(marked)
+        sent = expanded(marked) or return
         content = Paste.message(@editor, marked)
+        content[0] = LLM::Text.new(History.trim(@editor.expanded(sent))) unless sent.equal?(marked)
         @drafts[content] = marked
         content
       end
@@ -838,6 +850,8 @@ module TLRuby
 
       # Ctrl+C clears the input box, and twice in a row quits.
       def clear
+        return quit_from_window if @window&.quits
+
         case @escape.clear_action(menu: menu_open? || @conversation.searching?, draft: @editor.text)
         when :quit then quit(0)
         when :close_menu then close_menu
@@ -930,7 +944,7 @@ module TLRuby
       def send_off(marked)
         agent = @agent or return
         @history.add(marked)
-        content = content_of(marked)
+        content = content_of(marked) or return
         return start([content]) unless @running
 
         @steering << marked
@@ -988,6 +1002,8 @@ module TLRuby
         while (content = contents.shift || next_follow_up)
           # What a shell line gave meanwhile is told with this message.
           attempt { @pending_shell.flush }
+          # A change /skills made is told the model with this message.
+          attempt { @live&.apply_prompt }
           size = agent.messages.size
           resumed = content.empty?
           Modes::Print.ask(agent, session, (content unless resumed), signal: cancel,
@@ -1018,9 +1034,12 @@ module TLRuby
         changed
       end
 
+      # The next follow-up to send; one that is not to be sent is passed over.
       def next_follow_up
-        text = @follow_ups.shift
-        content_of(text) if text
+        while (text = @follow_ups.shift)
+          content = content_of(text)
+          return content if content
+        end
       end
 
       def stopped(cancel, verdict)

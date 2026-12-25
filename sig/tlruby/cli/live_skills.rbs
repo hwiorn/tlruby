@@ -1,0 +1,21 @@
+module TLRuby
+  module CLI
+    # Skills and prompt templates as the running screen changes them.
+    class Live
+      @stale: bool?
+
+      def trust_question: () -> String?
+      def templates: () -> PromptTemplates
+      def skills: () -> Skills
+      def answer_trust: (bool yes) -> Array[String]
+      def expand: (String line, taken: ^(String) -> boolish) { (String message) -> void } -> String?
+      def skill_manager: (taken: ^(String) -> boolish) -> SkillManager?
+      def skills_closed: (SkillManager manager) -> void
+      def apply_prompt: () -> void
+
+      private
+
+      def refresh_prompt: () -> void
+    end
+  end
+end

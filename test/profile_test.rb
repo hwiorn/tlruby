@@ -533,7 +533,7 @@ class ProfileReadersTest < Minitest::Test
     host = FakeHost.new
     host.about = TLRuby::TUI::BuiltinCommands::About.new(provider: "anthropic", model: "m", thinking: "high",
                                                          key_source: "k", context_window: 1, folder: "/work",
-                                                         instructions: nil)
+                                                         instructions: nil, skills: nil)
     host.profile = "work"
     commands = TLRuby::TUI::Commands.new { |text, kind| host.notice(text, kind) }
     TLRuby::TUI::BuiltinCommands.register(commands, host)

@@ -8,6 +8,7 @@ require_relative "../session/store"
 require_relative "../tui/builtin_commands"
 require_relative "../tui/pickers"
 require_relative "choice"
+require_relative "live_skills"
 
 module TLRuby
   module CLI
@@ -26,12 +27,14 @@ module TLRuby
       # the sessions are kept, or nil without one, and +notice+ is told what the
       # user should know. +key_source+ names where the key was read from, and
       # +instructions+ lists the instruction files that were read, for /status.
+      # +resources+ are the skills and prompt templates.
       def initialize(args, config:, choice:, kernel:, chosen:, setup:, folder:, custom:, append:, limits:, retries:,
-                     home:, warnings:, notice:, key_source:, instructions:, agent: nil, reporter: nil)
+                     home:, warnings:, notice:, key_source:, instructions:, resources:, agent: nil, reporter: nil)
         @reporter = reporter
         @args = args
         @config = config
         @choice = choice
+        @resources = resources
         @kernel = kernel
         provider, id = chosen
         @model = TUI::Pickers::Model.new(provider, id)
@@ -95,7 +98,7 @@ module TLRuby
       def about
         TUI::BuiltinCommands::About.new(provider: @model.provider, model: @model.id, thinking: @thinking,
                                         key_source: @key_source, context_window: @spec&.context_window, folder: @cwd,
-                                        instructions: @instructions)
+                                        instructions: @instructions, skills: @resources.skills.listing)
       end
 
       # Whether a reply of +usage+ by this model truly cost nothing: a price
@@ -184,7 +187,6 @@ module TLRuby
         connection = @choice.connection(provider, keyed: true, model: spec)
         raise Refused, @choice.missing_key(provider) unless connection.key
 
-        @reporter&.log&.add_secret(connection.key)
         clients = @kernel.service("llm_clients") #: LLM::Clients
         client = clients.build(provider: provider, api: connection.api, key: connection.key,
                                base_url: connection.base_url, images: !spec || spec.images?) #: Modes::Print::_Provided
@@ -204,10 +206,14 @@ module TLRuby
         @client = client
         @thinking = thinking
         @key_source = key_source
+        @prompt = prompt_for(model)
+      end
+
+      def prompt_for(model)
         tools = @kernel.service("tools") #: Tools::Pipeline
-        @prompt = @choice.system_prompt([model.provider, model.id, nil], tools.tools.map(&:name), custom: @custom,
-                                                                                                 append: @append,
-                                                                                                 tell: false).text
+        @choice.system_prompt([model.provider, model.id, nil], tools.tools.map(&:name), custom: @custom,
+                                                                                       append: @append,
+                                                                                       tell: false).text
       end
 
       def change

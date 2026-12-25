@@ -560,6 +560,21 @@ class SessionDetailsTest < Minitest::Test
     seen.each { |text| text.split("\n").each { |row| refute_match CONTROL, row } }
   end
 
+  # A skill's or a template's text is the message: the details show what was
+  # sent, as the conversation does.
+  def test_a_skills_message_shows_what_was_sent
+    sent = "<skill name=\"deploy\" location=\"/w/SKILL.md\">\nReferences are relative to /w.\n\n" \
+           "Steps of deploy.\n</skill>\n\nnow"
+    session("s", *talk(sent, "Deployed."))
+    list = browser
+    press(list, :right)
+
+    details(list)
+    assert_includes screen(list), '> <skill name="deploy"'
+    transcript(list)
+    assert_includes whole(list), "Steps of deploy."
+  end
+
   def test_a_folder_that_is_gone_is_said_to_be_gone
     gone = File.join(@home, "removed")
     session("lost", *talk("Where did it go", "Gone."), cwd: gone,

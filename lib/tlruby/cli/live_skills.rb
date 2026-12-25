@@ -1,0 +1,49 @@
+# frozen_string_literal: true
+
+module TLRuby
+  module CLI
+    # Skills and prompt templates as the running screen changes them.
+    class Live
+      # The folder the user is still to be asked about, nil when there is none.
+      def trust_question = @resources.question
+
+      def templates = @resources.templates
+
+      def skills = @resources.skills
+
+      # Keeps the answer, takes up what it allows and returns what is to be said.
+      def answer_trust(yes)
+        notices = Fiber.blocking { @resources.answer(yes) }
+        refresh_prompt
+        notices
+      end
+
+      def expand(line, taken:, &) = Fiber.blocking { @resources.expand(line, taken: taken, &) }
+
+      def skill_manager(taken:) = Fiber.blocking { @resources.manager(taken: taken) }
+
+      # Takes up what /skills left. The model is told of another list with the
+      # next message, by #apply_prompt.
+      def skills_closed(manager)
+        @resources.adopt(manager.skills)
+        refresh_prompt if manager.changed?
+      end
+
+      # Makes a changed system prompt the loop's, between two messages.
+      def apply_prompt
+        return unless @stale
+
+        @stale = false
+        change
+      end
+
+      private
+
+      def refresh_prompt
+        @choice.skills = @resources.skills.prompt
+        @prompt = Fiber.blocking { prompt_for(@model) }
+        @stale = true
+      end
+    end
+  end
+end

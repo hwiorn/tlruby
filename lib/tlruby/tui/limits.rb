@@ -66,30 +66,46 @@ module TLRuby
       end
 
       # Asks whether the session goes on, when it stopped for its provider or an
-      # error. No is the first choice, so a key typed ahead sends nothing.
-      def offer_to_go_on
-        session = @session or return
-        return if @running || @window || @reading
-
-        pause = Session::Paused.find(session, warnings: @warnings) or return
+      # error; +prompts+, the messages of the command line, are sent after the
+      # answer. No is the first choice, so a key typed ahead sends nothing.
+      def offer_to_go_on(prompts = [])
+        pause = found_pause or return send_first(prompts)
         choices = [Picker::Item.new(value: false, title: "No", key: "n"),
                    Picker::Item.new(value: true, title: "Yes", key: "y")]
-        choose(Picker.question(pause.question, choices)) { |yes| yes ? go_on_from(pause) : give_up(session) }
+        choose(Picker.question(pause.question, choices), left: -> { send_first(prompts) }) do |yes|
+          next go_on_from(pause, prompts) if yes
+
+          give_up
+          send_first(prompts)
+        end
       end
 
-      def give_up(session)
+      # The pause the session is to be asked about, nil when it is not.
+      def found_pause
+        session = @session
+        return if !session || @running || @window || @reading
+
+        Session::Paused.find(session, warnings: @warnings)
+      end
+
+      def send_first(prompts)
+        send_prompts(prompts) unless prompts.empty?
+      end
+
+      def give_up
+        session = @session or return
         Session::Paused.decline(session)
         notice("Not going on", :dim)
       end
 
       # Goes on from the stopped request: no message is added, and a call whose
-      # outcome nobody knows is not run again.
-      def go_on_from(pause)
+      # outcome nobody knows is not run again. +prompts+ follow that run.
+      def go_on_from(pause, prompts)
         live = @live or return
         session = @session or return
         Session::Paused.go_on(session)
         @agent = live.start.last
-        start([[]], not_before: pause.resets_at)
+        send_prompts(prompts, first: [[]], not_before: pause.resets_at)
       end
     end
   end

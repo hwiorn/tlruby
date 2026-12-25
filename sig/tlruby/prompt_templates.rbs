@@ -1,0 +1,72 @@
+module TLRuby
+  # Markdown files sent as "/name arguments", found and filled in as Pi does it.
+  class PromptTemplates
+    DESCRIPTION_CHARS: Integer
+    COMMAND: Regexp
+    PLACEHOLDER: Regexp
+
+    class Template
+      attr_reader name: String
+      attr_reader description: String
+      attr_reader argument_hint: String?
+      attr_reader content: String
+      attr_reader path: String
+
+      def initialize: (name: String, description: String, argument_hint: String?, content: String,
+        path: String) -> void
+    end
+
+    # The arguments of one command line, read character by character.
+    class Arguments
+      @chars: Array[String]
+      @found: Array[String]
+      @current: String
+      @started: bool
+      @quote: String?
+      @opened: Integer
+      @place: Integer
+
+      def initialize: (String text) -> void
+      def to_a: () -> Array[String]
+
+      private
+
+      def take: (String char) -> void
+      def quoted: (String char, String quote) -> void
+      def plain: (String char) -> void
+      def reread: () -> void
+      def finish: () -> void
+    end
+
+    attr_reader templates: Array[Template]
+    # What was found and is not offered, with why.
+    attr_reader skipped: Array[ResourceFiles::Note]
+
+    @by_name: Hash[String, Template]
+    @files: Hash[String, bool]
+
+    def self.load: (cwd: String, trusted: bool, agent_dir: String?) -> PromptTemplates
+    def self.parse_args: (String text) -> Array[String]
+    def self.substitute: (String content, Array[String] args) -> String
+
+    private
+
+    def self.fill: (MatchData found, Array[String] args) -> String
+    def self.argument: (String digits, Array[String] args) -> String?
+
+    public
+
+    def initialize: () -> void
+    def add: (String folder) -> void
+    def find: (String name) -> Template?
+    def expand: (String text) -> String
+
+    private
+
+    def load_file: (String path, String name, ResourceFiles::Ignore ignore) -> void
+    def keep: (String path, String name) -> void
+    def build: (String path, String name) -> Template
+    def description_of: (ResourceFiles::Document document) -> String
+    def skip: (String path, String reason) -> void
+  end
+end

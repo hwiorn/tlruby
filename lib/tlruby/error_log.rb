@@ -58,16 +58,16 @@ module TLRuby
     attr_reader :folder, :path, :failure
     attr_accessor :session_id
 
-    # +agent_dir+ is nil when there is no home folder. +secrets+ are the keys
-    # known at start; #add_secret takes those learned later. With +later:+ the
-    # folder is not known yet, and nothing is written until #place_under.
-    def initialize(agent_dir, home: nil, env: ENV, secrets: [], max_bytes: MAX_BYTES, terminal_size: nil,
+    # +agent_dir+ is nil when there is no home folder. +mask+ holds the keys the
+    # program knows, those learned later too. With +later:+ the folder is not
+    # known yet, and nothing is written until #place_under.
+    def initialize(agent_dir, home: nil, env: ENV, mask: KeyMask::SHARED, max_bytes: MAX_BYTES, terminal_size: nil,
                    notify: nil, later: false)
       @max_bytes = max_bytes
       settle_in(agent_dir)
       @later = later
       @home = home
-      @redactor = Redactor.new(env, secrets)
+      @redactor = Redactor.new(env, mask)
       @terminal = { TERM: env["TERM"], TERM_PROGRAM: env["TERM_PROGRAM"] }
       @terminal_size = terminal_size
       @notify = notify
@@ -83,10 +83,6 @@ module TLRuby
         settle_in(agent_dir)
         @later = false
       end
-    end
-
-    def add_secret(value)
-      @lock.synchronize { @redactor.add(value) }
     end
 
     # +where+ is a short name of the place, +handled+ a constant English phrase

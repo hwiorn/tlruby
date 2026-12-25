@@ -39,6 +39,11 @@ Also the commands typed with ! and !!, the record kept of them, the cleaning of
 their output and test cases for it. Also the folder an import reads and its
 credential entries (config.ts and core/auth-storage.ts), and the Windows and
 WSL default keys and how WSL is told (core/keybindings.ts and utils/wsl.ts).
+Also the finding, checking and offering of skills and prompt templates, their
+front matter and arguments, the skills setting of settings.json with its paths
+and patterns (packages/coding-agent/src/core/skills.ts, prompt-templates.ts,
+package-manager.ts and utils/paths.ts), the trust of a project's folder and its
+file (trust-manager.ts and project-trust.ts), and test cases for them.
 
 MIT License
 

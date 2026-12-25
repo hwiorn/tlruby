@@ -2,6 +2,8 @@
 
 require "uri"
 
+require_relative "../key_mask"
+
 module TLRuby
   class ErrorLog
     # Takes keys and user data out of the text that goes to the log. Pure: no
@@ -54,19 +56,14 @@ module TLRuby
 
       IDENTIFIER = /\A(?:[A-Za-z_@$][A-Za-z0-9_]{0,40}[?!=]?|[+\-*\/<>=!\[\]%&|^~]{1,3})\z/
 
-      def initialize(env, secrets = [])
+      # +env+ gives the secrets it names, and +mask+ the keys the program knows,
+      # those it learns later too.
+      def initialize(env, mask = KeyMask::SHARED)
         @secrets = []
         env.each_pair { |name, value| add(value) if name.match?(SECRET_NAME) }
-        secrets.each { |secret| add(secret) }
-      end
-
-      def add(value)
-        return unless value && value.bytesize >= SECRET_LENGTH
-
-        value = utf8(value)
-        @secrets |= [value, URI.encode_www_form_component(value)]
-        # The longer first, so that a key is not left in halves by a part of it.
-        @secrets.sort_by! { |secret| -secret.length }
+        @mask = mask
+        @known = [] #: Array[String]
+        @removed = longest_first(@secrets)
       end
 
       # A name or a phrase: keys removed, one line.
@@ -139,9 +136,30 @@ module TLRuby
       end
 
       def secretless(text)
-        text = @secrets.reduce(text) { |rest, secret| rest.gsub(secret, "[removed]") }
+        text = removed.reduce(text) { |rest, secret| rest.gsub(secret, "[removed]") }
         SHAPES.reduce(text) { |rest, (shape, replacement)| rest.gsub(shape, replacement) }
       end
+
+      # What is taken out now: the named ones and the keys the mask holds.
+      def removed
+        known = @mask.values
+        return @removed if known == @known
+
+        @known = known
+        @removed = longest_first(@secrets + known.flat_map { |value| forms(utf8(value)) })
+      end
+
+      def add(value)
+        return unless value && value.bytesize >= SECRET_LENGTH
+
+        @secrets |= forms(utf8(value))
+      end
+
+      # A value as it stands, and as an address holds it.
+      def forms(value) = [value, URI.encode_www_form_component(value)]
+
+      # The longer first, so that a key is not left in halves by a part of it.
+      def longest_first(values) = values.uniq.sort_by { |value| -value.length }
 
       # Data first: a part with a key in it no longer matches once the key is gone.
       def without(text, content)

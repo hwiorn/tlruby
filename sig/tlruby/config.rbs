@@ -60,6 +60,7 @@ module TLRuby
     DEFAULT_URLS: Hash[String, String]
     APIS: Hash[String, Array[String]]
     KEY_VARIABLES: Hash[String, String]
+    SKILL_KEYS: Array[String]
     URL_VARIABLES: Hash[String, String]
     TOOLS: Array[String]
     DEFAULT_TOOLS: Array[String]
@@ -100,16 +101,18 @@ module TLRuby
     attr_reader context_files: SystemPrompt::Instructions::Settings
     attr_reader catalog: Models::Catalog
     attr_reader folder: String?
+    attr_reader skill_settings: SkillSettings
+    attr_reader project_skill_settings: record
 
     def initialize: (home: String, cwd: String, env: _Env, folder: String?, command_seconds: Float | Integer) -> void
     def read: (project: bool) -> self
     def connection: (String provider, ?api_key: String?, ?keyed: bool, ?model: Models::Model?) -> Connection
     def key?: (String provider, ?api_key: String?) -> bool
-    def written_keys: () -> Array[String]
     def shown: (String file) -> String
 
     private
 
+    def hide_keys: () -> void
     def key_of: (String provider, String? api_key) -> [String?, String?]
     def present: (String? value) -> String?
     def environment: (String? variable) -> String?

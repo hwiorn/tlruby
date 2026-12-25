@@ -13,22 +13,25 @@ module TLRuby
     # (commit 9d2e941, MIT), modes/interactive/interactive-mode.ts.
     class App
       # A list that stands in place of the input box, and what choosing in it
-      # does.
+      # does; +left+ is what leaving it with nothing chosen does, and +quits+
+      # whether Ctrl+C and Ctrl+D leave the program from it.
       class Window
-        # @dynamic picker, choose, again
-        attr_reader :picker, :choose, :again
+        # @dynamic picker, choose, again, left, quits
+        attr_reader :picker, :choose, :again, :left, :quits
 
-        def initialize(picker, choose, again)
+        def initialize(picker, choose, again, left, quits)
           @picker = picker
           @choose = choose
           @again = again
+          @left = left
+          @quits = quits
         end
       end
 
       # What a key does in a list window, and under the input box.
       WINDOW_KEYS = %w[tui.select.up tui.select.down tui.select.pageUp tui.select.pageDown tui.select.confirm
                        tui.select.cancel tui.editor.cursorLineStart tui.editor.cursorLineEnd
-                       tui.editor.deleteCharBackward].freeze
+                       tui.editor.deleteCharBackward tui.editor.deleteCharForward].freeze
       SUGGESTION_KEYS = %w[tui.input.tab tui.select.up tui.select.down tui.select.pageUp tui.select.pageDown
                            tui.select.confirm].freeze
 
@@ -48,6 +51,7 @@ module TLRuby
         live.use_model(model)
         show_model
         notice("Model: #{model.provider}/#{model.id}")
+        warn_of_images(@editor.text)
       end
 
       def open_models(query)
@@ -156,18 +160,20 @@ module TLRuby
       # --resume asks for a session before anything else: without one there is
       # nothing to do.
       def leave_window
+        left = @window&.left
         @window = nil
+        return attempt { left.call } if left
         return unless @picking
 
         @unpicked = true
         quit(0)
       end
 
-      # What the command line said to send goes to the session that was chosen.
-      def send_held_prompts
-        prompts = @picking or return
+      # What the command line said to send, held until a session was chosen.
+      def held_prompts
+        prompts = @picking || []
         @picking = nil
-        send_prompts(prompts) unless prompts.empty?
+        prompts
       end
 
       # Ctrl+R: the earlier input, to put one of them into the input box. It is
@@ -178,11 +184,17 @@ module TLRuby
       end
 
       # +again+ is the key that opened the list and moves down it when pressed
-      # once more.
-      def choose(picker, again: nil, &choose)
+      # once more. With +quits:+ Ctrl+C and Ctrl+D leave the program from it.
+      def choose(picker, again: nil, left: nil, quits: false, &choose)
         @completion.close
-        @window = Window.new(picker, choose, again)
+        @window = Window.new(picker, choose, again, left, quits)
         changed
+      end
+
+      def quit_from_window
+        @unpicked = true if @picking
+        @window = nil
+        quit(0)
       end
 
       # A press while a list window is open. Esc and Ctrl+C come by way of
@@ -191,6 +203,7 @@ module TLRuby
         window = @window or return
         found = @keys.actions(name, modifiers)
         return unwatched { @screen&.suspend } if found.include?("app.suspend")
+        return quit_from_window if window.quits && found.include?("app.exit")
         return leave_window if @picking && found.include?("app.exit")
         picker = window.picker
         return browse(window, picker, found, typed) if picker.is_a?(SessionBrowser)
@@ -268,6 +281,7 @@ module TLRuby
           show_model
           level = live.thinking
           notice("Switched to #{model.id}#{" (thinking: #{level})" if level && level != "off"}")
+          warn_of_images(@editor.text)
         end
       end
 
@@ -307,8 +321,8 @@ module TLRuby
 
         go_to_session { live.open(path) }
         notice("Resumed session")
-        send_held_prompts
-        offer_to_go_on
+        # The pause is asked about before what the command line said goes out.
+        offer_to_go_on(held_prompts)
       end
 
       def fork_from(id)

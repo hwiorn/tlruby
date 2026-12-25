@@ -68,12 +68,10 @@ module TLRuby
     @lock: Monitor
     @tallies: Hash[Array[String?], Tally]
 
-    def initialize: (String? agent_dir, ?home: String?, ?env: _Env, ?secrets: Array[String?], ?max_bytes: Integer,
+    def initialize: (String? agent_dir, ?home: String?, ?env: _Env, ?mask: KeyMask, ?max_bytes: Integer,
                      ?terminal_size: (^() -> [Integer, Integer]?)?, ?notify: (^(String) -> void)?, ?later: bool) -> void
 
     def place_under: (String? agent_dir) -> void
-
-    def add_secret: (String? value) -> void
 
     # data: what the error was about. Only its name, class and size are written,
     # and whatever of it the messages repeat is taken out.

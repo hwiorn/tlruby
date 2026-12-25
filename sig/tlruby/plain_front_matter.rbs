@@ -1,0 +1,29 @@
+module TLRuby
+  # Reads the keys a skill needs from front matter that YAML refuses.
+  module PlainFrontMatter
+    KEYS: Array[String]
+    FLAG: String
+    LINE: Regexp
+    CONTINUES: Regexp
+    NOT_PLAIN: Regexp
+    CLOSERS: Hash[String, String]
+
+    class Result
+      attr_reader data: ResourceFiles::data
+      # What was given and could not be read, fit to show.
+      attr_reader dropped: Array[String]
+
+      def initialize: (ResourceFiles::data data, Array[String] dropped) -> void
+    end
+
+    def self.read: (String yaml) -> Result
+
+    private
+
+    # Each key of KEYS with its lines, and how many lines belong to no key.
+    def self.blocks: (String yaml) -> [Hash[String, Array[String]], Integer]
+    def self.value: (String key, Array[String] lines) -> untyped # untyped: what YAML makes of the lines
+    def self.plain: (Array[String] lines) -> String?
+    def self.fold: (Array[String] lines) -> String
+  end
+end
