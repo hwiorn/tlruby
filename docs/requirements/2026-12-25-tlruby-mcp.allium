@@ -1,0 +1,5 @@
+# tlruby MCP 상태와 재연결 requirements
+# 원장: docs/requirements/2026-12-24-tlruby-later.ledger.json
+
+# REQ-MCP-6
+default mcp-status-reconnect: MCP 서버가 연결됐거나, 연결 중이거나, 끊겼거나, 로그인이 필요하다 AND /mcp를 열어 서버를 고르고 다시 연결하거나 켜고 끄거나 로그인한다 → 문제가 있는 서버가 먼저 보이고 상태, 도구 수, 설정 위치, 마지막 오류를 볼 수 있으며, 다시 연결하면 결과가 그 자리에서 바뀌고 다른 서버와 진행 중인 대화는 멈추지 않는다
