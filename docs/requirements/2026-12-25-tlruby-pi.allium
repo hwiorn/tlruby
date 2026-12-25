@@ -1,0 +1,20 @@
+# tlruby Pi 폴더와 훅 requirements
+# 원장: docs/requirements/2026-12-24-tlruby-stage1.ledger.json
+
+# REQ-PI-1
+default read-pi-folder: ~/.pi/agent와 ~/.tlruby/agent가 있거나 한쪽만 있다 AND tlruby를 시작한다 → settings, models, keybindings는 Pi 것 위에 tlruby 것을 겹쳐 쓰고, 스킬, 템플릿, 시스템 프롬프트, 지침은 tlruby 것이 먼저이며, 프로젝트의 .pi는 신뢰한 뒤에만 읽고, Pi의 폴더는 바이트까지 그대로다
+
+# REQ-PI-2
+default pi-sessions: 이 폴더에서 Pi로 하던 세션이 있다 AND /resume이나 --resume으로 그 세션을 고른다 → 목록에 Pi 세션이라고 표시되고, 고르면 tlruby 폴더의 사본으로 이어지며 Pi의 파일은 그대로다
+
+# REQ-PI-3
+default pi-api-key: tlruby에는 키가 없고 Pi의 auth.json에 있다 AND tlruby를 실행한다 → Pi의 API 키로 요청하고 출처를 보여 주며, 구독 로그인 정보는 쓰지 않고 키를 다른 곳에 옮겨 적지 않는다
+
+# REQ-SKILL-5
+default claude-skill-folders: 프로젝트의 .claude/skills나 ~/.claude/skills에 스킬이 있다 AND tlruby를 시작한다 → 신뢰한 프로젝트의 .claude/skills는 저절로, ~/.claude/skills는 설정에서 켰을 때만 인식하고, 엄격한 YAML이 아닌 설명도 읽는다
+
+# REQ-HOOK-1
+default pi-hook-events: Ruby 플러그인이 Pi의 이벤트 이름으로 훅을 건다 AND 그 일이 일어난다 → Pi 문서와 같은 이름, 순서, 값으로 불리고 돌려준 값이 Pi와 같은 뜻으로 쓰이며, 아직 없는 기능의 이벤트는 이름을 밝히며 거절한다
+
+# REQ-TUI-13
+default windows-keys: Windows나 WSL에서 실행한다 AND 단축키를 누르거나 ?로 단축키를 본다 → 검색 Ctrl+F처럼 Pi가 Windows에서 쓰는 키로 동작하고 안내도 그 키를 보여 준다
