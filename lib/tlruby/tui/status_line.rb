@@ -32,6 +32,13 @@ module TLRuby
         @tokens = Usage::Tally.new
       end
 
+      # The cells the spans of what is running may take on a line of +width+
+      # without pushing off the profile, which is never left out.
+      def room(width)
+        profile = @profile
+        width - (profile ? Cells.sum(profile.grapheme_clusters) + 3 : 1)
+      end
+
       # With +lead+, the spans of what is running, at the left, the rest stands
       # at the right, so that it stays put while the words at the left change.
       # Leaves out the folder, then the tokens, then the model, until the rest

@@ -237,7 +237,8 @@ module TLRuby
       def render: (Ratatui::Frame frame, Float at) -> void
       def foot: (Integer width, Float at) -> Array[Ratatui::Line]
       def hint_due: () -> Float?
-      def lead: (Integer width, Float at) -> Array[Ratatui::Span]
+      def lead: (Integer width, Float at) -> [Array[Ratatui::Line], Array[Ratatui::Span]]
+      def status_rows: (Integer width, Float at, Array[Ratatui::Span] lead) -> Array[Ratatui::Line]
       def freshen: (Ratatui::Frame frame, Integer width, Integer ending, Float at) -> void
       def box: (Ratatui::Frame frame, Integer width, Integer under) -> Integer
       def input_rows: (Integer width, Integer under) -> [Array[Ratatui::Line], [Integer, Integer]]

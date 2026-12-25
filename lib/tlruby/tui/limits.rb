@@ -49,6 +49,45 @@ module TLRuby
         [:working, words, "esc to cancel"]
       end
 
+      # The spans of what is running, +used+ cells of the status row being taken,
+      # and the rows that stand above that row.
+      def running(width, at, used)
+        activity = @activity or return [[], []]
+        return waiting_spans(activity, at, width, used) if activity.key && (@limit_until || @retrying)
+
+        [[], @effects.frame(activity, at: at, icon: width >= ICON_COLUMNS)]
+      end
+
+      # A wait whose key that stops it does not fit beside all its words gives
+      # way: first the time waited, then the words before the time of the reset.
+      # The key never does. Where no words fit beside it, it takes the status row
+      # and the words stand above.
+      def waiting_spans(activity, at, width, used)
+        icon = width >= ICON_COLUMNS
+        said = wait_words(activity.phrase).map { |words| activity.with(phrase: words) }
+        # Measured in full words, not in those of a change still under way.
+        fits = lambda do |form, cells, timed|
+          @effects.frame(form.with(before: nil), at: at, icon: icon, timed: timed).sum(&:width) <= cells
+        end
+        shown = ->(form, cells) { @effects.frame(form, at: at, icon: icon, timed: fits.call(form, cells, true)) }
+        room = @status.room(width) - used
+        beside = said.find { |form| fits.call(form, room, false) }
+        return [[], shown.call(beside, room)] if beside
+
+        alone = said.map { |form| form.with(key: nil) }
+        words = alone.find { |form| fits.call(form, width - 1, false) } || alone.fetch(-1)
+        above = Ratatui::Line.new([Ratatui::Span.raw(" "), *shown.call(words, width - 1)])
+        [[above], [Ratatui::Span.styled(activity.key.to_s, STYLES.fetch(:dim))]]
+      end
+
+      # What the row of a wait may say, the fullest first.
+      def wait_words(phrase)
+        reset = phrase.delete_prefix("Usage limit reached. ")
+        return [phrase] if reset == phrase
+
+        [phrase, "Limit reached. #{reset}", reset, reset.sub(/ \(in [^)]*\)\z/, "")]
+      end
+
       # A view of another session fills the screen: nothing of the row shows.
       def countdown_due = (@shown + COUNTDOWN_SECONDS if (@limit_until || @retrying) && !session_view)
 

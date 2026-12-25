@@ -13,6 +13,7 @@ module TLRuby
       def add: (LLM::Usage usage) -> void
 
       def reset: () -> void
+      def room: (Integer width) -> Integer
       def line: (Integer width, ?Array[Ratatui::Span] lead) -> Ratatui::Line
 
       private
