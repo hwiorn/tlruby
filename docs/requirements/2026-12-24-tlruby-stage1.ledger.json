@@ -7693,6 +7693,12 @@
         "REQ-PI-2",
         "REQ-PI-3"
       ]
+    },
+    {
+      "approval": "SPECCHG-20261225-PI-IMPORT",
+      "ids": [
+        "docs/requirements/2026-12-25-tlruby-pi.allium"
+      ]
     }
   ]
 }
