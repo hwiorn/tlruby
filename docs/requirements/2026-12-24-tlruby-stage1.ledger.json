@@ -6522,8 +6522,8 @@
             "kind": "test",
             "ref": "test/tui/scrollback_test.rb",
             "cases": [
-              "화면보다 짧은 대화",
-              "맨 위에서 PageUp"
+              "화면보다 짧은 대화 -> test_a_conversation_shorter_than_the_screen_does_not_move",
+              "맨 위에서 PageUp -> test_page_up_at_the_very_top_stays_there"
             ]
           }
         },
@@ -6533,8 +6533,8 @@
             "kind": "test",
             "ref": "test/tui/scrollback_test.rb",
             "cases": [
-              "보는 중에 새 답변 도착",
-              "보는 중에 화면 너비 변경"
+              "보는 중에 새 답변 도착 -> test_keeps_the_view_when_new_lines_arrive",
+              "보는 중에 화면 너비 변경 -> test_a_change_of_width_keeps_the_place_being_read"
             ]
           }
         },
@@ -6558,8 +6558,8 @@
             "kind": "test",
             "ref": "test/tui/scrollback_test.rb",
             "cases": [
-              "10만 줄에서 메모리 증가가 20MB 이하",
-              "한 화면 이동이 16ms 이하"
+              "10만 줄에서 메모리 증가가 20MB 이하 -> test_100_000_lines_take_at_most_20_mb",
+              "한 화면 이동이 16ms 이하 -> test_one_page_takes_at_most_16_ms"
             ]
           }
         },
@@ -6569,7 +6569,7 @@
             "kind": "test",
             "ref": "test/tui/scrollback_test.rb",
             "cases": [
-              "새 내용 표시"
+              "새 내용 표시 -> test_new_content_below_is_marked_until_the_bottom_is_reached"
             ]
           }
         },
@@ -6602,9 +6602,9 @@
             "kind": "test",
             "ref": "test/tui/scrollback_test.rb",
             "cases": [
-              "결과 없음",
-              "빈 검색어",
-              "한글 검색어"
+              "결과 없음 -> test_a_query_that_matches_nothing_says_so",
+              "빈 검색어 -> test_a_blank_query_finds_nothing_and_needs_no_search",
+              "한글 검색어 -> test_a_korean_query_is_found_in_compressed_and_live_lines"
             ]
           }
         },
@@ -6635,7 +6635,7 @@
             "kind": "test",
             "ref": "test/tui/scrollback_test.rb",
             "cases": [
-              "10만 줄 검색이 500ms 이하"
+              "10만 줄 검색이 500ms 이하 -> test_a_search_of_100_000_lines_takes_at_most_500_ms"
             ]
           }
         },
@@ -6645,7 +6645,7 @@
             "kind": "test",
             "ref": "test/tui/scrollback_test.rb",
             "cases": [
-              "몇 번째 결과인지 표시"
+              "몇 번째 결과인지 표시 -> test_the_status_says_which_match_of_how_many_is_shown"
             ]
           }
         },
@@ -7151,6 +7151,13 @@
       "approval": "SPECCHG-20261225-COMMANDS",
       "ids": [
         "REQ-CMD-2"
+      ]
+    },
+    {
+      "approval": "SPECCHG-20261224-TEST-NAMES",
+      "ids": [
+        "REQ-TUI-10",
+        "REQ-TUI-11"
       ]
     }
   ]
