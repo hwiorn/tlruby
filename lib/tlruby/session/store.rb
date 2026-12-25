@@ -6,6 +6,7 @@
 
 require "json"
 require "securerandom"
+require_relative "../todo"
 require_relative "../usage"
 require_relative "entry"
 require_relative "lock"
@@ -253,6 +254,8 @@ module TLRuby
       end
 
       def record(said)
+        # What the to-do list told the model is kept as Pi keeps such a message.
+        return append(said.entry).first if said.is_a?(Todo::Notice)
         fields = [Entry.message(said)]
         if said.is_a?(LLM::AssistantMessage)
           ids = said.content.filter_map { |block| block.id if block.is_a?(LLM::ToolCall) }
@@ -274,9 +277,12 @@ module TLRuby
         append(Entry.custom(VERDICT, verdict.merge("sessionUsage" => Usage.of_entries(entries).to_h)))
       end
 
-      # What the latest verdict kept of the start of its requests, if any.
+      # What the latest verdict kept of the start of its requests, if any. After
+      # a summary that start is gone, so there is nothing to compare with.
       def last_prefix
-        entry = branch.reverse_each.find { |one| one["customType"] == VERDICT && one.dig("data", "prefix") }
+        entry = branch.reverse_each.find do |one|
+          one["type"] == "compaction" || (one["customType"] == VERDICT && one.dig("data", "prefix"))
+        end
         prefix = entry&.dig("data", "prefix")
         prefix if prefix.is_a?(Hash)
       end

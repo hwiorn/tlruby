@@ -1,0 +1,19 @@
+module TLRuby
+  module TUI
+    # The /todo command.
+    module TodoCommand
+      DESCRIPTION: String
+      EMPTY: String
+
+      # What the command needs of the screen.
+      interface _Host
+        def notice: (String text, ?Symbol kind) -> void
+        def todo_board: () -> TLRuby::Todo::Board
+        def open_todos: (TodoEditor editor) -> void
+      end
+
+      def self.register: (Commands commands, _Host host) -> ^() -> void
+      def self.run: (String argument, _Host host) -> void
+    end
+  end
+end

@@ -1587,4 +1587,120 @@ class TUIEndToEndTest < Minitest::Test
       end
     end
   end
+
+  def todo_write(*items)
+    calls(["c-todo", "todo", { items: items.map { |text| { text: text, status: "pending" } } }])
+  end
+
+  # ledger: REQ-TODO-1 reach
+  def test_the_model_s_to_do_list_is_shown_above_the_input_box_and_kept_in_the_session
+    with_home do |home|
+      with_screen(todo_write("read the code", "change the code"), says("Shall I go on?"), home: home,
+                  rows: 40) do |screen, server, project|
+        ready(screen)
+        ask(screen, "work")
+        screen.wait_for("To-do  2 left · 0/2 done")
+        screen.wait_for("Shall I go on?")
+
+        assert_includes screen.text, "○ read the code"
+        assert_includes server.requests.first.json["tools"].map { |tool| tool["name"] }, "todo"
+        saved = Dir[File.join(home, ".tlruby/agent/sessions/**/*.jsonl")].flat_map { |path| File.readlines(path) }
+        assert(saved.any? { |line| JSON.parse(line)["customType"] == "tlruby.todo" })
+        assert_empty Dir.children(project)
+        quit(screen)
+      end
+    end
+  end
+
+  # ledger: REQ-TODO-2 reach
+  def test_slash_todo_adds_and_edits_items_that_the_model_is_told_of
+    with_screen(says("noted"), rows: 40) do |screen, server, _|
+      ready(screen)
+      ask(screen, "/todo buy milk")
+      screen.wait_for("Added #1: buy milk")
+      ask(screen, "/todo")
+      screen.wait_for("space status · a add")
+      screen.type("e")
+      screen.wait_for("Edit #1")
+      screen.type(" and bread")
+      screen.key(:enter)
+      screen.wait_for("○ buy milk and bread")
+      screen.key(:esc)
+      screen.wait_gone("space status · a add")
+      ask(screen, "go")
+      answered(screen, "noted")
+
+      assert_includes conversation(server.requests.first), "buy milk and bread"
+      assert_includes conversation(server.requests.first), "The user changed the to-do list"
+      quit(screen)
+    end
+  end
+
+  # ledger: REQ-TODO-3 reach
+  def test_open_items_keep_the_run_going_and_a_standstill_is_shown
+    with_screen(todo_write("first step", "second step"), says("stopping"), says("still"), says("enough"),
+                rows: 40) do |screen, server, _|
+      ready(screen)
+      ask(screen, "work")
+      screen.wait_for("going on: 2 to-do items are open")
+      screen.wait_for("the to-do list is stuck")
+      screen.wait_for(/Done \d+s/, "the run never ended on screen")
+
+      assert_equal 4, server.requests.size
+      quit(screen)
+    end
+  end
+
+  # ledger: REQ-COMPACT-4 reach
+  def test_compact_summarizes_the_older_messages_and_keeps_them_in_the_session
+    with_home do |home|
+      write_settings(home, { "compaction" => { "keepRecentTokens" => 5 } })
+      with_screen(says("alpha-answer"), says("beta-answer"), says("alpha in short"), says("gamma-answer"),
+                  home: home) do |screen, server, _|
+        ready(screen)
+        ask(screen, "alpha question #{"word " * 20}")
+        answered(screen, "alpha-answer")
+        ask(screen, "beta question")
+        answered(screen, "beta-answer")
+        ask(screen, "/compact keep the names")
+        screen.wait_for("Summarized the conversation: about")
+        ask(screen, "gamma question")
+        answered(screen, "gamma-answer")
+
+        assert_includes conversation(server.requests[2]), "Additional focus: keep the names"
+        assert_includes conversation(server.requests.last), "alpha in short"
+        refute_includes conversation(server.requests.last), "alpha question"
+        saved = Dir[File.join(home, ".tlruby/agent/sessions/**/*.jsonl")].flat_map { |path| File.readlines(path) }
+        assert_equal(1, saved.count { |line| JSON.parse(line)["type"] == "compaction" })
+        quit(screen)
+      end
+    end
+  end
+
+  # ledger: REQ-COMPACT-5 reach
+  def test_a_full_window_is_summarized_on_its_own_and_the_run_goes_on
+    with_home do |home|
+      write_settings(home, { "compaction" => { "keepRecentTokens" => 100 } })
+      models = { "providers" => { "anthropic" => { "modelOverrides" => {
+        "claude-opus-5-5" => { "contextWindow" => 40_000 }
+      } } } }
+      File.write(File.join(home, ".tlruby/agent/models.json"), JSON.generate(models))
+      filled = FakeLLM.reply([FakeLLM.message_start({ input_tokens: 37_000, output_tokens: 1 }),
+                              *FakeLLM.tool_block(0, "c1", "bash", { command: "echo ran" }),
+                              *FakeLLM.message_end("tool_use")])
+      with_screen(says("alpha-answer"), filled, says("the summary"), says("done-after"),
+                  home: home) do |screen, server, _|
+        ready(screen)
+        ask(screen, "alpha question")
+        answered(screen, "alpha-answer")
+        ask(screen, "beta question #{"word " * 1_000}")
+        screen.wait_for("Summarized the conversation automatically")
+        answered(screen, "done-after")
+
+        assert_includes conversation(server.requests.last), "compacted into the following summary"
+        assert_equal 4, server.requests.size
+        quit(screen)
+      end
+    end
+  end
 end

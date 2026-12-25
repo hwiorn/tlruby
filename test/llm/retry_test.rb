@@ -525,7 +525,7 @@ class RetryLoopTest < Minitest::Test
     ran = run_agent(FakeLLM.raw(body, status: 400), answer, on_overflow: ->(reply) { seen << reply.error_message })
 
     assert_equal [1, [], :blocked], [ran.requests, ran.retry_events, ran.agent.verdict.kind]
-    assert_match(/context window.*cannot compact it yet.*400 \{.*prompt is too long/m, ran.agent.verdict.reason)
+    assert_match(/context window.*not summarized on its own.*400 \{.*prompt is too long/m, ran.agent.verdict.reason)
     assert_equal ["400 #{body}"], seen
   end
 

@@ -70,16 +70,26 @@ module TLRuby
     # Whether the provider counted anything for this reply.
     def self.reported?(usage) = [usage.input, usage.output, usage.cache_read, usage.cache_write].any?(&:positive?)
 
-    # The total of a session, from the entries of its file. Every reply counts,
-    # those on other branches too, because each was paid for.
+    # The total of a session, from the entries of its file. Every reply and
+    # summary counts, those on other branches too, because each was paid for.
     def self.of_entries(entries)
       entries.each_with_object(Tally.new) do |entry, tally|
-        message = entry["message"]
-        next unless message.is_a?(Hash) && message["role"] == "assistant"
-
-        said = message["usage"]
+        said = paid(entry)&.fetch("usage", nil)
         tally.add(restored(said)) if said.is_a?(Hash)
       end
+    end
+
+    # What a line of a session's file paid for, a reply or a summary, with its
+    # "usage" and who was asked; nil of another line.
+    def self.paid(entry)
+      if entry["type"] == "compaction"
+        said = { "usage" => entry["usage"] }
+        details = entry["details"]
+        return details.is_a?(Hash) ? details.merge(said) : said
+      end
+
+      message = entry["message"]
+      message if message.is_a?(Hash) && message["role"] == "assistant"
     end
 
     # What each model of a session used, by "provider/model" in the order they
@@ -90,8 +100,9 @@ module TLRuby
       total = Tally.new
       models = {} #: Hash[String?, Tally]
       entries.each do |entry|
-        message = entry["message"]
-        next unless message.is_a?(Hash) && message["role"] == "assistant" && message["usage"].is_a?(Hash)
+        message = paid(entry)
+        # A summary another program wrote does not say which model made it.
+        next unless message && message["usage"].is_a?(Hash) && message["model"]
 
         usage = restored(message["usage"])
         next unless reported?(usage)

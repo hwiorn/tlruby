@@ -71,6 +71,7 @@ module TLRuby
       def frame: (Activity activity, at: Float, ?icon: bool) -> Array[Ratatui::Span]
       def marker: (Symbol state, at: Float?, began: Float?, ended: Float?) -> Array[Ratatui::Span]
       def marker_width: (Symbol state) -> Integer
+      def stone: (at: Float?, began: Float?) -> Ratatui::Span
       def marker_moves?: (Symbol state, at: Float, began: Float?, ended: Float?) -> bool
       def glow: (Array[arrival] arrivals, at: Float) -> Array[[Integer, Ratatui::Style]]
       def light: (Ratatui::Frame frame, Array[[Integer, Ratatui::Style]] glow, rows: Range[Integer],

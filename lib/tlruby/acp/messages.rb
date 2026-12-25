@@ -98,6 +98,15 @@ module TLRuby
         { sessionUpdate: "notice", severity: "warning", title: title, description: description }
       end
 
+      # The whole to-do list as the editor's plan. A plan has no word for an
+      # item that was given up, so those are left out.
+      def self.plan(items)
+        entries = items.reject { |item| item.status == "cancelled" }.map do |item|
+          { content: item.text, priority: "medium", status: item.status }
+        end
+        { sessionUpdate: "plan", entries: entries }
+      end
+
       def self.tool_call(id, name, arguments, cwd)
         { sessionUpdate: "tool_call", toolCallId: id, name: name, title: title(name, arguments),
           kind: kind(name), status: "pending", locations: locations(name, arguments, cwd), rawInput: arguments }

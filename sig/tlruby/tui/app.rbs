@@ -93,6 +93,10 @@ module TLRuby
       @completion: Completion
       @running: bool
       @retrying: bool
+      @summary_asked: Array[String?]?
+      @summarizing: bool
+      @todo_folded: bool
+      @todo_board: TLRuby::Todo::Board?
       @dirty: bool
       @typed: bool
       @writing: bool

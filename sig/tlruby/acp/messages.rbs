@@ -19,6 +19,7 @@ module TLRuby
       def self.prompt_text: (LLM::json block) -> String
       def self.chunk: (String update, String text, String message_id) -> payload
       def self.notice: (String title, String description) -> payload
+      def self.plan: (Array[Todo::Item] items) -> payload
       def self.tool_call: (String id, String name, LLM::json arguments, String cwd) -> payload
       def self.tool_update: (String id, String status, ?Array[LLM::json]? content) -> payload
       def self.tool_content: (Tools::Result result) -> Array[LLM::json]

@@ -104,6 +104,10 @@ module TLRuby
 
       def marker_width(state) = WORDS.fetch(state).size + 2
 
+      # The gem of the to-do item in progress, as a running call's; still with
+      # a nil +at+ or where nothing moves.
+      def stone(at:, began:) = small(:running, (at if moves?), began)
+
       # A running call's stone moves only in 24 bit colour.
       def marker_moves?(state, at:, began:, ended:)
         return false unless moves?

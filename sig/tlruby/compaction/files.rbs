@@ -1,0 +1,17 @@
+module TLRuby
+  module Compaction
+    # The files the summarized part read and changed.
+    module Files
+      def self.of: (Array[Item] items, Session::record? previous) -> [Array[String], Array[String]]
+      def self.format: (Array[String] read, Array[String] modified) -> String
+
+      private
+
+      # untyped: parsed JSON, checked here before it is used.
+      def self.carried: (untyped details, String key) -> Array[String]
+      def self.calls: (Item item) -> Array[[String, Hash[String, LLM::json]]]
+      # untyped: parsed JSON, checked here before it is used.
+      def self.nested: (untyped said) -> Array[[String, Hash[String, LLM::json]]]
+    end
+  end
+end

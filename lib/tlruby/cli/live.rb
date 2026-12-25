@@ -66,7 +66,7 @@ module TLRuby
       # The session, what was said in it and the loop that goes on with it.
       def start
         setup = Modes::Print::Setup.new(system_prompt: @prompt, thinking: @thinking, asked: @asked, images: [],
-                                        spec: @spec)
+                                        spec: @spec, compaction: @config.compaction, todo: @config.todo)
         session, history, agent = Modes::Print.start(@model.id, @kernel, limits: @limits, retries: @retries,
                                                                          setup: setup, notice: @notice,
                                                                          client: @client)
@@ -98,6 +98,15 @@ module TLRuby
       # Whether a reply of +usage+ by this model truly cost nothing: a price
       # that is known and comes to nothing.
       def free_reply?(provider, id, usage) = @config.catalog.model(provider, id)&.cost_of(usage)&.fetch(:total) == 0
+
+      # The to-do list of this run, and whether it is shown above the input box.
+      def todo_board
+        return unless @kernel.plugins.include?("todo")
+
+        @kernel.service("todo") #: Todo::Board
+      end
+
+      def todo_panel? = @config.todo.panel
 
       def thinking_levels
         listed = listed(@spec)

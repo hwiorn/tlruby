@@ -17,12 +17,15 @@ module TLRuby
       CONTROL = /\e\[[0-?]*[ -\/]*[@-~]|\e\][^\a\e]*(?:\a|\e\\)|[[:cntrl:]&&[^\n\t]]/
 
       # What a run starts with, besides its prompts. +images+ go with the first
-      # of them.
+      # of them, and +compaction+ is how the conversation is summarized.
       class Setup
-        # @dynamic system_prompt, thinking, asked, images, spec
-        attr_reader :system_prompt, :thinking, :asked, :images, :spec
+        # @dynamic system_prompt, thinking, asked, images, spec, compaction, todo
+        attr_reader :system_prompt, :thinking, :asked, :images, :spec, :compaction, :todo
 
-        def initialize(system_prompt: nil, thinking: nil, asked: nil, images: [], spec: nil)
+        def initialize(system_prompt: nil, thinking: nil, asked: nil, images: [], spec: nil,
+                       compaction: Compaction::Settings.new, todo: Todo::Settings.new)
+          @todo = todo
+          @compaction = compaction
           @spec = spec
           @system_prompt = system_prompt
           @thinking = thinking
@@ -34,10 +37,13 @@ module TLRuby
       # +limits+ are what the run may spend, none but the guard against
       # repetition unless given. +retries+ are the retry settings.
       def self.run(prompts, model:, kernel:, out:, err:, limits: nil, retries: nil, setup: Setup.new)
-        history, agent = converse(prompts, model, kernel, limits || Agent::Limits.new, retries, err, setup) do |event|
-          retrying(event, err) if event.type == "auto_retry_start"
+        said, agent = converse(prompts, model, kernel, limits || Agent::Limits.new, retries, err, setup) do |event|
+          case event.type
+          when "auto_retry_start", "summarization_retry_scheduled" then retrying(event, err)
+          when "compaction_end" then summarized(event, err)
+          end
         end
-        report(agent.messages, history, agent.verdict, out, err)
+        report(agent.messages, said, agent.verdict, out, err)
       end
 
       # The session, the conversation it goes on with and the loop that takes it
@@ -47,32 +53,48 @@ module TLRuby
         history = session.resume
         session.start(provider: client.provider, model: model, thinking: setup.thinking, asked: setup.asked)
         pipeline = kernel.service("tools") #: Tools::Pipeline
+        compaction = setup.compaction
         agent = Agent::Loop.new(client: client, pipeline: pipeline, model: model, messages: history,
                                 system_prompt: setup.system_prompt, thinking: setup.thinking, spec: setup.spec,
                                 controller: Agent::Controller.new(limits: limits),
                                 guard: LLM::PrefixGuard.new(session.last_prefix),
                                 record: ->(verdict) { session.keep_verdict(verdict) }, notice: notice,
+                                compactor: Agent::Compactor.new(session: session, settings: compaction),
+                                todo: todo_guard(kernel, session, pipeline, setup.todo),
                                 retries: LLM::Retry.new(retries || LLM::Retry::Settings.new))
         [session, history, agent]
       end
 
+      # Keeps the to-do list of +session+ going, when the run has one. Without
+      # the tool the model cannot mark items, so it is not reminded of them.
+      def self.todo_guard(kernel, session, pipeline, settings)
+        return unless kernel.plugins.include?("todo")
+
+        board = kernel.service("todo") #: Todo::Board
+        board.attach(session)
+        offered = pipeline.tools.any? { |tool| tool.name == "todo" }
+        Agent::TodoGuard.new(board, on: settings.go_on && offered)
+      end
+
       # Goes on with the session's conversation, recording each message as it
-      # ends and the verdict of each turn. Returns how many messages the session
-      # had, with the loop that holds the rest.
+      # ends and the verdict of each turn. Returns what the runs added to it,
+      # with the loop that holds the whole.
       def self.converse(prompts, model, kernel, limits, retries, err, setup, &listener)
-        session, history, agent = start(model, kernel, limits: limits, retries: retries, setup: setup,
-                                                       notice: ->(text) { say(err, text) })
+        session, _, agent = start(model, kernel, limits: limits, retries: retries, setup: setup,
+                                                 notice: ->(text) { say(err, text) })
         images = setup.images
+        said = [] #: Array[LLM::message]
         # One reactor for every prompt, so they share a connection.
         Sync do
           prompts.each do |prompt|
             ask(agent, session, [LLM::Text.new(prompt), *images], &listener)
+            said.concat(agent.run_messages)
             images = [] #: Array[LLM::Image]
             # A limit ends the run, not only this prompt.
             break if agent.verdict&.kind == :limit
           end
         end
-        [history.size, agent]
+        [said, agent]
       end
 
       # One prompt, kept in the session as it happens, in every mode.
@@ -88,6 +110,12 @@ module TLRuby
       # The user is told of a retry in one line.
       def self.retrying(event, err) = say(err, retry_line(event))
 
+      def self.summarized(event, err)
+        event = event #: Agent::CompactionEvent
+        line = event.line
+        say(err, line) if line
+      end
+
       def self.retry_line(event)
         why = event.error_message.to_s.lines.first.to_s.chomp[0, 200]
         seconds = format("%g", event.delay_ms.to_i / 1000.0)
@@ -99,11 +127,11 @@ module TLRuby
         Tools::Files.apart { err.puts(clean(text)) }
       end
 
-      # +messages+ is the whole conversation, of which the first +before+ were
-      # there already. A run that stopped short shows only what it said itself.
-      def self.report(messages, before, verdict, out, err)
+      # +messages+ is the whole conversation and +said+ what this run added to
+      # it. A run that stopped short shows only what it said itself.
+      def self.report(messages, said, verdict, out, err)
         stopped = verdict && %i[limit blocked cancelled].include?(verdict.kind)
-        answers = messages.drop(stopped ? before : 0).filter_map do |message|
+        answers = (stopped ? said : messages).filter_map do |message|
           message if message.is_a?(LLM::AssistantMessage)
         end
         answer = answers.last
@@ -134,7 +162,7 @@ module TLRuby
 
       def self.clean(text) = text.scrub("").gsub(CONTROL, "")
 
-      private_class_method :retrying, :say, :report, :failed
+      private_class_method :retrying, :summarized, :say, :report, :failed
     end
   end
 end

@@ -1,0 +1,48 @@
+module TLRuby
+  module TUI
+    # The state of the list the user edits after /todo.
+    class TodoEditor
+      HEADING: String
+      HINT: String
+      EMPTY: String
+      KEYS: Hash[String, Symbol]
+
+      type outcome = :handled | :closed
+      type mode = :list | :add | :edit
+
+      @board: TLRuby::Todo::Board
+      @picker: Picker
+      @built: Integer
+      @input: Editor?
+      @editing: Integer?
+      @note: String
+      @width: Integer
+      @height: Integer
+
+      attr_reader mode: mode
+
+      def initialize: (TLRuby::Todo::Board board) -> void
+      def resize: (Integer width, Integer height) -> void
+      def back: () -> bool
+      def type: (String text) -> outcome
+      def paste: (String text) -> outcome
+      def perform: (String action) -> outcome?
+      def rows: () -> Array[Array[Cells::run]]
+      def cursor: () -> [Integer, Integer]?
+
+      private
+
+      def current: () -> TLRuby::Todo::Item?
+      def picker: () -> Picker
+      def build: () -> Picker
+      def command: (Symbol command) -> void
+      def enter: (mode mode, ?TLRuby::Todo::Item? item) -> void
+      def leave: () -> void
+      def written: (Editor input, String action) -> outcome?
+      def commit: (Editor input) -> void
+      def attempt: () { () -> void } -> bool
+      def input_rows: (Editor input) -> Array[Array[Cells::run]]
+      def typed: (Editor input) -> [String, String]
+    end
+  end
+end

@@ -1,0 +1,19 @@
+module TLRuby
+  module TUI
+    # The rows of the to-do panel above the input box.
+    module TodoPanel
+      TITLE: String
+      STONE: String
+      MARKS: Hash[String, String]
+
+      def self.rows: (TLRuby::Todo::List list, width: Integer, room: Integer, ?collapsed: bool) -> Array[Array[Cells::run]]
+      def self.lines: (Array[Array[Cells::run]] rows, stone: Ratatui::Span) -> Array[Ratatui::Line]
+
+      def self.header: (TLRuby::Todo::List list) -> Array[Cells::run]
+      def self.window: (TLRuby::Todo::List list, Integer slots) -> Array[Array[Cells::run]]
+      def self.item: (TLRuby::Todo::Item item) -> Array[Cells::run]
+      def self.current_style: (TLRuby::Todo::Item item) -> Symbol
+      def self.cut: (Array[Cells::run] runs, Integer width) -> Array[Cells::run]
+    end
+  end
+end

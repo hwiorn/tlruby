@@ -1,0 +1,36 @@
+module TLRuby
+  module Compaction
+    RESERVE: Integer
+    KEEP_RECENT: Integer
+
+    class Settings
+      # untyped: parsed JSON of any shape, checked before use.
+      def self.problem: (untyped found) -> String?
+      # untyped: parsed JSON that .problem passed.
+      def self.read: (*Hash[String, untyped]? layers) -> Settings
+
+      attr_reader enabled: bool
+      attr_reader reserve_tokens: Integer?
+      attr_reader keep_recent_tokens: Integer?
+
+      def initialize: (?enabled: bool, ?reserve_tokens: Integer?, ?keep_recent_tokens: Integer?) -> void
+      def reserve: (Integer? window) -> Integer
+      def keep_recent: (Integer? window) -> Integer
+    end
+
+    def self.due?: (Integer tokens, window: Integer?, ?settings: Settings) -> bool
+    def self.context_tokens: (Array[Session::record] branch, ?system_prompt: String?, ?tools: Array[Plugin::_Tool],
+                              ?incoming: Array[LLM::message]) -> Integer
+    def self.plan: (Array[Session::record] branch, ?window: Integer?, ?settings: Settings, ?system_prompt: String?,
+                    ?tools: Array[Plugin::_Tool]) -> Plan?
+    def self.run: (Plan plan, provider: Agent::Loop::_Client, model: String, ?signal: Agent::Cancel,
+                   ?instructions: String?, ?prefix: Prefix?, ?thinking: String?, ?queued: Array[String],
+                   ?retries: LLM::Retry, ?max_tokens: Integer, ?spec: Models::Model?, ?open: String,
+                   ?on_retry: Run::on_retry?) -> Result
+    def self.work_left?: (Array[Session::record] branch, ?queued: Array[String]) -> bool
+
+    private
+
+    def self.answerable?: (Session::record entry) -> bool?
+  end
+end

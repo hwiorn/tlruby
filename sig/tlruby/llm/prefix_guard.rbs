@@ -37,6 +37,7 @@ module TLRuby
 
       def initialize: (?Hash[String, json]? previous, ?clock: ^() -> Float) -> void
       def sent: (Hash[Symbol, json] payload) -> String?
+      def summarized: () -> void
       def answered: (Usage usage) -> String?
 
       private

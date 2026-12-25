@@ -139,6 +139,12 @@ module TLRuby
             { type: event.type, message: event.message.to_h, toolResults: event.tool_results.to_a.map(&:to_h) }
           when "agent_end" then { type: event.type, messages: @said.map(&:to_h), willRetry: false }
           when "tool_execution_start", "tool_execution_update", "tool_execution_end" then tool(event)
+          when "compaction_start", "compaction_end", "summarization_retry_attempt_start"
+            summary = event #: Agent::CompactionEvent
+            summary.record
+          when "summarization_retry_scheduled"
+            { type: event.type, attempt: event.attempt, maxAttempts: event.max_attempts, delayMs: event.delay_ms,
+              errorMessage: event.error_message }
           else { type: event.type }
           end
         end
@@ -226,8 +232,7 @@ module TLRuby
 
       # As in Pi, an error of the model is an event and no failure. A run that
       # tlruby stopped itself says why on stderr, as Pi has no event for that:
-      # a limit, and a conversation that no longer fits, which tlruby cannot
-      # compact yet.
+      # a limit, and a conversation that no longer fits, also after a summary.
       def self.status(agent, err)
         verdict = agent.verdict
         return 0 unless verdict && %i[limit blocked].include?(verdict.kind)

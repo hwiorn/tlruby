@@ -1,0 +1,18 @@
+module TLRuby
+  module Agent
+    # compaction_start and compaction_end, as Pi names them.
+    class CompactionEvent < Event
+      FAILURES: Hash[String, String]
+
+      attr_reader reason: String
+      attr_reader summary: Compaction::Result?
+      attr_reader will_retry: bool
+
+      def initialize: (type: String, reason: String, ?summary: Compaction::Result?, ?will_retry: bool) -> void
+      def line: () -> String?
+      def failed?: () -> bool
+      # untyped: a line of JSON.
+      def record: () -> Hash[Symbol, untyped]
+    end
+  end
+end

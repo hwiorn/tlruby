@@ -8,10 +8,12 @@
 
 require "json"
 require_relative "agent/controller"
+require_relative "compaction"
 require_relative "instructions"
 require_relative "key_mask"
 require_relative "models"
 require_relative "llm/retry"
+require_relative "todo"
 require_relative "skill_settings"
 
 module TLRuby
@@ -177,8 +179,8 @@ module TLRuby
     SKILL_KEYS = [SkillSettings::PATHS, SkillSettings::CLAUDE, SkillSettings::OVERRIDES].freeze
     KEY_VARIABLES = { "anthropic" => "ANTHROPIC_API_KEY", "openai" => "OPENAI_API_KEY" }.freeze
     URL_VARIABLES = { "anthropic" => "ANTHROPIC_BASE_URL", "openai" => "OPENAI_BASE_URL" }.freeze
-    TOOLS = %w[read bash edit write grep find ls].freeze
-    DEFAULT_TOOLS = %w[read bash edit write].freeze
+    TOOLS = %w[read bash edit write grep find ls todo].freeze
+    DEFAULT_TOOLS = %w[read bash edit write todo].freeze
     CHANGING_TOOLS = %w[bash edit write].freeze
     THINKING_LEVELS = %w[off minimal low medium high xhigh max].freeze
     # Settings that say where requests go, which key they carry, what is run or
@@ -225,12 +227,15 @@ module TLRuby
 
     # @dynamic default_provider, default_model, default_thinking, user_thinking, default_tools, session_dir
     # @dynamic retry, limits, motion, mouse, join_pasted_lines, notices, context_files, catalog
-    # @dynamic skill_settings, project_skill_settings
+    # @dynamic skill_settings, project_skill_settings, compaction, todo
     attr_reader :default_provider, :default_model, :default_thinking, :user_thinking, :default_tools,
                 :session_dir, :retry, :limits, :motion, :mouse, :join_pasted_lines, :notices, :context_files, :catalog,
                 :skill_settings, :project_skill_settings
+    attr_reader :compaction, :todo
 
     def initialize(home:, cwd:, env:, command_seconds:)
+      @compaction = Compaction::Settings.new
+      @todo = Todo::Settings.new
       @home = home
       @agent = Config.agent_dir(home)
       @cwd = cwd
@@ -348,6 +353,12 @@ module TLRuby
       problem = SystemPrompt::Instructions::Settings.problem(context)
       source.invalid(problem) if problem
       settings["contextFiles"] = context if context
+      problem = Compaction::Settings.problem(found["compaction"])
+      source.invalid(problem) if problem
+      settings["compaction"] = found["compaction"] if found["compaction"]
+      problem = Todo::Settings.problem(found["todo"])
+      source.invalid(problem) if problem
+      settings["todo"] = found["todo"] if found["todo"]
       problem = SkillSettings.problem(found)
       source.invalid(problem) if problem
       settings.merge!(found.slice(*SKILL_KEYS))
@@ -450,6 +461,8 @@ module TLRuby
       folder = mine["sessionDir"]
       @session_dir = File.expand_path(folder.sub(%r{\A~(?=/|\z)}) { @home }, @cwd) if folder
       merge_context_files(mine["contextFiles"], theirs["contextFiles"], path)
+      @compaction = Compaction::Settings.read(mine["compaction"], theirs["compaction"])
+      @todo = Todo::Settings.read(mine["todo"], theirs["todo"])
       @project_skill_settings = theirs.slice(*SKILL_KEYS)
       @skill_settings = SkillSettings.read(mine, theirs, home: @home, cwd: @cwd, env: @env, agent_dir: @agent)
     end

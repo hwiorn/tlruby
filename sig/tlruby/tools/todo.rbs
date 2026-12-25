@@ -1,0 +1,37 @@
+module TLRuby
+  module Tools
+    # The model's tool for the to-do list.
+    class Todo
+      DESCRIPTION: String
+      PARAMETERS: Hash[String, LLM::json]
+      SNIPPET: String
+      GUIDELINES: Array[String]
+      LIST_NAMES: Array[String]
+      TEXT_NAMES: Array[String]
+      STATUS_NAMES: Hash[String, String]
+
+      class Plugin
+        attr_reader board: TLRuby::Todo::Board
+
+        def initialize: (?board: TLRuby::Todo::Board) -> void
+        def name: () -> String
+        def apply: (TLRuby::Plugin::Context context) -> void
+      end
+
+      @board: TLRuby::Todo::Board
+
+      def initialize: (TLRuby::Todo::Board board) -> void
+      def name: () -> String
+      def description: () -> String
+      def parameters: () -> Hash[String, LLM::json]
+      def changed_path: (Hash[String, LLM::json] arguments) -> nil
+      def prepare_arguments: (Hash[String, LLM::json] arguments) -> Hash[String, LLM::json]
+      def execute: (Hash[String, LLM::json] arguments, signal: _Signal?) ?{ (Result partial) -> void } -> Result
+
+      private
+
+      def mended: (LLM::json item) -> LLM::json
+      def summary: (TLRuby::Todo::List list) -> String
+    end
+  end
+end
