@@ -17,6 +17,21 @@ class ProjectCopy
   ENVIRONMENT = Bundler.unbundled_env.reject { |key, _| key.start_with?("RBS_TEST_") }.tap do |env|
     env["RUBYOPT"] = [env["RUBYOPT"], NetworkGuard::OPTION].compact.join(" ")
   end.freeze
+  # How many typechecks a test process runs at the same time.
+  TYPECHECK_TURNS = Thread::SizedQueue.new(2)
+
+  # Yields when few enough typechecks run: each keeps several processors busy,
+  # and the tests that judge times run beside this one.
+  def self.typecheck_turn
+    TYPECHECK_TURNS.push(true)
+    begin
+      yield
+    ensure
+      TYPECHECK_TURNS.pop
+    end
+  end
+
+  attr_reader :dir
 
   def self.open
     Dir.mktmpdir("tlruby-copy") do |root|
@@ -59,5 +74,5 @@ class ProjectCopy
     Open3.capture2e(ENVIRONMENT, *command, chdir: @dir, unsetenv_others: true)
   end
 
-  def typecheck = run("bin/typecheck")
+  def typecheck = self.class.typecheck_turn { run("bin/typecheck") }
 end
