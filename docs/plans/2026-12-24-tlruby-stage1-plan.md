@@ -601,7 +601,7 @@ end
 - 완료 조건: 플러그인이 자리, 내장 화면, 효과, 루비를 바꾸고 내리면 원래대로 돌아온다
 - 먼저 실패할 시험의 문구: `the slot was not drawn`
 - 검증: `bin/test test/tui/slots_test.rb test/pi_hooks_test.rb`, `bin/check`, `bin/test test/e2e/tui_test.rb`, `script/proof 27`
-- 2026-12-25 추가: 플러그인 훅이 Pi의 이벤트 이름과 값을 따른다. 더하는 파일: `lib/tlruby/hooks.rb`, `lib/tlruby/registrations.rb`, `lib/tlruby/agent/loop.rb`, `test/pi_hooks_test.rb`
+- 2026-12-25 추가: 플러그인 훅이 Pi의 이벤트 이름과 값을 따른다. 더하는 파일: `lib/tlruby/hooks.rb`, `lib/tlruby/registrations.rb`, `lib/tlruby/agent/loop.rb`, `test/pi_hooks_test.rb`, `test/e2e/print_mode_test.rb` (연결 검증에서 함께 돌린다)
 
 ### 작업 28: 셸 명령과 줄바꿈 잇기
 

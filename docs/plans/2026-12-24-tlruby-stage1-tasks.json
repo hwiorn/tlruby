@@ -1407,7 +1407,8 @@
         "lib/tlruby/hooks.rb",
         "lib/tlruby/registrations.rb",
         "lib/tlruby/agent/loop.rb",
-        "test/pi_hooks_test.rb"
+        "test/pi_hooks_test.rb",
+        "test/e2e/print_mode_test.rb"
       ],
       "readiness": [
         {
@@ -1426,7 +1427,7 @@
           "expect_output": "CHECK OK"
         },
         "wiring": {
-          "command": "bin/test test/e2e/tui_test.rb",
+          "command": "bin/test test/e2e/tui_test.rb test/e2e/print_mode_test.rb",
           "expect_output": "0 failures, 0 errors"
         },
         "direct_proof": {
