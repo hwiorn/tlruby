@@ -6,6 +6,8 @@ module TLRuby
       SKIP_VARIABLE: String
       UNANSWERED: String
       SIGNALS: Array[String]
+      REPORTS_ON: String
+      REPORTS_OFF: String
 
       @env: LLM::Anthropic::_Env
       @mouse: bool
@@ -14,7 +16,12 @@ module TLRuby
       @lost: bool
       @enhanced: bool
       @asked: bool
+      @answered: bool
+      @reports: bool
+      @follow: bool
+      @owed: bool
       @background: Symbol?
+      @how: Symbol
       @typed: String
       @returns: Integer
       @farewell: ^() -> String
@@ -26,6 +33,10 @@ module TLRuby
       attr_writer farewell: ^() -> String
       def enhanced?: () -> bool
       attr_reader background: Symbol?
+      attr_reader how: Symbol
+      def take_owed: () -> bool
+      def follow: () -> void
+      def following?: () -> bool
       def take_typed: () -> String
       def lost?: () -> bool
       def trapping: [T] () { (IO reader) -> T } -> T
@@ -42,6 +53,7 @@ module TLRuby
       def gone?: () -> bool
       def discard_output: () -> void
       def outside: () { () -> void } -> void
+      def forget_answer: () -> void
       def ask_keyboard: (Ratatui::Terminal terminal, untyped cooked) -> bool # untyped: the console mode of io-console
       def give_up: (untyped cooked) -> void # untyped: the console mode of io-console
       def ask_background: (untyped cooked) -> void # untyped: the console mode of io-console

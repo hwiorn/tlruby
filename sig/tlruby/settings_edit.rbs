@@ -22,9 +22,16 @@ module TLRuby
     # +path+'s object +key+ with +name+ set to +value+.
     def self.set: (String path, String key, String name, String value) -> void
 
+    # +path+'s own object with +name+ set to +value+.
+    def self.set_top: (String path, String name, String value) -> void
+
     private
 
+    def self.rewrite: (String path) { (String? old) -> String } -> void
     def self.changed: (String? old, String key, String name, String value) -> String
+    def self.topped: (String? old, String name, String value) -> String
+    def self.object: (String text) -> Hash[String, untyped] # untyped: what the file holds
+    def self.checked: (String text, Hash[String, untyped] wanted) -> String # untyped: what the file holds
     def self.edit: (String text, String key, String name, String value) -> String
     def self.members: (String text, Integer at) -> [Array[Member], Integer]
     def self.skip_value: (StringScanner scanner) -> void

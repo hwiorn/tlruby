@@ -70,6 +70,7 @@ module TLRuby
       private
 
       def introduce: () -> void
+      def theme_choice: (Config config) -> TUI::Theme::Choice
       def show: (Array[Array[String | [String, String]]] prompts, String model, Modes::Print::Setup setup, motion: TUI::Motion, config: Config, registry: Registry)
                   { (^(String text) -> void notice) -> Live } -> Integer
       def load_config: () -> Config

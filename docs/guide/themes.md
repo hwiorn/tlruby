@@ -9,7 +9,8 @@ tlruby has three themes: `system`, `light` and `dark`.
 | `dark` | Colours for a dark background, whatever the terminal says |
 
 A theme changes the colours of the whole screen together. tlruby does not paint
-the terminal's background. Only the band behind your own messages is filled.
+the terminal's background. Only the band behind your own messages and the second
+row of the status area are filled.
 
 ## Choose a theme
 

@@ -1,7 +1,5 @@
 module TLRuby
   module TUI
-    STYLES: Hash[Symbol, Ratatui::Style]
-
     def self.clean: (String text) -> String
 
     # Widths as ratatui counts them, and wrapping by them.

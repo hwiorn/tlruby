@@ -81,7 +81,9 @@ module TLRuby
         beside = said.find { |form| fits.call(form, room, false) }
         return [[], shown.call(beside, room)] if beside
 
-        alone = said.map { |form| form.with(key: nil) }
+        # The key stands in the status row then: words of another key on their
+        # way out are not shown above it.
+        alone = said.map { |form| form.with(key: nil, before: (form.before unless form.late)) }
         words = alone.find { |form| fits.call(form, width - 1, false) } || alone.fetch(-1)
         above = Ratatui::Line.new([Ratatui::Span.raw(" "), *shown.call(words, width - 1)])
         [[above], [Ratatui::Span.styled(activity.key.to_s, STYLES.fetch(:dim))]]
@@ -107,8 +109,7 @@ module TLRuby
         _, phrase = doing
         return if @question || !phrase || activity.phrase == phrase
 
-        @activity = Effects::Activity.new(phase: activity.phase, phrase: phrase, key: activity.key,
-                                          since: activity.since, changed: activity.changed, before: activity.before)
+        @activity = activity.with(phrase: phrase)
       end
 
       # Asks whether the session goes on, when it stopped for its provider or an

@@ -820,6 +820,79 @@ end
 
 def abort_unless(held, what) = (abort "script/proof: #{what}" unless held)
 
+# The colour of the dim rule over the input box, which tells the theme drawn.
+def rule_colour(screen)
+  row = screen.lines.index { it.start_with?("───") }
+  row && screen.styled.fetch(row).first[1].fg
+end
+
+def wait_for_theme(screen, name)
+  colour = { "dark" => 8, "light" => 241 }.fetch(name)
+  mark = { "dark" => [211, 98, 117], "light" => [168, 36, 63] }.fetch(name)
+  screen.wait_until("the #{name} theme was not drawn") do
+    rule_colour(screen) == colour && mark_colour(screen) == mark
+  end
+  puts "--- #{name}: rule colour #{colour}, status area mark #{mark}, heading #{heading_colour(screen).inspect}"
+end
+
+# The colour of the mark of the model in the status area, one of its two rows
+# at the bottom of the screen.
+def mark_colour(screen)
+  row = screen.lines.rindex { it.include?("◆") } or return
+  screen.styled.fetch(row)[screen.lines.fetch(row).index("◆")][1].fg
+end
+
+def heading_colour(screen)
+  row = screen.lines.index { it.include?("A heading") } or return
+  screen.styled.fetch(row)[screen.lines.fetch(row).index("A")][1].fg
+end
+
+# The system theme follows a terminal that says it turned dark, /theme shows
+# each theme as it is moved to, Esc takes it back and Enter saves it, and the
+# next run starts with what was saved. Print mode asks the terminal nothing.
+def change_the_theme
+  exec("bundle", "exec", "ruby", __FILE__, "38", chdir: ROOT) unless defined?(Bundler)
+  require_relative "../test/support/pty_screen"
+  answers = { "?u" => "\e[?0u", "c" => "\e[?62;22c", "11?" => "\e]11;rgb:fdfd/f6f6/e3e3\a", "996n" => "\e[?997;2n" }
+  Dir.mktmpdir("tlruby-proof") do |home|
+    file = File.join(home, ".tlruby", "agent", "settings.json")
+    FakeLLM.run(FakeLLM.reply(FakeLLM.text_events("# A heading\n\nsome words"))) do |url, server|
+      open_screen(url, home, terminal: answers) do |screen|
+        send_line(screen, "a question", "some words")
+        wait_for_theme(screen, "light")
+        answers["11?"] = "\e]11;rgb:1e1e/1e1e/2e2e\a"
+        screen.type("\e[?997;1n")
+        wait_for_theme(screen, "dark")
+        puts "input box after the terminal's report: #{screen.input_lines.map(&:strip).inspect}"
+        send_line(screen, "/status", "Theme: system (dark, from the terminal's background)")
+
+        send_line(screen, "/theme", "For a light background")
+        screen.type("\e[B")
+        wait_for_theme(screen, "light")
+        screen.key(:esc)
+        wait_for_theme(screen, "dark")
+        abort_unless(!File.exist?(file), "a preview was saved")
+
+        send_line(screen, "/theme", "For a light background")
+        screen.type("\e[B")
+        screen.key(:enter)
+        screen.wait_for("Theme: light")
+        show_screen(screen, "light chosen")
+      end
+      abort_unless(server.requests.size == 1, "a command went to the model")
+      puts "settings.json: #{File.read(file).inspect}"
+      open_screen(url, home, terminal: answers) do |screen|
+        wait_for_theme(screen, "light")
+        send_line(screen, "/status", "Theme: light (chosen)")
+      end
+    end
+    FakeLLM.run(text: "plain") do |url, _server|
+      run_step("bundle", "exec", "exe/tlruby", "-p", "hi", env: FakeLLM.environment(url, home),
+                                                           expected_output: "plain\n")
+    end
+  end
+end
+
 # A usage limit is waited out on the screen, a session quit during a wait is
 # asked about when it is reopened, print mode says when the limit lifts, and a
 # request that can never work is not asked about.
@@ -1596,7 +1669,8 @@ SCENES = {
   "34" => -> { import_from_pi },
   "35" => -> { use_a_profile },
   "36" => -> { show_the_status_area },
-  "37" => -> { read_a_saved_session }
+  "37" => -> { read_a_saved_session },
+  "38" => -> { change_the_theme }
 }.freeze
 
 scene = SCENES[ARGV.first] if ARGV.size == 1

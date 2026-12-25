@@ -13,9 +13,6 @@ require "tlruby/tui/todo_command"
 class DocsTest < Minitest::Test
   ROOT = File.dirname(__dir__)
   PAGES = ["README.md", *Dir["docs/guide/*.md", base: ROOT].sort].freeze
-  # The themes page is written from its design; its code is not merged yet.
-  # Each of these is checked like any other once the code has it.
-  THEMES = %w[--use-theme theme].freeze
   # Named only where the README says what comes later.
   LATER_COMMANDS = %w[mcp].freeze
 
@@ -61,7 +58,7 @@ class DocsTest < Minitest::Test
     named = all.scan(/(?<![\w-])--[a-z][a-z-]+/).uniq
     # IGNORED are accepted and do nothing, LATER are refused by name.
     args = TLRuby::CLI::Args
-    known = help_options + args::IGNORED + args::LATER + args::LATER_WITH_VALUE + THEMES
+    known = help_options + args::IGNORED + args::LATER + args::LATER_WITH_VALUE
 
     assert_empty named - known, "options the pages name that tlruby does not take"
   end
@@ -77,7 +74,7 @@ class DocsTest < Minitest::Test
     named = all.scan(%r{`/([a-z]+)(?=[` ])}).flatten.uniq
 
     assert_empty commands - named, "commands no page names"
-    assert_empty named - commands - THEMES - LATER_COMMANDS, "commands the pages name that there are not"
+    assert_empty named - commands - LATER_COMMANDS, "commands the pages name that there are not"
   end
 
   # The settings tlruby reads, a nested one with a dot, taken from the code.
@@ -116,7 +113,7 @@ class DocsTest < Minitest::Test
 
     assert_operator read.size, :>, 30, "the keys could not be read from the code"
     assert_empty read - written, "settings with no row in docs/guide/settings.md"
-    assert_empty written - read - THEMES, "rows of docs/guide/settings.md that tlruby does not read"
+    assert_empty written - read, "rows of docs/guide/settings.md that tlruby does not read"
   end
 
   def test_the_documented_defaults_and_project_limits_are_those_of_the_code

@@ -237,12 +237,19 @@ module TLRuby
         @err.puts failed if failed
       end
 
+      # --use-theme is for this run; a choice with /theme is the user's setting.
+      def theme_choice(config)
+        folder = @profile.folder
+        TUI::Theme::Choice.new(name: @args.use_theme || config.theme, flag: !@args.use_theme.nil?,
+                               file: folder && File.join(folder, "settings.json"))
+      end
+
       # The full screen, until the user leaves it.
       def show(prompts, model, setup, motion:, config:, registry:)
         mouse = config.mouse
         app = @app = TUI::App.new(cwd: Dir.pwd, model: model, thinking: setup.thinking, home: @home,
                                 keys: TUI::Keybindings.load(@home, @env, folder: @profile.folder),
-                                motion: motion, mouse: mouse, profile: @profile.label,
+                                motion: motion, mouse: mouse, profile: @profile.label, theme: theme_choice(config),
                                 join_pasted_lines: config.join_pasted_lines, reporter: @reporter, registry: registry,
                                 progress: TUI::TerminalProgress.new(@env, title: config.terminal_title,
                                                                           progress: config.terminal_progress))

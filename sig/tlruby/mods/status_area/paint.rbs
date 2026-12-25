@@ -1,33 +1,15 @@
 module TLRuby
   module Mods
     class StatusArea
+      # Whether the terminal shows colours for blocks, and whether words stand
+      # for the marks.
       class Paint
-        LEVELS: Array[Integer]
-
-        @colors: Colors
-        @depth: Symbol
+        @coloured: bool
         @words: bool
 
-        attr_reader colors: Colors
-
-        def self.depth: (TUI::Motion motion, StatusArea::_Env env) -> Symbol
-        def self.nearest: (Colors::rgb rgb) -> Integer
-
-        private
-
-        def self.distance: (Colors::rgb one, Colors::rgb two) -> Integer
-
-        public
-
-        def initialize: (colors: Colors, depth: Symbol, words: bool) -> void
+        def initialize: (coloured: bool, words: bool) -> void
         def coloured?: () -> bool
         def words?: () -> bool
-        def style: (Colors::rgb? front, ?Colors::rgb? back, ?bold: bool) -> Ratatui::Style
-        def shade: (Integer at, Integer size) -> Colors::rgb
-
-        private
-
-        def color: (Colors::rgb rgb) -> Ratatui::Color
       end
     end
   end

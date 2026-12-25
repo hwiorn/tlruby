@@ -33,7 +33,7 @@ module TLRuby
       def self.lines(rows, stone:)
         rows.map do |runs|
           spans = runs.map do |text, style|
-            style == :stone ? stone : Ratatui::Span.styled(text, STYLES.fetch(style))
+            style == :stone ? stone : Ratatui::Span.styled(text, Cells.style(style))
           end
           Ratatui::Line.new(spans)
         end

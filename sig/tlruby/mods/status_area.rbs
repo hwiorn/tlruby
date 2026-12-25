@@ -27,9 +27,7 @@ module TLRuby
       @git: _Git
       @clock: ^() -> Time
       @motion: TUI::Motion
-      @depth: Symbol
       @words: bool
-      @background: Symbol?
       @values: Hash[Symbol, untyped] # untyped: what an event carried, checked where read
       @rate: Array[LLM::Window]
       @drawn_rate: Array[LLM::Window]

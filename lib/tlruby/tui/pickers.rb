@@ -5,6 +5,7 @@
 # 9d2e941), MIT License, Copyright (c) 2026 Earendil Inc. See NOTICE.
 
 require_relative "../session/list"
+require_relative "../theme_name"
 require_relative "picker"
 
 module TLRuby
@@ -12,6 +13,10 @@ module TLRuby
     # The lists the user chooses from, each a Picker whose items' values are
     # what is then taken up.
     module Pickers
+      # What each theme is, in the list of them.
+      THEMES = { "system" => "Follow the terminal", "light" => "For a light background",
+                 "dark" => "For a dark background" }.freeze
+
       # A model that can be chosen.
       class Model
         # @dynamic provider, id
@@ -39,6 +44,18 @@ module TLRuby
       def self.thinking(levels, current: nil)
         items = levels.map { |level| Picker::Item.new(value: level, title: level, marks: level == current ? ["✓"] : []) }
         Picker.new(items, heading: "Thinking level", search: false, selected: levels.index(current) || 0)
+      end
+
+      # The themes of /theme, +current+ marked and chosen at first.
+      def self.themes(current)
+        Picker.new(theme_items(current), heading: "Theme", search: false, selected: ThemeName::ALL.index(current) || 0)
+      end
+
+      def self.theme_items(current)
+        ThemeName::ALL.map do |name|
+          Picker::Item.new(value: name, title: name, description: THEMES.fetch(name),
+                           marks: name == current ? ["✓"] : [])
+        end
       end
 
       # +rows+ are those of Session::Branches; the one in use is chosen at

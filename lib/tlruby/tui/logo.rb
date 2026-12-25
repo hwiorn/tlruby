@@ -3,6 +3,7 @@
 require "ratatui"
 require_relative "gem_art"
 require_relative "gem_icon"
+require_relative "theme"
 require_relative "transcript"
 
 module TLRuby
@@ -52,14 +53,6 @@ module TLRuby
       ].freeze
       # The half block for an upper and a lower half of LETTERS.
       BLOCKS = { "##" => "█", "# " => "▀", " #" => "▄", "  " => " " }.freeze
-      # The levels of the art's colours that the rows of the name take: light
-      # shades on a dark background, deep ones on a light one, and where the
-      # background is not known shades that read on both.
-      NAME_LEVELS = {
-        dark: [0.95, 0.93, 0.91, 0.89, 0.87].freeze,
-        light: [0.72, 0.68, 0.64, 0.6, 0.56].freeze,
-        nil => [0.91, 0.9, 0.89, 0.88, 0.87].freeze
-      }.freeze
       # Six bits of light to a character of TABLE, "." where there is no stone.
       DIGITS = [*"0".."9", *"A".."Z", *"a".."z", "+", "/"].join.freeze
       # The wine ruby, made by script/gem-table.
@@ -89,8 +82,8 @@ module TLRuby
       ].freeze
       RUBY = GemArt.new(
         grid: TABLE.map { |row| row.each_char.map { |digit| DIGITS.index(digit)&.fdiv(DIGITS.size - 1) } },
-        palette: GemIcon::WINE[0...-1],
-        highlight: GemIcon::WINE.fetch(-1).fetch(1)
+        palette: Theme::WINE[0...-1],
+        highlight: Theme::WINE.fetch(-1).fetch(1)
       )
 
       # The banner as the first entry of a new conversation. Its light passes
@@ -331,7 +324,7 @@ module TLRuby
           style = Ratatui::Style.new
           style = style.fg(Ratatui::Color.rgb(front.fetch(0), front.fetch(1), front.fetch(2))) if front
           style = style.bg(Ratatui::Color.rgb(back.fetch(0), back.fetch(1), back.fetch(2))) if back
-          style = style.fg(Ratatui::Color.named(:red)) unless truecolor || glyph == " "
+          style = style.fg(Ratatui::Color.named(Theme::LETTERS)) unless truecolor || glyph == " "
           spans << Ratatui::Span.styled(glyph.to_s * count, style)
           count = 0
         end
@@ -340,11 +333,11 @@ module TLRuby
 
       # The name, in shades of the gem that read on the background.
       def self.wordmark(art, truecolor, background)
-        levels = NAME_LEVELS.fetch(background)
+        levels = Theme::NAME_LEVELS.fetch(background)
         LETTERS.each_slice(2).with_index.map do |(top, bottom), row|
           halves = top.to_s.chars.zip(bottom.to_s.chars)
           text = halves.map { |upper, lower| BLOCKS.fetch("#{upper}#{lower}") }.join
-          color = truecolor ? rgb(art.color(levels.fetch(row))) : Ratatui::Color.named(:red)
+          color = truecolor ? rgb(art.color(levels.fetch(row))) : Ratatui::Color.named(Theme::LETTERS)
           [Ratatui::Span.styled(text, Ratatui::Style.new.fg(color))]
         end
       end

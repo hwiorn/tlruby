@@ -177,6 +177,7 @@ class PTYScreen
       in [">", "u"] then @keyboard_pushes += 1
       in ["<", "u"] then @keyboard_pushes -= first
       in ["?", "u"] then asked.call("?u")
+    in ["?", "n"] if numbers == [996] then asked.call("996n")
       in ["", "c"] then asked.call("c")
       in ["", "m"] then select_pen(numbers.empty? ? [0] : numbers)
       else true

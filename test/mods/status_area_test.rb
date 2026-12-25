@@ -667,13 +667,13 @@ class StatusAreaTest < Minitest::Test
     made = scene
     made.emit("status_values", values(context_tokens: 790_000))
     refute_includes made.text, "full"
-    assert_equal "#660820", made.style("━").fg.to_s
+    assert_equal "#660820", look(made, "━").fg.to_s
 
     made.emit("status_values", values(context_tokens: 920_000))
     assert_includes made.text, "92% 920k/1.0M nearly full"
-    assert_equal "#E8A848", made.style("nearly full").fg.to_s
-    assert_equal "#E8A848", made.style("━").fg.to_s
-    assert_equal "#E8A848", made.style("92%").fg.to_s
+    assert_equal "#E8A848", look(made, "nearly full").fg.to_s
+    assert_equal "#E8A848", look(made, "━").fg.to_s
+    assert_equal "#E8A848", look(made, "92%").fg.to_s
     assert_includes made.text(width: 20), "nearly full", "the warning outlasts the rest"
   end
 
@@ -712,8 +712,7 @@ class StatusAreaTest < Minitest::Test
   def test_several_windows_are_each_shown
     windows = [TLRuby::LLM::Window.new(name: "5h", used: 0.59, resets_at: NOW + 7980),
                TLRuby::LLM::Window.new(name: "7d", used: 0.08, resets_at: NOW + 594_000)]
-    row = Area::Rows.fit([], %i[limits], facts(windows:), 80, colors: Area::Colors::DARK,
-                                                                  depth: :truecolor, words: false)
+    row = Area::Rows.fit([], %i[limits], facts(windows:), 80, coloured: true, words: false)
 
     assert_equal "  5h 59% · 2h 13m  7d 8% · 6d 21h ", row.map(&:first).join
   end
@@ -729,7 +728,7 @@ class StatusAreaTest < Minitest::Test
     text = made.text
 
     assert_includes text, "usage 100% · 1h 0m used up"
-    assert_equal ["#261004", "#E8A848"], [made.style("used up").fg.to_s, made.style("used up").bg.to_s]
+    assert_equal ["#261004", "#E8A848"], [look(made, "used up").fg.to_s, look(made, "used up").bg.to_s]
     made.emit("status_values", values(limit_until: nil))
     refute_includes made.text, "used up"
   end
@@ -809,12 +808,12 @@ class StatusAreaTest < Minitest::Test
     made = scene
     made.emit("after_provider_response", { headers: headers(remaining: 210) })
     refute_includes made.text, "nearly"
-    assert_equal "#921230", made.style("79%").bg.to_s, "no amber yet"
+    assert_equal "#921230", look(made, "79%").bg.to_s, "no amber yet"
 
     made.emit("after_provider_response", { headers: headers(remaining: 80) })
     assert_includes made.text, "nearly used up"
     assert_equal ["#261004", "#E8A848"],
-                 [made.style("nearly used up").fg.to_s, made.style("nearly used up").bg.to_s]
+                 [look(made, "nearly used up").fg.to_s, look(made, "nearly used up").bg.to_s]
     assert_includes made.text, "92%"
     assert_includes made.text(width: 30), "nearly used up"
   end
@@ -828,9 +827,19 @@ class StatusAreaTest < Minitest::Test
   SIDE = %i[profile model branch context].freeze
   RIBBON = %i[cost limits cache].freeze
 
-  def fit(items, facts = drawn_facts, width: 120, lead: [], colors: Area::Colors::DARK, depth: :truecolor,
-          words: false)
-    Area::Rows.fit(lead, items, facts, width, colors:, depth:, words:)
+  def fit(items, facts = drawn_facts, width: 120, lead: [], ground: :dark, depth: :truecolor, words: false)
+    styled(Area::Rows.fit(lead, items, facts, width, coloured: depth != :basic, words:), ground, depth)
+  end
+
+  # +row+ as the theme of +ground+ colours it: each role by its style.
+  def styled(row, ground, depth)
+    set = TLRuby::TUI::Theme.of(ground, depth)
+    row.map { |text, style| [text, style.is_a?(Ratatui::Style) ? style : set.fetch(style)] }
+  end
+
+  # How the first run of the mod's rows that holds +part+ is drawn.
+  def look(made, part, ground: :dark, depth: :truecolor)
+    TLRuby::TUI::Theme.of(ground, depth).fetch(made.style(part))
   end
 
   # Each cell of +row+ as [symbol, fg or nil, bg or nil], read back from what
@@ -970,9 +979,8 @@ class StatusAreaTest < Minitest::Test
   end
 
   def assert_drawn(expected, items, facts, width:)
-    { Area::Colors::DARK => in_the_dark(expected), Area::Colors::LIGHT => in_the_light(expected) }
-      .each do |colors, cells|
-      got = inked_row(fit(items, facts, width:, colors:))
+    { dark: in_the_dark(expected), light: in_the_light(expected) }.each do |ground, cells|
+      got = inked_row(fit(items, facts, width:, ground:))
 
       assert_equal cells.size, got.size, "at #{width}"
       cells.zip(got).each_with_index { |(want, have), at| assert_equal want, have, "cell #{at} at #{width}" }
@@ -1015,10 +1023,12 @@ class StatusAreaTest < Minitest::Test
     made = scene(mod(motion: seen))
     made.emit("status_values", values)
     drawn = lambda do
-      [made.style("Opus").fg&.to_s, made.style("$0.42").bg.to_s, made.style("feature").fg&.to_s]
+      set = TLRuby::TUI::Theme.for(seen)
+      opus, cost, feature = ["Opus", "$0.42", "feature"].map { set.fetch(made.style(it)) }
+      [opus.fg&.to_s, cost.bg.to_s, feature.fg&.to_s]
     end
 
-    assert_equal [Area::Colors::UNKNOWN, "#921230"], [Area::Colors.of(seen.background), drawn.call[1]]
+    assert_equal "#921230", drawn.call[1]
     seen.background = :dark
     assert_equal ["#F8B8C0", "#921230", "#D8CCD0"], drawn.call
     seen.background = :light
@@ -1058,17 +1068,17 @@ class StatusAreaTest < Minitest::Test
                       windows: [RATE.new(name: "5h", used: 0.92, resets_at: NOW + 1260),
                                 RATE.new(name: "7d", used: 0.61, resets_at: NOW + 187_000),
                                 RATE.new(name: "30d", used: 0.01, resets_at: NOW + 900_000)])
-    { Area::Colors::DARK => [[0, 0, 0], [30, 30, 30]], Area::Colors::LIGHT => [[255, 255, 255], [238, 238, 238]],
-      Area::Colors::UNKNOWN => [[0, 0, 0], [255, 255, 255]] }.each do |colors, grounds|
+    { dark: [[0, 0, 0], [30, 30, 30]], light: [[255, 255, 255], [250, 250, 250], [238, 238, 238]],
+      nil => [[0, 0, 0], [255, 255, 255]] }.each do |ground, grounds|
       %i[truecolor indexed].each do |depth|
         [drawn_facts(profile: "work"), low].each do |facts|
-          [fit(SIDE, facts, colors:, depth:), fit(RIBBON, facts, colors:, depth:)].each do |row|
+          [fit(SIDE, facts, ground:, depth:), fit(RIBBON, facts, ground:, depth:)].each do |row|
             cells(row).each do |symbol, fg, bg|
               next unless fg && symbol.match?(/[[:alnum:]$%+·⎇◆]|−/)
 
-              (bg ? [parts(bg)] : grounds).each do |ground|
-                ratio = contrast(parts(fg), ground)
-                assert_operator ratio, :>=, 4.5, "#{symbol} #{fg} on #{bg || ground} (#{depth}): #{ratio.round(2)}"
+              (bg ? [parts(bg)] : grounds).each do |page|
+                ratio = contrast(parts(fg), page)
+                assert_operator ratio, :>=, 4.5, "#{symbol} #{fg} on #{bg || page} (#{depth}): #{ratio.round(2)}"
               end
             end
           end
@@ -1078,9 +1088,8 @@ class StatusAreaTest < Minitest::Test
   end
 
   def test_the_bar_stands_out_on_a_light_and_on_an_unknown_background
-    { Area::Colors::LIGHT => [[255, 255, 255]], Area::Colors::UNKNOWN => [[0, 0, 0], [255, 255, 255]] }
-      .each do |colors, grounds|
-      cells(fit(%i[context], drawn_facts(context_tokens: 790_000), colors:)).each do |symbol, fg, _|
+    { light: [[255, 255, 255]], nil => [[0, 0, 0], [255, 255, 255]] }.each do |ground, grounds|
+      cells(fit(%i[context], drawn_facts(context_tokens: 790_000), ground:)).each do |symbol, fg, _|
         next unless symbol == "━"
 
         grounds.each { assert_operator contrast(parts(fg), it), :>=, 3.0, "#{fg} on #{it}" }
@@ -1091,13 +1100,14 @@ class StatusAreaTest < Minitest::Test
   def test_256_colours_show_the_nearest_of_each
     made = filled(on({ "TERM" => "xterm-256color", "COLORFGBG" => "15;0" }))
     rows = made.rows
-    colours = rows.flat_map { cells(it) }.flat_map { it.drop(1) }.compact
+    colours = rows.flat_map { cells(styled(it, :dark, :indexed)) }.flat_map { it.drop(1) }.compact
 
     refute_empty colours
     colours.each { assert_match(/\A\d+\z/, it) }
-    assert_equal "217", made.style("Opus").fg.to_s, "rose #F8B8C0 is nearest to #FFAFAF"
-    assert_equal "89", made.style("$0.42").bg.to_s, "wine #921230 is nearest to #87005F"
-    assert_equal "102", made.style("483k").fg.to_s, "grey #8D8387 is nearest to #878787"
+    shown = ->(part) { look(made, part, depth: :indexed) }
+    assert_equal "217", shown.("Opus").fg.to_s, "rose #F8B8C0 is nearest to #FFAFAF"
+    assert_equal "89", shown.("$0.42").bg.to_s, "wine #921230 is nearest to #87005F"
+    assert_equal "102", shown.("483k").fg.to_s, "grey #8D8387 is nearest to #878787"
     words = rows.map { |row| row.map(&:first) }
     made.kernel.unload("status-area")
     assert_equal filled.rows.map { |row| row.map(&:first) }, words, "only the colours differ"
@@ -1109,7 +1119,7 @@ class StatusAreaTest < Minitest::Test
     steps = [0, 4, 8, 47, 96, 115, 128, 156, 196, 236, 250, 255]
     steps.product(steps, steps).each do |colour|
       distance = ->(other) { colour.zip(other).sum { |a, b| (a - b)**2 } }
-      found = Area::Paint.nearest(colour)
+      found = TLRuby::TUI::Theme.nearest(colour)
 
       assert_equal all.map { distance.call(it.last) }.min, distance.call(parts(found.to_s)), "#{colour} -> #{found}"
     end
@@ -1123,17 +1133,15 @@ class StatusAreaTest < Minitest::Test
       made.emit("after_provider_response", { headers: headers(remaining: 80) })
       rows = made.rows
 
-      rows.flat_map(&:itself).each do |text, style|
-        next unless style.is_a?(Ratatui::Style)
-
+      rows.flat_map { styled(it, nil, :basic) }.each do |text, style|
         assert_nil style.fg, "#{text} in #{env}"
         assert_nil style.bg, "#{text} in #{env}"
         refute style.has_modifier?(:dim)
       end
       assert_equal " $0.42 | rate 92% · 2h 13m nearly used up | cache 99%", made.lines.last, env.inspect
       assert_includes made.lines.first, "92% 920k/1.0M nearly full"
-      assert made.style("nearly full").has_modifier?(:bold)
-      assert made.style("nearly used up").has_modifier?(:bold)
+      assert look(made, "nearly full", ground: nil, depth: :basic).has_modifier?(:bold)
+      assert look(made, "nearly used up", ground: nil, depth: :basic).has_modifier?(:bold)
       made.kernel.unload("status-area")
     end
   end
