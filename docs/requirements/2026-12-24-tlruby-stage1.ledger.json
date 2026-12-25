@@ -5491,8 +5491,8 @@
       "source_ref": "docs/interviews/2026-12-24-tlruby-design.md#docs/interviews/2026-12-24-tlruby-design.md#스킬-관리",
       "observation": {
         "given": "여러 폴더에서 읽은 스킬이 있다",
-        "when": "/skills를 열어 스킬을 끄거나 켜거나 지운다",
-        "then": "이름, 위치, 프롬프트에 더하는 글자 수, 빠진 이유가 보이고, 끄면 파일은 그대로인 채 다음 메시지부터 모델에 가지 않으며, tlruby 폴더의 스킬만 확인을 받고 휴지통으로 옮기고 다른 도구의 폴더에 있는 스킬은 지우지 않는다"
+        "when": "/skills를 열어 스킬의 상태를 바꾸거나 지운다",
+        "then": "Claude Code처럼 출처별로 이름, 프롬프트에 더하는 글자 수, 빠진 이유가 보이고, Space로 on, name-only, user-only, off를 바꾸면 파일은 그대로인 채 다음 메시지부터 그대로 적용되며, tlruby 폴더의 스킬만 확인을 받고 휴지통으로 옮기고 다른 도구의 폴더에 있는 스킬은 지우지 않는다"
       },
       "rows": [
         {
@@ -5506,6 +5506,8 @@
               "이름이 겹쳐 빠진 스킬",
               "형식 오류로 빠진 스킬",
               "내용 보기",
+              "네 상태를 차례로 바꿈",
+              "/이름으로 스킬 실행",
               "tlruby 폴더의 스킬 지우기",
               "프로젝트 폴더의 스킬 지우기",
               "Claude나 .agents 폴더의 스킬에서 지우기를 누름"
@@ -5522,7 +5524,8 @@
               "실행 중에 끔",
               "지우기를 거절",
               "같은 이름을 두 번 지움",
-              "끈 스킬을 /skill:이름으로 부름",
+              "off인 스킬을 이름으로 부름",
+              "내장 명령과 이름이 같은 스킬",
               "지운 스킬을 휴지통에서 되돌림"
             ]
           }
@@ -8268,6 +8271,12 @@
       "approval": "SPECCHG-20261225-STATUS-TOOLS",
       "ids": [
         "docs/requirements/2026-12-25-tlruby-status.allium"
+      ]
+    },
+    {
+      "approval": "SPECCHG-20261225-SKILLS-CLAUDE",
+      "ids": [
+        "REQ-SKILL-6"
       ]
     }
   ]
