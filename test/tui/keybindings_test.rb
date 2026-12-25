@@ -251,10 +251,10 @@ class KeybindingsTest < Minitest::Test
 
     shown = box.rows.map(&:strip).join(" ")
     ["ctrl+x undo", "enter send", "shift+enter, ctrl+j new line", "alt+enter send after this run",
-     "ctrl+r search history", "? show these keys", "ctrl+c clear",
+     "ctrl+r search history", "ctrl+v paste an image or text", "? show these keys", "ctrl+c clear",
      "ctrl+l choose a model"].each { |entry| assert_includes shown, entry }
     assert_equal "", box.text
-    ["ctrl+v", "shift+tab", "alt+a"].each { |key| refute_match(/#{Regexp.escape(key)}(?![A-Za-z])/, shown) }
+    ["shift+tab", "alt+a"].each { |key| refute_match(/#{Regexp.escape(key)}(?![A-Za-z])/, shown) }
   end
 
   def test_the_view_lists_every_action_that_has_a_key_and_no_other

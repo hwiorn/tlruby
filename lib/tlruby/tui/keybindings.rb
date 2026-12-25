@@ -25,6 +25,7 @@ module TLRuby
         "tui.editor.historyNext" => NONE, "app.message.followUp" => %w[alt+enter], "app.clear" => %w[ctrl+c],
         "app.suspend" => %w[ctrl+z], "app.editor.external" => %w[ctrl+g], "app.message.dequeue" => %w[alt+up],
         "app.history.search" => %w[ctrl+r], "app.help.show" => %w[?], "tui.editor.undo" => %w[ctrl+- ctrl+7],
+        "app.clipboard.pasteImage" => %w[ctrl+v],
         "tui.editor.deleteToLineEnd" => %w[ctrl+k], "tui.editor.deleteToLineStart" => %w[ctrl+u],
         "tui.editor.deleteWordBackward" => %w[ctrl+w alt+backspace],
         "tui.editor.deleteWordForward" => %w[alt+d alt+delete],
@@ -57,7 +58,7 @@ module TLRuby
         tui.altScreen.halfPageDown tui.altScreen.lineUp tui.altScreen.lineDown tui.altScreen.previousPrompt
         tui.altScreen.nextPrompt app.thinking.cycle app.thinking.save
         app.tools.expand app.thinking.toggle
-        app.session.toggleNamedFilter app.clipboard.pasteImage app.session.new app.session.tree
+        app.session.toggleNamedFilter app.session.new app.session.tree
         app.session.fork app.session.resume app.tree.foldOrUp app.tree.unfoldOrDown app.tree.editLabel
         app.tree.toggleLabelTimestamp app.session.togglePath app.session.toggleSort app.session.rename
         app.session.delete app.session.deleteNoninvasive app.models.save app.models.enableAll app.models.clearAll
@@ -98,6 +99,7 @@ module TLRuby
                     "app.message.dequeue" => "take back what waits" },
         "Input" => { "tui.editor.historyPrevious" => "older input", "tui.editor.historyNext" => "newer input",
                      "app.history.search" => "search history", "app.editor.external" => "external editor",
+                     "app.clipboard.pasteImage" => "paste an image or text",
                      "app.help.show" => "show these keys" },
         "Move" => { "tui.editor.cursorUp" => "cursor up", "tui.editor.cursorDown" => "cursor down",
                     "tui.editor.cursorLeft" => "cursor left", "tui.editor.cursorRight" => "cursor right",

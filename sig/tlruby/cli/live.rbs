@@ -30,6 +30,7 @@ module TLRuby
 
       attr_reader model: TUI::Pickers::Model
       attr_reader thinking: String?
+      attr_reader spec: Models::Model?
 
       def initialize: (Args args, config: Config, choice: Choice, kernel: Kernel, chosen: chosen,
                        setup: Modes::Print::Setup, folder: String?, custom: String?, append: Array[String],

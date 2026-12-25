@@ -50,8 +50,17 @@ module TLRuby
       EMPTY_ONLY: Array[String]
       NO_MODIFIERS: Array[Symbol]
       COPIED: String
+      HELD: String
       OUTCOMES: Hash[String, [Symbol, Symbol]]
       NO_ENVIRONMENT: Hash[String, String]
+      SHELL_COLOURS: Hash[Symbol?, Hash[ShellLine::state, [Array[Integer], Integer]]]
+
+      @cwd: String
+      @join: bool
+      @shell: ShellLine::Runner?
+      @shell_run: Async::Task?
+      @shell_cancel: Agent::Cancel?
+      @pending_shell: ShellLine::Pending
 
 
       @conversation: Conversation
@@ -64,18 +73,20 @@ module TLRuby
       @keys: Keybindings
       @history: History
       @editor: Editor
-      @search: History::Search?
       @parts: Hash[Integer, Transcript::Said]
       @tools: Hash[String, Transcript::Tool]
       @busy: Hash[String, String]
       @steering: Array[String]
       @follow_ups: Array[String]
+      @drafts: Hash[Array[LLM::Text | LLM::Image], String]
+      @reading: Agent::Cancel?
+      @reading_says: String?
       @user: LLM::UserMessage?
       @question: Question?
       @home: String
       @window: Window?
       @live: CLI::Live?
-      @picking: Array[Array[LLM::Text | LLM::Image]]?
+      @picking: Array[Array[String | Paste::found]]?
       @unpicked: bool
       @sessions: Array[Session::List::Info]?
       @commands: Commands
@@ -113,9 +124,10 @@ module TLRuby
       @failure: StandardError?
 
       def initialize: (cwd: String, model: String, thinking: String?, ?home: String?, ?keys: Keybindings,
-                       ?motion: Motion, ?clock: ^() -> Float, ?mouse: bool, ?clipboard: Clipboard) -> void
+                       ?motion: Motion, ?clock: ^() -> Float, ?mouse: bool, ?clipboard: Clipboard,
+                       ?join_pasted_lines: bool) -> void
       def run: (Screen screen, _Keys input, agent: Agent::Loop, session: Session::Store, history: Array[LLM::message],
-                prompts: Array[Array[LLM::Text | LLM::Image]], notices: Notices, first_run: CLI::FirstRun,
+                prompts: Array[Array[String | Paste::found]], notices: Notices, first_run: CLI::FirstRun,
                 ?context: String?, ?live: CLI::Live?, ?pick_session: bool) -> Integer
       def receive: (Agent::Event event) -> void
       def handle: (Hash[Symbol, untyped] event) -> void # untyped: the events of ratatui-rb differ by their type
@@ -144,7 +156,7 @@ module TLRuby
       def banner_due: () -> Float?
       def doing: () -> [Symbol, String, String?]?
       def still_if_asked: () -> void
-      def drive: (Screen screen, _Keys input, IO signals, Array[Array[LLM::Text | LLM::Image]] prompts, Notices notices,
+      def drive: (Screen screen, _Keys input, IO signals, Array[Array[String | Paste::found]] prompts, Notices notices,
                   CLI::FirstRun first_run) -> Integer
       def watched: () { () -> void } -> void
       def introduce: (Screen screen, CLI::FirstRun first_run) -> void
@@ -159,28 +171,47 @@ module TLRuby
       def typed_text: (Symbol | String name, Array[Symbol] modifiers) -> String?
       def bound: (Symbol | String name, Array[Symbol] modifiers) -> String?
       def paste: (String text) -> void
+      def insert_paste: (String text) -> void
+      def run_shell: (String marked, ShellLine::Line line) -> void
+      def run_command: (ShellLine::Line line, Transcript::Tool tool, Agent::Cancel cancel) -> void
+      def runner: () -> ShellLine::Runner
+      def shell_running?: () -> bool
+      def show_shell: (ShellLine::Execution execution, ?Transcript::Tool tool, ?ended: Float?) -> void
+      def remember_shell: (ShellLine::Execution execution) -> void
+      def finish_shell: (Async::Task? task) -> void
+      def idle_shell_draft?: () -> bool
+      def stoppable: () -> Agent::Cancel?
+      def shell_state: () -> ShellLine::state?
+      def shell_style: () -> Ratatui::Style?
+      def shell_colour: (ShellLine::state state) -> Ratatui::Style
+      def paste_clipboard: () -> void
+      def attach: (String says) { (Agent::Cancel cancel) -> Paste::Taken } -> void
+      def reading: (String says) { (Agent::Cancel cancel) -> void } -> void
+      def warn_of_images: (String marked) -> void
+      def send_prompts: (Array[Array[String | Paste::found]] prompts) -> void
+      def opened: (Array[String | Paste::found] parts, ?Agent::Cancel? cancel) -> String
+      def content_of: (String marked) -> Array[LLM::Text | LLM::Image]
       def reply: (Symbol | String name, Array[Symbol] modifiers) -> void
       def choose_answer: (Question question, Array[String] found) -> void
       def content: (Integer width, Integer under, Integer room) -> [Array[Ratatui::Line], [Integer, Integer]?]
       def suggestion_rows: (Integer width, Integer room) -> Array[Ratatui::Line]
       def perform: (String action, Symbol | String name, Array[Symbol] modifiers) -> void
-      def searched: (String? action, String? typed) -> bool
       def new_line: (Symbol | String name, Array[Symbol] modifiers) -> void
       def interrupt: () -> void
       def clear: () -> void
       def edit: () -> void
       def submit: () -> void
-      def send_off: (String text) -> void
+      def command?: (String marked) -> bool
+      def send_off: (String marked) -> void
       def follow_up: () -> void
       def dequeue: () -> void
-      def unqueued: (String text) -> void
+      def unqueued: (String | Array[LLM::Text | LLM::Image] content) -> void
       def next_follow_up: () -> Array[LLM::Text | LLM::Image]?
       def start: (Array[Array[LLM::Text | LLM::Image]] contents) -> void
       def converse: (Array[Array[LLM::Text | LLM::Image]] contents, Agent::Cancel cancel) -> void
       def stopped: (Agent::Cancel cancel, Agent::Verdict? verdict) -> void
       def give_back: (Array[String | Array[LLM::Text | LLM::Image]] contents) -> void
-      def left_behind: (Integer count) -> void
-      def words: (String | Array[LLM::Text | LLM::Image] content) -> String
+      def words:(String | Array[LLM::Text | LLM::Image] content) -> String
       def stop_run: (Async::Task? task) -> void
       def started: (LLM::message? message) -> void
       def ended: (LLM::message? message) -> void
@@ -191,7 +222,8 @@ module TLRuby
       def calling: (String id, String name, Hash[String, LLM::json]? arguments, ?began: Float?) -> void
       def partly: (String id, Tools::Result? result) -> void
       def called: (String id, Tools::Result? result, bool failed, ?ended: Float?) -> void
-      def replay: (Array[LLM::message] history) -> void
+      def replay: (Array[Session::record] branch) -> void
+      def replayed: (LLM::message message) -> void
       def recall: (LLM::AssistantMessage message) -> void
       def render: (Ratatui::Frame frame, Float at) -> void
       def foot: (Integer width, Float at) -> Array[Ratatui::Line]
@@ -200,7 +232,6 @@ module TLRuby
       def freshen: (Ratatui::Frame frame, Integer width, Integer ending, Float at) -> void
       def box: (Ratatui::Frame frame, Integer width, Integer under) -> Integer
       def input_rows: (Integer width, Integer under) -> [Array[Ratatui::Line], [Integer, Integer]]
-      def search_rows: (History::Search search, Integer width, Integer most) -> [Array[Ratatui::Line], [Integer, Integer]]
       def question_rows: (Integer width, Integer room) -> Array[Ratatui::Line]
       def shortened: (String text, Integer width, Integer most, Symbol style) -> Array[Ratatui::Line]
     end

@@ -18,6 +18,9 @@ module TLRuby
     class Live
       # @dynamic model, thinking
       attr_reader :model, :thinking
+      # What the catalog knows of the model asked, nil when nothing.
+      # @dynamic spec
+      attr_reader :spec
 
       # +chosen+ and +setup+ are what the run started with, +folder+ is where
       # the sessions are kept, or nil without one, and +notice+ is told what the

@@ -69,8 +69,16 @@ module TUISession
     screen.key(:enter)
   end
 
+  # Waits for +text+ as words of their own, so that a short answer is not found
+  # inside another word on the screen, such as "ok" in the name of the folder.
   def answered(screen, text, within: PTYScreen::WITHIN)
-    screen.wait_for(text, "answer never appeared on screen", within: within)
+    wanted = text
+    unless text.is_a?(Regexp)
+      from = "(?<![[:alnum:]])" if text.match?(/\A[[:alnum:]]/)
+      to = "(?![[:alnum:]])" if text.match?(/[[:alnum:]]\z/)
+      wanted = Regexp.new("#{from}#{Regexp.escape(text)}#{to}")
+    end
+    screen.wait_for(wanted, "answer #{text.inspect} never appeared on screen", within: within)
   end
 
   def input_shows(screen, text, within: PTYScreen::WITHIN)

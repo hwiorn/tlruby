@@ -295,6 +295,21 @@ class AppTest < Minitest::Test
     end
   end
 
+  # The bottom of the screen and the banner name the folder, which may hold the
+  # letters of a short answer: a test must not take them for the answer.
+  def test_a_short_answer_is_waited_for_although_the_folder_name_holds_its_letters
+    Dir.mktmpdir("tlruby-look") do |base|
+      project = File.join(base, "look")
+      with_screen(says("ok", pause: 0.3), project: project) do |screen, server|
+        ready(screen)
+        ask(screen, "say it")
+        answered(screen, "ok")
+
+        assert_equal 1, server.requests.size
+      end
+    end
+  end
+
   def test_the_line_can_be_edited_and_broken_before_it_is_sent
     with_screen do |screen, server|
       ready(screen)
@@ -494,9 +509,8 @@ class AppTest < Minitest::Test
     end
   end
 
-  def test_images_of_a_message_that_was_not_sent_are_said_to_be_left_behind
-    { 1 => "1 attached image was not sent. Attach it again.",
-      2 => "2 attached images were not sent. Attach them again." }.each do |count, said|
+  def test_images_of_a_message_that_was_not_sent_come_back_with_it_to_the_input_box
+    { 1 => "[image #1]look at this", 2 => "[image #1][image #2]look at this" }.each do |count, box|
       Dir.mktmpdir("tlruby-unsent") do |base|
         project = File.join(base, "project")
         Dir.mkdir(project)
@@ -505,12 +519,51 @@ class AppTest < Minitest::Test
         args = [*files.map { |name| "@#{name}" }, "look at this"]
         with_screen(args: args, project: project, command: wrapper("tlruby_with_no_time")) do |screen, server|
           screen.wait_for("time limit of")
-          screen.wait_for(said)
-          input_shows(screen, "look at this")
+          input_shows(screen, box)
 
           assert_empty server.requests
         end
       end
+    end
+  end
+
+  # A clipboard whose picture takes long to come.
+  def with_slow_clipboard
+    Dir.mktmpdir("tlruby-slow") do |dir|
+      script = "#!/bin/sh\ncase \"$1\" in\n--list-types) echo image/png ;;\n*) exec sleep 30 ;;\nesac\n"
+      File.write(File.join(dir, "wl-paste"), script, perm: 0o755)
+      yield TUISession::NO_CLIPBOARD.merge("WAYLAND_DISPLAY" => "test", "PATH" => "#{dir}:#{ENV.fetch("PATH")}")
+    end
+  end
+
+  # ledger: REQ-TUI-9 "읽는 동안 화면이 멈추지 않음"
+  def test_keys_are_taken_while_the_clipboard_is_read_and_esc_stops_the_reading
+    with_slow_clipboard do |env|
+      with_screen(env: env) do |screen, server|
+        ready(screen)
+        screen.type("look \x16")
+        screen.wait_for("esc to cancel", "the reading was not said")
+        screen.type("here")
+        input_shows(screen, "look here")
+        screen.key(:enter)
+        screen.wait_for("press esc to cancel it", "the message was not held")
+        screen.key(:esc)
+        screen.wait_gone("Reading the clipboard")
+
+        assert_equal ["look here"], screen.input_lines
+        assert_empty server.requests
+      end
+    end
+  end
+
+  # ledger: REQ-TUI-8 "1MB 붙여넣기가 화면을 100ms 넘게 멈추지 않음"
+  def test_a_key_after_a_paste_of_a_megabyte_shows_at_once
+    with_screen do |screen, _server|
+      ready(screen)
+      screen.type("\e[200~#{"word " * 200_000}\e[201~")
+      input_shows(screen, "[paste #1 1000000 chars]")
+
+      assert_operator keystrokes(screen, "ok").max, :<=, 100
     end
   end
 

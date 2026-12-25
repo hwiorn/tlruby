@@ -220,9 +220,9 @@ module TLRuby
     end
 
     # @dynamic default_provider, default_model, default_thinking, user_thinking, default_tools, session_dir
-    # @dynamic retry, limits, motion, mouse, notices, context_files, catalog
+    # @dynamic retry, limits, motion, mouse, join_pasted_lines, notices, context_files, catalog
     attr_reader :default_provider, :default_model, :default_thinking, :user_thinking, :default_tools,
-                :session_dir, :retry, :limits, :motion, :mouse, :notices, :context_files, :catalog
+                :session_dir, :retry, :limits, :motion, :mouse, :join_pasted_lines, :notices, :context_files, :catalog
 
     def initialize(home:, cwd:, env:, command_seconds:)
       @home = home
@@ -237,6 +237,7 @@ module TLRuby
       @limits = Agent::Limits.new
       @motion = DEFAULT_MOTION
       @mouse = true
+      @join_pasted_lines = true
       @context_files = SystemPrompt::Instructions::Settings.new
       @catalog = Models::Catalog.new
     end
@@ -320,6 +321,8 @@ module TLRuby
       settings["motion"] = motion if motion
       mouse = checked_mouse(source, found)
       settings["mouse"] = mouse unless mouse.nil?
+      joined = checked_join(source, found)
+      settings["joinPastedLines"] = joined unless joined.nil?
       context = found["contextFiles"]
       problem = SystemPrompt::Instructions::Settings.problem(context)
       source.invalid(problem) if problem
@@ -350,6 +353,14 @@ module TLRuby
       return mouse if mouse.nil? || mouse == true || mouse == false
 
       warn("#{source.path}: mouse must be true or false; using true")
+      nil
+    end
+
+    def checked_join(source, found)
+      joined = found["joinPastedLines"]
+      return joined if joined.nil? || joined == true || joined == false
+
+      warn("#{source.path}: joinPastedLines must be true or false; using true")
       nil
     end
 
@@ -411,6 +422,7 @@ module TLRuby
       @limits = tightened(section(mine, "limits"), section(theirs, "limits"))
       @motion = theirs["motion"] || mine["motion"] || DEFAULT_MOTION
       @mouse = theirs.fetch("mouse") { mine.fetch("mouse", true) }
+      @join_pasted_lines = theirs.fetch("joinPastedLines") { mine.fetch("joinPastedLines", true) }
       folder = mine["sessionDir"]
       @session_dir = File.expand_path(folder.sub(%r{\A~(?=/|\z)}) { @home }, @cwd) if folder
       merge_context_files(mine["contextFiles"], theirs["contextFiles"], path)

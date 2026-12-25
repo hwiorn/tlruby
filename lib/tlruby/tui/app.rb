@@ -16,6 +16,8 @@ require_relative "../cli/first_run"
 require_relative "../clipboard"
 require_relative "../llm/message"
 require_relative "../modes/print"
+require_relative "../session/entry"
+require_relative "../shell_line"
 require_relative "../tools/pipeline"
 require_relative "builtin_commands"
 require_relative "commands"
@@ -31,6 +33,7 @@ require_relative "menus"
 require_relative "motion"
 require_relative "screen"
 require_relative "status_line"
+require_relative "unwrap"
 
 module TLRuby
   module TUI
@@ -100,15 +103,31 @@ module TLRuby
       # The keys that pick an answer of a question.
       ANSWER_KEYS = %w[tui.select.up tui.select.down].freeze
       COPIED = "Copied last agent message to clipboard"
+      HELD = "Wait for the attachment, or press esc to cancel it"
       # What the status row says of a run that ended as its last answer did.
       OUTCOMES = { "stop" => %i[done Done], "error" => %i[failed Failed],
                    "length" => %i[failed Failed] }.freeze #: Hash[String, [Symbol, Symbol]]
       # What an App that is told nothing of its terminal knows of it.
       NO_ENVIRONMENT = { "TERM" => "dumb" }.freeze
+      # The colours of the input box while it holds a shell line: the one the
+      # model is told and the private one, on a dark, a light and an unknown
+      # background, each in 24 bits and out of 256.
+      SHELL_COLOURS = {
+        dark: { shell: [[86, 194, 236], 81], private_shell: [[112, 146, 166], 67] }.freeze,
+        light: { shell: [[0, 102, 153], 24], private_shell: [[82, 118, 138], 66] }.freeze,
+        nil => { shell: [[18, 136, 196], 32], private_shell: [[104, 128, 144], 66] }.freeze
+      }.freeze #: Hash[Symbol?, Hash[ShellLine::state, [Array[Integer], Integer]]]
 
       def initialize(cwd:, model:, thinking:, home: nil, keys: Keybindings.new, motion: Motion.new(NO_ENVIRONMENT),
                      clock: -> { Process.clock_gettime(Process::CLOCK_MONOTONIC) }, mouse: true,
-                     clipboard: Clipboard.new)
+                     clipboard: Clipboard.new, join_pasted_lines: true)
+        @cwd = cwd
+        @join = join_pasted_lines
+        # Made at the first shell line; what it runs and what waits to be told.
+        @shell = nil #: ShellLine::Runner?
+        @shell_run = nil #: Async::Task?
+        @shell_cancel = nil #: Agent::Cancel?
+        @pending_shell = ShellLine::Pending.new { |execution| remember_shell(execution) } #: ShellLine::Pending
         @motion = motion
         @clock = clock
         @effects = Effects.new(motion)
@@ -124,7 +143,6 @@ module TLRuby
         @keys = keys
         @history = History.new
         @editor = Editor.new(history: @history)
-        @search = nil #: History::Search?
         # The entries of the answer being received, by the place of the block.
         @parts = {} #: Hash[Integer, Transcript::Said]
         @tools = {} #: Hash[String, Transcript::Tool]
@@ -132,11 +150,17 @@ module TLRuby
         @steering = [] #: Array[String]
         # What is sent once the run is over.
         @follow_ups = [] #: Array[String]
+        # The marked text of each message that may still come back to the box.
+        drafts = {} #: Hash[Array[LLM::Text | LLM::Image], String]
+        @drafts = drafts.compare_by_identity
+        # What cancels the reading of something to paste, and what is said of it.
+        @reading = nil #: Agent::Cancel?
+        @reading_says = nil #: String?
         @user = nil #: LLM::UserMessage?
         @question = nil #: Question?
         @window = nil #: Window?
         @live = nil #: CLI::Live?
-        @picking = nil #: Array[Array[LLM::Text | LLM::Image]]?
+        @picking = nil #: Array[Array[String | [String, String]]]?
         @unpicked = false
         @sessions = nil #: Array[Session::List::Info]?
         @commands = Commands.new { |text, kind| notice(text, kind) }
@@ -198,7 +222,7 @@ module TLRuby
         @live = live
         # The prompts wait for the session that is still to be chosen.
         @picking = (prompts if pick_session)
-        replay(history)
+        replay(session.branch)
         greet if history.empty?
         # The instruction files that went into the system prompt.
         notice(context, :dim) if context
@@ -375,6 +399,8 @@ module TLRuby
       # The phase, the words and the key that stops it, or nil with nothing to say.
       def doing
         return [:waiting, "Waiting for your answer", nil] if @question
+        return [:working, @reading_says.to_s, "esc to cancel"] if @reading
+        return [:working, "Running your command", "esc to stop"] if shell_running? && !@running
         return [:working, "Retrying", "esc to cancel"] if @retrying
         return [:working, "Running #{@busy.values.uniq.join(", ")}", "esc to interrupt"] unless @busy.empty?
         return [:working, @writing ? "Writing" : "Thinking", "esc to interrupt"] if @running
@@ -395,12 +421,15 @@ module TLRuby
             tasks = [task.async { watched { read(input) } }, task.async { watched { paint(screen) } },
                      task.async { watched { hear(signals) } }, task.async { watched { still_if_asked } }]
             if @picking then attempt { open_sessions }
-            elsif !prompts.empty? then start(prompts)
+            elsif !prompts.empty? then send_prompts(prompts)
             end
             changed
             @quit.pop
           ensure
+            @reading&.abort!
             stop_run(task)
+            finish_shell(task)
+            @shell&.close
             tasks.each(&:stop)
             stop_copying
             screen.close
@@ -529,8 +558,7 @@ module TLRuby
         return window_key(name, modifiers, typed) if @window && !PRESSED_TWICE.include?(action)
         return if suggestion_key?(name, modifiers) || conversed(name, modifiers, typed)
         # A jump waits for a character, whatever that key does otherwise.
-        return @editor.type(typed) if typed && @editor.jumping? && !@search
-        return if searched(action, typed)
+        return @editor.type(typed) if typed && @editor.jumping?
 
         if action then perform(action, name, modifiers)
         elsif typed then @editor.type(typed)
@@ -539,10 +567,8 @@ module TLRuby
       end
 
       # Whether the key was for the conversation: scrolling, its search,
-      # copying. A search of the history keeps every key while it is open.
+      # copying.
       def conversed(name, modifiers, typed)
-        return false if @search
-
         request = @conversation.key(@keys.actions(name, modifiers), typed) or return false
         take(request, COPIED)
         true
@@ -600,13 +626,95 @@ module TLRuby
         line = Editor.normalize(text).tr("\n", " ")
         window = @window
         return window.picker.type(line) if window
-
-        search = @search
-        return search.type(line) if search
         return if @conversation.paste(line)
 
-        @editor.insert_paste(text)
+        # The files a drop names are read beside the screen.
+        paths = Paste.image_paths(text)
+        return attach("Attaching the dropped files") { |cancel| Paste.load(paths, signal: cancel) } if paths && @task
+
+        insert_paste(text)
         @completion.update(@editor)
+      end
+
+      # Puts pasted text into the box, with the lines that a screen's width cut
+      # joined again; one undo brings them back as they were.
+      def insert_paste(text)
+        clean = Paste.clean(text)
+        joined = Unwrap.join(clean, command: !ShellLine.state(@editor.head).nil?) if @join
+        return @editor.insert_paste(text) unless joined
+
+        @editor.insert_joined(clean, joined.text)
+        notice(Unwrap.notice(joined.breaks, @keys.keys("tui.editor.undo").first || "undo"))
+      end
+
+      # Puts what the clipboard holds into the input box.
+      def paste_clipboard
+        attach("Reading the clipboard") { |cancel| Paste.take(@clipboard.read(signal: cancel), signal: cancel) }
+      end
+
+      # Puts what the block reads into the input box, and says +says+ meanwhile.
+      def attach(says)
+        reading(says) do |cancel|
+          taken = yield cancel
+          text = taken.pieces.first if taken.pieces.size == 1
+          text.is_a?(String) ? insert_paste(text) : Paste.put(@editor, taken)
+          taken.notices.each { |said, kind| notice(said, kind) }
+          @completion.update(@editor)
+          warn_of_images(@editor.text)
+        end
+      end
+
+      # Runs the block beside the screen, so that it goes on drawing and taking
+      # keys, with what cancels it on Esc. One reading at a time.
+      def reading(says)
+        task = @task or return
+        return notice(HELD) if @reading
+
+        cancel = @reading = Agent::Cancel.new
+        @reading_says = says
+        changed
+        task.async do
+          attempt { yield cancel }
+        ensure
+          @reading = nil
+          changed
+        end
+      end
+
+      # A model that reads no images is named as soon as a message holds one.
+      def warn_of_images(marked)
+        said = Paste.warning(@editor, marked, @live&.spec)
+        notice(said, :error) if said
+      end
+
+      # Sends what the command line said. The pictures of its first message are
+      # prepared while the screen is open; Esc sends nothing and leaves the
+      # messages in the input box.
+      def send_prompts(prompts)
+        return start(prompts.map { |parts| content_of(opened(parts)) }) unless prompts.first&.any?(Array)
+
+        reading("Preparing the attached images") do |cancel|
+          marked = prompts.map { |parts| opened(parts, cancel) }
+          warn_of_images(marked.join)
+          next give_back(marked) if cancel.aborted?
+
+          start(marked.map { |text| content_of(text) })
+        end
+      end
+
+      # The parts of a message of the command line as marked text.
+      def opened(parts, cancel = nil)
+        marked, notices = Paste.opening(@editor, parts, signal: cancel)
+        notices.each { |text, kind| notice(text, kind) }
+        marked
+      end
+
+      # The message +marked+ stands for, remembered so that one that was not
+      # sent comes back to the box with its markers.
+      def content_of(marked)
+        content = Paste.message(@editor, marked)
+        @drafts[content] = marked
+        content
       end
 
       # y and n answer, and Esc refuses. Enter answers only with a choice the
@@ -645,7 +753,8 @@ module TLRuby
         when "app.exit" then quit(0)
         when "app.editor.external" then edit
         when "app.suspend" then @screen&.suspend
-        when "app.history.search" then @search = History::Search.new(@history)
+        when "app.history.search" then open_history
+        when "app.clipboard.pasteImage" then paste_clipboard
         when "app.help.show" then show_hotkeys
         when "app.model.select" then attempt { open_models("") }
         when "app.model.cycleForward" then cycle_model(1)
@@ -653,28 +762,6 @@ module TLRuby
         # A key of a list alone, as Tab, does nothing without one.
         else @editor.perform(action) if Editor::ACTIONS.key?(action)
         end
-      end
-
-      # Whether the key was for the search that is open. Keys that are not take
-      # what was found first, but Enter only takes it, so nothing is sent unseen.
-      def searched(action, typed)
-        search = @search or return false
-        if typed
-          search.type(typed)
-          return true
-        end
-
-        case action
-        when "app.history.search" then search.older
-        when "tui.editor.deleteCharBackward" then search.erase
-        when "app.interrupt", "app.clear" then return false
-        when String
-          found = search.found
-          @editor.replace(found) if found
-          @search = nil
-          return action == "tui.input.submit"
-        end
-        true
       end
 
       def new_line(name, modifiers)
@@ -688,15 +775,29 @@ module TLRuby
 
       # Does the one thing an Esc does now.
       def interrupt
-        going_on = Escape::State.new(menu: menu_open? || @conversation.open?, retrying: @retrying, working: @running,
-                                     draft: @editor.text, branches: true)
+        # With nothing to stop, Esc leaves the shell by clearing the box, as Pi.
+        return Escape.clear_draft(@editor, @history) if idle_shell_draft?
+
+        going_on = Escape::State.new(menu: menu_open? || @conversation.open?, retrying: @retrying,
+                                     working: @running || !@reading.nil? || shell_running?, draft: @editor.text,
+                                     branches: true)
         case @escape.next_action(going_on)
         when :close_menu then close_menu
         when :open_branches then attempt { open_branches }
-        when :cancel_retry, :interrupt then @cancel&.abort!
+        when :cancel_retry, :interrupt then stoppable&.abort!
         when :clear_draft then Escape.clear_draft(@editor, @history)
         end
       end
+
+      def idle_shell_draft?
+        return false if menu_open? || @conversation.open? || @running || @reading || shell_running?
+
+        !ShellLine.state(@editor.head).nil?
+      end
+
+      # What one Esc stops: what is being read first, then the run, then the
+      # command of a shell line.
+      def stoppable = @reading || (@running ? @cancel : @shell_cancel)
 
       # Ctrl+C clears the input box, and twice in a row quits.
       def clear
@@ -709,40 +810,108 @@ module TLRuby
 
       def edit
         screen = @screen or return
-        text, failed = screen.edit(@editor.text)
-        text ? @editor.replace(text) : notice(failed.to_s, :error)
+        text, failed = screen.edit(@editor.exported)
+        text ? @editor.import(text) : notice(failed.to_s, :error)
       end
 
       def submit
         return unless @agent
+        return notice(HELD) if @reading
+        return notice(ShellLine::BUSY, :error) if shell_running? && ShellLine.parse(@editor.text)
 
         text = @editor.submit
         @completion.close
         @sessions = nil
         return if !text || text.empty?
 
-        send_off(text) unless @commands.dispatch(text, running: @running)
+        line = ShellLine.parse(text)
+        return run_shell(text, line) if line
+
+        send_off(text) unless command?(text)
       end
 
-      # Sends the text, or during a run queues it to steer, as in Pi.
-      def send_off(text)
-        agent = @agent or return
-        @history.add(text)
-        return start([[LLM::Text.new(text)]]) unless @running
+      # Runs a shell line beside the screen, shown as it comes. What it gave
+      # joins the conversation at once, or after the run that goes on.
+      def run_shell(marked, line)
+        task = @task or return
+        @history.add(marked)
+        line = line.with(command: @editor.expanded(line.command))
+        cancel = @shell_cancel = Agent::Cancel.new
+        tool = @transcript.tool("bash", { "command" => line.command }, began: now)
+        @shell_run = task.async { run_command(line, tool, cancel) }
+        changed
+      end
 
-        @steering << text
-        agent.steer(LLM::UserMessage.new(content: [LLM::Text.new(text)]))
+      def run_command(line, tool, cancel)
+        execution = runner.run(line, signal: cancel) do |partial|
+          tool.show(Tools::Result.new([LLM::Text.new(partial)]))
+          changed
+        end
+        show_shell(execution, tool, ended: now)
+        attempt { @pending_shell.add(execution, busy: @running) }
+      rescue ShellLine::Error => error
+        tool.finish(Tools::Result.new([LLM::Text.new(error.message)], is_error: true), true, ended: now)
+      ensure
+        changed
+      end
+
+      def runner = @shell ||= ShellLine::Runner.new(cwd: @cwd)
+
+      def shell_running? = !!@shell&.running?
+
+      # What +execution+ printed and how it ended, under its command line.
+      def show_shell(execution, tool = @transcript.tool("bash", { "command" => execution.command }), ended: nil)
+        failed = execution.cancelled || ![nil, 0].include?(execution.exit_code)
+        said = [execution.shown, *execution.notes].reject(&:empty?).join("\n")
+        tool.finish(Tools::Result.new([LLM::Text.new(said)], is_error: failed), failed, ended: ended)
+        @flashed = ended + Effects::FLASH_SECONDS if ended
+      end
+
+      # Takes a shell line into the session and into what the model is told.
+      def remember_shell(execution)
+        @session&.append(execution.entry)
+        @agent&.remember(execution.messages)
+      end
+
+      # Stops the running command and waits for it, so that what it gave goes
+      # into the conversation it was typed in.
+      def finish_shell(task)
+        @shell_cancel&.abort!
+        run = @shell_run
+        task.with_timeout(2) { run.wait } if run && task
+        attempt { @pending_shell.flush }
+      rescue Async::TimeoutError
+        run&.stop
+      end
+
+      # Runs +marked+ when it is a command: one that was typed, not one that
+      # only stands behind a marker.
+      def command?(marked)
+        marked.start_with?("/") && @commands.dispatch(@editor.expanded(marked), running: @running)
+      end
+
+      # Sends the marked text, or during a run queues it to steer, as in Pi.
+      def send_off(marked)
+        agent = @agent or return
+        @history.add(marked)
+        content = content_of(marked)
+        return start([content]) unless @running
+
+        @steering << marked
+        agent.steer(LLM::UserMessage.new(content: content))
       end
 
       # As in Pi, during a run the text waits until the run is over, and
       # otherwise it is sent at once.
       def follow_up
+        return submit unless @running
+
         text = History.trim(@editor.text)
         return if text.empty? || !@agent
+        return notice(HELD) if @reading
 
         @editor.replace("")
-        return if @commands.dispatch(text, running: @running)
-        return send_off(text) unless @running
+        return if command?(text)
 
         @history.add(text)
         @follow_ups << text
@@ -754,15 +923,15 @@ module TLRuby
         steering = agent.unqueue.map do |message|
           message.content #: Array[LLM::Text | LLM::Image]
         end
-        steering.each { |content| unqueued(words(content)) }
+        steering.each { |content| unqueued(content) }
         taken = steering + @follow_ups.shift(@follow_ups.size)
         return notice("No queued messages to restore") if taken.empty?
 
         give_back(taken)
       end
 
-      def unqueued(text)
-        at = @steering.index(text)
+      def unqueued(content)
+        at = @steering.index(@drafts[content] || words(content))
         @steering.delete_at(at) if at
       end
 
@@ -779,6 +948,8 @@ module TLRuby
         agent = @agent or return
         session = @session or return
         while (content = contents.shift || next_follow_up)
+          # What a shell line gave meanwhile is told with this message.
+          attempt { @pending_shell.flush }
           size = agent.messages.size
           Modes::Print.ask(agent, session, content, signal: cancel) do |event|
             receive(event)
@@ -801,12 +972,14 @@ module TLRuby
         @running = false
         @transcript.settle
         @steering.clear
+        @drafts.clear
+        attempt { @pending_shell.flush }
         changed
       end
 
       def next_follow_up
         text = @follow_ups.shift
-        [LLM::Text.new(text)] if text
+        content_of(text) if text
       end
 
       def stopped(cancel, verdict)
@@ -815,21 +988,12 @@ module TLRuby
         end
       end
 
-      # What was not sent goes back to the input box, before what is there.
+      # What was not sent goes back to the input box, before what is there, with
+      # its markers.
       def give_back(contents)
-        restored = Escape.restore(contents, @editor.text)
+        restored = Escape.restore(contents.map { |content| @drafts.delete(content) || content }, @editor.text)
         @editor.replace(restored.text)
         @completion.close
-        left_behind(restored.images)
-      end
-
-      # The input box cannot hold an image until task 14, so those of what was
-      # not sent are said to be left behind.
-      def left_behind(count)
-        return if count.zero?
-
-        said = count == 1 ? "image was not sent. Attach it again." : "images were not sent. Attach them again."
-        notice("#{count} attached #{said}", :error)
       end
 
       def words(content)
@@ -860,7 +1024,7 @@ module TLRuby
         @banner&.sent
         text = words(message.content)
         @transcript.said(:user, "#{text}\n")
-        unqueued(text)
+        unqueued(message.content)
       end
 
       def ended(message)
@@ -937,20 +1101,30 @@ module TLRuby
         @flashed = ended + Effects::FLASH_SECONDS if ended
       end
 
-      # Puts a conversation gone on with on the screen.
-      def replay(history)
-        history.each do |message|
-          if message.is_a?(LLM::ToolResultMessage)
-            result = Tools::Result.new(message.content, is_error: message.is_error)
-            called(message.tool_call_id, result, message.is_error)
-          else
-            ended(message)
-            recall(message) if message.is_a?(LLM::AssistantMessage)
-          end
+      # Puts a conversation gone on with on the screen, from the records of its
+      # branch, so that shell lines show as they ran.
+      def replay(branch)
+        entries = Session::Entry.context_entries(branch)
+        edits = entries.select { |entry| entry["type"] == "context_edit" }
+        entries.each do |entry|
+          execution = ShellLine::Execution.read(entry["message"]) if entry["type"] == "message"
+          next show_shell(execution) if execution
+
+          Session::Entry.context([entry, *edits]).first.each { |message| replayed(message) }
         end
         @busy.clear
         # How a run of the saved conversation ended is no news.
         @outcome = nil
+      end
+
+      def replayed(message)
+        if message.is_a?(LLM::ToolResultMessage)
+          result = Tools::Result.new(message.content, is_error: message.is_error)
+          called(message.tool_call_id, result, message.is_error)
+        else
+          ended(message)
+          recall(message) if message.is_a?(LLM::AssistantMessage)
+        end
       end
 
       def recall(message)
@@ -971,7 +1145,8 @@ module TLRuby
         bottom = box(frame, width, under)
         banner = @banner
         banner.height = height if banner
-        waiting = @steering.map { |text| " Steering: #{text}" } + @follow_ups.map { |text| " Follow-up: #{text}" }
+        waiting = @steering.map { |text| " Steering: #{@editor.shown(text)}" } +
+                  @follow_ups.map { |text| " Follow-up: #{@editor.shown(text)}" }
         queued = waiting.map { |text| Cells.line([[Cells.fit(text.tr("\n", " "), width), :dim]]) }
         # While a question waits the calls above it stand still.
         said = @conversation.rows(width, Cells.at_least(bottom - queued.size, 0), at: (at unless @question))
@@ -999,12 +1174,32 @@ module TLRuby
         [@status.line(width, lead), Ratatui::Line.new([hint])]
       end
 
-      # The spans of the status row that say what is running or how it ended.
+      # The spans of the status row that say the shell state of the input box and
+      # what is running or how it ended.
       def lead(width, at)
         activity = @activity
-        return Array.new unless activity
+        spans = activity ? @effects.frame(activity, at: at, icon: width >= ICON_COLUMNS) : Array.new
+        state = shell_state or return spans
 
-        @effects.frame(activity, at: at, icon: width >= ICON_COLUMNS)
+        label = Ratatui::Span.styled(ShellLine.label(state).to_s, shell_colour(state).add_modifier(:bold))
+        spans.empty? ? [label] : [label, Ratatui::Span.raw("  "), *spans]
+      end
+
+      # :shell or :private_shell while the input box holds a shell line.
+      def shell_state
+        ShellLine.state(@editor.head) unless @question || @window
+      end
+
+      # The style of the input box and its rules while it holds a shell line.
+      def shell_style
+        state = shell_state
+        state && shell_colour(state)
+      end
+
+      def shell_colour(state)
+        bits, index = SHELL_COLOURS.fetch(@motion.background).fetch(state)
+        colour = @motion.truecolor? ? Ratatui::Color.rgb(bits.fetch(0), bits.fetch(1), bits.fetch(2)) : nil
+        Ratatui::Style.new.fg(colour || Ratatui::Color.indexed(index))
       end
 
       # Keeps the newest characters of the answer that is arriving bright for a
@@ -1031,7 +1226,8 @@ module TLRuby
         top = under - below.size - lines.size - (ruled ? 2 : 0)
         first = top + (ruled ? 1 : 0)
         if ruled
-          rule = Cells.line([["─" * width, :dim]])
+          style = shell_style
+          rule = style ? Ratatui::Line.new([Ratatui::Span.styled("─" * width, style)]) : Cells.line([["─" * width, :dim]])
           [top, first + lines.size].each { |y| frame.render_widget(rule, Ratatui::Rect.new(0, y, width, 1)) }
         end
         lines.each_with_index { |line, row| frame.render_widget(line, Ratatui::Rect.new(0, first + row, width, 1)) }
@@ -1065,20 +1261,13 @@ module TLRuby
       # The rows of the input box around the cursor, and where it is in them.
       def input_rows(width, under)
         most = (under / 3).clamp(1, 8)
-        search = @search
-        return search_rows(search, width, most) if search
-
         @editor.resize(width, under + 1)
         rows, cursor = @editor.window(most)
-        [rows.map { |text| Cells.line([[text, :text]]) }, cursor]
-      end
-
-      # What is searched for, with the cursor after it, and what was found.
-      def search_rows(search, width, most)
-        label = Cells.fit("search: #{search.query}", Cells.at_least(width - 1, 1))
-        found = Editor.normalize(search.found.to_s).split("\n").first(most - 1)
-        rows = found.map { |text| Cells.line([[Cells.fit(text, width), :text]]) }
-        [[Cells.line([[label, :note]]), *rows], [Cells.sum(label.grapheme_clusters), 0]]
+        style = shell_style
+        lines = rows.map do |text|
+          style ? Ratatui::Line.new([Ratatui::Span.styled(text, style)]) : Cells.line([[text, :text]])
+        end
+        [lines, cursor]
       end
 
       def question_rows(width, room)
