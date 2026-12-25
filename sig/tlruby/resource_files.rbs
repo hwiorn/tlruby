@@ -1,0 +1,90 @@
+module TLRuby
+  # What skills, prompt templates and project trust share: where a project keeps
+  # them, how their files are read, and what may be shown of them.
+  module ResourceFiles
+    FRONT_MATTER_BYTES: Integer
+    HEAD_BYTES: Integer
+    CONTROL: Regexp
+    UNSAFE: Regexp
+    DELIMITER: String
+
+    # What a file's YAML says, which may hold values of any safe type.
+    type data = Hash[untyped, untyped] # untyped: the writer of the file decides what is in it
+
+    # A file whose content cannot be used.
+    class Invalid < StandardError
+      attr_reader reason: String
+
+      def initialize: (String path, String reason) -> void
+    end
+
+    # A file that cannot be read at all.
+    class Unreadable < Invalid
+    end
+
+    # Front matter that is not YAML; +yaml+ is its text.
+    class NotYaml < Invalid
+      attr_reader yaml: String
+
+      def initialize: (String path, String reason, String yaml) -> void
+    end
+
+    # A path, and why it was left out or what is wrong with it.
+    class Note
+      attr_reader path: String
+      attr_reader reason: String
+
+      def initialize: (String path, String reason) -> void
+    end
+
+    class Document
+      attr_reader data: data
+      attr_reader body: String
+
+      def initialize: (data data, String body) -> void
+    end
+
+    # The .gitignore, .ignore and .fdignore of the folders walked through.
+    class Ignore
+      FILES: Array[String]
+
+      @layers: Array[[String, Array[Tools::Tree::Rule]]]
+
+      def initialize: (?Array[[String, Array[Tools::Tree::Rule]]] layers) -> void
+      def enter: (String folder, Array[Note] notes) -> Ignore
+      def ignored?: (String path, bool directory) -> bool
+
+      private
+
+      def rules: (String file, Array[Note] notes) -> Array[Tools::Tree::Rule]
+    end
+
+    def self.parse: (String content, String path) -> Document
+    def self.body: (String content, String path) -> String
+    def self.read: (String path) -> String
+    def self.front_matter: (String path) -> data
+    def self.clean: (String text) -> String
+    def self.clean_lines: (String text) -> String
+    def self.printable?: (String path) -> bool
+    def self.trim: (String text) -> String
+    def self.utf8: (String text) -> String
+    def self.names: (String folder, Array[Note] notes) -> Array[String]
+    def self.home: (String? home) -> String?
+    def self.real: (String path) -> String
+    def self.user_folder: (String? home, *String parts) -> String?
+    def self.user_skill_folders: (String? home, String? agent_dir) -> Array[[String, Symbol]]
+    def self.project_skill_folders: (String cwd, String? home, ?user: Integer, ?notes: Array[Note], ?claude: String?) -> Array[[String, Symbol]]
+    def self.owned?: (String path, Integer user) -> bool
+    def self.project_prompt_folder: (String cwd) -> String
+
+    private
+
+    def self.normalize: (String content) -> String
+    def self.split: (String text) -> [String, String]?
+    def self.cut: (String content, String path) -> [String?, String]
+    def self.too_large: (String path) -> Invalid
+    def self.load_yaml: (String yaml, String path) -> data
+    def self.binread: (String path, ?Integer? length) -> String
+    def self.shared_folders: (String cwd, String name, Array[String] own, Integer user, Array[Note] notes) -> Array[String]
+  end
+end

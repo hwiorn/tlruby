@@ -15,6 +15,12 @@ module TLRuby
     # The slash commands, from tlruby itself, skills, prompt templates and mods
     # alike. Whoever adds one gets a disposer that takes it back.
     class Commands
+      # What a command's name is made of.
+      NAME = /\A[^[:space:][:cntrl:]]+\z/
+      # The sources whose commands may have no block: such a line is sent as
+      # text, and expanded on the way.
+      TEXT_SOURCES = %i[skill template].freeze #: Array[source]
+
       # One command.
       class Command
         # @dynamic name, description, argument_hint, source, completions, run, item
@@ -60,14 +66,15 @@ module TLRuby
       # Adds a command and returns what takes it back. +source+ is :builtin,
       # :skill, :template or :mod. +completions+ answers what has been typed of
       # an argument with Picker items whose values are whole arguments. +run+ is
-      # given the argument, "" for none.
+      # given the argument, "" for none. A skill or a template has no +run+: its
+      # line is text.
       def add(name, description:, argument_hint: "", source: :mod, arguments: true, during_run: true,
               completions: nil, &run)
-        unless name.match?(/\A[^[:space:][:cntrl:]]+\z/)
+        unless name.match?(NAME)
           raise ArgumentError, "a command name has no space or control character: #{name.inspect}"
         end
         raise ArgumentError, "a command named #{name} is already registered" if @commands.key?(name)
-        raise ArgumentError, "the command #{name} needs a block" unless run
+        raise ArgumentError, "the command #{name} needs a block" unless run || TEXT_SOURCES.include?(source)
 
         command = Command.new(name: name, description: Picker.line(description),
                               argument_hint: Picker.line(argument_hint), source: source, arguments: arguments,
@@ -79,11 +86,13 @@ module TLRuby
 
       def taken?(name) = @commands.key?(name)
 
+      def names = @commands.keys
+
       # Runs the command that +line+ is, and returns false when it is none, so
       # that it is sent as text. A command that fails or may not run now says so.
       def dispatch(line, running: false)
         command, argument = parse(line)
-        return false unless command
+        return false unless command && command.run
 
         if running && !command.during_run?
           @notice.call("/#{command.name} cannot be used while a run is going on", :error)
@@ -149,7 +158,7 @@ module TLRuby
       end
 
       def call(command, argument)
-        command.run.call(argument)
+        command.run&.call(argument)
       rescue StandardError => error
         @notice.call("/#{command.name} failed: #{Picker.line(error.message)}", :error)
       end

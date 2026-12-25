@@ -1,0 +1,36 @@
+module TLRuby
+  # The values of the keys the program knows.
+  class KeyMask
+    SHORTEST: Integer
+    HIDDEN: String
+    SHARED: KeyMask
+
+    # One output, which may give a key in two pieces.
+    class Stream
+      @found: Regexp?
+      @beginnings: Array[String]
+      @held: String
+
+      def initialize: (Regexp? found, Array[String] beginnings) -> void
+      def push: (String bytes) -> String
+      def finish: () -> String
+
+      private
+
+      def release: (String text) -> String
+    end
+
+    @values: Array[String]
+    @found: Regexp?
+    @beginnings: Array[String]
+    @lock: Thread::Mutex
+
+    def initialize: () -> void
+    def add: (*String? values) -> void
+    def stream: () -> Stream
+
+    private
+
+    def learn: (Array[String] new) -> void
+  end
+end

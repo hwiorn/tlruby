@@ -16,16 +16,19 @@ module TLRuby
         attr_reader argument_hint: String
         attr_reader source: source
         attr_reader completions: completions?
-        attr_reader run: runner
+        attr_reader run: runner?
         attr_reader item: Picker::Item
 
         def initialize: (name: String, description: String, argument_hint: String, source: source, arguments: bool,
-                         during_run: bool, completions: completions?, run: runner) -> void
+                         during_run: bool, completions: completions?, run: runner?) -> void
         def arguments?: () -> bool
         def during_run?: () -> bool
         def summary: () -> String
         def bare_name: () -> String
       end
+
+      NAME: Regexp
+      TEXT_SOURCES: Array[source]
 
       @notice: notice
       @commands: Hash[String, Command]
@@ -35,6 +38,7 @@ module TLRuby
       def add: (String name, description: String, ?argument_hint: String, ?source: source, ?arguments: bool,
                 ?during_run: bool, ?completions: completions?) ?{ (String argument) -> void } -> disposer
       def taken?: (String name) -> bool
+      def names: () -> Array[String]
       def dispatch: (String line, ?running: bool) -> bool
       def parse: (String line) -> [Command, String]?
       def suggest: (String typed) -> Array[Command]

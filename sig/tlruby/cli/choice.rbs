@@ -3,6 +3,8 @@ module TLRuby
 
     # What one run, or one session of an editor's, starts with.
     class Choice
+      attr_writer skills: String
+
       @args: Args
       @config: Config
       @home: String

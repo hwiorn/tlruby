@@ -6,6 +6,7 @@ module TLRuby
       @args: Args
       @config: Config
       @choice: Choice
+      @resources: Resources
       @kernel: Kernel
       @spec: Models::Model?
       @key_source: String?
@@ -35,7 +36,8 @@ module TLRuby
       def initialize: (Args args, config: Config, choice: Choice, kernel: Kernel, chosen: chosen,
                        setup: Modes::Print::Setup, folder: String?, custom: String?, append: Array[String],
                        limits: Agent::Limits, retries: LLM::Retry::Settings?, home: String, warnings: Kernel::_Warnings,
-                       notice: ^(String text) -> void, key_source: String?, instructions: String?) -> void
+                       notice: ^(String text) -> void, key_source: String?, instructions: String?,
+                       resources: Resources) -> void
       def about: () -> TUI::BuiltinCommands::About
       def free_reply?: (String provider, String id, LLM::Usage usage) -> bool
       def start: () -> [Session::Store, Array[LLM::message], Agent::Loop]
@@ -60,6 +62,7 @@ module TLRuby
       def level_for: (Models::Model? spec, Config::Connection connection) -> String?
       def take: (TUI::Pickers::Model model, Models::Model? spec, Modes::Print::_Provided client, String? thinking,
                  String? key_source) -> void
+      def prompt_for: (TUI::Pickers::Model model) -> String
       def change: () -> void
       def restored: (Session::Store store) -> restored?
       def take_over: (Session::Store store) -> restored?

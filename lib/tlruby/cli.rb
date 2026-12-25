@@ -78,6 +78,7 @@ module TLRuby
       # names is read before, from where it was typed.
       def call
         require_relative "cli/choice"
+        require_relative "cli/resources"
         require_relative "session/list"
         here = Dir.pwd
         attached, images = files
@@ -127,6 +128,7 @@ module TLRuby
         begin
           kernel.load(Session::Plugin.new(session, warnings: @err))
           @plugins.each { |plugin| kernel.load(plugin) }
+          resources = resources_of(config, choice)
           setup = setup(choice, session, kernel, connection, chosen, custom, append, images)
           limits = @limits || config.limits
           retries = @retries || config.retry
@@ -136,14 +138,24 @@ module TLRuby
               Live.new(@args, config: config, choice: choice, kernel: kernel, chosen: chosen, setup: setup,
                               folder: @folder, custom: custom, append: append, limits: limits, retries: retries,
                               home: @home, warnings: @err, notice: notice, key_source: connection.key_source,
-                              instructions: @instructions)
+                              instructions: @instructions, resources: resources)
             end
           else
-            converse(prompts.map(&:join), chosen[1], kernel, setup, limits: limits, retries: retries)
+            sent = prompts.map { |parts| resources.expand(parts.join) { |text| choice.say(text) } }
+            sent.include?(nil) ? 1 : converse(sent.compact, chosen[1], kernel, setup, limits: limits, retries: retries)
           end
         ensure
           kernel.plugins.reverse_each { |plugin| kernel.unload(plugin) }
         end
+      end
+
+      # Skills and prompt templates, and the skills the system prompt is to name.
+      def resources_of(config, choice)
+        resources = Resources.new(@args, config: config, home: @home, cwd: Dir.pwd, env: @env,
+                                         agent_dir: Config.agent_dir(@home))
+        resources.open(screen: !@notices.nil?).each { |text| choice.say(text) }
+        choice.skills = resources.skills.prompt
+        resources
       end
 
       def setup(choice, session, kernel, connection, chosen, custom, append, images)

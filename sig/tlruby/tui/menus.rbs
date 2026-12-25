@@ -2,11 +2,11 @@ module TLRuby
   module TUI
     class App
       class Window
-        attr_reader picker: Picker
-        attr_reader choose: ^(untyped value) -> void # untyped: what an item of the list stands for
+        attr_reader picker: Picker | SkillsWindow        attr_reader choose: ^(untyped value) -> void # untyped: what an item of the list stands for
         attr_reader again: String?
+        attr_reader left: (^() -> void)?
 
-        def initialize: (Picker picker, ^(untyped value) -> void choose, String? again) -> void # untyped: as above
+        def initialize: (Picker | SkillsWindow picker, ^(untyped value) -> void choose, String? again, (^() -> void)? left) -> void # untyped: as above
       end
 
       LOADED_AT_ONCE: Integer
@@ -38,7 +38,7 @@ module TLRuby
       def leave_window: () -> void
       def send_held_prompts: () -> void
       def open_history: () -> void
-      def choose: (Picker picker, ?again: String?) { (untyped value) -> void } -> void # untyped: what an item stands for
+      def choose: (Picker | SkillsWindow picker, ?again: String?, ?left: (^() -> void)?) { (untyped value) -> void } -> void # untyped: what an item stands for
       def window_key: (Symbol | String name, Array[Symbol] modifiers, String? typed) -> void
       def chosen: (Window window) -> void
       def attempt: () { () -> void } -> void

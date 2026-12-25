@@ -1,0 +1,36 @@
+module TLRuby
+  # One name of a member of one object in a settings file, set in place.
+  module SettingsEdit
+    SPACE: Regexp
+    STRING: Regexp
+    SCALAR: Regexp
+
+    # The message says what the matter is, without the file's content.
+    class Failed < StandardError
+    end
+
+    class Member
+      attr_reader name: String
+      # Byte places of the name, and of the value and its end.
+      attr_reader start: Integer
+      attr_reader from: Integer
+      attr_reader to: Integer
+
+      def initialize: (name: String, start: Integer, from: Integer, to: Integer) -> void
+    end
+
+    # +path+'s object +key+ with +name+ set to +value+.
+    def self.set: (String path, String key, String name, String value) -> void
+
+    private
+
+    def self.changed: (String? old, String key, String name, String value) -> String
+    def self.edit: (String text, String key, String name, String value) -> String
+    def self.members: (String text, Integer at) -> [Array[Member], Integer]
+    def self.skip_value: (StringScanner scanner) -> void
+    def self.put: (String text, Integer open, Integer close, Array[Member] members, String name) { (String? indent) -> String } -> String
+    def self.indent: (String text, Integer at) -> String
+    def self.splice: (String text, Integer from, Integer to, String put) -> String
+    def self.write: (String path, String text, Integer mode) -> void
+  end
+end

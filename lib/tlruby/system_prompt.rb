@@ -44,9 +44,9 @@ module TLRuby
 
     # +custom+ and +append+ stand for --system-prompt and
     # --append-system-prompt; without them the user's SYSTEM.md and
-    # APPEND_SYSTEM.md are used.
+    # APPEND_SYSTEM.md are used. +skills+ is what Skills#prompt says.
     def self.build(cwd:, agent_dir:, tools:, model:, provider:, custom: nil, append: [], context_files: true,
-                   settings: Instructions::Settings.new)
+                   settings: Instructions::Settings.new, skills: "")
       instructions = Instructions.new([], settings)
       PROJECT_FILES.each do |name|
         path = File.join(cwd, ".tlruby", name)
@@ -62,6 +62,8 @@ module TLRuby
       addendum = append.join("\n\n")
       parts << section("addendum", addendum) unless addendum.empty?
       parts << section("project_context", context) if context
+      # The model reads a skill's file with the read tool: without it, none is named.
+      parts << section("skills", skills.strip) if !skills.empty? && tools.include?("read")
       parts << section("model", "You are powered by the model #{model} (provider: #{provider}).")
       parts << section("cwd", cwd)
       Prompt.new(parts.join("\n\n"), files.map(&:last), instructions.notices)

@@ -1,0 +1,47 @@
+module TLRuby
+  # Whether the user trusts a folder's own skills and prompt templates, kept in
+  # the user's folder in the format of Pi's trust.json.
+  class ProjectTrust
+    LOCK_TRIES: Integer
+    LOCK_PAUSE: Float
+
+    class Unreadable < StandardError
+    end
+
+    class Unwritable < StandardError
+    end
+
+    class Answer
+      @trusted: bool
+
+      # What to tell the user.
+      attr_reader notices: Array[String]
+
+      def initialize: (bool trusted, ?Array[String] notices) -> void
+      def trusted?: () -> bool
+    end
+
+    # The trust file, or nil when there is no home folder to keep it in.
+    attr_reader path: String?
+
+    @home: String?
+    @user: Integer
+
+    def initialize: (home: String?, agent_dir: String?, ?user: Integer) -> void
+    def required?: (String cwd, ?skills: SkillSettings) -> bool
+    def decision: (String cwd) -> bool?
+    def save: (String cwd, bool? value) -> void
+    def resolve: (String cwd, ?skills: SkillSettings) ?{ (String folder, Array[String] used) -> bool? } -> Answer
+
+    private
+
+    def used_folders: (String cwd, SkillSettings settings) -> Array[String]
+
+    def remember: (String cwd, bool value) -> Answer
+    def read: (String file) -> Hash[String, bool?]
+    def parse: (String file, String text) -> Hash[String, bool?]
+    def locked: (String file) { () -> void } -> void
+    def replace: (String file, Hash[String, bool?] data) -> void
+    def canonical: (String cwd) -> String
+  end
+end
