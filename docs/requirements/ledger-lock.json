@@ -18,11 +18,11 @@
       "approval": null
     },
     "docs/requirements/2026-12-24-tlruby-stage1.ledger.json": {
-      "bytes": 258489,
+      "bytes": 258636,
       "kind": "ledger",
-      "sha256": "3700fa6a5cdbba4f39ae84e907d5050a498dd7fb73fc52643f687606d314e6a0",
-      "updated_at": "2026-12-25T09:53:43Z",
-      "writer_action": "apply",
+      "sha256": "e2110434a29cb00fcfa2063fcc2c3077cfa7e251b393d4ad0e0ad790a80a0486",
+      "updated_at": "2026-12-25T09:53:44Z",
+      "writer_action": "contract",
       "approval": "SPECCHG-20261225-STATUS-TOOLS"
     },
     "docs/requirements/2026-12-25-tlruby-pi.allium": {
@@ -32,6 +32,14 @@
       "updated_at": "2026-12-25T09:42:16Z",
       "writer_action": "contract",
       "approval": "SPECCHG-20261225-PI-IMPORT"
+    },
+    "docs/requirements/2026-12-25-tlruby-status.allium": {
+      "bytes": 826,
+      "kind": "contract",
+      "sha256": "c24a1c854050ecfc69d476f37e583937976dbee4e21103a131fdbcb57fa090c8",
+      "updated_at": "2026-12-25T09:53:44Z",
+      "writer_action": "contract",
+      "approval": "SPECCHG-20261225-STATUS-TOOLS"
     }
   }
 }

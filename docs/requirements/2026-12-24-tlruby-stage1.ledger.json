@@ -8065,6 +8065,12 @@
       "ids": [
         "REQ-STATUS-1"
       ]
+    },
+    {
+      "approval": "SPECCHG-20261225-STATUS-TOOLS",
+      "ids": [
+        "docs/requirements/2026-12-25-tlruby-status.allium"
+      ]
     }
   ]
 }
