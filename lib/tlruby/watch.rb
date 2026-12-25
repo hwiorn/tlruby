@@ -8,15 +8,24 @@ module TLRuby
     # A plugin's code that runs over its time this often in a row is skipped.
     STRIKES = 3
     MONOTONIC = -> { Process.clock_gettime(Process::CLOCK_MONOTONIC) }
+    # What the thread itself used: time it waited for a busy machine is not in it.
+    PROCESSOR = -> { Process.clock_gettime(Process::CLOCK_THREAD_CPUTIME_ID) }
+    # A drawing that waits this long hangs, whatever processor time it took.
+    HANG = 0.1
 
     # What a plugin did wrong, as the error log keeps it.
     class Problem < StandardError; end
 
     # +report+ is given the plugin, what it did, what it raised or nil and what
-    # it was given or nil, each once.
-    def initialize(report, clock: MONOTONIC)
+    # it was given or nil, each once. With +waited+ the watch is of drawings:
+    # +clock+ tells the processor time one took, +waited+ the time that passed,
+    # which counts only past HANG, and a single late one is not told. A plugin
+    # in +spared+ is not timed.
+    def initialize(report, clock: MONOTONIC, waited: nil, spared: {})
       @report = report
       @clock = clock
+      @waited = waited
+      @spared = spared
       @strikes = {} #: Hash[[String, String], Integer]
       @off = {} #: Hash[[String, String], bool]
       @said = {} #: Hash[[String, String, String], bool]
@@ -31,7 +40,7 @@ module TLRuby
     # within the limit clears the count: a pause now and then, as of the
     # garbage collector, is not a slow plugin.
     def took(owner, point, seconds, limit)
-      return unless limit
+      return if !limit || @spared[owner]
 
       key = [owner, point.to_s] #: [String, String]
       unless seconds > limit
@@ -39,7 +48,7 @@ module TLRuby
         return
       end
 
-      late(owner, point, seconds, limit)
+      late(owner, point, seconds, limit) unless @waited
       count = @strikes[key] = @strikes.fetch(key, 0) + 1
       return if count < STRIKES
 
@@ -65,9 +74,13 @@ module TLRuby
     # Runs the block for +owner+ and returns [true, what it gave], or [false,
     # nil] once it raised, which skips it from then on.
     def run(owner, point, limit)
+      waited = @waited
+      from = waited&.call
       began = now
       answer = yield
-      took(owner, point, now - began, limit)
+      spent = now - began
+      passed = waited.call - from if waited && from
+      took(owner, point, passed && passed > HANG ? passed : spent, limit)
       [true, answer]
     rescue StandardError, ScriptError, SystemStackError => error
       failed(owner, point, "#{error.message} (#{error.class})", off: true, error: error)

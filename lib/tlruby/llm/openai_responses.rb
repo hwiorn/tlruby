@@ -330,7 +330,8 @@ module TLRuby
         end
 
         # The cached tokens are part of the input's count.
-        def usage(counts)
+        def usage(sent)
+          counts = Usage.counted(sent)
           details = counts["input_tokens_details"] || {}
           read = details["cached_tokens"] || 0
           write = details["cache_write_tokens"] || 0

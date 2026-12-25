@@ -25,7 +25,10 @@ reset time, the run stops and says so.
 ## A run that stops by itself
 
 - The same tool calls gave the same results too often. See `limits.repeats`.
-- `limits.tokens` or `limits.seconds` was reached.
+- Reply after reply was cut at the output limit, so no tool call in it ran. Ask
+  for the work in smaller pieces. `limits.repeats` says how many times.
+- `limits.tokens` or `limits.seconds` was reached. They count one run: from your
+  message, not from earlier ones.
 - The requests kept failing after every retry.
 
 The reason is shown. Write another message to go on.

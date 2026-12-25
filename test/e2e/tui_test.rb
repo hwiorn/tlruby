@@ -2802,6 +2802,7 @@ class TUIEndToEndTest < Minitest::Test
       screen.wait_until("the title was not set again") { screen.output.scan(TerminalEnv::SAVED).size == 2 }
 
       assert_operator screen.output.index(TerminalEnv::TAKEN_BACK), :<, screen.output.index("EDITOR-RUNNING")
+      refute_includes screen.output, "IO::Buffer", "Ruby warned into the conversation"
     end
   end
 

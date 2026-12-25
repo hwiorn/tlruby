@@ -208,6 +208,55 @@ class AgentLimitTest < Minitest::Test
     assert_equal [1, :limit, ["usage_limit"]], [ran.requests, ran.verdict.kind, ran.kept.map(&:why)]
   end
 
+  def test_a_summary_asked_for_after_a_long_break_still_waits_out_a_usage_limit
+    require "tlruby/agent/compactor"
+    require "tlruby/session/store"
+    store = TLRuby::Session::Store.memory(cwd: Dir.pwd)
+    compactor = TLRuby::Agent::Compactor.new(session: store,
+                                             settings: TLRuby::Compaction::Settings.new(keep_recent_tokens: 5))
+    limits = TLRuby::Agent::Controller.new(limits: TLRuby::Agent::Limits.new(seconds: 1000))
+    clock = Clock.new
+    FakeLLM.run(answer, answer, used_up(START + 2600), answer("the summary")) do |url, server|
+      agent = loop_for(url, clock, controller: limits, compactor: compactor)
+      %w[one two].each do |text|
+        agent.run([user("#{text} #{"word " * 200}")]) do |event|
+          store.record(event.message) if event.type == "message_end" && event.message
+        end
+      end
+      clock.advance(2000)
+      made = agent.compact
+
+      assert_equal [4, :compacted], [server.requests.size, made&.status]
+    end
+  end
+
+  # The screen reads the keys while it is told of the wait, so a message can
+  # be in before the wait itself has begun.
+  def test_a_message_sent_as_the_wait_is_announced_ends_it
+    clock = Clock.new
+    FakeLLM.run(used_up(START + 7200), answer) do |url, server|
+      agent = loop_for(url, clock)
+      agent.run([user("go")]) do |event|
+        agent.steer(user("and this")) if event.type == "limit_wait_start"
+      end
+
+      assert_equal [2, :done, 0], [server.requests.size, agent.verdict.kind, clock.polls]
+      assert_includes JSON.generate(server.requests.last.json.fetch("messages")), "and this"
+    end
+  end
+
+  def test_a_message_sent_as_the_wait_before_the_first_request_is_announced_ends_it
+    clock = Clock.new
+    FakeLLM.run(answer) do |url, server|
+      agent = loop_for(url, clock, messages: [user("go")])
+      agent.run([], not_before: START + 7200) do |event|
+        agent.steer(user("and this")) if event.type == "limit_wait_start"
+      end
+
+      assert_equal [1, :done, 0], [server.requests.size, agent.verdict.kind, clock.polls]
+    end
+  end
+
   def test_with_retrying_turned_off_a_limit_is_told_and_not_waited_for
     ran = run_limited(used_up(START + 600), answer, settings: { enabled: false })
 

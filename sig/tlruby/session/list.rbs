@@ -57,6 +57,7 @@ module TLRuby
 
       def files: (String folder) -> Array[[String, Time]]
       def subfolders: (String folder) -> Array[String]
+      def readable: (String folder) -> Array[[String, Time]]
       def children: (String folder) -> Array[String]
       def sorted: (Array[[String, Time]] found, Symbol order) -> Array[[String, Time]]
       def made: (String path, Time modified) -> String

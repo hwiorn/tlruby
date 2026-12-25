@@ -44,6 +44,7 @@ module TLRuby
       @message_id: String
       @streamed: bool
       @store: Session::Store
+      @session_id: String
       @kernel: Kernel
       @client: _Client
       @guard: LLM::PrefixGuard

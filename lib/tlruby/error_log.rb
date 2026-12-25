@@ -54,6 +54,10 @@ module TLRuby
       end
     end
 
+    # Set in Fiber storage by who runs one of several conversations at a time;
+    # an error there is logged under it and not under #session_id.
+    SESSION = :tlruby_session
+
     # @dynamic folder, path, failure, session_id, session_id=
     attr_reader :folder, :path, :failure
     attr_accessor :session_id
@@ -204,7 +208,7 @@ module TLRuby
     end
 
     def stamp
-      session = @session_id
+      session = Fiber[SESSION] || @session_id
       { time: Time.now.iso8601(3), tlruby: VERSION, session: session && @redactor.plain(session) }
     end
 
