@@ -1998,11 +1998,13 @@
       "id": "38",
       "title": "밝은, 어두운, 시스템 테마",
       "acceptance": [
-        "theme 설정과 --use-theme으로 system, light, dark를 고르고, system은 쓰는 도중의 변화도 따라가며, 모든 색이 함께 바뀐다"
+        "theme 설정과 --use-theme으로 system, light, dark를 고르고, system은 쓰는 도중의 변화도 따라가며, 모든 색이 함께 바뀐다",
+        "/theme로 화면을 보면서 테마를 골라 저장하고 Esc로 되돌린다"
       ],
       "depends_on": [],
       "covers": [
-        "REQ-THEME-1"
+        "REQ-THEME-1",
+        "REQ-THEME-2"
       ],
       "layers": [
         "user_contract",
@@ -2020,7 +2022,10 @@
         "lib/tlruby/config.rb",
         "lib/tlruby/cli/args.rb",
         "test/tui/theme_test.rb",
-        "test/e2e/tui_test.rb"
+        "test/e2e/tui_test.rb",
+        "lib/tlruby/tui/builtin_commands.rb",
+        "lib/tlruby/tui/menus.rb",
+        "lib/tlruby/settings_edit.rb"
       ],
       "readiness": [
         {
