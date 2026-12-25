@@ -97,6 +97,7 @@ module TLRuby
     attr_reader limits: Agent::Limits
     attr_reader motion: String
     attr_reader notices: Array[String]
+    attr_reader context_files: SystemPrompt::Instructions::Settings
 
     def initialize: (home: String, cwd: String, env: _Env, command_seconds: Float | Integer) -> void
     def read: (project: bool) -> self
@@ -115,6 +116,7 @@ module TLRuby
     def project_settings: () -> [record, String]
     def refused: (record found, String path) -> void
     def merge: (record mine, record theirs, String path) -> void
+    def merge_context_files: (record? mine, record? theirs, String path) -> void
     def checked_motion: (Source source, record found) -> String?
     def merged_tools: (Array[String]? mine, Array[String]? theirs, String path) -> Array[String]?
     def lowered: (record mine, record theirs, record defaults) -> record

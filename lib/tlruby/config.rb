@@ -8,6 +8,7 @@
 
 require "json"
 require_relative "agent/controller"
+require_relative "instructions"
 require_relative "llm/retry"
 
 module TLRuby
@@ -216,9 +217,9 @@ module TLRuby
     end
 
     # @dynamic default_provider, default_model, default_thinking, user_thinking, default_tools, session_dir
-    # @dynamic retry, limits, motion, notices
+    # @dynamic retry, limits, motion, notices, context_files
     attr_reader :default_provider, :default_model, :default_thinking, :user_thinking, :default_tools,
-                :session_dir, :retry, :limits, :motion, :notices
+                :session_dir, :retry, :limits, :motion, :notices, :context_files
 
     def initialize(home:, cwd:, env:, command_seconds:)
       @home = home
@@ -232,6 +233,7 @@ module TLRuby
       @retry = LLM::Retry::Settings.new
       @limits = Agent::Limits.new
       @motion = DEFAULT_MOTION
+      @context_files = SystemPrompt::Instructions::Settings.new
     end
 
     # A broken file of the user's stops the run, where Pi warns and goes on:
@@ -299,6 +301,10 @@ module TLRuby
       settings["defaultTools"] = tools if tools
       motion = checked_motion(source, found)
       settings["motion"] = motion if motion
+      context = found["contextFiles"]
+      problem = SystemPrompt::Instructions::Settings.problem(context)
+      source.invalid(problem) if problem
+      settings["contextFiles"] = context if context
       settings.merge("retry" => checked_retry(source, source.object(found, "retry"), "retry"),
                      "limits" => checked_limits(source, source.object(found, "limits")))
     end
@@ -379,6 +385,14 @@ module TLRuby
       @motion = theirs["motion"] || mine["motion"] || DEFAULT_MOTION
       folder = mine["sessionDir"]
       @session_dir = File.expand_path(folder.sub(%r{\A~(?=/|\z)}) { @home }, @cwd) if folder
+      merge_context_files(mine["contextFiles"], theirs["contextFiles"], path)
+    end
+
+    # The files of other tools under the home folder are the user's to turn on.
+    def merge_context_files(mine, theirs, path)
+      warn("#{path}: contextFiles.global cannot be set by a project; it is ignored") if theirs&.key?("global")
+      home = @home unless @home.empty?
+      @context_files = SystemPrompt::Instructions::Settings.new(mine, theirs, home: home)
     end
 
     def merged_tools(mine, theirs, path)

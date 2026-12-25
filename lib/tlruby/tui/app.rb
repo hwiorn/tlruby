@@ -17,6 +17,7 @@ require_relative "../modes/print"
 require_relative "../tools/pipeline"
 require_relative "editor"
 require_relative "effects"
+require_relative "escape"
 require_relative "history"
 require_relative "keybindings"
 require_relative "logo"
@@ -79,11 +80,14 @@ module TLRuby
       KEY_WAIT_SECONDS = 0.5
       # How long an answer that keeps coming may hold the event loop.
       YIELD_SECONDS = 0.004
-      QUIT_TWICE_SECONDS = 0.5
       REFUSED = "Not run: the user did not approve it."
       HINTS = "enter send · shift+enter or ctrl+j new line · esc interrupt · ctrl+c twice quit"
       # The keys that quit and show the keys act on an empty input box only.
       EMPTY_ONLY = %w[app.exit app.help.show].freeze
+      # The keys whose second press does something the first did not.
+      PRESSED_TWICE = %w[app.interrupt app.clear].freeze
+      # What the bottom row says of a second press: seen without colour too.
+      HINT_STYLE = Ratatui::Style.new.add_modifier(:bold).add_modifier(:reversed)
       NO_MODIFIERS = [] #: Array[Symbol]
       # What the status row says of a run that ended as its last answer did.
       OUTCOMES = { "stop" => %i[done Done], "error" => %i[failed Failed],
@@ -112,7 +116,10 @@ module TLRuby
         @user = nil #: LLM::UserMessage?
         @question = nil #: Question?
         @running = @retrying = @dirty = @typed = @writing = false
-        @cleared = @drawn = @yielded = @shown = @cost = @flashed = 0.0
+        @drawn = @yielded = @shown = @cost = @flashed = 0.0
+        @escape = Escape.new(clock: clock)
+        # The name and modifiers of the press that waits.
+        @held = [] #: Array[untyped] # untyped: the arguments of key
         # What the status row says, how the last answer ended, and the newest
         # characters of the answer that is arriving.
         @activity = nil #: Effects::Activity?
@@ -155,12 +162,14 @@ module TLRuby
       # Runs the screen until the user leaves it or a signal ends it, and
       # returns the exit status. +history+ is the conversation gone on with,
       # +prompts+ what to send at once.
-      def run(screen, input, agent:, session:, history:, prompts:, notices:, first_run:)
+      def run(screen, input, agent:, session:, history:, prompts:, notices:, first_run:, context: nil)
         @screen = screen
         @agent = agent
         @session = session
         replay(history)
         greet if history.empty?
+        # The instruction files that went into the system prompt.
+        notice(context, :dim) if context
         @history.load(session.branch)
         status = 0
         stderr = $stderr
@@ -204,14 +213,14 @@ module TLRuby
 
       # Takes one event of the terminal.
       def handle(event)
+        act_on_waiting
         case event[:type]
-        when :key
-          unless event[:kind] == :release
-            @banner&.key(now)
-            key(event[:key], event[:modifiers])
-          end
+        when :key then pressed(event) unless event[:kind] == :release
         when :paste
           @banner&.key(now)
+          act_on_waiting(now: true)
+          @escape.admit(nil)
+          @escape.forget
           paste(event[:text]) unless @question
         end
         changed(typed: true)
@@ -239,6 +248,7 @@ module TLRuby
       end
 
       def draw(terminal)
+        act_on_waiting
         @dirty = @typed = false
         began = now
         terminal.draw(synchronized: true) { |frame| render(frame, began) }
@@ -252,17 +262,19 @@ module TLRuby
       def due
         return @drawn + (@typed ? Motion::FRAME_SECONDS : @motion.change_seconds) if @dirty
 
-        effect = effect_due
-        banner = banner_due
-        return effect unless banner
-
-        effect && effect < banner ? effect : banner
+        [effect_due, banner_due, hint_due, @escape.waits_until].compact.min
       end
 
       private
 
       def effect_due
         @drawn + @motion.frame_seconds(@cost) if @shown < @effects.settles(@activity, @glow, @flashed)
+      end
+
+      # The frame that takes the hint of a second press away, once.
+      def hint_due
+        at = @escape.expires
+        at if at && @shown < at
       end
 
       # The next frame of the banner's light, not before the last one has had
@@ -347,6 +359,7 @@ module TLRuby
       # What the screen learnt while it opened: the background, and what was
       # typed meanwhile, which goes into the input box.
       def take_up(screen)
+        @escape.plain_repeats = !screen.enhanced?
         found = screen.background
         background(found) if found
         typed = screen.take_typed
@@ -422,14 +435,38 @@ module TLRuby
         @yielded = now
       end
 
+      # A key that went down, or one that the terminal says is held.
+      def pressed(event)
+        name, modifiers = event.values_at(:key, :modifiers)
+        action = bound(name, modifiers)
+        twice = action if PRESSED_TWICE.include?(action)
+        # A held Ctrl+C or Esc is one press.
+        return if twice && event[:kind] == :repeat
+
+        @banner&.key(now)
+        unless @escape.admit(twice)
+          @held = [name, modifiers]
+          return
+        end
+
+        act_on_waiting(now: true)
+        key(name, modifiers)
+      end
+
+      # Acts on the press that waits, once its wait is over, or at once for
+      # +now+: what waits was pressed before what comes.
+      def act_on_waiting(now: false)
+        @escape.release(now: now) { key(@held[0], @held[1]) }
+      end
+
       def key(name, modifiers)
         return reply(name, modifiers) if @question
 
         typed = typed_text(name, modifiers)
+        action = bound(name, modifiers)
+        @escape.forget unless PRESSED_TWICE.include?(action)
         # A jump waits for a character, whatever that key does otherwise.
         return @editor.type(typed) if typed && @editor.jumping? && !@search
-
-        action = bound(name, modifiers)
         return if searched(action, typed)
 
         if action then perform(action, name, modifiers)
@@ -462,14 +499,13 @@ module TLRuby
       # Only y approves; Enter and everything typed do not.
       def reply(name, modifiers)
         question = @question or return
+        @escape.forget
         case [name, modifiers]
         when ["y", NO_MODIFIERS] then question.answer << true
         when ["n", NO_MODIFIERS] then question.answer << false
         else
-          actions = @keys.actions(name, modifiers)
-          if actions.include?("app.clear") then question.answer << false
-          elsif actions.include?("app.interrupt") then @cancel&.abort!
-          end
+          # An Esc closes the question as it does any window, and the run goes on.
+          question.answer << false if @keys.actions(name, modifiers).intersect?(PRESSED_TWICE)
         end
       end
 
@@ -480,7 +516,7 @@ module TLRuby
         when "tui.input.newLine" then new_line(name, modifiers)
         when "app.message.followUp" then follow_up
         when "app.message.dequeue" then dequeue
-        when "app.interrupt" then @cancel&.abort! if @running
+        when "app.interrupt" then interrupt
         when "app.clear" then clear
         when "app.exit" then quit(0)
         when "app.editor.external" then edit
@@ -503,7 +539,7 @@ module TLRuby
         case action
         when "app.history.search" then search.older
         when "tui.editor.deleteCharBackward" then search.erase
-        when "app.interrupt", "app.clear" then @search = nil
+        when "app.interrupt", "app.clear" then return false
         when String
           found = search.found
           @editor.replace(found) if found
@@ -522,13 +558,23 @@ module TLRuby
         submit
       end
 
-      # As in Pi, Ctrl+C clears the line, and twice in a row quits.
-      def clear
-        at = now
-        return quit(0) if at - @cleared < QUIT_TWICE_SECONDS
+      # Does the one thing an Esc does now.
+      def interrupt
+        going_on = Escape::State.new(menu: !@search.nil?, retrying: @retrying, working: @running, draft: @editor.text)
+        case @escape.next_action(going_on)
+        when :close_menu then @search = nil
+        when :cancel_retry, :interrupt then @cancel&.abort!
+        when :clear_draft then Escape.clear_draft(@editor, @history)
+        end
+      end
 
-        @cleared = at
-        @editor.replace("")
+      # Ctrl+C clears the input box, and twice in a row quits.
+      def clear
+        case @escape.clear_action(menu: !@search.nil?, draft: @editor.text)
+        when :quit then quit(0)
+        when :close_menu then @search = nil
+        else Escape.clear_draft(@editor, @history)
+        end
       end
 
       def edit
@@ -635,16 +681,14 @@ module TLRuby
 
       # What was not sent goes back to the input box, before what is there.
       def give_back(contents)
-        texts = contents.map { |content| words(content) } #: Array[String]
-        texts << @editor.text
-        @editor.replace(texts.reject(&:empty?).join("\n\n"))
-        left_behind(contents)
+        restored = Escape.restore(contents, @editor.text)
+        @editor.replace(restored.text)
+        left_behind(restored.images)
       end
 
       # The input box cannot hold an image until task 14, so those of what was
       # not sent are said to be left behind.
-      def left_behind(contents)
-        count = contents.sum { |content| content.is_a?(String) ? 0 : content.count { |block| block.is_a?(LLM::Image) } }
+      def left_behind(count)
         return if count.zero?
 
         said = count == 1 ? "image was not sent. Attach it again." : "images were not sent. Attach them again."
@@ -778,8 +822,10 @@ module TLRuby
         # A terminal may report no size at all, as one does while it closes.
         return if width.zero? || height.zero?
 
-        frame.render_widget(@status.line(width, lead(width, at)), Ratatui::Rect.new(0, height - 1, width, 1))
-        bottom = box(frame, width, height - 1)
+        foot_rows = foot(width, at).last(height)
+        under = height - foot_rows.size
+        foot_rows.each_with_index { |row, y| frame.render_widget(row, Ratatui::Rect.new(0, under + y, width, 1)) }
+        bottom = box(frame, width, under)
         banner = @banner
         banner.height = height if banner
         waiting = @steering.map { |text| " Steering: #{text}" } + @follow_ups.map { |text| " Follow-up: #{text}" }
@@ -789,6 +835,24 @@ module TLRuby
         shown = rows.last(bottom)
         shown.each_with_index { |row, y| frame.render_widget(row, Ratatui::Rect.new(0, y, width, 1)) }
         freshen(frame, width, shown.size - queued.size, at)
+      end
+
+      # The rows under the input box: the status, and what a second press does
+      # where there is that to tell. The latter takes the place of the folder,
+      # the model and the tokens, never of what the run says of itself.
+      def foot(width, at)
+        lead = lead(width, at)
+        forms = @escape.hint(@keys, at) or return [@status.line(width, lead)]
+
+        room = Cells.at_least(width - 2, 0)
+        text = forms.find { |form| Cells.sum(form.grapheme_clusters) <= room } || Cells.fit(forms.last.to_s, room)
+        hint = Ratatui::Span.styled(" #{text} ", HINT_STYLE)
+        return [Ratatui::Line.new([hint])] if lead.empty?
+
+        beside = [Ratatui::Span.raw(" "), *lead, Ratatui::Span.raw("  "), hint]
+        return [Ratatui::Line.new(beside)] if beside.sum(&:width) <= width
+
+        [@status.line(width, lead), Ratatui::Line.new([hint])]
       end
 
       # The spans of the status row that say what is running or how it ended.
@@ -851,7 +915,7 @@ module TLRuby
 
       def question_rows(width, room)
         question = @question or return []
-        hint = Cells.line([[Cells.fit("y = yes, n = no, esc = cancel the run", width), :note]])
+        hint = Cells.line([[Cells.fit("y = yes, n or esc = no", width), :note]])
         each = Cells.at_least((room - 1) / 2, 1)
         arguments = "#{question.call.name} #{JSON.generate(question.call.arguments)}"
         shortened("? #{question.text}", width, each.clamp(1, 4), :tool) +

@@ -56,6 +56,7 @@ module TLRuby
       @plugins: Array[TLRuby::Plugin::_Plugin]
       @app: TUI::App?
       @notices: TUI::Notices?
+      @listing: String?
 
       def initialize: (Args args, out: _Output, err: _Output, input: _Input, env: LLM::Anthropic::_Env,
                        tools: Array[String], limits: Agent::Limits?, retries: LLM::Retry::Settings?,

@@ -294,8 +294,7 @@ class TUIEndToEndTest < Minitest::Test
       screen.wait_until("the search found nothing") { screen.input_lines == ["search: 둘", "안녕 세상", "둘째 줄"] }
       screen.key(:enter)
       screen.wait_until("enter did not take what was found") { screen.input_lines == ["안녕 세상", "둘째 줄"] }
-      # Past the time in which a second Ctrl+C quits.
-      sleep 0.6
+      # The keys since the first Ctrl+C make this one a first press again.
       screen.key(:ctrl_c)
       screen.type("kept\x12둘")
       screen.wait_for("search: 둘")
@@ -388,6 +387,103 @@ class TUIEndToEndTest < Minitest::Test
 
       assert_equal 1, server.requests.size
       quit(screen)
+    end
+  end
+
+  # ledger: REQ-TUI-6 reach
+  def test_each_esc_does_one_thing_and_says_what_the_next_one_does
+    with_screen(long_answer(60, pause: 0.05)) do |screen, server|
+      ready(screen)
+      ask(screen, "go")
+      screen.wait_for("word1 ")
+      screen.type("later\e\r")
+      screen.wait_for("Follow-up: later")
+      screen.type("draft")
+      screen.key(:esc)
+      screen.wait_for("Operation aborted")
+      screen.wait_until("the follow-up was lost") { screen.input_lines == ["later", "", "draft"] }
+      screen.key(:esc)
+      sleep 0.6
+      screen.wait_until("an Esc right after the interrupt cleared the box") do
+        screen.input_lines == ["later", "", "draft"]
+      end
+      screen.key(:esc)
+      screen.wait_for("Press Esc again to clear", "one Esc said nothing")
+      screen.key(:esc)
+      screen.wait_until("two Escs did not clear the box") { screen.input_lines == [""] }
+      screen.wait_for("Cleared · ↑ to restore")
+      screen.type("\e[A")
+      screen.wait_until("up did not bring the draft back, or the note stayed") do
+        screen.input_lines == ["later", "", "draft"] && !screen.lines.last.include?("restore")
+      end
+
+      assert_equal 1, server.requests.size
+      quit(screen)
+    end
+  end
+
+  # ledger: REQ-TUI-7 reach
+  def test_ctrl_c_says_at_once_what_a_second_one_does
+    with_screen(sleeping) do |screen, _server|
+      running(screen)
+      screen.type("draft")
+      screen.key(:ctrl_c)
+      screen.wait_for("Cleared · ↑ to restore · Press Ctrl+C again to exit", "one Ctrl+C said nothing")
+      screen.wait_until("the box kept the draft, or the words of the run went away") do
+        screen.input_lines == [""] &&
+          screen.lines.any? { |line| line.include?("Running bash") && line.include?("esc to interrupt") }
+      end
+      screen.type("\e[A")
+      screen.wait_until("up did not bring the draft back, or the hint stayed") do
+        screen.input_lines == ["draft"] && !screen.text.include?("Ctrl+C again")
+      end
+      screen.key(:ctrl_c)
+      screen.wait_for("Press Ctrl+C again to exit")
+      pressed = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+      # The model comes back to the row with the frame that takes the hint away.
+      screen.wait_until("the hint stayed") do
+        !screen.text.include?("Ctrl+C again") && screen.lines.last.include?("claude-opus-5-5")
+      end
+
+      assert_operator Process.clock_gettime(Process::CLOCK_MONOTONIC) - pressed, :>=, 1.5
+      screen.key(:esc)
+      screen.wait_for("Operation aborted")
+      screen.key(:ctrl_c)
+      screen.wait_for("Press Ctrl+C again to exit", "a press after two seconds quit")
+      sleep 1.0
+      screen.key(:ctrl_c)
+
+      assert_equal 0, left(screen)
+    end
+  end
+
+  # A held Ctrl+C: one press and then the repeats, as each kind of terminal
+  # sends them.
+  def test_a_held_ctrl_c_does_not_quit_on_either_kind_of_terminal
+    { kitty: ["\e[99;5u", "\e[99;5:2u"], plain: ["\x03", "\x03"] }.each do |terminal, (press, repeat)|
+      with_screen(says("answered"), terminal: terminal) do |screen, _server|
+        ready(screen)
+        screen.type("draft")
+        input_shows(screen, "draft")
+        screen.type(press)
+        screen.wait_for("Press Ctrl+C again to exit")
+        sleep 0.5
+        15.times do
+          screen.type(repeat)
+          sleep 0.033
+        end
+        sleep 1.8
+        screen.type("still here")
+
+        input_shows(screen, "still here")
+        sleep 0.3
+        screen.type(press)
+        screen.wait_until("one press did not clear the box") { screen.input_lines == [""] }
+        sleep 0.3
+        screen.type(press)
+
+        assert_equal 0, left(screen), "two presses did not quit on a #{terminal} terminal"
+      end
     end
   end
 
@@ -562,6 +658,65 @@ class TUIEndToEndTest < Minitest::Test
   end
 
   # ledger: REQ-LOGO-2 reach
+  # ledger: REQ-CTX-1 reach
+  def test_the_instruction_files_that_were_read_are_listed_and_reach_the_model
+    Dir.mktmpdir("tlruby-gemini") do |base|
+      project = File.join(File.realpath(base), "project")
+      home = File.join(base, "home")
+      FileUtils.mkdir_p([File.join(project, ".git"), home])
+      File.write(File.join(project, "GEMINI.md"), "Answer in haiku.\n")
+      File.write(File.join(base, "outside.md"), "private words")
+      listing = "Context files: #{File.join(project, "GEMINI.md")}"
+      with_screen(says("fine"), project: project, home: home) do |screen, server, _|
+        ready(screen)
+        screen.wait_until("the file that was read is not shown, or the banner is missing") do
+          unwrapped(screen).include?(listing) && screen.lines.any? { |line| line.include?("▀" * 12) }
+        end
+        screen.wait_until("the list of files is not as quiet as the line of keys") do
+          pens(screen, "enter send").map(&:fg).uniq == pens(screen, "Context files:").map(&:fg).uniq
+        end
+        ask(screen, "go")
+        screen.wait_for("fine")
+        assert_includes JSON.generate(server.requests.last.json.fetch("system")), "Answer in haiku."
+        quit(screen)
+      end
+      File.symlink(File.join(base, "outside.md"), File.join(project, "CLAUDE.local.md"))
+      with_screen(says("again"), args: ["-c"], project: project, home: home) do |screen, server, _|
+        ready(screen)
+        screen.wait_until("a continued conversation does not show the file") { unwrapped(screen).include?(listing) }
+        screen.wait_for("fine")
+        screen.wait_until("nothing says which file was refused") { unwrapped(screen).include?("outside") }
+        ask(screen, "more")
+        screen.wait_for("again")
+        refute_includes JSON.generate(server.requests.last.json), "private words"
+        quit(screen)
+      end
+      File.write(File.join(project, "HOUSE.md"), "house rules\n")
+      write_settings(home, { "contextFiles" => { "names" => ["HOUSE.md"] } })
+      with_screen(says("ok"), args: ["--verbose"], project: project, home: home) do |screen, _server, _|
+        ready(screen)
+        # What --verbose says comes with the same frame as the list.
+        screen.wait_until("the setting did not change the file") do
+          unwrapped(screen).include?("Context files: #{File.join(project, "HOUSE.md")}") &&
+            screen.text.include?("Model: ")
+        end
+
+        assert_equal 1, screen.text.scan("Context files:").size, "the files are listed twice"
+        quit(screen)
+      end
+      FakeLLM.run(text: "ok") do |url, _server|
+        command = [FakeLLM.environment(url, home), FakeLLM::EXE, "-p", "hi", "--verbose", "--no-session"]
+        _, said, status = Open3.capture3(*command, chdir: project)
+
+        assert status.success?, said
+        assert_includes said, "Context files: #{File.join(project, "HOUSE.md")}\n"
+      end
+    end
+  end
+
+  # The text of the screen with the rows of a wrapped line put together.
+  def unwrapped(screen) = screen.lines.map(&:strip).join
+
   def test_a_new_conversation_opens_with_the_ruby_whose_light_stops_at_the_first_message
     with_moving_terminal("COLORFGBG" => nil) do |env|
       with_screen(says("fine"), env: env) do |screen, _server|

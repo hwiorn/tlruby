@@ -103,7 +103,8 @@ module TLRuby
         provider, model, = chosen
         agent_dir = File.join(@home, ".tlruby", "agent") unless @home.empty?
         prompt = SystemPrompt.build(cwd: @cwd, agent_dir: agent_dir, tools: names, model: model, provider: provider,
-                                    custom: custom, append: append, context_files: !@args.no_context_files?)
+                                    custom: custom, append: append, context_files: !@args.no_context_files?,
+                                    settings: @config.context_files)
         prompt.notices.each { |notice| say(notice) }
         prompt
       end
@@ -115,7 +116,8 @@ module TLRuby
         provider, model, = chosen
         say("Model: #{provider}/#{model}")
         say("API key: #{connection.key_source}") if connection.key_source
-        say("Context files: #{prompt.files.join(", ")}") unless prompt.files.empty?
+        listing = SystemPrompt::Instructions.listing(prompt.files)
+        say(listing) if listing
       end
 
       # Where sessions are kept when the user chose a folder. --session-dir is

@@ -25,7 +25,7 @@ module TLRuby
       def initialize(env)
         @env = env
         @terminal = nil #: Ratatui::Terminal?
-        @lost = @asked = false
+        @lost = @asked = @enhanced = false
         @background = nil #: Symbol?
         @typed = ""
       end
@@ -42,6 +42,10 @@ module TLRuby
         @typed = ""
         typed
       end
+
+      # Whether the terminal speaks the enhanced keyboard protocol, which also
+      # tells a held key from one that is pressed again.
+      def enhanced? = @enhanced
 
       # Whether the terminal was found gone, as after its window is closed.
       def lost? = @lost
@@ -163,7 +167,7 @@ module TLRuby
 
       # Asks for the extended keyboard protocol.
       def ask_keyboard(terminal, cooked)
-        watched(cooked) { terminal.enable_keyboard_enhancement }
+        @enhanced = watched(cooked) { terminal.enable_keyboard_enhancement }
       end
 
       # Asks for the background, once in the life of the program and before the

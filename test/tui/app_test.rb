@@ -339,7 +339,8 @@ class AppTest < Minitest::Test
       input_shows(screen, "draft")
       screen.key(:ctrl_c)
       screen.wait_until("the draft stayed") { screen.input_lines == [""] }
-      sleep 0.7
+      # Past the time in which a second Ctrl+C quits.
+      sleep 2.1
       screen.key(:ctrl_c)
       screen.type("still here")
       input_shows(screen, "still here")
@@ -418,7 +419,7 @@ class AppTest < Minitest::Test
     with_screen(calls(bash(command)), says("over"), command: wrapper("tlruby_asking")) do |screen, server, project|
       ready(screen)
       ask(screen, "do it")
-      screen.wait_for("y = yes, n = no", "the question never appeared")
+      screen.wait_for("y = yes, n or esc = no", "the question never appeared")
       marker = File.join(project, "allowed")
       refute File.exist?(marker)
       yield screen, server, marker
@@ -450,30 +451,32 @@ class AppTest < Minitest::Test
 
       refute File.exist?(marker)
       assert_equal 1, server.requests.size
-      assert_includes screen.text, "y = yes, n = no"
+      assert_includes screen.text, "y = yes, n or esc = no"
       screen.key(:esc)
-      screen.wait_for("Operation aborted")
+      answered(screen, "over")
+
+      refute File.exist?(marker)
     end
   end
 
   def test_a_long_call_is_shortened_in_the_question_and_says_so
     asking("touch allowed # #{"x" * 4000}\e]52;c;UVVFUw==\a END") do |screen, _server, _marker|
       assert_includes screen.text, "not shown"
-      assert_includes screen.text, "y = yes, n = no"
+      assert_includes screen.text, "y = yes, n or esc = no"
       refute_includes screen.output, "\e]52"
       screen.type("n")
       answered(screen, "over")
     end
   end
 
-  def test_cancelling_while_a_question_waits_refuses_it
+  def test_esc_on_a_question_refuses_the_tool_and_the_run_goes_on
     asking do |screen, server, marker|
       screen.key(:esc)
-      screen.wait_for("Operation aborted")
-      sleep 0.3
+      answered(screen, "over")
 
       refute File.exist?(marker)
-      assert_equal 1, server.requests.size
+      refute_includes screen.text, "Operation aborted"
+      assert_equal 2, server.requests.size
     end
   end
 
