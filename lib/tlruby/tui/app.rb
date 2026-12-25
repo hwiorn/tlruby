@@ -1235,7 +1235,12 @@ module TLRuby
       # where there is that to tell. The latter takes the place of the folder,
       # the model and the tokens, never of what the run says of itself.
       def foot(width, at)
-        lead = lead(width, at)
+        above, lead = lead(width, at)
+        above + status_rows(width, at, lead)
+      end
+
+      # The status row led by +lead+, with what a second press does.
+      def status_rows(width, at, lead)
         forms = @escape.hint(@keys, at) or return [@status.line(width, lead)]
 
         room = Cells.at_least(width - 2, 0)
@@ -1249,15 +1254,15 @@ module TLRuby
         [@status.line(width, lead), Ratatui::Line.new([hint])]
       end
 
-      # The spans of the status row that say the shell state of the input box and
-      # what is running or how it ended.
+      # The rows above the status row, and the spans of that row that say the
+      # shell state of the input box and what is running or how it ended.
       def lead(width, at)
-        activity = @activity
-        spans = activity ? @effects.frame(activity, at: at, icon: width >= ICON_COLUMNS) : Array.new
-        state = shell_state or return spans
+        state = shell_state
+        label = Ratatui::Span.styled(ShellLine.label(state).to_s, shell_colour(state).add_modifier(:bold)) if state
+        above, spans = running(width, at, label ? label.width + 2 : 0)
+        return [above, spans] unless label
 
-        label = Ratatui::Span.styled(ShellLine.label(state).to_s, shell_colour(state).add_modifier(:bold))
-        spans.empty? ? [label] : [label, Ratatui::Span.raw("  "), *spans]
+        [above, spans.empty? ? [label] : [label, Ratatui::Span.raw("  "), *spans]]
       end
 
       # :shell or :private_shell while the input box holds a shell line.

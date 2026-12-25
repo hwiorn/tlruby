@@ -1234,12 +1234,16 @@ class TUIEndToEndTest < Minitest::Test
 
   def users(request) = request.json.fetch("messages").count { |message| message["role"] == "user" }
 
+  # The wait and when it ends. The status row drops the first word when the time
+  # of the reset is long, such as on another day than this one.
+  LIMIT_ROW = /[Ll]imit reached\. Resumes at/
+
   # ledger: REQ-LIMIT-1 reach
   def test_a_usage_limit_is_counted_down_and_the_stopped_request_goes_out_when_it_lifts
     with_screen(limited(7), says("after-the-limit")) do |screen, server|
       ready(screen)
       ask(screen, "hello")
-      screen.wait_for("Usage limit reached. Resumes at", "the wait was never shown")
+      screen.wait_for(LIMIT_ROW, "the wait was never shown")
       screen.wait_for("esc to stop waiting")
       first = screen.text[/\(in (\d+)s\)/, 1]
       screen.wait_until("the time left never moved") do
@@ -1264,7 +1268,7 @@ class TUIEndToEndTest < Minitest::Test
         ask(screen, "/usage")
         screen.wait_for("Usage of this session")
         screen.wait_until("/usage did not say when the limit lifts") do
-          screen.lines.count { |line| line.include?("Usage limit reached. Resumes at") } >= 2
+          screen.lines.count { |line| line.match?(LIMIT_ROW) } >= 2
         end
         screen.key(:esc)
         screen.wait_for("Operation aborted")
