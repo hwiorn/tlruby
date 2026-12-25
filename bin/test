@@ -1,9 +1,10 @@
 #!/usr/bin/env ruby
 # frozen_string_literal: true
 
-# Usage: bin/test [--rbs] [files]
+# Usage: bin/test [--rbs] [--exclude=NAME] [files]
 # Runs the given test files (default: test/**/*_test.rb), each in its own
-# process. --rbs turns on the RBS runtime type check for TLRuby.
+# process. --rbs turns on the RBS runtime type check for TLRuby. --exclude
+# leaves out the test of that name.
 
 require "open3"
 require "rbconfig"
@@ -15,7 +16,10 @@ COUNT_NAMES = %w[runs assertions failures errors skips].freeze
 SUMMARY = /^#{COUNT_NAMES.map { |name| "(\\d+) #{name}" }.join(", ")}/
 
 runtime_check = !ARGV.delete("--rbs").nil?
-files = ARGV.map { |file| File.expand_path(file) }
+excluded, names = ARGV.partition { |argument| argument.start_with?("--exclude=") }
+# What Minitest is told in each file's process.
+options = excluded.flat_map { |argument| ["--exclude", argument.delete_prefix("--exclude=")] }
+files = names.map { |file| File.expand_path(file) }
 # typecheck_test.rb runs the whole suite again and takes by far the longest:
 # started last, it would run alone after the others had ended.
 longest = File.join(ROOT, "test/typecheck_test.rb")
@@ -42,7 +46,7 @@ workers = Array.new([MAX_PROCESSES, files.size].min) do
   Thread.new do
     counts_per_file = []
     while (file = queue.pop)
-      output, status = Open3.capture2e(env, *command, file, chdir: ROOT)
+      output, status = Open3.capture2e(env, *command, file, *options, chdir: ROOT)
       counts = output.scan(SUMMARY).last&.map(&:to_i)
       # A process that fails without reporting a failure must still count as one.
       unless counts && (status.success? || counts[2] + counts[3] > 0)
