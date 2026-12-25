@@ -704,3 +704,11 @@ end
 - 먼저 실패할 시험의 문구: `the theme did not follow the terminal`
 - 검증: `bin/test test/tui/theme_test.rb`, `bin/check`, `bin/test test/e2e/tui_test.rb`, `script/proof 38`
 - 함께: /theme로 화면을 보면서 테마를 골라 저장하고 Esc로 되돌린다. 더하는 파일: `lib/tlruby/tui/builtin_commands.rb`, `lib/tlruby/tui/menus.rb`, `lib/tlruby/settings_edit.rb`
+
+### Task 39: 대화 내보내기
+
+- 요구사항: REQ-EXPORT-1 (2026-12-26 추가)
+- /export와 --export가 지금 갈래를 HTML이나 JSONL 파일로 내 컴퓨터에만 저장한다
+- 아는 키를 가리고, HTML은 대화 내용을 실행하지 않으며, 있는 파일을 덮어쓰지 않는다
+- 파일: `lib/tlruby/session/export.rb`, `lib/tlruby/session/export/page.rb`, `lib/tlruby/tui/builtin_commands.rb`, `lib/tlruby/tui/menus.rb`, `lib/tlruby/cli/args.rb`, `lib/tlruby/cli.rb`, `docs/guide/sessions.md`, `docs/guide/usage.md`, `test/export_test.rb`, `test/e2e/export_test.rb`
+- 실패하는 시험을 먼저 쓰고 `script/proof 39`로 끝낸다.

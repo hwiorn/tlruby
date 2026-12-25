@@ -2052,6 +2052,61 @@
           "expect_output": "PROOF OK"
         }
       }
+    },
+    {
+      "id": "39",
+      "title": "대화 내보내기",
+      "acceptance": [
+        "/export와 --export가 지금 갈래를 HTML이나 JSONL 파일로 내 컴퓨터에만 저장한다",
+        "아는 키를 가리고, HTML은 대화 내용을 실행하지 않으며, 있는 파일을 덮어쓰지 않는다"
+      ],
+      "depends_on": [],
+      "covers": [
+        "REQ-EXPORT-1"
+      ],
+      "layers": [
+        "user_contract",
+        "runtime_logic",
+        "storage_os",
+        "wiring"
+      ],
+      "files": [
+        "lib/tlruby/session/export.rb",
+        "lib/tlruby/session/export/page.rb",
+        "lib/tlruby/tui/builtin_commands.rb",
+        "lib/tlruby/tui/menus.rb",
+        "lib/tlruby/cli/args.rb",
+        "lib/tlruby/cli.rb",
+        "docs/guide/sessions.md",
+        "docs/guide/usage.md",
+        "test/export_test.rb",
+        "test/e2e/export_test.rb"
+      ],
+      "readiness": [
+        {
+          "command": "bin/test test/export_test.rb",
+          "expect_exit": 1,
+          "expect_output": "the session was not exported"
+        }
+      ],
+      "verification": {
+        "boundary": {
+          "command": "bin/test test/export_test.rb",
+          "expect_output": "0 failures, 0 errors"
+        },
+        "blast_radius": {
+          "command": "bin/check",
+          "expect_output": "CHECK OK"
+        },
+        "wiring": {
+          "command": "bin/test test/e2e/export_test.rb",
+          "expect_output": "0 failures, 0 errors"
+        },
+        "direct_proof": {
+          "command": "script/proof 39",
+          "expect_output": "PROOF OK"
+        }
+      }
     }
   ]
 }
