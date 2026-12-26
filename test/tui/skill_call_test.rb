@@ -16,7 +16,7 @@ module SkillCallScene
   BODY = "# Steps\n\nRead the <diff> first.\nThen say what is wrong."
 
   def setup
-    @folder = File.realpath(Dir.mktmpdir("tlruby-skill-call"))
+    @folder = ScreenFolder.make
   end
 
   def teardown = FileUtils.rm_rf(@folder)

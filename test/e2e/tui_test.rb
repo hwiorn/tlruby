@@ -27,7 +27,7 @@ class TUIEndToEndTest < Minitest::Test
   NOTICE = "without asking for approval"
 
   def with_home
-    Dir.mktmpdir("tlruby-first") { |home| yield home }
+    ScreenFolder.make { |home| yield home }
   end
 
   def quit(screen)
@@ -326,7 +326,7 @@ class TUIEndToEndTest < Minitest::Test
   end
 
   def test_up_shows_what_was_asked_before_the_session_was_continued
-    Dir.mktmpdir("tlruby-resume") do |base|
+    ScreenFolder.make do |base|
       home, project = %w[home project].map { |name| File.join(base, name).tap { |path| Dir.mkdir(path) } }
       FakeLLM.run(text: "earlier answer") do |url, _server|
         FakeLLM.tlruby(url, "-p", "earlier question", home: home, chdir: project)
@@ -505,7 +505,7 @@ class TUIEndToEndTest < Minitest::Test
 
   # ledger: REQ-TUI-12 reach
   def test_a_model_of_models_json_answers_on_the_screen
-    Dir.mktmpdir("tlruby-lab") do |base|
+    ScreenFolder.make do |base|
       home = File.join(base, "home")
       FileUtils.mkdir_p(File.join(home, ".tlruby", "agent"), mode: 0o700)
       reply = FakeLLM.completion([FakeLLM.chunk({ content: "from the lab" }), FakeLLM.chunk(finish: "stop")])
@@ -724,7 +724,7 @@ class TUIEndToEndTest < Minitest::Test
   # ledger: REQ-LOGO-2 reach
   # ledger: REQ-CTX-1 reach
   def test_the_instruction_files_that_were_read_are_listed_and_reach_the_model
-    Dir.mktmpdir("tlruby-gemini") do |base|
+    ScreenFolder.make do |base|
       project = File.join(File.realpath(base), "project")
       home = File.join(base, "home")
       FileUtils.mkdir_p([File.join(project, ".git"), home])
@@ -816,7 +816,7 @@ class TUIEndToEndTest < Minitest::Test
 
   # A HOME and a project folder with one saved session in it.
   def with_saved_session
-    Dir.mktmpdir("tlruby-saved") do |base|
+    ScreenFolder.make do |base|
       home, project = %w[home project].map { |name| File.join(base, name).tap { |path| Dir.mkdir(path) } }
       saved_session(home, project, id: SAVED, asked: "lone question", answer: "lone answer", name: "parser work")
       yield home, project
@@ -1266,7 +1266,7 @@ class TUIEndToEndTest < Minitest::Test
 
   # Yields a home and a project that several runs of tlruby share.
   def with_kept_folders
-    Dir.mktmpdir("tlruby-paused") { |base| yield File.join(base, "home"), File.join(base, "project") }
+    ScreenFolder.make { |base| yield File.join(base, "home"), File.join(base, "project") }
   end
 
   # A run that asks "hello" and stops for billing.
@@ -1629,6 +1629,7 @@ class TUIEndToEndTest < Minitest::Test
       answered(screen, "after-the-limit")
       refute_includes server.requests.last.json.to_json, "while-waiting"
       screen.wait_gone("esc to interrupt")
+      commands_done(screen)
       ask(screen, "next")
       answered(screen, "noted")
 
@@ -1816,7 +1817,7 @@ class TUIEndToEndTest < Minitest::Test
 
   def with_pi_folder
     with_home do |home|
-      Dir.mktmpdir("tlruby-project") do |project|
+      ScreenFolder.make do |project|
         pi_folder(home, project)
         yield home, project
       end
@@ -1840,7 +1841,7 @@ class TUIEndToEndTest < Minitest::Test
 
   # Yields the variables of a system whose clipboard holds +picture+.
   def with_picture_on_the_clipboard(picture)
-    Dir.mktmpdir("tlruby-picture") do |dir|
+    ScreenFolder.make do |dir|
       file = File.join(dir, "picture.png")
       File.binwrite(file, picture)
       script = "case \"$1\" in\n--list-types) echo image/png ;;\n*) cat '#{file}' ;;\nesac"
@@ -2075,8 +2076,10 @@ class TUIEndToEndTest < Minitest::Test
         ready(screen)
         ask(screen, "!printf 'pub''lic-out'")
         screen.wait_for("public-out")
+        commands_done(screen)
         ask(screen, "!!printf 'pri''vate-out'")
         screen.wait_for("private-out")
+        commands_done(screen, 2)
         assert_empty server.requests
         ask(screen, "what did it print?")
         answered(screen, "ok")
@@ -2180,15 +2183,15 @@ class TUIEndToEndTest < Minitest::Test
     end
   end
 
-  # The text of the message a request ends with.
-  def said(request) = request.json.fetch("messages").last.fetch("content").filter_map { |block| block["text"] }.join
+  # What the user said last.
+  def said(request) = request.last_said
 
   def system_of(request) = JSON.generate(request.json.fetch("system"))
 
   # A home and a project, the project with a repository of its own so that no
   # folder above it is looked into.
   def with_resources
-    Dir.mktmpdir("tlruby-resources") do |base|
+    ScreenFolder.make do |base|
       home, project = %w[home project].map { |name| File.join(base, name) }
       FileUtils.mkdir_p([home, File.join(project, ".git")])
       yield home, project
@@ -2980,7 +2983,7 @@ class TUIEndToEndTest < Minitest::Test
 
   def test_hooks_hear_a_fork_a_move_in_the_tree_a_resume_and_a_new_thinking_level
     with_kept_folders do |home, project|
-      Dir.mktmpdir("tlruby-hooks") do |dir|
+      ScreenFolder.make do |dir|
         heard = File.join(dir, "events")
         with_mods("recorder", says("one-done"), says("two-done"), home: home, project: project, cols: 120,
                                                                    env: { "TLRUBY_TEST_EVENTS" => heard }) do |screen, _|
@@ -3040,7 +3043,7 @@ class TUIEndToEndTest < Minitest::Test
   # ledger: REQ-THEME-1 (reach)
   def test_the_screen_takes_the_theme_of_a_light_terminal_and_the_setting_overrides_it
     light = { "?u" => "\e[?0u", "c" => "\e[?62;22c", "11?" => "\e]11;rgb:fdfd/f6f6/e3e3\a" }
-    Dir.mktmpdir("tlruby-theme") do |home|
+    ScreenFolder.make do |home|
       with_screen(says("# A title"), home: home, terminal: light) do |screen, _server|
         ready(screen)
         ask(screen, "one")
@@ -3059,7 +3062,7 @@ class TUIEndToEndTest < Minitest::Test
 
   # ledger: REQ-THEME-2 (reach)
   def test_slash_theme_previews_saves_and_the_next_run_keeps_it
-    Dir.mktmpdir("tlruby-theme") do |home|
+    ScreenFolder.make do |home|
       file = File.join(home, ".tlruby", "agent", "settings.json")
       with_screen(home: home) do |screen, server|
         ready(screen)
@@ -3125,7 +3128,7 @@ class TUIEndToEndTest < Minitest::Test
   end
 
   def test_hooks_hear_the_session_being_named_left_and_a_shell_line_answered
-    Dir.mktmpdir("tlruby-hooks") do |dir|
+    ScreenFolder.make do |dir|
       heard = File.join(dir, "events")
       with_mods("recorder,guard", says("answer-one"), env: { "TLRUBY_TEST_EVENTS" => heard },
                                                       cols: 120) do |screen, _server|
@@ -3151,7 +3154,7 @@ class TUIEndToEndTest < Minitest::Test
 
   # Yields a project on the branch +name+, as the files of its repository say.
   def with_branch(name = "feature/stage1")
-    Dir.mktmpdir("tlruby-status") do |project|
+    ScreenFolder.make do |project|
       FileUtils.mkdir_p(File.join(project, ".git"))
       File.write(File.join(project, ".git", "HEAD"), "ref: refs/heads/#{name}\n")
       yield project

@@ -56,6 +56,7 @@ class ExitsEndToEndTest < Minitest::Test
     when :shell
       send_line(screen, "!echo from-shell")
       screen.wait_until("the command never ran") { screen.lines.count { _1.include?("from-shell") } >= 2 }
+      commands_done(screen)
     when :paste
       screen.type("\e[200~#{PASTED}\e[201~")
       input_shows(screen, MARKER)

@@ -488,13 +488,25 @@ class ErrorLogTest < Minitest::Test
     RUBY
 
     seconds = Array.new(3) do
-      output, status = Open3.capture2e("timeout", patient(60).to_s, *ruby(script, @agent))
-      assert status.success?, "did not finish: #{output}"
+      output, status = run_within(60, *ruby(script, @agent))
+      assert status&.success?, "did not finish: #{output}"
       Float(output.lines.last)
     end
 
     puts "processor seconds to record 1 MB of data: #{seconds.map { |value| value.round(3) }.join(" ")}"
     assert_time(seconds.min, :<, 1.0)
+  end
+
+  # What +command+ said and how it ended, without a status when it did not end
+  # within +seconds+. macOS has no timeout command.
+  def run_within(seconds, *command)
+    Open3.popen2e(*command) do |input, output, waiter|
+      input.close
+      said = Thread.new { output.read }
+      ended = waiter.join(patient(seconds))
+      Process.kill(:KILL, waiter.pid) unless ended
+      [said.value, ended && waiter.value]
+    end
   end
 
   def test_names_that_are_part_of_the_code_stay_readable

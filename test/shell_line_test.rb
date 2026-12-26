@@ -43,7 +43,7 @@ class ShellLineTest < Minitest::Test
   ].freeze
 
   def setup
-    @dir = Dir.mktmpdir("shell-line")
+    @dir = ScreenFolder.make
     @tmp = File.join(@dir, "tmp")
     Dir.mkdir(@tmp)
     @runner = ShellLine::Runner.new(cwd: @dir, tmp_dir: @tmp)
@@ -545,6 +545,7 @@ class ShellLineScreenTest < Minitest::Test
       answered(screen, "the-end", within: 30)
       # A message typed while the run goes on would steer it, not follow it.
       screen.wait_gone("esc to interrupt")
+      commands_done(screen)
       ask(screen, "next")
       answered(screen, "ok")
       told = server.requests.last.spoken.fetch("messages").map { _1.to_json }
@@ -565,14 +566,16 @@ class ShellLineScreenTest < Minitest::Test
   end
 
   def test_shell_lines_are_shown_again_when_the_session_is_continued_and_not_after_new
-    Dir.mktmpdir("tlruby-shell") do |base|
+    ScreenFolder.make do |base|
       home, project = %w[home project].map { |name| File.join(base, name) }
       with_screen(says("ok"), home: home, project: project) do |screen, _server|
         ready(screen)
         shell(screen, "!printf 'pub''lic-out'")
         screen.wait_for("public-out")
+        commands_done(screen)
         shell(screen, "!!printf 'pri''vate-out'")
         screen.wait_for("private-out")
+        commands_done(screen, 2)
         ask(screen, "what")
         answered(screen, "ok")
       end
@@ -602,7 +605,7 @@ class ShellLineScreenTest < Minitest::Test
   end
 
   def test_the_settings_can_turn_the_joining_of_pasted_lines_off
-    Dir.mktmpdir("tlruby-shell") do |home|
+    ScreenFolder.make do |home|
       FileUtils.mkdir_p(File.join(home, ".tlruby", "agent"), mode: 0o700)
       File.write(File.join(home, ".tlruby", "agent", "settings.json"), JSON.generate({ joinPastedLines: false }))
       load = -> { TLRuby::Config.load(home: home, cwd: home, env: {}) }

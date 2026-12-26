@@ -12,7 +12,7 @@ class PromptTemplatesTest < Minitest::Test
   Templates = TLRuby::PromptTemplates
 
   def setup
-    @dir = File.realpath(Dir.mktmpdir("tlruby-prompts"))
+    @dir = ScreenFolder.make
     @home = File.join(@dir, "home")
     @cwd = File.join(@dir, "project")
     FileUtils.mkdir_p([@home, @cwd])
@@ -323,7 +323,7 @@ class PromptTemplatesScreenTest < Minitest::Test
 
   # ledger: REQ-SKILL-4 "건너뛴 파일과 이유를 화면에 표시"
   def test_a_template_with_broken_front_matter_is_named_on_the_screen_with_the_reason
-    Dir.mktmpdir("tlruby-template") do |base|
+    ScreenFolder.make do |base|
       home, project = %w[home project].map { |name| File.join(base, name) }
       prompts = File.join(home, ".tlruby", "agent", "prompts")
       FileUtils.mkdir_p(prompts)

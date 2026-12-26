@@ -17,7 +17,7 @@ class QueuedEndToEndTest < Minitest::Test
   # Yields the screen with the mod that holds hooks back, the fake server and
   # the folder through which they are held.
   def with_held(*replies, settings: nil)
-    Dir.mktmpdir("tlruby-held") do |base|
+    ScreenFolder.make do |base|
       home, folder = %w[home folder].map { |name| File.join(base, name).tap { |path| Dir.mkdir(path) } }
       write(home, settings) if settings
       env = { "TLRUBY_TEST_MODS" => "held", "TLRUBY_TEST_HELD" => folder }
@@ -56,10 +56,7 @@ class QueuedEndToEndTest < Minitest::Test
   end
 
   # What the user said in +request+, a message each.
-  def said(request)
-    mine = request.spoken.fetch("messages").select { _1["role"] == "user" }
-    mine.map { |message| Array(message["content"]).filter_map { _1["text"] }.join }
-  end
+  def said(request) = request.user_texts
 
   def requests(screen, server, count)
     screen.wait_until("request #{count} never came") { server.requests.size >= count }
@@ -218,6 +215,7 @@ class QueuedEndToEndTest < Minitest::Test
       held(screen, folder, "settled")
       send_line(screen, "!echo shelled")
       screen.wait_until("the command never ran") { screen.lines.count { _1.include?("shelled") } >= 2 }
+      commands_done(screen)
       queue(screen, "second ask")
       free(folder, "settled")
       requests(screen, server, 2)
