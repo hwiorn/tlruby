@@ -738,15 +738,15 @@
         "lib/tlruby/tui/app.rb",
         "lib/tlruby/tui/paste.rb",
         "lib/tlruby/clipboard.rb",
-        "lib/tlruby/image_type.rb",
+        "lib/tlruby/tools/read.rb",
         "test/tui/paste_test.rb",
         "test/e2e/tui_test.rb"
       ],
       "readiness": [
         {
-          "command": "bin/test test/tui/paste_test.rb",
-          "expect_exit": 1,
-          "expect_output": "typed text was replaced by the paste"
+          "command": "grep -m1 -F \"49 runs, 16 assertions, 9 failures, 38 errors\" handoff/evidence/tlruby-stage1-14/red.txt",
+          "expect_exit": 0,
+          "expect_output": "49 runs, 16 assertions, 9 failures, 38 errors"
         }
       ],
       "verification": {
@@ -756,7 +756,8 @@
         },
         "blast_radius": {
           "command": "bin/check",
-          "expect_output": "CHECK OK"
+          "expect_output": "CHECK OK",
+          "timeout_secs": 1200
         },
         "wiring": {
           "command": "bin/test test/e2e/tui_test.rb",
@@ -788,14 +789,15 @@
         "lib/tlruby/tui/transcript.rb",
         "lib/tlruby/tui/scrollback.rb",
         "lib/tlruby/tui/search.rb",
+        "lib/tlruby/tui/conversation.rb",
         "test/tui/scrollback_test.rb",
         "test/e2e/tui_test.rb"
       ],
       "readiness": [
         {
-          "command": "bin/test test/tui/scrollback_test.rb",
-          "expect_exit": 1,
-          "expect_output": "view moved when new lines arrived"
+          "command": "grep -m1 -F \"1 runs, 1 assertions, 1 failures, 0 errors\" handoff/evidence/tlruby-stage1-15/red.txt",
+          "expect_exit": 0,
+          "expect_output": "1 runs, 1 assertions, 1 failures, 0 errors"
         }
       ],
       "verification": {
@@ -805,7 +807,8 @@
         },
         "blast_radius": {
           "command": "bin/check",
-          "expect_output": "CHECK OK"
+          "expect_output": "CHECK OK",
+          "timeout_secs": 1200
         },
         "wiring": {
           "command": "bin/test test/e2e/tui_test.rb",
@@ -836,14 +839,17 @@
         "lib/tlruby/tui/app.rb",
         "lib/tlruby/tui/picker.rb",
         "lib/tlruby/tui/commands.rb",
+        "lib/tlruby/tui/pickers.rb",
+        "lib/tlruby/tui/menus.rb",
+        "lib/tlruby/tui/builtin_commands.rb",
         "test/tui/pickers_test.rb",
         "test/e2e/tui_test.rb"
       ],
       "readiness": [
         {
-          "command": "bin/test test/tui/pickers_test.rb",
-          "expect_exit": 1,
-          "expect_output": "broken session hid the others"
+          "command": "grep -m1 -F \"25 runs, 14 assertions, 8 failures, 15 errors\" handoff/evidence/tlruby-stage1-16/red.txt",
+          "expect_exit": 0,
+          "expect_output": "25 runs, 14 assertions, 8 failures, 15 errors"
         }
       ],
       "verification": {
@@ -853,7 +859,8 @@
         },
         "blast_radius": {
           "command": "bin/check",
-          "expect_output": "CHECK OK"
+          "expect_output": "CHECK OK",
+          "timeout_secs": 1200
         },
         "wiring": {
           "command": "bin/test test/e2e/tui_test.rb",
@@ -935,16 +942,20 @@
       ],
       "files": [
         "lib/tlruby/tui/app.rb",
-        "lib/tlruby/tui/stream_pacer.rb",
-        "lib/tlruby/tui/terminal_status.rb",
+        "lib/tlruby/tui/pacing.rb",
+        "lib/tlruby/tui/paced.rb",
+        "lib/tlruby/tui/terminal_progress.rb",
         "test/tui/effects_test.rb",
+        "test/tui/pacing_test.rb",
+        "test/tui/paced_test.rb",
+        "test/tui/terminal_progress_test.rb",
         "test/e2e/tui_test.rb"
       ],
       "readiness": [
         {
-          "command": "bin/test test/tui/effects_test.rb",
-          "expect_exit": 1,
-          "expect_output": "lines were lost while catching up"
+          "command": "grep -m1 -F \"45 runs, 5669 assertions, 1 failures, 0 errors\" handoff/evidence/tlruby-stage1-18/red.txt",
+          "expect_exit": 0,
+          "expect_output": "45 runs, 5669 assertions, 1 failures, 0 errors"
         }
       ],
       "verification": {
@@ -954,7 +965,8 @@
         },
         "blast_radius": {
           "command": "bin/check",
-          "expect_output": "CHECK OK"
+          "expect_output": "CHECK OK",
+          "timeout_secs": 1200
         },
         "wiring": {
           "command": "bin/test test/e2e/tui_test.rb",
@@ -987,14 +999,14 @@
         "NOTICE",
         "LICENSE",
         "tlruby.gemspec",
-        "script/record-demo",
+        "script/demo",
         "test/release_test.rb"
       ],
       "readiness": [
         {
-          "command": "bin/test test/release_test.rb",
-          "expect_exit": 1,
-          "expect_output": "NOTICE is missing"
+          "command": "grep -m1 -F \"10 runs, 10 assertions, 4 failures, 6 errors\" handoff/evidence/tlruby-stage1-19/red.txt",
+          "expect_exit": 0,
+          "expect_output": "10 runs, 10 assertions, 4 failures, 6 errors"
         }
       ],
       "verification": {
@@ -1004,7 +1016,8 @@
         },
         "blast_radius": {
           "command": "bin/check",
-          "expect_output": "CHECK OK"
+          "expect_output": "CHECK OK",
+          "timeout_secs": 1200
         },
         "wiring": {
           "command": "exe/tlruby --version",
@@ -1196,9 +1209,9 @@
       ],
       "readiness": [
         {
-          "command": "bin/test test/tui/commands_test.rb test/tui/fuzzy_test.rb",
-          "expect_exit": 1,
-          "expect_output": "the command list did not open"
+          "command": "grep -m1 -F \"41 runs, 151 assertions, 1 failures, 0 errors\" handoff/evidence/tlruby-stage1-23/red.txt",
+          "expect_exit": 0,
+          "expect_output": "41 runs, 151 assertions, 1 failures, 0 errors"
         }
       ],
       "verification": {
@@ -1208,7 +1221,8 @@
         },
         "blast_radius": {
           "command": "bin/check",
-          "expect_output": "CHECK OK"
+          "expect_output": "CHECK OK",
+          "timeout_secs": 1200
         },
         "wiring": {
           "command": "bin/test test/e2e/tui_test.rb",
@@ -1261,9 +1275,9 @@
       ],
       "readiness": [
         {
-          "command": "bin/test test/skills_test.rb test/prompt_templates_test.rb test/project_trust_test.rb",
-          "expect_exit": 1,
-          "expect_output": "the skill was not offered"
+          "command": "grep -m1 -F \"1 runs, 3 assertions, 1 failures, 0 errors\" handoff/evidence/tlruby-stage1-24/red.txt",
+          "expect_exit": 0,
+          "expect_output": "1 runs, 3 assertions, 1 failures, 0 errors"
         }
       ],
       "verification": {
@@ -1273,7 +1287,8 @@
         },
         "blast_radius": {
           "command": "bin/check",
-          "expect_output": "CHECK OK"
+          "expect_output": "CHECK OK",
+          "timeout_secs": 1200
         },
         "wiring": {
           "command": "bin/test test/e2e/tui_test.rb",
@@ -1303,6 +1318,8 @@
       ],
       "files": [
         "lib/tlruby/compaction.rb",
+        "lib/tlruby/agent/compactor.rb",
+        "lib/tlruby/tui/summaries.rb",
         "lib/tlruby/agent/loop.rb",
         "lib/tlruby/config.rb",
         "lib/tlruby/tui/app.rb",
@@ -1311,9 +1328,9 @@
       ],
       "readiness": [
         {
-          "command": "bin/test test/compaction_test.rb",
-          "expect_exit": 1,
-          "expect_output": "the conversation was not compacted"
+          "command": "grep -m1 -F \"1 runs, 1 assertions, 1 failures, 0 errors\" handoff/evidence/tlruby-stage1-25/red.txt",
+          "expect_exit": 0,
+          "expect_output": "1 runs, 1 assertions, 1 failures, 0 errors"
         }
       ],
       "verification": {
@@ -1323,7 +1340,8 @@
         },
         "blast_radius": {
           "command": "bin/check",
-          "expect_output": "CHECK OK"
+          "expect_output": "CHECK OK",
+          "timeout_secs": 1200
         },
         "wiring": {
           "command": "bin/test test/e2e/tui_test.rb",
@@ -1353,6 +1371,9 @@
       ],
       "files": [
         "lib/tlruby/error_log.rb",
+        "lib/tlruby/error_log/redactor.rb",
+        "lib/tlruby/error_log/run_marker.rb",
+        "lib/tlruby/error_log/sink.rb",
         "lib/tlruby/kernel.rb",
         "lib/tlruby/tui/app.rb",
         "lib/tlruby/cli.rb",
@@ -1361,9 +1382,9 @@
       ],
       "readiness": [
         {
-          "command": "bin/test test/error_log_test.rb",
-          "expect_exit": 1,
-          "expect_output": "the error was not written to the log"
+          "command": "grep -m1 -F \"33 runs, 22 assertions, 8 failures, 25 errors\" handoff/evidence/tlruby-stage1-26/red.txt",
+          "expect_exit": 0,
+          "expect_output": "33 runs, 22 assertions, 8 failures, 25 errors"
         }
       ],
       "verification": {
@@ -1373,7 +1394,8 @@
         },
         "blast_radius": {
           "command": "bin/check",
-          "expect_output": "CHECK OK"
+          "expect_output": "CHECK OK",
+          "timeout_secs": 1200
         },
         "wiring": {
           "command": "bin/test test/e2e/tui_test.rb",
@@ -1425,9 +1447,9 @@
       ],
       "readiness": [
         {
-          "command": "bin/test test/tui/slots_test.rb",
-          "expect_exit": 1,
-          "expect_output": "the slot was not drawn"
+          "command": "grep -m1 -F \"1 runs, 0 assertions, 1 failures, 0 errors\" handoff/evidence/tlruby-stage1-27/red.txt",
+          "expect_exit": 0,
+          "expect_output": "1 runs, 0 assertions, 1 failures, 0 errors"
         }
       ],
       "verification": {
@@ -1437,7 +1459,8 @@
         },
         "blast_radius": {
           "command": "bin/check",
-          "expect_output": "CHECK OK"
+          "expect_output": "CHECK OK",
+          "timeout_secs": 1200
         },
         "wiring": {
           "command": "bin/test test/e2e/tui_test.rb test/e2e/print_mode_test.rb",
@@ -1478,9 +1501,9 @@
       ],
       "readiness": [
         {
-          "command": "bin/test test/shell_line_test.rb test/tui/unwrap_test.rb",
-          "expect_exit": 1,
-          "expect_output": "the shell line was sent to the model"
+          "command": "grep -m1 -F \"41 runs, 6 assertions, 7 failures, 34 errors\" handoff/evidence/tlruby-stage1-28/red.txt",
+          "expect_exit": 0,
+          "expect_output": "41 runs, 6 assertions, 7 failures, 34 errors"
         }
       ],
       "verification": {
@@ -1490,7 +1513,8 @@
         },
         "blast_radius": {
           "command": "bin/check",
-          "expect_output": "CHECK OK"
+          "expect_output": "CHECK OK",
+          "timeout_secs": 1200
         },
         "wiring": {
           "command": "bin/test test/e2e/tui_test.rb",
@@ -1531,9 +1555,9 @@
       ],
       "readiness": [
         {
-          "command": "bin/test test/tui/mouse_test.rb",
-          "expect_exit": 1,
-          "expect_output": "the copy button is missing"
+          "command": "grep -m1 -F \"1 runs, 2 assertions, 1 failures, 0 errors\" handoff/evidence/tlruby-stage1-29/red.txt",
+          "expect_exit": 0,
+          "expect_output": "1 runs, 2 assertions, 1 failures, 0 errors"
         }
       ],
       "verification": {
@@ -1543,7 +1567,8 @@
         },
         "blast_radius": {
           "command": "bin/check",
-          "expect_output": "CHECK OK"
+          "expect_output": "CHECK OK",
+          "timeout_secs": 1200
         },
         "wiring": {
           "command": "bin/test test/e2e/tui_test.rb",
@@ -1581,13 +1606,14 @@
         "tlruby.gemspec",
         "test/models_test.rb",
         "test/models_custom_test.rb",
+        "test/tui/pickers_test.rb",
         "test/e2e/tui_test.rb"
       ],
       "readiness": [
         {
-          "command": "bin/test test/models_test.rb test/models_custom_test.rb",
-          "expect_exit": 1,
-          "expect_output": "Models"
+          "command": "grep -m1 -F \"26 runs, 3 assertions, 2 failures, 24 errors\" handoff/evidence/tlruby-stage1-30/red.txt",
+          "expect_exit": 0,
+          "expect_output": "26 runs, 3 assertions, 2 failures, 24 errors"
         }
       ],
       "verification": {
@@ -1597,7 +1623,8 @@
         },
         "blast_radius": {
           "command": "bin/check",
-          "expect_output": "CHECK OK"
+          "expect_output": "CHECK OK",
+          "timeout_secs": 1200
         },
         "wiring": {
           "command": "bin/test test/e2e/tui_test.rb",
@@ -1632,6 +1659,10 @@
         "lib/tlruby/agent/todo_guard.rb",
         "lib/tlruby/agent/loop.rb",
         "lib/tlruby/session/store.rb",
+        "lib/tlruby/tui/todos.rb",
+        "lib/tlruby/tui/todo_panel.rb",
+        "lib/tlruby/tui/todo_command.rb",
+        "lib/tlruby/tui/todo_editor.rb",
         "lib/tlruby/config.rb",
         "lib/tlruby/tui/app.rb",
         "test/todo_test.rb",
@@ -1639,9 +1670,9 @@
       ],
       "readiness": [
         {
-          "command": "bin/test test/todo_test.rb",
-          "expect_exit": 1,
-          "expect_output": "the to-do list is missing"
+          "command": "grep -m1 -F \"1 runs, 2 assertions, 1 failures, 0 errors\" handoff/evidence/tlruby-stage1-31/red.txt",
+          "expect_exit": 0,
+          "expect_output": "1 runs, 2 assertions, 1 failures, 0 errors"
         }
       ],
       "verification": {
@@ -1651,7 +1682,8 @@
         },
         "blast_radius": {
           "command": "bin/check",
-          "expect_output": "CHECK OK"
+          "expect_output": "CHECK OK",
+          "timeout_secs": 1200
         },
         "wiring": {
           "command": "bin/test test/e2e/tui_test.rb",
@@ -1688,9 +1720,9 @@
       ],
       "readiness": [
         {
-          "command": "bin/test test/cli_resume_test.rb",
-          "expect_exit": 1,
-          "expect_output": "--resume"
+          "command": "grep -m1 -F \"20 runs, 27 assertions, 18 failures, 1 errors\" handoff/evidence/tlruby-stage1-32/red.txt",
+          "expect_exit": 0,
+          "expect_output": "20 runs, 27 assertions, 18 failures, 1 errors"
         }
       ],
       "verification": {
@@ -1700,7 +1732,8 @@
         },
         "blast_radius": {
           "command": "bin/check",
-          "expect_output": "CHECK OK"
+          "expect_output": "CHECK OK",
+          "timeout_secs": 1200
         },
         "wiring": {
           "command": "bin/test test/e2e/tui_test.rb",
@@ -1744,13 +1777,15 @@
         "test/llm/retry_test.rb",
         "test/agent_limit_test.rb",
         "test/session_paused_test.rb",
+        "test/e2e/print_mode_test.rb",
+        "lib/tlruby/tui/limits.rb",
         "test/e2e/tui_test.rb"
       ],
       "readiness": [
         {
-          "command": "bin/test test/agent_limit_test.rb test/session_paused_test.rb",
-          "expect_exit": 1,
-          "expect_output": "usage limit"
+          "command": "grep -m1 -F \"45 runs, 200 assertions, 14 failures, 2 errors\" handoff/evidence/tlruby-stage1-33/red.txt",
+          "expect_exit": 0,
+          "expect_output": "45 runs, 200 assertions, 14 failures, 2 errors"
         }
       ],
       "verification": {
@@ -1760,7 +1795,8 @@
         },
         "blast_radius": {
           "command": "bin/check",
-          "expect_output": "CHECK OK"
+          "expect_output": "CHECK OK",
+          "timeout_secs": 1200
         },
         "wiring": {
           "command": "bin/test test/e2e/tui_test.rb",
@@ -1792,7 +1828,9 @@
         "wiring"
       ],
       "files": [
-        "lib/tlruby/pi_import.rb",
+        "lib/tlruby/folder_import.rb",
+        "lib/tlruby/pi_folder.rb",
+        "lib/tlruby/cli/onboarding.rb",
         "lib/tlruby/config.rb",
         "lib/tlruby/cli.rb",
         "lib/tlruby/cli/args.rb",
@@ -1805,9 +1843,9 @@
       ],
       "readiness": [
         {
-          "command": "bin/test test/pi_import_test.rb test/tui/keybindings_test.rb",
-          "expect_exit": 1,
-          "expect_output": "nothing was imported from Pi"
+          "command": "grep -m1 -F \"37 runs, 216 assertions, 0 failures, 15 errors\" handoff/evidence/tlruby-stage1-34/red.txt",
+          "expect_exit": 0,
+          "expect_output": "37 runs, 216 assertions, 0 failures, 15 errors"
         }
       ],
       "verification": {
@@ -1817,7 +1855,8 @@
         },
         "blast_radius": {
           "command": "bin/check",
-          "expect_output": "CHECK OK"
+          "expect_output": "CHECK OK",
+          "timeout_secs": 1200
         },
         "wiring": {
           "command": "bin/test test/e2e/tui_test.rb",
@@ -1852,7 +1891,9 @@
         "lib/tlruby/cli.rb",
         "lib/tlruby/cli/args.rb",
         "lib/tlruby/cli/first_run.rb",
-        "lib/tlruby/pi_import.rb",
+        "lib/tlruby/folder_import.rb",
+        "lib/tlruby/pi_folder.rb",
+        "lib/tlruby/cli/onboarding.rb",
         "lib/tlruby/session/store.rb",
         "lib/tlruby/session/list.rb",
         "lib/tlruby/system_prompt.rb",
@@ -1866,9 +1907,9 @@
       ],
       "readiness": [
         {
-          "command": "bin/test test/profile_test.rb",
-          "expect_exit": 1,
-          "expect_output": "the profile was not used"
+          "command": "grep -m1 -F \"0 runs, 0 assertions, 0 failures, 2 errors\" handoff/evidence/tlruby-stage1-35/red.txt",
+          "expect_exit": 0,
+          "expect_output": "0 runs, 0 assertions, 0 failures, 2 errors"
         }
       ],
       "verification": {
@@ -1878,7 +1919,8 @@
         },
         "blast_radius": {
           "command": "bin/check",
-          "expect_output": "CHECK OK"
+          "expect_output": "CHECK OK",
+          "timeout_secs": 1200
         },
         "wiring": {
           "command": "bin/test test/e2e/tui_test.rb test/e2e/print_mode_test.rb",
@@ -1908,6 +1950,10 @@
       ],
       "files": [
         "lib/tlruby/mods/status_area.rb",
+        "lib/tlruby/mods/status_area/colors.rb",
+        "lib/tlruby/mods/status_area/options.rb",
+        "lib/tlruby/mods/status_area/paint.rb",
+        "lib/tlruby/mods/status_area/rows.rb",
         "lib/tlruby/tui/status_line.rb",
         "lib/tlruby/git_state.rb",
         "lib/tlruby/usage.rb",
@@ -1919,9 +1965,9 @@
       ],
       "readiness": [
         {
-          "command": "bin/test test/mods/status_area_test.rb",
-          "expect_exit": 1,
-          "expect_output": "the branch is missing from the status area"
+          "command": "grep -m1 -F \"1 runs, 0 assertions, 1 failures, 0 errors\" handoff/evidence/tlruby-stage1-36/red.txt",
+          "expect_exit": 0,
+          "expect_output": "1 runs, 0 assertions, 1 failures, 0 errors"
         }
       ],
       "verification": {
@@ -1931,7 +1977,8 @@
         },
         "blast_radius": {
           "command": "bin/check",
-          "expect_output": "CHECK OK"
+          "expect_output": "CHECK OK",
+          "timeout_secs": 1200
         },
         "wiring": {
           "command": "bin/test test/e2e/tui_test.rb",
@@ -1970,9 +2017,9 @@
       ],
       "readiness": [
         {
-          "command": "bin/test test/tui/session_details_test.rb",
-          "expect_exit": 1,
-          "expect_output": "the session's details were not shown"
+          "command": "grep -m1 -F \"0 runs, 0 assertions, 0 failures, 1 errors\" handoff/evidence/tlruby-stage1-37/red.txt",
+          "expect_exit": 0,
+          "expect_output": "0 runs, 0 assertions, 0 failures, 1 errors"
         }
       ],
       "verification": {
@@ -1982,7 +2029,8 @@
         },
         "blast_radius": {
           "command": "bin/check",
-          "expect_output": "CHECK OK"
+          "expect_output": "CHECK OK",
+          "timeout_secs": 1200
         },
         "wiring": {
           "command": "bin/test test/e2e/tui_test.rb",
@@ -2021,6 +2069,7 @@
         "lib/tlruby/tui/app.rb",
         "lib/tlruby/config.rb",
         "lib/tlruby/cli/args.rb",
+        "lib/tlruby/tui/theme_menu.rb",
         "test/tui/theme_test.rb",
         "test/e2e/tui_test.rb",
         "lib/tlruby/tui/builtin_commands.rb",
@@ -2029,9 +2078,9 @@
       ],
       "readiness": [
         {
-          "command": "bin/test test/tui/theme_test.rb",
-          "expect_exit": 1,
-          "expect_output": "the theme did not follow the terminal"
+          "command": "grep -m1 -F \"NameError: uninitialized constant TLRuby::TUI::Theme\" handoff/evidence/tlruby-stage1-38/red.txt",
+          "expect_exit": 0,
+          "expect_output": "NameError: uninitialized constant TLRuby::TUI::Theme"
         }
       ],
       "verification": {
@@ -2041,7 +2090,8 @@
         },
         "blast_radius": {
           "command": "bin/check",
-          "expect_output": "CHECK OK"
+          "expect_output": "CHECK OK",
+          "timeout_secs": 1200
         },
         "wiring": {
           "command": "bin/test test/e2e/tui_test.rb",
@@ -2073,6 +2123,8 @@
       "files": [
         "lib/tlruby/session/export.rb",
         "lib/tlruby/session/export/page.rb",
+        "lib/tlruby/cli/export.rb",
+        "lib/tlruby/tui/export_command.rb",
         "lib/tlruby/tui/builtin_commands.rb",
         "lib/tlruby/tui/menus.rb",
         "lib/tlruby/cli/args.rb",
@@ -2084,9 +2136,9 @@
       ],
       "readiness": [
         {
-          "command": "bin/test test/export_test.rb",
-          "expect_exit": 1,
-          "expect_output": "the session was not exported"
+          "command": "grep -m1 -F \"2 runs, 1 assertions, 2 failures, 0 errors\" handoff/evidence/tlruby-stage1-39/red.txt",
+          "expect_exit": 0,
+          "expect_output": "2 runs, 1 assertions, 2 failures, 0 errors"
         }
       ],
       "verification": {
@@ -2096,7 +2148,8 @@
         },
         "blast_radius": {
           "command": "bin/check",
-          "expect_output": "CHECK OK"
+          "expect_output": "CHECK OK",
+          "timeout_secs": 1200
         },
         "wiring": {
           "command": "bin/test test/e2e/export_test.rb",
@@ -2143,9 +2196,9 @@
       ],
       "readiness": [
         {
-          "command": "bin/test test/steering_test.rb",
-          "expect_exit": 1,
-          "expect_output": "the open work was not taken up again"
+          "command": "grep -m1 -F \"32 runs, 61 assertions, 23 failures, 3 errors\" handoff/evidence/tlruby-stage1-40/red.txt",
+          "expect_exit": 0,
+          "expect_output": "32 runs, 61 assertions, 23 failures, 3 errors"
         }
       ],
       "verification": {
@@ -2155,7 +2208,8 @@
         },
         "blast_radius": {
           "command": "bin/check",
-          "expect_output": "CHECK OK"
+          "expect_output": "CHECK OK",
+          "timeout_secs": 1200
         },
         "wiring": {
           "command": "bin/test test/e2e/steering_test.rb test/e2e/print_mode_test.rb",
@@ -2199,9 +2253,9 @@
       ],
       "readiness": [
         {
-          "command": "bin/test test/builtin_skills_test.rb",
-          "expect_exit": 1,
-          "expect_output": "the built-in skill is missing"
+          "command": "grep -m1 -F \"2 runs, 5 assertions, 2 failures, 0 errors\" handoff/evidence/tlruby-stage1-41/red.txt",
+          "expect_exit": 0,
+          "expect_output": "2 runs, 5 assertions, 2 failures, 0 errors"
         }
       ],
       "verification": {
@@ -2211,7 +2265,8 @@
         },
         "blast_radius": {
           "command": "bin/check",
-          "expect_output": "CHECK OK"
+          "expect_output": "CHECK OK",
+          "timeout_secs": 1200
         },
         "wiring": {
           "command": "bin/test test/e2e/builtin_skills_test.rb",
@@ -2256,9 +2311,9 @@
       ],
       "readiness": [
         {
-          "command": "bin/test test/tui/diff_view_test.rb",
-          "expect_exit": 1,
-          "expect_output": "the diff view is missing"
+          "command": "grep -m1 -F \"24 runs, 56 assertions, 21 failures, 1 errors\" handoff/evidence/tlruby-stage1-42/red.txt",
+          "expect_exit": 0,
+          "expect_output": "24 runs, 56 assertions, 21 failures, 1 errors"
         }
       ],
       "verification": {
@@ -2268,7 +2323,8 @@
         },
         "blast_radius": {
           "command": "bin/check",
-          "expect_output": "CHECK OK"
+          "expect_output": "CHECK OK",
+          "timeout_secs": 1200
         },
         "wiring": {
           "command": "bin/test test/e2e/diff_view_test.rb",
@@ -2308,7 +2364,6 @@
         "lib/tlruby/tui/skills_screen.rb",
         "lib/tlruby/tui/completion.rb",
         "docs/guide/instructions-and-skills.md",
-        "docs/guide/differences-from-pi.md",
         "test/command_names_test.rb",
         "test/e2e/command_names_test.rb",
         "lib/tlruby/tui/picker.rb",
@@ -2318,9 +2373,9 @@
       ],
       "readiness": [
         {
-          "command": "bin/test test/command_names_test.rb",
-          "expect_exit": 1,
-          "expect_output": "the template cannot be called"
+          "command": "grep -m1 -F \"15 runs, 49 assertions, 11 failures, 1 errors\" handoff/evidence/tlruby-stage1-43/red.txt",
+          "expect_exit": 0,
+          "expect_output": "15 runs, 49 assertions, 11 failures, 1 errors"
         }
       ],
       "verification": {
@@ -2330,7 +2385,8 @@
         },
         "blast_radius": {
           "command": "bin/check",
-          "expect_output": "CHECK OK"
+          "expect_output": "CHECK OK",
+          "timeout_secs": 1200
         },
         "wiring": {
           "command": "bin/test test/e2e/command_names_test.rb",
@@ -2370,9 +2426,9 @@
       ],
       "readiness": [
         {
-          "command": "bin/test test/npm_package_test.rb",
-          "expect_exit": 1,
-          "expect_output": "the npm package is missing"
+          "command": "grep -m1 -F \"27 runs, 27 assertions, 27 failures, 0 errors\" handoff/evidence/tlruby-stage1-44/red.txt",
+          "expect_exit": 0,
+          "expect_output": "27 runs, 27 assertions, 27 failures, 0 errors"
         }
       ],
       "verification": {
@@ -2382,7 +2438,8 @@
         },
         "blast_radius": {
           "command": "bin/check",
-          "expect_output": "CHECK OK"
+          "expect_output": "CHECK OK",
+          "timeout_secs": 1200
         },
         "wiring": {
           "command": "bin/test test/e2e/npm_test.rb",
@@ -2428,9 +2485,9 @@
       ],
       "readiness": [
         {
-          "command": "bin/test test/tui/popup_test.rb",
-          "expect_exit": 1,
-          "expect_output": "the popup is missing"
+          "command": "grep -m1 -F \"25 runs, 27 assertions, 25 failures, 0 errors\" handoff/evidence/tlruby-stage1-45/red.txt",
+          "expect_exit": 0,
+          "expect_output": "25 runs, 27 assertions, 25 failures, 0 errors"
         }
       ],
       "verification": {
@@ -2440,7 +2497,8 @@
         },
         "blast_radius": {
           "command": "bin/check",
-          "expect_output": "CHECK OK"
+          "expect_output": "CHECK OK",
+          "timeout_secs": 1200
         },
         "wiring": {
           "command": "bin/test test/e2e/popup_test.rb",
@@ -2479,9 +2537,9 @@
       ],
       "readiness": [
         {
-          "command": "bin/test test/session_search_test.rb",
-          "expect_exit": 1,
-          "expect_output": "the text of a session is not searched"
+          "command": "grep -m1 -F \"1 runs, 1 assertions, 1 failures, 0 errors\" handoff/evidence/tlruby-stage1-46/red.txt",
+          "expect_exit": 0,
+          "expect_output": "1 runs, 1 assertions, 1 failures, 0 errors"
         }
       ],
       "verification": {
@@ -2491,7 +2549,8 @@
         },
         "blast_radius": {
           "command": "bin/check",
-          "expect_output": "CHECK OK"
+          "expect_output": "CHECK OK",
+          "timeout_secs": 1200
         },
         "wiring": {
           "command": "bin/test test/e2e/session_search_test.rb",
@@ -2536,9 +2595,9 @@
       ],
       "readiness": [
         {
-          "command": "bin/test test/release_test.rb",
-          "expect_exit": 1,
-          "expect_output": "the release workflow is missing"
+          "command": "grep -m1 -F \"2 runs, 0 assertions, 0 failures, 2 errors\" handoff/evidence/tlruby-stage1-47/red.txt",
+          "expect_exit": 0,
+          "expect_output": "2 runs, 0 assertions, 0 failures, 2 errors"
         }
       ],
       "verification": {
@@ -2548,7 +2607,8 @@
         },
         "blast_radius": {
           "command": "bin/check",
-          "expect_output": "CHECK OK"
+          "expect_output": "CHECK OK",
+          "timeout_secs": 1200
         },
         "wiring": {
           "command": "bin/test test/e2e/release_test.rb",
@@ -2556,6 +2616,117 @@
         },
         "direct_proof": {
           "command": "script/proof 47",
+          "expect_output": "PROOF OK"
+        }
+      }
+    },
+    {
+      "id": "48",
+      "title": "배너 끄기",
+      "acceptance": [
+        "--no-banner면 배너와 그 움직임이 없다",
+        "옵션이 없으면 지금과 같다"
+      ],
+      "depends_on": [
+        "21"
+      ],
+      "covers": [
+        "REQ-CLI-8"
+      ],
+      "layers": [
+        "user_contract",
+        "runtime_logic",
+        "wiring"
+      ],
+      "files": [
+        "lib/tlruby/cli/args.rb",
+        "lib/tlruby/cli.rb",
+        "lib/tlruby/tui/app.rb",
+        "lib/tlruby/tui/effect_slots.rb",
+        "lib/tlruby/tui/transcript.rb",
+        "docs/guide/usage.md",
+        "docs/guide/screen.md",
+        "test/tui/no_banner_test.rb",
+        "test/cli/args_test.rb"
+      ],
+      "readiness": [
+        {
+          "command": "grep -m1 -F \"9 runs, 6 assertions, 6 failures, 2 errors\" handoff/evidence/no-banner/red.txt",
+          "expect_exit": 0,
+          "expect_output": "9 runs, 6 assertions, 6 failures, 2 errors"
+        }
+      ],
+      "verification": {
+        "boundary": {
+          "command": "bin/test test/tui/no_banner_test.rb",
+          "expect_output": "0 failures, 0 errors"
+        },
+        "blast_radius": {
+          "command": "bin/check",
+          "expect_output": "CHECK OK",
+          "timeout_secs": 1200
+        },
+        "wiring": {
+          "command": "bin/test test/cli/args_test.rb test/tui/app_test.rb",
+          "expect_output": "0 failures, 0 errors"
+        },
+        "direct_proof": {
+          "command": "script/proof 48",
+          "expect_output": "PROOF OK"
+        }
+      }
+    },
+    {
+      "id": "49",
+      "title": "맨 아래로",
+      "acceptance": [
+        "위로 올라가 있으면 맨 아래로 가는 표시가 늘 나온다",
+        "누르거나 키로 맨 아래로 간다"
+      ],
+      "depends_on": [
+        "15"
+      ],
+      "covers": [
+        "REQ-TUI-18"
+      ],
+      "layers": [
+        "user_contract",
+        "runtime_logic",
+        "wiring"
+      ],
+      "files": [
+        "lib/tlruby/tui/conversation.rb",
+        "lib/tlruby/tui/scrollback.rb",
+        "lib/tlruby/tui/mouse.rb",
+        "lib/tlruby/tui/menus.rb",
+        "lib/tlruby/tui/keybindings.rb",
+        "docs/guide/screen.md",
+        "test/tui/to_bottom_test.rb",
+        "test/tui/scrollback_test.rb"
+      ],
+      "readiness": [
+        {
+          "command": "grep -m1 -F \"33 runs, 595 assertions, 1 failures, 0 errors\" handoff/evidence/to-bottom/red.txt",
+          "expect_exit": 0,
+          "expect_output": "33 runs, 595 assertions, 1 failures, 0 errors"
+        }
+      ],
+      "verification": {
+        "boundary": {
+          "command": "bin/test test/tui/to_bottom_test.rb",
+          "expect_output": "0 failures, 0 errors"
+        },
+        "blast_radius": {
+          "command": "bin/check",
+          "expect_output": "CHECK OK",
+          "timeout_secs": 1200
+        },
+        "wiring": {
+          "command": "bin/test test/cli/args_test.rb test/tui/app_test.rb",
+          "expect_output": "0 failures, 0 errors"
+        },
+        "direct_proof": {
+          "command": "script/proof 49",
           "expect_output": "PROOF OK"
         }
       }

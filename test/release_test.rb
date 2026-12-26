@@ -103,7 +103,7 @@ class ReleaseTest < Minitest::Test
   end
 
   def test_ships_the_documents_and_no_file_of_the_work_on_tlruby
-    pages = ["README.md", *Dir["docs/guide/*.md", base: ROOT]]
+    pages = ["README.md", *Dir[File.join("docs", "guide", "*.md"), base: ROOT]]
 
     assert_operator pages.size, :>, 1, "there is no user guide"
     assert_empty pages - packaged, "these pages are not in the gem"

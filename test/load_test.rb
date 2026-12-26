@@ -103,6 +103,34 @@ class LoadTest < Minitest::Test
                     TLRuby::TUI::TodoEditor], out.split, out
   end
 
+  # Compiled code is most of what tlruby holds: what a start only names, and no
+  # run of a usual session calls, is read when it is first used. Each file that
+  # names one is read alone too, so that the name is there for it.
+  def test_the_start_reads_no_code_of_what_it_only_names
+    script = <<~'RUBY'
+      require ARGV.fetch(0) + "/tlruby"
+      %w[tui/app cli/live cli/live_sessions llm/plugin tools/read].each do |file|
+        require ARGV.fetch(0) + "/tlruby/" + file
+      end
+      late = %r{/tlruby/(llm/openai_\w+|session/(details|list|export|export/page|migrate)|tui/(unwrap|checklist)|
+                         settings_edit|image|trash|plain_front_matter)\.rb\z}x
+      puts $LOADED_FEATURES.grep(late).size
+      puts TLRuby::LLM::OpenAIResponses.name, TLRuby::LLM::OpenAICompletions.name, TLRuby::LLM::OpenAIClient.name,
+           TLRuby::LLM::OpenAIModels.name, TLRuby::Session::Details.name, TLRuby::Session::List.name,
+           TLRuby::Session::Export.name, TLRuby::Session::Migrate.name, TLRuby::TUI::Unwrap.name,
+           TLRuby::TUI::Checklist.name, TLRuby::SettingsEdit.name, TLRuby::Image.name, TLRuby::Trash.name,
+           TLRuby::PlainFrontMatter.name
+    RUBY
+    env = { "BUNDLE_GEMFILE" => File.join(ProjectCopy::ROOT, "Gemfile") }
+    out, status = Open3.capture2e(env, RbConfig.ruby, "-rbundler/setup", "-e", script, LIB)
+
+    assert_predicate status, :success?, out
+    assert_equal %w[0 TLRuby::LLM::OpenAIResponses TLRuby::LLM::OpenAICompletions TLRuby::LLM::OpenAIClient
+                    TLRuby::LLM::OpenAIModels TLRuby::Session::Details TLRuby::Session::List TLRuby::Session::Export
+                    TLRuby::Session::Migrate TLRuby::TUI::Unwrap TLRuby::TUI::Checklist TLRuby::SettingsEdit
+                    TLRuby::Image TLRuby::Trash TLRuby::PlainFrontMatter], out.split, out
+  end
+
   # A require inside a method runs only when the method does.
   def test_no_file_under_lib_names_another_one_by_the_load_path
     named = Dir[File.join(LIB, "**/*.rb")].flat_map do |file|
