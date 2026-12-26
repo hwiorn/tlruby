@@ -118,6 +118,37 @@ class ConversationWiringTest < Minitest::Test
     assert_empty differing
   end
 
+  # A sequence goes as a whole from the row, which stays short, and leaves a
+  # mark. What it held may be all that a command does: the opened call shows
+  # every character, and none of it is obeyed.
+  def test_a_tool_title_marks_what_it_leaves_out_and_the_opened_call_shows_all
+    screen = Screened.new
+    screen.start_tool("c1", "bash", { "command" => "true \e]0;x; rm x\a \e[1mz\u009b\r" })
+    screen.end_tool
+    screen.settle
+
+    assert screen.shows?("$ true <U+001B…> <U+001B…>z<U+009B><U+000D>"), screen.text
+    refute screen.shows?("rm x"), screen.text
+    screen.key("o", :ctrl)
+    screen.settle
+
+    assert screen.shows?("$ true <U+001B>]0;x; rm x<U+0007> <U+001B>[1mz<U+009B><U+000D>"), screen.text
+  end
+
+  def test_the_opened_call_of_several_lines_numbers_them_too
+    screen = Screened.new
+    screen.start_tool("c1", "bash", { "command" => "printf '\e[2J'\r\necho done" })
+    screen.end_tool
+    screen.settle
+    screen.key("o", :ctrl)
+    screen.settle
+
+    assert screen.shows?("$ printf '<U+001B…>' …"), screen.text
+    assert screen.shows?("$ printf '<U+001B>[2J'"), screen.text
+    assert screen.shows?("echo done"), screen.text
+    refute screen.shows?("<U+000D>"), screen.text
+  end
+
   def test_page_up_and_down_and_both_ends_show_their_place
     screen = long_conversation
     assert screen.shows?("entry 099")

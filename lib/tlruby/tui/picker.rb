@@ -122,6 +122,9 @@ module TLRuby
         @selected = @matches.index { |item, _| item.equal?(kept) } || 0
       end
 
+      # Whether what is typed is searched for, and answers nothing.
+      def takes_text? = @search
+
       # A typed character or a paste. :chosen when it is an item's key.
       def type(text)
         return answer(text) unless @search

@@ -72,6 +72,7 @@ module TLRuby
       def add: (Array[Item] items) -> void
       def replace: (Array[Item] items) -> void
       def select: (untyped value) -> bool # untyped: as Item#value
+      def takes_text?: () -> bool
       def type: (String text) -> outcome
       def perform: (String action) -> outcome?
       def resize: (Integer width, Integer height) -> void

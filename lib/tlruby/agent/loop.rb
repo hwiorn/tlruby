@@ -113,6 +113,8 @@ module TLRuby
         @declined = false
         # The limits met in a row without an answer in between.
         @stalls = 0
+        # A summary may have taken what the next request has to say again.
+        @summarized = false
         # What ends the run when a limit stopped a summary.
         @summary_stop = nil #: Verdict?
         @spent = Usage::Tally.new
@@ -446,13 +448,24 @@ module TLRuby
         @messages = compactor.messages
         @first = @messages.size
         @sent = nil
+        @summarized = true
         @guard.summarized
+      end
+
+      # Behind all the summary left, so that nothing sent before it moves.
+      def say_facts_again(emit)
+        return unless @summarized
+
+        @summarized = false
+        note = @notes.again(@messages)
+        add(note, emit) if note
       end
 
       # The reply of a turn, asked for once more after a summary when it did not
       # fit the model.
       def settle_within_window(signal, emit)
         loop do
+          say_facts_again(emit)
           reply, stopped = settle(signal, emit)
           return [reply, stopped] if stopped
 

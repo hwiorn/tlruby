@@ -38,6 +38,10 @@ module TLRuby
       # What stands for a cell of stone without 24 bit colour: the first shade
       # whose level its light does not pass.
       PLAIN_SHADES = [[0.27, "░"], [0.42, "▒"], [0.55, "▓"], [1.0, "█"]].freeze #: Array[[Float, String]]
+      # The most spans of the stone that are kept, many times what a gem of
+      # the largest size brings in a pass.
+      KEPT_SPANS = 20_000
+      @spans = {} #: Hash[[String, Array[Integer]?, Array[Integer]?, Integer], Ratatui::Span]
       # The name in half cells, two rows of this to a row of the screen.
       LETTERS = [
         "    #           #        ",
@@ -267,7 +271,7 @@ module TLRuby
         art.grid.each_slice(2).with_index.map do |(top, bottom), row|
           upper = lit(top.to_a, row * 2, columns, height, centre)
           lower = lit(bottom || Array.new(columns), (row * 2) + 1, columns, height, centre)
-          runs(truecolor ? painted(art.colors(upper), art.colors(lower)) : carved(upper, lower), truecolor)
+          truecolor ? painted(art.colors(upper), art.colors(lower)) : runs(carved(upper, lower))
         end
       end
 
@@ -278,57 +282,75 @@ module TLRuby
 
         slant = (y + 0.5) / height * DEPTH * GLINT_SLANT
         # Where a cell is further from the glint than this it gets no light
-        # that would show.
+        # that would show, and only the columns about the glint are gone over.
         reach = GLINT_WIDTH * 3
-        values.map.with_index do |value, x|
-          next unless value
+        middle = ((centre - slant + 1) * columns / 2) - 0.5
+        half = reach * columns / 2
+        glinting = values.dup
+        [(middle - half).floor, 0].max.to_i.upto([(middle + half).ceil, columns - 1].min.to_i) do |x|
+          value = values[x] or next
 
           off = ((x + 0.5) / columns * 2) - 1 + slant - centre
-          off.abs < reach ? value + (GLINT_LIGHT * Math.exp(-((off / GLINT_WIDTH)**2))) : value
+          glinting[x] = value + (GLINT_LIGHT * Math.exp(-((off / GLINT_WIDTH)**2))) if off.abs < reach
         end
+        glinting
       end
 
-      # A row of cells, each its character and the colours of front and back,
-      # from the colours of the upper and the lower halves.
+      # A row of the gem from the colours of the upper and the lower halves of
+      # its cells. Cells that look the same, one after another, are one span.
       def self.painted(tops, bottoms)
-        tops.zip(bottoms).map do |top, bottom|
-          next ["▀", top, bottom] if top
+        spans = [] #: Array[Ratatui::Span]
+        from = 0
+        1.upto(tops.size) do |x|
+          top = tops[from]
+          bottom = bottoms[from]
+          next if x < tops.size && tops[x] == top && bottoms[x] == bottom
 
-          bottom ? ["▄", bottom, nil] : [" ", nil, nil]
+          spans << half_blocks(top, bottom, x - from)
+          from = x
         end
+        spans
       end
 
-      # The same without 24 bit colour, where shades of one character show the
-      # facets, also on a terminal that shows no colour at all. A cell that is
-      # stone in one half only is one shade sparser, which softens the outline.
+      def self.half_blocks(top, bottom, count)
+        return span("▀", top, bottom, count) if top
+
+        bottom ? span("▄", bottom, nil, count) : span(" ", nil, nil, count)
+      end
+
+      # The characters of the same without 24 bit colour, where shades of one
+      # character show the facets, also on a terminal that shows no colour at
+      # all. A cell that is stone in one half only is one shade sparser, which
+      # softens the outline.
       def self.carved(tops, bottoms)
         tops.zip(bottoms).map do |top, bottom|
-          next [" ", nil, nil] unless top || bottom
+          next " " unless top || bottom
 
           light = [top, bottom].compact.sum / [top, bottom].compact.size
           place = PLAIN_SHADES.index { |level, _| light <= level } || (PLAIN_SHADES.size - 1)
           place = (place - 1).clamp(0, PLAIN_SHADES.size - 1) unless top && bottom
-          [PLAIN_SHADES.fetch(place).last.to_s, nil, nil]
+          PLAIN_SHADES.fetch(place).last.to_s
         end
       end
 
-      # Cells that look the same, one after another, as one span.
-      def self.runs(cells, truecolor)
-        spans = [] #: Array[Ratatui::Span]
-        count = 0
-        cells.each_with_index do |cell, x|
-          count += 1
-          next if cell == cells[x + 1]
+      # Characters that are the same, one after another, as one span.
+      def self.runs(glyphs)
+        glyphs.chunk_while { |one, two| one == two }.map { |same| span(same.fetch(0), nil, nil, same.size) }
+      end
 
-          glyph, front, back = cell
+      # +count+ cells of +glyph+ in the colours +front+ and +back+; a shade with
+      # no colour of its own takes the one of the letters. A span made is kept:
+      # the glint brings the same cells back every few seconds, and a span costs
+      # far more to make, and to collect, than to find.
+      def self.span(glyph, front, back, count)
+        @spans.clear if @spans.size >= KEPT_SPANS
+        @spans[[glyph, front, back, count]] ||= begin
           style = Ratatui::Style.new
-          style = style.fg(Ratatui::Color.rgb(front.fetch(0), front.fetch(1), front.fetch(2))) if front
-          style = style.bg(Ratatui::Color.rgb(back.fetch(0), back.fetch(1), back.fetch(2))) if back
-          style = style.fg(Ratatui::Color.named(Theme::LETTERS)) unless truecolor || glyph == " "
-          spans << Ratatui::Span.styled(glyph.to_s * count, style)
-          count = 0
+          style = style.fg(rgb(front)) if front
+          style = style.bg(rgb(back)) if back
+          style = style.fg(Ratatui::Color.named(Theme::LETTERS)) unless front || glyph == " "
+          Ratatui::Span.styled(glyph * count, style)
         end
-        spans
       end
 
       # The name, in shades of the gem that read on the background.
@@ -375,8 +397,8 @@ module TLRuby
 
       def self.cells(text) = Ratatui::Span.raw(text).width
 
-      private_class_method :moves?, :following, :large, :small, :centred, :stone, :lit, :painted, :carved,
-                           :runs, :wordmark, :rgb, :cut, :ending, :head, :cells
+      private_class_method :moves?, :following, :large, :small, :centred, :stone, :lit, :painted, :half_blocks,
+                           :carved, :runs, :span, :wordmark, :rgb, :cut, :ending, :head, :cells
     end
   end
 end
