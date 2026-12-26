@@ -1,0 +1,20 @@
+# REQ-JOB-1
+default owned-background-command: When the model starts an approved server or long test in the background → return its job number and private output path immediately, keep the conversation usable, report completion and terminate remaining owned groups when tlruby exits.
+
+# REQ-JOB-2
+default protected-task-inspector: When /tasks opens during or after work → show grouped status and elapsed time, open searchable live command output or the timer details, stop only the selected task and retain finished rows with reasons.
+
+# REQ-JOB-3
+default single-owner-command-promotion: When Ctrl+B is pressed during a model command or its default 120-second or selected positive deadline up to 600 seconds expires → continue that same process in the background and return the reason, number and output location; with background disabled, stop it at the deadline instead.
+
+# REQ-JOB-4
+default session-bound-command-completion: When a background command finishes → deliver one bounded exit-code and tail notification to the owning conversation, waking an idle agent or joining its next request when busy.
+
+# REQ-TIMER-1
+default one-shot-task-wake: When the model schedules a one-shot timer and rests → keep input usable without model polling, then start work from its saved task once at the deadline with a visible timer cause.
+
+# REQ-TIMER-2
+default confirm-reopened-timers: When real time passes during suspension or tlruby closes with pending timers → fire overdue timers once after a live resume, but on reopening list remaining work and require explicit confirmation before rearming.
+
+# REQ-TIMER-3
+default bounded-unattended-task-wakes: When timers wait or unattended restarts reach twenty → show remaining time and task in /tasks, allow individual cancellation, and visibly stop further automatic starts until real user input.
