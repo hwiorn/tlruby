@@ -32,6 +32,9 @@ class PTYScreen
   # The same with job control, for a command that stops itself.
   JOB_SHELL = 'set -m; stty -g; "$@"; echo STOPPED; stty -g; read line; fg >/dev/null; ' \
               'echo "EXIT $?"; stty -g; echo DONE; read line'
+  # The bit of BSD's local flags that the kernel keeps for itself: set on a
+  # return to canonical mode, cleared with the next input. No program sets it.
+  BSD_PENDIN = 0x2000_0000
 
   # How a cell is drawn: colours are nil (the terminal's own), a palette number
   # or [red, green, blue].
@@ -250,6 +253,17 @@ class PTYScreen
 
   attr_reader :pid
 
+  # The shell that runs +script+. The bash of macOS sees a job stop only when it
+  # is interactive (Apple's jobs.c asks wait for stops by interactive_shell),
+  # and an interactive bash puts the terminal's settings back by itself, which
+  # would hide what the command left. So job control is dash's there, which
+  # does neither.
+  def self.shell_command(script, platform = RUBY_PLATFORM)
+    return ["/bin/dash", "-c", script] if platform.include?("darwin") && script.start_with?("set -m")
+
+    ["bash", "--norc", "--noprofile", "-c", script]
+  end
+
   # Runs +argv+ with +env+ in +chdir+, under +shell+ when one is given, and
   # yields the screen.
   def self.run(argv, env:, cols: COLS, rows: ROWS, chdir: Dir.pwd, terminal: :kitty, shell: SHELL)
@@ -271,7 +285,7 @@ class PTYScreen
     @changed = Thread::ConditionVariable.new
     @writing = Thread::Mutex.new
     @done = false
-    command = shell ? ["bash", "--norc", "--noprofile", "-c", shell, "bash", *argv] : argv
+    command = shell ? [*PTYScreen.shell_command(shell), "bash", *argv] : argv
     sized = "stty cols #{Integer(cols)} rows #{Integer(rows)}; cd \"$0\" && exec \"$@\""
     @reader, @writer, @pid = PTY.spawn(env, "sh", "-c", sized, chdir, *command)
     @thread = Thread.new { read }
@@ -364,11 +378,19 @@ class PTYScreen
     end
   end
 
+  # Every `stty -g` printed so far, to compare: GNU stty writes numbers with
+  # colons between, BSD stty (macOS) "gfmt1:" and names with values.
+  def settings
+    output.scan(/^(?:[0-9a-f]+(?::[0-9a-f]+){10,}|gfmt1:[a-z0-9=:]+)\r?$/).map do |line|
+      line.strip.sub(/(?<=:lflag=)\h+/) { |flags| (flags.hex & ~BSD_PENDIN).to_s(16) }
+    end
+  end
+
   # The terminal is as the command found it: the shell can be used at once.
   def restored?
-    settings = output.scan(/^[0-9a-f]+(?::[0-9a-f]+){10,}\r?$/).map(&:strip)
-    !alternate? && cursor_visible? && !paste? && keyboard_pushes.zero? && settings.size >= 2 &&
-      settings.first == settings.last
+    found = settings
+    !alternate? && cursor_visible? && !paste? && keyboard_pushes.zero? && found.size >= 2 &&
+      found.first == found.last
   end
 
   def state

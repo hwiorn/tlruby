@@ -364,7 +364,7 @@ module TLRuby
           @cursor = nil
           @before = ""
           @shown = MARK
-          super(title, -> { @shown }, keys: keys, effects: effects, mouse: mouse)
+          super(title, -> { @shown }, keys: keys, effects: effects, mouse: mouse, &nil)
         end
 
         def draw(frame, height)

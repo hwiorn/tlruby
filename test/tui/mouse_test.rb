@@ -639,7 +639,7 @@ class MouseWheelTest < Minitest::Test
 
   # From Pi.
   def test_a_faster_wheel_moves_more_lines
-    wheel = TLRuby::TUI::Wheel.new
+    wheel = TLRuby::TUI::Wheel.new(accelerate: true)
     assert_equal [1, 1, 1, 1], turns(wheel, [0, 150, 300, 450])
     assert_equal [1, 2, 2, 2], turns(wheel, [1000, 1050, 1100, 1150])
     assert_equal [1, 5, 5, 5], turns(wheel, [2000, 2020, 2040, 2060])
@@ -648,12 +648,12 @@ class MouseWheelTest < Minitest::Test
 
   # From Pi: bursts, direction changes, pauses and carried fractions.
   def test_bursts_turns_back_and_pauses_start_over
-    assert_equal [1, 1, 1, 1], turns(TLRuby::TUI::Wheel.new, [0, 3, 6, 9])
-    wheel = TLRuby::TUI::Wheel.new
+    assert_equal [1, 1, 1, 1], turns(TLRuby::TUI::Wheel.new(accelerate: true), [0, 3, 6, 9])
+    wheel = TLRuby::TUI::Wheel.new(accelerate: true)
     assert_equal [1, 5, 5], turns(wheel, [0, 20, 40])
     assert_equal [1], turns(wheel, [60], -1)
     assert_equal [1, 5], turns(wheel, [500, 520])
-    assert_equal [1, 2, 3, 2, 3], turns(TLRuby::TUI::Wheel.new, [0, 40, 80, 120, 160])
+    assert_equal [1, 2, 3, 2, 3], turns(TLRuby::TUI::Wheel.new(accelerate: true), [0, 40, 80, 120, 160])
   end
 
   def test_many_events_move_the_view_once

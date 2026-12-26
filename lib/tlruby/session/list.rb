@@ -94,7 +94,7 @@ module TLRuby
       # id, or the exact name of a session of this folder. An id is looked up as
       # --session looks it up, but one that several sessions fit is refused.
       def self.find(argument, home:, cwd:, folder: nil, agent: nil)
-        return file_at(argument, cwd) if argument.match?(Store::PATH)
+        return file_at(argument, cwd) if argument.b.match?(Store::PATH)
 
         # As in Store.find, a folder the user chose holds the sessions of every
         # directory, and only those of this one count.
@@ -219,7 +219,8 @@ module TLRuby
       # When the session of +path+ was made, as Pi names its files: from the
       # name, else from the header, else the time of the last change.
       def made(path, modified)
-        named = File.basename(path)[MADE]
+        # A name need not be UTF-8, so it is matched as bytes.
+        named = File.basename(path).b[MADE]
         return named if named
 
         stamp = header(File.binread(path, Store::HEADER_LIMIT).to_s)&.fetch("timestamp", nil)

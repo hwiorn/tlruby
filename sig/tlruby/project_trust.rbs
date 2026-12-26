@@ -2,8 +2,6 @@ module TLRuby
   # Whether the user trusts a folder's own skills and prompt templates, kept in
   # the user's folder in the format of Pi's trust.json.
   class ProjectTrust
-    LOCK_TRIES: Integer
-    LOCK_PAUSE: Float
     KINDS: Array[Symbol]
 
     class Unreadable < StandardError
@@ -41,7 +39,6 @@ module TLRuby
     def remember: (String cwd, bool value) -> Answer
     def read: (String file) -> Hash[String, bool?]
     def parse: (String file, String text) -> Hash[String, bool?]
-    def locked: (String file) { () -> void } -> void
     def replace: (String file, Hash[String, bool?] data) -> void
     def canonical: (String cwd) -> String
   end
