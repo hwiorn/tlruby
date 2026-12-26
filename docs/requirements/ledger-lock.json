@@ -18,10 +18,10 @@
       "approval": "SPECCHG-20261226-BACKGROUND-LIKE-CLAUDE"
     },
     "docs/requirements/2026-12-24-tlruby-stage1.ledger.json": {
-      "bytes": 303384,
+      "bytes": 309560,
       "kind": "ledger",
-      "sha256": "3db6500a1622caec66a9b1e09367a889b61b1396ce1794a565383c18032d9973",
-      "updated_at": "2026-12-26T01:08:46Z",
+      "sha256": "696565a16c1b4d71c47f448513542de6ac0e7d6b8a35f0dcba63b410191979e2",
+      "updated_at": "2026-12-26T01:13:49Z",
       "writer_action": "apply",
       "approval": null
     },
