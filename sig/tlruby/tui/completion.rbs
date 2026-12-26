@@ -12,6 +12,7 @@ module TLRuby
       @dismissed: [String, [Integer, Integer]]?
       @width: Integer
       @height: Integer
+      @tallest: Integer
 
       attr_reader picker: Picker?
 
@@ -19,6 +20,7 @@ module TLRuby
       def resize: (Integer width, Integer height) -> void
       def update: (Editor editor) -> void
       def close: () -> nil
+      def rows: (Integer width, Integer room) -> Array[Array[Picker::run | Cells::run]]
       def perform: (String action, Editor editor) -> outcome?
 
       private

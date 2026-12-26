@@ -41,8 +41,22 @@ module TLRuby
         picker
       end
 
+      # What each thinking level means.
+      THINKING = {
+        "off" => "Answers without thinking first",
+        "minimal" => "The least thinking, for the fastest answers",
+        "low" => "A little thinking, for simple tasks",
+        "medium" => "A balance of speed and care",
+        "high" => "Thinks longer, for harder problems",
+        "xhigh" => "Thinks even longer, so answers come later",
+        "max" => "As much thinking as the model allows"
+      }.freeze
+
       def self.thinking(levels, current: nil)
-        items = levels.map { |level| Picker::Item.new(value: level, title: level, marks: level == current ? ["✓"] : []) }
+        items = levels.map do |level|
+          Picker::Item.new(value: level, title: level, description: THINKING.fetch(level, ""),
+                           marks: level == current ? ["✓"] : [])
+        end
         Picker.new(items, heading: "Thinking level", search: false, selected: levels.index(current) || 0)
       end
 

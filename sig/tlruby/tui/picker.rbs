@@ -11,10 +11,12 @@ module TLRuby
         attr_reader key: String?
         attr_reader search: String?
         attr_reader lead: String
+        attr_reader about: Explanation::About?
 
         # untyped: what a list's items stand for is its caller's own.
         def initialize: (value: untyped, title: String, ?description: String, ?marks: Array[String], ?key: String?,
-                         ?search: String?, ?lead: String) -> void # value: see attr_reader
+                         ?search: String?, ?lead: String,
+                         ?about: Explanation::About?) -> void # value: see attr_reader
         def searched: () -> String
       end
 
@@ -88,6 +90,7 @@ module TLRuby
       def search_again: () -> :handled
       def refilter: () -> void
       def label_width: (Item item) -> Integer
+      def widest_start: (String text) -> Integer
       def step: (Integer by) -> :handled
       def go: (Integer place) -> :handled
     end

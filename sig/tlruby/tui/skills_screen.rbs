@@ -5,7 +5,6 @@ module TLRuby
       SKILLS_OFF: String
 
       @offered: Array[^() -> void]
-      @others: Array[String]
       @shadowed: Array[String]
 
       def open_skills: () -> void
@@ -15,9 +14,15 @@ module TLRuby
       def go_on: (Array[Array[String | Paste::found]] prompts) -> void
       def ask_trust: (Array[Array[String | Paste::found]] prompts) -> bool
       def offer_resources: () -> void
+      def offer_templates: (PromptTemplates templates) -> Array[(^() -> void)?]
+      def offer_skills: (Skills skills) -> Array[(^() -> void)?]
+      def offer: (String name, String long, origin: Symbol, path: String, replaces: bool, source: Commands::source,
+                  description: String, hint: String) -> (^() -> void)?
+      def from_home: (String path) -> String
+      def name_clashes: (PromptTemplates templates, Skills skills) -> void
+      def replacements: (PromptTemplates templates, Skills skills) -> Array[String]
       def taken: () -> (^(String) -> bool)
-      def offer: (String name, String path, description: String, hint: String,
-                  source: Commands::source) -> (^() -> void)?
+      def long_only: () -> (^(String) -> bool)
       def expanded: (String marked) -> String?
       def skills_closed: (CLI::Live live, SkillManager manager) -> void
     end

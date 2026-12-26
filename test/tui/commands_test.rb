@@ -52,7 +52,7 @@ class CommandListTest < Minitest::Test
     assert_equal %w[model tree thinking export copy name usage status skills hooks theme fork rewind new compact resume
                     quit],
                  listed, "the command list did not open"
-    assert_includes @completion.picker.rows.first.map(&:first).join, "<provider/model> — Select model"
+    assert_includes @completion.picker.rows.first.map(&:first).join, "<provider/model> — Choose the model"
   end
 
   def test_commands_of_skills_templates_and_mods_are_in_the_same_list

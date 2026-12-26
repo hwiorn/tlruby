@@ -6,6 +6,8 @@
 # packages/tui/src/autocomplete.ts at 9d2e941), MIT License, Copyright (c) 2026
 # Earendil Inc. See NOTICE.
 
+require_relative "../command_names"
+require_relative "explanation"
 require_relative "../fuzzy"
 require_relative "history"
 require_relative "picker"
@@ -16,22 +18,30 @@ module TLRuby
     # alike. Whoever adds one gets a disposer that takes it back.
     class Commands
       # What a command's name is made of.
-      NAME = /\A[^[:space:][:cntrl:]]+\z/
+      NAME = CommandNames::NAME
       # The sources whose commands may have no block: such a line is sent as
       # text, and expanded on the way.
       TEXT_SOURCES = %i[skill template].freeze #: Array[source]
 
       # One command.
       class Command
-        # @dynamic name, description, argument_hint, source, completions, run, item
+        # @dynamic name, description, argument_hint, source, completions, run, item, also
         attr_reader :name, :description, :argument_hint, :source, :completions, :run
+
+        # The long name that calls it too, under which it is not listed.
+        attr_reader :also
 
         # The command as the list of suggestions shows it, made when it is added
         # so that no key has to make hundreds of them.
         attr_reader :item
 
-        def initialize(name:, description:, argument_hint:, source:, arguments:, during_run:, completions:, run:)
+        def initialize(name:, description:, argument_hint:, source:, arguments:, during_run:, completions:, run:,
+                       also:, from: nil, file: nil, kind: nil, replaces: nil)
           @name = name
+          @from = from
+          @file = file
+          @kind = kind
+          @also = also
           @description = description
           @argument_hint = argument_hint
           @source = source
@@ -39,7 +49,7 @@ module TLRuby
           @during_run = during_run
           @completions = completions
           @run = run
-          @item = Picker::Item.new(value: name, title: name, description: summary)
+          @item = Picker::Item.new(value: name, title: name, description: summary, about: about(replaces))
         end
 
         # Whether a line may give it an argument; one that does is otherwise
@@ -48,11 +58,40 @@ module TLRuby
 
         def during_run? = @during_run
 
-        def summary = argument_hint.empty? ? description : "#{argument_hint} — #{description}"
+        def summary
+          listed = @from ? "(#{@from}) #{description}" : description
+          argument_hint.empty? ? listed : "#{argument_hint} — #{listed}"
+        end
 
-        # What Pi also matches a skill by: its name without "skill:".
-        def bare_name = name.delete_prefix("skill:")
+        # What Pi also matches a skill by: its name without "skill:", and a
+        # template's without "prompt:".
+        def bare_name = name.sub(/\A(?:skill|prompt|tlruby):/, "")
+
+        # Whether a template or a skill may take its name.
+        def replaceable? = source == :builtin && CommandNames::REPLACEABLE.include?(name)
+
+        # The same command under +name+, for one whose own name was taken.
+        def renamed(name)
+          Command.new(name: name, description: description, argument_hint: argument_hint, source: source,
+                      arguments: @arguments, during_run: @during_run, completions: completions, run: run, also: nil)
+        end
+
+        private
+
+        # What is told under the list: what it is, how to call it, what it
+        # replaced and the file it is from.
+        def about(replaces)
+          call = ["/#{name}", argument_hint].reject(&:empty?).join(" ")
+          place = [@kind || KINDS.fetch(source), call, replaces && "replaces #{replaces}", @file].compact.join(" · ")
+          Explanation::About.new(text: description, place: place)
+        end
       end
+
+      KINDS = { builtin: "built-in", skill: "skill", template: "prompt template",
+                mod: "from a mod" }.freeze #: Hash[source, String]
+
+      # What a built-in command is always called by too.
+      OWN = CommandNames::OWN.delete_prefix("/")
 
       # +notice+ is called with the text and the kind of what the user should be
       # told. +failed+ writes down a command's error and returns what goes after
@@ -69,24 +108,44 @@ module TLRuby
       # :skill, :template or :mod. +completions+ answers what has been typed of
       # an argument with Picker items whose values are whole arguments. +run+ is
       # given the argument, "" for none. A skill or a template has no +run+: its
-      # line is text.
+      # line is text. +also+ is the long name that calls one listed under its
+      # short name. With +replaces+ it takes the name of a command that may be
+      # replaced, which is then listed as "tlruby:name". +from+, +kind+ and
+      # +file+ say where a skill or a template comes from.
       def add(name, description:, argument_hint: "", source: :mod, arguments: true, during_run: true,
-              completions: nil, &run)
+              completions: nil, also: nil, replaces: false, from: nil, kind: nil, file: nil, &run)
         unless name.match?(NAME)
           raise ArgumentError, "a command name has no space or control character: #{name.inspect}"
         end
-        raise ArgumentError, "a command named #{name} is already registered" if @commands.key?(name)
+        raise ArgumentError, "a command named #{name} is already registered" unless open?(name, replaces: replaces)
         raise ArgumentError, "the command #{name} needs a block" unless run || TEXT_SOURCES.include?(source)
 
+        held = @commands[name]
         command = Command.new(name: name, description: Picker.line(description),
                               argument_hint: Picker.line(argument_hint), source: source, arguments: arguments,
-                              during_run: during_run, completions: completions, run: run)
+                              during_run: during_run, completions: completions, run: run, also: also, from: from,
+                              kind: kind, file: file, replaces: (held && "/#{OWN}#{name}"))
+        @commands["#{OWN}#{name}"] = held.renamed("#{OWN}#{name}") if held
         @commands[name] = command
         @finder = nil
-        -> { remove(command) }
+        -> { remove(command, held) }
       end
 
       def taken?(name) = @commands.key?(name)
+
+      # Whether +name+ can be added: it is free, or +replaces+ is true and what
+      # has it may be replaced.
+      def open?(name, replaces: false)
+        held = @commands[name]
+        !held || (replaces && held.replaceable?)
+      end
+
+      # Whether "/name" runs something, so that no template or skill is called
+      # by it.
+      def runs?(name) = !@commands[name]&.run.nil?
+
+      # Whether the built-in command +name+ has given its name to another.
+      def replaced?(name) = @commands.key?("#{OWN}#{name}")
 
       def names = @commands.keys
 
@@ -114,10 +173,10 @@ module TLRuby
         body = line.delete_prefix("/")
         # A pattern, since a plain " " would split at any white space.
         name, argument = body.split(/ /, 2)
-        command = @commands[name.to_s]
+        command = lookup(name.to_s)
         unless command
           name, argument = body.split(/[[:space:]]+/, 2)
-          command = @commands[name.to_s]
+          command = lookup(name.to_s)
           return unless command && command.source == :template
         end
         argument = History.trim(argument.to_s)
@@ -125,9 +184,13 @@ module TLRuby
       end
 
       # The commands whose names match +typed+: the exact one first, then those
-      # that start with it, then the rest, each by how well Fuzzy finds it.
+      # that start with it, then the rest, each by how well Fuzzy finds it. None
+      # where the long name of one is typed in full, so that Enter sends it as it
+      # is and takes no other name that holds it.
       def suggest(typed)
         return @commands.values if typed.empty?
+        return [] if @commands.each_value.any? { |command| command.also == typed }
+        return [] if !@commands.key?(typed) && own(typed)
 
         wanted = typed.downcase
         found = (@finder ||= Fuzzy::Search.new(@commands.values) { |command| command.name }).filter(typed)
@@ -136,7 +199,7 @@ module TLRuby
 
       # The completions of what has been typed of an argument of +name+.
       def arguments(name, typed)
-        completions = @commands[name]&.completions
+        completions = lookup(name)&.completions
         completions ? completions.call(typed) : []
       rescue StandardError => error
         @notice.call("/#{name} could not complete: #{Picker.line(error.message)}#{@failed.call(error)}", :error)
@@ -145,10 +208,27 @@ module TLRuby
 
       private
 
-      def remove(command)
+      def lookup(name) = @commands[name] || own(name)
+
+      # The built-in command that "tlruby:name" calls while it has its own name.
+      def own(name)
+        return unless name.start_with?(OWN)
+
+        held = @commands[name.delete_prefix(OWN)]
+        held if held&.source == :builtin
+      end
+
+      # Takes +command+ back, and gives +held+, which it replaced, its name
+      # again.
+      def remove(command, held)
         return unless @commands[command.name].equal?(command)
 
-        @commands.delete(command.name)
+        if held
+          @commands.delete("#{OWN}#{command.name}")
+          @commands[command.name] = held
+        else
+          @commands.delete(command.name)
+        end
         @finder = nil
       end
 

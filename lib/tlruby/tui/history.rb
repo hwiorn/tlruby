@@ -4,6 +4,8 @@
 # interactive mode of packages/coding-agent at 9d2e941), MIT License,
 # Copyright (c) 2026 Earendil Inc. See NOTICE.
 
+require_relative "../skill_call"
+
 module TLRuby
   module TUI
     # What the user sent before, newest first and no entry twice.
@@ -13,7 +15,9 @@ module TLRuby
       # Without the space around it, as JavaScript trims it.
       def self.trim(text) = text.sub(/\A[[:space:]]+/, "").sub(/(?<![[:space:]])[[:space:]]+\z/, "")
 
-      def initialize
+      # +taken+ says whether "/name" is not the skill's of that name.
+      def initialize(taken = CommandNames::CORE)
+        @taken = taken
         @entries = [] #: Array[String]
       end
 
@@ -38,7 +42,7 @@ module TLRuby
 
       # Takes up what the user said on the branch of a session, as Pi does when
       # it shows one: only the user's messages, from where the last compaction
-      # kept them.
+      # kept them. A called skill is taken up as the line that was typed.
       def load(branch)
         at = branch.rindex { |entry| entry["type"] == "compaction" }
         if at
@@ -47,7 +51,7 @@ module TLRuby
         end
         branch.each do |entry|
           text = said(entry["message"]) if entry["type"] == "message"
-          add(text) if text
+          add(SkillCall.read(text)&.typed(@taken) || text) if text
         end
       end
 

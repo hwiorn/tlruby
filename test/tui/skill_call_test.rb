@@ -33,6 +33,7 @@ end
 
 class SkillCallTest < Minitest::Test
   include SkillCallScene
+  include SessionFiles
 
   def setup
     super
@@ -126,6 +127,54 @@ class SkillCallTest < Minitest::Test
   end
 end
 
+# A call that is shown outside the conversation, as a preview or as earlier
+# input, is the line that was typed.
+class SkillCallTypedTest < Minitest::Test
+  include SkillCallScene
+  include SessionFiles
+
+  NOBODY = ->(_) { false }
+  REVIEW = ->(name) { name == "review" }
+
+  def saved(text)
+    { "type" => "message", "message" => { "role" => "user", "content" => [{ "type" => "text", "text" => text }] } }
+  end
+
+  def listed(**options)
+    write_session(File.join(@folder, "one.jsonl"), header(@folder), said("01", nil, "user", sent))
+    TLRuby::Session::List.new(@folder, **options).all.map(&:title)
+  end
+
+  def test_the_typed_line_uses_the_name_that_calls_the_skill
+    call = TLRuby::SkillCall.read(sent)
+
+    assert_equal "/review only the last commit", call.typed(NOBODY)
+    assert_equal "/skill:review only the last commit", call.typed(REVIEW)
+    assert_equal "/review", TLRuby::SkillCall.read(sent("/skill:review")).typed(NOBODY)
+  end
+
+  def test_a_skill_whose_name_has_a_space_is_typed_with_its_long_name
+    call = TLRuby::SkillCall.new(name: "my review", content: "", rest: "now")
+
+    assert_equal "/skill:my review now", call.typed(NOBODY)
+  end
+
+  def test_the_input_history_of_a_reopened_session_holds_what_was_typed
+    { NOBODY => "/review only the last commit", REVIEW => "/skill:review only the last commit" }.each do |taken, typed|
+      history = TLRuby::TUI::History.new(taken)
+
+      history.load([saved(sent)])
+
+      assert_equal [typed], history.entries
+    end
+  end
+
+  def test_the_list_of_sessions_shows_what_was_typed
+    assert_equal ["/review only the last commit"], listed
+    assert_equal ["/skill:review only the last commit"], listed(taken: REVIEW)
+  end
+end
+
 # The real program on a terminal: what is sent and saved, and a saved session
 # opened again.
 class SkillCallEndToEndTest < Minitest::Test
@@ -172,6 +221,16 @@ class SkillCallEndToEndTest < Minitest::Test
       assert_includes screen.text, "[skill] review (ctrl+o to expand)"
       assert_includes screen.text, "▌only the last commit"
       refute_includes screen.text, "Then say what is wrong."
+      typed = "/review only the last commit"
+      screen.type("\e[A")
+      screen.wait_until("the earlier input was not the typed line") { screen.input_lines.join.include?(typed) }
+      screen.key(:ctrl_c)
+      ask(screen, "/resume")
+      screen.wait_for("Resume session")
+      screen.wait_for(typed, "the list did not show the typed line")
+      refute_includes screen.text, "<skill"
+      screen.key(:esc)
+      screen.wait_gone("Resume session")
       quit(screen)
     end
   end
