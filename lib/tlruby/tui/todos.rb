@@ -40,6 +40,7 @@ module TLRuby
 
         # One action of the key's, the first the list takes.
         done = found.lazy.filter_map { |action| editor.perform(action) }.first || (typed && editor.type(typed))
+        scroll_behind(name, modifiers) unless done || typed
         leave_window if done == :closed
         changed(typed: true)
       end

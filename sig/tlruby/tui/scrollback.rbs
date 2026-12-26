@@ -157,6 +157,7 @@ module TLRuby
       def top_line: () -> Integer
       def following?: () -> bool
       def unseen?: () -> bool
+      def below?: () -> bool
       def page_up: (?Integer count) -> void
       def page_down: (?Integer count) -> void
       def top: () -> void

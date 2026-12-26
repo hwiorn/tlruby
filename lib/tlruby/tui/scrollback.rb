@@ -391,6 +391,14 @@ module TLRuby
         hold(index, top)
       end
 
+      # Whether there are rows under the last one shown. A view held at the
+      # end, by a selection, has none.
+      def below?
+        ready(@height + 1)
+        index, row = position
+        !index.nil? && !row.nil? && forward(index, row, @height + 1).size > @height
+      end
+
       private
 
       def page = @height > OVERLAP ? @height - OVERLAP : 1
@@ -592,7 +600,10 @@ module TLRuby
         return bottom if forward(index, row, @height + 1).size <= @height
 
         block, line = locate(index)
-        @anchor = Anchor.new(block: block, line: line, at: laid(index).fetch(row).at, row: row, width: @width)
+        # A line may take no row while the end is followed, as the banner does;
+        # held from its start, it takes its rows.
+        at = laid(index)[row]&.at || 0
+        @anchor = Anchor.new(block: block, line: line, at: at, row: row, width: @width)
       end
 
       # After a new size, follows the end when it is on the screen. The anchor

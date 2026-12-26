@@ -26,7 +26,6 @@ module TLRuby
                 "tui.editor.cursorLineStart" => [:top], "tui.editor.cursorLineEnd" => [:bottom] }.freeze
       # The keys of the conversation that mean the same in a window.
       CONTENT = [*Conversation::SCROLLING.keys, "tui.altScreen.search"].freeze
-      KEY_NAMES = { "escape" => "Esc", "up" => "↑", "down" => "↓", "pageUp" => "PgUp", "pageDown" => "PgDn" }.freeze
 
       # +text+ as the rows of a window.
       def self.text(text) = text.split("\n", -1).map { |line| [[line, :text]] }
@@ -208,7 +207,7 @@ module TLRuby
 
       # The first key of each of +actions+, nil when none has one.
       def key_names(*actions, joined: "")
-        names = actions.filter_map { |action| key_name(action) }
+        names = actions.filter_map { |action| @keys.name_of(action) }
         names.join(joined) unless names.empty?
       end
 
@@ -248,11 +247,6 @@ module TLRuby
       end
 
       def cells(runs) = runs.sum { |text, _| Cells.of(text) }
-
-      def key_name(action)
-        key = @keys.keys(action).first or return
-        key.split(/\+(?=.)/).map { |part| KEY_NAMES.fetch(part) { part.capitalize } }.join("+")
-      end
 
       # A character of two columns that a side of the window would cut in half is
       # blanked or given up whole, so that the cells beside it stay where they
