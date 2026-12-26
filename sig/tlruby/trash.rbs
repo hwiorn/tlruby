@@ -4,6 +4,7 @@ module TLRuby
     end
 
     NOTE: String
+    ESCAPED: String
 
     @rename: ^(String, String) -> void
     @clock: ^() -> Time
@@ -16,6 +17,7 @@ module TLRuby
 
     private
 
+    def note: (String target) -> Hash[String, String]
     def make: (String name) -> String
     def move: (String from, String to) -> void
     def copy: (String from, String to) -> void
