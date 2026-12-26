@@ -276,7 +276,7 @@ module TLRuby
 
       def answered(said)
         tool = @calls.delete(said["toolCallId"].to_s) || @transcript.tool(said["toolName"].to_s, {})
-        result(tool, text(said["content"]), said["isError"] == true)
+        result(tool, text(said["content"]), said["isError"] == true, said["details"] || {})
       end
 
       # A command the user ran with "!" in Pi.
@@ -286,8 +286,8 @@ module TLRuby
         @transcript.tool("bash", { "command" => execution.command }).finish(finished, finished.is_error)
       end
 
-      def result(tool, text, failed)
-        tool.finish(Tools::Result.new([LLM::Text.new(text.scrub)], is_error: failed), failed)
+      def result(tool, text, failed, details = {})
+        tool.finish(Tools::Result.new([LLM::Text.new(text.scrub)], details: details, is_error: failed), failed)
       end
     end
 

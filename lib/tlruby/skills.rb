@@ -6,6 +6,7 @@
 
 require_relative "plain_front_matter"
 require_relative "resource_files"
+require_relative "skill_call"
 require_relative "skill_settings"
 
 module TLRuby
@@ -393,8 +394,7 @@ module TLRuby
 
     def block(skill)
       body = ResourceFiles.body(ResourceFiles.read(skill.path), skill.path)
-      "<skill name=\"#{skill.name}\" location=\"#{skill.path}\">\n" \
-        "References are relative to #{skill.base_dir}.\n\n#{ResourceFiles.trim(body)}\n</skill>"
+      SkillCall.block(skill.name, skill.path, ResourceFiles.trim(body))
     rescue ResourceFiles::Invalid => error
       raise Unreadable, error.message
     end

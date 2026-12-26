@@ -13,9 +13,31 @@ the `tlruby --resume <id>` line that tlruby prints on leaving.
 - Ctrl+Shift+F searches the conversation. Enter goes to the next match,
   Shift+Enter to the one before, Esc closes. On Windows and WSL it is Ctrl+F.
 
-The screen shows the start of a long tool output. The whole of it is in the
+## Tool output
+
+The screen shows a part of a long tool output: the end of what a command
+printed, the start of anything else, and how many more lines there are. Ctrl+O
+opens every output and closes them again. The whole of each is also in the
 transcript of the saved session: open the list with `/resume`, choose the
 session and press Ctrl+T.
+
+## Diffs
+
+After `edit`, and after `write`, the screen shows what changed: the line
+numbers, the removed lines with `-`, the added lines with `+`, and how many of
+each beside the name of the file. Where one line took the place of one other,
+the words that changed are shown with the colours swapped. A new file shows all
+its lines as added.
+
+The same colours are used for a unified diff that a command printed, as with
+`git diff` or `diff -u`, and for a code block of an answer marked `diff` or
+`patch`. Text that only begins with `+` or `-` stays plain. On a terminal with
+16 colours the signs alone tell the lines apart. A file of `/export` has the
+colours too. The model is sent the same text as before.
+
+`write` shows no diff, and says why, when the old or the new content is larger
+than 512KB or is not text, when the old content cannot be read, and when the
+path is not a regular file. The file is written all the same.
 
 ## Mouse
 

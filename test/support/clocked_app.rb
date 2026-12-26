@@ -65,6 +65,25 @@ class ClockedApp
 
   def picture = Array.new(@rows) { |y| Array.new(@cols) { |x| cell(x, y) } }
 
+  # The characters of the first place +text+ is shown in that are drawn with
+  # the colours swapped.
+  def reversed_in(text)
+    y = row_of(text) or raise Minitest::Assertion, "#{text.inspect} is not on the screen:\n#{lines.join("\n")}"
+    x = column(y, text)
+    (x...(x + Ratatui::Span.raw(text).width)).filter_map do |col|
+      cell = @terminal.cell(col, y)
+      cell.symbol if cell.style.has_modifier?(:reversed)
+    end.join
+  end
+
+  # The window has this size from the next frame on.
+  def resize(cols, rows)
+    @terminal = Ratatui::Terminal.test(cols, rows)
+    @cols = cols
+    @rows = rows
+    draw
+  end
+
   def start_answer
     event("message_start", message: TLRuby::LLM::AssistantMessage.new(model: MODEL))
   end

@@ -4,6 +4,7 @@
 # 9d2e941), MIT License, Copyright (c) 2026 Earendil Inc. See NOTICE.
 
 require "fileutils"
+require_relative "edit_diff"
 require_relative "files"
 require_relative "path"
 require_relative "pipeline"
@@ -21,6 +22,10 @@ module TLRuby
         },
         "required" => %w[path content]
       }.freeze
+
+      # The most of the old or the new content a diff is made of. Past it the
+      # search costs too much, and nobody reads such a diff.
+      DIFF_BYTES = 512 * 1024
 
       class Plugin
         def initialize(cwd: Dir.pwd)
@@ -49,8 +54,8 @@ module TLRuby
       def execute(arguments, signal:)
         path = arguments["path"].to_s
         content = arguments["content"].to_s
-        Files.apart { put(Path.resolve(path, @cwd), content, signal) }
-        Result.text("Successfully wrote to #{path}", details: { bytesWritten: content.bytesize })
+        change = Files.apart { put(path, Path.resolve(path, @cwd), content, signal) }
+        Result.text("Successfully wrote to #{path}", details: { bytesWritten: content.bytesize, **change })
       end
 
       private
@@ -59,12 +64,49 @@ module TLRuby
         raise "Operation aborted" if signal&.aborted?
       end
 
-      def put(file, content, signal)
+      # Writes +content+ and returns what the screen is to show of the change.
+      def put(path, file, content, signal)
         check(signal)
         make_folder(File.dirname(file))
         check(signal)
+        change = change_to(path, file, content)
         Files.write(file, content)
         check(signal)
+        change
+      end
+
+      # The diff of what +file+ holds and +content+, as edit gives it, or why
+      # there is none: the one place that decides. The file is written all the
+      # same.
+      def change_to(path, file, content)
+        after, why = comparable(content, "new")
+        before, why = old_content(file) unless why
+        return { noDiff: why } unless before && after
+
+        EditDiff.describe(path, EditDiff.normalize_to_lf(before), EditDiff.normalize_to_lf(after))
+      end
+
+      # What stands in +file+ before it is written, "" where nothing does, as
+      # [text, nil]; [nil, why] when no diff can be made of it.
+      def old_content(file)
+        File.open(file, File::RDONLY | File::NONBLOCK) do |io|
+          next [nil, "the old content is not a regular file"] unless io.stat.file?
+
+          comparable(io.read(DIFF_BYTES + 1).to_s, "old")
+        end
+      rescue Errno::ENOENT
+        ["", nil]
+      rescue SystemCallError => error
+        [nil, "the old content could not be read (#{Files.code(error)})"]
+      end
+
+      def comparable(bytes, which)
+        return [nil, "the #{which} content is larger than #{DIFF_BYTES / 1024}KB"] if bytes.bytesize > DIFF_BYTES
+
+        text = bytes.dup.force_encoding(Encoding::UTF_8)
+        return [nil, "the #{which} content is not text"] unless text.valid_encoding? && !text.include?("\0")
+
+        [text, nil]
       end
 
       def make_folder(folder)
