@@ -25,7 +25,9 @@ module TLRuby
         return notice(HooksWindow::NONE) unless @registry
 
         log = @reporter&.log
-        choose(HooksWindow.new(hooks: registry.hooks, log: log ? log.shown_path : "no error log")) { |_hook| nil }
+        window = HooksWindow.new(hooks: registry.hooks, log: log ? log.shown_path : "no error log",
+                                 show: ->(title, text) { open_popup(title, text) })
+        choose(window) { |_hook| nil }
       end
 
       # Tells the hooks of /name.
@@ -268,7 +270,7 @@ module TLRuby
           frame.render_widget(line, Ratatui::Rect.new(0, top + row, width, 1))
         end
         cursor = drawn.cursor
-        frame.set_cursor_position(cursor[0], top + cursor[1]) if cursor && !drawn.rows.empty?
+        frame.set_cursor_position(cursor[0], top + cursor[1]) if cursor && !drawn.rows.empty? && !popup
         Cells.at_least(top, 0)
       end
 

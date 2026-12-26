@@ -19,7 +19,7 @@ class ModelsTest < Minitest::Test
 
   def model(provider, id) = catalog.model(provider, id)
 
-  def listed(provider, id) = model(provider, id).tap { assert_nil it.note, "#{id} is not in the catalog" }
+  def listed(provider, id) = model(provider, id).tap { assert_nil _1.note, "#{id} is not in the catalog" }
 
   def spent(input: 0, output: 0, cache_read: 0, cache_write: 0, cache_write_1h: nil)
     Spent.new(input:, output:, cache_read:, cache_write:, cache_write_1h:)

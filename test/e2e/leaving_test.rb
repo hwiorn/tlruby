@@ -14,7 +14,7 @@ class LeavingEndToEndTest < Minitest::Test
   # A home with a session held in the folder "there", and a second folder.
   def with_two_folders(profile: nil)
     Dir.mktmpdir("tlruby-folders") do |base|
-      home, there, here = %w[home there here].map { File.join(File.realpath(base), it) }
+      home, there, here = %w[home there here].map { File.join(File.realpath(base), _1) }
       FileUtils.mkdir_p([home, there, here])
       FileUtils.mkdir_p(File.join(home, ".tlruby/profiles", profile), mode: 0o700) if profile
       args = profile ? ["--profile", profile] : []
@@ -38,7 +38,7 @@ class LeavingEndToEndTest < Minitest::Test
         screen.wait_for("was held in another folder")
         command = "cd #{Shellwords.escape(there)} && tlruby --session #{Shellwords.escape(path)}"
         screen.wait_until("the command to open it was not shown with its button") do
-          screen.lines.any? { it.include?(command) && it.rstrip.end_with?("copy") }
+          screen.lines.any? { _1.include?(command) && _1.rstrip.end_with?("copy") }
         end
 
         refute_includes screen.text, "work of there"
@@ -71,7 +71,7 @@ class LeavingEndToEndTest < Minitest::Test
         # The right arrow goes from this folder to all folders.
         screen.type("\e[C")
         screen.wait_until("the folder of the session is not in its entry") do
-          screen.lines.any? { it.include?("work of there") && it.include?(there) }
+          screen.lines.any? { _1.include?("work of there") && _1.include?(there) }
         end
         screen.key(:enter)
         screen.wait_for("was held in another folder")
@@ -102,9 +102,9 @@ class LeavingEndToEndTest < Minitest::Test
 
   # ---- A session that cannot be written ----
 
-  def forbid_writing(home) = saved(home).each_key { File.chmod(0o400, it) }
+  def forbid_writing(home) = saved(home).each_key { File.chmod(0o400, _1) }
 
-  def allow_writing(home) = saved(home).each_key { File.chmod(0o600, it) }
+  def allow_writing(home) = saved(home).each_key { File.chmod(0o600, _1) }
 
   # A first run, so that there is a file to forbid.
   def begun(screen)
@@ -115,7 +115,7 @@ class LeavingEndToEndTest < Minitest::Test
 
   def assert_written_once(home)
     records = saved(home).values.flatten
-    ids = records.filter_map { it["id"] }
+    ids = records.filter_map { _1["id"] }
     assert_equal ids.uniq, ids, "a record was written twice"
     records
   end
@@ -136,7 +136,7 @@ class LeavingEndToEndTest < Minitest::Test
       answered(screen, "second-done")
 
       assert_equal ["first ask", "second ask"], said(server.requests.last)
-      users = assert_written_once(home).select { it.dig("message", "role") == "user" }
+      users = assert_written_once(home).select { _1.dig("message", "role") == "user" }
       assert_equal 2, users.size
       quit(screen)
     end
@@ -154,13 +154,14 @@ class LeavingEndToEndTest < Minitest::Test
       screen.wait_for("cannot save the session")
       send_line(screen, "/usage")
       screen.wait_for(/4[.,]?0?k/, "the paid reply is not counted")
+      close_window(screen)
 
       allow_writing(home)
       send_line(screen, "third ask")
       answered(screen, "third-done")
 
       assert_includes JSON.generate(server.requests.last.json.fetch("messages")), "paid answer"
-      replies = assert_written_once(home).select { it.dig("message", "role") == "assistant" }
+      replies = assert_written_once(home).select { _1.dig("message", "role") == "assistant" }
       assert_equal 3, replies.size
       quit(screen)
     end
@@ -196,7 +197,7 @@ class LeavingEndToEndTest < Minitest::Test
       answered(screen, "second-done")
 
       assert_includes said(server.requests.last).join("\n"), "Ran `echo from-idle`"
-      runs = assert_written_once(home).select { it.dig("message", "role") == "bashExecution" }
+      runs = assert_written_once(home).select { _1.dig("message", "role") == "bashExecution" }
       assert_equal 1, runs.size
       quit(screen)
     end
@@ -226,7 +227,7 @@ class LeavingEndToEndTest < Minitest::Test
 
   def test_a_message_of_the_command_line_is_in_the_box_when_giving_up_a_pause_cannot_be_written
     Dir.mktmpdir("tlruby-paused") do |base|
-      home, project = %w[home project].map { File.join(base, it).tap { |path| Dir.mkdir(path) } }
+      home, project = %w[home project].map { File.join(base, _1).tap { |path| Dir.mkdir(path) } }
       with_screen(limited(3600), home: home, project: project) do |screen, _server|
         ready(screen)
         send_line(screen, "hello")
@@ -250,7 +251,7 @@ class LeavingEndToEndTest < Minitest::Test
   # ---- Shell lines in a run ----
 
   def commands_saved(home)
-    saved(home).values.flatten.filter_map { it.dig("message", "command") }
+    saved(home).values.flatten.filter_map { _1.dig("message", "command") }
   end
 
   def test_a_shell_line_in_a_limit_wait_goes_with_the_message_typed_in_it
@@ -265,7 +266,7 @@ class LeavingEndToEndTest < Minitest::Test
 
       told = said(server.requests.last)
       assert_equal 1, told.join("\n").scan("from-2-wait").size, told.inspect
-      assert_operator told.index { it.include?("from-2-wait") }, :<, told.index("and now")
+      assert_operator told.index { _1.include?("from-2-wait") }, :<, told.index("and now")
       assert_equal 1, commands_saved(home).size
       quit(screen)
     end
@@ -305,7 +306,7 @@ class LeavingEndToEndTest < Minitest::Test
       send_line(screen, "next ask")
       answered(screen, "next-done")
 
-      everything = server.requests.map { JSON.generate(it.json) }.join
+      everything = server.requests.map { JSON.generate(_1.json) }.join
       refute_includes everything, "SECRET"
       refute_includes everything, "!echo"
       assert_includes said(server.requests.last).join("\n"), "SHARED-42"

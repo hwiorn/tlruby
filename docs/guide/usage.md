@@ -12,6 +12,15 @@
 
 Without a terminal on input or output, tlruby works as with `-p`.
 
+The folder you are in is the folder tlruby works on. `bin/tlruby` of a checkout
+works from any folder too: it loads the gems of the checkout, not those of your
+project. The commands the model runs get your environment as you had it. To
+type only `tlruby`, link it into a folder of your `PATH`:
+
+```sh
+ln -s /path/to/tlruby/bin/tlruby ~/.local/bin/tlruby
+```
+
 ```sh
 git diff | tlruby -p "Review this change"
 tlruby -p @notes.txt "Summarize these notes"
@@ -29,8 +38,9 @@ gives 130.
 - Enter sends. Shift+Enter or Ctrl+J starts a new line. A backslash and then
   Enter starts a new line too, for terminals that cannot tell Shift+Enter.
 - Up and Down walk through what you sent before. Ctrl+R searches it.
+- The box does not complete `@file` names.
 - Ctrl+G opens the text in `$VISUAL`, else `$EDITOR`, else `nano`.
-- `?` in an empty box shows every key. See [Keys](keys.md).
+- `?` in an empty box shows every key in a window. See [Keys](keys.md).
 
 ## While the model works
 
@@ -106,6 +116,8 @@ tlruby --no-tools                     # none
 
 The `defaultTools` setting does the same for every start.
 
+`edit` refuses a file that is not valid UTF-8, and leaves it as it was.
+
 A long output of a command is cut to its last 2000 lines or 50 KB. The model is
 told where the whole output is. A command has no time limit unless the model
 sets one. Esc stops it.
@@ -162,7 +174,8 @@ turns this off. The list is kept in the session.
 ## Hooks: /hooks
 
 A hook is code of a plugin that runs when something happens, such as before a
-tool call. `/hooks` shows the hooks by event and where each comes from. tlruby's
+tool call. `/hooks` shows the hooks by event and where each comes from. Choose a
+hook to see it in a [window](screen.md#windows). tlruby's
 own built-in parts set some, marked as built-in. You cannot load hooks of your
 own yet, so a normal install shows no others. The `disableAllHooks` setting
 turns off the hooks that are not built in.
@@ -208,5 +221,8 @@ turns off the hooks that are not built in.
 | `-v`, `--version` | Show the version |
 | `--` | Take everything after it as messages and files |
 
-`-r` takes a value, unlike in Pi. The word after it is always the session,
-never a message.
+`-r` takes a value. The word after it is always the session, never a message.
+
+An option that tlruby does not have is an error that names it. So is
+`--mode rpc`. `-ne`, `--no-extensions`, `--no-themes` and `--no-mcp` are
+accepted and do nothing: there is nothing for them to turn off.

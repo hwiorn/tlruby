@@ -50,11 +50,14 @@ module TLRuby
         folder = live.trust_question or return false
         # No comes first and no letter answers, so what was typed ahead trusts
         # nothing. Esc keeps no answer; Ctrl+C and Ctrl+D leave the program.
-        choices = [Picker::Item.new(value: true, title: "Yes"), Picker::Item.new(value: false, title: "No")]
-        heading = "Trust #{folder}?\nIts skills and prompt templates will be used."
-        choose(Picker.question(heading, choices, selected: 1), left: -> { go_on(prompts) }, quits: true) do |yes|
-          live.answer_trust(yes).each { |text| notice(text) }
-          offer_resources
+        choices = [Picker::Item.new(value: false, title: "No", description: "Leave them out of this folder"),
+                   Picker::Item.new(value: true, title: "Yes", description: "Use them in this folder")]
+        text = "Trust #{folder}?\nIts skills and prompt templates will be used."
+        ask_popup("Trust folder", text, choices, safe: false, quits: true) do |yes|
+          unless yes.nil?
+            live.answer_trust(yes).each { |note| notice(note) }
+            offer_resources
+          end
           go_on(prompts)
         end
         true

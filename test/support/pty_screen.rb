@@ -35,8 +35,8 @@ class PTYScreen
 
   # How a cell is drawn: colours are nil (the terminal's own), a palette number
   # or [red, green, blue].
-  Pen = Data.define(:fg, :bg, :bold, :dim, :reverse)
-  PLAIN = Pen.new(fg: nil, bg: nil, bold: false, dim: false, reverse: false)
+  Pen = Data.define(:fg, :bg, :bold, :dim, :reverse, :italic, :underline)
+  PLAIN = Pen.new(fg: nil, bg: nil, bold: false, dim: false, reverse: false, italic: false, underline: false)
 
   # The interpreter of the output.
   class Grid
@@ -192,8 +192,12 @@ class PTYScreen
                when 0 then PLAIN
                when 1 then @pen.with(bold: true)
                when 2 then @pen.with(dim: true)
+               when 3 then @pen.with(italic: true)
+               when 4 then @pen.with(underline: true)
                when 7 then @pen.with(reverse: true)
                when 22 then @pen.with(bold: false, dim: false)
+               when 23 then @pen.with(italic: false)
+               when 24 then @pen.with(underline: false)
                when 27 then @pen.with(reverse: false)
                when 30..37 then @pen.with(fg: number - 30)
                when 90..97 then @pen.with(fg: number - 82)

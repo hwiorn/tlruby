@@ -3,7 +3,7 @@ module TLRuby
     module SessionDetails
       MARKS: Hash[String, String]
 
-      def self.rows: (Session::Details::Report report, now: Time, home: String?) -> Array[Array[Picker::run]]
+      def self.lines: (Session::Details::Report report, now: Time, home: String?) -> Array[String]
       def self.folder: (String path, String? home) -> String
 
       private
@@ -14,6 +14,27 @@ module TLRuby
       def self.place: (Session::Details::Report report, String? home) -> String
       def self.times: (Integer count) -> String?
       def self.dollars: (Usage::Tally tally) -> String
+
+      class Card
+        CHANGED: String
+
+        @now: ^() -> Time
+        @home: String?
+        @read: ^() -> Session::Details
+        @details: Session::Details
+        @changed: bool
+
+        attr_reader title: String
+
+        def initialize: (now: ^() -> Time, home: String?) { () -> Session::Details } -> void
+        def busy?: () -> bool
+        def step: () -> void
+        def text: () -> String
+
+        private
+
+        def reread: () -> void
+      end
     end
 
     class SessionView
@@ -70,7 +91,7 @@ module TLRuby
       KEY_NAMES: Hash[String, String]
 
       type source = ^(bool, Symbol) -> Session::List?
-      type outcome = Picker::outcome | Conversation::Request
+      type outcome = Picker::outcome | Conversation::Request | SessionDetails::Card | Delete | Rename
       type free = ^(String, String, LLM::Usage) -> bool?
 
       @source: source
@@ -88,8 +109,7 @@ module TLRuby
       @items: Array[Picker::Item]
       @list: Session::List?
       @wanted: String?
-      @opened: String?
-      @details: Session::Details?
+      @leaves: bool
       @view: SessionView?
       @width: Integer
       @height: Integer
@@ -98,10 +118,28 @@ module TLRuby
       @said: String
       @moved: bool
 
+      class Delete < Data
+        attr_reader path: String
+        attr_reader title: String
+        attr_reader about: String
+
+        def self.new: (path: String, title: String, about: String) -> instance
+      end
+
+      class Rename < Data
+        attr_reader path: String
+        attr_reader name: String
+
+        def self.new: (path: String, name: String) -> instance
+      end
+
       attr_reader picker: Picker
 
       def initialize: (source source, effects: Effects, keys: Keybindings, ?current: String?, ?home: String?,
-                       ?clock: ^() -> Time, ?free: free?, ?mouse: bool, ?woken: (^(SessionBrowser) -> void)?, ?slice: Float) -> void
+                       ?clock: ^() -> Time, ?free: free?, ?mouse: bool, ?woken: (^(SessionBrowser) -> void)?, ?slice: Float, ?leaves: bool) -> void
+      def removed: (String path) -> void
+      def renamed: () -> void
+      def say: (String text) -> void
       def selected: () -> Picker::Item?
       def full?: () -> bool
       def busy?: () -> bool
@@ -119,14 +157,16 @@ module TLRuby
 
       private
 
-      def list_key: (Array[String] actions, String? typed) -> Picker::outcome
+      def list_key: (Array[String] actions, String? typed) -> outcome?
+      def card: () -> (SessionDetails::Card | :handled)
+      def delete?: (Array[String] actions) -> bool
+      def delete_asked: () -> (Delete | :handled)
+      def about: (Session::List::Info info) -> String
+      def rename_asked: () -> (Rename | :handled)
       def read_key: (Array[String] actions, String? typed) -> outcome
       def confirm: () -> Picker::outcome
-      def toggle: () -> :handled
       def show: () -> :handled
       def read: (String path) -> Session::Details
-      def collapse: () -> void
-      def follow: () -> void
       def focus: () -> :handled
       def change: () -> :handled
       def relist: () -> void
@@ -137,7 +177,6 @@ module TLRuby
       def annotate: () -> void
       def excerpt_rows: () -> Array[Array[Picker::run]]
       def item: (Session::List::Info info) -> Picker::Item
-      def detail_rows: () -> Array[Array[Picker::run]]
       def head_rows: () -> Array[Array[Cells::run]]
       def toolbar: () -> Array[Cells::run]
       def with_progress: (Array[Cells::run] runs) -> Array[Cells::run]

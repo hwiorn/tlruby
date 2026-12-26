@@ -66,7 +66,7 @@ module TLRuby
     def close
       thread = @lock.synchronize do
         @closed = true
-        @pid&.then { kill(it) }
+        @pid&.then { kill(_1) }
         @thread
       end
       thread&.join
@@ -127,8 +127,8 @@ module TLRuby
     # git from the absolute directories of PATH only, so that one lying in the
     # repository is never run.
     def program(path)
-      path.split(File::PATH_SEPARATOR).select { File.absolute_path?(it) }.map { File.join(it, "git") }
-          .find { File.file?(it) && File.executable?(it) }
+      path.split(File::PATH_SEPARATOR).select { File.absolute_path?(_1) }.map { File.join(_1, "git") }
+          .find { File.file?(_1) && File.executable?(_1) }
     end
 
     def work
@@ -191,7 +191,7 @@ module TLRuby
         key.to_s[/\Afilter\.(.*)\.[^.]+\z/m, 1] unless OWN_SCOPES.include?(scope)
       end
       # -c takes the name up to the first "=", so such a filter stays on.
-      return if names.any? { it.include?("=") }
+      return if names.any? { _1.include?("=") }
 
       names.uniq.flat_map { |name| FILTER_OFF.flat_map { |key, value| ["-c", "filter.#{name}.#{key}=#{value}"] } }
     end

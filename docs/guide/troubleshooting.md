@@ -40,7 +40,7 @@ The reason is shown. Write another message to go on.
 | `No API key for ... yet` or `No API key for provider: ...` | Give a key. See [First start](first-start.md) |
 | `Unknown provider ...` | Add it to `models.json`. See [Your own server or a proxy](models.md#your-own-server-or-a-proxy) |
 | `Cannot tell which provider serves ...` | Write the model as `provider/name` |
-| `... is not supported by tlruby yet` | Leave out that option or command of Pi |
+| `... is not supported by tlruby yet` | Leave out that option. tlruby does not have it |
 | `...: not valid JSON` | Fix your settings at the line it names |
 | `... holds an API key that other users can read` | Run the `chmod 600` it shows |
 | `the session is in use by another tlruby process` | Close the other one, or use `--fork` |

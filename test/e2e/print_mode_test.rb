@@ -1401,9 +1401,9 @@ class PrintModeTest < Minitest::Test
         prints(url, "-p", "three", "-c", home: home, chdir: project)
 
         assert_equal %w[claude-sonnet-5-6 claude-sonnet-5-6 claude-haiku-4-5],
-                     sent(server).map { it["model"] }
-        assert_equal(%w[sk-of-work sk-of-work test-key], server.requests.map { it.headers["x-api-key"] })
-        assert_equal [3, 1], sent(server).drop(1).map { it["messages"].size }
+                     sent(server).map { _1["model"] }
+        assert_equal(%w[sk-of-work sk-of-work test-key], server.requests.map { _1.headers["x-api-key"] })
+        assert_equal [3, 1], sent(server).drop(1).map { _1["messages"].size }
         assert_equal 1, Dir.glob(File.join(work, "sessions", "*", "*.jsonl")).size
       end
     end

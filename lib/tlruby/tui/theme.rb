@@ -283,12 +283,12 @@ module TLRuby
         # The number among the 256 colours that is nearest to +parts+. The
         # first sixteen are left out: each terminal has its own.
         def nearest(parts)
-          cube = parts.map { |part| LEVELS.each_index.min_by { (LEVELS.fetch(it) - part).abs }.to_i }
+          cube = parts.map { |part| LEVELS.each_index.min_by { (LEVELS.fetch(_1) - part).abs }.to_i }
           # The grey ramp goes from 8 in steps of 10, against the mean of three.
           total = parts.sum #: Integer
           step = (total - 9).div(30).clamp(0, 23).to_i
           grey = Array.new(3, 8 + (10 * step)) #: Array[Integer]
-          near = cube.map { LEVELS.fetch(it) }
+          near = cube.map { LEVELS.fetch(_1) }
           return 232 + step if distance(parts, grey) < distance(parts, near)
 
           16 + (36 * cube.fetch(0)) + (6 * cube.fetch(1)) + cube.fetch(2)

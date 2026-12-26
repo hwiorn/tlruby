@@ -350,6 +350,7 @@ class TUIEndToEndTest < Minitest::Test
         screen.wait_for("unknown action \"tui.editor.fly\"", "the unknown action was not reported")
         screen.type("?")
         screen.wait_for("ctrl+y undo", "? did not show the changed key")
+        close_window(screen)
         screen.type("가나 다라\x17")
         screen.wait_until("ctrl+w did not delete the word") { screen.input_lines == ["가나"] }
         screen.type("\x19")
@@ -1188,12 +1189,17 @@ class TUIEndToEndTest < Minitest::Test
       answered(screen, "counted")
       ask(screen, "/usage")
       screen.wait_for("Total: input", "/usage showed no total")
+      screen.wait_for("Esc close")
 
       assert_includes screen.text, "anthropic/claude-opus-5-5: input"
       assert_includes screen.text, "window 1,000,000 tokens"
+      close_window(screen)
+      refute_includes screen.text, "Total: input", "/usage stayed in the conversation"
       ask(screen, "/status")
       screen.wait_for("Session file:", "/status showed nothing")
+      screen.wait_for("Esc close")
       assert_includes screen.text, "Model: claude-opus-5-5"
+      close_window(screen)
       assert_equal 1, server.requests.size
       quit(screen)
     end
@@ -1307,6 +1313,7 @@ class TUIEndToEndTest < Minitest::Test
         screen.wait_until("/usage did not say when the limit lifts") do
           screen.lines.count { |line| line.match?(LIMIT_ROW) } >= 2
         end
+        close_window(screen)
         screen.key(:esc)
         screen.wait_for("Operation aborted")
         screen.wait_gone("esc to stop waiting")
@@ -1534,6 +1541,7 @@ class TUIEndToEndTest < Minitest::Test
         screen.type("\x05")
         screen.wait_for("Messages:", "the details were not opened")
         refute_includes screen.text, "tlruby.pause"
+        close_window(screen)
         screen.type("\x14")
         screen.wait_for("Read only", "the transcript was not opened")
         refute_includes screen.text, "tlruby.pause"
@@ -1637,6 +1645,7 @@ class TUIEndToEndTest < Minitest::Test
       screen.wait_for("Resume session", "no list of sessions")
       screen.type("\x05")
       screen.wait_for("Messages:", "the details were not opened")
+      close_window(screen)
       screen.type("\x14")
       screen.wait_for("Read only", "the transcript was not opened")
       sleep 1.5 # long enough for the count to be drawn again behind the view
@@ -1759,6 +1768,7 @@ class TUIEndToEndTest < Minitest::Test
         answered(screen, "ok")
         ask(screen, "/status")
         screen.wait_for("Profile: work")
+        close_window(screen)
         ask(screen, "/resume #{OTHER}")
         answered(screen, "work answer")
         quit(screen)
@@ -1849,8 +1859,8 @@ class TUIEndToEndTest < Minitest::Test
           answered(screen, "ok")
 
           sent = server.requests.last.json.fetch("messages").last.fetch("content")
-          assert_equal data, sent.find { it["type"] == "image" }&.dig("source", "data")
-          saved = Dir[File.join(home, ".tlruby/agent/sessions/**/*.jsonl")].map { File.read(it) }.join
+          assert_equal data, sent.find { _1["type"] == "image" }&.dig("source", "data")
+          saved = Dir[File.join(home, ".tlruby/agent/sessions/**/*.jsonl")].map { File.read(_1) }.join
           assert_includes saved, data
           quit(screen)
         end
@@ -2068,10 +2078,10 @@ class TUIEndToEndTest < Minitest::Test
         told = server.requests.last.json.fetch("messages").to_json
         assert_includes told, "public-out"
         refute_includes told, "private-out"
-        saved = Dir[File.join(home, ".tlruby/agent/sessions/**/*.jsonl")].flat_map { File.readlines(it) }
-        records = saved.filter_map { JSON.parse(it)["message"] }.select { it["role"] == "bashExecution" }
+        saved = Dir[File.join(home, ".tlruby/agent/sessions/**/*.jsonl")].flat_map { File.readlines(_1) }
+        records = saved.filter_map { JSON.parse(_1)["message"] }.select { _1["role"] == "bashExecution" }
         assert_equal [["public-out", false], ["private-out", true]],
-                     records.map { it.values_at("output", "excludeFromContext") }
+                     records.map { _1.values_at("output", "excludeFromContext") }
         quit(screen)
       end
     end
@@ -2093,6 +2103,7 @@ class TUIEndToEndTest < Minitest::Test
         screen.type("\x05")
         screen.wait_for("Branch", "the session's details were not shown")
         screen.wait_for("feature/details")
+        close_window(screen)
         screen.type("\x14")
         screen.wait_for("Read only", "the transcript was not opened")
         screen.wait_for("new-answer")
@@ -2208,6 +2219,7 @@ class TUIEndToEndTest < Minitest::Test
         assert_equal "Review follow.rb with care.", said(server.requests.last).strip
         ask(screen, "/status")
         screen.wait_for("Skills: 1 (1 offered to the model,")
+        close_window(screen)
         assert_equal 2, server.requests.size
         ask(screen, "/skill:status now")
         answered(screen, "three-done")
@@ -2408,6 +2420,7 @@ class TUIEndToEndTest < Minitest::Test
         ready(screen)
         ask(screen, "/status")
         screen.wait_for("Skills: 2 (2 offered to the model,", "/status does not show what skills add")
+        close_window(screen)
         ask(screen, "hi")
         answered(screen, "one-done")
         ask(screen, "/skills")
@@ -2444,7 +2457,10 @@ class TUIEndToEndTest < Minitest::Test
         screen.wait_for(/→.*\bpdf\b/, "the window did not open")
         screen.key(:delete)
         screen.wait_for("Move the skill pdf to the trash?", "no question")
-        screen.type("y")
+        screen.wait_for("→ No", "the question does not start at No")
+        screen.type("\e[B")
+        screen.wait_for("→ Yes")
+        screen.key(:enter)
         screen.wait_for("Skills: 0", "the skill stayed")
         screen.key(:esc)
         screen.wait_gone("Skills: 0")
@@ -2633,14 +2649,14 @@ class TUIEndToEndTest < Minitest::Test
       ready(screen)
       ask(screen, "go")
       screen.wait_for("y = yes")
-      assert_equal TerminalEnv::WORKING, progress(screen).last
+      wait_for_progress(screen, TerminalEnv::WORKING)
       screen.hang_up
     end
     with_screen(limited(600), env: TerminalEnv::WINDOWS) do |screen, _server|
       ready(screen)
       ask(screen, "go")
       screen.wait_for("esc to stop waiting")
-      assert_equal TerminalEnv::WORKING, progress(screen).last
+      wait_for_progress(screen, TerminalEnv::WORKING)
       screen.key(:esc)
       # The request the wait was for had failed, so the turn ends with the error.
       wait_for_progress(screen, TerminalEnv::FAILED)
@@ -2808,6 +2824,7 @@ class TUIEndToEndTest < Minitest::Test
       screen.wait_for("1. guard")
       screen.key(:enter)
       screen.wait_for("Plugin: guard")
+      screen.wait_for("Esc close", "the window of the hook was not drawn")
 
       ["mods.rb:", "Blocks: yes", "Tools: bash", "Last run: not run yet", "Last error: none",
        "errors.jsonl", "State: on"].each { |part| assert_includes screen.text, part }
@@ -3087,13 +3104,13 @@ class TUIEndToEndTest < Minitest::Test
   # The palette number of the rule over the input box: dim, which the theme
   # gives.
   def rule_colour(screen)
-    row = screen.lines.index { it.start_with?("───") }
+    row = screen.lines.index { _1.start_with?("───") }
     row && screen.styled.fetch(row).first[1].fg
   end
 
   # The palette number of the model's name in the status area, at the bottom.
   def status_colour(screen)
-    row = screen.lines.rindex { it.include?("Opus") }
+    row = screen.lines.rindex { _1.include?("Opus") }
     row && screen.styled.fetch(row)[screen.lines.fetch(row).index("Opus")][1].fg
   end
 

@@ -10,7 +10,8 @@ require "tlruby/tui/pickers"
 class FakeHost
   def clash_report = nil
 
-  attr_reader :calls, :notices, :opened
+  # +popups+ is what /status and /usage show in a window, as [title, text].
+  attr_reader :calls, :notices, :opened, :popups
   # +about+ is what /status and /usage are told of the program, +limit_notice+
   # what /usage is told of a usage limit that is waited out, +profile+ the name
   # of a profile that is not the default.
@@ -21,6 +22,7 @@ class FakeHost
     @calls = []
     @notices = []
     @opened = []
+    @popups = []
     @about = TLRuby::TUI::BuiltinCommands::About.new(
       provider: "anthropic", model: "claude-opus-5-5", thinking: "high", key_source: "ANTHROPIC_API_KEY",
       context_window: 1_000_000, folder: "/work", instructions: "Context files: /work/AGENTS.md", skills: nil
@@ -32,6 +34,10 @@ class FakeHost
 
   def notice(text, kind = :note)
     @notices << [text, kind]
+  end
+
+  def open_popup(title, text)
+    @popups << [title, text]
   end
 
   def models

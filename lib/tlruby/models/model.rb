@@ -68,7 +68,7 @@ module TLRuby
 
         at = LEVELS.index(level)
         near = at ? LEVELS.drop(at) + LEVELS.take(at).reverse : levels
-        near.find { levels.include?(it) } || "off"
+        near.find { levels.include?(_1) } || "off"
       end
 
       # What the server is asked for at +level+, in the words of the model's
@@ -127,8 +127,8 @@ module TLRuby
       # The prices of the highest tier the request is above, or the base ones.
       def rates_for(price, sent)
         tiers = price.fetch("tiers") { [] } #: Array[record]
-        above = tiers.select { sent > it.fetch("inputTokensAbove") }
-        above.max_by { it.fetch("inputTokensAbove") } || price
+        above = tiers.select { sent > _1.fetch("inputTokensAbove") }
+        above.max_by { _1.fetch("inputTokensAbove") } || price
       end
     end
   end

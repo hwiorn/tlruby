@@ -6,8 +6,9 @@ require_relative "picker"
 module TLRuby
   module TUI
     # /hooks: the hooks that are set, to be looked at and nothing else. Pure
-    # state on the Picker: what it shows is read from the hooks again each time,
-    # so that a plugin unloaded meanwhile is gone from it.
+    # state on the Picker: what it lists is read from the hooks again each time,
+    # so that a plugin unloaded meanwhile is gone from it. A hook that is chosen
+    # is shown in a window over the list, which follows it in the same way.
     class HooksWindow
       ALL = "All events"
       NONE = "No hooks are set."
@@ -18,12 +19,14 @@ module TLRuby
       # One screen: its heading, its list and what it says of an empty list.
       Screen = Data.define(:heading, :items, :empty)
 
-      # +hooks+ is the kernel's, +log+ the file errors are written to.
-      def initialize(hooks:, log:)
+      # +hooks+ is the kernel's, +log+ the file errors are written to, and +show+
+      # takes the title of a hook that is looked at and what gives its text.
+      def initialize(hooks:, log:, show:)
         @hooks = hooks
         @log = log
-        # The screens gone through, the one shown last: [:top, nil], [:all, nil],
-        # [:event, name] or [:hook, serial].
+        @show = show
+        # The screens gone through, the one shown last: [:top, nil], [:all, nil]
+        # or [:event, name].
         @path = [[:top, nil]] #: Array[[Symbol, String | Integer | nil]]
         # Where the choice stood on each.
         @places = [0]
@@ -80,6 +83,11 @@ module TLRuby
         chosen = @picker.selected
         return :handled unless chosen
 
+        kind, subject = chosen.value
+        if kind == :hook
+          show_hook(subject.to_i)
+          return :handled
+        end
         @places[-1] = place
         @path << chosen.value
         @places << 0
@@ -117,8 +125,7 @@ module TLRuby
         case kind
         when :top then top
         when :all then all
-        when :event then event(subject.to_s)
-        else hook(subject.to_i)
+        else event(subject.to_s)
         end
       end
 
@@ -157,18 +164,26 @@ module TLRuby
         Screen.new(heading: heading(title), items: items, empty: empty)
       end
 
-      def hook(serial)
-        name, held = by_event.find { |_, list| list.any? { |one| one.serial == serial } }
-        found = held&.find { |one| one.serial == serial }
-        return Screen.new(heading: heading("Hooks"), items: [], empty: GONE) unless name && held && found
+      # Shows the hook of +serial+, one of the list on the screen.
+      def show_hook(serial)
+        by_event.each do |name, held|
+          next unless held.any? { |one| one.serial == serial }
 
-        Screen.new(heading: heading(detail(name, found, held)), items: [], empty: "Esc goes back.")
+          @show.call("Hook: #{name}", -> { hook_text(serial) })
+        end
       end
 
-      def detail(name, found, held)
+      def hook_text(serial)
+        by_event.each_value do |held|
+          found = held.find { |one| one.serial == serial } or next
+          return heading(detail(found, held))
+        end
+        GONE
+      end
+
+      def detail(found, held)
         seconds = found.seconds
         lines = [
-          name,
           "Plugin: #{found.plugin}#{" (built-in)" if found.built_in}",
           "Defined at: #{found.at}",
           "Order: #{held.index(found).to_i + 1} of #{held.size}",

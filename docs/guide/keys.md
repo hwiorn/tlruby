@@ -1,13 +1,14 @@
 # Keys
 
-Press `?` in an empty input box to see the keys that are set now. It works in
-an empty box only, as does Ctrl+D to quit.
+Press `?` in an empty input box to see the keys that are set now, in a
+[window](screen.md#windows) that Esc closes. It works in an empty box only, as
+does Ctrl+D to quit.
 
 ## Change keys
 
 Put a `keybindings.json` in your profile folder, usually
-`~/.tlruby/agent/keybindings.json`. The format is Pi's: an action and one key
-or a list of keys.
+`~/.tlruby/agent/keybindings.json`. Each entry is an action and one key, or an
+action and a list of keys.
 
 ```json
 {
@@ -16,7 +17,7 @@ or a list of keys.
 }
 ```
 
-An unknown action gives a warning and is ignored. Actions of Pi that tlruby
+An unknown action gives a warning and is ignored. Some action names that tlruby
 does not have yet are accepted and do nothing. If the file cannot be read, the
 default keys are used and tlruby says why.
 
@@ -41,6 +42,9 @@ default keys are used and tlruby says why.
 | `app.tools.expand` | `ctrl+o` | Open or close every tool output |
 | `app.session.expand` | `ctrl+e` | Session details, in the list of sessions |
 | `app.session.transcript` | `ctrl+t` | Whole transcript, in the list of sessions |
+| `app.session.rename` | `ctrl+r` | Rename a session, in the list of sessions |
+| `app.session.delete` | `ctrl+d` | Delete a session, in the list of sessions |
+| `app.session.deleteNoninvasive` | `ctrl+backspace` | The same, while nothing is searched |
 | `app.todo.toggle` | `alt+t` | Show or hide the to-do list |
 | `tui.input.submit` | `enter` | Send |
 | `tui.input.newLine` | `shift+enter` `ctrl+j` | New line |
@@ -85,7 +89,8 @@ default keys are used and tlruby says why.
 
 ## Windows and WSL
 
-Some keys are Pi's for Windows, where the terminal takes the others:
+Some default keys are different on Windows, where the terminal takes the usual
+ones:
 
 - `app.model.cycleBackward`: `alt+p`
 - `app.message.followUp`: `ctrl+q`

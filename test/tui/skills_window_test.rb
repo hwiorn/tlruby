@@ -62,7 +62,7 @@ class SkillsWindowTest < Minitest::Test
 
     press(over, " ")
     press(over, "d")
-    press(over, "y")
+    answer(true)
 
     assert_equal({ "moved" => "name-only" },
                  JSON.parse(File.read(File.join(agent, "settings.json"))).fetch("skillOverrides"))
@@ -87,7 +87,17 @@ class SkillsWindowTest < Minitest::Test
     flunk "#{name} is not in the list:\n#{shown(window)}"
   end
 
-  def press(window, key) = window.type(key)
+  # A key; a question it asks is kept for #answer.
+  def press(window, key)
+    outcome = window.type(key)
+    @asked = outcome if outcome.respond_to?(:answer)
+    outcome
+  end
+
+  def answer(yes) = @asked.answer.call(yes)
+
+  # What the window that Enter asks for says.
+  def read(window) = window.perform("tui.select.confirm").text
 
   def overrides = JSON.parse(File.read(settings_file))["skillOverrides"]
 
@@ -129,9 +139,9 @@ class SkillsWindowTest < Minitest::Test
     assert_match(/\.agents +same +left out/, cursor_line(found))
     press(found, " ")
     assert_includes shown(found), "left out, so it has no state"
-    found.perform("tui.select.confirm")
-    assert_includes shown(found), "name \"same\" collision: ~/.tlruby/agent/skills/same/SKILL.md is used"
-    assert_includes shown(found), "~/.agents/skills/same/SKILL.md"
+    text = read(found)
+    assert_includes text, "name \"same\" collision: ~/.tlruby/agent/skills/same/SKILL.md is used"
+    assert_includes text, "~/.agents/skills/same/SKILL.md"
     assert File.exist?(loser)
     refute File.exist?(settings_file)
   end
@@ -142,28 +152,23 @@ class SkillsWindowTest < Minitest::Test
     found = window
 
     assert_match(/tlruby +broken +left out/, cursor_line(found))
-    found.perform("tui.select.confirm")
-    assert_includes shown(found), "front matter is not valid YAML at line"
+    assert_includes read(found), "front matter is not valid YAML at line"
   end
 
-  def test_enter_reads_the_text_and_esc_returns_to_the_same_row
+  def test_enter_asks_for_a_window_of_the_text_and_leaves_the_list_as_it_is
     skill(own, "alpha")
     write(File.join(own, "long/SKILL.md"), "---\ndescription: d\n---\n#{(1..80).map { |n| "line #{n}\n" }.join}")
     found = go_to(window, "long")
     found.resize(100, 12)
+    before = shown(found)
 
-    found.perform("tui.select.confirm")
+    card = found.perform("tui.select.confirm")
 
-    assert_includes shown(found), "description: d"
-    assert_includes shown(found), "line 1"
-    refute_includes shown(found), "line 80"
-    assert_nil found.cursor
-    assert_operator found.rows.size, :<=, 12
-    20.times { found.perform("tui.select.pageDown") }
-    assert_includes shown(found), "line 80"
-    found.perform("tui.select.up")
-    refute_includes shown(found), "line 80\n"
-    assert_equal :handled, found.perform("tui.select.cancel")
+    assert_equal "Skill", card.title
+    assert_includes card.text, "description: d"
+    assert_includes card.text, "line 1\n"
+    assert_includes card.text, "line 80"
+    assert_equal before, shown(found)
     assert_includes cursor_line(found), "long"
   end
 
@@ -208,11 +213,11 @@ class SkillsWindowTest < Minitest::Test
 
     press(found, "d")
 
-    assert_includes shown(found), "Move the skill gone to the trash?"
-    assert_includes cursor_line(found), "No"
-    refute_includes shown(found), "git"
+    assert_includes @asked.text, "Move the skill gone to the trash?"
+    assert_equal %w[No Yes], @asked.choices.map(&:title)
+    refute_includes @asked.text, "git"
     assert File.exist?(path)
-    press(found, "y")
+    answer(true)
     refute File.exist?(File.dirname(path))
     assert_equal ["20261225-093005-gone"], trashed
     assert_includes File.read(File.join(trash, "20261225-093005-gone/gone/SKILL.md")), "Body of gone."
@@ -231,8 +236,8 @@ class SkillsWindowTest < Minitest::Test
 
     press(found, "d")
 
-    assert_includes shown(found), "It is tracked by git."
-    press(found, "y")
+    assert_includes @asked.text, "It is tracked by git."
+    answer(true)
     refute File.exist?(path)
     assert_equal 1, trashed.size
   end
@@ -297,10 +302,10 @@ class SkillsWindowTest < Minitest::Test
   def test_a_refused_question_moves_nothing
     path = skill(own, "kept")
     found = window
-    [->(w) { w.perform("tui.select.confirm") }, ->(w) { w.type("n") },
-     ->(w) { w.perform("tui.select.cancel") }].each do |refuse|
+    # Left with Esc, and answered No.
+    [nil, false].each do |refused|
       press(found, "d")
-      refuse.call(found)
+      answer(refused)
 
       assert_includes cursor_line(found), "kept"
       assert File.exist?(path)
@@ -314,12 +319,12 @@ class SkillsWindowTest < Minitest::Test
     clock = -> { Time.new(2026, 12, 25, 9, 30, 5) }
     first = go_to(window(manager(clock: clock)), "twice")
     press(first, "d")
-    press(first, "y")
+    answer(true)
     skill(own, "twice", description: "Second.")
     second = go_to(window(manager(clock: clock)), "twice")
 
     press(second, "d")
-    press(second, "y")
+    answer(true)
 
     assert_equal ["20261225-093005-twice", "20261225-093005-twice-2"], trashed
     assert_includes File.read(File.join(trash, "20261225-093005-twice-2/twice/SKILL.md")), "Second."
@@ -354,7 +359,7 @@ class SkillsWindowTest < Minitest::Test
     path = skill(own, "back")
     found = window
     press(found, "d")
-    press(found, "y")
+    answer(true)
     folder = File.join(trash, trashed.fetch(0))
 
     from = JSON.parse(File.read(File.join(folder, "from.json"))).fetch("from")
@@ -400,7 +405,7 @@ class SkillsWindowTest < Minitest::Test
     File.chmod(0o700, own)
     press(found, "d")
     File.chmod(0o500, own)
-    press(found, "y")
+    answer(true)
     assert_includes shown(found), "no permission"
     assert File.exist?(path)
     assert_empty trashed
@@ -416,7 +421,7 @@ class SkillsWindowTest < Minitest::Test
 
     %w[linked lone].each do |name|
       press(go_to(found, name), "d")
-      press(found, "y")
+      answer(true)
     end
 
     assert File.exist?(outside)
@@ -470,7 +475,7 @@ class SkillsWindowTest < Minitest::Test
     File.rename(File.dirname(path), File.join(@dir, "aside"))
     File.symlink(File.dirname(precious), File.dirname(path))
 
-    press(found, "y")
+    answer(true)
 
     assert_includes shown(found), "swapped has changed since you were asked: nothing was moved"
     assert File.symlink?(File.dirname(path))
@@ -487,7 +492,7 @@ class SkillsWindowTest < Minitest::Test
     found = window(manager(rename: ->(_, _) { raise Errno::EXDEV }))
 
     press(found, "d")
-    press(found, "y")
+    answer(true)
 
     refute File.exist?(folder)
     copy = File.join(trash, trashed.fetch(0), "far")
@@ -504,11 +509,10 @@ class SkillsWindowTest < Minitest::Test
     assert_match(/listed +key\.txt left out/, shown(found))
 
     2.times do
-      found.perform("tui.select.confirm")
+      text = read(found)
 
-      assert_includes shown(found), "(not a skill file)"
-      refute_includes shown(found), "sk-secret"
-      found.perform("tui.select.cancel")
+      assert_includes text, "(not a skill file)"
+      refute_includes text, "sk-secret"
       found.perform("tui.select.down")
     end
   end
@@ -522,7 +526,7 @@ class SkillsWindowTest < Minitest::Test
     found = window(manager(rename: ->(_, _) { raise Errno::EXDEV }))
 
     press(found, "d")
-    press(found, "y")
+    answer(true)
 
     assert_includes shown(found), "is copied to the trash but could not be removed"
     assert_equal 1, trashed.size
@@ -535,7 +539,7 @@ class SkillsWindowTest < Minitest::Test
     found = window(manager(rename: ->(_, _) { raise Errno::EXDEV }))
 
     press(found, "d")
-    press(found, "y")
+    answer(true)
 
     assert_includes shown(found), "is neither a file, a folder nor a link: nothing was removed"
     assert File.exist?(path)
@@ -547,11 +551,11 @@ class SkillsWindowTest < Minitest::Test
     found = window
 
     list = shown(found)
-    found.perform("tui.select.confirm")
+    text = read(found)
 
-    refute_match(/[[:cntrl:]&&[^\n]]/, list + shown(found))
-    assert_includes shown(found), "body"
-    assert_includes shown(found), "red"
+    refute_match(/[[:cntrl:]&&[^\n]]/, list + text)
+    assert_includes text, "body"
+    assert_includes text, "red"
   end
 
   def test_an_untrusted_projects_skills_are_neither_shown_nor_deleted

@@ -89,9 +89,9 @@ class ReleaseTest < Minitest::Test
   end
 
   def test_every_ported_file_in_the_gem_says_where_it_comes_from
-    marked = packaged.grep(%r{\Alib/.*\.rb\z}).select { comments(it).match?(MARK) }
+    marked = packaged.grep(%r{\Alib/.*\.rb\z}).select { comments(_1).match?(MARK) }
     PORTED.each do |project, files|
-      files.map { "lib/tlruby/#{it}.rb" }.each do |file|
+      files.map { "lib/tlruby/#{_1}.rb" }.each do |file|
         assert_includes marked, file, "#{file} carries code of #{project} and has no mark"
         assert_includes comments(file), project, "#{file} does not name #{project}"
       end
@@ -112,19 +112,26 @@ class ReleaseTest < Minitest::Test
     assert_empty packaged.grep(/_test\.rb\z|handoff|requirements|ledger|allium/)
   end
 
-  def test_the_readme_says_what_runs_without_asking_how_to_link_pi_and_what_acp_lacks
+  def test_the_readme_warns_before_the_first_run_that_tools_run_without_asking
     readme = packaged_file("README.md")
-    sections = readme.split(/^## /).drop(1).to_h { [it.lines.first.strip, it] }
-    first, warning = sections.first
+    sections = readme.split(/^## /).drop(1).to_h { [_1.lines.first.strip, _1] }
+    warning = sections.keys.find { _1.match?(/without asking/i) }
 
-    assert_match(/without asking/i, first, "the first section does not say what runs without asking")
-    said = warning.delete_prefix(first).delete("*")
-    assert_match(/runs tools without asking/i, said, "the first section does not say what runs without asking")
+    assert warning, "no section of the README says what runs without asking"
+    assert_operator sections.keys.index(warning), :<, sections.keys.index("First run"),
+                    "the warning comes after the first run"
+    said = sections.fetch(warning).delete_prefix(warning).delete("*")
+    assert_match(/runs tools without asking/i, said)
     assert_match(/no sandbox/i, said)
-    assert_match(%r{ln -s \S+/bin/tlruby \S*/pi$}, readme, "the README does not say how to make a pi link")
-    editor = sections.fetch("Use from an editor (ACP)")
-    ["cannot reopen a session", "MCP servers", "images", "model", "without asking"].each do |limit|
-      assert_includes editor, limit, "the README does not say this limit of ACP: #{limit}"
+  end
+
+  def test_the_guide_says_what_acp_lacks
+    page = packaged_file("docs/guide/editor-integration.md")
+    limits = page.split(/^## /).find { _1.start_with?("Limits today") }
+
+    assert limits, "the guide page on editors lists no limits"
+    ["without asking", "No reopening of sessions", "No MCP servers", "No images", "model"].each do |limit|
+      assert_includes limits, limit, "the guide does not say this limit of ACP: #{limit}"
     end
   end
 

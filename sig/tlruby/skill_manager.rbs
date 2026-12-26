@@ -3,7 +3,6 @@ module TLRuby
   class SkillManager
     ORIGINS: Array[Symbol]
     KEY: String
-    NOTE: String
     CHANGED: String
 
     # What was asked for is not done; the message says why.
@@ -43,8 +42,7 @@ module TLRuby
     @taken: ^(String) -> boolish
     @agent_dir: String
     @builtin: String?
-    @rename: ^(String, String) -> void
-    @clock: ^() -> Time
+    @trash: Trash
     @user_settings: ResourceFiles::data
     @broken: ResourceFiles::Note?
     @given: String
@@ -73,9 +71,5 @@ module TLRuby
     def check: (String name, String target, String root) -> void
     def identity: (String target) -> [Integer, Integer, String, String]
     def tracked?: (String target) -> bool
-    def trash_folder: (String name) -> String
-    def move: (String from, String to) -> void
-    def copy: (String from, String to) -> void
-    def same?: (String one, String other) -> bool
   end
 end

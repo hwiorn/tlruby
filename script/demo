@@ -1,0 +1,269 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# Makes docs/demo.gif, the GIF of the README, from a real run of tlruby with a
+# real model on OpenRouter, in a sample project in a temporary folder. It costs
+# money. Run it anew when the screen changes.
+#
+#   script/demo --key-env NAME [--model ID] [--keep FILE]
+#   script/demo --from FILE              draw a kept recording, without a model
+#   --out FILE                           another file than docs/demo.gif
+#
+# NAME is the environment variable that holds the OpenRouter key. Nothing is
+# written when the key, a home folder, a user or host name or an e-mail address
+# would be in it. Needs ffmpeg and rsvg-convert on PATH.
+
+ENV["BUNDLE_GEMFILE"] ||= File.expand_path("../Gemfile", __dir__)
+require "bundler/setup"
+require "etc"
+require "fileutils"
+require "json"
+require "open3"
+require "optparse"
+require "rbconfig"
+require "socket"
+require "tmpdir"
+require_relative "../test/support/pty_screen"
+require_relative "../test/support/terminal_film"
+
+module Demo
+  ROOT = File.dirname(__dir__)
+  COLS = 100
+  ROWS = 30
+  REQUEST = "A test in test/cart_test.rb fails. Find the bug, fix it and run the test."
+  # Seconds between two looks at the screen.
+  LOOK = 0.1
+  # Seconds a stretch of waiting keeps, and the last picture stays.
+  IDLE = 1.0
+  LAST = 4.0
+  # The least seconds for the first picture with these in it: the change, and
+  # the end of the answer.
+  HOLDS = { /^\s*\+\s*\d+ .*quantity/ => 3.0, /Done/ => 3.0 }.freeze
+  FILES = {
+    "lib/cart.rb" => <<~RUBY,
+      class Cart
+        Item = Struct.new(:name, :price, :quantity)
+
+        def initialize
+          @items = []
+        end
+
+        def add(name, price, quantity = 1)
+          @items << Item.new(name, price, quantity)
+        end
+
+        def total
+          @items.sum { |item| item.price }
+        end
+      end
+    RUBY
+    "test/cart_test.rb" => <<~RUBY
+      require "minitest/autorun"
+      require_relative "../lib/cart"
+
+      class CartTest < Minitest::Test
+        def test_total_counts_every_piece
+          cart = Cart.new
+          cart.add("apple", 3, 4)
+          cart.add("bread", 5)
+
+          assert_equal 17, cart.total
+        end
+      end
+    RUBY
+  }.freeze
+
+  # Keeps each screen that differs from the one before, with its time.
+  class Recording
+    attr_reader :frames
+
+    def initialize(screen)
+      @screen = screen
+      @frames = []
+      @waiting = false
+      @started = now
+    end
+
+    def look
+      cursor = @screen.cursor if @screen.cursor_visible?
+      frame = TerminalFilm::Frame.new(at: (now - @started).round(2), rows: @screen.styled, cursor: cursor,
+                                      waiting: @waiting)
+      before = @frames.last
+      @frames << frame unless before && before.rows == frame.rows && before.cursor == frame.cursor
+    end
+
+    # Goes on looking for +seconds+, or until the block is true.
+    def watch(seconds)
+      ends = now + seconds
+      loop do
+        look
+        return true if block_given? && yield
+        return false if now > ends
+
+        sleep LOOK
+      end
+    end
+
+    def waiting
+      @waiting = true
+      yield
+    ensure
+      @waiting = false
+    end
+
+    private
+
+    def now = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+  end
+
+  def self.project(folder)
+    FILES.each do |name, content|
+      path = File.join(folder, name)
+      FileUtils.mkdir_p(File.dirname(path))
+      File.write(path, content)
+    end
+    git(folder, "init", "--quiet", "--initial-branch=main")
+    git(folder, "add", ".")
+    git(folder, "-c", "user.name=demo", "-c", "user.email=demo@localhost", "commit", "--quiet", "-m", "a cart")
+  end
+
+  def self.git(folder, *arguments)
+    environment = { "GIT_CONFIG_GLOBAL" => File::NULL, "GIT_CONFIG_SYSTEM" => File::NULL }
+    run(environment, "git", "-C", folder, *arguments)
+  end
+
+  def self.run(*command)
+    output, status = Open3.capture2e(*command)
+    abort "script/demo: #{command.grep(String).first} failed: #{output}" unless status.success?
+  end
+
+  def self.profile(home, model)
+    folder = File.join(home, ".tlruby/agent")
+    FileUtils.mkdir_p(folder)
+    provider = { baseUrl: "https://openrouter.ai/api/v1", api: "openai-completions", apiKey: "$TLRUBY_DEMO_KEY",
+                 models: [{ id: model, contextWindow: 128_000, maxTokens: 4000 }] }
+    File.write(File.join(folder, "models.json"), JSON.generate(providers: { openrouter: provider }))
+    File.write(File.join(folder, "settings.json"),
+               JSON.generate(theme: "dark", limits: { tokens: 200_000, seconds: 90 }))
+  end
+
+  # Runs the program in the sample project and returns the screens seen.
+  def self.record(key, model)
+    Dir.mktmpdir("tlruby-demo") do |base|
+      home = File.join(base, "home")
+      work = File.join(home, "demo")
+      project(work)
+      profile(home, model)
+      environment = { "HOME" => home, "PATH" => [File.dirname(RbConfig.ruby), "/usr/bin", "/bin"].join(":"),
+                      "LANG" => "C.UTF-8", "TERM" => "xterm-256color", "COLORTERM" => "truecolor",
+                      "TLRUBY_DEMO_KEY" => key }
+      command = [File.join(ROOT, "bin/tlruby"), "--model", "openrouter/#{model}"]
+      PTYScreen.run(command, env: environment, chdir: work, cols: COLS, rows: ROWS) do |screen|
+        recording = Recording.new(screen)
+        play(screen, recording, key)
+        report(home)
+        recording.frames
+      end
+    end
+  end
+
+  def self.play(screen, recording, key)
+    screen.wait_for("enter send", within: 30)
+    recording.watch(2.0)
+    REQUEST.each_char do |char|
+      screen.type(char)
+      recording.watch(0.04)
+    end
+    recording.watch(0.8)
+    screen.key(:enter)
+    recording.waiting do
+      over = -> { screen.lines.last(3).join[/Done|Failed|Stopped/] }
+      recording.watch(1.5)
+      recording.watch(120) { over.call }
+      abort "script/demo: the run did not end well:\n#{screen.text.gsub(key, "[KEY]")}" unless over.call == "Done"
+    end
+    recording.watch(3.0)
+    screen.type("/")
+    recording.watch(2.0)
+    3.times do
+      screen.type("\e[B")
+      recording.watch(1.0)
+    end
+  end
+
+  # What the run used, as the session file has it.
+  def self.report(home)
+    session = Dir.glob(File.join(home, ".tlruby/agent/sessions/**/*.jsonl")).first
+    abort "script/demo: the run saved no session" unless session
+
+    used = File.readlines(session).filter_map { JSON.parse(_1).dig("message", "usage") }
+    total = used.sum { _1["totalTokens"].to_i }
+    puts "requests: #{used.size}, tokens: #{total}"
+  end
+
+  # Ends the script when a picture, or the recording, would show what it must
+  # not.
+  def self.refuse_leaks(frames, key)
+    user = Etc.getpwuid.name
+    secrets = { "the key" => key, "the home folder" => Etc.getpwuid.dir, "the folder of HOME" => Dir.home,
+                "a path under /home/" => "/home/#{user}", "the user name" => user,
+                "the host name" => Socket.gethostname }.reject { |_, secret| secret.to_s.empty? }
+    # A long line goes on in the next row.
+    found = frames.flat_map do |frame|
+      screen = TerminalFilm.text_of(frame.rows)
+      TerminalFilm.leaks("#{screen}\n#{screen.delete("\n")}", secrets)
+    end.uniq
+    abort "script/demo: nothing written, the screen showed #{found.join(", ")}" unless found.empty?
+  end
+
+  def self.keep(frames, path)
+    kept = frames.map do |frame|
+      rows = frame.rows.map { |cells| cells.map { |char, pen| [char, pen.to_h.values] } }
+      { at: frame.at, waiting: frame.waiting, cursor: frame.cursor, rows: rows }
+    end
+    File.write(path, JSON.generate(kept))
+  end
+
+  def self.kept(path)
+    JSON.parse(File.read(path, encoding: Encoding::UTF_8)).map do |frame|
+      rows = frame["rows"].map { |cells| cells.map { |char, pen| [char, PTYScreen::Pen.new(*pen)] } }
+      TerminalFilm::Frame.new(at: frame["at"], rows: rows, cursor: frame["cursor"], waiting: frame["waiting"])
+    end
+  end
+
+  def self.gif(frames, path)
+    shown = TerminalFilm.cut(frames, idle: IDLE, last: LAST, holds: HOLDS)
+    Dir.mktmpdir("tlruby-demo-frames") do |folder|
+      list = shown.each_with_index.map do |(frame, seconds), index|
+        name = File.join(folder, format("%04d", index))
+        File.write("#{name}.svg", TerminalFilm.svg(frame.rows, cursor: frame.cursor))
+        run("rsvg-convert", "--output", "#{name}.png", "#{name}.svg")
+        "file '#{name}.png'\nduration #{seconds.round(2)}\n"
+      end
+      File.write(File.join(folder, "list.txt"), list.join)
+      # No duration follows the last picture, so the muxer is told it.
+      run("ffmpeg", "-loglevel", "error", "-y", "-f", "concat", "-safe", "0", "-i", File.join(folder, "list.txt"),
+          "-filter_complex", "split[a][b];[a]palettegen[p];[b][p]paletteuse=dither=none:diff_mode=rectangle",
+          "-fps_mode", "vfr", "-loop", "0", "-final_delay", (LAST * 100).to_i.to_s, path)
+    end
+    puts "#{path}: #{shown.size} pictures, #{shown.sum(&:last).round(1)} s, #{File.size(path) / 1024} KiB " \
+         "(recorded #{frames.last.at.round(1)} s)"
+  end
+
+  def self.main(arguments)
+    options = { model: "openai/gpt-5.4-mini", out: File.join(ROOT, "docs/demo.gif") }
+    OptionParser.new do |parser|
+      parser.banner = "Usage: script/demo --key-env NAME | --from FILE"
+      %w[key-env model keep from out].each { parser.on("--#{_1} VALUE") }
+    end.parse!(arguments, into: options)
+    key = options[:"key-env"] && ENV.fetch(options[:"key-env"]) { abort "script/demo: #{_1} is not set" }
+    abort "script/demo: give --key-env NAME or --from FILE (see the top of the script)" unless key || options[:from]
+
+    frames = options[:from] ? kept(options[:from]) : record(key, options[:model])
+    refuse_leaks(frames, key)
+    keep(frames, options[:keep]) if options[:keep]
+    gif(frames, options[:out])
+  end
+end
+
+Demo.main(ARGV)

@@ -94,7 +94,17 @@ class SessionDetailsTest < Minitest::Test
 
   def screen(browser, width = 100, height = 40) = rows(browser, width, height).join("\n")
 
-  def details(browser) = press(browser, "e", :ctrl)
+  # What the window that Ctrl+E asks for says once its file is read.
+  def details(browser) = read(press(browser, "e", :ctrl))
+
+  def read(card)
+    steps = 0
+    while card.busy?
+      card.step
+      flunk "the window never finished reading" if (steps += 1) > 20_000
+    end
+    card.text
+  end
   def transcript(browser) = press(browser, "t", :ctrl)
 
   # Everything the transcript view holds, read from its top to its end.
@@ -120,8 +130,7 @@ class SessionDetailsTest < Minitest::Test
             ago: 3600, gitBranch: "feature/stage1", timestamp: "2026-12-23T12:00:00.000Z")
     list = browser
 
-    details(list)
-    shown = screen(list)
+    shown = details(list)
 
     ["Session:  id-one", "Created:  2d ago", "Updated:  1h ago", "Folder:   ~/work", "Branch:   feature/stage1",
      "Models:   anthropic/claude-opus-5-5, anthropic/claude-haiku-5-5", "Messages: 4", "Cost:     $0.125",
@@ -135,9 +144,9 @@ class SessionDetailsTest < Minitest::Test
     list = browser
 
     assert_includes screen(list), "(no messages)"
-    details(list)
-    assert_includes screen(list), "Messages: 0"
-    assert_includes screen(list), "Nothing was said yet"
+    shown = details(list)
+    assert_includes shown, "Messages: 0"
+    assert_includes shown, "Nothing was said yet"
     transcript(list)
     assert_includes screen(list), "Nothing was said in this session"
   end
@@ -146,14 +155,12 @@ class SessionDetailsTest < Minitest::Test
     session("plain", *talk("Rename me", "Later."))
     list = browser
 
-    details(list)
     assert_equal "Rename me", chosen(list)
-    refute_includes screen(list), "Name:"
+    refute_includes details(list), "Name:"
 
     session("named", entry("session_info", "n1", nil, name: "The sorting talk"), *talk("Hello", "Hi."), ago: 1)
     named = browser
-    details(named)
-    assert_includes screen(named), "Name:     The sorting talk"
+    assert_includes details(named), "Name:     The sorting talk"
   end
 
   def test_an_old_session_without_a_branch_says_it_was_not_recorded
@@ -164,9 +171,9 @@ class SessionDetailsTest < Minitest::Test
     before = File.binread(old)
     list = browser
 
-    details(list)
-    assert_includes screen(list), "Branch:   not recorded"
-    assert_includes screen(list), "> From long ago"
+    shown = details(list)
+    assert_includes shown, "Branch:   not recorded"
+    assert_includes shown, "> From long ago"
     transcript(list)
     assert_includes whole(list), "From long ago"
     assert_includes whole(list), "Yes."
@@ -254,10 +261,10 @@ class SessionDetailsTest < Minitest::Test
             said("d1", "a2", "user", "Try the third way"), said("d2", "d1", "assistant", "Third way done."))
     list = browser
 
-    details(list)
-    assert_includes screen(list), "Branches: 3"
-    assert_includes screen(list), "> Try the third way"
-    refute_includes screen(list), "Second way done."
+    shown = details(list)
+    assert_includes shown, "Branches: 3"
+    assert_includes shown, "> Try the third way"
+    refute_includes shown, "Second way done."
 
     transcript(list)
     seen = whole(list)
@@ -277,9 +284,9 @@ class SessionDetailsTest < Minitest::Test
             said("a3", "s1", "user", "Go on"))
     list = browser
 
-    details(list)
-    assert_includes screen(list), "Summarized: once"
-    assert_includes screen(list), "Messages: 3"
+    shown = details(list)
+    assert_includes shown, "Summarized: once"
+    assert_includes shown, "Messages: 3"
     transcript(list)
     seen = whole(list)
     ["An old question", "An old answer.", "Summarized here", "They talked about sorting.", "Go on"].each do |wanted|
@@ -292,7 +299,6 @@ class SessionDetailsTest < Minitest::Test
             gitBranch: "feature/a-very-long-branch-name-that-does-not-fit")
     12.times { |number| session("s#{number}", *talk("question #{number}", "answer"), ago: 100 + number) }
     list = browser
-    details(list)
     cells = ->(row) { TLRuby::TUI::Cells.sum(row.grapheme_clusters) }
 
     [[20, 30], [30, 12], [44, 8], [100, 6], [100, 3], [12, 2], [1, 1]].each do |width, height|
@@ -301,8 +307,6 @@ class SessionDetailsTest < Minitest::Test
       shown.each { |row| assert_operator cells.call(row), :<=, width, "#{width}x#{height}: #{row.inspect}" }
       assert(shown.any? { |row| row.start_with?("→") }, "#{width}x#{height} hides the chosen row") if height > 2
     end
-    assert_includes screen(list, 30, 30), "Session:"
-
     transcript(list)
     [[20, 12], [30, 4], [100, 3], [12, 2], [1, 1]].each do |width, height|
       shown = rows(list, width, height)
@@ -336,22 +340,20 @@ class SessionDetailsTest < Minitest::Test
     assert_equal :cancelled, press(list, :esc)
   end
 
-  def test_choosing_another_session_while_one_is_read_drops_its_reading
+  def test_a_window_reads_the_session_it_was_opened_for_and_the_list_goes_on
     big = Array.new(4000) { |at| said("m#{at}", (at.zero? ? nil : "m#{at - 1}"), "user", "words " * 40) }
     session("big", *big, ago: 1)
     session("small", *talk("The small one", "Yes."))
     list = browser
 
-    list.key(@keys.actions("e", %i[ctrl]), nil)
-    list.step
-    assert_predicate list, :busy?
+    card = list.key(@keys.actions("e", %i[ctrl]), nil)
+    card.step
+    assert_predicate card, :busy?
+    refute_predicate list, :busy?, "the list reads what its window shows"
     press(list, :down)
 
-    refute_predicate list, :busy?
-    refute_includes screen(list), "Session:"
-    details(list)
-    assert_includes screen(list), "Session:  id-small"
-    refute_includes screen(list), "id-big"
+    assert_includes read(card), "Session:  id-big"
+    assert_includes details(list), "Session:  id-small"
   end
 
   def test_a_session_another_program_writes_to_is_shown_as_it_was_and_says_so
@@ -369,16 +371,15 @@ class SessionDetailsTest < Minitest::Test
     transcript(list)
     assert_includes whole(list), "Written meanwhile"
     press(list, :esc)
-    details(list)
-    assert_includes screen(list), "> Written meanwhile"
-    refute_includes screen(list), "Damaged", "a line still being written is not damage"
+    card = press(list, "e", :ctrl)
+    shown = read(card)
+    assert_includes shown, "> Written meanwhile"
+    refute_includes shown, "Damaged", "a line still being written is not damage"
 
     rest = "age\",\"id\":\"a4\",\"parentId\":\"a3\",\"message\":{\"role\":\"user\",\"content\":\"Now whole\"}}\n"
     File.write(path, rest, mode: "a")
-    press(list, "x")
-    press(list, :backspace)
-    details(list) unless screen(list).include?("Session:")
-    assert_includes screen(list), "> Now whole"
+    card.text
+    assert_includes read(card), "> Now whole"
   end
 
   def test_the_list_and_transcript_never_touch_the_running_conversation
@@ -420,18 +421,16 @@ class SessionDetailsTest < Minitest::Test
     list = browser
     assert_includes screen(list), "1 broken session file skipped"
 
-    details(list)
-    assert_includes screen(list), "Damaged:  2 lines skipped"
-    assert_includes screen(list), "> Still here"
+    shown = details(list)
+    assert_includes shown, "Damaged:  2 lines skipped"
+    assert_includes shown, "> Still here"
     transcript(list)
     assert_includes whole(list), "Still here"
     assert_includes whole(list), "Yes."
     press(list, :esc)
 
     File.write(path, "no header any more\n")
-    details(list)
-    details(list)
-    assert_includes screen(list), "This file is not a session"
+    assert_includes details(list), "This file is not a session"
     transcript(list)
     assert_includes screen(list), "This file is not a session"
   end
@@ -442,8 +441,7 @@ class SessionDetailsTest < Minitest::Test
     list = browser
 
     File.delete(first)
-    details(list)
-    assert_includes screen(list), "This session file no longer exists"
+    assert_includes details(list), "This session file no longer exists"
 
     press(list, :down)
     transcript(list)
@@ -551,8 +549,7 @@ class SessionDetailsTest < Minitest::Test
     press(list, :right)
 
     seen = [screen(list)]
-    details(list)
-    seen << screen(list)
+    seen << details(list)
     transcript(list)
     seen << whole(list) << screen(list)
 
@@ -569,8 +566,7 @@ class SessionDetailsTest < Minitest::Test
     list = browser
     press(list, :right)
 
-    details(list)
-    assert_includes screen(list), '> <skill name="deploy"'
+    assert_includes details(list), '> <skill name="deploy"'
     transcript(list)
     assert_includes whole(list), "Steps of deploy."
   end
@@ -582,8 +578,7 @@ class SessionDetailsTest < Minitest::Test
     list = browser
     press(list, :right)
 
-    details(list)
-    assert_includes screen(list), "Folder:   ~/removed (no longer there)"
+    assert_includes details(list), "Folder:   ~/removed (no longer there)"
     transcript(list)
     assert_includes whole(list), "Where did it go"
     press(list, :esc)
@@ -648,10 +643,7 @@ class SessionDetailsTest < Minitest::Test
     settle(list)
     assert_equal 1000, list.picker.items.size
 
-    one = read_bytes do
-      details(list)
-      screen(list)
-    end
+    one = read_bytes { details(list) }
     assert_operator one, :<, size / 100, "the details of one session read others"
 
     again = read_bytes do
@@ -692,11 +684,10 @@ class SessionDetailsTest < Minitest::Test
     assert_includes screen(list), "loading…"
     settle(list)
 
-    list.key(@keys.actions("e", %i[ctrl]), nil)
-    list.step
-    assert_match(/Reading… \d+%/, screen(list))
-    settle(list)
-    refute_includes screen(list), "Reading"
+    card = list.key(@keys.actions("e", %i[ctrl]), nil)
+    card.step
+    assert_match(/Reading… \d+%/, card.text)
+    refute_includes read(card), "Reading"
 
     list.key(@keys.actions("t", %i[ctrl]), nil)
     list.step
@@ -735,9 +726,7 @@ class SessionDetailsTest < Minitest::Test
     session("counted", *talk("How?", "So."), shell("a3", "a2", "ls", "file"),
             shell("a4", "a3", "pwd", "/here", excludeFromContext: true))
     list = browser
-    details(list)
-
-    assert_includes screen(list), "Messages: 2"
+    assert_includes details(list), "Messages: 2"
   end
 
   def test_the_transcript_shows_tool_calls_and_their_whole_results

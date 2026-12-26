@@ -371,7 +371,7 @@ class ProfileReadersTest < Minitest::Test
     TLRuby::Config.load(home: @home, cwd: @cwd, env: env, **given)
   end
 
-  def keyed(config) = config.connection("anthropic").then { [it.key, it.key_source] }
+  def keyed(config) = config.connection("anthropic").then { [_1.key, _1.key_source] }
 
   def settings(folder, model, key)
     put "#{folder}/settings.json", { "defaultModel" => model }
@@ -384,7 +384,7 @@ class ProfileReadersTest < Minitest::Test
                { type: "message", id: "a1", parentId: nil, timestamp: AT,
                  message: { role: "user", content: "hello", timestamp: 1 } }]
     put "#{folder}/sessions/#{name}/2026-12-25T00-00-00-000Z_#{id}.jsonl",
-        records.map { "#{JSON.generate(it)}\n" }.join
+        records.map { "#{JSON.generate(_1)}\n" }.join
   end
 
   def both
@@ -472,15 +472,15 @@ class ProfileReadersTest < Minitest::Test
     assert_equal "..", ready.read(2), "both hold their session open at once"
     release.close
 
-    assert(children.all? { Process.wait2(it).last.success? })
+    assert(children.all? { Process.wait2(_1).last.success? })
     { nil => ["default-model", "work-model"], "work" => ["work-model", "default-model"] }.each do |name, (own, other)|
-      written = Dir.glob("#{profile(name).folder}/sessions/*/*.jsonl").map { File.read(it) }.join
+      written = Dir.glob("#{profile(name).folder}/sessions/*/*.jsonl").map { File.read(_1) }.join
 
       assert_includes written, "written by #{own}"
       refute_includes written, "written by #{other}"
     end
   ensure
-    [ready, held, release, told].each { it&.close unless it&.closed? }
+    [ready, held, release, told].each { _1&.close unless _1&.closed? }
   end
 
   def test_the_command_to_reopen_names_the_profile
@@ -539,7 +539,7 @@ class ProfileReadersTest < Minitest::Test
     TLRuby::TUI::BuiltinCommands.register(commands, host)
     commands.dispatch("/status", running: false)
 
-    assert_includes host.notices.last.first.lines(chomp: true), "Profile: work"
+    assert_includes host.popups.last.fetch(1).lines(chomp: true), "Profile: work"
   end
 
   def test_the_command_line_takes_the_profile_and_the_import

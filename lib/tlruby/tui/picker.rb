@@ -96,6 +96,9 @@ module TLRuby
 
       def selected = @matches[@selected]&.first
 
+      # Whether something is typed into the search line.
+      def searched? = !@query.empty?
+
       # Whether the chosen item's row, as wide as the list is now, ends with the
       # whole of +text+.
       def said?(text)
