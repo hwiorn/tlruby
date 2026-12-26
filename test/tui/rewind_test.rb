@@ -182,7 +182,7 @@ class RewindTest < Minitest::Test
       screen.key(:esc)
       screen.wait_gone(LIST)
 
-      assert_equal [""], screen.input_lines
+      screen.wait_until("the input box is not empty after Esc") { screen.input_lines == [""] }
       assert_includes screen.text, "the reply"
       ask(screen, "and then")
       answered(screen, "next")
