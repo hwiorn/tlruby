@@ -1941,6 +1941,37 @@ def find_a_session_by_what_was_said
   end
 end
 
+# What a pushed tag runs, here: the steps of the release workflow refuse a tag
+# that is not the version, and build, install and run its files. Only GitHub is
+# not here, and the gems come from a source on this disk.
+def run_the_release_of_a_tag
+  exec("bundle", "exec", RbConfig.ruby, __FILE__, "47", chdir: ROOT) unless defined?(Bundler)
+
+  require "yaml"
+  require_relative "../test/support/release_files"
+  abort "script/proof: node is not installed" unless NpmPackage.node
+
+  jobs = YAML.safe_load_file(File.join(ROOT, ".github/workflows/release.yml")).fetch("jobs")
+  step = lambda do |job, name|
+    jobs.fetch(job).fetch("steps").find { |one| one["name"] == name }.fetch("run")
+  end
+  folder = NpmPackage.temporary("proof")
+  home = NpmPackage.home(File.join(folder, "home"))
+  env = ReleaseFiles.environment(home, "GEMRC" => File.join(home, ".gemrc"), "npm_config_offline" => "true",
+                                       "FILES" => File.join(folder, "files"), "TMPDIR" => folder)
+  bash = lambda do |script, own = {}, exit_status: 0|
+    Bundler.with_unbundled_env do
+      run_step("bash", "-eo", "pipefail", "-c", script, env: env.merge(own), exit_status: exit_status)
+    end
+  end
+  check = step.call("version", "The tag is the version")
+  bash.call(check, { "GITHUB_REF_NAME" => "v#{ReleaseFiles::VERSION}" })
+  bash.call(check, { "GITHUB_REF_NAME" => "v9.9.9" }, exit_status: 1)
+  bash.call('script/release_files "$FILES"')
+  bash.call(step.call("build", "Install and run both from the built files"))
+  bash.call('cat "$FILES/SHA256SUMS" "$FILES/NOTES.md"')
+end
+
 SCENES = {
   "1" => lambda do
     run_step("exe/tlruby", "--version", expected_output: "tlruby 0.1.0\n")
@@ -1989,7 +2020,8 @@ SCENES = {
   "42" => -> { show_coloured_diffs },
   "43" => -> { call_clashing_names },
   "44" => -> { install_with_npm },
-  "46" => -> { find_a_session_by_what_was_said }
+  "46" => -> { find_a_session_by_what_was_said },
+  "47" => -> { run_the_release_of_a_tag }
 }.freeze
 
 scene = SCENES[ARGV.first] if ARGV.size == 1

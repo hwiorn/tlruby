@@ -22,4 +22,17 @@ class PTYScreenTest < Minitest::Test
       assert_includes screen.output, "안 end"
     end
   end
+
+  # Where there is no /proc (macOS) the processes are asked of ps, and ending a
+  # screen still has to end all of them.
+  def test_ps_finds_the_same_processes_of_a_screen_as_proc_does
+    PTYScreen.run(["sh", "-c", "sleep 30 & echo started; wait"], env: {}) do |screen|
+      screen.wait_for("started")
+      pids = ->(found) { found.map { |process| process[:pid] }.sort }
+      by_proc = pids.call(screen.send(:processes))
+
+      assert_operator by_proc.size, :>=, 3
+      assert_equal by_proc, pids.call(screen.send(:processes, screen.send(:listed_by_ps)))
+    end
+  end
 end
