@@ -144,7 +144,7 @@ module TLRuby
         source = ->(everywhere, order) { @live&.saved(everywhere: everywhere, order: order) }
         free = ->(provider, id, usage) { @live&.free_reply?(provider, id, usage) }
         browser = SessionBrowser.new(source, effects: @effects, keys: @keys, current: @session&.path, home: @home,
-                                             free: free, mouse: @pointer)
+                                             free: free, mouse: @pointer, woken: ->(waiting) { read_browser(waiting) })
         choose(browser) { |path| resume_at(path) }
         read_browser(browser)
       end
