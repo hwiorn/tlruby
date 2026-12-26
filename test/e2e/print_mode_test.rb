@@ -66,7 +66,7 @@ class PrintModeTest < Minitest::Test
     second = FakeLLM.reply(FakeLLM.text_events("둘"))
     FakeLLM.run(first, second) do |url, server|
       assert_equal "둘\n", prints(url, "-p", "첫 질문", "다음 질문")
-      roles = server.requests.last.json["messages"].map { |message| message["role"] }
+      roles = server.requests.last.spoken["messages"].map { |message| message["role"] }
 
       assert_equal %w[user assistant user], roles
       assert_equal 1, server.connections
@@ -122,7 +122,7 @@ class PrintModeTest < Minitest::Test
         saved, = session_files(home)
         assert_the_failed_replies_are_kept_and_omitted(records(saved))
         prints(url, "-p", "again", "--session", saved, home: home, chdir: project)
-        sent = server.requests.last.json.fetch("messages")
+        sent = server.requests.last.spoken.fetch("messages")
         assert_equal %w[user assistant user], sent.map { |message| message["role"] }
         refute_includes server.requests.last.body, "half"
       end
@@ -447,7 +447,7 @@ class PrintModeTest < Minitest::Test
   end
 
   def sent_texts(request)
-    request.json.fetch("messages").map { |message| message.fetch("content")[0]["text"] }
+    request.spoken.fetch("messages").map { |message| message.fetch("content")[0]["text"] }
   end
 
   def test_print_mode_saves_a_session_where_pi_s_layout_puts_it
@@ -462,7 +462,8 @@ class PrintModeTest < Minitest::Test
       head, *rest = records(File.join(folder, name))
       assert_equal "#{head["timestamp"].tr(":.", "-")}_#{head["id"]}.jsonl", name
       assert_equal File.realpath(project), head["cwd"]
-      assert_equal %w[model_change thinking_level_change message message custom], rest.map { |record| record["type"] }
+      assert_equal %w[model_change thinking_level_change custom_message message message custom],
+                   rest.map { |record| record["type"] }
       assert_equal "tlruby.verdict", rest.last["customType"]
       refute_path_exists File.join(home, ".pi")
     end
@@ -800,7 +801,7 @@ class PrintModeTest < Minitest::Test
         assert_equal "둘째 답\n", out
         again = server.requests.last
         assert_equal ["POST /responses HTTP/1.1", "gpt-6.2-sol"], [again.request_line, again.json["model"]]
-        assert_equal ["msg_first", "final_answer"], again.json["input"][2].values_at("id", "phase")
+        assert_equal ["msg_first", "final_answer"], again.spoken["input"][2].values_at("id", "phase")
         change = records(path).find { |record| record["type"] == "model_change" }
         assert_equal ["openai", "gpt-6.2-sol"], change.values_at("provider", "modelId")
       end
@@ -861,7 +862,7 @@ class PrintModeTest < Minitest::Test
     end
   end
 
-  def sent(server) = server.requests.map(&:json)
+  def sent(server) = server.requests.map(&:spoken)
 
   # Each run in the same project against one server; returns what was sent.
   def runs(*argument_lists, replies: [FakeLLM.reply(FakeLLM.text_events("ok"))], env: nil, &check)
@@ -1080,6 +1081,23 @@ class PrintModeTest < Minitest::Test
         prints(url, "-p", "a", "-nc", home: home, chdir: project)
 
         refute_includes system_of(sent(server).first), "left out"
+      end
+    end
+  end
+
+  # ledger: REQ-PROMPT-1 reach
+  def test_the_model_is_told_how_to_work_and_the_facts_of_the_session_come_apart_from_it
+    in_a_project do |home, project|
+      FakeLLM.run(text: "ok") do |url, server|
+        prints(url, "-p", "hi", home: home, chdir: project)
+        request = server.requests.first.json
+        rules = system_of(request)
+
+        ["Carry the task through", "Read the code before you change it", "Ask before what cannot be undone",
+         "a change of direction", "set \"paused\" there"].each { |part| assert_includes rules, part }
+        refute_includes rules, "Session facts"
+        assert FakeLLM.facts?(request["messages"].first), "no session facts before the first message"
+        assert_equal 2, request["messages"].size
       end
     end
   end

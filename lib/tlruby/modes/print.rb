@@ -55,6 +55,7 @@ module TLRuby
         session.start(provider: client.provider, model: model, thinking: setup.thinking, asked: setup.asked)
         pipeline = kernel.service("tools") #: Tools::Pipeline
         compaction = setup.compaction
+        todo = todo_guard(kernel, session, pipeline, setup.todo)
         agent = Agent::Loop.new(client: client, pipeline: pipeline, model: model, messages: history,
                                 system_prompt: setup.system_prompt, thinking: setup.thinking, spec: setup.spec,
                                 controller: Agent::Controller.new(limits: limits),
@@ -63,7 +64,7 @@ module TLRuby
                                 keep_pause: ->(pause) { Session::Paused.keep(session, pause) },
                                 compactor: Agent::Compactor.new(session: session, settings: compaction,
                                                                 reporter: kernel.reporter, events: kernel.registry.pi),
-                                todo: todo_guard(kernel, session, pipeline, setup.todo),
+                                todo: todo, notes: Agent::Notes.new(pipeline: pipeline, todo: todo, session: session),
                                 retries: LLM::Retry.new(retries || LLM::Retry::Settings.new),
                                 events: kernel.registry.pi)
         [session, history, agent]

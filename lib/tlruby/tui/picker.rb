@@ -70,7 +70,7 @@ module TLRuby
       # in a list without a search of its own. +empty+ is said of a list that
       # holds nothing, and +note+ under the list.
       def initialize(items = [], heading: "", search: true, side: :column, empty: "Nothing to choose",
-                     highlight: "", selected: 0, most: MOST, loading: false, note: "")
+                     highlight: "", selected: 0, most: MOST, loading: false, note: "", finder: nil)
         @all = items.dup
         @heading = TUI.clean(heading)
         @search = search
@@ -85,6 +85,8 @@ module TLRuby
         @width = 80
         @height = 24
         @finder = nil #: Fuzzy::Search[Item]?
+        # Who searches in place of the fuzzy search of the items' own text.
+        @matcher = finder
         refilter
         @selected = selected.clamp(0, Cells.at_least(@matches.size - 1, 0))
       end
@@ -358,12 +360,14 @@ module TLRuby
       end
 
       def refilter
+        # A matcher is told of every change, a blank query among them.
+        matched = @matcher&.filter(@all, @query)
         @matches =
           if @query.strip.empty?
             @all.map { |item| [item, nil] }
           else
-            finder = @finder ||= Fuzzy::Search.new(@all) { |item| item.searched }
-            finder.filter(@query).map { |found| [found.item, found] }
+            matched ||= (@finder ||= Fuzzy::Search.new(@all) { |item| item.searched }).filter(@query)
+            matched.map { |found| [found.item, found] }
           end #: Array[[Item, Fuzzy::Found[Item]?]]
         @widest = @matches.map { |item, _| label_width(item) }.max || 0
       end

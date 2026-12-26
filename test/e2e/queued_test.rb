@@ -57,7 +57,7 @@ class QueuedEndToEndTest < Minitest::Test
 
   # What the user said in +request+, a message each.
   def said(request)
-    mine = request.json.fetch("messages").select { it["role"] == "user" }
+    mine = request.spoken.fetch("messages").select { it["role"] == "user" }
     mine.map { |message| Array(message["content"]).filter_map { it["text"] }.join }
   end
 

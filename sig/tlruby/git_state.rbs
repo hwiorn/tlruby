@@ -39,6 +39,7 @@ module TLRuby
     def busy?: () -> bool
     def close: () -> void
     def read: () -> Snapshot?
+    def changed_files: () -> Integer?
 
     private
 

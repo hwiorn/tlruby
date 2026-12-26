@@ -59,13 +59,15 @@ module TLRuby
       attr_reader items: Array[Item]
       attr_reader news: Array[Change]
       attr_reader next_id: Integer
+      attr_reader paused: String?
 
       def self.from: (LLM::json data) -> List
+      def self.reason: (LLM::json value) -> String?
       def self.listed: (LLM::json value) -> Array[LLM::json]
       def self.item: (LLM::json data) -> Item?
       def self.change: (LLM::json data) -> Change?
 
-      def initialize: (?items: Array[Item], ?news: Array[Change], ?next_id: Integer) -> void
+      def initialize: (?items: Array[Item], ?news: Array[Change], ?next_id: Integer, ?paused: String?) -> void
       def find: (Integer id) -> Item?
       def open: () -> Array[Item]
       def current: () -> Item?
@@ -73,7 +75,7 @@ module TLRuby
       def done: () -> Integer
       def total: () -> Integer
       def signature: () -> Array[[Integer, String, String]]
-      def write: (Array[Hash[String, LLM::json]] entries) -> [List, Array[String]]
+      def write: (Array[Hash[String, LLM::json]] entries, ?paused: String?) -> [List, Array[String]]
       def add: (String text) -> List
       def edit: (Integer id, String text) -> List
       def remove: (Integer id) -> List
@@ -108,7 +110,8 @@ module TLRuby
 
     # The message that tells the model about the list. It is a user message to
     # the model and a custom message in the session.
-    class Notice < LLM::UserMessage
+    class Notice < TLRuby::Note
+      KIND: String
       OPENING: String
 
       def self.about: (*String lines) -> Notice
@@ -137,7 +140,7 @@ module TLRuby
       def attach: (_Session session) -> void
       def restore: (Array[Session::record] branch) -> void
       def watch: () { (List list) -> void } -> ^() -> void
-      def write: (Array[Hash[String, LLM::json]] entries) -> Array[String]
+      def write: (Array[Hash[String, LLM::json]] entries, ?paused: String?) -> Array[String]
       def add: (String text) -> Item
       def edit: (Integer id, String text) -> void
       def remove: (Integer id) -> void
