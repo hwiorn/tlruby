@@ -172,7 +172,9 @@ module TLRuby
         reap
         Process.kill(0, -@pid)
         true
-      rescue Errno::ESRCH
+      # macOS answers EPERM for a group of which only zombies are left, as a
+      # command that was just ended is until it is reaped.
+      rescue Errno::ESRCH, Errno::EPERM
         false
       end
 

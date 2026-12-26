@@ -26,7 +26,9 @@ class PacedPluginsTest < Minitest::Test
 
   def setup
     report = ->(_where, owner, text, _error, _data) { @clocked&.app&.notice("#{owner}: #{text}", :error) }
-    @kernel = TLRuby::Kernel.new(warnings: StringIO.new, registry: TLRuby::Registry.new(report))
+    # The clock stands still: how fast the machine is must not switch a plugin of
+    # these tests off. What a plugin may take is judged where the clock is told.
+    @kernel = TLRuby::Kernel.new(warnings: StringIO.new, registry: TLRuby::Registry.new(report, clock: -> { 0.0 }))
   end
 
   def plugin(name, &applying) = @kernel.load(Named.new(name, applying))

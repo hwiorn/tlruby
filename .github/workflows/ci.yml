@@ -48,6 +48,14 @@ jobs:
       # setup-ruby names the gems by a full path. The tests that run the gates on
       # a copy of the project need the copy to name its own.
       - run: bundle config set --local path vendor/bundle
+      # The search tests run with rg and fd, and compare them with tlruby's own
+      # search. Debian's package calls fd "fdfind", which tlruby looks for too.
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends ripgrep fd-find
+      - if: runner.os == 'macOS'
+        run: brew install ripgrep fd
       # The temporary folder of macOS is behind a symbolic link, and the tests
       # compare the paths they make with the paths they get back.
       - if: runner.os == 'macOS'

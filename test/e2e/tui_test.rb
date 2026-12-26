@@ -735,7 +735,7 @@ class TUIEndToEndTest < Minitest::Test
       with_screen(says("fine"), project: project, home: home, env: { "COLORTERM" => "truecolor" }) do |screen, server, _|
         ready(screen)
         screen.wait_until("the file that was read is not shown, or the banner is missing") do
-          unwrapped(screen).include?(listing) && screen.lines.any? { |line| line.include?("▀" * 12) }
+          lists?(screen, listing) && screen.lines.any? { |line| line.include?("▀" * 12) }
         end
         screen.wait_until("the list of files is not as quiet as the line of keys") do
           pens(screen, "enter send").map(&:fg).uniq == pens(screen, "Context files:").map(&:fg).uniq
@@ -748,7 +748,7 @@ class TUIEndToEndTest < Minitest::Test
       File.symlink(File.join(base, "outside.md"), File.join(project, "CLAUDE.local.md"))
       with_screen(says("again"), args: ["-c"], project: project, home: home) do |screen, server, _|
         ready(screen)
-        screen.wait_until("a continued conversation does not show the file") { unwrapped(screen).include?(listing) }
+        screen.wait_until("a continued conversation does not show the file") { lists?(screen, listing) }
         screen.wait_for("fine")
         screen.wait_until("nothing says which file was refused") { unwrapped(screen).include?("outside") }
         ask(screen, "more")
@@ -762,7 +762,7 @@ class TUIEndToEndTest < Minitest::Test
         ready(screen)
         # What --verbose says comes with the same frame as the list.
         screen.wait_until("the setting did not change the file") do
-          unwrapped(screen).include?("Context files: #{File.join(project, "HOUSE.md")}") &&
+          lists?(screen, "Context files: #{File.join(project, "HOUSE.md")}") &&
             screen.text.include?("Model: ")
         end
 
@@ -781,6 +781,10 @@ class TUIEndToEndTest < Minitest::Test
 
   # The text of the screen with the rows of a wrapped line put together.
   def unwrapped(screen) = screen.lines.map(&:strip).join
+
+  # A long path (the temporary folder of macOS) moves to a row of its own, and
+  # the blank it was broken at is then on neither row.
+  def lists?(screen, listing) = unwrapped(screen).delete(" ").include?(listing.delete(" "))
 
   def test_a_new_conversation_opens_with_the_ruby_whose_light_stops_at_the_first_message
     with_moving_terminal("COLORFGBG" => nil) do |env|
@@ -1839,9 +1843,8 @@ class TUIEndToEndTest < Minitest::Test
     Dir.mktmpdir("tlruby-picture") do |dir|
       file = File.join(dir, "picture.png")
       File.binwrite(file, picture)
-      script = "#!/bin/sh\ncase \"$1\" in\n--list-types) echo image/png ;;\n*) cat '#{file}' ;;\nesac\n"
-      File.write(File.join(dir, "wl-paste"), script, perm: 0o755)
-      yield TUISession::NO_CLIPBOARD.merge("WAYLAND_DISPLAY" => "test", "PATH" => "#{dir}:#{ENV.fetch("PATH")}")
+      script = "case \"$1\" in\n--list-types) echo image/png ;;\n*) cat '#{file}' ;;\nesac"
+      yield clipboard_of(dir, "wl-paste" => script)
     end
   end
 
@@ -2006,10 +2009,13 @@ class TUIEndToEndTest < Minitest::Test
       with_screen(home: home, env: { "WSL_DISTRO_NAME" => "Ubuntu" }) do |screen, _server|
         ready(screen)
         screen.wait_for("enter send · ctrl+j new line · esc interrupt", "the hint does not show the keys in use")
-        screen.type("\x06")
-        screen.wait_for("Find:", "ctrl+f did not search the conversation under WSL")
-        screen.key(:esc)
-        screen.wait_gone("Find:")
+        # WSL is a Linux: on any other system its variables change no key.
+        if RbConfig::CONFIG.fetch("host_os").start_with?("linux")
+          screen.type("\x06")
+          screen.wait_for("Find:", "ctrl+f did not search the conversation under WSL")
+          screen.key(:esc)
+          screen.wait_gone("Find:")
+        end
         quit(screen)
       end
     end
@@ -2416,7 +2422,8 @@ class TUIEndToEndTest < Minitest::Test
     with_resources do |home, project|
       lay_skill(home, ".tlruby/agent/skills", "pdf")
       lay_skill(home, ".tlruby/agent/skills", "notes")
-      with_screen(says("one-done"), says("two-done"), home: home, project: project) do |screen, server|
+      # Rows enough for /status with the long paths of a temporary folder of macOS.
+      with_screen(says("one-done"), says("two-done"), home: home, project: project, rows: 40) do |screen, server|
         ready(screen)
         ask(screen, "/status")
         screen.wait_for("Skills: 2 (2 offered to the model,", "/status does not show what skills add")
@@ -2428,9 +2435,12 @@ class TUIEndToEndTest < Minitest::Test
         screen.wait_for(/→.*\bnotes\b/)
         3.times { screen.type(" ") }
         screen.wait_for(/→.*\bnotes\b.*\boff\b/, "the skill was not switched off")
+        # Its head says so for as long as it is open. The hint under the head is
+        # no sign: a change takes its place.
+        screen.wait_for("Skills: 2, ")
         screen.key(:esc)
-        # The open window says the same, and Esc and a "/" read at once are one key.
-        screen.wait_gone("Space: on, name-only")
+        # Esc and a "/" read at once are one key (Alt and "/") to any terminal.
+        screen.wait_gone("Skills: 2, ")
         screen.wait_for("prompt cache is made anew once", "the change was not said")
         ask(screen, "/notes")
         screen.wait_for("skill notes is off", "an off skill was run")
