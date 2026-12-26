@@ -27,6 +27,10 @@ is nothing for them to turn off.
   things. It can only tighten limits and retries.
 - A project's `SYSTEM.md` and `APPEND_SYSTEM.md` are not loaded.
 - A session is locked while it is open.
+- The search of the session list puts the best matches first. It treats your
+  first message as the title of a session without a name, shows where a
+  conversation matched, and searches a called skill as what you typed.
+  Scattered letters do not run over your home folder's part of a path.
 - `edit` refuses a file that is not UTF-8, and does not damage it.
 - A run that gets the same tool results again and again is stopped.
   `limits.tokens` and `limits.seconds` can stop it too.
