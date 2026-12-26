@@ -746,3 +746,11 @@ end
 - 겹친 것은 목록에 긴 이름과 출처가 함께 나온다
 - 파일: `lib/tlruby/prompt_templates.rb`, `lib/tlruby/skills.rb`, `lib/tlruby/cli/resources.rb`, `lib/tlruby/tui/commands.rb`, `lib/tlruby/tui/skills_screen.rb`, `lib/tlruby/tui/completion.rb`, `docs/guide/instructions-and-skills.md`, `docs/guide/differences-from-pi.md`, `test/command_names_test.rb`, `test/e2e/command_names_test.rb`
 - 실패하는 시험을 먼저 쓰고 `script/proof 43`으로 끝낸다.
+
+### Task 44: npm 설치
+
+- 요구사항: REQ-DIST-1 (2026-12-26 추가)
+- npx와 npm으로 설치한 tlruby가 설치된 Ruby 3.3 이상으로 실행된다
+- 맞는 Ruby가 없으면 설치 방법을 알려 준다
+- 파일: `npm/package.json`, `npm/bin/tlruby.js`, `npm/README.md`, `script/npm_package`, `docs/guide/install.md`, `README.md`, `test/npm_package_test.rb`, `test/e2e/npm_test.rb`
+- 실패하는 시험을 먼저 쓰고 `script/proof 44`로 끝낸다. 올리는 것은 사용자가 그때마다 정한다.

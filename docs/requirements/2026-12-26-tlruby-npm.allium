@@ -1,0 +1,5 @@
+# tlruby npm 설치 requirements
+# 원장: docs/requirements/2026-12-24-tlruby-stage1.ledger.json
+
+# REQ-DIST-1
+default npm-install: 컴퓨터에 Ruby 3.3 이상이 있고 tlruby gem은 없다 AND npx tlruby를 실행하거나 npm으로 설치한 tlruby를 실행한다 → npm 꾸러미에 든 gem을 처음 한 번 tlruby만의 폴더에 설치한다고 알리고 설치한 뒤 그 Ruby로 실행하며, 인자와 화면, 종료 코드가 gem으로 설치한 것과 같고, 맞는 Ruby가 없으면 무엇이 필요하고 어떻게 설치하는지 알려 주고 끝난다
