@@ -57,6 +57,7 @@ module TLRuby
             take(chunk, position, newline - position)
             finish
             position = newline + 1
+            position = count_rest(chunk, position) if full?
           end
           take(chunk, position, chunk.bytesize - position)
         end
@@ -76,6 +77,31 @@ module TLRuby
           @index >= @start && (!stop || @index < stop)
         end
 
+        # Whether nothing more is kept, only counted.
+        def full? = @kept.size > Truncate::MAX_LINES + 1 || @kept_bytes > Truncate::MAX_BYTES
+
+        # Counts at once the lines of +chunk+ that are whole from +position+ on,
+        # and returns where the rest starts. Lines that have to be looked at one
+        # by one are left: those with bytes that are no text, whose size changes
+        # when they are read, and those past the last one chosen.
+        def count_rest(chunk, position)
+          last = chunk.byterindex("\n")
+          return position unless last && last >= position
+
+          whole = chunk.byteslice(position, last + 1 - position).to_s.force_encoding(Encoding::UTF_8)
+          return position unless whole.valid_encoding?
+
+          lines = whole.count("\n")
+          stop = @stop
+          return position if stop && @index + lines > stop
+
+          @index += lines
+          @count += lines
+          @bytes += whole.bytesize
+          @last_empty = whole == "\n" || whole.end_with?("\n\n")
+          last + 1
+        end
+
         # A line over the size limit is held only far enough to show that it is.
         def take(chunk, position, length)
           return unless chosen?
@@ -92,7 +118,7 @@ module TLRuby
           @first_bytes = size if @count.zero?
           @count += 1
           @last_empty = size.zero?
-          return if @kept.size > Truncate::MAX_LINES + 1 || @kept_bytes > Truncate::MAX_BYTES
+          return if full?
 
           @kept << text
           @kept_bytes += size + 1

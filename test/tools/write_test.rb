@@ -382,4 +382,26 @@ class LineDiffTimeTest < Minitest::Test
     assert_equal 900, hunks
     assert_time(timing("the patch of 900 changes in 250,000 lines", [took]).worst, :<=, 250)
   end
+
+  # A large diff is computed for a second or so: the screen has to go on
+  # meanwhile. With the time a thread is given by default, a loop that looks
+  # every 5 ms has its turn some five times in half a second.
+  def test_the_event_loop_has_its_turns_while_a_file_tool_computes
+    turns = 0
+    Sync do |task|
+      beat = task.async do
+        loop do
+          sleep 0.005
+          turns += 1
+        end
+      end
+      TLRuby::Tools::Files.apart do
+        over = Process.clock_gettime(Process::CLOCK_MONOTONIC) + 0.5
+        nil while Process.clock_gettime(Process::CLOCK_MONOTONIC) < over
+      end
+      beat.stop
+    end
+
+    assert_time(turns, :>=, 15, "turns of the loop in half a second of computing")
+  end
 end

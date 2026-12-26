@@ -28,7 +28,6 @@ module TLRuby
     class Full < StandardError; end
     private_constant :Full
 
-    MARKER = "pi-import-asked"
     STAGING = ".import-"
     CHOSEN = %i[settings skills instructions].freeze
     SETTINGS_FILES = %w[settings.json models.json keybindings.json].freeze
@@ -167,33 +166,6 @@ module TLRuby
 
       # How +name+ begins when its kind has many, else the name itself.
       def kind_of(name) = COUNTED.keys.find { |start| name.start_with?(start) } || name
-    end
-
-    # Pi's folder: what PI_CODING_AGENT_DIR names, else ~/.pi/agent; nil when
-    # there is none.
-    def self.pi_folder(home, env, cwd)
-      moved = env["PI_CODING_AGENT_DIR"].to_s
-      path = if !moved.empty? then Profile.expand(moved, home, cwd)
-             elsif !home.empty? then File.join(home, ".pi", "agent")
-             end
-      path if path && File.directory?(path)
-    end
-
-    # Whether to ask, on a start, if Pi's things should be imported: once, and
-    # only where there is a screen to ask on.
-    def self.ask?(source:, target:, screen:)
-      return false unless screen && source && target
-
-      !File.exist?(File.join(target, MARKER))
-    end
-
-    # Keeps in mind that the question was answered. Returns nil, or a warning.
-    def self.answered(target)
-      FileUtils.mkdir_p(target, mode: 0o700)
-      File.write(File.join(target, MARKER), "", perm: 0o600)
-      nil
-    rescue SystemCallError => error
-      "Warning: the question about Pi will be asked again: #{Profile.reason(error)}."
     end
 
     def self.size(bytes)

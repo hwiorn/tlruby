@@ -36,6 +36,29 @@ class ReadTest < Minitest::Test
 
   def lines(count) = (1..count).map { |number| "Line #{number}" }.join("\n")
 
+  # What lies past the part that is shown is only counted, a chunk at a time:
+  # the counts have to be those of the file as if each line had been read.
+  def test_what_is_counted_past_the_part_shown_is_that_of_the_whole_file
+    body = Array.new(30_000) { |number| (number % 997).zero? ? "" : "line #{number} 한글 words and more words" }
+    body[20_000] = "bad \xff bytes \xfe\xfd".b.force_encoding(Encoding::UTF_8)
+    body[25_000] = "long " * 30_000
+    ["", "\n", "\n\n", "\n\n\n"].each do |ending|
+      written = "#{body.join("\n")}#{ending}"
+      File.binwrite(File.join(@dir, "big.txt"), written)
+      count = written.b.split("\n", -1).size
+      count -= 1 if written.end_with?("\n")
+      shown = read("big.txt")
+      some = read("big.txt", offset: 100, limit: 29_000)
+
+      assert_equal [count, written.scrub("\uFFFD").bytesize], shown.details.fetch(:truncation).values_at(:totalLines, :totalBytes),
+                   ending.inspect
+      assert_match(/\[Showing lines 1-\d+ of #{written.b.count("\n") + 1}\b/, shown.content.first.text, ending.inspect)
+      assert_equal 29_000, some.details.fetch(:truncation).fetch(:totalLines), ending.inspect
+      kept = written.b.split("\n", -1)[99, 29_000].map { |line| line.force_encoding(Encoding::UTF_8).scrub("\uFFFD") }
+      assert_equal kept.join("\n").bytesize, some.details.fetch(:truncation).fetch(:totalBytes), ending.inspect
+    end
+  end
+
   def failure(path, **options) = assert_raises(StandardError) { read(path, **options) }.message
 
   def test_a_file_within_the_limits_is_read_whole

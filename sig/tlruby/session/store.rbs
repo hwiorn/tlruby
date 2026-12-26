@@ -56,6 +56,7 @@ module TLRuby
       def rename: (String name) -> void
       def name: () -> String?
       @named: [Integer, String?]?
+      @branch: [[Integer, String?], Array[record]]?
       def omit_failed_reply: () -> void
       def resume: () -> Array[LLM::message]
       def record: (LLM::message said) -> void
@@ -77,6 +78,7 @@ module TLRuby
       def stamp: (record entry, String? parent) -> record
       def persist: (String lines) -> void
       def last_try: () -> void
+      def follow: (Integer size, String? leaf, Array[record] added) -> void
       def forget: (Integer size, String? leaf, Integer bytes) -> void
       def publish: (String path, String data) -> void
       def add: (String path) -> void
