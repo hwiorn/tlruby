@@ -2828,7 +2828,7 @@ class TUIEndToEndTest < Minitest::Test
 
       ["mods.rb:", "Blocks: yes", "Tools: bash", "Last run: not run yet", "Last error: none",
        "errors.jsonl", "State: on"].each { |part| assert_includes screen.text, part }
-      3.times { screen.key(:esc) }
+      close_levels(screen, 3)
       screen.wait_until("the window never closed") { !screen.text.include?("All events") }
       quit(screen)
     end

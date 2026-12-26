@@ -52,8 +52,12 @@ File.write(File.join(folder, "NOTES.md"), <<~NOTES)
   curl -LO #{release}/#{gem_file}
   curl -LO #{release}/SHA256SUMS
   grep #{gem_file} SHA256SUMS | sha256sum -c
-  gem install ./#{gem_file}
+  gem install -E ./#{gem_file}
   ```
+
+  `-E` writes the `tlruby` command so that it takes the `ruby` of your `PATH`.
+  Without it, some builds of Ruby 3 write a command that fails to start when
+  your gems are in a folder of your own.
 NOTES
 
 puts folder

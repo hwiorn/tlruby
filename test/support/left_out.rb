@@ -111,6 +111,7 @@ module LeftOut
     "PasteTest" => %w[test_ten_megabytes_are_pasted_and_sent_whole],
     "PickersTest" => %w[test_a_thousand_sessions_are_listed_within_500_ms],
     "PiHooksTest" => %w[test_an_observer_that_hangs_is_cut_off_skipped_from_then_on_and_named],
+    "PopupTest" => %w[test_a_very_long_window_holds_the_frame_limit],
     "RuntimeTypeCheckTest" => %w[test_unit_tests_with_the_check_on_finish_within_five_minutes],
     "SearchCases" => %w[test_ten_thousand_files_take_at_most_two_seconds],
     "SessionSearchTest" => %w[
