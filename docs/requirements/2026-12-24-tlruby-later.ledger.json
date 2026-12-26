@@ -4151,6 +4151,12 @@
       "ids": [
         "REQ-JOB-3"
       ]
+    },
+    {
+      "approval": "SPECCHG-20261226-BACKGROUND-LIKE-CLAUDE",
+      "ids": [
+        "docs/requirements/2026-12-26-tlruby-background-timers.allium"
+      ]
     }
   ]
 }

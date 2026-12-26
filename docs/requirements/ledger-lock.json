@@ -10,11 +10,11 @@
       "approval": null
     },
     "docs/requirements/2026-12-24-tlruby-later.ledger.json": {
-      "bytes": 110320,
+      "bytes": 110488,
       "kind": "ledger",
-      "sha256": "cee8a2428256752f5a8fe230a777fafe7a33e3c82c4f77f093e586fc5956b894",
-      "updated_at": "2026-12-26T00:42:38Z",
-      "writer_action": "apply",
+      "sha256": "dddfa2af87f91e0d9551e96998d927d2f17544543ba5ef0c320b09b1c92da295",
+      "updated_at": "2026-12-26T00:42:40Z",
+      "writer_action": "contract",
       "approval": "SPECCHG-20261226-BACKGROUND-LIKE-CLAUDE"
     },
     "docs/requirements/2026-12-24-tlruby-stage1.ledger.json": {
@@ -56,6 +56,14 @@
       "updated_at": "2026-12-25T10:57:00Z",
       "writer_action": "contract",
       "approval": "SPECCHG-20261225-THEME-COMMAND"
+    },
+    "docs/requirements/2026-12-26-tlruby-background-timers.allium": {
+      "bytes": 2260,
+      "kind": "contract",
+      "sha256": "b35fb83538aa5f4a54b847c1006d38ba7a5414bdd6092f3f20e8d90ecc7bd823",
+      "updated_at": "2026-12-26T00:42:40Z",
+      "writer_action": "contract",
+      "approval": "SPECCHG-20261226-BACKGROUND-LIKE-CLAUDE"
     }
   }
 }
