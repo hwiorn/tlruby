@@ -1,0 +1,36 @@
+module TLRuby
+  module TUI
+    class Scrollback
+      # A segment that is being built: the blocks done so far.
+      class Rebuild
+        attr_accessor number: Integer
+        attr_accessor store: Store
+        attr_accessor starts: Array[Integer]
+
+        def initialize: (Integer number, Store store, Array[Integer] starts) -> void
+      end
+
+      @stale: Set[Integer]
+      @ids: _Ids?
+      @make: (^(Integer) -> Array[String | Line])?
+      @rebuild: Rebuild?
+
+      def replace: (_Ids ids) { (Integer) -> Array[String | Line] } -> void
+      def settled?: () -> bool
+      def catch_up: (?Float? seconds) -> void
+      def renew: (Integer first, ?Integer last) -> void
+
+      private
+
+      def forget_rebuild: () -> void
+      def ready: (?Integer count, ?Integer? block, ?Integer? line) -> void
+      def reach: (Integer number, Integer way, Integer wanted) -> void
+      def built: (Integer number) -> Segment
+      def nearest: () -> Integer
+      def build: (Integer number, ?Float? deadline) -> void
+      def add_block: (Rebuild rebuild, Segment old) -> void
+      def take: (Rebuild rebuild, Segment old) -> void
+      def monotonic: () -> Float
+    end
+  end
+end
