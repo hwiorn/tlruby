@@ -1482,7 +1482,7 @@
       "observation": {
         "given": "모델이 실행한 명령이 오래 걸린다",
         "when": "사용자가 Ctrl+B를 누르거나 정한 시간이 지난다",
-        "then": "명령은 멈추지 않고 계속 돌며, 모델은 그때까지의 출력과 작업 번호를 받아 다른 일을 이어 가고, 모델이 정한 제한 시간이 있는 명령은 그 시간에 멈춘다"
+        "then": "명령은 멈추지 않고 계속 돌며, 모델은 백그라운드로 넘어갔다는 말과 작업 번호, 출력 파일의 위치를 받아 다른 일을 이어 가고, 제한 시간은 기본 2분이고 모델이 10분까지 정할 수 있으며, 백그라운드를 끈 경우에만 그 시간에 멈춘다"
       },
       "rows": [
         {
@@ -4144,5 +4144,13 @@
     "docs/requirements/2026-12-26-tlruby-harness.allium",
     "docs/requirements/2026-12-26-tlruby-delivery-judge.allium",
     "docs/requirements/2026-12-26-tlruby-background-timers.allium"
+  ],
+  "approvals": [
+    {
+      "approval": "SPECCHG-20261226-BACKGROUND-LIKE-CLAUDE",
+      "ids": [
+        "REQ-JOB-3"
+      ]
+    }
   ]
 }
