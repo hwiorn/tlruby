@@ -35,10 +35,11 @@ chosen at first. Nothing is answered by itself, and there is no time limit.
 A hook may ask you to approve a call of a tool. The window shows the hook's
 question, the tool and all it was given, and it starts at No. PageUp, PageDown
 and the mouse wheel scroll it, Up and Down choose, Enter takes the choice. Esc
-or Ctrl+C refuses the call, and the run goes on. What you type meanwhile goes
-into the input box. So that typing cannot answer by accident, the window takes
-Up, Down, Enter, Esc and Ctrl+C only once it has been there, with nothing typed,
-for half a second.
+or Ctrl+C refuses the call, and the run goes on. What you type and paste
+meanwhile goes into the input box, Ctrl+V with a picture too; where a list with a
+search was open, it goes into that search. So that typing cannot answer by
+accident, the window takes Up, Down, Enter, Esc and Ctrl+C only once it has been
+there, with nothing typed, for half a second.
 
 - Up and Down scroll a line, PageUp and PageDown a page, Home and End go to the
   ends. The mouse wheel scrolls too. `↑ more` and `↓ more` say that there is
@@ -67,6 +68,13 @@ such as `<U+202E>`. In the words of an answer and of your own messages the
 characters that turn the direction are left out. Emoji and the joiners of
 languages that need them stay as they are. Only the screen changes: the model
 and the files get the text as it was.
+
+Control characters in output and in the words of an answer are left out, with
+the terminal sequences they start. The title of a tool leaves them out too, and
+shows the number where each stood, such as `<U+001B>`, or `<U+001B…>` when a
+whole sequence went with it. The opened call (Ctrl+O) and the question that
+approves a call show every character of them by its number, with all that
+stands after it: nothing that a command holds is hidden there.
 
 ## Diffs
 

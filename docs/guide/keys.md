@@ -40,6 +40,12 @@ Ctrl+[ like Esc, Ctrl+H like Backspace, Ctrl+- like Ctrl+7, Ctrl+\ like Ctrl+4,
 Ctrl+] like Ctrl+5, Ctrl+^ like Ctrl+6, and Ctrl+Shift with a letter like Ctrl
 with it).
 
+A terminal without the enhanced keyboard protocol does not say that a key is
+held. Of presses of Esc or Ctrl+C that follow each other within a tenth of a
+second only one counts; two that waited together while tlruby was busy count as
+two. Such a terminal also sends Esc as one byte, so while tlruby is busy two
+presses of Esc can arrive as one, and Esc and the next key as Alt with that key.
+
 ## Default keys on Linux and macOS
 
 | Action | Keys | What it does |

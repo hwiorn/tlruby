@@ -4,7 +4,7 @@
 # (packages/coding-agent/src/core/tools/read.ts and utils/mime.ts at 9d2e941),
 # MIT License, Copyright (c) 2026 Earendil Inc. See NOTICE.
 
-require_relative "../image"
+require_relative "../on_demand"
 require_relative "../output_files"
 require_relative "files"
 require_relative "path"

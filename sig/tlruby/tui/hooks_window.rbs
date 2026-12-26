@@ -33,6 +33,7 @@ module TLRuby
       def initialize: (hooks: Hooks, log: String, show: ^(String title, ^() -> String text) -> void) -> void
       def selected: () -> Picker::Item?
       def perform: (String action) -> Picker::outcome?
+      def takes_text?: () -> bool
       def type: (String text) -> :handled
       def resize: (Integer width, Integer height) -> void
       def rows: () -> Array[Array[Picker::run]]

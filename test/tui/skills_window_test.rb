@@ -24,7 +24,9 @@ class SkillsWindowTest < Minitest::Test
   end
 
   def teardown
-    Dir.glob("**/*", File::FNM_DOTMATCH, base: @dir).each do |name|
+    # Joined, so that the file holds no opener of a block comment: the bad-case
+    # check strips those before it looks for the test names.
+    Dir.glob(File.join("**", "*"), File::FNM_DOTMATCH, base: @dir).each do |name|
       path = File.join(@dir, name)
       File.chmod(0o700, path) if !File.symlink?(path) && File.exist?(path)
     end
@@ -96,6 +98,17 @@ class SkillsWindowTest < Minitest::Test
   end
 
   def answer(yes) = @asked.answer.call(yes)
+
+  def test_what_is_typed_under_a_question_is_searched_and_neither_deletes_nor_switches
+    skill(own, "dropper")
+    found = go_to(window, "dropper")
+
+    assert_predicate found, :takes_text?
+    assert_equal :handled, found.fill("d")
+    assert_equal :handled, found.fill("r")
+    assert_match(/^> dr$/, shown(found).lines.map(&:rstrip).join("\n"))
+    refute_path_exists settings_file
+  end
 
   # What the window that Enter asks for says.
   def read(window) = window.perform("tui.select.confirm").text

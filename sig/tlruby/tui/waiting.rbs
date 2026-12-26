@@ -14,6 +14,9 @@ module TLRuby
 
       def self.words: (String | Array[LLM::Text | LLM::Image] content) -> String
       def initialize: () -> void
+      attr_reader going: (String | Array[LLM::Text | LLM::Image])?
+      def typed: (String | Array[LLM::Text | LLM::Image] content) -> (String | Array[LLM::Text | LLM::Image])
+      def withdraw: (String | Array[LLM::Text | LLM::Image] content) -> void
       def hold: (Array[Array[String | Paste::found]]? prompts) -> void
       def held?: () -> bool
       def release: () -> Array[Array[String | Paste::found]]

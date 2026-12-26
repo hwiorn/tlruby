@@ -74,6 +74,15 @@ module TLRuby
         [Thread.new { facts(session, said) }.value].compact
       end
 
+      # What goes with the next request after a summary: the facts, when it
+      # took them from +messages+. Read on a thread of its own, as in #before.
+      def again(messages)
+        session = @session
+        return unless session && !last_under(messages, "#{FACTS}\n")
+
+        Thread.new { facts(session, nil) }.value
+      end
+
       # What goes behind +said+, the messages a request takes along, after what
       # +messages+ already hold. +midway+ is that they were typed into the run.
       def behind(said, messages, midway:)

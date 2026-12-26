@@ -2,8 +2,105 @@
 
 require "test_helper"
 require "tlruby"
+require "support/held_screen"
 require "support/session_files"
 require "support/tui_session"
+
+# /rewind in the first instant of a run: the message was sent and the session
+# holds no record of it yet. A hook of the run's start keeps it there.
+class RewindUnsavedTest < Minitest::Test
+  include HeldScreen
+
+  LIST = "Rewind to before a message"
+
+  # Sends +text+ and opens the list while the run has not kept it.
+  def sent_and_rewinding(screen, folder, text)
+    hold(folder, "start")
+    send_line(screen, text)
+    held(screen, folder, "start")
+    send_line(screen, "/rewind")
+    screen.wait_for(LIST, "the list never opened")
+  end
+
+  def back_in_the_box(screen, text)
+    screen.wait_until("#{text.inspect} did not come to the input box") do
+      screen.input_lines == [text] && !screen.text.include?(LIST)
+    end
+  end
+
+  # ledger: REQ-CMD-4 "실행 중에 /rewind"
+  def test_the_message_just_sent_is_offered_and_taken_back_before_it_is_saved
+    with_held(says("the reply")) do |screen, server, folder, home|
+      sent_and_rewinding(screen, folder, "just sent")
+
+      refute_includes screen.text, "No message to rewind to"
+      screen.type(ENTER)
+      back_in_the_box(screen, "just sent")
+      free(folder, "start")
+
+      assert_empty server.requests, "a message taken back was sent"
+      screen.type(ENTER)
+      screen.wait_for("the reply")
+
+      assert_equal ["just sent"], said(server.requests.last)
+      quit(screen)
+      # The message that was taken back is not on the way the session goes.
+      records = saved(home).values.fetch(0)
+      reply = records.reverse.find { |record| record.dig("message", "role") == "assistant" }
+      way = [reply]
+      way.unshift(records.find { |record| record["id"] == way.first["parentId"] }) while way.first["parentId"]
+      assert_equal 1, way.count { |record| record.dig("message", "role") == "user" }
+    end
+  end
+
+  def test_the_message_just_sent_stands_before_the_earlier_ones
+    with_held(says("first reply"), says("second reply")) do |screen, server, folder|
+      send_line(screen, "first question")
+      run_over(screen)
+      sent_and_rewinding(screen, folder, "second question")
+      offered = screen.lines.grep(/(first|second) question/).map { |line| line[/(first|second) question/] }
+
+      assert_operator offered.index("second question"), :<, offered.rindex("first question")
+      screen.type(ENTER)
+      back_in_the_box(screen, "second question")
+      free(folder, "start")
+
+      assert_includes screen.text, "first reply"
+      screen.type(ENTER)
+      screen.wait_for("second reply")
+
+      assert_equal ["first question", "second question"], said(server.requests.last)
+    end
+  end
+
+  # ledger: REQ-CMD-4 "목록에서 Esc"
+  def test_esc_on_that_list_leaves_the_message_to_be_sent_once
+    with_held(says("the reply")) do |screen, server, folder|
+      sent_and_rewinding(screen, folder, "just sent")
+      screen.key(:esc)
+      screen.wait_gone(LIST)
+      free(folder, "start")
+      screen.wait_for("the reply")
+      run_over(screen)
+
+      assert_equal 1, server.requests.size
+      assert_equal ["just sent"], said(server.requests.last)
+      assert_equal [""], screen.input_lines
+    end
+  end
+
+  def test_a_message_saved_while_the_list_was_open_is_still_taken_back
+    with_held(says("the reply")) do |screen, _server, folder|
+      sent_and_rewinding(screen, folder, "just sent")
+      free(folder, "start")
+      run_over(screen)
+      screen.type(ENTER)
+      back_in_the_box(screen, "just sent")
+
+      refute_includes screen.text, "the reply"
+    end
+  end
+end
 
 # /rewind in the program: the list of the user's messages, and what choosing one
 # leaves on the screen, in the input box, in the session file and in what the

@@ -1,8 +1,7 @@
 # frozen_string_literal: true
 
-require_relative "../session/details"
+require_relative "../on_demand"
 require_relative "../session/store"
-require_relative "../trash"
 
 module TLRuby
   module CLI

@@ -469,6 +469,26 @@ class TUIEndToEndTest < Minitest::Test
     end
   end
 
+  # A process that is stopped reads nothing, as one that is busy: both presses
+  # wait in the terminal and are read together.
+  def test_two_ctrl_cs_of_a_plain_terminal_that_waited_to_be_read_quit
+    with_screen(says("answered"), terminal: :plain) do |screen, _server|
+      ready(screen)
+      screen.type("draft")
+      input_shows(screen, "draft")
+      pid = screen.command_pid
+      Process.kill(:STOP, pid)
+      begin
+        screen.type("\x03\x03")
+        sleep 0.3
+      ensure
+        Process.kill(:CONT, pid)
+      end
+
+      assert_equal 0, left(screen), "two presses that waited did not quit"
+    end
+  end
+
   # A held Ctrl+C: one press and then the repeats, as each kind of terminal
   # sends them.
   def test_a_held_ctrl_c_does_not_quit_on_either_kind_of_terminal

@@ -39,6 +39,7 @@ module TLRuby
       @context_window: Integer?
       @spec: Models::Model?
       @sent: Integer?
+      @summarized: bool
       @on_overflow: (^(LLM::AssistantMessage reply) -> void)?
       @started: Float?
       @run_spent: Usage::Tally
@@ -122,6 +123,7 @@ module TLRuby
       def make_room: (Tools::_Signal? signal, listener emit) -> String?
       def cancel_of: (Tools::_Signal? signal) -> Cancel
       def adopt: (Compaction::Result result) -> void
+      def say_facts_again: (listener emit) -> void
       def settle_within_window: (Tools::_Signal? signal, listener emit) -> [LLM::AssistantMessage, Verdict?]
       def respond: (LLM::Retry retries, Tools::_Signal? signal, listener emit) -> LLM::AssistantMessage
       # A reply, asked for again while the retry rules allow it, with the
