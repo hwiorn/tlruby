@@ -115,6 +115,14 @@ Above the input box, the panel shows the open items, how many are left and how
 many are done. It says `paused` after you had the model stop or wait. See
 [To-do list](usage.md#to-do-list-todo).
 
+## The start picture
+
+When tlruby starts on a new conversation, it shows a ruby, its name and version,
+the model and the folder, and the most used keys under them. A program that
+starts tlruby can leave all but the keys out with `tlruby --no-banner`, and so
+also a picture a plugin draws in this place. The status line still shows the
+model and the folder, and `/status` the version.
+
 ## Small screens
 
 On a narrow or low screen the start picture gets smaller or goes away, and lists

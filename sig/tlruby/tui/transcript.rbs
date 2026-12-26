@@ -172,7 +172,7 @@ module TLRuby
       def since: (Integer mark) -> Array[entry]
       def add: (Array[entry] entries) -> void
       def clear: () -> void
-      def open_with: (Logo::Banner banner, String hint) -> void
+      def open_with: (Logo::Banner? banner, String hint) -> void
       def repaint: () -> void
       def said: (Symbol kind, ?String text) -> Said
       def copyable: (String text) -> void
