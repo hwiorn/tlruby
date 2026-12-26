@@ -138,6 +138,7 @@ module TLRuby
     def write: (String path, String content, Integer mode) -> void
     def publish: (String staged, String path) -> void
     def replace: (String path, String content, ?Integer? mode) -> void
+    def locked: (String path) { (?File) -> void } -> void
     def bytes: (String path) -> String
     # untyped: parsed JSON of any shape; each reader checks the entry it uses.
     def object: (String path, ?String problem) -> Hash[String, untyped]

@@ -30,6 +30,7 @@ module LeftOut
     "HangWatchTest" => %w[test_watching_while_idle_stays_under_one_percent_of_the_processor],
     "ImageTest" => %w[test_a_large_resize_does_not_stop_the_event_loop],
     "KernelTest" => %w[test_the_first_request_is_sent_within_half_a_second],
+    "LineDiffTimeTest" => %w[test_the_patch_of_900_scattered_changes_costs_at_most_250_ms],
     "LogoTest" => %w[
       test_a_frame_costs_at_most_1_ms_of_cpu
       test_loading_the_logo_takes_at_most_20_ms

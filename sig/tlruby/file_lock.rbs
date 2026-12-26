@@ -1,0 +1,11 @@
+module TLRuby
+  module FileLock
+    class Busy < StandardError
+    end
+
+    TRIES: Integer
+    PAUSE: Float
+
+    def self.hold: [T] (String file) { (?File) -> T } -> T
+  end
+end

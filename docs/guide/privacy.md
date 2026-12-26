@@ -20,6 +20,8 @@ network use, not that of commands.
 - The to-do list, inside the session.
 - The full output of a long command, in a temporary file.
 - The error log.
+- What you delete. A deleted session or skill is moved whole to `trash/` in
+  tlruby's folder and stays there until you remove it.
 
 The files tlruby makes there, and the temporary files, are readable by you
 alone.
