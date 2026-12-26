@@ -494,6 +494,41 @@ class SteeringTest < Minitest::Test
     end
   end
 
+  # Q57: what was typed to steer goes together, what was sent with Alt+Enter
+  # waits for the end of the work and goes one at a time.
+  def test_steering_and_follow_ups_sent_together_are_delivered_each_in_its_way
+    with_agent(acts, says("one"), says("two"), says("three")) do |agent, server|
+      @deeds << lambda do |_|
+        agent.follow_up(user_said("after"))
+        agent.steer(user_said("now"))
+        agent.follow_up(user_said("last"))
+        agent.steer(user_said("also now"))
+        "ok"
+      end
+      ask(agent, "go")
+
+      assert_equal 4, server.requests.size
+      assert_equal ["now", "also now"], heard(server.requests[1]).grep_v(/\A<tlruby-note>/).last(2)
+      refute_includes heard(server.requests[1]), "after"
+      assert_equal "after", heard(server.requests[2]).last
+      assert_equal "last", heard(server.requests[3]).last
+    end
+  end
+
+  # Q57: what is sent while the summary is written goes with the next request.
+  def test_a_message_sent_while_a_summary_is_written_is_neither_lost_nor_doubled
+    full = FakeLLM.reply([FakeLLM.message_start({ input_tokens: 5_000_000, output_tokens: 1 }),
+                          *FakeLLM.tool_block(0, "c9", "act", {}), *FakeLLM.message_end("tool_use")])
+    little = TLRuby::Compaction::Settings.new(keep_recent_tokens: 1)
+    with_agent(full, says("## Goal\nship"), says("Done."), says("Done."), compaction: little) do |agent, server|
+      ask(agent, "go") { |event| agent.steer(user_said("meanwhile")) if event.type == "compaction_start" }
+
+      carried = server.requests.drop(2).map { |request| heard(request).count("meanwhile") }
+      assert_equal 1, carried.first, "the message did not go with the request after the summary"
+      assert_equal 1, carried.last, "the message was doubled"
+    end
+  end
+
   # Q57: a batch too large for the window is summarized and asked again.
   def test_a_batch_too_large_for_the_window_is_summarized_and_sent_again
     overflow = FakeLLM.raw(JSON.generate({ type: "error", error: { message: "prompt is too long: 9 > 8 maximum" } }),

@@ -746,7 +746,7 @@ end
 - 더한 파일: `lib/tlruby/tui/picker.rb`, `lib/tlruby/tui/builtin_commands.rb`, `lib/tlruby/tui/skills_window.rb`, `test/tui/explanations_test.rb`
 - 겹친 이름은 정한 순서로 하나가 갖고 /skill:이름과 /prompt:이름은 늘 된다
 - 겹친 것은 목록에 긴 이름과 출처가 함께 나온다
-- 파일: `lib/tlruby/prompt_templates.rb`, `lib/tlruby/skills.rb`, `lib/tlruby/cli/resources.rb`, `lib/tlruby/tui/commands.rb`, `lib/tlruby/tui/skills_screen.rb`, `lib/tlruby/tui/completion.rb`, `docs/guide/instructions-and-skills.md`, `docs/guide/differences-from-pi.md`, `test/command_names_test.rb`, `test/e2e/command_names_test.rb`
+- 파일: `lib/tlruby/prompt_templates.rb`, `lib/tlruby/skills.rb`, `lib/tlruby/cli/resources.rb`, `lib/tlruby/tui/commands.rb`, `lib/tlruby/tui/skills_screen.rb`, `lib/tlruby/tui/completion.rb`, `docs/guide/instructions-and-skills.md`, `test/command_names_test.rb`, `test/e2e/command_names_test.rb`
 - 실패하는 시험을 먼저 쓰고 `script/proof 43`으로 끝낸다.
 
 ### Task 44: npm 설치
@@ -781,3 +781,23 @@ end
 - 릴리스 주소로 npx가 된다
 - 파일: `.github/workflows/ci.yml`, `.github/workflows/release.yml`, `script/release_files`, `README.md`, `docs/guide/install.md`, `npm/README.md`, `npm/package.json`, `tlruby.gemspec`, `test/release_test.rb`, `test/e2e/release_test.rb`
 - 실패하는 시험을 먼저 쓰고 `script/proof 47`로 끝낸다. 태그는 사용자가 올린다.
+
+### Task 48: 배너 끄기
+
+- 요구사항: REQ-CLI-8 (2026-12-26 추가)
+- --no-banner면 배너와 그 움직임이 없다
+- 옵션이 없으면 지금과 같다
+- 파일: `lib/tlruby/cli/args.rb`, `lib/tlruby/cli.rb`, `lib/tlruby/tui/app.rb`, `lib/tlruby/tui/effect_slots.rb`, `lib/tlruby/tui/transcript.rb`, `docs/guide/usage.md`, `docs/guide/screen.md`, `test/tui/no_banner_test.rb`, `test/cli/args_test.rb`
+- 실패하는 시험을 먼저 쓰고 `script/proof 48`로 끝낸다.
+
+### Task 49: 맨 아래로
+
+- 요구사항: REQ-TUI-18 (2026-12-26 추가)
+- 위로 올라가 있으면 맨 아래로 가는 표시가 늘 나온다
+- 누르거나 키로 맨 아래로 간다
+- 파일: `lib/tlruby/tui/conversation.rb`, `lib/tlruby/tui/scrollback.rb`, `lib/tlruby/tui/mouse.rb`, `lib/tlruby/tui/menus.rb`, `lib/tlruby/tui/keybindings.rb`, `docs/guide/screen.md`, `test/tui/to_bottom_test.rb`, `test/tui/scrollback_test.rb`
+- 실패하는 시험을 먼저 쓰고 `script/proof 49`로 끝낸다.
+
+## 정식 등록에 대하여
+
+14~16, 18, 19, 23~49번은 기능을 만든 뒤에 정식으로 등록했다(2026-12-26). 만들기 전에 실패한 시험은 그때 돌려 `handoff/evidence/<작업>/red.txt`에 남겼고, 등록할 때의 준비 확인은 그 기록이 있는지를 본다. 기능이 이미 있으므로 같은 시험을 다시 실패시키지는 않았다. 그 밖의 네 가지 검증은 완성된 코드에서 실제로 돌린다.

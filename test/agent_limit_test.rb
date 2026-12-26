@@ -47,6 +47,15 @@ class AgentLimitTest < Minitest::Test
     assert_operator ran.clock.now, :<, START + 7200 + Clock::POLL
   end
 
+  def test_a_wait_the_computer_slept_through_ends_at_the_first_look_after_waking
+    ran = run_limited(used_up(START + 7200), answer) do |_agent, clock|
+      clock.during { clock.slept = 86_400 }
+    end
+
+    assert_went_on(ran)
+    assert_equal 1, ran.clock.polls
+  end
+
   def test_a_limit_with_no_known_reset_stops_and_says_so
     ran = run_limited(refused(429, { type: "usage_limit_reached", message: "limit" }), answer)
 

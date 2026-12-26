@@ -13,7 +13,7 @@ require_relative "../profile"
 require_relative "entry"
 require_relative "git_branch"
 require_relative "lock"
-require_relative "migrate"
+require_relative "../on_demand"
 
 module TLRuby
   module Session

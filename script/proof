@@ -1316,6 +1316,7 @@ def read_a_saved_session
         screen.type("\x05")
         screen.wait_for("feature/proof")
         show_screen(screen, "the details of the session")
+        close_window(screen)
         screen.type("\x14")
         screen.wait_for("Read only")
         show_screen(screen, "its transcript")
@@ -2069,6 +2070,78 @@ def run_the_release_of_a_tag
   bash.call('cat "$FILES/SHA256SUMS" "$FILES/NOTES.md"')
 end
 
+# The program is started with --no-banner and without it on a terminal where
+# the light of the banner moves: only the screen without a banner rests.
+def open_without_the_banner
+  exec("bundle", "exec", "ruby", __FILE__, "48", chdir: ROOT) unless defined?(Bundler)
+  require_relative "../test/support/pty_screen"
+  Dir.mktmpdir("tlruby-proof") do |home|
+    FakeLLM.run(text: "unused") do |url, _server|
+      open_screen(url, home) do |screen|
+        written = written_at_rest(screen, "tlruby")
+        abort_unless(banner_on?(screen), "without the option the first screen has no banner")
+        abort_unless(written.positive?, "the banner did not move, so a still screen proves nothing")
+      end
+      open_screen(url, home, args: ["--no-banner"]) do |screen|
+        written = written_at_rest(screen, "tlruby --no-banner")
+        abort_unless(!banner_on?(screen), "--no-banner shows the banner")
+        abort_unless(screen.lines.first.start_with?(" enter send"), "--no-banner does not open on the keys")
+        abort_unless(written.zero?, "the screen without a banner wrote while it rested")
+      end
+    end
+  end
+end
+
+def banner_on?(screen) = screen.lines.any? { |line| line.include?("▀" * 12) }
+
+# The bytes a new screen writes in 2 s, once it has been drawn.
+def written_at_rest(screen, command)
+  sleep 0.6
+  before = screen.bytes
+  sleep 2.0
+  written = screen.bytes - before
+  show_screen(screen, "the first screen of #{command}")
+  puts "bytes written while it rested for 2 s: #{written}"
+  written
+end
+
+# Far up in a long conversation the mark leads back to the newest line, says
+# when something arrived below, and goes once a click has led there.
+def go_back_to_the_newest_line
+  exec("bundle", "exec", "ruby", __FILE__, "49", chdir: ROOT) unless defined?(Bundler)
+  require_relative "../test/support/pty_screen"
+  Dir.mktmpdir("tlruby-proof") do |base|
+    home, project = %w[home project].map { |name| File.join(base, name).tap { |path| Dir.mkdir(path) } }
+    rows = (1..60).map { |number| "row-#{number}\n" }.join
+    answers = [FakeLLM.reply(FakeLLM.text_events(rows)),
+               FakeLLM.reply(FakeLLM.text_events("came-later"), pause: 1.0)]
+    FakeLLM.run(*answers) do |url, server|
+      screen_in(url, home, project) do |screen|
+        send_line(screen, "count", "row-60")
+        screen.type("again\r")
+        screen.wait_until("script/proof: the second message was not sent") { server.requests.size == 2 }
+        screen.type("\e[5~")
+        screen.wait_for("↓ Bottom", "script/proof: scrolled up, no mark leads to the bottom")
+        show_screen(screen, "PageUp in a long conversation")
+        screen.wait_for("↓ New messages", "script/proof: the mark does not say that something arrived")
+        show_screen(screen, "an answer arrived below")
+        abort_unless(!screen.text.include?("came-later"), "the view moved when new lines arrived")
+        click_the_mark(screen)
+        screen.wait_for("came-later", "script/proof: a click on the mark did not show the newest line")
+        screen.wait_until("script/proof: the mark stayed at the newest line") { !screen.text.include?("↓") }
+        show_screen(screen, "after a click on the mark")
+      end
+    end
+  end
+end
+
+def click_the_mark(screen)
+  row = screen.lines.index { |line| line.include?("↓ New messages") } or abort "script/proof: no mark to click"
+  column = screen.lines[row].index("↓")
+  screen.type("\e[<0;#{column + 1};#{row + 1}M")
+  screen.type("\e[<0;#{column + 1};#{row + 1}m")
+end
+
 SCENES = {
   "1" => lambda do
     run_step("exe/tlruby", "--version", expected_output: "tlruby 0.1.0\n")
@@ -2119,7 +2192,9 @@ SCENES = {
   "44" => -> { install_with_npm },
   "45" => -> { show_windows_over_the_conversation },
   "46" => -> { find_a_session_by_what_was_said },
-  "47" => -> { run_the_release_of_a_tag }
+  "47" => -> { run_the_release_of_a_tag },
+  "48" => -> { open_without_the_banner },
+  "49" => -> { go_back_to_the_newest_line }
 }.freeze
 
 scene = SCENES[ARGV.first] if ARGV.size == 1

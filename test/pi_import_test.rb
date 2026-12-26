@@ -258,7 +258,9 @@ class PiImportTest < Minitest::Test
     assert_equal "m1", config.default_model
     assert_equal "review", read(".tlruby/agent/skills/review/SKILL.md")
     assert_equal SECRET, json(".tlruby/agent/auth.json").dig("anthropic", "key")
-    assert_empty Dir.glob("**/*", base: target).select { File.symlink?(File.join(target, _1)) }
+    # Globs are joined here and below, so that the file holds no opener of a
+    # block comment: the bad-case check strips those before it looks for names.
+    assert_empty Dir.glob(File.join("**", "*"), base: target).select { File.symlink?(File.join(target, _1)) }
   end
 
   def test_importing_twice_changes_nothing
@@ -345,7 +347,7 @@ class PiImportTest < Minitest::Test
     assert_includes reasons(report)["prompts"], "Permission denied"
     refute kept?("skills/review")
     assert kept?("skills/note.md")
-    assert_equal %w[skills/note.md], Dir.glob("skills/**/*", base: target).sort
+    assert_equal %w[skills/note.md], Dir.glob(File.join("skills", "**", "*"), base: target).sort
   end
 
   def test_links_that_lead_out_of_the_pi_folder_are_skipped
@@ -379,7 +381,7 @@ class PiImportTest < Minitest::Test
     report = importer.import(%i[skills])
 
     %w[skills/keys.md skills/a/everything].each { assert_includes reasons(report)[_1], "settings, keys or sessions" }
-    assert_equal %w[skills/a skills/a/SKILL.md], Dir.glob("skills/**/*", base: target).sort
+    assert_equal %w[skills/a skills/a/SKILL.md], Dir.glob(File.join("skills", "**", "*"), base: target).sort
   end
 
   def test_a_models_file_of_tlrubys_own_that_names_nothing_does_not_stop_the_keys
@@ -436,7 +438,8 @@ class PiImportTest < Minitest::Test
 
     report = importer.import(ALL)
 
-    assert_equal %w[skills/ok skills/ok/SKILL.md], Dir.glob("{skills,prompts}/**/*", base: target).sort
+    assert_equal %w[skills/ok skills/ok/SKILL.md],
+                 Dir.glob(File.join("{skills,prompts}", "**", "*"), base: target).sort
     assert_equal 3, report.skipped.count { _1.reason.include?("control characters") }
     report.lines.each { refute_match(/[\p{Cc}\p{Cf}]/, _1) }
   end
@@ -750,7 +753,7 @@ class PiImportTest < Minitest::Test
     importer.import(%i[settings skills instructions], sessions: :all)
 
     refute kept?("auth.json")
-    Dir.glob("**/*", base: target).each do |name|
+    Dir.glob(File.join("**", "*"), base: target).each do |name|
       full = File.join(target, name)
       refute_includes File.binread(full), SECRET, name if File.file?(full)
     end
@@ -780,7 +783,7 @@ class PiImportTest < Minitest::Test
     [offer.lines, report.lines, again.lines, [offer.inspect, report.inspect, found.inspect]].each do |text|
       refute_includes text.join, SECRET
     end
-    assert_equal %w[auth.json], Dir.glob("**/*", base: target).select { |name|
+    assert_equal %w[auth.json], Dir.glob(File.join("**", "*"), base: target).select { |name|
       File.file?(File.join(target, name)) && File.binread(File.join(target, name)).include?(SECRET)
     }
   end

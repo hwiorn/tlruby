@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-require_relative "../settings_edit"
+require_relative "../on_demand"
 require_relative "theme"
 
 module TLRuby
