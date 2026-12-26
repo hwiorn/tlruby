@@ -355,7 +355,8 @@ class EffectsTest < Minitest::Test
     clocked.draw
     assert_equal waiting, clocked.picture, "something moved while the question waited"
 
-    clocked.app.handle({ type: :key, key: "y", modifiers: [], kind: :press })
+    clocked.app.handle({ type: :key, key: :up, modifiers: [], kind: :press })
+    clocked.app.handle({ type: :key, key: :enter, modifiers: [], kind: :press })
     assert_equal true, asked.value
     assert clocked.app.due, "nothing moves again after the answer"
   end

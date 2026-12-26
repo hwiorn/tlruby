@@ -204,6 +204,128 @@ class PopupE2eTest < Minitest::Test
     end
   end
 
+  # A folder that takes no new file, so that no session in it can be held.
+  def read_only(folder)
+    skip "root writes anything" if Process.uid.zero?
+
+    File.chmod(0o500, folder)
+    yield
+  ensure
+    File.chmod(0o700, folder)
+  end
+
+  # Asks to delete and to rename the chosen session, and is told why neither is done.
+  def refused_changes(screen)
+    { CTRL_D => "→ No", CTRL_R => "Rename session" }.each do |key, window|
+      choose_session(screen, "parser work")
+      screen.type(key)
+      screen.wait_for("The session cannot be changed: Permission denied")
+      refute_includes screen.text, window
+      choose_session(screen, "other question")
+    end
+  end
+
+  def test_a_session_of_a_read_only_folder_is_neither_deleted_nor_renamed_and_the_program_goes_on
+    with_two_sessions do |home, project, parser|
+      with_screen(says("one-done"), home: home, project: project, cols: 100, rows: 30) do |screen, _server|
+        ready(screen)
+        read_only(File.dirname(parser)) do
+          ask(screen, "/resume")
+          listed(screen)
+          refused_changes(screen)
+          screen.key(:esc)
+          screen.wait_gone("Ctrl+T transcript")
+          quit(screen)
+        end
+        assert_path_exists parser
+      end
+    end
+  end
+
+  def test_a_read_only_folder_ends_no_answer_that_is_under_way
+    with_two_sessions do |home, project, parser|
+      replies = [long_answer(200, pause: 0.05)]
+      with_screen(*replies, home: home, project: project, cols: 100, rows: 30) do |screen, _server|
+        ready(screen)
+        ask(screen, "go")
+        screen.wait_for("word1", "the answer never began")
+        read_only(File.dirname(parser)) do
+          ask(screen, "/resume")
+          listed(screen)
+          refused_changes(screen)
+          refute_includes screen.text, "the-end", "the answer was over before the keys were pressed"
+          screen.key(:esc)
+          screen.wait_gone("Ctrl+T transcript")
+          answered(screen, "the-end", within: 30.0)
+          quit(screen)
+        end
+      end
+    end
+  end
+
+  def test_a_folder_that_turns_read_only_while_a_window_asks_leaves_the_session_as_it_was
+    with_two_sessions do |home, project, parser|
+      with_screen(home: home, project: project, cols: 100, rows: 30) do |screen, _server|
+        ready(screen)
+        ask(screen, "/resume")
+        listed(screen)
+        choose_session(screen, "parser work")
+        screen.type(CTRL_R)
+        opened(screen, "Rename session")
+        read_only(File.dirname(parser)) do
+          screen.type(" again")
+          screen.key(:enter)
+          screen.wait_for("cannot save the session")
+        end
+        screen.type(CTRL_D)
+        screen.wait_for("→ No")
+        screen.type(DOWN)
+        screen.wait_for("→ Yes")
+        read_only(File.dirname(parser)) do
+          screen.key(:enter)
+          screen.wait_for("The session cannot be changed: Permission denied")
+          screen.key(:esc)
+          screen.wait_gone("Ctrl+T transcript")
+          quit(screen)
+        end
+        assert_path_exists parser
+      end
+    end
+  end
+
+  def test_a_session_file_whose_name_is_not_utf_8_is_listed_and_deleted_beside_the_others
+    with_two_sessions do |home, project, parser, other|
+      odd = File.join(File.dirname(parser), "caf\xE9.jsonl".dup.force_encoding(Encoding::UTF_8))
+      File.rename(parser, odd)
+      with_screen(home: home, project: project, cols: 100, rows: 30) do |screen, _server|
+        ready(screen)
+        ask(screen, "/resume")
+        listed(screen)
+        screen.wait_for("other question")
+        choose_session(screen, "parser work")
+        lock = TLRuby::Session::Lock.acquire(odd, warnings: $stderr)
+        begin
+          screen.type(CTRL_D)
+          screen.wait_for("in use by another tlruby process")
+        ensure
+          lock.release
+        end
+        screen.type(CTRL_D)
+        screen.wait_for("→ No")
+        screen.type(DOWN)
+        screen.wait_for("→ Yes")
+        screen.key(:enter)
+        screen.wait_for("Moved to")
+        screen.key(:esc)
+        screen.wait_gone("Ctrl+T transcript")
+        quit(screen)
+
+        refute_path_exists odd
+        assert_path_exists other
+      end
+    end
+  end
+
   def test_in_the_list_of_r_ctrl_d_leaves_and_ctrl_backspace_deletes
     with_two_sessions do |home, project, parser|
       with_screen(args: ["-r"], home: home, project: project, cols: 100, rows: 30) do |screen, _server|

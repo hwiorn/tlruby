@@ -21,7 +21,10 @@ module LeftOut
     "BackgroundTest" => %w[test_an_answering_terminal_delays_the_start_by_a_few_milliseconds],
     "CommandListTest" => %w[test_a_key_among_500_commands_takes_at_most_10_ms],
     "CompactionTest" => %w[test_finds_the_cut_in_2000_messages_within_100ms_of_cpu],
-    "DiffViewTimeTest" => %w[test_a_diff_of_ten_thousand_lines_costs_at_most_1_ms_a_screen],
+    "DiffViewTimeTest" => %w[
+      test_a_diff_of_ten_thousand_lines_costs_at_most_1_ms_a_screen
+      test_the_words_of_long_lines_are_marked_in_bounded_time
+    ],
     "DurabilityTest" => %w[test_one_record_is_on_disk_within_five_milliseconds],
     "EditorTest" => %w[test_keys_take_at_most_10_ms_in_a_10000_line_input],
     "EffectsTest" => %w[test_the_effects_of_a_frame_cost_no_more_than_a_millisecond],
@@ -30,6 +33,10 @@ module LeftOut
     "HangWatchTest" => %w[test_watching_while_idle_stays_under_one_percent_of_the_processor],
     "ImageTest" => %w[test_a_large_resize_does_not_stop_the_event_loop],
     "KernelTest" => %w[test_the_first_request_is_sent_within_half_a_second],
+    "LineDiffTimeTest" => %w[
+      test_the_patch_of_900_scattered_changes_costs_at_most_250_ms
+      test_the_event_loop_has_its_turns_while_a_file_tool_computes
+    ],
     "LogoTest" => %w[
       test_a_frame_costs_at_most_1_ms_of_cpu
       test_loading_the_logo_takes_at_most_20_ms

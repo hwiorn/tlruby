@@ -19,9 +19,49 @@ require_relative "tool_shown"
 
 module TLRuby
   module TUI
+    # Whatever Modes::Print.clean removes starts with one of these, and most
+    # text has none: looking for them costs far less than cleaning it.
+    CONTROLS = "\u0000-\u0008\u000B-\u001F\u007F-\u009F"
+    private_constant :CONTROLS
+
+    # What turns the reading direction of the text around it.
+    TURNS = /[\u202A-\u202E\u2066-\u2069]/
+    # What a terminal draws as nothing, and what turns the direction. The tags
+    # of a flag belong to it, and a joiner between two letters or two emoji of
+    # beyond ASCII joins them.
+    UNSEEN = Regexp.union(
+      /\u{1F3F4}[\u{E0020}-\u{E007F}]+/,
+      /[\u00AD\u061C\u115F\u1160\u180E\u200B\u200E\u200F\u2028-\u202E\u2060-\u2064\u2066-\u206F]/,
+      /[\u3164\uFEFF\uFFA0\uFFF9-\uFFFB\u{E0000}-\u{E007F}]/,
+      /(?<![^\p{ASCII}\p{Space}])[\u200C\u200D]/,
+      /[\u200C\u200D](?![^\p{ASCII}\p{Space}])/
+    )
+
     # Text from the model, tools, file names and errors, with nothing left in it
-    # that a terminal obeys.
-    def self.clean(text) = Modes::Print.clean(CLI.text(text)).gsub("\t", "   ")
+    # that a terminal obeys. For what is kept or sent: nothing else changes.
+    def self.safe(text)
+      text = CLI.text(text)
+      text = Modes::Print.clean(text) unless text.count(CONTROLS).zero?
+      text.gsub("\t", "   ")
+    end
+
+    # As .safe, for the screen, where a name or a command must not look like
+    # another: what would not be seen is shown by its number, such as <U+202E>.
+    def self.clean(text)
+      said = safe(text)
+      return said if said.ascii_only?
+
+      said.gsub(UNSEEN) { |found| found.start_with?("\u{1F3F4}") ? found : format("<U+%04X>", found.ord) }
+    end
+
+    # As .safe, for the words of an answer and of the user on the screen: they
+    # keep their direction.
+    def self.prose(text)
+      said = safe(text)
+      return said if said.ascii_only?
+
+      said.gsub(TURNS, "").tr("\u2028\u2029", "  ")
+    end
 
     # Widths as ratatui counts them, and wrapping by them.
     module Cells
@@ -36,6 +76,10 @@ module TLRuby
       end
 
       def self.sum(clusters) = clusters.sum { |cluster| width(cluster) }
+
+      # The cells +text+ takes. Plain ASCII takes one a character, so it is
+      # counted without being taken apart, which would make a string of each.
+      def self.of(text) = text.ascii_only? ? text.length : sum(text.grapheme_clusters)
 
       # +value+, or +floor+ when it is less.
       def self.at_least(value, floor) = value < floor ? floor : value
@@ -276,7 +320,7 @@ module TLRuby
           written = @complete.zero? ? 0 : @complete + 1
           made = complete
           rest = [] #: Array[Scrollback::Line]
-          rest << line(TUI.clean(@tail), @markdown.dup) unless @tail.empty?
+          rest << line(cleaned(@tail), @markdown.dup) unless @tail.empty?
           return if written.zero? && made.empty? && rest.empty?
 
           made.unshift(Scrollback::Line.new(kind: :blank)) if written.zero?
@@ -288,11 +332,17 @@ module TLRuby
           made = [] #: Array[Scrollback::Line]
           while (cut = line_end)
             piece = @tail.slice!(0, cut).to_s
-            made << line(TUI.clean(piece).chomp, @markdown)
+            made << line(cleaned(piece).chomp, @markdown)
             @cut = !piece.end_with?("\n")
             @complete += 1
           end
           made
+        end
+
+        # What someone says keeps its direction; a note of tlruby's names files
+        # and commands, which must read as they are.
+        def cleaned(source)
+          %i[assistant thinking user].include?(@kind) ? TUI.prose(source) : TUI.clean(source)
         end
 
         # The bytes of the first complete line of the rest.
@@ -475,7 +525,10 @@ module TLRuby
           return unless @state == :done && CHANGING.include?(@name)
 
           diff = detail(:diff)
-          DiffView.numbered(diff) if diff && !diff.empty?
+          return unless diff && !diff.empty?
+
+          # A line at a time: what one line holds must not take the next one away.
+          DiffView.numbered(diff.split("\n").map { |line| TUI.clean(line) }.join("\n"))
         end
 
         def diff_lines(rows)
@@ -516,9 +569,13 @@ module TLRuby
           said = (@result&.content || []).map { |block| block.is_a?(LLM::Text) ? block.text : "[image]" }.join("\n")
           lines = TUI.clean(said.gsub(/\r\n?/, "\n")).rstrip.split("\n")
           roles = @name == "bash" ? DiffView.unified(lines) : [] #: Array[Symbol?]
-          styled = lines.map.with_index { |line, at| [line, roles[at] || :output] } #: Array[Cells::run]
           why = detail(:noDiff)
-          shown = all? ? whole_lines(styled) : preview(styled)
+          shown = if all?
+                    styled = lines.map.with_index { |line, at| [line, roles[at] || :output] } #: Array[Cells::run]
+                    whole_lines(styled)
+                  else
+                    preview(lines, roles)
+                  end
           why ? [Scrollback::Line.new(runs: [["  No diff: #{why}", :dim]], kind: :output), *shown] : shown
         end
 
@@ -572,21 +629,28 @@ module TLRuby
         # long one is taken in pieces, so that no frame has all of it to wrap.
         def whole_lines(lines)
           shown = lines.first(WHOLE_LINES).flat_map do |line, style|
+            # Almost every line is one piece, and is not searched for more.
+            next first_piece(line, style) if line.length <= PIECE_LENGTH
+
             first, *rest = line.scan(PIECE)
-            [Scrollback::Line.new(runs: [["  #{first}", style]], kind: :output, indent: 2),
+            [first_piece(first.to_s, style),
              *rest.map { |piece| Scrollback::Line.new(runs: [[piece.to_s, style]], kind: :more, indent: 2) }]
           end
           hidden = lines.size - WHOLE_LINES
           hidden.positive? ? [*shown, note(hidden)] : shown
         end
 
+        def first_piece(text, style) = Scrollback::Line.new(runs: [["  #{text}", style]], kind: :output, indent: 2)
+
         # As Pi, the end of what a command printed and the start of anything
         # else.
-        def preview(lines)
+        def preview(lines, roles)
           bash = @name == "bash"
           hidden = lines.size - SHOWN_LINES
-          kept = bash ? lines.last(SHOWN_LINES) : lines.first(SHOWN_LINES)
-          shown = kept.map { |run| Scrollback::Line.new(runs: [run], kind: :preview) }
+          from = bash && hidden.positive? ? hidden : 0
+          shown = lines[from, SHOWN_LINES].to_a.map.with_index(from) do |line, at|
+            Scrollback::Line.new(runs: [[line, roles[at] || :output]], kind: :preview)
+          end
           return shown unless hidden.positive?
 
           bash ? [note(hidden), *shown] : [*shown, note(hidden)]
@@ -691,7 +755,8 @@ module TLRuby
       # read stays where it is.
       def toggle_expanded
         @expanded = !@expanded
-        @view.replace(@foldable.to_h { |entry| [entry.block, entry.lines] })
+        foldable = @foldable.to_h { |entry| [entry.block, entry] }
+        @view.replace(foldable) { |block| foldable.fetch(block).lines }
       end
 
       # Draws everything anew. Colours are chosen as the rows are laid out, so

@@ -10,7 +10,6 @@ module TLRuby
     class Full < StandardError
     end
 
-    MARKER: String
     STAGING: String
     CHOSEN: Array[Symbol]
     SETTINGS_FILES: Array[String]
@@ -110,9 +109,6 @@ module TLRuby
     @uid: Integer
     @staging: String?
 
-    def self.pi_folder: (String home, Config::_Env env, String cwd) -> String?
-    def self.ask?: (source: String?, target: String?, screen: bool) -> bool
-    def self.answered: (String target) -> String?
     def self.size: (Integer bytes) -> String
     # untyped: a value of parsed JSON, checked here before it is copied.
     def self.retry?: (untyped value) -> bool
@@ -138,6 +134,7 @@ module TLRuby
     def write: (String path, String content, Integer mode) -> void
     def publish: (String staged, String path) -> void
     def replace: (String path, String content, ?Integer? mode) -> void
+    def locked: (String path) { (?File) -> void } -> void
     def bytes: (String path) -> String
     # untyped: parsed JSON of any shape; each reader checks the entry it uses.
     def object: (String path, ?String problem) -> Hash[String, untyped]

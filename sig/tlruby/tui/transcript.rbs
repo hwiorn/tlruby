@@ -1,6 +1,12 @@
 module TLRuby
   module TUI
+    CONTROLS: String
+    TURNS: Regexp
+    UNSEEN: Regexp
+
+    def self.safe: (String text) -> String
     def self.clean: (String text) -> String
+    def self.prose: (String text) -> String
 
     # Widths as ratatui counts them, and wrapping by them.
     module Cells
@@ -10,6 +16,7 @@ module TLRuby
 
       def self.width: (String cluster) -> Integer
       def self.sum: (Array[String] clusters) -> Integer
+      def self.of: (String text) -> Integer
       def self.at_least: (Integer value, Integer floor) -> Integer
       def self.rows: (Array[String] clusters, Integer wide) -> Array[Range[Integer]]
       def self.fit: (String text, Integer wide) -> String
@@ -57,6 +64,7 @@ module TLRuby
 
         def write: () -> void
         def complete: () -> Array[Scrollback::Line]
+        def cleaned: (String source) -> String
         def line_end: () -> Integer?
         def line: (String source, Markdown markdown) -> Scrollback::Line
       end
@@ -123,7 +131,8 @@ module TLRuby
         def shown_to_plugins: () -> ToolShown?
         def plugin_lines: () -> Array[Scrollback::Line]
         def call: () -> String
-        def preview: (Array[Cells::run] lines) -> Array[Scrollback::Line]
+        def first_piece: (String text, Scrollback::style style) -> Scrollback::Line
+        def preview: (Array[String] lines, Array[Symbol?] roles) -> Array[Scrollback::Line]
         def whole_call: () -> Array[Scrollback::Line]
         def whole_lines: (Array[Cells::run] lines) -> Array[Scrollback::Line]
       end

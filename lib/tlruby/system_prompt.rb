@@ -64,7 +64,7 @@ module TLRuby
       append = [user_file(instructions, agent_dir, "APPEND_SYSTEM.md")].compact if append.empty?
       files = context_files ? instructions.found(cwd, agent_dir) : [] #: Array[[String, String, String]]
       context = instructions.section(files)
-      parts = custom && !custom.empty? ? [custom] : introduction(tools)
+      parts = custom && !custom.empty? ? [custom] : introduction(tools, files: !context.nil?)
       addendum = append.join("\n\n")
       parts << section("addendum", addendum) unless addendum.empty?
       parts << section("project_context", context) if context
@@ -75,13 +75,13 @@ module TLRuby
       Prompt.new(parts.join("\n\n"), files.map(&:last), instructions.notices)
     end
 
-    def self.introduction(tools)
+    def self.introduction(tools, files:)
       list = tools.filter_map { |name| "- #{name}: #{SNIPPETS[name]}" if SNIPPETS.key?(name) }
       list = ["(none)"] if list.empty?
       offered = rules(tools)
       [PREAMBLE, section("tools", "#{list.join("\n")}\n\nAdditional tools may be available."),
        (section("rules", offered) unless offered.empty?),
-       *Working.sections(tools).map { |name, text| section(name, text) }].compact
+       *Working.sections(tools, files: files).map { |name, text| section(name, text) }].compact
     end
     private_class_method :introduction
 

@@ -4,7 +4,10 @@ module TLRuby
     class RubyGrep
       UTF16: Hash[String, Encoding]
 
+      WHOLE_TEXT: Regexp
+
       @pattern: Regexp
+      @whole_first: bool
       @override: Tree::override?
       @context: Integer
       @signal: _Signal?

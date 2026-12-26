@@ -21,7 +21,7 @@ module TLRuby
 
     private
 
-    def self.introduction: (Array[String] tools) -> Array[String]
+    def self.introduction: (Array[String] tools, files: bool) -> Array[String]
     def self.rules: (Array[String] tools) -> String
     def self.section: (String name, String content) -> String
     def self.user_file: (Instructions instructions, String? agent_dir, String name) -> String?

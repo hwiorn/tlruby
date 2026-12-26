@@ -33,6 +33,8 @@ module TLRuby
         private
 
         def chosen?: () -> bool
+        def full?: () -> bool
+        def count_rest: (String chunk, Integer position) -> Integer
         def take: (String chunk, Integer position, Integer length) -> void
         def keep: () -> void
       end

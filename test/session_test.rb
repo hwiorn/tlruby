@@ -399,6 +399,44 @@ class SessionStoreTest < Minitest::Test
     assert_equal ["x" * 4000], texts(open_session.messages)
   end
 
+  # The branch is kept from one call to the next: every way it can change has to
+  # show, and what a caller does with the list it was given must not.
+  def test_the_branch_follows_every_change_of_the_conversation
+    store = conversation(open_session, user("one"), answer(LLM::Text.new("1")))
+    said = -> { texts(store.messages) }
+    given = store.branch
+    given.clear
+
+    assert_equal %w[one 1], said.call
+    store.record(user("two"))
+    assert_equal %w[one 1 two], said.call
+    store.move_to(store.branch.fetch(-2)["id"])
+    assert_equal %w[one 1], said.call
+    store.record(user("three"))
+    assert_equal %w[one 1 three], said.call
+    store.move_to(nil)
+    assert_empty store.branch
+  end
+
+  def test_the_branch_forgets_a_record_that_was_not_to_be_kept
+    outcome = apart do
+      Signal.trap("XFSZ", "IGNORE")
+      store = conversation(Store.open(@path, cwd: @dir, warnings: StringIO.new), user("one"), answer(LLM::Text.new("1")))
+      before = store.branch
+      room = Process.getrlimit(:FSIZE).last
+      Process.setrlimit(:FSIZE, RUBY_PLATFORM.include?("darwin") ? 40 : File.size(@path) + 40, room)
+      begin
+        store.append(TLRuby::Session::Entry.custom("note", { "text" => "x" * 100 }), keep: false)
+        next "nothing was raised"
+      rescue TLRuby::Session::Error
+        Process.setrlimit(:FSIZE, room, room)
+      end
+      store.branch == before ? "forgotten" : "kept"
+    end
+
+    assert_equal "forgotten", outcome
+  end
+
   # In a process of its own: the disk takes forty bytes of +said+ and then no
   # more, and has room again for what comes after it.
   def record_on_a_disk_that_was_full(said)

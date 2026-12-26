@@ -32,20 +32,19 @@ module TLRuby
         # +line+ with nothing in its text that would break the rows.
         def self.of(line)
           line = new(runs: [[line, :text]]) if line.is_a?(String)
+          # Almost every line is safe as it is, and is not built a second time.
+          return line if line.runs.all? { |text, _| safe?(text) }
+
           runs = line.runs.map do |text, style|
-            [safe(text), style] #: run
+            [safe?(text) ? text : text.dup.force_encoding(Encoding::UTF_8).scrub.tr("\n", " "), style] #: run
           end
-          runs == line.runs ? line : new(runs: runs, kind: line.kind, indent: line.indent)
+          new(runs: runs, kind: line.kind, indent: line.indent)
         end
 
-        def self.safe(text)
-          return text if text.encoding == Encoding::UTF_8 && text.valid_encoding? && !text.include?("\n")
+        def self.safe?(text) = text.encoding == Encoding::UTF_8 && text.valid_encoding? && !text.include?("\n")
+        private_class_method :safe?
 
-          text.dup.force_encoding(Encoding::UTF_8).scrub.tr("\n", " ")
-        end
-        private_class_method :safe
-
-        def text = runs.map(&:first).join
+        def text = runs.size == 1 ? runs.fetch(0).fetch(0).dup : runs.map(&:first).join
       end
 
       # One row on the screen: row +row+ of line +line+. From its column of
@@ -59,29 +58,43 @@ module TLRuby
         # Chunks kept inflated: the screen shows two at most.
         OPENED = 4
 
-        def initialize
+        def initialize(codes = {}, values = [])
           @packed = [] #: Array[[String, String]]
           @texts = [] #: Array[String]
           @metas = [] #: Array[[Symbol, Integer, Array[Integer]]]
-          @codes = {} #: Hash[style, Integer]
-          @values = [] #: Array[style]
+          @codes = codes
+          @values = values
           @opened = {} #: Hash[Integer, chunk]
         end
+
+        # An empty store that numbers the styles as this one does, so that lines
+        # can be copied to it as they are kept.
+        def emptied = Store.new(@codes, @values)
 
         def size = (@packed.size * CHUNK) + @texts.size
 
         def push(line)
           runs = line.runs.flat_map { |text, style| [code(style), text.bytesize] }
-          @texts << line.text
-          @metas << [line.kind, line.indent, runs]
-          pack if @texts.size == CHUNK
+          add(line.text, [line.kind, line.indent, runs])
+        end
+
+        # Adds the line +index+ of +other+, the store this one was emptied from.
+        def copy(other, index)
+          text, meta = other.raw(index)
+          add(text, meta)
+        end
+
+        # The line +index+ as it is kept: its text, and its kind, indent and
+        # the numbers of its styles.
+        def raw(index)
+          number, offset = index.divmod(CHUNK)
+          texts, metas = number < @packed.size ? open(number) : [@texts, @metas]
+          [texts.fetch(offset), metas.fetch(offset)]
         end
 
         def line(index)
-          number, offset = index.divmod(CHUNK)
-          texts, metas = number < @packed.size ? open(number) : [@texts, @metas]
-          text = texts.fetch(offset)
-          kind, indent, pairs = metas.fetch(offset)
+          text, meta = raw(index)
+          kind, indent, pairs = meta
           start = 0
           runs = pairs.each_slice(2).map do |pair|
             bytes = pair.fetch(1)
@@ -115,6 +128,12 @@ module TLRuby
         def opened = @opened.size
 
         private
+
+        def add(text, meta)
+          @texts << text
+          @metas << meta
+          pack if @texts.size == CHUNK
+        end
 
         def pack
           @packed << [deflate(@texts.join("\n")), deflate(Marshal.dump(@metas))]
@@ -165,7 +184,18 @@ module TLRuby
         @width = 80
         @height = 24
         @revision = 0
+        @kept = nil #: Hash[Integer, Array[Shown]]?
+        @kept_revision = @kept_width = 0
         clear
+      end
+
+      # From here on the rows of a line are kept once it is wrapped, until a
+      # line or the width changes. For a view whose lines stay while every key
+      # asks for their rows, as those of a window do; the layout must give a
+      # line the same rows every time.
+      def keep_rows
+        @kept = {}
+        self
       end
 
       # Starts over with nothing in it, its size kept.
@@ -215,17 +245,30 @@ module TLRuby
         store_anew([*blocks.map { |lines| [lines, false] }, *rest])
       end
 
-      # The lines of each block +changes+ names are these now, closed blocks
-      # too. All else stays, and so does the place that is read.
-      def replace(changes)
-        blocks = (0...(@starts.size + @pending.size)).map do |id|
-          lines, open = kept(id)
-          [changes[id] || lines, open] #: [Array[String | Line], bool]
-        end
-        anchor = @anchor
-        unseen = @unseen
+      # Each block +ids+ includes now has the lines the given block makes for
+      # its id, closed blocks too. All else stays, and so does the place that is
+      # read. The lines are made one block at a time, so that those of a long
+      # conversation are never all held at once.
+      def replace(ids)
+        store, starts, pending = @store, @starts, @pending
+        anchor, unseen = @anchor, @unseen
+        @store = store.emptied
+        @starts = []
+        @pending = []
         @anchor = nil
-        store_anew(blocks)
+        @revision += 1
+        starts.each_with_index do |first, id|
+          next append(yield(id)) if ids.include?(id)
+
+          # A finished block that stays is copied as it is kept, without its
+          # lines being built: all before it are finished, so it is too.
+          @starts << @store.size
+          first.upto((starts[id + 1] || store.size) - 1) { |index| @store.copy(store, index) }
+        end
+        pending.each_with_index do |block, at|
+          id = starts.size + at
+          append(ids.include?(id) ? yield(id) : block.lines, open: block.open)
+        end
         @anchor = anchor
         @unseen = unseen
       end
@@ -399,6 +442,17 @@ module TLRuby
 
       # Every row of line +index+ at the width of the screen.
       def laid(index)
+        kept = @kept or return wrap(index)
+        # A change to any line, or another width, and all are wrapped anew.
+        unless @kept_revision == @revision && @kept_width == @width
+          kept.clear
+          @kept_revision = @revision
+          @kept_width = @width
+        end
+        kept[index] ||= wrap(index)
+      end
+
+      def wrap(index)
         line = line(index)
         text = line.text
         cursor = 0

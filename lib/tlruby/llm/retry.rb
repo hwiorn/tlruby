@@ -4,11 +4,11 @@
 # (packages/ai/src/utils/retry.ts and provider-retry.ts at 9d2e941), MIT
 # License, Copyright (c) 2026 Earendil Inc. See NOTICE.
 
-require "openssl"
 require "socket"
 require "time"
 require "timeout"
 require_relative "limit"
+require_relative "network"
 require_relative "overflow"
 
 module TLRuby
@@ -160,6 +160,8 @@ module TLRuby
         retries_made = 0
         rewriter = @rewriter
         headers = rewriter.call(headers) if rewriter
+        # What is rescued below is named there, loaded or not.
+        LLM.load_network
         loop do
           response = nil #: Net::HTTPResponse?
           accepted = false

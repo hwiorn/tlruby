@@ -152,6 +152,28 @@ class DiffViewTest < Minitest::Test
     assert_equal "first\nsecond\n", File.read(File.join(@folder, "fresh.txt"))
   end
 
+  def test_closed_output_keeps_the_end_of_a_command_and_the_start_of_anything_else
+    said = (1..8).map { |number| "row #{number}" }.join("\r\n")
+    bash(said)
+    tool("read", { "path" => "rows.txt" }, "#{said}\n\n\n")
+
+    assert_equal ["... (3 more lines)", "row 4", "row 5", "row 6", "row 7", "row 8"],
+                 screen.map(&:strip).each_cons(6).find { |rows| rows.first == "... (3 more lines)" }
+    assert_equal ["row 1", "row 2", "row 3", "row 4", "row 5", "... (3 more lines)"],
+                 screen.map(&:strip).each_cons(6).find { |rows| rows.first == "row 1" }
+  end
+
+  def test_opened_output_shows_every_line_and_a_very_long_one_whole
+    long = "#{"a" * 2000}#{"b" * 2000}c"
+    tool("read", { "path" => "long.txt" }, "first\n\n#{long}\nlast")
+    expand
+    shown = screen.map(&:strip)
+
+    assert_includes shown, "last"
+    assert_equal 2000, shown.join.count("b")
+    assert_includes shown, "c"
+  end
+
   # ledger: REQ-TUI-15 "git diff의 출력"
   def test_the_output_of_git_diff_is_coloured_by_its_structure
     bash(<<~DIFF)
@@ -551,6 +573,38 @@ class DiffViewReopenTest < Minitest::Test
   end
 end
 
+# Which words of a pair of lines are marked, and which pairs are too long for it.
+class DiffViewWordsTest < Minitest::Test
+  MARKS = %i[added_word removed_word].freeze
+
+  # Whether any part of the rows of +diff+ is marked, row by row.
+  def marked(diff)
+    TLRuby::TUI::DiffView.numbered(diff).map { |row| row.any? { |_, role| MARKS.include?(role) } }
+  end
+
+  def test_a_long_line_with_one_word_changed_is_still_marked
+    line = "word " * 300
+
+    assert_equal [true, true], marked("-1 #{line}old #{line}\n+1 #{line}new #{line}")
+  end
+
+  def test_a_pair_of_lines_too_far_apart_is_not_marked_and_the_next_one_is
+    far = "-1 #{"a b " * 450}\n+1 #{"c d " * 450}"
+
+    assert_equal [false, false], marked(far)
+    assert_equal [false, false, false, true, true], marked("#{far}\n 2 kept\n-3 old one\n+3 new one")
+  end
+
+  def test_the_words_of_a_diff_are_compared_up_to_a_bound
+    pairs = Array.new(400) { |at| "-#{at} #{"a b " * 40}\n+#{at} #{"c d " * 40}\n #{at} kept" }
+    found = marked(pairs.join("\n")).each_slice(3).map(&:first)
+
+    assert found.first, "the first pair is not marked"
+    refute found.last, "every pair was compared"
+    assert_equal found, found.sort_by { |one| one ? 0 : 1 }, "a pair was marked after one was left out"
+  end
+end
+
 # What a diff of 10,000 lines costs at a frame, in a process of its own.
 class DiffViewTimeTest < Minitest::Test
   include Timing
@@ -561,6 +615,16 @@ class DiffViewTimeTest < Minitest::Test
     assert_operator lowest_round(times.fetch("rows")), :<=, 1.0
     frames = timing("frames with a diff of 10,000 lines", times.fetch("frames"))
     assert_operator frames.median, :<=, 8.0
+  end
+
+  # Pairs of long lines that share no word cost the square of their words.
+  def test_the_words_of_long_lines_are_marked_in_bounded_time
+    diffs = [[30, 475], [400, 110]].map do |pairs, words|
+      Array.new(pairs) { |at| "-#{at} #{"a b " * words}\n+#{at} #{"c d " * words}\n #{at} kept" }.join("\n")
+    end
+
+    took = Array.new(3) { timed { diffs.each { |diff| TLRuby::TUI::DiffView.numbered(diff) } } }
+    assert_operator timing("word marks of long lines", took).median, :<=, 500.0
   end
 
   private

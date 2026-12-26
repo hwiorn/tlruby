@@ -1,15 +1,18 @@
 # frozen_string_literal: true
 
 require "test_helper"
+require "support/another_writer"
 require "support/homes"
 require "tlruby/config"
 require "tlruby/session/list"
 require "tlruby/tui/picker"
 require "tlruby/profile"
 require "tlruby/folder_import"
+require "tlruby/pi_folder"
 
 class PiImportTest < Minitest::Test
   include Homes
+  include AnotherWriter
 
   ALL = %i[settings skills instructions keys].freeze
   SECRET = "sk-very-secret-0123456789"
@@ -86,8 +89,8 @@ class PiImportTest < Minitest::Test
   end
 
   def test_without_a_pi_folder_there_is_nothing_to_offer
-    assert_nil TLRuby::FolderImport.pi_folder(@home, {}, @cwd)
-    refute TLRuby::FolderImport.ask?(source: nil, target: target, screen: true)
+    assert_nil TLRuby::PiFolder.find(@home, {}, @cwd)
+    refute TLRuby::PiFolder.ask?(source: nil, target: target, screen: true)
     assert_nil importer.offer
     refute_path_exists File.join(@home, ".tlruby")
   end
@@ -215,13 +218,13 @@ class PiImportTest < Minitest::Test
     put("moved/settings.json", { "defaultModel" => "there" })
     put(".pi/agent/settings.json", { "defaultModel" => "here" })
 
-    found = TLRuby::FolderImport.pi_folder(@home, { "PI_CODING_AGENT_DIR" => "~/moved" }, @cwd)
+    found = TLRuby::PiFolder.find(@home, { "PI_CODING_AGENT_DIR" => "~/moved" }, @cwd)
     TLRuby::FolderImport.new(source: found, target: target, kind: :pi, cwd: @cwd).import(%i[settings])
 
     assert_equal moved, found
     assert_equal "there", json(".tlruby/agent/settings.json")["defaultModel"]
-    assert_equal pi, TLRuby::FolderImport.pi_folder(@home, { "PI_CODING_AGENT_DIR" => "" }, @cwd)
-    assert_nil TLRuby::FolderImport.pi_folder("", {}, @cwd)
+    assert_equal pi, TLRuby::PiFolder.find(@home, { "PI_CODING_AGENT_DIR" => "" }, @cwd)
+    assert_nil TLRuby::PiFolder.find("", {}, @cwd)
   end
 
   def test_only_the_chosen_parts_are_copied
@@ -234,13 +237,13 @@ class PiImportTest < Minitest::Test
 
   def test_the_question_is_not_asked_again_after_an_answer
     a_full_pi_folder
-    assert TLRuby::FolderImport.ask?(source: pi, target: target, screen: true)
+    assert TLRuby::PiFolder.ask?(source: pi, target: target, screen: true)
 
-    TLRuby::FolderImport.answered(target)
+    TLRuby::PiFolder.answered(target)
 
-    refute TLRuby::FolderImport.ask?(source: pi, target: target, screen: true)
-    assert_equal [TLRuby::FolderImport::MARKER], Dir.children(target)
-    TLRuby::FolderImport.answered(target)
+    refute TLRuby::PiFolder.ask?(source: pi, target: target, screen: true)
+    assert_equal [TLRuby::PiFolder::ASKED], Dir.children(target)
+    TLRuby::PiFolder.answered(target)
   end
 
   def test_a_later_change_in_pi_does_not_reach_tlruby
@@ -452,7 +455,7 @@ class PiImportTest < Minitest::Test
   def test_a_mode_without_a_screen_is_not_asked
     a_full_pi_folder
 
-    refute TLRuby::FolderImport.ask?(source: pi, target: target, screen: false)
+    refute TLRuby::PiFolder.ask?(source: pi, target: target, screen: false)
     refute_path_exists File.join(@home, ".tlruby")
   end
 
@@ -801,5 +804,26 @@ class PiImportTest < Minitest::Test
     assert_includes report.lines, "Imported: API key for anthropic"
     assert_includes offer.lines.join("\n"), "API keys for anthropic"
     report.lines.each { refute_match(/[\p{Cc}\p{Cf}]|sk-/, _1) }
+  end
+
+  def test_an_import_waits_for_the_other_writer_and_keeps_what_it_wrote
+    in_pi("settings.json", { "theme" => "dark" })
+    auth({ "anthropic" => api_key(SECRET) })
+    { "settings.json" => [:settings, { "defaultModel" => "theirs" }, %w[defaultModel theme]],
+      "auth.json" => [:keys, { "openai" => api_key("sk-other") }, %w[anthropic openai]] }
+      .each do |name, (part, written, wanted)|
+        while_another_writes(File.join(target, name), written) { importer.import([part]) }
+
+        assert_equal wanted, json(".tlruby/agent/#{name}").keys.sort, name
+      end
+  end
+
+  def test_an_import_leaves_a_file_alone_whose_lock_is_kept
+    in_pi("settings.json", { "theme" => "dark" })
+
+    report = while_the_lock_is_kept(File.join(target, "settings.json")) { importer.import(%i[settings]) }
+
+    assert_equal "another process holds its lock", reasons(report)["settings.json"]
+    refute kept?("settings.json")
   end
 end
