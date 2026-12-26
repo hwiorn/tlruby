@@ -88,6 +88,14 @@
       "updated_at": "2026-12-26T23:09:28Z",
       "writer_action": "apply",
       "approval": null
+    },
+    "docs/requirements/s2-policy.ledger.json": {
+      "bytes": 22374,
+      "kind": "ledger",
+      "sha256": "620a23f1b798921f74ec2017e044ac582ea86dea6907e515a8c5a8327fe11385",
+      "updated_at": "2026-12-26T23:41:06Z",
+      "writer_action": "apply",
+      "approval": null
     }
   }
 }
