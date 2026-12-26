@@ -10,7 +10,8 @@ Gem::Specification.new do |spec|
   spec.license = "MIT"
   spec.required_ruby_version = ">= 3.3"
   spec.files = Dir["LICENSE", "NOTICE", "README.md", "docs/guide/*.md", "exe/*", "lib/**/*.rb",
-                   "lib/tlruby/models/*.json", "sig/**/*.rbs", base: __dir__].grep_v(%r{\Asig/vendor/})
+                   "lib/tlruby/models/*.json", "lib/tlruby/skills/*/SKILL.md", "sig/**/*.rbs",
+                   base: __dir__].grep_v(%r{\Asig/vendor/})
   spec.bindir = "exe"
   spec.executables = ["tlruby"]
   spec.add_dependency "async", "~> 2.46"

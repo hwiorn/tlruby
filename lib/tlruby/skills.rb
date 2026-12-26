@@ -10,13 +10,15 @@ require_relative "skill_settings"
 
 module TLRuby
   # The skills of the user and of a trusted project, as Pi finds and offers them,
-  # with those of Claude Code.
+  # with those of Claude Code and those that come with tlruby.
   # A skill's body is read only when the skill is used.
   class Skills
     NAME_CHARS = 64
     DESCRIPTION_CHARS = 1024
     COMMAND = "/skill:"
     FILE = "SKILL.md"
+    # The folder of the skills that come with tlruby. Nothing is written there.
+    BUILTIN = File.expand_path("skills", __dir__).to_s
 
     # A SKILL.md that cannot be read when it is asked for.
     class Unreadable < StandardError
@@ -27,7 +29,7 @@ module TLRuby
     end
 
     # Where a skill comes from, in the order /skills groups them.
-    ORIGINS = %i[tlruby project agents claude listed].freeze
+    ORIGINS = %i[tlruby project agents claude listed builtin].freeze
     # Which of the user's and of the project's folders a way of walking is.
     FOLDERS = { top: :tlruby, below: :agents, none: :claude }.freeze
 
@@ -168,8 +170,9 @@ module TLRuby
     # user's, and in each what the settings list comes first, as in Pi. An
     # untrusted project's folders are not looked into; another user's folder
     # above the project is reported either way. +agent_dir+ is tlruby's folder of
-    # the user's, nil where there is none.
-    def self.load(home:, cwd:, trusted:, agent_dir:, settings: SkillSettings.new, user: Process.euid)
+    # the user's, nil where there is none. +builtin+ is BUILTIN where the skills
+    # that come with tlruby are offered too.
+    def self.load(home:, cwd:, trusted:, agent_dir:, builtin: nil, settings: SkillSettings.new, user: Process.euid)
       found = new(settings)
       settings.notes.each { |note| found.leave(note, :listed) }
       claude = settings.claude_folder
@@ -183,6 +186,8 @@ module TLRuby
       settings.user_paths.each { |path| found.add_listed(path) }
       ResourceFiles.user_skill_folders(home, agent_dir).each { |root, markdown| found.add(root, markdown) }
       found.add(claude, :none) if claude && settings.claude?
+      # Last, so that a skill of the same name from anywhere above stands in its place.
+      found.add(builtin, :none, :builtin) if builtin
       found
     end
 
@@ -240,10 +245,12 @@ module TLRuby
     def prompt_chars = prompt.strip.length
 
     def listing
-      return if @skills.empty?
+      # A skill that came with tlruby adds nothing until the user offers it to the model.
+      counted = @skills.reject { |skill| skill.origin == :builtin && !skill.model_invocation? }
+      return if counted.empty?
 
-      offered = @skills.count(&:model_invocation?)
-      "Skills: #{@skills.size} (#{offered} offered to the model, #{prompt_chars} characters in every prompt)"
+      offered = counted.count(&:model_invocation?)
+      "Skills: #{counted.size} (#{offered} offered to the model, #{prompt_chars} characters in every prompt)"
     end
 
     # What the system prompt says of the skills, in Pi's words; empty when the
@@ -285,7 +292,7 @@ module TLRuby
     # What to say of the skills that another command's name keeps from "/name".
     def shadowed(taken:)
       commands(taken: taken).filter_map do |command, skill|
-        next if command == skill.name
+        next if command == skill.name || skill.origin == :builtin
 
         "/#{skill.name} is another command: run the skill #{skill.name} as /#{command}"
       end
@@ -355,6 +362,7 @@ module TLRuby
 
     def keep(skill)
       first = find(skill.name)
+      return if first && skill.origin == :builtin
       return skip(skill.path, "name \"#{skill.name}\" collision: #{first.path} is used", name: skill.name) if first
 
       @skills << skill
