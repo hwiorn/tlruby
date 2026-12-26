@@ -1,0 +1,59 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# What a release of tlruby holds: the gem, the npm package with that same gem
+# inside, their hashes, and the text of the release.
+#
+# Usage: script/release_files [FOLDER]
+#
+# FOLDER is pkg/release when it is not given. What an earlier run left there is
+# replaced. npm and node have to be on PATH.
+
+require "digest"
+require "fileutils"
+require "rubygems/package"
+require "tmpdir"
+
+root = File.dirname(__dir__)
+folder = File.expand_path(ARGV.fetch(0, File.join(root, "pkg/release")))
+spec = Gem::Specification.load(File.join(root, "tlruby.gemspec"))
+gem_file = spec.file_name
+package_file = "#{spec.name}-#{spec.version}.tgz"
+release = "#{spec.homepage}/releases/download/v#{spec.version}"
+
+FileUtils.mkdir_p(folder)
+FileUtils.rm_f(Dir[File.join(folder, "#{spec.name}-*.{gem,tgz}")] +
+               ["SHA256SUMS", "NOTES.md"].map { |name| File.join(folder, name) })
+
+Dir.mktmpdir("tlruby-release") do |work|
+  package = File.join(work, "package")
+  system(File.join(root, "script/npm_package"), package, out: File::NULL, exception: true)
+  system("npm", "pack", "--silent", "--pack-destination", folder, package, out: File::NULL, exception: true)
+  FileUtils.cp(File.join(package, "gem", gem_file), folder)
+end
+
+sums = [gem_file, package_file].map { |name| "#{Digest::SHA256.file(File.join(folder, name)).hexdigest}  #{name}\n" }
+File.write(File.join(folder, "SHA256SUMS"), sums.join)
+
+File.write(File.join(folder, "NOTES.md"), <<~NOTES)
+  tlruby #{spec.version} needs Ruby #{spec.required_ruby_version.requirements.first.last} or newer, and a C compiler
+  for one of its gems.
+
+  With npm or npx (Node 18 or newer):
+
+  ```sh
+  npx #{release}/#{package_file}
+  ```
+
+  With RubyGems, after checking the file against its hash (on macOS, use
+  `shasum -a 256 -c` in place of `sha256sum -c`):
+
+  ```sh
+  curl -LO #{release}/#{gem_file}
+  curl -LO #{release}/SHA256SUMS
+  grep #{gem_file} SHA256SUMS | sha256sum -c
+  gem install ./#{gem_file}
+  ```
+NOTES
+
+puts folder

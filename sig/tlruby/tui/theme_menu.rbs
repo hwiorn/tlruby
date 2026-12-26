@@ -2,11 +2,6 @@ module TLRuby
   module TUI
     # What the screen does about its theme.
     class App
-      QUIET_SECONDS: Float
-      BETWEEN_SECONDS: Float
-      CHECKS: Integer
-      CONFIRM_SECONDS: Float
-
       def background: (Symbol value, ?Symbol how) -> void
       def open_theme: (String name) -> void
       def theme_report: () -> String
@@ -21,7 +16,7 @@ module TLRuby
       def answer_key?: (Symbol | String name, Array[Symbol] modifiers) -> bool
       def answered: (Symbol? ground) -> true
       def press_held: (Array[[Symbol | String, Array[Symbol]]] keys) -> bool
-      def ask_theme: (_Keys input, held: bool) -> void
+      def scheme_told: (Symbol scheme) -> void
     end
   end
 end

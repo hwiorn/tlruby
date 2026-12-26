@@ -128,7 +128,6 @@ module TLRuby
         begin
           # What the pointer sent and was not read would reach the shell.
           Ratatui::Events.read while @mouse && !@lost && Ratatui::Events.poll(0)
-          terminal.show_cursor
         ensure
           terminal.close
         end

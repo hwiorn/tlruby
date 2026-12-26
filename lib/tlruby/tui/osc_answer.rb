@@ -5,14 +5,10 @@ require_relative "background_query"
 module TLRuby
   module TUI
     # A background answer that arrives as key presses: one that came after its
-    # time, or one to a question asked while keys are being read. The terminal
-    # library makes its "ESC ]" into Alt+], and the BEL or ST at its end into
-    # Ctrl+G or Alt+\. Nothing of an answer is a key press, whatever it holds.
+    # time. The terminal library makes its "ESC ]" into Alt+], and the BEL or ST
+    # at its end into Ctrl+G or Alt+\. Nothing of an answer is a key press,
+    # whatever it holds.
     class OscAnswer
-      # Asks while keys are being read. The device attributes go first: the
-      # library holds a report of the terminal that it does not know, and every
-      # key after it, until an answer of this kind.
-      QUESTION = "\e[c\e]11;?\a"
       HEAD = "11;"
       # A colour is shorter than this; what is longer is given up.
       LIMIT = 64
