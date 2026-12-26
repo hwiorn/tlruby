@@ -88,6 +88,8 @@ module TLRuby
         @width = 80
         @height = 24
         @finder = nil #: Fuzzy::Search[Item]?
+        # What #widest_start found for a text.
+        @starts = {} #: Hash[String, Integer]
         # Who searches in place of the fuzzy search of the items' own text.
         @matcher = finder
         refilter
@@ -274,10 +276,11 @@ module TLRuby
       # +label+ with +description+ in its column or at the right edge.
       def beside(label, description)
         wide = @width - 2
-        taken = cells(description)
-        return clip(label, wide) if taken.zero?
+        # A description of no width is none.
+        return clip(label, wide) if fits?(description, 0)
 
         if @side == :right
+          taken = cells(description)
           return clip(label, wide) if taken + 2 > wide / 2
 
           padded(clip(label, wide - taken - 2), wide - taken) + description
@@ -294,12 +297,22 @@ module TLRuby
         runs + [space]
       end
 
-      def cells(runs) = runs.sum { |text, _| Cells.sum(text.grapheme_clusters) }
+      def cells(runs) = runs.sum { |text, _| Cells.of(text) }
+
+      # Whether +runs+ take no more than +wide+ cells. A long text, which every
+      # key would otherwise read to its end, is read no further than tells.
+      def fits?(runs, wide)
+        wide >= 0 && runs.all? do |text, _|
+          next (wide -= text.length) >= 0 if text.ascii_only?
+
+          text.each_grapheme_cluster.all? { |cluster| (wide -= Cells.width(cluster)) >= 0 }
+        end
+      end
 
       # The most of +runs+ that fits in +wide+ cells, marked when something is
       # left out.
       def clip(runs, wide)
-        return runs if cells(runs) <= wide
+        return runs if fits?(runs, wide)
 
         kept = [] #: Array[[String, Symbol]]
         left = wide - 1
@@ -393,7 +406,8 @@ module TLRuby
 
       # The cells of as much of +text+ as can widen the column, which has at
       # most COLUMN.end of them: a long mark costs a key no more than a short one.
-      def widest_start(text) = Cells.sum(text[0, COLUMN.end].to_s.grapheme_clusters)
+      # Every item is asked on every key, so each text is measured once.
+      def widest_start(text) = @starts[text] ||= Cells.of(text[0, COLUMN.end].to_s)
 
       def step(by)
         @selected = (@selected + by) % @matches.size unless @matches.empty?
