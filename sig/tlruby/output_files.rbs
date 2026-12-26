@@ -1,0 +1,18 @@
+module TLRuby
+  module OutputFiles
+    PREFIX: String
+    NAME: Regexp
+    NAMED: Regexp
+    DAYS_KEPT: Integer
+    DAY_SECONDS: Integer
+    MOST_NAMES: Integer
+
+    def self.sweep: (?String folder, ?user: Integer, ?most: Integer) -> void
+    def self.keep: (String text, ?String folder, ?user: Integer) -> void
+    def self.gone: (String path) -> String?
+
+    private
+
+    def self.own: (String path, Integer user) -> File::Stat?
+  end
+end

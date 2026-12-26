@@ -205,7 +205,7 @@ class FirstStartTest < Minitest::Test
     end
   end
 
-  def test_a_key_command_is_not_run_again_until_the_files_are_saved
+  def test_a_key_command_that_gave_nothing_is_run_again_with_each_message_until_it_gives_a_key
     with_world do |world|
       runs = File.join(world.home, "runs")
       command = ->(then_do) { { anthropic: { type: "api_key", key: "!echo run >> '#{runs}'; #{then_do}" } } }
@@ -217,13 +217,13 @@ class FirstStartTest < Minitest::Test
         screen.key(:enter)
         screen.wait_until("the hint was not said a third time") { flat(screen).scan(NO_KEY).size == 3 }
 
-        assert_equal 1, File.readlines(runs).size, "a key command ran more often than a start runs it"
+        assert_equal 3, File.readlines(runs).size, "once at the start and once for each message sent"
         world.write("auth.json", command.call("echo sk-unlocked"))
         screen.key(:enter)
         answered(screen, "ok")
         ask(screen, "again")
         screen.wait_until("no second answer") { world.server.requests.size == 2 }
-        assert_equal 2, File.readlines(runs).size
+        assert_equal 4, File.readlines(runs).size, "a key that was had is kept"
         quit(screen)
       end
       assert_equal "sk-unlocked", world.server.requests.first.headers["x-api-key"]

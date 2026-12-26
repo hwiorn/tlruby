@@ -9,6 +9,7 @@
 require "rbconfig"
 require_relative "../config"
 require_relative "../profile"
+require_relative "key_claims"
 require_relative "transcript"
 
 module TLRuby
@@ -175,9 +176,11 @@ module TLRuby
       # symbol, read as Ctrl and a digit, and may send Ctrl+H for Backspace.
       CONTROL_BYTES = { "4" => ["\\"], "5" => ["]"], "6" => ["^"], "7" => %w[- _], "h" => ["backspace"] }.freeze
 
-      # @dynamic problems
+      # @dynamic problems, clash
       # What of the file was ignored, to be shown.
       attr_reader :problems
+      # One line of the keys the file asks for that it cannot have, or nil.
+      attr_reader :clash
 
       # The keys with the keybindings.json of the profile's +folder+. A file
       # that cannot be read leaves the defaults.
@@ -223,9 +226,11 @@ module TLRuby
 
       def initialize(user = {}, env: nil, problems: [], platform: nil)
         @problems = problems.map { |problem| TUI.clean(problem).delete("\n") }
-        @keys = defaults(platform || (env ? Keybindings.platform(env) : :unix))
-        take(user)
-        @actions = index
+        platform ||= env ? Keybindings.platform(env) : :unix
+        @keys = defaults(platform)
+        claims = Claims.new(@keys, defaults(platform), take(user))
+        @clash = claims.clash
+        @actions = Claims::PLACES.to_h { |place| [place, index(claims, place)] }
       end
 
       # What the start of a conversation says about the keys, with those in use.
@@ -240,16 +245,18 @@ module TLRuby
       # The keys of an action, as they are written.
       def keys(action) = @keys.fetch(action, NONE)
 
-      # What the key the terminal reports does, the first being the one that
-      # goes before the others.
-      def actions(name, modifiers)
+      # What the key the terminal reports does where it is read, +place+ being
+      # one of Claims::PLACES, the first being the one that goes before the
+      # others.
+      def actions(name, modifiers, place = :box)
         base, held = pressed(name, modifiers)
         return [] unless (held - MODIFIERS).empty?
 
-        found = @actions[Keybindings.id(held, base)]
+        there = @actions.fetch(place)
+        found = there[Keybindings.id(held, base)]
         # A symbol that takes Shift to type is named by itself.
-        found ||= @actions[base] if held == ["shift"] && SYMBOLS.include?(base)
-        found ||= control_byte(held, base) if held.include?("ctrl")
+        found ||= there[base] if held == ["shift"] && SYMBOLS.include?(base)
+        found ||= control_byte(there, held, base) if held.include?("ctrl")
         found || NONE
       end
 
@@ -274,9 +281,9 @@ module TLRuby
       private
 
       # What an old terminal means by Ctrl and this digit or letter.
-      def control_byte(held, base)
+      def control_byte(there, held, base)
         held -= ["ctrl"] if base == "h"
-        CONTROL_BYTES[base]&.filter_map { |symbol| @actions[Keybindings.id(held, symbol)] }&.first
+        CONTROL_BYTES[base]&.filter_map { |symbol| there[Keybindings.id(held, symbol)] }&.first
       end
 
       def defaults(platform)
@@ -289,7 +296,9 @@ module TLRuby
         "#{shown.join(" or ")} #{what}" unless shown.empty?
       end
 
+      # The actions the file gives keys of their own.
       def take(user)
+        taken = [] #: Array[String]
         user.each do |name, value|
           next if name == "$schema"
 
@@ -297,9 +306,11 @@ module TLRuby
           next if action != name && user.key?(action)
           next refuse("unknown action \"#{name}\"; ignored") unless DEFAULTS.key?(action) || LATER.include?(action)
 
-          keys = checked(name, value)
-          @keys[action] = keys if keys
+          keys = checked(name, value) or next
+          @keys[action] = keys
+          taken << action if DEFAULTS.key?(action)
         end
+        taken
       end
 
       def checked(action, value)
@@ -319,10 +330,21 @@ module TLRuby
         nil
       end
 
-      def index
+      # For each key its actions in +place+: those of an empty box, then those
+      # that asked for it, then those that have it by default.
+      def index(claims, place)
         actions = {} #: Hash[String, Array[String]]
         DEFAULTS.each_key do |action|
-          keys(action).each { |key| (actions[Keybindings.parse(key)] ||= []) << action }
+          spelled = keys(action).map { |key| Keybindings.parse(key) }
+          spelled.each { |key| (actions[key] ||= []) << action unless claims.gone?(action, key, place) }
+        end
+        claimed = claims.claimed
+        claimed.values.flatten.uniq.each do |key|
+          found = actions[key] or next
+
+          first, rest = found.partition { |action| Claims::EMPTY_ONLY.include?(action) }
+          asked, others = rest.partition { |action| claimed[action]&.include?(key) }
+          actions[key] = first + asked + others
         end
         actions
       end

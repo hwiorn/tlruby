@@ -15,6 +15,9 @@ module TLRuby
 
       def open_skills
         live = @live or return
+        # Prompt templates have no window of their own: /skills takes them up.
+        live.reread_templates.each { |text| notice(text) }
+        offer_resources
         return notice(SKILLS_OFF) if live.skills_off?
 
         manager = live.skill_manager(taken: long_only)

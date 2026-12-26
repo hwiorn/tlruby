@@ -69,12 +69,13 @@ module TLRuby
       def tell_no_model(live) = notice("No model to choose. #{live.no_key}", :error)
 
       # Whether a message can be sent. Without a key it says how to give one,
-      # and asks for a model when other providers have one.
-      def sendable?
+      # and asks for a model when other providers have one. +again+ is for a
+      # message the user sends now.
+      def sendable?(again: false)
         live = @live or return true
         attempt do
           before = live.model
-          if live.ready?
+          if live.ready?(again: again)
             show_model unless Pickers.same?(live.model, before)
             return true
           end
@@ -239,7 +240,7 @@ module TLRuby
       # close_menu.
       def window_key(name, modifiers, typed)
         window = @window or return
-        found = @keys.actions(name, modifiers)
+        found = @keys.actions(name, modifiers, :list)
         return suspend_screen if found.include?("app.suspend")
         return leave_window if @waiting.held? && found.include?("app.exit")
         picker = window.picker
@@ -295,7 +296,7 @@ module TLRuby
       # Whether the open suggestions took the press. Esc and Ctrl+C close them
       # by way of close_menu.
       def suggestion_key?(name, modifiers)
-        found = @keys.actions(name, modifiers)
+        found = @keys.actions(name, modifiers, :list)
         return false if found.intersect?(App::PRESSED_TWICE)
 
         action = found.find { |one| SUGGESTION_KEYS.include?(one) } or return false

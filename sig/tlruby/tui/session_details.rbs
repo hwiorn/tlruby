@@ -47,6 +47,8 @@ module TLRuby
       @transcript: Transcript
       @next: Integer
       @calls: Hash[String, Transcript::Tool]
+      # untyped: a record of a session file, of any shape.
+      @mask: ^(untyped) -> untyped
       @finished: bool
       @trouble: String?
 

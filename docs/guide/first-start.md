@@ -43,8 +43,8 @@ key, so the key is in no file. Write your own command after the `!`.
 ```
 
 A command runs only when its key is needed. One that gave nothing, for example
-because the store was locked, runs again after you save `auth.json` or
-`models.json`, or at the next start.
+because the store was locked, runs again with your next message, or when you
+choose the model again.
 
 ## Choose the model to start with
 

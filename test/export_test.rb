@@ -500,6 +500,35 @@ class ExportSafetyTest < Minitest::Test
   end
 
   # ledger: REQ-EXPORT-1 "다른 사용자가 읽을 수 없는 권한으로 씀"
+  # A key that a command gives is known only once it is run, and --export
+  # runs none: the output says which keys may still be in the file.
+  def test_the_command_line_runs_no_key_command_and_says_what_it_could_not_take_out
+    agent = File.join(@home, ".tlruby", "agent")
+    FileUtils.mkdir_p(agent)
+    marker = File.join(@home, "ran")
+    File.write(File.join(agent, "auth.json"),
+               JSON.generate("anthropic" => { "type" => "api_key", "key" => "!touch #{marker}; echo key" }), perm: 0o600)
+    File.write(File.join(agent, "models.json"),
+               JSON.generate("providers" => { "openai" => { "apiKey" => "!touch #{marker}; echo key" } }), perm: 0o600)
+    saved("s.jsonl", said("a1", nil, "user", "hi"))
+
+    status, out, err = cli("--export", "s.jsonl", "out.html")
+
+    assert_equal 0, status, err
+    refute_path_exists marker
+    assert_includes out, "The keys that a command gives for anthropic, openai were not taken out: " \
+                         "--export runs no command. Look for them in the file.\n"
+  end
+
+  def test_the_command_line_says_nothing_of_commands_where_no_key_comes_from_one
+    saved("s.jsonl", said("a1", nil, "user", "hi"))
+
+    status, out, err = cli("--export", "s.jsonl", "out.html")
+
+    assert_equal 0, status, err
+    refute_includes out, "command"
+  end
+
   def test_the_file_can_be_read_by_its_owner_only
     talk
     was = File.umask(0)

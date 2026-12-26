@@ -9,6 +9,7 @@
 #   the first 50 of them.
 
 require "json"
+require "tlruby/key_mask"
 require "tlruby/session/list"
 require "tlruby/tui/commands"
 require "tlruby/tui/completion"
@@ -58,7 +59,9 @@ def key_times
 end
 
 def session_times(folder)
-  source = ->(_everywhere, _order) { TLRuby::Session::List.new(folder, cwd: "/work") }
+  # As with keys set up: every title is looked through for each of them.
+  TLRuby::KeyMask::SHARED.add(*Array.new(5) { |number| "fake-key-#{number}-0123456789abcdef" })
+  source =->(_everywhere, _order) { TLRuby::Session::List.new(folder, cwd: "/work") }
   effects = TLRuby::TUI::Effects.new(TLRuby::TUI::Motion.new({ "TERM" => "dumb" }))
   fill = lambda do |all|
     browser = TLRuby::TUI::SessionBrowser.new(source, effects: effects, keys: TLRuby::TUI::Keybindings.new)

@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative "../error_log"
+require_relative "../kernel"
 require_relative "../profile"
 require_relative "../reporter"
 

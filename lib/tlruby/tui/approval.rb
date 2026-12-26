@@ -63,7 +63,7 @@ module TLRuby
         def key(name, modifiers, typed)
           return super if @conversation.searching?
 
-          found = @keys.actions(name, modifiers)
+          found = @keys.actions(name, modifiers, :list)
           if found.intersect?(ANSWERING)
             since = @since or return :handled
             return @clock.call - since < QUIET ? :handled : super
@@ -116,7 +116,7 @@ module TLRuby
       def typed_below(name, modifiers)
         return if @window
 
-        action = bound(name, modifiers)
+        action = bound(name, modifiers, :box)
         if action && Editor::ACTIONS.key?(action) then @editor.perform(action)
         elsif (typed = typed_text(name, modifiers)) then @editor.type(typed)
         end

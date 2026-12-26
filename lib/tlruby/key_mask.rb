@@ -8,6 +8,9 @@ module TLRuby
     # A shorter value is part of too much ordinary text to be taken out.
     SHORTEST = 8
     HIDDEN = "[redacted]"
+    # Terminal sequences and control characters: they are not shown, so they
+    # must not keep a value from being known.
+    UNSEEN = /\e\[[0-?]*[ -\/]*[@-~]|\e\][^\a\e]*(?:\a|\e\\)|[[:cntrl:]&&[^\n\t]]/
 
     # One output, which may give a key in two pieces.
     class Stream
@@ -68,6 +71,21 @@ module TLRuby
 
     # The values known now, the longest first, as binary strings.
     def values = @lock.synchronize { @values.dup }
+
+    # The first +size+ characters of +text+, a text that is to be shown,
+    # without the values known now. No part of a value is left where it is cut.
+    def excerpt(text, size)
+      found, longest = @lock.synchronize { [@found, @values.first&.bytesize] }
+      return text[0, size].to_s unless found && longest
+
+      head = text[0, size + longest].to_s
+      shown = head.gsub(UNSEEN, "").b.gsub(found, HIDDEN).force_encoding(text.encoding)
+      # A value the head ends in the middle of is not found: its place goes.
+      if head.length < text.length
+        shown = shown.length > longest ? shown[0, shown.length - longest].to_s : ""
+      end
+      shown[0, size].to_s
+    end
 
     private
 

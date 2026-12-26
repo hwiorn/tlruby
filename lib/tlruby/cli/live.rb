@@ -88,13 +88,14 @@ module TLRuby
       def keyed? = !@key_source.nil?
 
       # Whether a message can be sent. Without a key, the files that hold keys
-      # are looked into again, but only when one was saved since the last look,
-      # so that no key command runs again for nothing.
-      def ready?
+      # are looked into again when one was saved since the last look. +again+,
+      # which is the user sending, looks also with nothing saved: a key command
+      # that failed, as of a locked password store, is asked once more.
+      def ready?(again: false)
         return true if keyed?
 
         reread
-        return false if @looked == @config.keys_stamp
+        return false if @looked == @config.keys_stamp && !again
 
         @looked = @config.keys_stamp
         find_key

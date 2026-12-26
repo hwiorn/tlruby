@@ -8,6 +8,12 @@ module TLRuby
       @cwd: String
       @env: SkillSettings::_Env
       @agent_dir: String?
+      @trusted: bool
+      @question: String?
+      @skills: Skills
+      @templates: PromptTemplates
+      @agreed: bool
+      @said: Array[String]
 
       attr_reader skills: Skills
       attr_reader templates: PromptTemplates
@@ -24,9 +30,13 @@ module TLRuby
       def taken: () -> (^(String) -> bool)
       def manager: (taken: ^(String) -> boolish) -> SkillManager?
       def adopt: (Skills skills) -> void
+      def reread_templates: () -> Array[String]
 
       private
 
+      def consent: () -> [bool, Array[String]]
+      def kinds_used: () -> Array[Symbol]
+      def warnings: (Array[ResourceFiles::Note] notes) -> Array[String]
       def trust: () -> ProjectTrust
       def project_places: () -> Array[String]
       def unused: (ProjectTrust::Answer answer) -> Array[String]

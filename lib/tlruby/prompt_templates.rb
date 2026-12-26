@@ -15,19 +15,22 @@ module TLRuby
     PLACEHOLDER = /\$\{(\d+|ARGUMENTS|@):-([^}]*)\}|\$\{@:(\d+)(?::(\d+))?\}|\$(ARGUMENTS|@|\d+)/
 
     class Template
-      # @dynamic name, description, argument_hint, content, path, origin
-      attr_reader :name, :description, :argument_hint, :content, :path
+      # @dynamic name, description, argument_hint, path, origin
+      attr_reader :name, :description, :argument_hint, :path
       # Whose folder it is in: :tlruby for the user's, or :project.
       attr_reader :origin
 
-      def initialize(name:, description:, argument_hint:, content:, path:, origin:)
+      def initialize(name:, description:, argument_hint:, path:, origin:)
         @name = name
         @description = description
         @argument_hint = argument_hint
-        @content = content
         @path = path
         @origin = origin
       end
+
+      # The text of the file as it is now, so that a change needs no restart.
+      # Raises ResourceFiles::Invalid when it cannot be had.
+      def content = ResourceFiles.parse(ResourceFiles.read(@path), @path).body
     end
 
     # The arguments of one command line: split at white space, with quotes that
@@ -245,8 +248,7 @@ module TLRuby
       hint = document.data["argument-hint"]
       hint = ResourceFiles.clean(hint) if hint.is_a?(String)
       Template.new(name: name, description: description_of(document),
-                   argument_hint: (hint if hint.is_a?(String) && !hint.empty?), content: document.body, path: path,
-                   origin: @origin)
+                   argument_hint: (hint if hint.is_a?(String) && !hint.empty?), path: path, origin: @origin)
     end
 
     # The front matter's description, or the start of the first line.
