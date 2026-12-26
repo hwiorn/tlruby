@@ -112,7 +112,7 @@ class ConversationWiringTest < Minitest::Test
     given = (0..0xFFFF).reject { |code| code.between?(0xD800, 0xDFFF) }.map { |code| "a#{code.chr(Encoding::UTF_8)}b" }
     given.push("a\e]8;;x\e\\b", "bad \xff byte", "plain".b, "한글\t🙂")
     differing = given.reject do |text|
-      TLRuby::TUI.clean(text) == TLRuby::Modes::Print.clean(TLRuby::CLI.text(text)).gsub("\t", "   ")
+      TLRuby::TUI.safe(text) == TLRuby::Modes::Print.clean(TLRuby::CLI.text(text)).gsub("\t", "   ")
     end
 
     assert_empty differing

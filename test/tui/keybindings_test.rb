@@ -83,7 +83,9 @@ class KeybindingsTest < Minitest::Test
   end
 
   def test_undo_is_alt_z_under_windows_as_in_pi
-    keys = TLRuby::TUI::Keybindings.new(env: { "WSL_DISTRO_NAME" => "Ubuntu" })
+    env = { "WSL_DISTRO_NAME" => "Ubuntu" }
+    # Said to be on Linux, as WSL is: macOS does not look for it.
+    keys = TLRuby::TUI::Keybindings.new(env: env, platform: TLRuby::TUI::Keybindings.platform(env, host: "linux"))
 
     assert_equal %w[alt+z ctrl+7], keys.keys("tui.editor.undo")
   end
@@ -299,9 +301,9 @@ class KeybindingsTest < Minitest::Test
   end
 
   def test_a_question_is_answered_by_the_keys_that_are_set
-    box = InputBox.new(keys: keybindings("app.clear" => "ctrl+x"))
+    box = InputBox.new(keys: keybindings("app.clear" => "ctrl+x", "tui.select.cancel" => "ctrl+y"))
     waiting = box.ask("run it?")
-    box.press("c", :ctrl).press(:enter)
+    box.press("c", :ctrl).press(:esc, :shift)
     refute waiting.join(0.05), "a key that is not set answered"
 
     box.press("x", :ctrl)

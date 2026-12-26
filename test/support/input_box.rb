@@ -33,7 +33,7 @@ class InputBox
   end
 
   # Asks as a plugin does and returns the thread that waits for the answer,
-  # once the question is on the screen.
+  # once the question is on the screen and takes one.
   def ask(question)
     require "tlruby/llm/message"
     call = TLRuby::LLM::ToolCall.new(id: "toolu_1", name: "bash", arguments: {})
@@ -44,6 +44,7 @@ class InputBox
 
       Thread.pass
     end
+    sleep TLRuby::TUI::Popup::Approval::QUIET
     waiting
   end
 

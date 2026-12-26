@@ -1,0 +1,40 @@
+module TLRuby
+  module TUI
+    class Popup
+      def takes_paste?: () -> bool
+      def note_typing: () -> void
+      def shown_anew: () -> void
+
+      # The question that approves a call of a tool.
+      class Approval < Question
+        QUIET: Float
+        ANSWERING: Array[String]
+        CHOICES: Array[Picker::Item]
+
+        @clock: ^() -> Float
+        @since: Float?
+
+        def self.text: (String question, LLM::ToolCall call) -> String
+
+        def initialize: (String question, LLM::ToolCall call, clock: ^() -> Float, keys: Keybindings, effects: Effects, ?mouse: bool) { (untyped value) -> void } -> void # untyped: what a choice stands for
+        def draw: (Ratatui::Frame frame, Integer height) -> void
+        def note_typing: () -> void
+        def shown_anew: () -> void
+        def takes_paste?: () -> bool
+        def key: (Symbol | String name, Array[Symbol] modifiers, String? typed) -> (:close | :handled | :quit | :box)
+
+        private
+
+        def hints: () -> Array[String]
+      end
+    end
+
+    class App
+      def ask: (String question, LLM::ToolCall call) -> (bool | String)
+
+      private
+
+      def typed_below: (Symbol | String name, Array[Symbol] modifiers) -> void
+    end
+  end
+end

@@ -16,19 +16,31 @@ module TUISession
   MODEL = "claude-opus-5-5"
 
   # A terminal here, with no clipboard program in reach unless one is added.
+  # macOS has its own in /usr/bin, so there the path is Ruby's folder and /bin.
   NO_CLIPBOARD = %w[SSH_CONNECTION SSH_CLIENT SSH_TTY MOSH_CONNECTION DISPLAY WAYLAND_DISPLAY WSL_DISTRO_NAME WSLENV]
-                 .to_h { |name| [name, nil] }.freeze
+                 .to_h { |name| [name, nil] }
+                 .merge(RUBY_PLATFORM.include?("darwin") ? { "PATH" => "#{RbConfig::CONFIG.fetch("bindir")}:/bin" } : {})
+                 .freeze
 
   # Yields the variables of a system whose clipboard program is a script of
   # +body+, in which TAKEN is a file for what it takes, and that file.
   def with_clipboard(body)
     Dir.mktmpdir("tlruby-clipboard") do |dir|
-      path = File.join(dir, "wl-copy")
       taken = File.join(dir, "taken")
-      File.write(path, "#!/bin/sh\n#{body.gsub("TAKEN", taken)}\n")
-      File.chmod(0o755, path)
-      yield NO_CLIPBOARD.merge("WAYLAND_DISPLAY" => "test", "PATH" => "#{dir}:#{ENV.fetch("PATH")}"), taken
+      script = body.gsub("TAKEN", taken)
+      # macOS writes with pbcopy before it would ask wl-copy.
+      yield clipboard_of(dir, "wl-copy" => script, "pbcopy" => script), taken
     end
+  end
+
+  # The variables of a Wayland system whose clipboard programs are the scripts
+  # of +programs+, names and bodies, written into +dir+.
+  def clipboard_of(dir, programs)
+    # macOS reads with osascript first: one that fails sends it on to wl-paste.
+    programs.merge("osascript" => "exit 1").each do |name, body|
+      File.write(File.join(dir, name), "#!/bin/sh\n#{body}\n", perm: 0o755)
+    end
+    NO_CLIPBOARD.merge("WAYLAND_DISPLAY" => "test", "PATH" => "#{dir}:#{ENV.fetch("PATH")}")
   end
 
   # Yields the screen of tlruby in a new project folder named "project", the
@@ -131,7 +143,8 @@ module TUISession
   def group_alive?(pid)
     Process.kill(0, -pid)
     true
-  rescue Errno::ESRCH
+  # macOS answers EPERM for a group of which only zombies are left.
+  rescue Errno::ESRCH, Errno::EPERM
     false
   end
 

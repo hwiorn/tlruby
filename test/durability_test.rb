@@ -143,7 +143,10 @@ class DurabilityTest < Minitest::Test
       kernel = TLRuby::Kernel.new(warnings: warnings)
       [TLRuby::Session::Plugin.new(store, warnings: warnings), TLRuby::Tools::Pipeline::Plugin.new,
        TLRuby::Tools::Write::Plugin.new].each { |plugin| kernel.load(plugin) }
-      Process.setrlimit(:FSIZE, File.size(path))
+      # One byte: the mark does not fit and the write of "x" would. A limit at
+      # the file's size would not stop the mark on macOS, which measures from
+      # where the file was opened and not from the end an append goes to.
+      Process.setrlimit(:FSIZE, 1)
       call = TLRuby::LLM::ToolCall.new(id: "t1", name: "write", arguments: { "path" => @written, "content" => "x" })
       result = kernel.service("tools").call(call)
       JSON.generate([result.is_error, result.content.first.text, warnings.string])
@@ -159,11 +162,16 @@ class DurabilityTest < Minitest::Test
   def test_a_disk_that_fills_during_a_write_leaves_a_session_that_opens
     long = FakeLLM.reply(FakeLLM.text_events("z" * 5000))
     FakeLLM.run(long, FakeLLM.reply(FakeLLM.text_events("back"))) do |url, server|
-      _, err, status = run_in_project(url, "-p", "one", at: "file-size-limit", rlimit_fsize: 3000)
+      # macOS counts the limit from where the file was opened, not from its end:
+      # every append takes that many bytes more of what is still owed. There the
+      # limit is so small that the appends of the run never make up the record.
+      mac = RUBY_PLATFORM.include?("darwin")
+      _, err, status = run_in_project(url, "-p", "one", at: "file-size-limit", rlimit_fsize: mac ? 1000 : 3000)
       assert_equal 1, status.exitstatus
       assert_match(/\Acannot save the session to .*File too large/, err)
       path = session_files(@home).first
-      assert_equal 3000, File.size(path)
+      assert_equal 3000, File.size(path) unless mac
+      refute File.binread(path).end_with?("\n"), "the write was not cut short"
 
       out, err, = run_in_project(url, "-p", "two", "--session", path)
 

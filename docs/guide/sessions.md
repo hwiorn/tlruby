@@ -29,7 +29,11 @@ the full screen, `/resume` does not switch folders: for a session of another
 folder it shows the command that opens it there, and you stay where you are.
 
 A session that cannot be written stops the run. What waited to be sent goes
-back to the input box, and nothing more is sent until the file takes it.
+back to the input box, and nothing more is sent until the file takes it. A `!`
+command that could not be written is written with the next message. If you go to
+another session or an earlier point first, it is tried once more; then it is
+dropped, and tlruby names it. It never goes into another conversation. A summary
+you asked for with `/compact` is not made later either.
 
 `--session-dir` or the `sessionDir` setting keeps sessions elsewhere.
 

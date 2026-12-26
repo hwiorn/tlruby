@@ -36,7 +36,12 @@ def converse(app, number)
 end
 
 # The resident memory of this process, in kilobytes.
-def resident = Integer(File.read("/proc/self/status")[/VmRSS:\s+(\d+)/, 1])
+# In KB, from ps where there is no /proc (macOS).
+def resident
+  return Integer(File.read("/proc/self/status")[/VmRSS:\s+(\d+)/, 1]) if File.directory?("/proc/self")
+
+  Integer(IO.popen(["ps", "-o", "rss=", "-p", Process.pid.to_s], &:read).strip)
+end
 
 # 300 frames of an answer that grows under 200 exchanges, some at another width.
 def long_answer(app)

@@ -38,7 +38,7 @@ module TLRuby
         live = @live or return
         live.session_free(wanted.path) unless open_here?(wanted.path)
         ask_line("Rename session", wanted.name) do |line|
-          name = Picker.line(line).strip
+          name = Picker.safe(line).strip
           name_session(browser, live, wanted.path, name) unless name.empty?
         end
       rescue Session::Error => error

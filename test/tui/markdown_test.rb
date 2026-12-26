@@ -1,0 +1,40 @@
+# frozen_string_literal: true
+
+require_relative "../test_helper"
+require "tlruby/tui/markdown"
+
+class MarkdownFenceTest < Minitest::Test
+  # The style of the first run of each of +lines+, read one after the other.
+  def styles(*lines)
+    markdown = TLRuby::TUI::Markdown.new
+    lines.map { |line| markdown.line(line).first.first&.last }
+  end
+
+  def test_a_shorter_fence_inside_a_block_does_not_close_it
+    assert_equal %i[dim code code code dim heading], styles("````md", "```ruby", "# no heading", "```", "````", "# yes")
+    assert_equal %i[dim code dim text], styles("~~~~", "~~~", "~~~~~", "plain")
+  end
+
+  def test_a_fence_of_the_other_character_does_not_close_a_block
+    assert_equal %i[dim code code dim text], styles("```", "~~~", "# x", "```", "plain")
+    assert_equal %i[dim code dim text], styles("~~~", "```", "~~~", "plain")
+  end
+
+  def test_a_fence_with_an_info_string_does_not_close_a_block
+    assert_equal %i[dim code code dim text], styles("```", "```ruby", "x", "```  ", "plain")
+  end
+
+  def test_a_diff_block_holds_the_fences_it_shows
+    assert_equal %i[dim added code removed dim text], styles("````diff", "+new", " ```", "-old", "````", "plain")
+  end
+
+  # The line that still streams is read by a copy, which leaves what is open.
+  def test_a_copy_reads_a_fence_without_closing_the_block_of_the_original
+    markdown = TLRuby::TUI::Markdown.new
+    markdown.line("````")
+    copy = markdown.dup
+
+    assert_equal :dim, copy.line("````").first.first.last
+    assert_equal :code, markdown.line("still inside").first.first.last
+  end
+end

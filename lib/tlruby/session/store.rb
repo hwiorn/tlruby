@@ -75,7 +75,7 @@ module TLRuby
       # the start of one. A +folder+ the user chose holds the sessions of every
       # directory.
       def self.find(argument, home:, cwd:, folder: nil, agent: nil)
-        return File.expand_path(argument, cwd) if argument.match?(PATH)
+        return File.expand_path(argument, cwd) if argument.b.match?(PATH)
 
         local = folder || self.folder(home, cwd, agent: agent)
         found = match(local, argument)
@@ -111,7 +111,9 @@ module TLRuby
       def self.headers(folder)
         return [] unless Dir.exist?(folder)
 
-        files = Dir.children(folder).grep(/\.jsonl\z/).filter_map { |name| changed(File.join(folder, name)) }
+        files = Dir.children(folder).filter_map do |name|
+          changed(File.join(folder, name)) if name.end_with?(".jsonl")
+        end
         files.sort_by { |_, at| at }.reverse.filter_map do |path, _|
           header = read_header(path)
           [path, header] if header

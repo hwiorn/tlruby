@@ -7,6 +7,7 @@
 require "fileutils"
 require "json"
 require "securerandom"
+require_relative "file_lock"
 require_relative "resource_files"
 require_relative "skill_settings"
 
@@ -16,8 +17,6 @@ module TLRuby
   # a project holds can give one. A folder takes the answer of the nearest folder
   # above it that has one.
   class ProjectTrust
-    LOCK_TRIES = 50
-    LOCK_PAUSE = 0.02
     # What a trusted folder's project may give.
     KINDS = %i[skills templates].freeze
 
@@ -80,11 +79,13 @@ module TLRuby
         folder = File.dirname(file)
         FileUtils.mkdir_p(folder, mode: 0o700)
         File.chmod(0o700, folder)
-        locked(file) do
+        FileLock.hold(file) do
           saved = read(file)
           value.nil? ? saved.delete(canonical(cwd)) : saved[canonical(cwd)] = value
           replace(file, saved)
         end
+      rescue FileLock::Busy => error
+        raise Unwritable, "#{ResourceFiles.clean(file)}: #{error.message}"
       rescue SystemCallError, EncodingError, JSON::GeneratorError => error
         raise Unwritable, "#{ResourceFiles.clean(file)}: cannot be written (#{error.class})"
       end
@@ -158,19 +159,6 @@ module TLRuby
       raise Unreadable, "#{ResourceFiles.clean(file)}: must be a JSON object of folders with true, false or null"
     rescue JSON::ParserError
       raise Unreadable, "#{ResourceFiles.clean(file)}: not valid JSON"
-    end
-
-    def locked(file)
-      File.open("#{file}.lock", File::RDWR | File::CREAT, 0o600) do |lock|
-        tries = LOCK_TRIES
-        until lock.flock(File::LOCK_EX | File::LOCK_NB)
-          tries -= 1
-          raise Unwritable, "#{ResourceFiles.clean(file)}: another process holds its lock" if tries.zero?
-
-          sleep(LOCK_PAUSE)
-        end
-        yield
-      end
     end
 
     # The whole file is put in place at once, readable by the user alone.

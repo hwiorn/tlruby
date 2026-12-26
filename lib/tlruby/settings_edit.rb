@@ -4,6 +4,7 @@ require "fileutils"
 require "json"
 require "securerandom"
 require "strscan"
+require_relative "file_lock"
 
 module TLRuby
   # Sets one name in one object of a settings file and leaves every other byte
@@ -42,14 +43,20 @@ module TLRuby
     end
 
     # Puts in place what the block makes of the file's text, nil with no file.
+    # No other tlruby writes the file between the reading and the writing.
     def self.rewrite(path)
-      target = File.symlink?(path) ? File.realpath(path) : path
-      found = File.exist?(target)
-      raise Failed, "cannot be written (it is not a regular file)" if found && !File.file?(target)
-      raise Failed, "cannot be written (it is read-only)" if found && !File.writable?(target)
+      FileUtils.mkdir_p(File.dirname(path), mode: 0o700)
+      FileLock.hold(path) do
+        target = File.symlink?(path) ? File.realpath(path) : path
+        found = File.exist?(target)
+        raise Failed, "cannot be written (it is not a regular file)" if found && !File.file?(target)
+        raise Failed, "cannot be written (it is read-only)" if found && !File.writable?(target)
 
-      old = File.binread(target).force_encoding(Encoding::UTF_8) if found
-      write(target, yield(old), old ? File.stat(target).mode & 0o777 : 0o600)
+        old = File.binread(target).force_encoding(Encoding::UTF_8) if found
+        write(target, yield(old), old ? File.stat(target).mode & 0o777 : 0o600)
+      end
+    rescue FileLock::Busy => error
+      raise Failed, "cannot be written (#{error.message})"
     rescue SystemCallError => error
       raise Failed, "cannot be written (#{error.class})"
     rescue JSON::ParserError, EncodingError, ArgumentError

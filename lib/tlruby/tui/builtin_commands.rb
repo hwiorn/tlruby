@@ -168,7 +168,7 @@ module TLRuby
       end
 
       def rename(argument)
-        name = Picker.line(argument).strip
+        name = Picker.safe(argument).strip
         if name.empty?
           current = session_name
           return @host.notice("Session name: #{current}") if current

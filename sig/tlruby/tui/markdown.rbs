@@ -8,7 +8,7 @@ module TLRuby
       ITEM: Regexp
       CODE: Regexp
 
-      @fenced: bool
+      @fence: String?
       @diff: [Symbol?, DiffView::left?]?
 
       def initialize: () -> void
@@ -16,6 +16,7 @@ module TLRuby
 
       private
 
+      def fence?: (String source) -> bool
       def diff_role: (String source, bool continued) -> Symbol
       def heading_line: (MatchData found) -> [Array[Cells::run], Integer]
       def item_line: (MatchData found) -> [Array[Cells::run], Integer]
