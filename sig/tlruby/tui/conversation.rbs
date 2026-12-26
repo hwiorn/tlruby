@@ -17,11 +17,11 @@ module TLRuby
       SEARCH_SECONDS: Float
       REBUILD_SECONDS: Float
       REBUILD_PAUSE: Float
-      NEW_BELOW: String
       SCROLLING: Hash[String, Symbol]
       ACTIONS: Array[String]
       BUTTON_STYLES: Hash[Symbol, Symbol]
 
+      @keys: Keybindings?
       @view: Scrollback
       @mouse: Mouse
       @query: String?
@@ -32,7 +32,7 @@ module TLRuby
 
       attr_reader transcript: Transcript
 
-      def initialize: (Effects effects, ?mouse: bool, ?whole: bool) -> void
+      def initialize: (Effects effects, ?mouse: bool, ?whole: bool, ?keys: Keybindings?) -> void
       def clear: () -> void
       def rows: (Integer width, Integer height, ?at: Float?) -> Array[Array[Cells::run]]
       def key: (Array[String] actions, String? typed) -> Request?
@@ -62,7 +62,8 @@ module TLRuby
       def rebuild: () -> bool
       def step_to: (Symbol direction) -> Request
       def reveal_first: (Search search) -> void
-      def new_below: (Integer width, Integer rows) -> [Integer, Range[Integer]]?
+      def mark_bottom: (Array[Array[Cells::run]] rows, Integer width, Array[Buttons::Placement] buttons) -> void
+      def bottom_texts: (Keybindings keys) -> Array[String]
       def found: (Array[Array[Cells::run]] rows, Array[Scrollback::Shown] shown) -> void
       def search_box: (Array[Array[Cells::run]] rows, Integer width) -> void
       def paint: (Array[Array[Cells::run]] rows, Integer index, Range[Integer] range, Symbol over) -> void

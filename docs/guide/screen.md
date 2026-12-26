@@ -6,9 +6,14 @@ the `tlruby --resume <id>` line that tlruby prints on leaving.
 
 ## Scrolling and search
 
-- PageUp and PageDown scroll. The mouse wheel scrolls too. Alt makes it faster.
-- While you are scrolled up, new lines do not move the view. A mark says
-  `New messages`. Click it, or press Ctrl+End, to go to the newest line.
+- PageUp and PageDown scroll, also with text in the input box; Ctrl+PageUp and
+  Ctrl+PageDown page the box. While a list is open under the box, PageUp and
+  PageDown page the list. The mouse wheel scrolls too. Alt makes it faster.
+- While you are scrolled up, new lines do not move the view. A mark at the foot
+  of the conversation leads back: `↓ Bottom · Ctrl+End`, or `↓ New messages`
+  when something came meanwhile. Click it, or press Ctrl+End, to go to the
+  newest line. It names the key that you set, and is shorter on a narrow screen.
+  With the mouse off it is a reminder of the key.
 - Ctrl+Home goes to the start.
 - Ctrl+Shift+F searches the conversation. Enter goes to the next match,
   Shift+Enter to the one before, Esc closes. On Windows and WSL it is Ctrl+F.

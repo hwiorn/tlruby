@@ -131,10 +131,10 @@ module TLRuby
       # @dynamic conversation
       attr_reader :conversation
 
-      def initialize(details, title, effects:, mouse:)
+      def initialize(details, title, effects:, mouse:, keys: nil)
         @details = details
         @title = Picker.line(title)
-        @conversation = Conversation.new(effects, mouse: mouse, whole: true)
+        @conversation = Conversation.new(effects, mouse: mouse, whole: true, keys: keys)
         @transcript = @conversation.transcript
         # The place in the chain of the next record, and the calls still
         # without a result.
@@ -586,7 +586,7 @@ module TLRuby
 
       def show
         item = selected or return :handled
-        @view = SessionView.new(read(item.value), item.title, effects: @effects, mouse: @mouse)
+        @view = SessionView.new(read(item.value), item.title, effects: @effects, mouse: @mouse, keys: @keys)
         :handled
       end
 

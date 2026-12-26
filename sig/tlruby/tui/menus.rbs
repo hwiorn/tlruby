@@ -15,6 +15,7 @@ module TLRuby
 
       WINDOW_KEYS: Array[String]
       SUGGESTION_KEYS: Array[String]
+      ENDS: Array[String]
 
       def session: () -> Session::Store
       def profile: () -> String?
@@ -47,6 +48,7 @@ module TLRuby
       def choose: (Picker | SessionBrowser | SkillsWindow | TodoEditor | HooksWindow picker, ?again: String?, ?left: (^() -> void)?, ?moved: (^(untyped value) -> void)?) { (untyped value) -> void } -> void # untyped: what an item stands for
       def quit_from_window: () -> void
       def window_key: (Symbol | String name, Array[Symbol] modifiers, String? typed) -> void
+      def scroll_behind: (Symbol | String name, Array[Symbol] modifiers) -> void
       def chosen: (Window window) -> void
       def attempt: (?passing: Class?) { () -> void } -> void
       def suggestion_key?: (Symbol | String name, Array[Symbol] modifiers) -> bool
