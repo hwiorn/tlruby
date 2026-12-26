@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "test_helper"
+require "digest"
 require "json"
 require "open3"
 require "rbconfig"
@@ -269,6 +270,35 @@ class LogoTest < Minitest::Test
 
     assert_equal first, banner(at: OPENED + 0.8)
     assert_equal banner, banner
+  end
+
+  # The frames of one pass, and the still one, of three gems: the ruby, one of
+  # the largest size, and one with holes and an odd number of half rows. With 24
+  # bit colour on each background and without it. The digest was taken from the
+  # drawing before it was made cheaper; a change of the picture changes it.
+  DRAWN = "6b72e881ba7ffe71f074aac61bba78a8fc7e1548b60d385fefff7def13501a87"
+
+  def test_every_frame_is_drawn_cell_for_cell_as_before
+    large = art_of(Array.new(24) { |y| Array.new(32) { |x| ((x + y) % 7) / 7.0 } })
+    holed = art_of(Array.new(7) { |y| Array.new(12) { |x| ((x + y) % 5).zero? ? nil : ((x * y) % 9) / 9.0 } })
+    seen = [TRUECOLOR, TRUECOLOR.merge("COLORFGBG" => "0;15"), TRUECOLOR.merge("COLORFGBG" => "15;0"),
+            { "TERM" => "xterm-256color" }]
+    times = [nil, *Array.new(60) { |frame| OPENED + (frame / 30.0) }]
+    digest = Digest::SHA256.new
+    # The words take the styles of the theme in use, which another test sets.
+    theme = TLRuby::TUI::Theme
+    used = theme.current
+    theme.use(theme.of(nil, :truecolor))
+    [Logo::RUBY, large, holed].product(seen, times) do |art, env, at|
+      banner(width: 80, height: 40, art: art, motion: motion(env), at: at).each do |line|
+        line.spans.each { |span| digest << span.content << span.style.inspect << "\0" }
+        digest << "\n"
+      end
+    end
+
+    assert_equal DRAWN, digest.hexdigest
+  ensure
+    theme.use(used) if used
   end
 
   # The frames of one round, as support/frame_times.rb draws them.

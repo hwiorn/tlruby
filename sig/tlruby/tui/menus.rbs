@@ -16,6 +16,7 @@ module TLRuby
       WINDOW_KEYS: Array[String]
       SUGGESTION_KEYS: Array[String]
       ENDS: Array[String]
+      UNSAVED: String
 
       def session: () -> Session::Store
       def profile: () -> String?
@@ -61,6 +62,9 @@ module TLRuby
       def resume_at: (String path) -> void
       def fork_from: (String id) -> void
       def go_back_to: (String id, String? current, ?rewinding: bool) -> void
+      def unsaved_message: () -> (String | Array[LLM::Text | LLM::Image])?
+      def take_back: (String | Array[LLM::Text | LLM::Image] content, String | Array[LLM::Text | LLM::Image] typed, String? leaf) -> void
+      def move_back: (String? leaf, String? current, String? said, rewinding: bool) -> void
       def go_to_session: (String reason) { () -> Session::Store } -> bool?
       def take_up_session: (Session::Store session, Agent::Loop agent, Array[Transcript::entry] kept) -> void
     end

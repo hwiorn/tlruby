@@ -40,7 +40,8 @@ module TLRuby
         @cache_read += usage.cache_read
         @cache_write += usage.cache_write
         usage.cost ? @priced = true : @unpriced = true
-        @cost += usage.cost&.fetch(:total, 0) || 0
+        total = usage.cost&.fetch(:total, 0) || 0 #: Float | Integer
+        @cost += total
         @estimated ||= usage.estimated == true
       end
 
@@ -85,10 +86,12 @@ module TLRuby
     end
 
     # The usage +message+ records. A file records 0 for a price that was not
-    # known, so the block says whether such a reply truly cost nothing.
+    # known, so the block says whether such a reply truly cost nothing, unless
+    # the provider said what it charged.
     def self.priced(message)
       usage = restored(message["usage"])
-      return usage if usage.cost&.fetch(:total)&.positive?
+      cost = usage.cost
+      return usage if cost && (cost.fetch(:total).positive? || cost[:totalFromProvider] == true)
 
       free = block_given? && yield(message["provider"].to_s, message["model"].to_s, usage)
       usage.cost = ({ total: 0.0 } if free)

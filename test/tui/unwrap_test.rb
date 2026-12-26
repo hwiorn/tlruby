@@ -113,6 +113,31 @@ class UnwrapTest < Minitest::Test
     assert_equal "#{first}\n\n#{second}", joined(pasted)
   end
 
+  # Lines that are joined as prose, and are code inside a fence.
+  CUT = "Every pull request is built on a clean machine, and the build fails when a test\n" \
+        "leaves a file behind in the working folder, so that nothing depends on what ran\n" \
+        "before it."
+
+  def test_a_code_block_ends_only_at_marks_of_its_kind_as_on_the_screen
+    assert joined(CUT), "these lines are not joined even outside a block"
+
+    { "shorter marks" => %w[```` ``` ````], "marks of the other kind" => %w[``` ~~~ ```],
+      "marks with an info string" => %w[``` ```ruby ```], "marks set in further" => ["```", "    ```", "```"],
+      "tildes in backticks of the same length" => %w[~~~~ ```` ~~~~] }.each do |name, (open, inner, close)|
+      assert_nil Unwrap.join("#{open}\n#{inner}\n#{CUT}\n#{close}"), "#{name} ended the block"
+    end
+  end
+
+  def test_the_prose_after_a_closed_block_is_joined_again
+    { "the same marks" => %w[``` ```], "longer marks" => %w[``` `````], "blanks behind them" => ["~~~", "~~~  "],
+      "an opening with an info string" => %w[```ruby ```], "a set-in block" => ["  ```", "  ```"] }
+      .each do |name, (open, close)|
+        pasted = "#{open}\nx = 1\n#{close}\n\n#{CUT}"
+
+        assert_equal "#{open}\nx = 1\n#{close}\n\n#{CUT.tr("\n", " ")}", joined(pasted), name
+      end
+  end
+
   # ledger: REQ-SH-2 "목록과 들여쓴 코드"
   def test_keeps_list_items_and_indented_code
     list = "- the first item of this list is long and has nothing after it that could belong\n" \

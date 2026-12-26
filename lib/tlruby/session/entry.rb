@@ -18,9 +18,11 @@ module TLRuby
     module Entry
       VERSION = 3
       # Records of tlruby's own, kept in `custom` entries, which never reach the
-      # model: the calls an assistant message made, and each call as it starts.
+      # model: the calls an assistant message made, each call as it starts, and
+      # each result of several as it ends.
       TOOL_CALLS = "tlruby.tool_calls"
       TOOL_START = "tlruby.tool_start"
+      TOOL_RESULT = "tlruby.tool_result"
       # Far more than a tool call needs, and short of what would exhaust the stack.
       MAX_NESTING = 512
       STARTED = "The run was interrupted while this tool call was running. It had started, so it may have " \
@@ -314,6 +316,18 @@ module TLRuby
 
       def self.calls_of(content)
         content.is_a?(Array) ? content.grep(LLM::ToolCall).to_h { |call| [call.id, call] } : {}
+      end
+
+      # The results saved as their calls ended, by call, as the records to write
+      # for them. Only those after the last reply: a provider may use an id again.
+      def self.saved_results(branch)
+        from = branch.rindex do |entry|
+          said = entry["message"]
+          entry["type"] == "message" && said.is_a?(Hash) && said["role"] == "assistant"
+        end
+        saved = marked(branch.drop(from.to_i + 1), TOOL_RESULT, "message")
+        saved.select { |said| said.is_a?(Hash) && said["role"] == "toolResult" && tool_result(said) }
+             .to_h { |said| [said["toolCallId"], { "type" => "message", "message" => said }] }
       end
 
       # The answer for a call that was cut off, saying as much as the file knows.

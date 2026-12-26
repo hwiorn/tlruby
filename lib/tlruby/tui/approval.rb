@@ -33,8 +33,7 @@ module TLRuby
           given = call.arguments.map do |name, value|
             "#{name}: #{value.is_a?(String) ? value : JSON.generate(value)}"
           end
-          said = [question, "", call.name, *given].map { |part| CLI.text(part) }.join("\n")
-          said.gsub("\r\n", "\n").gsub(/[[:cntrl:]&&[^\n\t]]/) { |found| format("<U+%04X>", found.ord) }
+          TUI.numbered([question, "", call.name, *given].map { |part| CLI.text(part) }.join("\n"))
         end
 
         def initialize(question, call, clock:, keys:, effects:, mouse: true, &answered)
@@ -69,7 +68,8 @@ module TLRuby
             return @clock.call - since < QUIET ? :handled : super
           end
           return super if found.intersect?(CONTENT)
-          return :handled unless typed || found.any? { |action| Editor::ACTIONS.key?(action) }
+          return :handled unless typed || found.any? { |action| Editor::ACTIONS.key?(action) } ||
+                                 @keys.actions(name, modifiers, :box).include?("app.clipboard.pasteImage")
 
           note_typing
           :box
@@ -112,14 +112,34 @@ module TLRuby
 
       private
 
-      # A key that a question leaves to the input box under it.
+      # A key that a question leaves to what is under it. What is typed goes
+      # where it went before the question came: into the search or the line of an
+      # open list, else into the input box.
       def typed_below(name, modifiers)
-        return if @window
-
         action = bound(name, modifiers, :box)
+        return paste_clipboard if action == "app.clipboard.pasteImage"
+
+        typed = typed_text(name, modifiers)
+        return if write_listed(action, typed)
+
         if action && Editor::ACTIONS.key?(action) then @editor.perform(action)
-        elsif (typed = typed_text(name, modifiers)) then @editor.type(typed)
+        elsif typed then @editor.type(typed)
         end
+      end
+
+      # Gives the open list +typed+, or has it rub out, when it takes text, and
+      # says whether it does.
+      def write_listed(action, typed)
+        window = @window or return false
+        picker = window.picker
+        return false unless picker.takes_text?
+
+        if typed then picker.is_a?(SkillsWindow) ? picker.fill(typed) : picker.type(typed)
+        elsif action == "tui.editor.deleteCharBackward"
+          picker.is_a?(SessionBrowser) ? picker.key([action], nil) : picker.perform(action)
+        end
+        read_browser(picker) if picker.is_a?(SessionBrowser)
+        true
       end
     end
   end

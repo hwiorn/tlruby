@@ -336,6 +336,7 @@ module TLRuby
           record: ->(verdict) { @store.keep_verdict(verdict) }, notice: ->(text) { @log.puts(text) },
           retries: @retries, on_overflow: ->(_reply) { overflowed = true },
           gate: @gate, keep_pause: ->(pause) { TLRuby::Session::Paused.keep(@store, pause) }, events: events,
+          keep_result: ->(message) { @store.keep_result(message) },
           notes: TLRuby::Agent::Notes.new(pipeline: pipeline, todo: @todo, session: @store)
         )
         agent.run([LLM::UserMessage.new(content: content)], signal: cancel) { |event| handle(event) }

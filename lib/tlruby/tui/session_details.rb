@@ -460,6 +460,13 @@ module TLRuby
         annotate
       end
 
+      # Whether what is typed is searched for: in the list, and in a transcript
+      # while its search is open.
+      def takes_text?
+        view = @view
+        !view || view.conversation.searching?
+      end
+
       # Text that was pasted.
       def type(text)
         view = @view

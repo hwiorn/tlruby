@@ -68,6 +68,8 @@ module TLRuby
       def resize: (Integer width, Integer height) -> void
       def rows: () -> Array[row]
       def cursor: () -> [Integer, Integer]?
+      def takes_text?: () -> bool
+      def fill: (String text) -> :handled
       def type: (String text) -> outcome
       def perform: (String action) -> outcome?
 

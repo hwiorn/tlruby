@@ -26,7 +26,8 @@ module TLRuby
       def to_s: () -> String
     end
 
-    def self.cost_said: (untyped said) -> Hash[Symbol, Numeric]? # untyped: what a session file holds
+    # untyped: what a session file holds, numbers and Pi's flag totalFromProvider
+    def self.cost_said: (untyped said) -> Hash[Symbol, untyped]?
     def self.reported?: (LLM::Usage usage) -> bool
     def self.of_entries: (Array[Session::record] entries) ?{ (String provider, String id, LLM::Usage usage) -> boolish } -> Tally
     def self.priced: (Session::record message) ?{ (String provider, String id, LLM::Usage usage) -> boolish } -> LLM::Usage

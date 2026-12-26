@@ -32,12 +32,13 @@ module TLRuby
         DELTAS: Hash[singleton(Thinking) | singleton(Text) | singleton(ToolCall), String]
 
         @message: AssistantMessage
+        @openrouter: bool
         @emit: ^(Event) -> void
         @items: Hash[Integer?, content]
         @calls: Array[ToolCall]
         @ended: bool
 
-        def initialize: (AssistantMessage message) { (Event event) -> void } -> void
+        def initialize: (AssistantMessage message, ?openrouter: bool) { (Event event) -> void } -> void
         # untyped, here and below: a server's JSON, checked as it is taken.
         def event: (untyped event) -> void
         def finish: () -> void

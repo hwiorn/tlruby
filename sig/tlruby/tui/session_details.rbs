@@ -151,6 +151,7 @@ module TLRuby
       def mouse: (Mouse::event event, Float now) -> Conversation::Request?
       def copied: (Buttons::Press press, Float now, ?reason: String?) -> void
       def key: (Array[String] actions, String? typed) -> outcome?
+      def takes_text?: () -> bool
       def type: (String text) -> void
       def back: () -> bool
       def resize: (Integer width, Integer height) -> void

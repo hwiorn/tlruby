@@ -52,10 +52,14 @@ module TLRuby
       @stopped: Float?
       @plain_repeats: bool
       @last: [String, Float]?
-      @waiting: [String, Float]?
+      @waiting: [String, Float, Integer]?
       @pressed: Float?
+      @queued: bool
+      @together: Integer
+      @apart: bool
 
       attr_writer plain_repeats: bool
+      attr_writer queued: bool
 
       def self.clear_draft: (Editor editor, History history) -> void
       def self.restore: (Array[String | Array[LLM::Text | LLM::Image]] contents, String draft) -> Restored
@@ -72,6 +76,7 @@ module TLRuby
 
       private
 
+      def waiting_after: (String action, Float at, Float gap) -> [String, Float, Integer]?
       def pressed_at: () -> Float
       def live: (Float at) -> Note?
       def label: (Keybindings keys, String action) -> String?

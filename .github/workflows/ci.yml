@@ -65,3 +65,23 @@ jobs:
       - run: bin/check "$PART"
         env:
           PART: ${{ matrix.part }}
+
+  # The jobs above run the tests of the npm package with the Node of their
+  # machine; this one with the oldest the package names.
+  oldest-node:
+    name: npm package, Node 18
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ruby/setup-ruby@c04864c8440636611d91260c6d4f607989d5d39e # v1.351.0
+        with:
+          ruby-version: '4.0'
+          bundler-cache: true
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '18'
+          package-manager-cache: false
+      - run: bin/test test/npm_package_test.rb test/e2e/npm_test.rb

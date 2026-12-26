@@ -167,6 +167,154 @@ class NpmPackageTest < Minitest::Test
     Dir.glob("**/*", File::FNM_DOTMATCH, base: folder).to_h { |name| [name, File.lstat(File.join(folder, name)).mtime] }
   end
 
+  # -- the versions no longer used
+
+  MARK = ".tlruby-npm"
+
+  # A data folder of its own with a copy of the installation, so that no test
+  # writes into the shared one.
+  def upgraded
+    base = File.join(@dir, "upgraded")
+    FileUtils.cp_r(NpmPackage.installed, base)
+    root = File.join(base, "tlruby/npm")
+    [environment("XDG_DATA_HOME" => base), root, installations(root).fetch(0)]
+  end
+
+  def installation(version) = "#{version}-ruby3.3.0-x86_64-linux"
+
+  # A folder below +root+ as the launcher leaves an installation, or without its
+  # mark.
+  def plant(root, name, mark: true)
+    folder = File.join(root, name)
+    FileUtils.mkdir_p(File.join(folder, "gems"))
+    File.write(File.join(folder, "gems/file"), "x")
+    File.write(File.join(folder, MARK), "") if mark
+    folder
+  end
+
+  def start_tlruby(env, argument = "--help", package: NpmPackage.built)
+    out, err, status = launch(env, argument, package: package)
+
+    assert_equal 0, status, out + err
+    err
+  end
+
+  def dead_pid
+    pid = Process.spawn(RbConfig.ruby, "--disable=gems", "-e", "")
+    Process.wait(pid)
+    pid
+  end
+
+  def test_versions_no_longer_used_are_removed_and_the_newest_earlier_one_stays
+    env, root, here = upgraded
+    %w[0.0.2 0.0.9 0.0.10 99.0.0].each { |version| plant(root, installation(version)) }
+    plant(root, "0.0.10.pre.1-ruby3.3.0-arm64-darwin24")
+    other_ruby = "#{VERSION}-ruby3.3.0-x86_64-linux"
+    plant(root, other_ruby)
+    plant(root, ".removing-#{dead_pid}-#{installation("0.0.1")}")
+    plant(root, ".removing-#{Process.pid}-#{installation("0.0.1")}")
+
+    assert_equal "", start_tlruby(env)
+
+    assert_equal [here, other_ruby, installation("0.0.10"), installation("99.0.0")].sort, installations(root)
+    assert_equal [".removing-#{Process.pid}-#{installation("0.0.1")}"], Dir.children(root).grep(/\A\./)
+  end
+
+  def test_only_folders_the_launcher_made_are_removed_and_no_link_is_followed
+    env, root, here = upgraded
+    outside = plant(@dir, "outside")
+    plant(root, installation("0.0.9"))
+    plant(root, "backup")
+    plant(root, installation("0.0.1"), mark: false)
+    File.symlink(outside, File.join(root, installation("0.0.2")))
+    File.write(File.join(root, installation("0.0.3")), "a file")
+    File.symlink(File.join(outside, MARK), File.join(plant(root, installation("0.0.4"), mark: false), MARK))
+    File.symlink(outside, File.join(plant(root, installation("0.0.5")), "linked"))
+    kept = ["backup", *%w[0.0.1 0.0.2 0.0.3 0.0.4 0.0.9].map { |version| installation(version) }]
+
+    start_tlruby(env)
+
+    assert_equal [here, *kept].sort, installations(root)
+    assert_path_exists File.join(outside, "gems/file"), "a link was followed"
+  end
+
+  # tlruby runs with its installation among its arguments.
+  def test_a_version_a_program_is_running_from_is_kept
+    env, root, = upgraded
+    used = plant(root, installation("0.0.1"))
+    unused = plant(root, installation("0.0.2"))
+    plant(root, installation("0.0.9"))
+    pid = Process.spawn(RbConfig.ruby, "--disable=gems", "-e", "sleep", used)
+
+    start_tlruby(env)
+
+    assert_equal [true, false], [used, unused].map { |folder| File.exist?(folder) }
+  ensure
+    if pid
+      Process.kill(:KILL, pid)
+      Process.wait(pid)
+    end
+  end
+
+  def test_a_running_tlruby_keeps_its_installation_from_a_newer_one
+    env, root, here = upgraded
+    plant(root, installation("9.0.0"))
+    newer = package_of_version("9.8.7")
+    while_running = nil
+    reply = lambda do |_|
+      start_tlruby(env, package: newer)
+      while_running = installations(root)
+      FakeLLM.reply(FakeLLM.text_events("done"))
+    end
+    FakeLLM.run(reply) do |url, _|
+      out, err, status = launch(FakeLLM.environment(url, @home, env), "-p", "hi")
+
+      assert_equal ["done\n", 0], [out, status], err
+    end
+
+    assert_includes while_running, here
+    start_tlruby(env, package: newer)
+    refute_includes installations(root), here, "it stayed once nothing ran from it"
+  end
+
+  def test_the_version_is_shown_without_removing_anything
+    env, root, = upgraded
+    %w[0.0.1 0.0.9].each { |version| plant(root, installation(version)) }
+    before = installations(root)
+
+    %w[--version -v].each { |argument| start_tlruby(env, argument) }
+
+    assert_equal before, installations(root)
+  end
+
+  def test_an_old_version_that_cannot_be_removed_does_not_stop_the_start
+    skip "root removes anything" if Process.uid.zero?
+    env, root, = upgraded
+    File.chmod(0o500, File.join(plant(root, installation("0.0.1")), "gems"))
+    removable = plant(root, installation("0.0.2"))
+    plant(root, installation("0.0.9"))
+
+    err = start_tlruby(env)
+
+    assert_includes err, "tlruby: could not remove "
+    refute_path_exists removable
+  ensure
+    Dir.glob(File.join(@dir, "upgraded/**/gems"), File::FNM_DOTMATCH).each { |folder| File.chmod(0o700, folder) }
+  end
+
+  def test_nothing_is_removed_when_the_running_programs_cannot_be_listed
+    env, root, = upgraded
+    %w[0.0.1 0.0.9].each { |version| plant(root, installation(version)) }
+    before = installations(root)
+    only_node = File.join(@dir, "only-node")
+    FileUtils.mkdir_p(only_node)
+    File.symlink(NpmPackage.node, File.join(only_node, "node"))
+
+    start_tlruby(env.merge("PATH" => only_node, "TLRUBY_RUBY" => RbConfig.ruby))
+
+    assert_equal before, installations(root)
+  end
+
   # -- what is typed and piped
 
   def test_without_arguments_the_screen_starts
@@ -235,6 +383,7 @@ class NpmPackageTest < Minitest::Test
     key = "#{VERSION}-ruby#{RUBY_VERSION}-#{RbConfig::CONFIG.fetch("arch")}"
     assert_equal [key], installations
     assert_path_exists File.join(data, key, "gems/tlruby-#{VERSION}/exe/tlruby")
+    assert_path_exists File.join(data, key, MARK)
     assert_empty leftovers
   end
 
@@ -349,6 +498,38 @@ class NpmPackageTest < Minitest::Test
     assert_includes err, "needs Ruby 3.3 or newer"
     assert_includes err, "#{old} is Ruby 3.2.6"
     refute_path_exists data
+  end
+
+  def test_a_ruby_ratatui_has_no_build_for_is_named_and_refused
+    skip_where_a_system_ruby_is
+    newer = ruby_saying(File.join(@dir, "newer"), "4.2.0")
+
+    out, err, status = launch(environment("PATH" => "#{File.dirname(newer)}:#{without_ruby}"), "--version")
+
+    assert_equal ["", 1], [out, status]
+    assert_includes err, "tlruby: needs Ruby 3.3 or newer, older than 4.2, and none was found."
+    assert_includes err, "#{newer} is Ruby 4.2.0"
+    _, err, status = launch(environment("TLRUBY_RUBY" => newer), "--version")
+
+    assert_equal 1, status, err
+    assert_includes err, "which is Ruby 4.2.0; tlruby needs Ruby 3.3 or newer, older than 4.2."
+    refute_path_exists data
+  end
+
+  def test_a_supported_ruby_is_taken_where_the_one_of_path_is_too_new
+    newer = ruby_saying(File.join(@dir, "newer"), "4.2.0")
+    script(File.join(@home, ".asdf/installs/ruby/#{RUBY_VERSION}/bin/ruby"), "exec '#{RbConfig.ruby}' \"$@\"")
+    env = ready("PATH" => "#{File.dirname(newer)}:#{without_ruby}")
+
+    assert_version(*launch(env, "--version"))
+  end
+
+  # The launcher names the bound in one place; this holds it to the gem's.
+  def test_the_launcher_takes_the_rubies_ratatui_is_built_for
+    bound = Gem.loaded_specs.fetch("ratatui-rb").required_ruby_version.requirements.find { |sign, _| sign == "<" }
+    skip "the ratatui-rb of this bundle is built from its source, which names no bound" unless bound
+
+    assert_includes File.read(LAUNCHER_SOURCE), "const BEFORE = '#{bound.last}';"
   end
 
   def test_the_ruby_that_tlruby_ruby_names_is_the_only_one_tried

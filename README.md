@@ -27,7 +27,8 @@ with `tlruby --tools read,grep,find,ls`. See
 
 Ruby 3.3 or newer with Bundler, and an API key of Anthropic or OpenAI or a
 server with one of their APIs. Requests cost money, and subscription logins do
-not work. Linux is tested. Where the
+not work. tlruby is developed on Linux and tested on Linux and macOS; it does
+not support [Windows](docs/guide/windows.md). Where the
 [ratatui-rb](https://github.com/hwiorn/ratatui-rb) gem, which draws the screen,
 has no prebuilt package, building it needs Rust.
 
@@ -73,7 +74,7 @@ shows the keys. For OpenAI, OpenRouter and other ways to give a key, see
 - Screen: [The full screen](docs/guide/screen.md), [Keys](docs/guide/keys.md), [Themes](docs/guide/themes.md)
 - Setup: [Settings](docs/guide/settings.md), [Models and API keys](docs/guide/models.md), [Profiles and import](docs/guide/profiles.md)
 - Work: [Sessions](docs/guide/sessions.md), [Instructions and skills](docs/guide/instructions-and-skills.md), [Editors](docs/guide/editor-integration.md)
-- Help: [Privacy and security](docs/guide/privacy.md), [Troubleshooting](docs/guide/troubleshooting.md)
+- Help: [Privacy and security](docs/guide/privacy.md), [Troubleshooting](docs/guide/troubleshooting.md), [Windows](docs/guide/windows.md)
 
 ## What comes later
 

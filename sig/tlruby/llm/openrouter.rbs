@@ -1,0 +1,19 @@
+module TLRuby
+  module LLM
+    module OpenRouter
+      HOST: Regexp
+      MOST_DOLLARS: Integer
+
+      def self.serves?: (URI::Generic uri) -> bool
+      # untyped: a server's JSON
+      def self.charged: (Hash[String, untyped] sent) -> Float?
+
+      private
+
+      # untyped: a server's JSON
+      def self.upstream: (Hash[String, untyped] details) -> Float?
+      # untyped: any JSON value of a server
+      def self.dollars: (untyped value) -> Float?
+    end
+  end
+end
