@@ -17,7 +17,7 @@ module ExportScene
   include SessionFiles
 
   def setup
-    @root = Dir.mktmpdir("tlruby-export")
+    @root = ScreenFolder.make
     @folder = File.join(@root, "project")
     @home = File.join(@root, "home")
     FileUtils.mkdir_p([@folder, @home])
@@ -589,7 +589,7 @@ class ExportOnTheScreenTest < Minitest::Test
 
   # ledger: REQ-EXPORT-1 "내보낸 JSONL을 --session으로 이어서 염"
   def test_an_exported_jsonl_is_gone_on_with_by_session
-    Dir.mktmpdir("tlruby-export") do |home|
+    ScreenFolder.make do |home|
       FakeLLM.run(FakeLLM.reply(FakeLLM.text_events("first answer")),
                   FakeLLM.reply(FakeLLM.text_events("it goes on"))) do |url, server|
         _, err, status = tlruby(url, home, "-p", "first question", "--session", "talk.jsonl", chdir: home)
@@ -608,7 +608,7 @@ class ExportOnTheScreenTest < Minitest::Test
 
   # ledger: REQ-EXPORT-1 "메시지 10,000개를 5초 안에 쓰고 그동안 키 입력이 막히지 않음"
   def test_ten_thousand_messages_are_written_within_5_seconds_without_holding_up_a_key
-    Dir.mktmpdir("tlruby-export") do |base|
+    ScreenFolder.make do |base|
       path = File.join(base, "long.jsonl")
       write_session(path, header(base), *long_conversation(5_000))
       with_screen(args: ["--session", path]) do |screen|

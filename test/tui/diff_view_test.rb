@@ -19,7 +19,7 @@ module DiffScene
   ROWS = 60
 
   def setup
-    @folder = Dir.mktmpdir("tlruby-diff")
+    @folder = ScreenFolder.make
     @clocked = ClockedApp.new(cols: 80, rows: ROWS)
     @calls = 0
   end
@@ -504,7 +504,7 @@ class DiffViewReopenTest < Minitest::Test
 
   # ledger: REQ-TUI-15 "저장된 대화를 다시 엶"
   def test_a_saved_conversation_shows_its_diffs_again
-    Dir.mktmpdir("tlruby-diff-reopen") do |base|
+    ScreenFolder.make do |base|
       project = File.join(base, "project")
       FileUtils.mkdir_p(project)
       path = saved_conversation(File.join(base, "session.jsonl"), File.realpath(project))

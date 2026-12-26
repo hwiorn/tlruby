@@ -494,7 +494,7 @@ class CommandRunTest < Minitest::Test
 
   # ledger: REQ-CMD-2 "/fork 뒤에도 원래 세션이 그대로임"
   def test_fork_makes_a_new_session_and_leaves_the_first_as_it_was
-    Dir.mktmpdir("tlruby-fork") do |folder|
+    ScreenFolder.make do |folder|
       path = write_records(File.join(folder, "one.jsonl"), head("one"),
                            spoken("u1", nil, "user", words("첫 질문")),
                            spoken("a1", "u1", "assistant", words("답"), stopReason: "stop"),
@@ -636,7 +636,7 @@ class UsageStatusTest < Minitest::Test
 
   # ledger: REQ-CMD-3 "이름이 있는 세션의 /status"
   def test_status_of_a_named_session_gives_its_name_and_file
-    Dir.mktmpdir("tlruby-status") do |folder|
+    ScreenFolder.make do |folder|
       path = write_records(File.join(folder, "one.jsonl"), head("one"), spoken("u1", nil, "user", words("q")))
       @host.session = TLRuby::Session::Store.open(path, cwd: "/work", warnings: $stderr)
       @host.session.rename("정리\e[31m 작업")

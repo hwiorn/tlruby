@@ -21,7 +21,7 @@ class CliResumeTest < Minitest::Test
 
   # Yields a HOME and a project folder that hold the three sessions.
   def with_sessions
-    Dir.mktmpdir("tlruby-resume") do |base|
+    ScreenFolder.make do |base|
       home, project = %w[home project].map { |name| File.join(base, name).tap { |path| Dir.mkdir(path) } }
       saved_session(home, project, id: FIRST, asked: "first question", answer: "first answer", name: "parser work")
       saved_session(home, project, id: TWIN, asked: "twin question", answer: "twin answer")

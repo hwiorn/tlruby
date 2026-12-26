@@ -16,15 +16,10 @@ class CommandNamesEndToEndTest < Minitest::Test
     File.write(target, content)
   end
 
-  def said(request)
-    content = request.json.fetch("messages").last.fetch("content")
-    content.is_a?(String) ? content : content.filter_map { |block| block["text"] }.join
-  end
-
   # ledger: REQ-SKILL-8 reach
   # ledger: REQ-TUI-16 reach
   def test_every_name_is_listed_and_calls_what_it_says
-    Dir.mktmpdir("tlruby-names") do |base|
+    ScreenFolder.make do |base|
       home, project = %w[home project].map { |name| File.join(base, name) }
       FileUtils.mkdir_p([home, File.join(project, ".git")])
       lay(home, ".tlruby/agent/prompts/model.md", "Template model $1.")
@@ -56,7 +51,7 @@ class CommandNamesEndToEndTest < Minitest::Test
           ask(screen, line)
           answered(screen, "#{word}-done")
         end
-        sent = server.requests.map { |request| said(request) }
+        sent = server.requests.map(&:last_said)
 
         assert_equal ["Template model a.", "Template pdf b.", "Template pdf c.", "Template copy e."], sent.first(4)
         assert_match(/\A<skill name="pdf" location=.*Steps of pdf\.\n<\/skill>\n\nd\z/m, sent.last)

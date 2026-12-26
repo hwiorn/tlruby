@@ -15,7 +15,7 @@ module HeldScreen
   # Yields the screen, the fake server, the folder through which hooks are held
   # and the home folder.
   def with_held(*replies, settings: nil, args: [])
-    Dir.mktmpdir("tlruby-held") do |base|
+    ScreenFolder.make do |base|
       home, folder = %w[home folder].map { |name| File.join(base, name).tap { |path| Dir.mkdir(path) } }
       write(home, settings) if settings
       env = { "TLRUBY_TEST_MODS" => "held", "TLRUBY_TEST_HELD" => folder }
@@ -54,10 +54,7 @@ module HeldScreen
   end
 
   # What the user said in +request+, a message each.
-  def said(request)
-    mine = request.spoken.fetch("messages").select { _1["role"] == "user" }
-    mine.map { |message| Array(message["content"]).filter_map { _1["text"] }.join }
-  end
+  def said(request) = request.user_texts
 
   def requests(screen, server, count)
     screen.wait_until("request #{count} never came") { server.requests.size >= count }

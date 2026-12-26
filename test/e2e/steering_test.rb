@@ -41,7 +41,9 @@ class SteeringEndToEndTest < Minitest::Test
 
   def running(screen)
     ask(screen, "do one, two and three")
-    screen.wait_for("Running", "the command never started")
+    # Not "Running" alone: the to-do call before the command runs says that too,
+    # and a message typed then goes with its result.
+    screen.wait_for("Running bash", "the command never started")
   end
 
   def go(project) = File.write(File.join(project, "go"), "")
@@ -107,7 +109,7 @@ class SteeringEndToEndTest < Minitest::Test
   end
 
   def in_folders
-    Dir.mktmpdir("tlruby-steering") do |base|
+    ScreenFolder.make do |base|
       yield(*%w[home project].map { |name| File.join(base, name).tap { |path| Dir.mkdir(path) } })
     end
   end
