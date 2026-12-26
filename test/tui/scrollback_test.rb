@@ -248,6 +248,51 @@ class ScrollbackTest < Minitest::Test
     assert_equal given.map(&:text), view.texts(0, 700)
   end
 
+  # Finished blocks before and after chunk edges, a running one and one behind
+  # it: replacing some must leave every other line as it was.
+  def test_replacing_blocks_keeps_every_other_line_and_what_may_still_change
+    view = scrollback
+    styled = lambda do |name, count|
+      Array.new(count) do |number|
+        TLRuby::TUI::Scrollback::Line.new(runs: [["#{name} #{number} 한글", :code], [" tail", :dim]], kind: :more,
+                                          indent: number % 3)
+      end
+    end
+    first = view.append(styled.call("first", 300))
+    changed = view.append(["short"])
+    third = view.append(styled.call("third", 400))
+    running = view.append(["running"], open: true)
+    behind = view.append(styled.call("behind", 10))
+
+    replace(view, changed => ["opened one\ntwo", "opened three"], behind => ["now one line"])
+
+    expected = [*styled.call("first", 300), line("opened one two"), line("opened three"), *styled.call("third", 400),
+                line("running"), line("now one line")]
+    assert_equal expected, Array.new(view.size) { |index| view.line(index) }
+    assert_equal 702, view.sealed, "the running block and what is behind it stay unsealed"
+    view.update(running, ["running", "more"])
+    view.close(running)
+    assert_equal 705, view.sealed
+    replace(view, first => [], third => styled.call("third", 2))
+    assert_equal ["opened one two", "opened three", "third 0 한글 tail", "third 1 한글 tail", "running", "more",
+                  "now one line"], view.texts(0, view.size)
+  end
+
+  def test_replacing_blocks_above_the_view_keeps_the_place_being_read
+    view = filled_scrollback(600)
+    view.page_up
+    before = texts(view)
+
+    replace(view, 0 => ["one", "two", "three"], 299 => [])
+
+    assert_equal before, texts(view)
+    refute_predicate view, :unseen?
+  end
+
+  def line(text) = TLRuby::TUI::Scrollback::Line.of(text)
+
+  def replace(view, lines) = view.replace(lines) { |id| lines.fetch(id) }
+
   def test_an_empty_chunk_comes_back
     view = scrollback
     view.append(Array.new(TLRuby::TUI::Scrollback::CHUNK) { "" })

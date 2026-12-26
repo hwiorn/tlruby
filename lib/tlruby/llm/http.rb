@@ -1,9 +1,8 @@
 # frozen_string_literal: true
 
-require "net/http"
-require "openssl"
 require "stringio"
 require "uri"
+require_relative "network"
 
 module TLRuby
   module LLM
@@ -47,6 +46,7 @@ module TLRuby
       end
 
       def post(uri, headers, body)
+        LLM.load_network
         origin = "#{uri.scheme}://#{uri.host}:#{uri.port}"
         connection = @idle.delete(origin)
         reused = !connection.nil?

@@ -2,6 +2,11 @@ module TLRuby
   module TUI
     # The rows of one conversation and the place in it that is looked at.
     class Scrollback
+      # Which blocks are meant: a Set of their ids or a Hash keyed by them.
+      interface _Ids
+        def include?: (Integer id) -> bool
+      end
+
       # A name of a style, or a style object. It is stored and given back.
       type style = Symbol | Ratatui::Style
       type run = [String, style]
@@ -25,7 +30,7 @@ module TLRuby
 
         private
 
-        def self.safe: (String text) -> String
+        def self.safe?: (String text) -> bool
       end
 
       # One row on the screen, and which part of which line it shows.
@@ -59,8 +64,11 @@ module TLRuby
         @values: Array[style]
         @opened: Hash[Integer, chunk]
 
-        def initialize: () -> void
+        def initialize: (?Hash[style, Integer] codes, ?Array[style] values) -> void
+        def emptied: () -> Store
         def push: (Line line) -> void
+        def copy: (Store other, Integer index) -> void
+        def raw: (Integer index) -> [String, meta]
         def line: (Integer index) -> Line
         def texts: (Integer first, Integer count) -> Array[String]
         def packed_bytes: () -> Integer
@@ -68,6 +76,7 @@ module TLRuby
 
         private
 
+        def add: (String text, meta meta) -> void
         def pack: () -> void
         def open: (Integer number) -> chunk
         def deflate: (String blob) -> String
@@ -117,7 +126,7 @@ module TLRuby
       def update: (Integer id, Array[String | Line] lines, ?from: Integer) -> void
       def replace_first: (*Array[String | Line] blocks) -> void
 
-      def replace: (Hash[Integer, Array[String | Line]] changes) -> void
+      def replace: (_Ids ids) { (Integer) -> Array[String | Line] } -> void
       def height_of: (Integer index) -> Integer
       def close: (Integer id, ?Array[String | Line]? lines) -> void
       def size: () -> Integer

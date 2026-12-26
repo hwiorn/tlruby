@@ -1,5 +1,6 @@
 module TLRuby
   module TUI
+    CONTROLS: String
     TURNS: Regexp
     UNSEEN: Regexp
 
@@ -129,7 +130,8 @@ module TLRuby
         def shown_to_plugins: () -> ToolShown?
         def plugin_lines: () -> Array[Scrollback::Line]
         def call: () -> String
-        def preview: (Array[Cells::run] lines) -> Array[Scrollback::Line]
+        def first_piece: (String text, Scrollback::style style) -> Scrollback::Line
+        def preview: (Array[String] lines, Array[Symbol?] roles) -> Array[Scrollback::Line]
         def whole_call: () -> Array[Scrollback::Line]
         def whole_lines: (Array[Cells::run] lines) -> Array[Scrollback::Line]
       end

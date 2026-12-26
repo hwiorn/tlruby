@@ -518,7 +518,8 @@ class AppTest < Minitest::Test
 
   def test_a_long_call_is_whole_in_the_question_and_scrolls
     asking("touch allowed # #{"x" * 4000}\e]52;c;UVVFUw==\a END") do |screen, _server, _marker|
-      assert_includes screen.text, "PgUp/PgDn scroll"
+      # The last row of the window: with it the whole of it is drawn.
+      screen.wait_for("PgUp/PgDn scroll")
       refute_includes screen.text, "END"
       # The plugin's question repeats the command, so it is there twice.
       screen.type("\e[6~" * 30)
