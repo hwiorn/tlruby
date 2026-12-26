@@ -5,14 +5,31 @@ require "prism"
 
 # What bin/test knows of the test files that take long: in which order to start
 # them, which of their tests judge no time, and in how many processes those run.
+# And what bin/check nested knows of them all: which start the real program or a
+# screen, and so run apart from the unit tests.
 module TestLanes
+  ROOT = File.dirname(__dir__)
+
+  # The names by which a test starts the real program, a pseudo terminal, or a
+  # screen on one: its own calls and the helpers of test/support that do. A
+  # server stood in for a provider (FakeLLM.run) is not one.
+  STARTS_THE_PROGRAM = %r{
+    \b(?:PTYScreen\.run | PTY\.(?:spawn|open) | TUISession | HeldScreen | SessionFiles | SavedSessions |
+         ACPApp | NpmPackage\.(?:run|command) | FakeLLM(?:::EXE|\.tlruby))\b |
+    exe/tlruby
+  }x
+
   # Each file's number is how many processes share its tests that judge no time,
   # beside the one for those that do. Nil keeps the file whole, among the tests
   # that judge time: too little of it could run beside others to pay for another
   # process.
   #
-  # The longest files, longest first, so that none of them starts last.
+  # The longest files, longest first, so that none of them starts last. The first
+  # three are that long under the runtime check only.
   LONGEST = {
+    "test/tui/scrollback_rebuild_test.rb" => 8,
+    "test/tui/tool_output_rebuild_test.rb" => 2,
+    "test/tui/to_bottom_test.rb" => 2,
     "test/durability_test.rb" => nil,
     "test/e2e/tui_test.rb" => 4,
     "test/tui/app_test.rb" => 2,
@@ -75,6 +92,18 @@ module TestLanes
   USUAL_WAIT = 8
 
   class << self
+    # Whether the test file +path+, within the project, starts the real program
+    # or a screen: all of test/e2e does, and a file that names one of the ways.
+    def screen?(path, root: ROOT)
+      path.start_with?("test/e2e/") || File.read(File.join(root, path)).match?(STARTS_THE_PROGRAM)
+    end
+
+    # The test files +paths+, each in one part: {units: [...], screens: [...]}.
+    def parts(paths, root: ROOT)
+      screens, units = paths.partition { |path| screen?(path, root: root) }
+      { units: units, screens: screens }
+    end
+
     # Where +file+, a path within the project, stands in the queue: the longest
     # first, the files nothing is said of next, and those that measure last.
     def place(file)

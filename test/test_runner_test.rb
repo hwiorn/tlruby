@@ -129,11 +129,12 @@ class TestRunnerTest < Minitest::Test
     end
   RUBY
 
-  NESTED = "test_unit_tests_with_the_check_on_finish_within_five_minutes"
+  UNITS = "test_unit_tests_with_the_check_on_finish_within_five_minutes"
+  SCREENS = "test_screen_tests_with_the_check_on_pass"
 
   def parted_copy
     ProjectCopy.open do |copy|
-      { "other" => %w[test_one test_two], "typecheck" => ["test_gate", NESTED] }.each do |file, tests|
+      { "other" => %w[test_one test_two], "typecheck" => ["test_gate", UNITS, SCREENS] }.each do |file, tests|
         body = tests.map { "def #{_1} = said" }.join("\n  ")
         copy.write("test/#{file}_test.rb", NAMED.sub("CLASS", "#{file.capitalize}Test").sub("TESTS", body))
       end
@@ -153,28 +154,66 @@ class TestRunnerTest < Minitest::Test
     File.readlines(log, chomp: true).sort
   end
 
-  def test_the_three_parts_of_the_check_run_every_test_the_whole_does
+  def test_the_parts_of_the_check_run_every_test_the_whole_does
     parted_copy do |copy|
       whole = checked(copy)
-      plain, nested, types = %w[plain nested types].map { checked(copy, _1) }
+      plain, units, screens, types = %w[plain nested-units nested-screens types].map { checked(copy, _1) }
 
       assert_equal %w[test_one test_two], plain
-      assert_equal [NESTED], nested
+      assert_equal [UNITS], units
+      assert_equal [SCREENS], screens
       assert_equal ["test_gate rbs", "typecheck"], types
       names = ->(lines) { lines.map { _1.delete_suffix(" rbs") }.uniq.sort }
-      assert_equal names.call(whole), names.call(plain + nested + types)
+      assert_equal names.call(whole), names.call(plain + units + screens + types)
+      assert_equal (units + screens).sort, checked(copy, "nested")
     end
   end
 
   def test_a_part_the_check_does_not_have_is_an_error
     parted_copy do |copy|
-      [["fast"], %w[plain types]].each do |arguments|
+      [["fast"], %w[plain types], ["nested-"]].each do |arguments|
         output, status = copy.run("bin/check", *arguments)
 
         refute_predicate status, :success?, output
-        assert_equal "usage: bin/check [plain|nested|types]\n", output
+        assert_equal "usage: bin/check [plain|nested|nested-units|nested-screens|types]\n", output
         refute_path_exists File.join(copy.dir, "test/log")
       end
+    end
+  end
+
+  def test_each_test_file_is_in_one_part_of_the_nested_run
+    require File.join(ProjectCopy::ROOT, "bin/test_lanes")
+    files = Dir["test/**/*_test.rb", base: ProjectCopy::ROOT] - ["test/typecheck_test.rb"]
+    units, screens = TestLanes.parts(files).values_at(:units, :screens)
+
+    assert_equal files.sort, (units + screens).sort
+    assert_empty units & screens
+    assert_empty files.grep(%r{\Atest/e2e/}) - screens
+    assert_includes screens, "test/cli/args_test.rb"
+    assert_includes units, "test/llm/http_test.rb"
+  end
+
+  def test_a_new_test_file_falls_into_a_part_by_what_it_starts
+    require File.join(ProjectCopy::ROOT, "bin/test_lanes")
+    sources = {
+      "test/plain_test.rb" => "TLRuby::Session\n", "test/server_test.rb" => "FakeLLM.run { }\n",
+      "test/drawn_test.rb" => "TerminalFilm.new\n", "test/e2e/any_test.rb" => "",
+      "test/tui/seen_test.rb" => "include TUISession\n", "test/held_test.rb" => "include HeldScreen\n",
+      "test/once_test.rb" => "FakeLLM.tlruby(dir)\n", "test/path_test.rb" => "[FakeLLM::EXE]\n",
+      "test/named_test.rb" => "File.join(root, \"exe/tlruby\")\n", "test/pty_test.rb" => "PTY.spawn(\"sh\")\n",
+      "test/screen_test.rb" => "PTYScreen.run(command)\n", "test/saved_test.rb" => "include SavedSessions\n",
+      "test/writers_test.rb" => "include SessionFiles\n", "test/editor_test.rb" => "ACPApp.new\n",
+      "test/npx_test.rb" => "NpmPackage.run(folder)\n"
+    }
+    Dir.mktmpdir do |root|
+      sources.each do |path, source|
+        FileUtils.mkdir_p(File.dirname(File.join(root, path)))
+        File.write(File.join(root, path), source)
+      end
+      units, screens = TestLanes.parts(sources.keys, root: root).values_at(:units, :screens)
+
+      assert_equal %w[test/plain_test.rb test/server_test.rb test/drawn_test.rb], units
+      assert_equal sources.keys - units, screens
     end
   end
 
@@ -279,6 +318,21 @@ class TestRunnerTest < Minitest::Test
       assert_operator waiting.size, :>, 1, "one process ran them all"
       assert_empty waiting & judging
       assert_equal ["false"], ran.map(&:last).uniq, "a program a test starts would take a share too"
+    end
+  end
+
+  # A heavy test cut into parts must not land with another of them by the chance of
+  # its name: a hash of these eight names would give one process three of them.
+  def test_the_processes_of_a_long_file_are_dealt_its_tests_in_turn
+    ProjectCopy.open do |copy|
+      more = "  def test_waits_7 = said(\"waits\")\n  def test_waits_8 = said(\"waits\")\n\n  def test_judges_1\n"
+      copy.write("test/e2e/tui_test.rb", SHARED.sub("\n  def test_judges_1\n", more))
+      output, status = copy.run("bin/test")
+      ran = File.readlines(File.join(copy.dir, "test/log"), chomp: true).map(&:split)
+      waiting = ran.select { |line| line.first == "waits" }.group_by { |line| line[2] }
+
+      assert_predicate status, :success?, output
+      assert_equal [2, 2, 2, 2], waiting.values.map(&:size)
     end
   end
 

@@ -438,32 +438,68 @@ class RuntimeTypeCheckTest < Minitest::Test
     end
   end
 
-  # bin/check runs that test by its name, as a part of its own.
-  def test_the_check_names_the_run_of_all_tests_that_it_runs_apart
-    named = File.read(File.join(ProjectCopy::ROOT, "bin/check"))[/^NESTED = "(\w+)"$/, 1]
+  # The tests of this class run in parallel, and each of the two runs of all
+  # tests judges times that it misses with the other beside it.
+  def test_only_one_run_of_all_tests_goes_at_a_time
+    running = 0
+    most = 0
+    Array.new(3) do
+      Thread.new do
+        in_turn do
+          running += 1
+          most = [most, running].max
+          sleep 0.05
+          running -= 1
+        end
+      end
+    end.each(&:join)
 
-    assert self.class.method_defined?(named.to_s), "bin/check names #{named.inspect}, which is no test here"
+    assert_equal 1, most
   end
 
-  def test_unit_tests_with_the_check_on_finish_within_five_minutes
+  # bin/check runs those tests by their names, as parts of their own.
+  def test_the_check_names_the_run_of_all_tests_that_it_runs_apart
+    named = File.read(File.join(ProjectCopy::ROOT, "bin/check")).scan(/^(?:UNITS|SCREENS) = "(\w+)"$/).flatten
+
+    assert_equal 2, named.size, "bin/check names #{named.inspect}"
+    named.each { |name| assert self.class.method_defined?(name), "bin/check names #{name}, which is no test here" }
+  end
+
+  ONE_RUN_OF_ALL = Mutex.new
+
+  def in_turn(&block) = ONE_RUN_OF_ALL.synchronize(&block)
+
+  # Runs under the check the +part+ of all tests (bin/test_lanes.rb says which
+  # files that is), plus a sample, on a copy of the project that has every test
+  # file. This file is left out: it would run itself. Returns the seconds taken.
+  def checked_run_of(part)
+    require File.join(ProjectCopy::ROOT, "bin/test_lanes")
     ProjectCopy.open do |copy|
       write_sample(copy, signature: "def self.label: () -> String", body: "def self.label = \"sample\"",
                          call: "assert_equal \"sample\", TLRuby::Sample.label")
-      # Every unit test of the project, plus the sample. This file is left out: it would run itself.
       others = Dir["test/**/*_test.rb", base: ProjectCopy::ROOT] - ["test/typecheck_test.rb"]
       others.each { |path| copy.write(path, File.read(File.join(ProjectCopy::ROOT, path))) }
+      files = TestLanes.parts(others).fetch(part)
       # The run around this one says when its other files are done, and this one may then take their places.
       freed = ENV["TLRUBY_TEST_FREED"]
       spare = ("--spare=#{freed}" if freed)
       elapsed = seconds do
-        output, status = copy.run("bin/test", "--rbs", *spare, "test/sample_test.rb", *others)
+        output, status = copy.run("bin/test", "--rbs", *spare, "test/sample_test.rb", *files)
         assert_predicate status, :success?, output
         # The run inside shows its output only when it fails, and what it left out has to be in the log.
         puts output.lines.grep(/left out \(/)
       end
-      puts "the run inside took #{elapsed.round} s"
-      assert_time(elapsed, :<=, 300)
+      puts "the run inside, of the #{part}, took #{elapsed.round} s"
+      elapsed
     end
+  end
+
+  def test_unit_tests_with_the_check_on_finish_within_five_minutes
+    in_turn { assert_time(checked_run_of(:units), :<=, 300) }
+  end
+
+  def test_screen_tests_with_the_check_on_pass
+    in_turn { checked_run_of(:screens) }
   end
 end
 

@@ -118,8 +118,10 @@ class ScrollbackRebuildTest < Minitest::Test
     end
   end
 
-  def test_the_screen_and_the_lines_match_a_rebuild_done_at_once_for_any_order_of_actions
-    40.times do |seed|
+  # Forty orders of actions, each from its own seed. Under the runtime check this
+  # takes many minutes, so it is eight tests, which processes share between them.
+  def assert_matches_a_rebuild(seeds)
+    seeds.each do |seed|
       random = Random.new(seed)
       model = Model.new(random)
       lazy = view
@@ -134,6 +136,38 @@ class ScrollbackRebuildTest < Minitest::Test
       assert_built(model, lazy)
       assert_equal seen(eager), seen(lazy), "seed #{seed}, after all is built"
     end
+  end
+
+  def test_the_screen_and_the_lines_match_a_rebuild_done_at_once_for_any_order_of_actions_seeds_00_to_04
+    assert_matches_a_rebuild(0..4)
+  end
+
+  def test_the_screen_and_the_lines_match_a_rebuild_done_at_once_for_any_order_of_actions_seeds_05_to_09
+    assert_matches_a_rebuild(5..9)
+  end
+
+  def test_the_screen_and_the_lines_match_a_rebuild_done_at_once_for_any_order_of_actions_seeds_10_to_14
+    assert_matches_a_rebuild(10..14)
+  end
+
+  def test_the_screen_and_the_lines_match_a_rebuild_done_at_once_for_any_order_of_actions_seeds_15_to_19
+    assert_matches_a_rebuild(15..19)
+  end
+
+  def test_the_screen_and_the_lines_match_a_rebuild_done_at_once_for_any_order_of_actions_seeds_20_to_24
+    assert_matches_a_rebuild(20..24)
+  end
+
+  def test_the_screen_and_the_lines_match_a_rebuild_done_at_once_for_any_order_of_actions_seeds_25_to_29
+    assert_matches_a_rebuild(25..29)
+  end
+
+  def test_the_screen_and_the_lines_match_a_rebuild_done_at_once_for_any_order_of_actions_seeds_30_to_34
+    assert_matches_a_rebuild(30..34)
+  end
+
+  def test_the_screen_and_the_lines_match_a_rebuild_done_at_once_for_any_order_of_actions_seeds_35_to_39
+    assert_matches_a_rebuild(35..39)
   end
 
   # The ids that were asked for, in the order asked.

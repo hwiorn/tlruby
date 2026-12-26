@@ -1,21 +1,26 @@
 #!/usr/bin/env ruby
 # frozen_string_literal: true
 
-# Usage: bin/check [--ruby=PATH] [plain|nested|types]
+# Usage: bin/check [--ruby=PATH] [plain|nested|nested-units|nested-screens|types]
 # The full check: the type gate, and every test once as it is and once under the
 # RBS runtime type check. The three commands run at the same time. --ruby runs
 # them all with that Ruby instead of the one that started this.
 #
-# test/typecheck_test.rb holds a test that runs every other test file under the
-# runtime check, on a copy of the project, and so `bin/test` runs them both
-# ways. The last command is left with that file under the check, without that
-# test.
+# test/typecheck_test.rb holds two tests that run every other test file under
+# the runtime check, each on a copy of the project: one the unit tests, one
+# those that start the real program or a screen (bin/test_lanes.rb says which).
+# So `bin/test` runs all of them both ways. The last command is left with that
+# file under the check, without those two.
 #
 # With the name of a part only that one runs, so that each ends sooner:
-#   plain   every test file but test/typecheck_test.rb
-#   nested  the run of all tests under the runtime check, with its time limit
-#   types   the type gate, and the rest of test/typecheck_test.rb under the check
-# Every test is in one of the three.
+#   plain           every test file but test/typecheck_test.rb
+#   nested          both runs of all tests under the runtime check, one after
+#                   the other: at once, each misses the times it judges
+#   nested-units    the unit tests under the check, with their time limit
+#   nested-screens  the screen tests under the check
+#   types           the type gate, and the rest of test/typecheck_test.rb under
+#                   the check
+# Every test is in one of plain, nested and types.
 
 require "open3"
 require_relative "chosen_ruby"
@@ -23,13 +28,18 @@ require_relative "chosen_ruby"
 ChosenRuby.start(__FILE__, ARGV)
 
 ROOT = File.dirname(__dir__)
-NESTED = "test_unit_tests_with_the_check_on_finish_within_five_minutes"
+UNITS = "test_unit_tests_with_the_check_on_finish_within_five_minutes"
+SCREENS = "test_screen_tests_with_the_check_on_pass"
+# Both of the two, as a name Minitest matches.
+EITHER = "/\\A(?:#{UNITS}|#{SCREENS})\\z/"
 TYPECHECK = "test/typecheck_test.rb"
-CHECKED = ["bin/test", "--rbs", "--exclude=#{NESTED}", TYPECHECK].freeze
+CHECKED = ["bin/test", "--rbs", "--exclude=#{EITHER}", TYPECHECK].freeze
 WHOLE = [%w[bin/test], %w[bin/typecheck], CHECKED].freeze
 PARTS = {
   "plain" => -> { [["bin/test", *(Dir["test/**/*_test.rb", base: ROOT].sort - [TYPECHECK])]] },
-  "nested" => -> { [["bin/test", "--only=#{NESTED}", TYPECHECK]] },
+  "nested" => -> { [["bin/test", "--only=#{EITHER}", TYPECHECK]] },
+  "nested-units" => -> { [["bin/test", "--only=#{UNITS}", TYPECHECK]] },
+  "nested-screens" => -> { [["bin/test", "--only=#{SCREENS}", TYPECHECK]] },
   "types" => -> { [%w[bin/typecheck], CHECKED] }
 }.freeze
 

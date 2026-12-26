@@ -153,7 +153,8 @@ class ReleaseWorkflowTest < Minitest::Test
   ROOT = ProjectCopy::ROOT
   VERSION = ReleaseFiles::VERSION
   TAG = "v#{VERSION}".freeze
-  PARTS = %w[plain nested types].freeze
+  # The parts CI runs each as a job: the two of bin/check's nested, not nested itself.
+  PARTS = %w[plain nested-units nested-screens types].freeze
 
   # A stand-in for gh: releases live in a file, and GH_FAIL breaks an upload or
   # the publishing, as a dropped connection would.
@@ -286,7 +287,8 @@ class ReleaseWorkflowTest < Minitest::Test
     assert_equal ["3.3", "3.4", "4.0"].product(PARTS).sort, linux.map { |run| run.drop(1) }.sort
     assert_equal oldest.to_s, linux.map { |run| run[1] }.min
     assert_equal ["4.0"].product(PARTS).sort, macos.map { |run| run.drop(1) }.sort
-    assert_equal PARTS, File.read(File.join(ROOT, "bin/check")).scan(/^  "(\w+)" => ->/).flatten
+    declared = File.read(File.join(ROOT, "bin/check")).scan(/^  "([\w-]+)" => ->/).flatten
+    assert_equal (PARTS + ["nested"]).sort, declared.sort
     assert_equal ['bin/check "$PART"'], job.fetch("steps").filter_map { |step| step["run"] }.grep(/bin\/check/)
     assert_equal "1", job.fetch("env").fetch(LeftOut::SWITCH)
   end
