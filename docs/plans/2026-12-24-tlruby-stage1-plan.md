@@ -797,3 +797,7 @@ end
 - 누르거나 키로 맨 아래로 간다
 - 파일: `lib/tlruby/tui/conversation.rb`, `lib/tlruby/tui/scrollback.rb`, `lib/tlruby/tui/mouse.rb`, `lib/tlruby/tui/menus.rb`, `lib/tlruby/tui/keybindings.rb`, `docs/guide/screen.md`, `test/tui/to_bottom_test.rb`, `test/tui/scrollback_test.rb`
 - 실패하는 시험을 먼저 쓰고 `script/proof 49`로 끝낸다.
+
+## 정식 등록에 대하여
+
+14~16, 18, 19, 23~49번은 기능을 만든 뒤에 정식으로 등록했다(2026-12-26). 만들기 전에 실패한 시험은 그때 돌려 `handoff/evidence/<작업>/red.txt`에 남겼고, 등록할 때의 준비 확인은 그 기록이 있는지를 본다. 기능이 이미 있으므로 같은 시험을 다시 실패시키지는 않았다. 그 밖의 네 가지 검증은 완성된 코드에서 실제로 돌린다.

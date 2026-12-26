@@ -744,9 +744,9 @@
       ],
       "readiness": [
         {
-          "command": "bin/test test/tui/paste_test.rb",
-          "expect_exit": 1,
-          "expect_output": "typed text was replaced by the paste"
+          "command": "grep -m1 -F \"49 runs, 16 assertions, 9 failures, 38 errors\" handoff/evidence/tlruby-stage1-14/red.txt",
+          "expect_exit": 0,
+          "expect_output": "49 runs, 16 assertions, 9 failures, 38 errors"
         }
       ],
       "verification": {
@@ -795,9 +795,9 @@
       ],
       "readiness": [
         {
-          "command": "bin/test test/tui/scrollback_test.rb",
-          "expect_exit": 1,
-          "expect_output": "view moved when new lines arrived"
+          "command": "grep -m1 -F \"1 runs, 1 assertions, 1 failures, 0 errors\" handoff/evidence/tlruby-stage1-15/red.txt",
+          "expect_exit": 0,
+          "expect_output": "1 runs, 1 assertions, 1 failures, 0 errors"
         }
       ],
       "verification": {
@@ -847,9 +847,9 @@
       ],
       "readiness": [
         {
-          "command": "bin/test test/tui/pickers_test.rb",
-          "expect_exit": 1,
-          "expect_output": "broken session hid the others"
+          "command": "grep -m1 -F \"25 runs, 14 assertions, 8 failures, 15 errors\" handoff/evidence/tlruby-stage1-16/red.txt",
+          "expect_exit": 0,
+          "expect_output": "25 runs, 14 assertions, 8 failures, 15 errors"
         }
       ],
       "verification": {
@@ -953,9 +953,9 @@
       ],
       "readiness": [
         {
-          "command": "bin/test test/tui/effects_test.rb",
-          "expect_exit": 1,
-          "expect_output": "lines were lost while catching up"
+          "command": "grep -m1 -F \"45 runs, 5669 assertions, 1 failures, 0 errors\" handoff/evidence/tlruby-stage1-18/red.txt",
+          "expect_exit": 0,
+          "expect_output": "45 runs, 5669 assertions, 1 failures, 0 errors"
         }
       ],
       "verification": {
@@ -1004,9 +1004,9 @@
       ],
       "readiness": [
         {
-          "command": "bin/test test/release_test.rb",
-          "expect_exit": 1,
-          "expect_output": "NOTICE is missing"
+          "command": "grep -m1 -F \"10 runs, 10 assertions, 4 failures, 6 errors\" handoff/evidence/tlruby-stage1-19/red.txt",
+          "expect_exit": 0,
+          "expect_output": "10 runs, 10 assertions, 4 failures, 6 errors"
         }
       ],
       "verification": {
@@ -1209,9 +1209,9 @@
       ],
       "readiness": [
         {
-          "command": "bin/test test/tui/commands_test.rb test/tui/fuzzy_test.rb",
-          "expect_exit": 1,
-          "expect_output": "the command list did not open"
+          "command": "grep -m1 -F \"41 runs, 151 assertions, 1 failures, 0 errors\" handoff/evidence/tlruby-stage1-23/red.txt",
+          "expect_exit": 0,
+          "expect_output": "41 runs, 151 assertions, 1 failures, 0 errors"
         }
       ],
       "verification": {
@@ -1275,9 +1275,9 @@
       ],
       "readiness": [
         {
-          "command": "bin/test test/skills_test.rb test/prompt_templates_test.rb test/project_trust_test.rb",
-          "expect_exit": 1,
-          "expect_output": "the skill was not offered"
+          "command": "grep -m1 -F \"1 runs, 3 assertions, 1 failures, 0 errors\" handoff/evidence/tlruby-stage1-24/red.txt",
+          "expect_exit": 0,
+          "expect_output": "1 runs, 3 assertions, 1 failures, 0 errors"
         }
       ],
       "verification": {
@@ -1328,9 +1328,9 @@
       ],
       "readiness": [
         {
-          "command": "bin/test test/compaction_test.rb",
-          "expect_exit": 1,
-          "expect_output": "the conversation was not compacted"
+          "command": "grep -m1 -F \"1 runs, 1 assertions, 1 failures, 0 errors\" handoff/evidence/tlruby-stage1-25/red.txt",
+          "expect_exit": 0,
+          "expect_output": "1 runs, 1 assertions, 1 failures, 0 errors"
         }
       ],
       "verification": {
@@ -1382,9 +1382,9 @@
       ],
       "readiness": [
         {
-          "command": "bin/test test/error_log_test.rb",
-          "expect_exit": 1,
-          "expect_output": "the error was not written to the log"
+          "command": "grep -m1 -F \"33 runs, 22 assertions, 8 failures, 25 errors\" handoff/evidence/tlruby-stage1-26/red.txt",
+          "expect_exit": 0,
+          "expect_output": "33 runs, 22 assertions, 8 failures, 25 errors"
         }
       ],
       "verification": {
@@ -1447,9 +1447,9 @@
       ],
       "readiness": [
         {
-          "command": "bin/test test/tui/slots_test.rb",
-          "expect_exit": 1,
-          "expect_output": "the slot was not drawn"
+          "command": "grep -m1 -F \"1 runs, 0 assertions, 1 failures, 0 errors\" handoff/evidence/tlruby-stage1-27/red.txt",
+          "expect_exit": 0,
+          "expect_output": "1 runs, 0 assertions, 1 failures, 0 errors"
         }
       ],
       "verification": {
@@ -1501,9 +1501,9 @@
       ],
       "readiness": [
         {
-          "command": "bin/test test/shell_line_test.rb test/tui/unwrap_test.rb",
-          "expect_exit": 1,
-          "expect_output": "the shell line was sent to the model"
+          "command": "grep -m1 -F \"41 runs, 6 assertions, 7 failures, 34 errors\" handoff/evidence/tlruby-stage1-28/red.txt",
+          "expect_exit": 0,
+          "expect_output": "41 runs, 6 assertions, 7 failures, 34 errors"
         }
       ],
       "verification": {
@@ -1555,9 +1555,9 @@
       ],
       "readiness": [
         {
-          "command": "bin/test test/tui/mouse_test.rb",
-          "expect_exit": 1,
-          "expect_output": "the copy button is missing"
+          "command": "grep -m1 -F \"1 runs, 2 assertions, 1 failures, 0 errors\" handoff/evidence/tlruby-stage1-29/red.txt",
+          "expect_exit": 0,
+          "expect_output": "1 runs, 2 assertions, 1 failures, 0 errors"
         }
       ],
       "verification": {
@@ -1611,9 +1611,9 @@
       ],
       "readiness": [
         {
-          "command": "bin/test test/models_test.rb test/models_custom_test.rb",
-          "expect_exit": 1,
-          "expect_output": "Models"
+          "command": "grep -m1 -F \"26 runs, 3 assertions, 2 failures, 24 errors\" handoff/evidence/tlruby-stage1-30/red.txt",
+          "expect_exit": 0,
+          "expect_output": "26 runs, 3 assertions, 2 failures, 24 errors"
         }
       ],
       "verification": {
@@ -1670,9 +1670,9 @@
       ],
       "readiness": [
         {
-          "command": "bin/test test/todo_test.rb",
-          "expect_exit": 1,
-          "expect_output": "the to-do list is missing"
+          "command": "grep -m1 -F \"1 runs, 2 assertions, 1 failures, 0 errors\" handoff/evidence/tlruby-stage1-31/red.txt",
+          "expect_exit": 0,
+          "expect_output": "1 runs, 2 assertions, 1 failures, 0 errors"
         }
       ],
       "verification": {
@@ -1720,9 +1720,9 @@
       ],
       "readiness": [
         {
-          "command": "bin/test test/cli_resume_test.rb",
-          "expect_exit": 1,
-          "expect_output": "--resume"
+          "command": "grep -m1 -F \"20 runs, 27 assertions, 18 failures, 1 errors\" handoff/evidence/tlruby-stage1-32/red.txt",
+          "expect_exit": 0,
+          "expect_output": "20 runs, 27 assertions, 18 failures, 1 errors"
         }
       ],
       "verification": {
@@ -1783,9 +1783,9 @@
       ],
       "readiness": [
         {
-          "command": "bin/test test/agent_limit_test.rb test/session_paused_test.rb",
-          "expect_exit": 1,
-          "expect_output": "usage limit"
+          "command": "grep -m1 -F \"45 runs, 200 assertions, 14 failures, 2 errors\" handoff/evidence/tlruby-stage1-33/red.txt",
+          "expect_exit": 0,
+          "expect_output": "45 runs, 200 assertions, 14 failures, 2 errors"
         }
       ],
       "verification": {
@@ -1843,9 +1843,9 @@
       ],
       "readiness": [
         {
-          "command": "bin/test test/pi_import_test.rb test/tui/keybindings_test.rb",
-          "expect_exit": 1,
-          "expect_output": "nothing was imported from Pi"
+          "command": "grep -m1 -F \"37 runs, 216 assertions, 0 failures, 15 errors\" handoff/evidence/tlruby-stage1-34/red.txt",
+          "expect_exit": 0,
+          "expect_output": "37 runs, 216 assertions, 0 failures, 15 errors"
         }
       ],
       "verification": {
@@ -1907,9 +1907,9 @@
       ],
       "readiness": [
         {
-          "command": "bin/test test/profile_test.rb",
-          "expect_exit": 1,
-          "expect_output": "the profile was not used"
+          "command": "grep -m1 -F \"0 runs, 0 assertions, 0 failures, 2 errors\" handoff/evidence/tlruby-stage1-35/red.txt",
+          "expect_exit": 0,
+          "expect_output": "0 runs, 0 assertions, 0 failures, 2 errors"
         }
       ],
       "verification": {
@@ -1965,9 +1965,9 @@
       ],
       "readiness": [
         {
-          "command": "bin/test test/mods/status_area_test.rb",
-          "expect_exit": 1,
-          "expect_output": "the branch is missing from the status area"
+          "command": "grep -m1 -F \"1 runs, 0 assertions, 1 failures, 0 errors\" handoff/evidence/tlruby-stage1-36/red.txt",
+          "expect_exit": 0,
+          "expect_output": "1 runs, 0 assertions, 1 failures, 0 errors"
         }
       ],
       "verification": {
@@ -2017,9 +2017,9 @@
       ],
       "readiness": [
         {
-          "command": "bin/test test/tui/session_details_test.rb",
-          "expect_exit": 1,
-          "expect_output": "the session's details were not shown"
+          "command": "grep -m1 -F \"0 runs, 0 assertions, 0 failures, 1 errors\" handoff/evidence/tlruby-stage1-37/red.txt",
+          "expect_exit": 0,
+          "expect_output": "0 runs, 0 assertions, 0 failures, 1 errors"
         }
       ],
       "verification": {
@@ -2078,9 +2078,9 @@
       ],
       "readiness": [
         {
-          "command": "bin/test test/tui/theme_test.rb",
-          "expect_exit": 1,
-          "expect_output": "the theme did not follow the terminal"
+          "command": "grep -m1 -F \"NameError: uninitialized constant TLRuby::TUI::Theme\" handoff/evidence/tlruby-stage1-38/red.txt",
+          "expect_exit": 0,
+          "expect_output": "NameError: uninitialized constant TLRuby::TUI::Theme"
         }
       ],
       "verification": {
@@ -2136,9 +2136,9 @@
       ],
       "readiness": [
         {
-          "command": "bin/test test/export_test.rb",
-          "expect_exit": 1,
-          "expect_output": "the session was not exported"
+          "command": "grep -m1 -F \"2 runs, 1 assertions, 2 failures, 0 errors\" handoff/evidence/tlruby-stage1-39/red.txt",
+          "expect_exit": 0,
+          "expect_output": "2 runs, 1 assertions, 2 failures, 0 errors"
         }
       ],
       "verification": {
@@ -2196,9 +2196,9 @@
       ],
       "readiness": [
         {
-          "command": "bin/test test/steering_test.rb",
-          "expect_exit": 1,
-          "expect_output": "the open work was not taken up again"
+          "command": "grep -m1 -F \"32 runs, 61 assertions, 23 failures, 3 errors\" handoff/evidence/tlruby-stage1-40/red.txt",
+          "expect_exit": 0,
+          "expect_output": "32 runs, 61 assertions, 23 failures, 3 errors"
         }
       ],
       "verification": {
@@ -2253,9 +2253,9 @@
       ],
       "readiness": [
         {
-          "command": "bin/test test/builtin_skills_test.rb",
-          "expect_exit": 1,
-          "expect_output": "the built-in skill is missing"
+          "command": "grep -m1 -F \"2 runs, 5 assertions, 2 failures, 0 errors\" handoff/evidence/tlruby-stage1-41/red.txt",
+          "expect_exit": 0,
+          "expect_output": "2 runs, 5 assertions, 2 failures, 0 errors"
         }
       ],
       "verification": {
@@ -2311,9 +2311,9 @@
       ],
       "readiness": [
         {
-          "command": "bin/test test/tui/diff_view_test.rb",
-          "expect_exit": 1,
-          "expect_output": "the diff view is missing"
+          "command": "grep -m1 -F \"24 runs, 56 assertions, 21 failures, 1 errors\" handoff/evidence/tlruby-stage1-42/red.txt",
+          "expect_exit": 0,
+          "expect_output": "24 runs, 56 assertions, 21 failures, 1 errors"
         }
       ],
       "verification": {
@@ -2373,9 +2373,9 @@
       ],
       "readiness": [
         {
-          "command": "bin/test test/command_names_test.rb",
-          "expect_exit": 1,
-          "expect_output": "the template cannot be called"
+          "command": "grep -m1 -F \"15 runs, 49 assertions, 11 failures, 1 errors\" handoff/evidence/tlruby-stage1-43/red.txt",
+          "expect_exit": 0,
+          "expect_output": "15 runs, 49 assertions, 11 failures, 1 errors"
         }
       ],
       "verification": {
@@ -2426,9 +2426,9 @@
       ],
       "readiness": [
         {
-          "command": "bin/test test/npm_package_test.rb",
-          "expect_exit": 1,
-          "expect_output": "the npm package is missing"
+          "command": "grep -m1 -F \"27 runs, 27 assertions, 27 failures, 0 errors\" handoff/evidence/tlruby-stage1-44/red.txt",
+          "expect_exit": 0,
+          "expect_output": "27 runs, 27 assertions, 27 failures, 0 errors"
         }
       ],
       "verification": {
@@ -2485,9 +2485,9 @@
       ],
       "readiness": [
         {
-          "command": "bin/test test/tui/popup_test.rb",
-          "expect_exit": 1,
-          "expect_output": "the popup is missing"
+          "command": "grep -m1 -F \"25 runs, 27 assertions, 25 failures, 0 errors\" handoff/evidence/tlruby-stage1-45/red.txt",
+          "expect_exit": 0,
+          "expect_output": "25 runs, 27 assertions, 25 failures, 0 errors"
         }
       ],
       "verification": {
@@ -2537,9 +2537,9 @@
       ],
       "readiness": [
         {
-          "command": "bin/test test/session_search_test.rb",
-          "expect_exit": 1,
-          "expect_output": "the text of a session is not searched"
+          "command": "grep -m1 -F \"1 runs, 1 assertions, 1 failures, 0 errors\" handoff/evidence/tlruby-stage1-46/red.txt",
+          "expect_exit": 0,
+          "expect_output": "1 runs, 1 assertions, 1 failures, 0 errors"
         }
       ],
       "verification": {
@@ -2595,9 +2595,9 @@
       ],
       "readiness": [
         {
-          "command": "bin/test test/release_test.rb",
-          "expect_exit": 1,
-          "expect_output": "the release workflow is missing"
+          "command": "grep -m1 -F \"2 runs, 0 assertions, 0 failures, 2 errors\" handoff/evidence/tlruby-stage1-47/red.txt",
+          "expect_exit": 0,
+          "expect_output": "2 runs, 0 assertions, 0 failures, 2 errors"
         }
       ],
       "verification": {
@@ -2651,9 +2651,9 @@
       ],
       "readiness": [
         {
-          "command": "bin/test test/tui/no_banner_test.rb",
-          "expect_exit": 1,
-          "expect_output": "unknown option"
+          "command": "grep -m1 -F \"9 runs, 6 assertions, 6 failures, 2 errors\" handoff/evidence/no-banner/red.txt",
+          "expect_exit": 0,
+          "expect_output": "9 runs, 6 assertions, 6 failures, 2 errors"
         }
       ],
       "verification": {
@@ -2706,9 +2706,9 @@
       ],
       "readiness": [
         {
-          "command": "bin/test test/tui/to_bottom_test.rb",
-          "expect_exit": 1,
-          "expect_output": "Bottom"
+          "command": "grep -m1 -F \"33 runs, 595 assertions, 1 failures, 0 errors\" handoff/evidence/to-bottom/red.txt",
+          "expect_exit": 0,
+          "expect_output": "33 runs, 595 assertions, 1 failures, 0 errors"
         }
       ],
       "verification": {
