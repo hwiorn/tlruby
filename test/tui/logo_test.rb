@@ -608,7 +608,7 @@ class LogoScreenTest < Minitest::Test
 
   # ledger: REQ-LOGO-2 "이어서 연 세션에는 나오지 않음"
   def test_a_continued_conversation_opens_without_the_banner
-    Dir.mktmpdir("tlruby-resume") do |base|
+    ScreenFolder.make do |base|
       home, project = %w[home project].map { |name| File.join(base, name).tap { |path| Dir.mkdir(path) } }
       FakeLLM.run(text: "earlier answer") do |url, _server|
         FakeLLM.tlruby(url, "-p", "earlier question", home: home, chdir: project)
@@ -672,7 +672,7 @@ class LogoScreenTest < Minitest::Test
   # A screen of 24 rows with files that give warnings, under +settings+ and
   # +keys+.
   def warned(settings, keys = { "tui.editor.fly" => "ctrl+t" })
-    Dir.mktmpdir("tlruby-warned") do |home|
+    ScreenFolder.make do |home|
       FileUtils.mkdir_p(File.join(home, ".tlruby", "agent"), mode: 0o700)
       File.write(File.join(home, ".tlruby", "agent", "keybindings.json"), JSON.generate(keys))
       File.write(File.join(home, ".tlruby", "agent", "settings.json"), JSON.generate(settings))

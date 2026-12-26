@@ -421,7 +421,7 @@ class EffectsTest < Minitest::Test
   end
 
   def configured(value)
-    Dir.mktmpdir("tlruby-motion") do |home|
+    ScreenFolder.make do |home|
       FileUtils.mkdir_p(File.join(home, ".tlruby", "agent"))
       File.write(File.join(home, ".tlruby", "agent", "settings.json"), JSON.generate(value))
       yield TLRuby::Config.load(home: home, cwd: home, env: {}, project: false)
@@ -493,7 +493,7 @@ class EffectsTest < Minitest::Test
 
   # ledger: REQ-FX-3 "시스템 설정을 읽을 수 없음"
   def test_a_system_setting_that_cannot_be_read_leaves_motion_on_and_delays_nothing
-    Dir.mktmpdir("tlruby-nothing") do |empty|
+    ScreenFolder.make do |empty|
       with_path(empty) { assert_readable_as_moving("there is no such command") }
     end
     with_system_command("exit 1") do |path|

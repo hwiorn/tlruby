@@ -550,7 +550,7 @@ class KeyClashTest < Minitest::Test
 
   # The running program routes the key by what is open.
   def test_a_list_and_the_box_each_do_what_the_file_says_with_one_key
-    Dir.mktmpdir("tlruby-keys") do |base|
+    ScreenFolder.make do |base|
       home, project = %w[home project].map { |name| File.join(base, name) }
       agent = File.join(home, ".tlruby", "agent")
       FileUtils.mkdir_p([agent, project])

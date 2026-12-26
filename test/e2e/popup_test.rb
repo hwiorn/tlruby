@@ -50,7 +50,7 @@ class PopupE2eTest < Minitest::Test
 
   # Two saved sessions, "parser work" the newer one.
   def with_two_sessions
-    Dir.mktmpdir("tlruby-popup") do |base|
+    ScreenFolder.make do |base|
       home, project = %w[home project].map { |name| File.join(base, name).tap { |path| Dir.mkdir(path) } }
       parser = saved_session(home, project, id: "019a0000-0000-7000-8000-000000000001", asked: "lone question",
                                             answer: "lone answer", name: "parser work")
@@ -155,7 +155,10 @@ class PopupE2eTest < Minitest::Test
           screen.wait_for("in use by another tlruby process")
           refute_includes screen.text, "→ No"
           screen.type(CTRL_R)
-          screen.wait_for("in use by another tlruby process")
+          # The words of the refused delete stand there already, so a key after
+          # it tells when Ctrl+R was read: a window it opened would take the key.
+          screen.type(DOWN)
+          screen.wait_for(/→ .*other question/, "Ctrl+R was not refused")
           refute_includes screen.text, "Rename session"
           assert_path_exists parser
           assert_path_exists other
@@ -194,6 +197,7 @@ class PopupE2eTest < Minitest::Test
         screen.key(:enter)
         screen.wait_for(/this talk .*\(current\)/)
         screen.key(:esc)
+        screen.wait_gone("Ctrl+T transcript")
         screen.wait_for("Session name set: this talk")
         quit(screen)
       end

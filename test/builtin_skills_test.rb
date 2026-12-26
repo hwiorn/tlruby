@@ -22,7 +22,7 @@ class BuiltinSkillsTest < Minitest::Test
   NOBODY = ->(_name) { false }
 
   def setup
-    @dir = File.realpath(Dir.mktmpdir("tlruby-shipped"))
+    @dir = ScreenFolder.make
     @home = File.join(@dir, "home")
     @repo = File.join(@dir, "repo")
     FileUtils.mkdir_p([@home, File.join(@repo, ".git")])

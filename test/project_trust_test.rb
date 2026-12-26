@@ -660,7 +660,7 @@ class LaterSkillsTest < Minitest::Test
              "Start tlruby again to be asked."
 
   def setup
-    @dir = File.realpath(Dir.mktmpdir("tlruby-later"))
+    @dir = File.realpath(ScreenFolder.make)
     @home = File.join(@dir, "home")
     @cwd = File.join(@dir, "project")
     FileUtils.mkdir_p([@home, File.join(@cwd, ".git")])
@@ -709,7 +709,7 @@ class LaterSkillsTest < Minitest::Test
     found.cycle(found.entries.find { |entry| entry.name == "mine" })
     assert_equal ["mine"], listed(found), "a switch read the project's skills"
     made.adopt(found.skills)
-    assert_equal "/skill:own-one", made.expand("/skill:own-one")
+    assert_equal "/skill:own-one", made.expand("/skill:own-one") { |message| flunk message }
     assert_empty made.reread_templates
   end
 
