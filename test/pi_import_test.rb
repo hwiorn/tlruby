@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "test_helper"
+require "support/another_writer"
 require "support/homes"
 require "tlruby/config"
 require "tlruby/session/list"
@@ -10,6 +11,7 @@ require "tlruby/folder_import"
 
 class PiImportTest < Minitest::Test
   include Homes
+  include AnotherWriter
 
   ALL = %i[settings skills instructions keys].freeze
   SECRET = "sk-very-secret-0123456789"
@@ -801,5 +803,26 @@ class PiImportTest < Minitest::Test
     assert_includes report.lines, "Imported: API key for anthropic"
     assert_includes offer.lines.join("\n"), "API keys for anthropic"
     report.lines.each { refute_match(/[\p{Cc}\p{Cf}]|sk-/, _1) }
+  end
+
+  def test_an_import_waits_for_the_other_writer_and_keeps_what_it_wrote
+    in_pi("settings.json", { "theme" => "dark" })
+    auth({ "anthropic" => api_key(SECRET) })
+    { "settings.json" => [:settings, { "defaultModel" => "theirs" }, %w[defaultModel theme]],
+      "auth.json" => [:keys, { "openai" => api_key("sk-other") }, %w[anthropic openai]] }
+      .each do |name, (part, written, wanted)|
+        while_another_writes(File.join(target, name), written) { importer.import([part]) }
+
+        assert_equal wanted, json(".tlruby/agent/#{name}").keys.sort, name
+      end
+  end
+
+  def test_an_import_leaves_a_file_alone_whose_lock_is_kept
+    in_pi("settings.json", { "theme" => "dark" })
+
+    report = while_the_lock_is_kept(File.join(target, "settings.json")) { importer.import(%i[settings]) }
+
+    assert_equal "another process holds its lock", reasons(report)["settings.json"]
+    refute kept?("settings.json")
   end
 end

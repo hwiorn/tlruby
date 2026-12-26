@@ -1,0 +1,17 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# exe/tlruby where what Alt+T does fails as a file that cannot be read does, to
+# see that a key ends nothing but what it was to do.
+
+require_relative "../../lib/tlruby"
+require_relative "../../lib/tlruby/tui/app"
+
+module FailingKey
+  private
+
+  def toggle_todo = raise(Errno::EACCES, "injected")
+end
+
+TLRuby::TUI::App.prepend(FailingKey)
+exit TLRuby::CLI.run(ARGV)

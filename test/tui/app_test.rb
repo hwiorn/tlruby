@@ -709,6 +709,19 @@ class AppTest < Minitest::Test
     end
   end
 
+  def test_a_key_that_fails_says_why_and_the_screen_goes_on
+    with_screen(says("still here"), command: wrapper("tlruby_with_a_failing_key")) do |screen, _server|
+      ready(screen)
+      screen.type("\et")
+      screen.wait_for("Permission denied - injected")
+      ask(screen, "hi")
+      answered(screen, "still here")
+      screen.key(:ctrl_d)
+
+      assert_equal 0, left(screen)
+    end
+  end
+
   # ledger: REQ-TUI-2 "예외 내용이 화면 복구 뒤에 보임"
   def test_the_text_of_an_exception_appears_after_the_screen_is_restored
     with_screen(command: wrapper("tlruby_with_broken_screen")) do |screen, _server|

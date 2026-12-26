@@ -8,6 +8,7 @@ module TLRuby
       private
 
       def holding: [T] (String path) { () -> T } -> T
+      def lock_of: (String path) -> Session::Lock
     end
   end
 end
