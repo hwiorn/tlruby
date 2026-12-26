@@ -61,7 +61,43 @@ module TLRuby
 
       def open_models(query)
         live = @live or return
-        choose(Pickers.models(live.models, current: live.model, query: query)) { |model| use_model(model) }
+        live.reread
+        models = live.models
+        return tell_no_model(live) if models.empty?
+
+        choose(Pickers.models(models, current: live.model, query: query)) { |model| use_model(model) }
+      end
+
+      def tell_no_model(live) = notice("No model to choose. #{live.no_key}", :error)
+
+      # Whether a message can be sent. Without a key it says how to give one,
+      # and asks for a model when other providers have one.
+      def sendable?
+        live = @live or return true
+        attempt do
+          before = live.model
+          if live.ready?
+            show_model unless Pickers.same?(live.model, before)
+            return true
+          end
+          notice(live.no_key, :error)
+          open_models("") if live.several?
+        end
+        false
+      end
+
+      # At the start, when several providers have a key and the user named no
+      # model: the list of models, and then what the start still has to do.
+      def choose_first_model(prompts)
+        live = @live or return
+        left = lambda do
+          notice(live.no_key, :error)
+          give_back(prompts.map { |parts| opened(parts) })
+        end
+        choose(Pickers.models(live.models, current: live.model), left: left) do |model|
+          use_model(model)
+          offer_to_go_on(prompts)
+        end
       end
 
       def thinking_levels
@@ -283,7 +319,11 @@ module TLRuby
       def cycle_model(by)
         live = @live or return
         attempt do
-          model = Pickers.cycle(live.models, live.model, by)
+          live.reread
+          models = live.models
+          next tell_no_model(live) if models.empty?
+
+          model = Pickers.cycle(models, live.model, by)
           next notice("Only one model available") if !model || Pickers.same?(model, live.model)
 
           live.use_model(model, source: "cycle")

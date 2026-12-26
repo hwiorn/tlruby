@@ -106,6 +106,52 @@ class PiImportTest < Minitest::Test
     refute_includes report.lines.join, SECRET
   end
 
+  # What Pi writes for itself, which nobody would miss in tlruby.
+  PI_OWN = {
+    "$schema" => "https://example.invalid/settings.json", "lastChangelogVersion" => "0.70.0",
+    "radiusIntroShown" => true, "extensionChangelogVersions" => {}, "collapseChangelog" => true,
+    "enableAnalytics" => false, "enableInstallTelemetry" => false, "trackingId" => "t", "deviceId" => "d",
+    "selfUpdateCommand" => "npm i", "npmCommand" => ["npm"]
+  }.freeze
+
+  def test_settings_only_pi_has_a_use_for_are_not_told_as_skipped
+    in_pi("settings.json", { **PI_OWN, "editorPaddingX" => 2, "defaultModel" => "m1" })
+
+    report = importer.import(%i[settings])
+
+    assert_equal({ "defaultModel" => "m1" }, json(".tlruby/agent/settings.json"))
+    assert_equal ["settings.json editorPaddingX"], report.skipped.map(&:name)
+    assert_equal ["Imported: 1 setting", "Skipped: settings.json editorPaddingX: tlruby does not know this setting"],
+                 report.lines
+    PI_OWN.each_key do |key|
+      assert_includes report.lines(all: true), "Skipped: settings.json #{key}: only Pi has a use for it"
+    end
+  end
+
+  def test_what_was_imported_is_counted_by_its_kind_and_what_was_skipped_is_named
+    a_full_pi_folder
+    in_pi("prompts/omnia/plan.md", "plan")
+    in_pi("prompts/ship.md", "ship")
+    in_pi("auth.json", { "anthropic" => { "type" => "api_key", "key" => SECRET },
+                         "openai" => { "type" => "api_key", "key" => "sk-second-0123456789" } }, mode: 0o600)
+    in_tlruby("skills/review/SKILL.md", "mine")
+    in_tlruby("skills/note.md", "mine")
+    in_pi("skills/new/SKILL.md", "new")
+
+    report = importer.import(ALL)
+
+    ["Imported: 3 settings", "Imported: 1 skill", "Imported: 3 prompt templates",
+     "Imported: API key for anthropic", "Imported: API key for openai", "Imported: AGENTS.md",
+     "Skipped: skills/note.md, skills/review: tlruby already has it"].each do |line|
+      assert_includes report.lines, line
+    end
+    refute_includes report.lines.join("\n"), "prompts/"
+    ["Imported: settings.json theme", "Imported: skills/new", "Imported: prompts/omnia", "Imported: prompts/ship.md",
+     "Skipped: skills/review: tlruby already has it"].each do |line|
+      assert_includes report.lines(all: true), line
+    end
+  end
+
   def test_a_setting_tlruby_could_not_start_with_is_not_taken
     in_pi("settings.json", { "defaultModel" => 3, "retry" => { "maxRetries" => 1.5 }, "defaultThinkingLevel" => "lots",
                              "defaultTools" => "read", "defaultProvider" => "openai" })

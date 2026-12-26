@@ -37,7 +37,8 @@ The reason is shown. Write another message to go on.
 
 | Message | What to do |
 |---|---|
-| `No API key for provider: ...` | Give a key. See [Models and API keys](models.md) |
+| `No API key for ... yet` or `No API key for provider: ...` | Give a key. See [First start](first-start.md) |
+| `Unknown provider ...` | Add it to `models.json`. See [Your own server or a proxy](models.md#your-own-server-or-a-proxy) |
 | `Cannot tell which provider serves ...` | Write the model as `provider/name` |
 | `... is not supported by tlruby yet` | Leave out that option or command of Pi |
 | `...: not valid JSON` | Fix your settings at the line it names |

@@ -42,7 +42,46 @@ module TLRuby
       def model(previous)
         chosen = chosen_model(previous)
         @started ||= chosen.first
+        setting = @config.default_provider
+        resumed = previous && previous[0] && previous[1]
+        @unchosen = !@args.model && !resumed && !@config.default_model && !(setting && providers.include?(setting))
         chosen
+      end
+
+      # For a user who named no model and has no key for the default provider,
+      # the model of the one other provider that has a key; else +chosen+.
+      def stand_in(chosen)
+        return chosen unless @unchosen && !keyed?(chosen.first)
+
+        other, *more = keyed_providers
+        return chosen unless other && more.empty?
+
+        [other, @config.catalog.default_id(other).to_s, nil]
+      end
+
+      def say_stand_in(from, to)
+        say("#{from.first} has no API key, so #{to[0]}/#{to[1]} is used. /model chooses another.")
+      end
+
+      # Whether it is for the user to choose: no model was named, +provider+
+      # has no key and several others have one.
+      def several?(provider) = !!@unchosen && !keyed?(provider) && keyed_providers.size > 1
+
+      # What the screen says of a +provider+ without a key, and how to give one.
+      def no_key(provider)
+        variable = Config::KEY_VARIABLES[provider]
+        ways = if variable
+                 "Set #{variable} and start again, or save the key in #{@config.shown("auth.json")}, " \
+                   "or add a provider of your own to #{@config.shown("models.json")}."
+               else
+                 "Save it as apiKey of #{provider} in #{@config.shown("models.json")}, " \
+                   "or in #{@config.shown("auth.json")}."
+               end
+        "No API key for #{provider} yet. #{ways} Guide: docs/guide/first-start.md"
+      end
+
+      def choose_one(provider)
+        "No API key for #{provider} yet. Choose a model of a provider that has one."
       end
 
       # What the catalog says of +chosen+, nil of a provider it knows nothing
@@ -166,6 +205,9 @@ module TLRuby
 
       def providers = @config.catalog.providers
 
+      # Those that have a key and a model to start with.
+      def keyed_providers = providers.select { |name| keyed?(name) && @config.catalog.default_id(name) }
+
       # The spec of +chosen+ when the catalog lists it.
       def listed(chosen)
         found = spec(chosen)
@@ -212,11 +254,19 @@ module TLRuby
         return [found.provider, found.id, suffix] if found
 
         guessed = MODEL_NAMES.find { |_, pattern| pattern.match?(model) }&.first || fallback
-        unless guessed
-          raise Refused, "Cannot tell which provider serves \"#{model}\". Write it as anthropic/#{model} or " \
-                         "openai/#{model}, or add --provider."
-        end
-        named(model, guessed, suffix)
+        return named(model, guessed, suffix) if guessed
+        raise Refused, unknown_provider(model) if model.include?("/")
+
+        raise Refused, "Cannot tell which provider serves \"#{model}\". Write it as anthropic/#{model} or " \
+                       "openai/#{model}, or add --provider."
+      end
+
+      # Of a name whose part before the "/" is no provider that is known.
+      def unknown_provider(model)
+        *others, last = providers
+        "Unknown provider \"#{model[%r{\A[^/]*}]}\". tlruby knows #{others.join(", ")} and #{last}. " \
+          "Add a new one to #{@config.shown("models.json")} (guide: docs/guide/models.md), " \
+          "or add --provider if the \"/\" is part of the model's name."
       end
 
       # The listed model that +name+ means, or nil. A name of several providers

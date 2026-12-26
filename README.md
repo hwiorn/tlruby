@@ -77,6 +77,9 @@ ln -s /path/to/tlruby/bin/tlruby ~/.local/bin/pi
 To use OpenAI, set `OPENAI_API_KEY` and start with
 `tlruby --model openai/gpt-6.2-sol`.
 
+For other ways to give a key, and for a provider such as OpenRouter, see
+[First start](docs/guide/first-start.md).
+
 For one answer without the full screen:
 
 ```sh
@@ -116,6 +119,7 @@ See [Editor integration](docs/guide/editor-integration.md).
 
 | Page | What it covers |
 |---|---|
+| [First start](docs/guide/first-start.md) | Keys, a provider of your own, the first model |
 | [Using tlruby](docs/guide/usage.md) | Ways to run it, commands, tools, `!`, paste, options |
 | [Keys](docs/guide/keys.md) | Every key, and `keybindings.json` |
 | [The full screen](docs/guide/screen.md) | Scrolling, search, mouse, copy, status lines |

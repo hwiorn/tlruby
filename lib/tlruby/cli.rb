@@ -122,16 +122,26 @@ module TLRuby
         # With a session still to be chosen, the name is for the chosen one.
         session.rename(name) if name && !choosing?
         chosen = choice.model(session.model)
+        # A screen opens without a key, so there the model of another provider
+        # may stand in.
+        if @notices
+          other = choice.stand_in(chosen)
+          choice.say_stand_in(chosen, other) unless other == chosen
+          chosen = other
+        end
         provider, = chosen
-        # The screen is not opened only to fail at the first message.
+        # A key command is run at the start only when a message may follow.
         needed = !@notices.nil? || !prompts.empty?
         spec = choice.spec(chosen)
         choice.say("Warning: #{spec.note}") if spec&.note
         connection = choice.connection(provider, keyed: needed, model: spec)
         @reporter.log.session_id = session.id
         if needed && !connection.key
-          choice.say(choice.missing_key(provider))
-          return 1
+          unless @notices
+            choice.say(choice.missing_key(provider))
+            return 1
+          end
+          choice.say(choice.several?(provider) ? choice.choose_one(provider) : choice.no_key(provider))
         end
 
         asker = ->(question, call) { @app&.ask(question, call) || false } if @notices

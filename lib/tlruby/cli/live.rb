@@ -40,6 +40,8 @@ module TLRuby
         @model = TUI::Pickers::Model.new(provider, id)
         @spec = setup.spec
         @key_source = key_source
+        # What auth.json and models.json held when a key was last looked for.
+        @looked = config.keys_stamp
         @instructions = instructions
         @client = kernel.service("llm") #: Modes::Print::_Provided
         @thinking = setup.thinking
@@ -80,6 +82,32 @@ module TLRuby
         @reporter&.log&.session_id = session.id
         [session, history, agent]
       end
+
+      # Whether the model in use was given a key.
+      def keyed? = !@key_source.nil?
+
+      # Whether a message can be sent. Without a key, the files that hold keys
+      # are looked into again, but only when one was saved since the last look,
+      # so that no key command runs again for nothing.
+      def ready?
+        return true if keyed?
+
+        reread
+        return false if @looked == @config.keys_stamp
+
+        @looked = @config.keys_stamp
+        find_key
+      end
+
+      # Reads auth.json and models.json again while there is no key.
+      def reread
+        @config.reread_keys.each { |text| @notice.call(text) } unless keyed?
+      end
+
+      # Whether it is for the user to choose among providers that have a key.
+      def several? = !keyed? && @choice.several?(@model.provider)
+
+      def no_key = @choice.no_key(@model.provider)
 
       # The models of the providers that have a key.
       def models
@@ -214,10 +242,34 @@ module TLRuby
         connection = @choice.connection(provider, keyed: true, model: spec)
         raise Refused, @choice.missing_key(provider) unless connection.key
 
+        [spec, client_of(provider, spec, connection), connection]
+      end
+
+      def client_of(provider, spec, connection)
         clients = @kernel.service("llm_clients") #: LLM::Clients
-        client = clients.build(provider: provider, api: connection.api, key: connection.key,
-                               base_url: connection.base_url, images: !spec || spec.images?) #: Modes::Print::_Provided
-        [spec, client, connection]
+        clients.build(provider: provider, api: connection.api, key: connection.key.to_s,
+                      base_url: connection.base_url, images: !spec || spec.images?) #: Modes::Print::_Provided
+      end
+
+      # Takes the key that is there now, for the model in use or, for a user who
+      # named none, for the model of the one other provider that has a key.
+      def find_key
+        from = [@model.provider, @model.id, nil] #: [String, String, String?]
+        to = @choice.stand_in(from)
+        provider, id = to
+        spec = @config.catalog.model(provider, id.to_s)
+        connection = @choice.connection(provider, keyed: true, model: spec)
+        return false unless connection.key
+
+        client = client_of(provider, spec, connection)
+        stands_in = to != from
+        @choice.say_stand_in(from, to) if stands_in
+        model = TUI::Pickers::Model.new(provider, id.to_s)
+        level = stands_in ? level_for(spec, connection) : @thinking
+        Fiber.blocking { take(model, spec, client, level, connection.key_source) }
+        change
+        @session.change_model(provider: provider, model: id.to_s, thinking: @thinking) if stands_in
+        true
       end
 
       def level_for(spec, connection)
@@ -254,6 +306,9 @@ module TLRuby
         return unless provider && id && !(@choosing && @args.model)
 
         unless @config.catalog.providers.include?(provider) && @choice.keyed?(provider)
+          # The model in use is kept without a word.
+          return if provider == @model.provider && id == @model.id
+
           @notice.call("warning: the session used #{provider}/#{id}, which tlruby cannot use, " \
                        "so #{@model.id} is kept")
           return

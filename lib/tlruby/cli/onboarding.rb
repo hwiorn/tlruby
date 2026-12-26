@@ -15,7 +15,7 @@ module TLRuby
       def self.profile(args, home:, env:, input:, screen:, say:)
         chosen = chosen_profile(args, home, env)
         chosen.notices.each { say.puts("Warning: #{it}") }
-        here(home, env, input, screen).prepare(chosen).each { say.puts(it) }
+        here(args, home, env, input, screen).prepare(chosen).each { say.puts(it) }
         chosen
       rescue Profile::Refused, FolderImport::Refused => error
         raise Refused, error.message
@@ -23,7 +23,7 @@ module TLRuby
 
       # --import-pi: returns the exit status. Raises CLI::Refused.
       def self.command(args, home:, env:, input:, out:, screen:)
-        lines, complete = here(home, env, input, screen).import(chosen_profile(args, home, env))
+        lines, complete = here(args, home, env, input, screen).import(chosen_profile(args, home, env))
         lines.each { out.puts(it) }
         complete ? 0 : 1
       rescue Profile::Refused, FolderImport::Refused => error
@@ -34,8 +34,9 @@ module TLRuby
         Profile.select(home: home, env: env, option: args.profile, cwd: Dir.pwd)
       end
 
-      def self.here(home, env, input, screen)
-        new(home: home, cwd: Dir.pwd, env: env, asker: (screen_asker(home, env, input) if screen))
+      def self.here(args, home, env, input, screen)
+        new(home: home, cwd: Dir.pwd, env: env, asker: (screen_asker(home, env, input) if screen),
+            verbose: args.verbose?)
       end
 
       def self.screen_asker(home, env, input)
@@ -49,12 +50,14 @@ module TLRuby
       end
 
       # +asker+ opens the screen with the keys of a folder and yields an
-      # object that asks; nil where there is no screen.
-      def initialize(home:, cwd:, env:, asker:)
+      # object that asks; nil where there is no screen. With +verbose+ every
+      # item of an import is told.
+      def initialize(home:, cwd:, env:, asker:, verbose: false)
         @home = home
         @cwd = cwd
         @env = env
         @asker = asker
+        @verbose = verbose
       end
 
       # What a start needs before the settings are read: the profile's folder,
@@ -78,7 +81,8 @@ module TLRuby
           report = take(asking, importer(source, folder, :pi))
           next [["Nothing was imported."], true] unless report
 
-          [[*report.lines, (FolderImport.answered(folder) if profile.default?)].compact, report.complete?]
+          [[*report.lines(all: @verbose), (FolderImport.answered(folder) if profile.default?)].compact,
+           report.complete?]
         end
       end
 
@@ -103,7 +107,7 @@ module TLRuby
         ask(folder.to_s) do |asking|
           wanted = asking.yes?("Import from Pi's folder #{Profile.shown(source.to_s, @home)}?")
           report = take(asking, importer(source.to_s, folder.to_s, :pi)) if wanted
-          lines = report ? report.lines : [] #: Array[String]
+          lines = report ? report.lines(all: @verbose) : [] #: Array[String]
           [*lines, FolderImport.answered(folder.to_s)].compact
         end
       end
@@ -117,7 +121,7 @@ module TLRuby
           kind = from || asking.choose("Start #{profile.name} with", starts) || declined(profile)
           report = nil #: FolderImport::Report?
           profile.create { |staging| report = fill(asking, profile, staging, kind) unless kind == :empty }
-          report ? report.lines : []
+          report ? report.lines(all: @verbose) : []
         end
       end
 
@@ -136,8 +140,9 @@ module TLRuby
         report = take(asking, importer(source, staging, kind == :pi ? :pi : :profile)) || declined(profile)
         return report if report.complete?
 
-        raise Profile::Refused,
-              ["Profile #{profile.name} was not made: not all of it could be copied.", *report.lines].join("\n")
+        lines = ["Profile #{profile.name} was not made: not all of it could be copied.",
+                 *report.lines(all: @verbose)]
+        raise Profile::Refused, lines.join("\n")
       end
 
       def declined(profile) = raise(Profile::Refused, "Profile #{profile.name} was not made.")

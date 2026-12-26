@@ -46,6 +46,13 @@ module TLRuby
       "extensions" => "Pi's TypeScript extensions are not imported", "themes" => "themes are not imported",
       "mcp.json" => "MCP servers are not imported", "mods" => "mods are not imported"
     }.freeze
+    # The settings Pi keeps for itself: what it has shown, what it counts and how
+    # it installs. Nobody would miss one in tlruby.
+    PI_OWN = %w[$schema lastChangelogVersion radiusIntroShown extensionChangelogVersions collapseChangelog
+                enableAnalytics enableInstallTelemetry trackingId deviceId selfUpdateCommand npmCommand].freeze
+    # The kinds of which many are taken, by how their names begin: they are told
+    # as a count.
+    COUNTED = { "settings.json " => "setting", "skills/" => "skill", "prompts/" => "prompt template" }.freeze
     # A link may not bring these in as something else: they hold keys or talk.
     PRIVATE = %w[auth.json models.json settings.json sessions].freeze
     CONTROL = /[\p{Cc}\u202A-\u202E\u2066-\u2069]/
@@ -105,6 +112,7 @@ module TLRuby
       def initialize
         @taken = [] #: Array[Item]
         @skipped = [] #: Array[Item]
+        @passed_over = [] #: Array[Item]
         @complete = true
       end
 
@@ -119,15 +127,45 @@ module TLRuby
         @skipped << Item.new(name: Profile.printable(name), reason: reason)
       end
 
+      # A setting of Pi's own, which only all the lines name.
+      def pass_over(name)
+        @passed_over << Item.new(name: Profile.printable(name), reason: "only Pi has a use for it")
+      end
+
       def stop(name, reason)
         @complete = false
         skip(name, reason)
       end
 
-      def lines
+      # What to say of the import: the many of a kind as a count, and what was
+      # skipped by name, one line for each kind and reason. With +all+, one line
+      # for every item.
+      def lines(all: false)
+        return [*counted, *named] unless all
+
         [*taken.map { |item| "Imported: #{item.name}" },
-         *skipped.map { |item| "Skipped: #{item.name}: #{item.reason}" }]
+         *[*skipped, *@passed_over].map { |item| "Skipped: #{item.name}: #{item.reason}" }]
       end
+
+      private
+
+      def counted
+        taken.map(&:name).group_by { |name| kind_of(name) }.map do |kind, names|
+          word = COUNTED[kind]
+          next "Imported: #{kind}" unless word
+
+          "Imported: #{names.size} #{word}#{"s" unless names.size == 1}"
+        end
+      end
+
+      def named
+        skipped.group_by { |item| [kind_of(item.name), item.reason] }.map do |(_, reason), items|
+          "Skipped: #{items.map(&:name).join(", ")}: #{reason}"
+        end
+      end
+
+      # How +name+ begins when its kind has many, else the name itself.
+      def kind_of(name) = COUNTED.keys.find { |start| name.start_with?(start) } || name
     end
 
     # Pi's folder: what PI_CODING_AGENT_DIR names, else ~/.pi/agent; nil when
@@ -433,6 +471,10 @@ module TLRuby
 
     def new_settings(theirs, mine, report)
       theirs.filter_map do |key, value|
+        if @kind == :pi && PI_OWN.include?(key)
+          report.pass_over("settings.json #{key}")
+          next
+        end
         reason = mine.key?(key) ? "tlruby already has it" : refusal(key, value)
         next [key, without_secrets(key, value, report)] unless reason
 

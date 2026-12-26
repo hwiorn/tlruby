@@ -10,7 +10,7 @@ module TLRuby
 
       # /compact: at once, or after the run that is going on.
       def compact(instructions)
-        return unless @agent
+        return unless @agent && sendable?
 
         @summary_asked = [instructions]
         return notice(SUMMARY_LATER) if @running

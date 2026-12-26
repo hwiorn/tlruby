@@ -1481,6 +1481,25 @@ class TUIEndToEndTest < Minitest::Test
     end
   end
 
+  def test_a_paused_session_without_a_key_keeps_its_pause_and_asks_nothing
+    with_kept_folders do |home, project|
+      stop_for_billing(home, project)
+      options = { home: home, project: project, args: ["--continue"] }
+      with_screen(env: { "ANTHROPIC_API_KEY" => nil }, **options) do |screen, server|
+        ready(screen)
+        screen.wait_for("No API key for anthropic yet.")
+        refute_includes screen.output, "Go on from where it stopped?"
+        quit(screen)
+        assert_empty server.requests
+      end
+      with_screen(**options) do |screen, _server|
+        screen.wait_for("Go on from where it stopped?", "the pause was forgotten")
+        screen.type("n")
+        quit(screen)
+      end
+    end
+  end
+
   def test_looking_at_a_paused_session_asks_nothing_and_shows_no_record_and_choosing_it_with_r_asks
     with_kept_folders do |home, project|
       stop_for_billing(home, project)
@@ -1831,7 +1850,7 @@ class TUIEndToEndTest < Minitest::Test
         screen.type(DOWN)
         screen.key(:enter)
         ready(screen)
-        screen.wait_for("Imported: settings.json defaultModel")
+        screen.wait_for("Imported: 1 setting")
         ask(screen, "hi")
         answered(screen, "ok")
 
@@ -1920,11 +1939,26 @@ class TUIEndToEndTest < Minitest::Test
         screen.key(:enter)
 
         assert_equal 0, left(screen)
-        assert_includes screen.output, "Imported: settings.json defaultModel"
+        assert_includes screen.output, "Imported: 1 setting"
+        refute_includes screen.output, "Imported: settings.json defaultModel"
         assert_empty server.requests
       end
       assert_path_exists File.join(home, ".tlruby", "agent", "settings.json")
       refute_path_exists File.join(home, ".tlruby", "agent", "auth.json")
+    end
+  end
+
+  def test_import_pi_with_verbose_lists_every_item
+    with_pi_folder do |home, project|
+      with_screen(args: ["--import-pi", "--verbose"], home: home, project: project) do |screen, _server|
+        screen.wait_for("[x] settings", "--import-pi did not ask what to take")
+        screen.key(:enter)
+        screen.wait_for("Import sessions too?")
+        screen.key(:enter)
+
+        assert_equal 0, left(screen)
+        assert_includes screen.output, "Imported: settings.json defaultModel"
+      end
     end
   end
 
