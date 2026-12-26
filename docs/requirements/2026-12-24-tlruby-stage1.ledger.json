@@ -8814,6 +8814,93 @@
       ]
     },
     {
+      "id": "REQ-TUI-16",
+      "title": "명령과 스킬을 고를 때 설명이 함께 나온다",
+      "level": "L2",
+      "origin": "user_confirmed",
+      "source_ref": "docs/interviews/2026-12-24-tlruby-design.md#명령과-스킬의-설명",
+      "observation": {
+        "given": "명령, 스킬, 템플릿이 있다",
+        "when": "/를 입력하거나 /skills를 열고 하나를 고른다",
+        "then": "줄마다 짧은 설명이 있고, 고른 것은 전체 설명을 세 줄까지 줄바꿈해 보이며 종류와 파일, 부르는 방법이 함께 나온다"
+      },
+      "rows": [
+        {
+          "lens": "input_classes",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/explanations_test.rb",
+            "cases": [
+              "짧은 설명",
+              "세 줄이 넘는 설명",
+              "한글 설명",
+              "설명이 없는 스킬",
+              "설명이 없는 템플릿"
+            ]
+          }
+        },
+        {
+          "lens": "state_order",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/explanations_test.rb",
+            "cases": [
+              "목록에서 위아래로 움직임",
+              "글자를 더 쳐서 목록이 줄어듦",
+              "좁은 창",
+              "낮은 창"
+            ]
+          }
+        },
+        {
+          "lens": "dependency_failure",
+          "closure": {
+            "kind": "out_of_scope",
+            "reason": "이미 읽은 스킬과 템플릿만 보이며 새로 읽는 것이 없다"
+          }
+        },
+        {
+          "lens": "trust_boundary",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/explanations_test.rb",
+            "cases": [
+              "설명 안의 제어 문자가 화면에서 실행되지 않음"
+            ]
+          }
+        },
+        {
+          "lens": "cost",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/explanations_test.rb",
+            "cases": [
+              "고른 것 하나의 설명만 줄바꿈함"
+            ]
+          }
+        },
+        {
+          "lens": "observability",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/explanations_test.rb",
+            "cases": [
+              "기본 명령인지 스킬인지 템플릿인지 보인다"
+            ]
+          }
+        },
+        {
+          "lens": "reach",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/command_names_test.rb",
+            "depth": "e2e",
+            "environment": "가짜 LLM 서버와 PTY에서 실제 exe/tlruby 실행"
+          }
+        }
+      ]
+    },
+    {
       "id": "REQ-TYPE-1",
       "title": "모든 코드에 RBS 서명이 있다",
       "level": "L1",
@@ -9067,7 +9154,8 @@
     "docs/requirements/2026-12-26-tlruby-diff-view.allium",
     "docs/requirements/2026-12-26-tlruby-delivery.allium",
     "docs/requirements/2026-12-26-tlruby-command-names.allium",
-    "docs/requirements/2026-12-26-tlruby-npm.allium"
+    "docs/requirements/2026-12-26-tlruby-npm.allium",
+    "docs/requirements/2026-12-26-tlruby-explanations.allium"
   ],
   "approvals": [
     {
