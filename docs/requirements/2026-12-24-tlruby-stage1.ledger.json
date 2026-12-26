@@ -1490,6 +1490,102 @@
       ]
     },
     {
+      "id": "REQ-DIST-1",
+      "title": "npm이나 npx로 설치하면 설치된 Ruby로 실행된다",
+      "level": "L2",
+      "origin": "user_confirmed",
+      "source_ref": "docs/interviews/2026-12-24-tlruby-design.md#npm-설치",
+      "observation": {
+        "given": "컴퓨터에 Ruby 3.3 이상이 있고 tlruby gem은 없다",
+        "when": "npx tlruby를 실행하거나 npm으로 설치한 tlruby를 실행한다",
+        "then": "npm 꾸러미에 든 gem을 처음 한 번 tlruby만의 폴더에 설치한다고 알리고 설치한 뒤 그 Ruby로 실행하며, 인자와 화면, 종료 코드가 gem으로 설치한 것과 같고, 맞는 Ruby가 없으면 무엇이 필요하고 어떻게 설치하는지 알려 주고 끝난다"
+      },
+      "rows": [
+        {
+          "lens": "input_classes",
+          "closure": {
+            "kind": "test",
+            "ref": "test/npm_package_test.rb",
+            "cases": [
+              "인자 없음",
+              "빈칸과 한글이 있는 인자",
+              "경로에 빈칸이 있는 폴더",
+              "표준 입력으로 넘긴 글"
+            ]
+          }
+        },
+        {
+          "lens": "state_order",
+          "closure": {
+            "kind": "test",
+            "ref": "test/npm_package_test.rb",
+            "cases": [
+              "처음 실행",
+              "두 번째 실행",
+              "꾸러미를 새 버전으로 올림",
+              "Ruby를 다른 버전으로 바꿈",
+              "첫 실행 둘이 동시에 시작됨",
+              "설치 도중에 끊긴 뒤 다시 실행"
+            ]
+          }
+        },
+        {
+          "lens": "dependency_failure",
+          "closure": {
+            "kind": "test",
+            "ref": "test/npm_package_test.rb",
+            "cases": [
+              "Ruby가 없음",
+              "Ruby가 3.3보다 낮음",
+              "네트워크가 없어 딸린 gem을 받지 못함",
+              "설치할 폴더에 쓸 수 없음"
+            ]
+          }
+        },
+        {
+          "lens": "trust_boundary",
+          "closure": {
+            "kind": "test",
+            "ref": "test/npm_package_test.rb",
+            "cases": [
+              "실행한 프로젝트 폴더의 Gemfile과 RUBYOPT가 설치에 쓰이지 않음",
+              "npm 설치 때 스크립트를 실행하지 않음",
+              "사용자의 gem 폴더를 바꾸지 않음"
+            ]
+          }
+        },
+        {
+          "lens": "cost",
+          "closure": {
+            "kind": "test",
+            "ref": "test/npm_package_test.rb",
+            "cases": [
+              "두 번째 실행부터 더 걸리는 시간이 200ms 이하"
+            ]
+          }
+        },
+        {
+          "lens": "observability",
+          "closure": {
+            "kind": "test",
+            "ref": "test/npm_package_test.rb",
+            "cases": [
+              "무엇을 어디에 설치하는지 한 줄로 알리고 실패하면 gem의 오류를 보여 준다"
+            ]
+          }
+        },
+        {
+          "lens": "reach",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/npm_test.rb",
+            "depth": "e2e",
+            "environment": "npm pack으로 만든 꾸러미를 임시 HOME에 설치해 실제 node와 ruby로 실행"
+          }
+        }
+      ]
+    },
+    {
       "id": "REQ-DOC-1",
       "title": "출처와 사용법을 문서로 제공한다",
       "level": "L1",
@@ -8967,7 +9063,8 @@
     "docs/requirements/2026-12-26-tlruby-builtin-skills.allium",
     "docs/requirements/2026-12-26-tlruby-diff-view.allium",
     "docs/requirements/2026-12-26-tlruby-delivery.allium",
-    "docs/requirements/2026-12-26-tlruby-command-names.allium"
+    "docs/requirements/2026-12-26-tlruby-command-names.allium",
+    "docs/requirements/2026-12-26-tlruby-npm.allium"
   ],
   "approvals": [
     {
