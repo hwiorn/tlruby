@@ -5,9 +5,11 @@ module TLRuby
     class FirstRun
       NOTICE: String
 
+      @folder: String?
       @path: String?
 
-      def initialize: (String? folder) -> void
+      def initialize: (String? folder, ?String name) -> void
+      def about: (Array[String] subject) -> FirstRun
       def due?: () -> bool
       def record: () -> String?
     end

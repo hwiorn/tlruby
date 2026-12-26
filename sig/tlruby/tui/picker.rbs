@@ -65,6 +65,7 @@ module TLRuby
                        ?finder: _Matcher?) -> void
       def items: () -> Array[Item]
       def selected: () -> Item?
+      def said?: (String text) -> bool
       def add: (Array[Item] items) -> void
       def replace: (Array[Item] items) -> void
       def select: (untyped value) -> bool # untyped: as Item#value

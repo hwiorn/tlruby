@@ -187,7 +187,7 @@ module TLRuby
     # What to say of the templates "/name" does not run.
     def shadowed(taken:)
       @templates.filter_map do |template|
-        CommandNames.note("prompt template", CommandNames::PROMPT, template.name, taken)
+        CommandNames.note("prompt template", CommandNames::PROMPT, template.name, template.path, taken)
       end
     end
 

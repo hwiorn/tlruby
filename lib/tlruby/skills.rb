@@ -298,7 +298,7 @@ module TLRuby
       @skills.filter_map do |skill|
         next if skill.state == SkillSettings::OFF || skill.origin == :builtin
 
-        CommandNames.note("skill", COMMAND, skill.name, taken)
+        CommandNames.note("skill", COMMAND, skill.name, skill.path, taken)
       end
     end
 

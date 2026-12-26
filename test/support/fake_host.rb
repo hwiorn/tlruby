@@ -8,6 +8,8 @@ require "tlruby/tui/builtin_commands"
 require "tlruby/tui/pickers"
 
 class FakeHost
+  def clash_report = nil
+
   attr_reader :calls, :notices, :opened
   # +about+ is what /status and /usage are told of the program, +limit_notice+
   # what /usage is told of a usage limit that is waited out, +profile+ the name

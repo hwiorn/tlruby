@@ -33,6 +33,8 @@ module TLRuby
       def about: () -> BuiltinCommands::About?
       # What /usage says of a usage limit that is waited out, or nil.
       def limit_notice: () -> String?
+      # What /status says of the clashes of names there are, or nil.
+      def clash_report: () -> String?
       # Whether a reply of +usage+ by this model truly cost nothing.
       def free_reply?: (String provider, String id, LLM::Usage usage) -> boolish
       def quit: () -> void

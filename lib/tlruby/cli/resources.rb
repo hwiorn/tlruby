@@ -43,6 +43,11 @@ module TLRuby
 
       def skills_off? = @args.no_skills?
 
+      # Whether the file at +path+ is a trusted project's and not the user's own.
+      def project?(path)
+        @trusted && project_places.any? { |place| path == place || path.start_with?("#{place}/") }
+      end
+
       # Takes the user's answer about #question, which is kept, and reads again.
       def answer(yes)
         found = trust.resolve(@cwd, skills: @config.skill_settings) { yes }
@@ -85,6 +90,13 @@ module TLRuby
       private
 
       def trust = ProjectTrust.new(home: @home, agent_dir: @agent_dir)
+
+      # Where a project's skills and prompt templates are read from.
+      def project_places
+        settings = @config.skill_settings
+        skills = ResourceFiles.project_skill_folders(@cwd, @home, claude: settings.claude_folder).map(&:first)
+        [*skills, ResourceFiles.project_prompt_folder(@cwd), *settings.project_paths]
+      end
 
       # Without a screen a folder that was refused before is named too, as
       # nothing else would tell why its skills are missing.
