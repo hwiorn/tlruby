@@ -14,6 +14,8 @@ module TLRuby
       # Whether --no-skills turned them off for this run.
       def skills_off? = @resources.skills_off?
 
+      def project?(path) = @resources.project?(path)
+
       # Keeps the answer, takes up what it allows and returns what is to be said.
       def answer_trust(yes)
         notices = Fiber.blocking { @resources.answer(yes) }

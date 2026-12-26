@@ -55,10 +55,6 @@ module TLRuby
 
       @appearance: Appearance
       @answers: OscAnswer
-      @asked_at: Float
-      @awaited_until: Float
-      @checks: Integer
-      @keyed: bool
       @replaying: bool
 
       @cwd: String

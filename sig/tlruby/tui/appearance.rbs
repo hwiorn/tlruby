@@ -12,6 +12,7 @@ module TLRuby
       @how: Symbol?
 
       attr_reader name: String
+      attr_reader how: Symbol?
 
       def initialize: (Motion motion, ?Theme::Choice choice) -> void
       def heard: (Symbol ground, Symbol how) -> void

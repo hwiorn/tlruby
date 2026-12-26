@@ -29,6 +29,7 @@ module TLRuby
       def reopen: (Editor editor) -> Picker?
       def dismiss: (Editor editor) -> :handled
       def confirm: (Editor editor, Picker picker) -> outcome
+      def typed_in_full?: (Editor editor, Picker picker) -> bool
       def apply: (Editor editor, Picker picker) -> :handled
       def before_cursor: (Editor editor) -> String?
       def list: (String? before) -> Picker?

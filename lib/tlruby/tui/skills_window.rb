@@ -137,6 +137,11 @@ module TLRuby
         picker
       end
 
+      def explained(current)
+        told = about(current)
+        Explanation.rows(told, @width, said: @picker.said?(told.text))
+      end
+
       # The list and, where +room+ has rows to spare beside it, what is told of
       # the chosen skill. There are as many as the most there were, so that the
       # input box stays where it is.
@@ -145,7 +150,7 @@ module TLRuby
         current = entry
         told = current && room - Explanation::ROWS >= LEAST
         listed = fitted(@picker, told ? room - Explanation::ROWS : room).rows
-        shown = told && current ? listed + Explanation.rows(about(current), @width) : listed
+        shown = told && current ? listed + explained(current) : listed
         @tallest = Cells.at_least(@tallest, told ? listed.size + Explanation::ROWS : listed.size)
         shown + Array.new(Cells.at_least(@tallest.clamp(0, room) - shown.size, 0)) { [] }
       end

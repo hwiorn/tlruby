@@ -3,7 +3,7 @@ PATH
   specs:
     tlruby (0.1.0)
       async (~> 2.46)
-      ratatui-rb (~> 0.4.0)
+      ratatui-rb (~> 0.4.1)
 
 GEM
   remote: https://rubygems.org/
@@ -64,15 +64,15 @@ GEM
     racc (1.8.1)
     rainbow (3.1.1)
     rake-compiler-dock (1.12.0)
-    ratatui-rb (0.4.0)
+    ratatui-rb (0.4.1)
       rb_sys (~> 0.9.97)
-    ratatui-rb (0.4.0-aarch64-linux-gnu)
-    ratatui-rb (0.4.0-aarch64-linux-musl)
-    ratatui-rb (0.4.0-arm-linux-gnueabihf)
-    ratatui-rb (0.4.0-arm64-darwin)
-    ratatui-rb (0.4.0-x86_64-darwin)
-    ratatui-rb (0.4.0-x86_64-linux-gnu)
-    ratatui-rb (0.4.0-x86_64-linux-musl)
+    ratatui-rb (0.4.1-aarch64-linux-gnu)
+    ratatui-rb (0.4.1-aarch64-linux-musl)
+    ratatui-rb (0.4.1-arm-linux-gnueabihf)
+    ratatui-rb (0.4.1-arm64-darwin)
+    ratatui-rb (0.4.1-x86_64-darwin)
+    ratatui-rb (0.4.1-x86_64-linux-gnu)
+    ratatui-rb (0.4.1-x86_64-linux-musl)
     rb-fsevent (0.11.2)
     rb-inotify (0.11.1)
       ffi (~> 1.0)
@@ -172,14 +172,14 @@ CHECKSUMS
   racc (1.8.1) sha256=4a7f6929691dbec8b5209a0b373bc2614882b55fc5d2e447a21aaa691303d62f
   rainbow (3.1.1) sha256=039491aa3a89f42efa1d6dec2fc4e62ede96eb6acd95e52f1ad581182b79bc6a
   rake-compiler-dock (1.12.0) sha256=f13205c2738f3d2053afcd03491a9e4541b22a59a0bfc53fc8bc883bd8188023
-  ratatui-rb (0.4.0) sha256=9e37a8bda9edfc920318102865cd2d666941de949ffb1e712abc2c10179d4934
-  ratatui-rb (0.4.0-aarch64-linux-gnu) sha256=619cd0e6affd1d35695f26bc97cade6c1a125becd7408339a4ab648c318b2ec0
-  ratatui-rb (0.4.0-aarch64-linux-musl) sha256=62ddac71381d0e2eff1dd0cd801a745428615c0aa05c52feddac36436737a3cc
-  ratatui-rb (0.4.0-arm-linux-gnueabihf) sha256=de361eab816e21d9894cfaafc54f133a15113d7b803f08101639899f044f95d2
-  ratatui-rb (0.4.0-arm64-darwin) sha256=59081f7880d7263f266979a9321d5e07d8b377836388f288b0c0632c99150346
-  ratatui-rb (0.4.0-x86_64-darwin) sha256=aa68538d9d5ba24b6dfea66b9a18ea93a9b1743924a6ff0d85ebbb7e007d2bc1
-  ratatui-rb (0.4.0-x86_64-linux-gnu) sha256=f6c2b508fa23820bb80f97599c02327f7a22c6b911ed25bb0c308a610ba7ebdc
-  ratatui-rb (0.4.0-x86_64-linux-musl) sha256=6ff59f187631466a60176b5be348fdb654ed280c0e96595ebc0dbd408c7b4ff1
+  ratatui-rb (0.4.1) sha256=d3759a0fdecaf232218aa5dddcd1c9700e1f1f8299fb2fb2c9ec449e9fb9dc35
+  ratatui-rb (0.4.1-aarch64-linux-gnu) sha256=ca7753e07e8956937858e11c5f7eed697615c79852a1f77f74df341215486d22
+  ratatui-rb (0.4.1-aarch64-linux-musl) sha256=644bbfb845c33146718e5a6745e2b44bd43d3fbf4d5778032f6474934d483a1b
+  ratatui-rb (0.4.1-arm-linux-gnueabihf) sha256=6984330b27b89c47e008d91a2dc9ffc6d66b5ddc135f5b39f65464fa96c8efcd
+  ratatui-rb (0.4.1-arm64-darwin) sha256=142ccc1a518fa951f4d7dd4d4feb07266754bcf2b4ee994460ad1a2ddedf5d09
+  ratatui-rb (0.4.1-x86_64-darwin) sha256=7e96aba74e004e057b9bebe5b6467fbc4607c0a991fe55224dce4173a5dce036
+  ratatui-rb (0.4.1-x86_64-linux-gnu) sha256=5083c96c7d5753e2b64ad82d34c8ca8eee36af88e1518c1551d038eba315a265
+  ratatui-rb (0.4.1-x86_64-linux-musl) sha256=a5c43eba05eb74fe93221f801bd1ae59b23705deddb9fcfaee4e8b0c566bb9a2
   rb-fsevent (0.11.2) sha256=43900b972e7301d6570f64b850a5aa67833ee7d87b458ee92805d56b7318aefe
   rb-inotify (0.11.1) sha256=a0a700441239b0ff18eb65e3866236cd78613d6b9f78fea1f9ac47a85e47be6e
   rb_sys (0.9.130) sha256=7d486d99c1da02635515deaf9860fc5aea90bb4ab2589b2deec7fdc7d3548615

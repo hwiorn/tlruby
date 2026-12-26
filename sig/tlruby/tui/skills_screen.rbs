@@ -3,11 +3,15 @@ module TLRuby
     # Skills and prompt templates on the screen.
     class App
       SKILLS_OFF: String
+      MOST_CLASHES: Integer
 
       @offered: Array[^() -> void]
-      @shadowed: Array[String]
+      @shadowed: Array[CommandNames::Clash]
+      @first_run: CLI::FirstRun?
+      @unrecorded: Array[CLI::FirstRun]
 
       def open_skills: () -> void
+      def clash_report: () -> String?
 
       private
 
@@ -20,7 +24,10 @@ module TLRuby
                   description: String, hint: String) -> (^() -> void)?
       def from_home: (String path) -> String
       def name_clashes: (PromptTemplates templates, Skills skills) -> void
-      def replacements: (PromptTemplates templates, Skills skills) -> Array[String]
+      def clashes: (PromptTemplates templates, Skills skills) -> Array[CommandNames::Clash]
+      def told: (CommandNames::Clash clash) -> CLI::FirstRun?
+      def record_clashes: () -> void
+      def replacements: (PromptTemplates templates, Skills skills) -> Array[CommandNames::Clash]
       def taken: () -> (^(String) -> bool)
       def long_only: () -> (^(String) -> bool)
       def expanded: (String marked) -> String?

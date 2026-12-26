@@ -6,6 +6,7 @@ require "fileutils"
 require "support/tui_session"
 require "tlruby/project_trust"
 require_relative "support/clocked_app"
+require "tlruby/cli/first_run"
 
 # REQ-SKILL-8: a built-in command, a prompt template, the user's skill and a
 # shipped skill can have one name. The first of these has "/name"; "/prompt:name"
@@ -469,8 +470,6 @@ class CommandNamesTest < Minitest::Test
       screen.wait_for("/tlruby:thinking")
       suggested(screen, "/tlruby:thinking lo", /→ low/)
       ask(screen, "/tlruby:thinking low")
-      # The first Enter took the level from the list.
-      screen.key(:enter)
       screen.wait_for("Thinking level: low", "the level did not change")
 
       assert_empty server.requests
@@ -605,5 +604,119 @@ class CommandNamesTest < Minitest::Test
       refute_includes screen.text, "is now"
       quit(screen)
     end
+  end
+
+  def test_a_clash_is_told_of_once_and_status_still_lists_it
+    template("model")
+    skill("status")
+    notes = ["/model is another command: run the prompt template model as /prompt:model",
+             "/status is another command: run the skill status as /skill:status"]
+
+    on_screen do |screen, *|
+      notes.each { |note| screen.wait_for("Warning: #{note}") }
+      quit(screen)
+    end
+    on_screen do |screen, *|
+      ready(screen)
+
+      refute_includes screen.text, "is another command"
+      ask(screen, "/status")
+      screen.wait_for("Name clashes:")
+      notes.each { |note| screen.wait_for(note) }
+      quit(screen)
+    end
+  end
+
+  def test_a_new_clash_and_one_with_another_file_are_told_of_again
+    skill("status")
+    on_screen do |screen, *|
+      screen.wait_for("run the skill status as /skill:status")
+      quit(screen)
+    end
+    FileUtils.rm_rf(File.join(agent, "skills", "status"))
+    skill("status", folder: File.join(@home, ".agents", "skills"))
+    template("model")
+
+    on_screen do |screen, *|
+      screen.wait_for("run the skill status as /skill:status", "the other file was not told of")
+      screen.wait_for("run the prompt template model as /prompt:model", "the new clash was not told of")
+      quit(screen)
+    end
+  end
+
+  def test_more_than_three_new_clashes_are_one_line_and_status_lists_each
+    %w[model hooks quit].each { |name| template(name) }
+    skill("status")
+
+    on_screen do |screen, *|
+      screen.wait_for("Warning: 4 new name clashes; /status lists them")
+
+      refute_includes screen.text, "is another command"
+      ask(screen, "/status")
+      screen.wait_for("run the skill status as /skill:status")
+      %w[model hooks quit].each { |name| screen.wait_for("run the prompt template #{name} as /prompt:#{name}") }
+      quit(screen)
+    end
+    on_screen do |screen, *|
+      ready(screen)
+
+      refute_includes screen.text, "name clashes"
+      quit(screen)
+    end
+  end
+
+  def test_a_trusted_project_replacing_a_command_is_said_at_every_start
+    template("usage", folder: theirs)
+    skill("name", folder: File.join(@repo, ".agents", "skills"))
+    trust
+
+    2.times do
+      on_screen do |screen, *|
+        screen.wait_for("/usage is now")
+        screen.wait_for("/name is now")
+        quit(screen)
+      end
+    end
+  end
+
+  def test_a_run_without_a_screen_marks_no_clash_as_shown
+    skill("status")
+
+    run_tlruby(lines: ["hello"])
+
+    refute_path_exists File.join(agent, "notes-shown")
+    on_screen do |screen, *|
+      screen.wait_for("run the skill status as /skill:status")
+      quit(screen)
+    end
+  end
+
+  def test_a_folder_that_cannot_be_written_has_the_clash_told_again_and_says_why
+    skill("status")
+    write(File.join(agent, "notes-shown"), "in the way")
+
+    2.times do
+      on_screen do |screen, *|
+        screen.wait_for("run the skill status as /skill:status")
+        screen.wait_for("could not record that this notice was shown")
+        quit(screen)
+      end
+    end
+  end
+
+  def test_each_note_is_kept_by_itself_and_per_profile_folder
+    folder = File.join(@dir, "one")
+    one = TLRuby::CLI::FirstRun.new(folder)
+    other = TLRuby::CLI::FirstRun.new(folder)
+    first = ["/status is another command", "/a/SKILL.md"]
+    second = ["/status is another command", "/b/SKILL.md"]
+
+    [one.about(first), other.about(second)].map { |note| Thread.new { note.record } }.each(&:join)
+
+    refute_predicate one.about(first), :due?
+    refute_predicate one.about(second), :due?
+    assert_predicate one, :due?, "the notice about tools is another one"
+    assert_predicate TLRuby::CLI::FirstRun.new(File.join(@dir, "two")).about(first), :due?
+    assert_includes TLRuby::CLI::FirstRun.new(nil).about(first).record, "HOME is not set"
   end
 end

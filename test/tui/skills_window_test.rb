@@ -351,7 +351,7 @@ class SkillsWindowTest < Minitest::Test
     assert_includes over.skills.expand("/skill:status", taken: taken), "Body of status."
     assert_equal ["skill:status"], over.skills.commands(taken: taken).map(&:first)
     assert_equal ["/status is another command: run the skill status as /skill:status"],
-                 over.skills.shadowed(taken: taken)
+                 over.skills.shadowed(taken: taken).map(&:text)
     assert_includes cursor_line(window(over)), "/skill:status"
   end
 

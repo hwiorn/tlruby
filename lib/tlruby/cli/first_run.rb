@@ -1,17 +1,25 @@
 # frozen_string_literal: true
 
+require "digest"
 require "fileutils"
 
 module TLRuby
   module CLI
     # Says once that tools run without asking, and keeps a file that says it
-    # did.
+    # did. Other notes that are said once are kept the same way.
     class FirstRun
       NOTICE = "tlruby runs tools without asking for approval: commands run and files change at once."
 
       # +folder+ is the profile's, nil when there is no HOME to keep the file in.
-      def initialize(folder)
-        @path = File.join(folder, "tools-notice-shown") if folder
+      def initialize(folder, name = "tools-notice-shown")
+        @folder = folder
+        @path = File.join(folder, name) if folder
+      end
+
+      # The same for a note about +subject+. Each has a file of its own, so that
+      # two programs at once lose none of each other's.
+      def about(subject)
+        FirstRun.new(@folder, File.join("notes-shown", Digest::SHA256.hexdigest(subject.join("\0"))))
       end
 
       def due?

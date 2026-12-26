@@ -8,7 +8,9 @@ require "tlruby/tui/builtin_commands"
 require "tlruby/tui/pickers"
 
 class FakeHost
-  # What /status and /usage show in a window, as [title, text].
+  def clash_report = nil
+
+  # +popups+ is what /status and /usage show in a window, as [title, text].
   attr_reader :calls, :notices, :opened, :popups
   # +about+ is what /status and /usage are told of the program, +limit_notice+
   # what /usage is told of a usage limit that is waited out, +profile+ the name

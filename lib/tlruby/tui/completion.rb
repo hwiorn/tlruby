@@ -65,7 +65,7 @@ module TLRuby
         listed = picker.rows
         about = picker.selected&.about
         told = about && listed.size + Explanation::ROWS <= room
-        shown = told && about ? listed + Explanation.rows(about, width) : listed
+        shown = told && about ? listed + Explanation.rows(about, width, said: picker.said?(about.text)) : listed
         @tallest = Cells.at_least(@tallest, told ? listed.size + Explanation::ROWS : listed.size)
         shown + Array.new(Cells.at_least(@tallest.clamp(0, room) - shown.size, 0)) { [] }
       end
@@ -106,9 +106,15 @@ module TLRuby
       end
 
       def confirm(editor, picker)
-        argument = @argument
+        sends = !@argument || typed_in_full?(editor, picker)
         apply(editor, picker)
-        argument ? :handled : :submit
+        sends ? :submit : :handled
+      end
+
+      # Whether what is typed is the chosen value and nothing follows it, so
+      # that Enter has nothing to complete and sends the line.
+      def typed_in_full?(editor, picker)
+        picker.selected&.value.to_s == @typed && editor.text == before_cursor(editor)
       end
 
       def apply(editor, picker)
@@ -139,7 +145,9 @@ module TLRuby
       end
 
       def shown(items, wanted)
-        picker = Picker.new(items, search: false, highlight: wanted, most: MOST)
+        # As in Pi, the value that is typed in full is the chosen one.
+        exact = items.index { |item| item.value.to_s == wanted }
+        picker = Picker.new(items, search: false, highlight: wanted, selected: exact || 0, most: MOST)
         picker.resize(@width, @height)
         picker
       end
