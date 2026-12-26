@@ -23,7 +23,7 @@ class SummaryLimitTest < Minitest::Test
   LONG = ("word " * 4_000).freeze
 
   def in_home(settings = SETTINGS, window: false)
-    Dir.mktmpdir("tlruby-limit") do |base|
+    ScreenFolder.make do |base|
       home = File.join(base, "home")
       project = File.join(base, "project")
       FileUtils.mkdir_p([File.join(home, ".tlruby/agent"), project])
@@ -413,7 +413,7 @@ class SummaryLimitTest < Minitest::Test
   end
 
   def test_pi_s_compaction_settings_are_imported
-    Dir.mktmpdir do |base|
+    ScreenFolder.make do |base|
       source = File.join(base, "pi")
       target = File.join(base, "tlruby")
       FileUtils.mkdir_p([source, target])

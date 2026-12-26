@@ -17,7 +17,7 @@ class FirstStartTest < Minitest::Test
   # A home and a project of this test's own, and the server. No key is in the
   # environment unless +env+ brings one.
   def with_world(*replies, env: {})
-    Dir.mktmpdir("tlruby-first-start") do |base|
+    ScreenFolder.make do |base|
       home = File.join(base, "home")
       project = File.join(base, "project")
       FileUtils.mkdir_p([home, project, File.join(project, ".git")])
@@ -83,8 +83,10 @@ class FirstStartTest < Minitest::Test
         told(screen, NO_KEY)
         ask(screen, "hello without a key")
 
-        screen.wait_until("the hint was not said again") { flat(screen).scan(NO_KEY).size == 2 }
-        assert_equal ["hello without a key"], screen.input_lines
+        # The notice may be drawn a frame before the box has its text back.
+        screen.wait_until("the hint was not said again, or the box did not keep the message") do
+          flat(screen).scan(NO_KEY).size == 2 && screen.input_lines == ["hello without a key"]
+        end
         quit(screen)
       end
       assert_empty world.server.requests

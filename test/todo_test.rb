@@ -117,7 +117,7 @@ class TodoTest < Minitest::Test
   end
 
   def test_a_reopened_session_has_the_same_list
-    Dir.mktmpdir("todo") do |folder|
+    ScreenFolder.make do |folder|
       session = TLRuby::Session::Store.create(folder, cwd: folder, warnings: StringIO.new)
       session.record(TLRuby::LLM::UserMessage.new(content: "do the three things"))
       written = Dir.children(folder)
@@ -139,7 +139,7 @@ class TodoTest < Minitest::Test
   end
 
   def test_a_branch_has_the_list_of_that_moment
-    Dir.mktmpdir("todo") do |folder|
+    ScreenFolder.make do |folder|
       session = TLRuby::Session::Store.create(folder, cwd: folder, warnings: StringIO.new)
       session.record(TLRuby::LLM::UserMessage.new(content: "first"))
       board = TLRuby::Todo::Board.new
@@ -174,7 +174,7 @@ class TodoTest < Minitest::Test
   end
 
   def test_the_list_works_in_a_session_that_is_not_saved
-    Dir.mktmpdir("todo") do |folder|
+    ScreenFolder.make do |folder|
       Dir.chdir(folder) do
         session = TLRuby::Session::Store.memory(cwd: folder)
         board = TLRuby::Todo::Board.new
@@ -571,7 +571,7 @@ class TodoWiringTest < Minitest::Test
   end
 
   def in_home(settings = nil, models: nil)
-    Dir.mktmpdir("tlruby-todo") do |home|
+    ScreenFolder.make do |home|
       agent = File.join(home, ".tlruby/agent")
       FileUtils.mkdir_p(agent)
       File.write(File.join(agent, "settings.json"), JSON.generate(settings)) if settings

@@ -568,7 +568,7 @@ class CompactionTest < Minitest::Test
   end
 
   def test_continues_from_a_session_pi_compacted
-    Dir.mktmpdir do |folder|
+    ScreenFolder.make do |folder|
       path = File.join(folder, "pi.jsonl")
       FileUtils.cp(PI_SESSION, path)
       store = Session::Store.open(path, cwd: "/work/project", warnings: StringIO.new)
@@ -611,7 +611,7 @@ class CompactionTest < Minitest::Test
       FakeLLM.reply(FakeLLM.tool_events(["t", "read", { "path" => "a.rb" }])) => "call a tool",
       FakeLLM.reply([FakeLLM.message_start], finish: :sever) => "Summarization failed"
     }
-    Dir.mktmpdir do |folder|
+    ScreenFolder.make do |folder|
       store = saved_session(folder)
       before = file_of(folder)
       failures.each do |reply, reason|
@@ -655,7 +655,7 @@ class CompactionTest < Minitest::Test
   end
 
   def test_a_cancelled_summary_leaves_the_conversation_as_it_was
-    Dir.mktmpdir do |folder|
+    ScreenFolder.make do |folder|
       store = saved_session(folder)
       before = file_of(folder)
       with_provider(FakeLLM.reply([FakeLLM.message_start], finish: :hang)) do |provider, server|
@@ -765,7 +765,7 @@ class CompactionTest < Minitest::Test
   end
 
   def test_a_session_still_opens_after_automatic_compaction_fails
-    Dir.mktmpdir do |folder|
+    ScreenFolder.make do |folder|
       store = saved_session(folder)
       overflow = said(stop: "error")
       overflow.error_message = "prompt is too long"
@@ -802,7 +802,7 @@ class CompactionWiringTest < Minitest::Test
 
   # Yields a home with these settings and, with +window+, a small window.
   def in_home(settings = {}, window: false)
-    Dir.mktmpdir("tlruby-compact") do |home|
+    ScreenFolder.make do |home|
       agent = File.join(home, ".tlruby/agent")
       FileUtils.mkdir_p(agent)
       File.write(File.join(agent, "settings.json"), JSON.generate(settings))

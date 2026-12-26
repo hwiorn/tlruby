@@ -30,7 +30,7 @@ class ExportReachTest < Minitest::Test
   end
 
   def test_export_from_the_command_line_needs_no_key_and_no_model
-    Dir.mktmpdir("tlruby-export") do |home|
+    ScreenFolder.make do |home|
       FakeLLM.run(text: "never asked") do |url, server|
         path = write_session(File.join(home, "talk.jsonl"), header(home), said("a1", nil, "user", "no key here"))
         env = FakeLLM.environment(url, home).merge("ANTHROPIC_API_KEY" => nil, "OPENAI_API_KEY" => nil)

@@ -20,7 +20,7 @@ class CommandNamesTest < Minitest::Test
   ENVIRONMENT = { "CLAUDE_CONFIG_DIR" => nil }.freeze
 
   def setup
-    @dir = File.realpath(Dir.mktmpdir("tlruby-names"))
+    @dir = ScreenFolder.make
     @home = File.join(@dir, "home")
     @repo = File.join(@dir, "repo")
     FileUtils.mkdir_p([agent, File.join(@repo, ".git")])
@@ -71,15 +71,6 @@ class CommandNamesTest < Minitest::Test
   # What the commands of a screen list for what is typed.
   def listed(commands, typed) = commands.suggest(typed).map(&:name)
 
-  # What the user said last, without the note tlruby puts behind it.
-  def said(request)
-    texts = request.json.fetch("messages").map do |message|
-      content = message.fetch("content")
-      content.is_a?(String) ? content : content.filter_map { |block| block["text"] }.join
-    end
-    texts.reject { |text| text.start_with?("<tlruby-note>") }.last
-  end
-
   def assert_skill(name, words, text)
     assert text.start_with?("<skill name=\"#{name}\" location="), text
     assert_includes text, "Steps of #{name}."
@@ -126,7 +117,7 @@ class CommandNamesTest < Minitest::Test
       ask(screen, "/prompt:status now")
       answered(screen, "one-done")
 
-      assert_equal "Template status now.", said(server.requests.last)
+      assert_equal "Template status now.", server.requests.last.last_said
       quit(screen)
     end
   end
@@ -146,7 +137,7 @@ class CommandNamesTest < Minitest::Test
       ask(screen, "/skill:status now")
       answered(screen, "one-done")
 
-      assert_skill("status", "now", said(server.requests.last))
+      assert_skill("status", "now", server.requests.last.last_said)
       quit(screen)
     end
   end
@@ -190,7 +181,7 @@ class CommandNamesTest < Minitest::Test
       ask(screen, "/skill:nothing go")
       answered(screen, "two-done")
 
-      assert_equal lines.first(2), server.requests.map { |request| said(request) }
+      assert_equal lines.first(2), server.requests.map(&:last_said)
       quit(screen)
     end
   end
@@ -225,7 +216,7 @@ class CommandNamesTest < Minitest::Test
       ask(screen, "/prompt:my review here")
       answered(screen, "one-done")
 
-      assert_equal "Mine here.", said(server.requests.last)
+      assert_equal "Mine here.", server.requests.last.last_said
       quit(screen)
     end
   end
@@ -246,7 +237,7 @@ class CommandNamesTest < Minitest::Test
       ask(screen, "/prompt:note")
       answered(screen, "two-done")
 
-      sent = server.requests.map { |request| said(request) }
+      sent = server.requests.map(&:last_said)
       assert_skill("pdf", "", sent.first)
       assert_equal "Template note.", sent.last
       quit(screen)
@@ -269,7 +260,7 @@ class CommandNamesTest < Minitest::Test
       screen.wait_for("Steering:")
       answered(screen, "three-done")
 
-      sent = server.requests.drop(1).map { |request| said(request) }
+      sent = server.requests.drop(1).map(&:last_said)
       assert_skill("status", "steer", sent.first)
       assert_equal "Template status follow.", sent.last
       quit(screen)
@@ -302,7 +293,7 @@ class CommandNamesTest < Minitest::Test
       ask(screen, "/skill:status now")
       answered(screen, "one-done")
 
-      assert_skill("status", "now", said(server.requests.last))
+      assert_skill("status", "now", server.requests.last.last_said)
       assert_equal 1, screen.text.scan(note).size, screen.text
       quit(screen)
     end
@@ -366,7 +357,7 @@ class CommandNamesTest < Minitest::Test
       ask(screen, "/quit now")
       answered(screen, "one-done")
 
-      assert_equal "/quit now", said(server.requests.last)
+      assert_equal "/quit now", server.requests.last.last_said
       quit(screen)
     end
   end
@@ -438,7 +429,7 @@ class CommandNamesTest < Minitest::Test
       ask(screen, "/copy this")
       answered(screen, "one-done")
 
-      assert_equal "Template copy this.", said(server.requests.last)
+      assert_equal "Template copy this.", server.requests.last.last_said
       assert_equal 1, screen.text.scan("/copy is now").size, screen.text
       quit(screen)
     end
@@ -453,7 +444,7 @@ class CommandNamesTest < Minitest::Test
       ask(screen, "/export now")
       answered(screen, "one-done")
 
-      assert_skill("export", "now", said(server.requests.last))
+      assert_skill("export", "now", server.requests.last.last_said)
       ask(screen, "/tlruby:export out.jsonl")
       screen.wait_until("the built-in command did not export") { File.exist?(File.join(@repo, "out.jsonl")) }
 
@@ -550,7 +541,7 @@ class CommandNamesTest < Minitest::Test
       ask(screen, "/copy now")
       answered(screen, "one-done")
 
-      assert_skill("copy", "now", said(server.requests.last))
+      assert_skill("copy", "now", server.requests.last.last_said)
       quit(screen)
     end
   end
