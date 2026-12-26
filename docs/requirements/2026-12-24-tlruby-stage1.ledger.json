@@ -1679,7 +1679,7 @@
       "observation": {
         "given": "gem을 만들었다",
         "when": "설치해서 문서를 본다",
-        "then": "NOTICE에 Pi, ruby_llm, acp-sdk 고지가 있고 README에 승인 없는 실행, pi 링크 만들기, ACP의 현재 한계가 적혀 있다"
+        "then": "NOTICE에 Pi, ruby_llm, acp-sdk 고지가 있고, README에 승인 없는 실행이, 안내 문서에 ACP의 현재 한계가 적혀 있다"
       },
       "rows": [
         {
@@ -9670,6 +9670,12 @@
       "approval": "SPECCHG-20261226-REPLACEABLE-COMMANDS",
       "ids": [
         "docs/requirements/2026-12-26-tlruby-command-names.allium"
+      ]
+    },
+    {
+      "approval": "SPECCHG-20261226-README-WITHOUT-PI",
+      "ids": [
+        "REQ-DOC-1"
       ]
     }
   ]
