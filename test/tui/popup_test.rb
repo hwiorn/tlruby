@@ -749,8 +749,8 @@ class PopupTest < Minitest::Test
     seen = frames("long_window")
     result = timing("frame with a window of 10000 rows", seen.fetch("times"))
 
-    assert_operator result.median, :<=, 8.0
-    assert_operator result.p95, :<=, 8.0
+    assert_time(result.median, :<=, 8.0)
+    assert_time(result.p95, :<=, 8.0)
     assert(seen.fetch("shown").any? { |row| row.include?("row 10000.") }, "the end of the window was never shown")
   end
 end

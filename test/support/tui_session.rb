@@ -67,6 +67,16 @@ module TUISession
     screen.wait_gone("╰")
   end
 
+  # Presses Esc +times+ times, each once the one before it has shown: a program
+  # that is behind reads keys sent together at once, and may lose one.
+  def close_levels(screen, times)
+    times.times do
+      before = screen.text
+      screen.key(:esc)
+      screen.wait_until("Esc changed nothing") { screen.text != before }
+    end
+  end
+
   # Waits for the first frame.
   def ready(screen, message = "the screen never opened")
     screen.wait_until(message) { screen.alternate? && screen.output.include?("───") }

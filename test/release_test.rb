@@ -395,7 +395,7 @@ class ReleaseWorkflowTest < Minitest::Test
       "curl -LO #{address}/#{ReleaseFiles::GEM_FILE}",
       "curl -LO #{address}/SHA256SUMS",
       "grep #{ReleaseFiles::GEM_FILE} SHA256SUMS | sha256sum -c",
-      "gem install ./#{ReleaseFiles::GEM_FILE}"
+      "gem install -E ./#{ReleaseFiles::GEM_FILE}"
     ]
 
     assert_empty commands - notes.lines(chomp: true), "commands the text of the release does not hold"

@@ -60,7 +60,7 @@ jobs:
           work=$(mktemp -d)
           mkdir "$work/home"
           cd "$work"
-          GEM_HOME="$work/gems" GEM_PATH="$work/gems" gem install --no-document "$files/tlruby-$version.gem"
+          GEM_HOME="$work/gems" GEM_PATH="$work/gems" gem install -E --no-document "$files/tlruby-$version.gem"
           said=$(GEM_HOME="$work/gems" GEM_PATH="$work/gems" "$work/gems/bin/tlruby" --version)
           test "$said" = "tlruby $version"
           said=$(HOME="$work/home" npx --yes --package="$files/tlruby-$version.tgz" tlruby --version)

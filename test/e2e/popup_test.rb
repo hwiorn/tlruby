@@ -96,7 +96,7 @@ class PopupE2eTest < Minitest::Test
         screen.wait_for("> parser", "the search text is gone")
         assert_match(/→ .*parser work/, screen.text)
         refute_includes screen.text, "Session:"
-        2.times { screen.key(:esc) }
+        close_levels(screen, 2)
         screen.wait_gone("Ctrl+T transcript")
         quit(screen)
       end
@@ -268,7 +268,7 @@ class PopupE2eTest < Minitest::Test
       close_window(screen)
       screen.wait_for("1. guard", "the list under the window is gone")
       refute_includes screen.text, "Plugin: guard"
-      2.times { screen.key(:esc) }
+      close_levels(screen, 2)
       screen.wait_until("the list never closed") { !screen.text.include?("All events") }
       quit(screen)
     end
