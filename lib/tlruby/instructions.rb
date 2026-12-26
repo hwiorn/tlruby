@@ -248,8 +248,9 @@ module TLRuby
         names.each do |name|
           path = File.join(folder, name)
           # Where the file system takes no note of case (macOS), AGENTS.MD opens
-          # the file AGENTS.md: what was said of it is not said again.
-          next if tried.any? { |other| other.casecmp?(path) && File.identical?(other, path) }
+          # the file AGENTS.md: what was said of it is not said again. Only the
+          # names are compared, as the folder may hold bytes that are no text.
+          next if tried.any? { |other| File.basename(other).casecmp?(name) && File.identical?(other, path) }
 
           tried << path
           entry = load(path, bound: bound, inside: inside, own: own)
