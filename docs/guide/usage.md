@@ -62,6 +62,7 @@ Type `/` to see them.
 | `/usage` | Tokens, cost and the room left in the context |
 | `/status` | Version, profile, model, key source, session and files in use |
 | `/copy` | Copy the last answer |
+| `/export [path]` | Save the conversation to an HTML or `.jsonl` file. See [Sessions](sessions.md#save-a-conversation-to-a-file) |
 | `/theme` | Choose light, dark or system. See [Themes](themes.md) |
 | `/quit` | Leave |
 
@@ -168,6 +169,7 @@ turns off the hooks that are not built in.
 | `--no-session` | Do not save the session |
 | `--profile <name>` | Use that profile |
 | `--import-pi` | Choose what to import from Pi's folder, then exit |
+| `--export <session> [path]` | Save a saved session to an HTML or `.jsonl` file, then exit |
 | `-n`, `--name <name>` | Name the session |
 | `--provider <name>` | `anthropic` or `openai`. Needs `--model` |
 | `--model <pattern>` | A model id or `provider/id`, with an optional `:<thinking>` |

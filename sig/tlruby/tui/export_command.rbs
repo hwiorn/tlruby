@@ -1,0 +1,21 @@
+module TLRuby
+  module TUI
+    module ExportCommand
+      DESCRIPTION: String
+
+      SLICE: Float
+
+      def self.run: (String argument, _CommandHost host) -> void
+
+      def self.path_of: (String argument) -> String?
+
+      private
+
+      def self.write: (Session::Export::Source source, String path, _CommandHost host) -> void
+
+      def self.breather: () -> ^() -> void
+
+      def self.clock: () -> Float
+    end
+  end
+end

@@ -40,6 +40,8 @@ module TLRuby
       def session_dir: () -> String?
       def profile: () -> String?
       def import_pi?: () -> bool
+      # The session --export names, or nil.
+      def export: () -> String?
       def thinking: () -> String?
       def use_theme: () -> String?
       def append_system_prompt: () -> Array[String]
@@ -82,6 +84,7 @@ module TLRuby
       def check: () -> void
       def check_resume: () -> void
       def check_import: () -> void
+      def check_export: () -> void
       def check_together: (String option, Array[String?] others) -> void
     end
   end

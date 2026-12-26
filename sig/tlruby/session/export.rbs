@@ -1,0 +1,63 @@
+module TLRuby
+  module Session
+    module Export
+      NOTHING: String
+
+      ADVICE: String
+
+      # untyped: an entry is parsed JSON, so its values are of any kind.
+      type value = untyped
+
+      class Error < TLRuby::Session::Error
+      end
+
+      class Source < Data
+        attr_reader header: record
+        attr_reader entries: Array[record]
+        attr_reader branch: Array[record]
+
+        def self.new: (header: record, entries: Array[record], branch: Array[record]) -> instance
+      end
+
+      def self.snapshot: (Store session) -> Source
+
+      def self.read: (String path, warnings: Kernel::_Warnings) -> Source
+
+      def self.target: (String? given, cwd: String, home: String, id: String, ?at: Time) -> String
+
+      def self.advice: (String path) -> String
+
+      def self.write: (Source source, String path, ?pause: ^() -> void) -> void
+
+      private
+
+      def self.skipped: (String path, Array[Integer] lines) -> String
+
+      def self.free!: (String path) -> void
+
+      def self.said?: (Array[record] branch) -> bool
+
+      def self.jsonl: (Source source, ^(value) -> value mask, ^() -> void pause) -> String
+
+      def self.from_elsewhere: (Source source) -> Array[record]
+
+      def self.mask: () -> ^(value) -> value
+
+      def self.masked: (value value, Regexp found) -> value
+
+      def self.hidden: (String text, Regexp found) -> String
+
+      def self.apart: () { () -> void } -> void
+
+      def self.place: (String path, String content) -> void
+
+      def self.claim: (String partial, String path) -> void
+
+      def self.taken: (String path, String kind) -> Error
+
+      def self.shown: (String path) -> String
+
+      def self.reason: (SystemCallError error) -> String
+    end
+  end
+end

@@ -44,6 +44,21 @@ This has limits:
 Do not put keys where the model reads. Keep them in `auth.json` or the
 environment, and remember that commands see the environment.
 
+## Exported files
+
+`/export` and `--export` write a conversation to a file on your machine. Nothing
+is uploaded and there is no share link.
+
+- The file holds what the session holds: your messages, the answers, and what
+  the tools read and printed, pictures too. It does not hold the system prompt.
+- The keys tlruby knows are replaced with `[redacted]`, with the limits above.
+  A key that a command in `auth.json` or `models.json` gives is known only once
+  a run has asked for it, so `--export` does not know it.
+- A `.jsonl` file also records the folder the session was in.
+- Only you can read the file.
+
+Read the file before you give it to someone.
+
 ## The error log
 
 Errors are written to `logs/errors.jsonl` in your profile, one JSON line each.

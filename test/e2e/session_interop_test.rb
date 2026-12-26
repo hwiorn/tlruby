@@ -129,6 +129,21 @@ class SessionInteropTest < Minitest::Test
     end
   end
 
+  def test_pi_continues_a_session_tlruby_exported
+    path = File.join(@project, "talk.jsonl")
+    exported = File.join(@project, "exported.jsonl")
+    FakeLLM.run(*first_turn("tlruby saw it"), FakeLLM.reply(FakeLLM.text_events("pi goes on"))) do |url, server|
+      continue_with_tlruby(url, path, "look at dot.png")
+      _, err, status = tlruby(url, @home, "--export", path, exported, chdir: @project)
+
+      assert_equal ["", 0], [err, status.exitstatus], "the session was not exported"
+      assert_equal "pi goes on\n", pi(url, "--session", exported, "-p", "what did you see?")
+      assert_history(server.requests.last)
+      assert_includes said(server.requests.last), "tlruby saw it"
+      assert_one_chain(exported)
+    end
+  end
+
   def test_tlruby_continues_a_session_pi_wrote
     FakeLLM.run(*first_turn("pi saw it"), FakeLLM.reply(FakeLLM.text_events("tlruby goes on")),
                 FakeLLM.reply(FakeLLM.text_events("pi again"))) do |url, server|

@@ -1,0 +1,91 @@
+module TLRuby
+  module Session
+    module Export
+      class Page
+        STYLE: String
+
+        ESCAPES: Hash[String, String]
+
+        IMAGE_TYPES: Array[String]
+
+        FOLDED_LINES: Integer
+
+        FOLDED_CHARS: Integer
+
+        @header: record
+
+        @name: String?
+
+        @entries: Array[record]
+
+        @pause: ^() -> void
+
+        @parts: Array[String]
+
+        @edits: Hash[String, value]
+
+        @results: Hash[String, record]
+
+        @calls: Hash[String, bool]
+
+        def self.render: (record header, String? name, Array[record] entries, pause: ^() -> void) -> String
+
+        def initialize: (record header, String? name, Array[record] entries, ^() -> void pause) -> void
+
+        def render: () -> String
+
+        private
+
+        def head: () -> String
+
+        def colours: (Symbol theme) -> String
+
+        def shown_entries: () -> Array[record]
+
+        def edited: (record entry) -> record?
+
+        def answers: (Array[record] entries) -> void
+
+        def entry: (record entry) -> void
+
+        def message: (value message) -> void
+
+        def user: (value content) -> void
+
+        def assistant: (value message) -> void
+
+        def block: (value block) -> void
+
+        def tool: (String name, value arguments, record? result) -> void
+
+        def title: (String name, value arguments) -> String
+
+        def shell: (value message) -> void
+
+        def custom: (value content, value label) -> void
+
+        def summary: (String said, value text) -> void
+
+        def note: (String text, ?String kind) -> void
+
+        def section: (String kind, String body) -> void
+
+        def blocks: (value content) -> Array[value]
+
+        def said: (value content) -> String
+
+        def pictures: (value content) -> String
+
+        def picture: (value block) -> String
+
+        def prose: (value text) -> String
+
+        def folded: (value text) -> String
+
+        def clean: (value text) -> String
+
+        def escape: (String text) -> String
+      end
+    end
+  end
+end

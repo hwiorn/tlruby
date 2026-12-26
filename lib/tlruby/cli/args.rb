@@ -17,7 +17,8 @@ module TLRuby
       # Options that take the next argument.
       VALUES = { "--provider" => :provider, "--model" => :model, "--api-key" => :api_key,
                  "--system-prompt" => :system_prompt, "--session" => :session, "--session-id" => :session_id,
-                 "--fork" => :fork, "--session-dir" => :session_dir, "--profile" => :profile }.freeze
+                 "--fork" => :fork, "--session-dir" => :session_dir, "--profile" => :profile,
+                 "--export" => :export }.freeze
       LISTS = { "--tools" => :tools, "-t" => :tools, "--exclude-tools" => :exclude_tools,
                 "-xt" => :exclude_tools }.freeze
       FLAGS = { "--acp" => :acp, "--import-pi" => :import_pi, "--continue" => :continue, "-c" => :continue,
@@ -30,7 +31,7 @@ module TLRuby
                 "--no-prompt-templates" => :no_prompt_templates, "-np" => :no_prompt_templates }.freeze
       # They turn off what tlruby does not load anyway.
       IGNORED = %w[--no-extensions -ne --no-themes --no-mcp].freeze
-      LATER_WITH_VALUE = %w[--models --export -e --extension --skill --prompt-template --theme --tui-mode].freeze
+      LATER_WITH_VALUE = %w[--models -e --extension --skill --prompt-template --theme --tui-mode].freeze
       LATER = %w[-a --approve --list-models].freeze
       SESSION_ID = /\A[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?\z/
 
@@ -49,6 +50,8 @@ module TLRuby
           --fork <path|id>                Copy a session into this folder and go on with the copy
           --session-dir <dir>             Keep and look for sessions in this folder
           --no-session                    Do not save the session
+          --export <session> [path]       Write a saved session to an HTML file, or to a session file
+                                          when the path ends in .jsonl, then exit; no key is needed
           --profile <name>                Use that profile's settings, keys and sessions (or TLRUBY_PROFILE)
           --import-pi                     Choose what to import from Pi's folder, then exit; not with -p,
                                           --mode, --acp, -c, -r, --session, --session-id, --fork,
@@ -121,6 +124,8 @@ module TLRuby
       def session_dir = @values[:session_dir]
       def profile = @values[:profile]
       def import_pi? = flag?(:import_pi)
+      # The session to write to a file, or nil. The path is the first message.
+      def export = @values[:export]
       def thinking = @values[:thinking]
       # The theme of this run alone, or nil.
       def use_theme = @values[:use_theme]
@@ -292,6 +297,7 @@ module TLRuby
         check_together("--session-id", [("--session" if session), ("--continue" if continue?)]) if session_id
         check_resume if resume?
         check_import if import_pi?
+        check_export if export
         id = session_id
         if id && !SESSION_ID.match?(id)
           @errors << "Session id must be non-empty, contain only alphanumeric characters, '-', '_', and '.', " \
@@ -322,6 +328,17 @@ module TLRuby
                                        ("--continue" if continue?), ("--resume" if resume?), ("--session" if session),
                                        ("--session-id" if session_id), ("--fork" if fork), ("--name" if name),
                                        ("messages" unless messages.empty?), ("@files" unless file_args.empty?)])
+      end
+
+      # --export reads one session, writes one file and ends.
+      def check_export
+        check_together("--export", [("--print" if print?), ("--mode" if mode), ("--acp" if acp?),
+                                    ("--import-pi" if import_pi?), ("--continue" if continue?),
+                                    ("--resume" if resume?), ("--session" if session),
+                                    ("--session-id" if session_id), ("--fork" if fork), ("--name" if name),
+                                    ("--no-session" if no_session?), ("@files" unless file_args.empty?)])
+        @errors << "--export requires a session" if export.to_s.empty?
+        @errors << "--export takes one path at most" if messages.size > 1
       end
 
       def check_together(option, others)
