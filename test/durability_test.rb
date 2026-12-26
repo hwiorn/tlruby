@@ -169,7 +169,7 @@ class DurabilityTest < Minitest::Test
 
       assert_equal "back\n", out
       assert_match(/\Awarning: skipped 1 unreadable line in .*\n\z/, err)
-      assert_equal %w[one two], server.requests.last.json["messages"].map { |message| message.dig("content", 0, "text") }
+      assert_equal %w[one two], server.requests.last.spoken["messages"].map { |message| message.dig("content", 0, "text") }
       assert_equal 1, File.readlines(path).count { |line| !line.start_with?("{") || !line.end_with?("}\n") }
     end
   end
@@ -186,7 +186,7 @@ class DurabilityTest < Minitest::Test
 
       assert_equal "ok\n", out
       assert_match(/\Awarning: skipped 1 unreadable line in #{path} \(line \d+\)\n\z/, err)
-      sent = server.requests.last.json["messages"]
+      sent = server.requests.last.spoken["messages"]
       assert_equal %w[one ok two three], sent.map { |message| message.dig("content", 0, "text") }
       broken = File.readlines(path).grep_v(/\}\n\z/)
       assert_equal 1, broken.size
@@ -201,7 +201,7 @@ class DurabilityTest < Minitest::Test
       out, err, = run_in_project(url, "-p", "hi", "--session", path)
 
       assert_equal ["ok\n", ""], [out, err]
-      assert_equal %w[session model_change thinking_level_change message message custom],
+      assert_equal %w[session model_change thinking_level_change custom_message message message custom],
                    records(path).map { |record| record["type"] }
     end
   end

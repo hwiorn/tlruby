@@ -408,7 +408,7 @@ class ACPTest < Minitest::Test
       assert_equal ["안녕", "하세요"], app.texts
       assert_equal ["생각 ", "중"], app.texts("agent_thought_chunk")
       assert_equal 1, app.updates.filter_map { |update| update["messageId"] }.uniq.size
-      assert_equal "인사", server.requests.first.json.dig("messages", 0, "content", 0, "text")
+      assert_equal "인사", server.requests.first.spoken.dig("messages", 0, "content", 0, "text")
       roles = records(session_files(home).fetch(0)).filter_map { |record| record.dig("message", "role") }
       assert_equal %w[user assistant], roles
     end
@@ -420,7 +420,7 @@ class ACPTest < Minitest::Test
       session = sdk_session(client, work)
       2.times { |turn| client.prompt_session(prompt_request(session, text_block("#{turn}"))) { |_update| nil } }
 
-      roles = server.requests.last.json["messages"].map { |message| message["role"] }
+      roles = server.requests.last.spoken["messages"].map { |message| message["role"] }
       assert_equal %w[user assistant user], roles
     end
   end
@@ -433,7 +433,7 @@ class ACPTest < Minitest::Test
       response = client.prompt_session(prompt_request(session, text_block("이 파일 "), link)) { |_update| nil }
 
       assert_equal "end_turn", response.stop_reason
-      blocks = server.requests.first.json.dig("messages", 0, "content")
+      blocks = server.requests.first.spoken.dig("messages", 0, "content")
       assert_equal ["이 파일 ", "[main.rb](file://#{work}/main.rb)"], blocks.map { |block| block["text"] }
     end
   end
@@ -916,7 +916,9 @@ class ACPTest < Minitest::Test
       reply = records(session_files(home).fetch(0)).filter_map { |record| record["message"] }.last
       assert_equal %w[assistant aborted], reply.values_at("role", "stopReason")
       assert_equal "end_turn", stop_reason(app.response_to(app.prompt(session, "again")))
-      assert_equal %w[user user], server.requests.last.json["messages"].map { |message| message["role"] }
+      sent = server.requests.last.spoken["messages"]
+      assert_equal %w[user user user], sent.map { |message| message["role"] }
+      assert_includes JSON.generate(sent.last), "The user interrupted the last run."
     end
   end
 

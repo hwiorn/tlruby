@@ -19,6 +19,9 @@ module TLRuby
       def self.omitted_attempt_after?: (Array[Item] items, Integer cut) -> bool
       def self.omitted?: (Item item) -> bool
       def self.starts_turn?: (Item item) -> bool
+      def self.noted?: (Item item) -> bool
+      def self.placed: (Array[Item] items, Integer from, Integer cut) -> Found
+      def self.with_notes: (Array[Item] items, Integer from, Integer at) -> Integer
     end
   end
 end

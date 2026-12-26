@@ -35,11 +35,18 @@ gives 130.
 ## While the model works
 
 - Enter sends a message that steers the run. The model gets it after its
-  current step.
-- Alt+Enter queues a message for after the run.
+  current step. All that waits goes with the same request, in the order you
+  typed it, and a later message wins over an earlier one.
+- Alt+Enter queues a message for after the run. These go one at a time.
 - Alt+Up takes queued messages back into the box.
 - Esc stops the run. Queued messages come back into the box.
 - Ctrl+C clears the box. A second press within two seconds quits.
+
+With the `todo` tool on, the model is told what to do with a message that comes
+into the work: add a new wish to the list and finish both, answer a question and
+go on, change the list when you change direction, and stop when you say stop.
+After a stop it sets the list to paused. tlruby then does not push it on. Say
+`go on` to take the work up again.
 
 ## Commands
 
@@ -139,9 +146,9 @@ input box. Alt+T hides or shows it.
   `d` deletes, `K` and `J` move, Esc closes.
 
 While items are open, tlruby asks the model to go on when it stops. It does not
-do so after you stop it, at a limit, or when the reply asks you something. It
-gives up when nothing moves. The `todo.continue` setting turns this off. The
-list is kept in the session.
+do so after you stop it, at a limit, when the reply asks you something, or while
+the list is paused. It gives up when nothing moves. The `todo.continue` setting
+turns this off. The list is kept in the session.
 
 ## Hooks: /hooks
 

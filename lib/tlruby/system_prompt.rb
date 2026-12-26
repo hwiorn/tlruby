@@ -6,6 +6,7 @@
 # NOTICE.
 
 require_relative "instructions"
+require_relative "system_prompt/working"
 require_relative "tools/todo"
 
 module TLRuby
@@ -44,6 +45,8 @@ module TLRuby
       "todo" => Tools::Todo::GUIDELINES
     }.freeze
     PROJECT_FILES = %w[SYSTEM.md APPEND_SYSTEM.md].freeze
+    # The sections that hold what the user's own files and skills added.
+    ADDED = %r{^<(addendum|project_context|skills)>\n.*?^</\1>$}m
 
     # +custom+ and +append+ stand for --system-prompt and
     # --append-system-prompt; without them the user's SYSTEM.md and
@@ -75,21 +78,30 @@ module TLRuby
     def self.introduction(tools)
       list = tools.filter_map { |name| "- #{name}: #{SNIPPETS[name]}" if SNIPPETS.key?(name) }
       list = ["(none)"] if list.empty?
+      offered = rules(tools)
       [PREAMBLE, section("tools", "#{list.join("\n")}\n\nAdditional tools may be available."),
-       section("rules", rules(tools))]
+       (section("rules", offered) unless offered.empty?),
+       *Working.sections(tools).map { |name, text| section(name, text) }].compact
     end
     private_class_method :introduction
 
+    # What the tools that are on ask of whoever uses them.
     def self.rules(tools)
       found = [] #: Array[String]
       if tools.include?("bash") && !tools.intersect?(%w[grep find ls])
         found << "Use bash for file operations like ls, rg, find"
       end
       found.concat(tools.flat_map { |name| GUIDELINES.fetch(name, []) })
-      found.push("Be concise in your responses", "Show file paths clearly when working with files")
       found.uniq.map { |rule| "- #{rule}" }.join("\n")
     end
     private_class_method :rules
+
+    # What /status says of the prompt's size: all of it, and what the user's
+    # files, the skills and APPEND_SYSTEM.md added to it.
+    def self.size_line(text)
+      added = text.to_enum(:scan, ADDED).sum { Regexp.last_match.to_s.length }
+      "System prompt: #{text.length} characters, #{added} of them added by your files and skills"
+    end
 
     def self.section(name, content) = "<#{name}>\n#{content}\n</#{name}>"
     private_class_method :section

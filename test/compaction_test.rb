@@ -1008,7 +1008,8 @@ class CompactionWiringTest < Minitest::Test
         answered(screen, "three")
 
         assert_empty compactions(home)
-        assert_equal 5, server.requests.last.json["messages"].size
+        # The facts of the session, then both exchanges and the third question.
+        assert_equal 6, server.requests.last.json["messages"].size
         refute_includes told(server.requests.last), SUMMARY_HEAD
       end
     end

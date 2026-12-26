@@ -1197,7 +1197,7 @@ module TLRuby
         return if aside?(message)
         @user = message
         content = message.content
-        return todo_noted(content.to_s) if Todo::Notice.notice?(content)
+        return todo_noted(content.to_s) if Note.note?(content)
 
         # The first message ends the banner's light.
         @banner&.sent
@@ -1209,7 +1209,7 @@ module TLRuby
 
       # A message of the user's has its record, so it waits no longer.
       def recorded(message)
-        return if message.is_a?(PiHooks::Values::CustomMessage) || Todo::Notice.notice?(message.content)
+        return if message.is_a?(PiHooks::Values::CustomMessage) || Note.note?(message.content)
 
         @waiting.sent(message.content)
       end
@@ -1303,8 +1303,9 @@ module TLRuby
       end
 
       def replayed(message)
-        if message.is_a?(LLM::UserMessage) && Todo::Notice.notice?(message.content)
-          todo_replayed(message.content.to_s)
+        if message.is_a?(LLM::UserMessage) && Note.note?(message.content)
+          # What else the program told the model is not shown.
+          todo_replayed(message.content.to_s) if Todo::Notice.notice?(message.content)
         elsif message.is_a?(LLM::ToolResultMessage)
           result = Tools::Result.new(message.content, is_error: message.is_error)
           called(message.tool_call_id, result, message.is_error)

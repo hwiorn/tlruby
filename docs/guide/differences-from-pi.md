@@ -31,6 +31,10 @@ is nothing for them to turn off.
 - A run that gets the same tool results again and again is stopped.
   `limits.tokens` and `limits.seconds` can stop it too.
 - More names of instruction files are read, with size limits.
+- Messages you type while the model works all go with the next request. Pi
+  gives it one at a time by default.
+- The default system prompt says how to work, and tlruby adds short notes behind
+  the conversation. See [Instructions](instructions-and-skills.md).
 
 ## Added
 

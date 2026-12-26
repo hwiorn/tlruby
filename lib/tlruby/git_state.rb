@@ -87,6 +87,20 @@ module TLRuby
       Snapshot.new(branch: branch, commit: commit, added: added, removed: removed)
     end
 
+    # How many files differ from the last commit, untracked ones among them, or
+    # nil where git does not say in time.
+    def changed_files
+      return unless @git
+
+      deadline = now + @timeout
+      off = filters_off(deadline) or return
+      code, out = git(deadline, *off, "status", "--porcelain", "-z", "--no-renames", "--ignore-submodules=all")
+      out.to_s.split("\0").size if code == 0
+    rescue SystemCallError, IOError
+      # git cannot be started: the count is not told.
+      nil
+    end
+
     private
 
     # The head as [branch, commit] where the files name no branch: a detached

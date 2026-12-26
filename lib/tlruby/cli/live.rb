@@ -98,9 +98,11 @@ module TLRuby
 
       # What the program runs with, as /status and /usage show it.
       def about
+        prompt = @prompt
+        added = [@resources.skills.listing, (SystemPrompt.size_line(prompt) if prompt)].compact.join("\n")
         TUI::BuiltinCommands::About.new(provider: @model.provider, model: @model.id, thinking: @thinking,
                                         key_source: @key_source, context_window: @spec&.context_window, folder: @cwd,
-                                        instructions: @instructions, skills: @resources.skills.listing)
+                                        instructions: @instructions, skills: added)
       end
 
       # Whether a reply of +usage+ by this model truly cost nothing: a price

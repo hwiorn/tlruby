@@ -807,7 +807,7 @@ class TUIEndToEndTest < Minitest::Test
     end
   end
 
-  def conversation(request) = request.json.fetch("messages").map { |message| JSON.generate(message) }.join
+  def conversation(request) = request.spoken.fetch("messages").map { |message| JSON.generate(message) }.join
 
   # ledger: REQ-TUI-12 reach
   def test_model_ctrl_l_and_ctrl_p_change_the_model_and_thinking_changes_the_level
@@ -980,7 +980,7 @@ class TUIEndToEndTest < Minitest::Test
         ask(screen, "after")
         answered(screen, "fresh-done")
 
-        assert_equal 1, server.requests.last.json.fetch("messages").size
+        assert_equal 1, server.requests.last.spoken.fetch("messages").size
         refute_includes screen.text, "Operation aborted"
         refute_includes screen.output, "IO::Buffer"
         assert_equal 2, session_files(home).size
@@ -1007,7 +1007,7 @@ class TUIEndToEndTest < Minitest::Test
         screen.key(:enter)
         answered(screen, "three-done")
 
-        assert_equal 3, server.requests.last.json.fetch("messages").size
+        assert_equal 3, server.requests.last.spoken.fetch("messages").size
         assert_equal before, File.binread(source)
         assert_equal 2, session_files(home).size
         refute_includes screen.output, "IO::Buffer"
@@ -1036,7 +1036,7 @@ class TUIEndToEndTest < Minitest::Test
       screen.key(:enter)
       answered(screen, "three-done")
 
-      assert_equal 3, server.requests.last.json.fetch("messages").size
+      assert_equal 3, server.requests.last.spoken.fetch("messages").size
       ask(screen, "/tree")
       screen.wait_for("Session tree")
       screen.key(:enter)
@@ -1188,7 +1188,7 @@ class TUIEndToEndTest < Minitest::Test
       screen.key(:enter)
       answered(screen, "two-done")
 
-      assert_equal 1, server.requests.last.json.fetch("messages").size
+      assert_equal 1, server.requests.last.spoken.fetch("messages").size
       quit(screen)
     end
   end
@@ -1244,7 +1244,7 @@ class TUIEndToEndTest < Minitest::Test
     end
   end
 
-  def users(request) = request.json.fetch("messages").count { |message| message["role"] == "user" }
+  def users(request) = request.spoken.fetch("messages").count { |message| message["role"] == "user" }
 
   # The wait and when it ends. The status row drops the first word when the time
   # of the reset is long, such as on another day than this one.
