@@ -244,8 +244,15 @@ module TLRuby
 
       # The first of +names+ in +folder+ that can be read.
       def main_file(folder, names, bound:, inside: bound, own: false)
+        tried = [] #: Array[String]
         names.each do |name|
-          entry = load(File.join(folder, name), bound: bound, inside: inside, own: own)
+          path = File.join(folder, name)
+          # Where the file system takes no note of case (macOS), AGENTS.MD opens
+          # the file AGENTS.md: what was said of it is not said again.
+          next if tried.any? { |other| other.casecmp?(path) && File.identical?(other, path) }
+
+          tried << path
+          entry = load(path, bound: bound, inside: inside, own: own)
           return entry if entry
         end
         nil

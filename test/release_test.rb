@@ -235,8 +235,8 @@ class ReleaseWorkflowTest < Minitest::Test
   end
 
   def plain_environment(own = {})
-    { "PATH" => [RbConfig::CONFIG["bindir"], "/usr/bin", "/bin"].join(File::PATH_SEPARATOR),
-      "HOME" => Dir.tmpdir, "LANG" => "C.UTF-8" }.merge(own)
+    folders = [RbConfig::CONFIG["bindir"], "/usr/bin", "/bin", *NpmPackage.checksum_folders]
+    { "PATH" => folders.uniq.join(File::PATH_SEPARATOR), "HOME" => Dir.tmpdir, "LANG" => "C.UTF-8" }.merge(own)
   end
 
   def check_tag(tag)

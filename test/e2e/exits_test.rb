@@ -94,13 +94,20 @@ class ExitsEndToEndTest < Minitest::Test
     screen.wait_until("the box is not empty") { screen.input_lines.join.strip.empty? }
   end
 
-  # What was run is in the session it ran in, once.
+  # What was run is in the session it ran in, once. The screen can say how a run
+  # ended before that is written down, so the record is waited for.
   def assert_recorded(home, feature, mark = "long ask")
     return unless feature == :shell
 
-    records = saved(home).values.select { |lines| JSON.generate(lines).include?(mark) }
-    runs = records.first.count { it.dig("message", "role") == "bashExecution" }
-    assert_equal 1, runs, "the command is not in its session once"
+    deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + PTYScreen::WITHIN
+    loop do
+      records = saved(home).values.select { |lines| JSON.generate(lines).include?(mark) }
+      runs = records.first.to_a.count { it.dig("message", "role") == "bashExecution" }
+      return assert_equal(1, runs, "the command is not in its session once") if
+        runs.positive? || Process.clock_gettime(Process::CLOCK_MONOTONIC) > deadline
+
+      sleep 0.02
+    end
   end
 
   def assert_switched(screen, server, feature, home, said_so)

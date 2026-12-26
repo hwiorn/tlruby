@@ -114,7 +114,9 @@ class RewindTest < Minitest::Test
     with_screen(long_answer(400, pause: 0.05), says("fresh")) do |screen, server|
       ready(screen)
       ask(screen, "go on")
-      screen.wait_until("the run never started") { screen.text.include?("esc to interrupt") }
+      # The row of work shows before the run has kept the message, which the
+      # list is made of; the first word of the answer comes after that.
+      screen.wait_for(/word\d/, "the answer never started")
       rewind(screen)
       choose(screen, ["go on"])
 

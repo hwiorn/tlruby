@@ -79,8 +79,13 @@ module NpmPackage
       folder
     end
 
+    # The folder of sha256sum, when there is one: /usr/bin on Linux, but not on
+    # macOS. The commands of a release are run with it in their path.
+    def checksum_folders = [program("sha256sum")].compact.map { |path| File.dirname(path) }
+
     def environment(home, own = {})
-      { "PATH" => [File.dirname(node), File.dirname(RbConfig.ruby), "/usr/bin", "/bin"].join(File::PATH_SEPARATOR),
+      folders = [File.dirname(node), File.dirname(RbConfig.ruby), "/usr/bin", "/bin", *checksum_folders]
+      { "PATH" => folders.uniq.join(File::PATH_SEPARATOR),
         "HOME" => home, "LANG" => "C.UTF-8", "TERM" => "xterm-256color",
         # Nothing but this machine answers.
         "http_proxy" => "http://127.0.0.1:9", "https_proxy" => "http://127.0.0.1:9",

@@ -94,7 +94,8 @@ class NpmPackageTest < Minitest::Test
   def gone?(group)
     Process.kill(0, -group)
     false
-  rescue Errno::ESRCH
+  # macOS answers EPERM for a group of which only zombies are left.
+  rescue Errno::ESRCH, Errno::EPERM
     true
   end
 
@@ -508,8 +509,11 @@ class NpmPackageTest < Minitest::Test
 
     assert_equal before, snapshot(own)
     assert_equal of_ruby, Dir.children(File.join(Gem.default_dir, "specifications")).sort
-    assert_equal %w[.gemrc .local own\ gems], Dir.children(@home).sort - [".tlruby"]
-    assert_equal ["tlruby"], Dir.children(File.join(@home, ".local/share"))
+    # The launcher's folder of data: ~/.local/share, on macOS ~/Library's.
+    data = File.dirname(NpmPackage.data(@home), 2)
+    top = data.delete_prefix(File.join(@home, "")).split("/").first
+    assert_equal [".gemrc", top, "own gems"].sort, Dir.children(@home).sort - [".tlruby"]
+    assert_equal ["tlruby"], Dir.children(data)
   end
 
   # -- what it costs
