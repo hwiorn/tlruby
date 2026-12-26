@@ -1,7 +1,8 @@
 # Keys
 
-Press `?` in an empty input box to see the keys that are set now. It works in
-an empty box only, as does Ctrl+D to quit.
+Press `?` in an empty input box to see the keys that are set now, in a
+[window](screen.md#windows) that Esc closes. It works in an empty box only, as
+does Ctrl+D to quit.
 
 ## Change keys
 

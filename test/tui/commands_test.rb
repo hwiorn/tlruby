@@ -494,16 +494,18 @@ class UsageStatusTest < Minitest::Test
                                           "model" => model, "stopReason" => "stop", "usage" => usage } })
   end
 
-  def said_by(line, running: false)
+  # The lines of the window +line+ opens, which says nothing in the conversation.
+  def shown_by(line, running: false)
     assert run_line(line, running: running), "#{line} was sent to the model"
     assert_empty @host.calls, "#{line} asked the program to do something"
-    @host.notices.last.first.lines(chomp: true)
+    assert_empty @host.notices, "#{line} left something in the conversation"
+    @host.popups.last.fetch(1).lines(chomp: true)
   end
 
   # ledger: REQ-CMD-3 "아직 답변이 없는 세션의 /usage"
   def test_usage_before_any_reply_says_that_nothing_is_used_yet
     assert_equal ["Usage of this session", "No tokens used yet.",
-                  "Context: not counted before a reply, window 1,000,000 tokens"], said_by("/usage")
+                  "Context: not counted before a reply, window 1,000,000 tokens"], shown_by("/usage")
   end
 
   # ledger: REQ-CMD-3 "모델을 바꿔 쓴 세션의 /usage"
@@ -516,14 +518,14 @@ class UsageStatusTest < Minitest::Test
                   "anthropic/claude-opus-5-5: input 3,000 · output 300 · cache read 3,000 · cache write 500 · $0.022",
                   "openai/gpt-6.2-sol: input 10 · output 5 · cache read 0 · cache write 0 · $0.250",
                   "Total: input 3,010 · output 305 · cache read 3,000 · cache write 500 · $0.272",
-                  "Context: 2,100 tokens (0.2%), window 1,000,000 tokens"], said_by("/usage")
+                  "Context: 2,100 tokens (0.2%), window 1,000,000 tokens"], shown_by("/usage")
   end
 
   # ledger: REQ-CMD-3 "가격을 모르는 모델의 /usage"
   def test_usage_says_that_a_price_is_unknown_rather_than_nothing
     reply("local-unpriced", provider: "openai", input: 100, output: 50)
 
-    shown = said_by("/usage")
+    shown = shown_by("/usage")
 
     assert_equal "openai/local-unpriced: input 100 · output 50 · cache read 0 · cache write 0 · cost unknown", shown[1]
     assert_equal "Total: input 100 · output 50 · cache read 0 · cache write 0 · cost unknown", shown[2]
@@ -531,7 +533,7 @@ class UsageStatusTest < Minitest::Test
 
     reply("claude-opus-5-5", input: 10, cost: 0.5)
     reply("local-free", provider: "openai", input: 7)
-    shown = said_by("/usage")
+    shown = shown_by("/usage")
 
     assert_includes shown, "openai/local-free: input 7 · output 0 · cache read 0 · cache write 0 · $0.000"
     assert_includes shown,
@@ -542,21 +544,21 @@ class UsageStatusTest < Minitest::Test
   def test_usage_during_a_run_answers_at_once_and_sends_nothing
     reply("claude-opus-5-5", input: 10, output: 2, cost: 0.001)
 
-    assert_includes said_by("/usage", running: true).last, "Context: 12 tokens"
+    assert_includes shown_by("/usage", running: true).last, "Context: 12 tokens"
   end
 
   # ledger: REQ-CMD-3 "사용 한도로 기다리는 중이면 풀리는 시각을 함께 표시한다"
   def test_usage_while_a_limit_is_waited_out_says_when_it_lifts
     @host.limit_notice = "Usage limit reached. Resumes at 14:00 (in 59m)"
 
-    assert_equal "Usage limit reached. Resumes at 14:00 (in 59m)", said_by("/usage", running: true).last
+    assert_equal "Usage limit reached. Resumes at 14:00 (in 59m)", shown_by("/usage", running: true).last
   end
 
   # ledger: REQ-CMD-3 "사용 한도로 기다리는 중이면 풀리는 시각을 함께 표시한다"
   def test_usage_while_a_limit_is_waited_out_says_when_it_lifts
     @host.limit_notice = "Usage limit reached. Resumes at 14:00 (in 59m)"
 
-    assert_equal "Usage limit reached. Resumes at 14:00 (in 59m)", said_by("/usage", running: true).last
+    assert_equal "Usage limit reached. Resumes at 14:00 (in 59m)", shown_by("/usage", running: true).last
   end
 
   # ledger: REQ-CMD-3 "/rewind 뒤의 /usage가 되돌리기 전 비용도 센다"
@@ -567,7 +569,7 @@ class UsageStatusTest < Minitest::Test
     @host.session.move_to(asked.fetch("parentId"))
     reply("claude-opus-5-5", input: 7, output: 3, cost: 0.02)
 
-    shown = said_by("/usage")
+    shown = shown_by("/usage")
 
     assert_equal "Total: input 107 · output 13 · cache read 0 · cache write 0 · $0.120", shown[2]
     assert_equal "Context: 10 tokens (0.0%), window 1,000,000 tokens", shown[3]
@@ -578,7 +580,7 @@ class UsageStatusTest < Minitest::Test
     @host.about = @host.about.with(context_window: nil)
     reply("claude-opus-5-5", input: 10, output: 2, cost: 0.001)
 
-    assert_equal "Context: 12 tokens, window size unknown", said_by("/usage").last
+    assert_equal "Context: 12 tokens, window size unknown", shown_by("/usage").last
   end
 
   # ledger: REQ-CMD-3 "저장하지 않는 세션의 /status"
@@ -586,7 +588,7 @@ class UsageStatusTest < Minitest::Test
     assert_equal ["tlruby #{TLRuby::VERSION}", "Provider: anthropic", "Model: claude-opus-5-5", "Thinking: high",
                   "API key: ANTHROPIC_API_KEY", "Folder: /work", "Theme: system (dark, from COLORFGBG)",
                   "Session name: none", "Session id: #{@host.session.id}", "Session file: not saved",
-                  "Context files: /work/AGENTS.md"], said_by("/status")
+                  "Context files: /work/AGENTS.md"], shown_by("/status")
   end
 
   # ledger: REQ-CMD-3 "이름이 있는 세션의 /status"
@@ -597,7 +599,7 @@ class UsageStatusTest < Minitest::Test
       @host.session.rename("정리\e[31m 작업")
       @host.about = @host.about.with(instructions: nil)
 
-      shown = said_by("/status", running: true)
+      shown = shown_by("/status", running: true)
 
       assert_equal ["Session name: 정리 작업", "Session id: one", "Session file: #{path}", "Context files: none"],
                    shown.last(4)

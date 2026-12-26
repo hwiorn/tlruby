@@ -41,6 +41,7 @@ module TestLanes
     "test/instructions_test.rb" => nil,
     "test/pi_import_test.rb" => nil,
     "test/tui/theme_test.rb" => nil,
+    "test/tui/popup_test.rb" => nil,
     "test/todo_test.rb" => nil,
     "test/compaction_test.rb" => 1
   }.freeze

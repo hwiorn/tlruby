@@ -1,0 +1,111 @@
+module TLRuby
+  module TUI
+    # A window over the conversation: a title, rows that scroll, and the keys.
+    class Popup
+      MAX_WIDTH: Integer
+      NARROW: Integer
+      LOW: Integer
+      CHROME: Integer
+      CLOSING: Array[String]
+      MOVES: Hash[String, Array[Symbol | Integer]]
+      CONTENT: Array[String]
+      KEY_NAMES: Hash[String, String]
+
+      def self.text: (String text) -> Array[Array[Cells::run]]
+      def self.at_most: (Integer value, Integer limit) -> Integer
+
+      @title: String
+      @keys: Keybindings
+      @conversation: Conversation
+      @view: Scrollback
+      # The number of its rows in the view.
+      @block: Integer
+      @widest: Integer
+      @size: [Integer, Integer]?
+      # The rows the content takes, once counted.
+      @needed: Integer?
+      @drawn: bool
+      # The column and row of the content on the screen, and its size.
+      @body: [Integer, Integer, Integer, Integer]
+
+      def initialize: (String title, Array[Array[Cells::run]] rows, keys: Keybindings, effects: Effects, ?mouse: bool) -> void
+      def draw: (Ratatui::Frame frame, Integer height) -> void
+      def key: (Symbol | String name, Array[Symbol] modifiers, String? typed) -> (:close | :handled)
+      def mouse: (Mouse::event event, Float now) -> Conversation::Request?
+      def paste: (String text) -> void
+      def tick: (Float now) -> bool
+      def due: (Float now) -> Float?
+      def closed: () -> void
+
+      private
+
+      def changes?: () -> bool
+      def lines_of: (Array[Array[Cells::run]] rows) -> Array[Scrollback::Line]
+      def widest: (Array[Scrollback::Line] lines) -> Integer
+      def close: () -> (:close | :handled)
+      def lay: (Integer width, Integer height) -> [Integer, Integer, Integer, Integer, Array[Array[Cells::run]]]
+      def wanted: () -> Integer
+      def fit: (Integer width, Integer height) -> void
+      def needed: (Integer most) -> Integer
+      def below_rule: (Integer inner, Integer room) -> Array[Array[Cells::run]]
+      def choices_width: () -> Integer
+      def hints: () -> Array[String]
+      def key_names: (*String actions, ?joined: String) -> String?
+      def hint: (String what, String? names) -> String?
+      def forms: (*Array[String?] forms) -> Array[String]
+      def footer: (Integer wide) -> Array[Cells::run]
+      def ruled: (String ends, Integer width, ?String title, ?String? mark) -> Array[Cells::run]
+      def side: (Array[Cells::run] runs, Integer inner) -> Array[Cells::run]
+      def cells: (Array[Cells::run] runs) -> Integer
+      def key_name: (String action) -> String?
+      def clear_edges: (Ratatui::Frame frame, Integer x, Integer y, Integer wide) -> void
+      def two_columns?: (Ratatui::Cell? cell) -> bool
+
+      # A window whose text is asked for anew at each frame.
+      class Live < Popup
+        @source: ^() -> String
+        @text: String
+
+        def initialize: (String title, ^() -> String source, keys: Keybindings, effects: Effects, ?mouse: bool) -> void
+        def draw: (Ratatui::Frame frame, Integer height) -> void
+
+        private
+
+        def changes?: () -> bool
+      end
+
+      # A question with a few answers. Only a key of the user answers it.
+      class Question < Popup
+        @choices: Picker
+        @answered: ^(untyped value) -> void # untyped: what a choice stands for
+        @value: untyped # untyped: as above
+
+        def initialize: (String title, String text, Array[Picker::Item] choices, safe: untyped, keys: Keybindings, effects: Effects, ?mouse: bool) { (untyped value) -> void } -> void # untyped: as above
+        def key: (Symbol | String name, Array[Symbol] modifiers, String? typed) -> (:close | :handled)
+        def closed: () -> void
+
+        private
+
+        def below_rule: (Integer inner, Integer room) -> Array[Array[Cells::run]]
+        def choices_width: () -> Integer
+        def hints: () -> Array[String]
+      end
+    end
+
+    class App
+      @popups: Array[Popup]
+      @box_top: Integer?
+
+      def open_popup: (String title, String | ^() -> String text) -> void
+      def ask_popup: (String title, String text, Array[Picker::Item] choices, safe: untyped) { (untyped value) -> void } -> void # untyped: what a choice stands for
+
+      private
+
+      def popup: () -> Popup?
+      def push_popup: (Popup window) -> void
+      def popup_parts: () -> { keys: Keybindings, effects: Effects, mouse: bool }
+      def popup_key: (Symbol | String name, Array[Symbol] modifiers) -> void
+      def draw_popups: (Ratatui::Frame frame) -> void
+    end
+  end
+end

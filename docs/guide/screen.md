@@ -13,6 +13,24 @@ the `tlruby --resume <id>` line that tlruby prints on leaving.
 - Ctrl+Shift+F searches the conversation. Enter goes to the next match,
   Shift+Enter to the one before, Esc closes. On Windows and WSL it is Ctrl+F.
 
+## Windows
+
+`/status`, `/usage`, the list of keys (`?`) and a hook chosen in `/hooks` open
+in a window over the conversation. They add nothing to the conversation. The
+conversation goes on behind the window while the model answers, and Esc or
+Ctrl+C closes the window without stopping the run. What is in the input box
+stays.
+
+- Up and Down scroll a line, PageUp and PageDown a page, Home and End go to the
+  ends. The mouse wheel scrolls too. `↑ more` and `↓ more` say that there is
+  more.
+- The search key of the conversation searches the window. Esc closes the search
+  first.
+- Drag to select text. It is copied when you let go.
+- The bottom row of a window names its keys.
+
+A screen under 60 columns or 16 rows is all window.
+
 ## Tool output
 
 The screen shows a part of a long tool output: the end of what a command

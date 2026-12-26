@@ -178,7 +178,7 @@ module TLRuby
 
       def free_reply?(provider, id, usage) = !!@live&.free_reply?(provider, id, usage)
 
-      def show_hotkeys = notice(@keys.help.join("\n"))
+      def show_hotkeys = open_popup("Keys", @keys.help.join("\n"))
 
       private
 

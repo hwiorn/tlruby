@@ -36,6 +36,7 @@ require_relative "menus"
 require_relative "motion"
 require_relative "paced"
 require_relative "plugged"
+require_relative "popup"
 require_relative "screen"
 require_relative "skills_screen"
 require_relative "status_line"
@@ -191,6 +192,10 @@ module TLRuby
         @user = nil #: LLM::UserMessage?
         @question = nil #: Question?
         @window = nil #: Window?
+        # The windows over the conversation, the one on top last; see popup.rb.
+        @popups = [] #: Array[Popup]
+        # The first row of the input box, or of what stands in its place.
+        @box_top = nil #: Integer?
         @live = nil #: CLI::Live?
         @unpicked = false
         @sessions = nil #: Array[Session::List::Info]?
@@ -326,7 +331,7 @@ module TLRuby
           act_on_waiting(now: true)
           @escape.admit(nil)
           @escape.forget
-          paste(event[:text]) unless @question
+          paste(event[:text]) if popup || !@question
         when :mouse then return point(event)
         end
         changed(typed: true)
@@ -389,10 +394,14 @@ module TLRuby
         @dirty = @typed = false
         began = now
         @conversation.tick(began)
+        popup&.tick(began)
         count_down
         session_view&.tick(began)
         reveal_paced(began)
-        terminal.draw(synchronized: true) { |frame| holding_notices { render(frame, began) } }
+        terminal.draw(synchronized: true) do |frame|
+          holding_notices { render(frame, began) }
+          draw_popups(frame)
+        end
         tell_terminal(began)
         @shown = began
         @drawn = now
@@ -406,7 +415,8 @@ module TLRuby
         return @drawn + (@typed ? Motion::FRAME_SECONDS : @motion.change_seconds) if @dirty
 
         [effect_due, paced_due, banner_due, hint_due, countdown_due, progress_due, plugged_due, @escape.waits_until,
-         @conversation.due(now), session_view&.due(now)].compact.min
+         @conversation.due(now), session_view&.due(now),
+         popup&.due(now)].compact.min
       end
 
       private
@@ -622,6 +632,7 @@ module TLRuby
       end
 
       def key(name, modifiers)
+        return popup_key(name, modifiers) if popup
         return reply(name, modifiers) if @question
 
         typed = typed_text(name, modifiers)
@@ -651,7 +662,7 @@ module TLRuby
       # A pointer that changes nothing draws nothing. A selection stays marked,
       # and nothing is added under it unless copying it went wrong.
       def point(event)
-        request = (session_view || @conversation).mouse(event, now) or return
+        request = (popup || session_view || @conversation).mouse(event, now) or return
         take(request, nil)
         changed(typed: true)
       end
@@ -698,6 +709,8 @@ module TLRuby
 
       def paste(text)
         line = Editor.normalize(text).tr("\n", " ")
+        return popup&.paste(line) if popup
+
         window = @window
         if window
           picker = window.picker
@@ -1353,7 +1366,7 @@ module TLRuby
         foot_rows = foot(width, at).last(height)
         under = height - foot_rows.size
         foot_rows.each_with_index { |row, y| frame.render_widget(row, Ratatui::Rect.new(0, under + y, width, 1)) }
-        bottom = box(frame, width, under)
+        bottom = @box_top = box(frame, width, under)
         banner = @banner
         banner.height = height if banner
         bottom -= draw_places(frame, width, bottom)
@@ -1453,7 +1466,7 @@ module TLRuby
         below.each_with_index do |line, row|
           frame.render_widget(line, Ratatui::Rect.new(0, under - below.size + row, width, 1))
         end
-        frame.set_cursor_position(cursor[0], first + cursor[1]) if cursor && !lines.empty?
+        frame.set_cursor_position(cursor[0], first + cursor[1]) if cursor && !lines.empty? && !popup
         Cells.at_least(top, 0)
       end
 

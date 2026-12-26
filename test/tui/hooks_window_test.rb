@@ -8,7 +8,16 @@ class HooksWindowTest < Minitest::Test
 
   LOG = "/home/u/.tlruby/agent/logs/errors.jsonl"
 
-  def window = TLRuby::TUI::HooksWindow.new(hooks: @kernel.registry.hooks, log: LOG)
+  def window
+    show = ->(title, text) { @looked = [title, text] }
+    TLRuby::TUI::HooksWindow.new(hooks: @kernel.registry.hooks, log: LOG, show: show)
+  end
+
+  # The window over the list: its title and what it says now.
+  def looked
+    title, source = @looked
+    "#{title}\n#{source.call}"
+  end
 
   def text(shown)
     shown.resize(120, 60)
@@ -74,12 +83,12 @@ class HooksWindowTest < Minitest::Test
     assert_equal "#{__FILE__}:#{lines[1]} · blocks", point_at(shown, "2. one").description if placed
 
     choose(shown, "3. two")
-    detail = text(shown)
+    detail = looked
     ["Plugin: two", "Order: 3 of 3", "Blocks: yes", "Tools: echo", "Last run: not run yet", "Last error: none",
      "State: on"].each { |line| assert_includes detail, line }
     assert_includes detail, "Defined at: #{__FILE__}:#{lines[2]}" if placed
     run_agent([{ "say" => "a" }])
-    assert_match(/Last run: [\d.]+ ms/, text(shown))
+    assert_match(/Last run: [\d.]+ ms/, looked)
   end
 
   def test_escape_goes_back_one_screen_and_closes_from_the_first
@@ -89,8 +98,7 @@ class HooksWindowTest < Minitest::Test
     choose(shown, "1. one")
 
     assert_equal :handled, shown.perform("tui.select.confirm")
-    assert_equal :handled, shown.perform("tui.select.cancel")
-    assert_equal ["1. one"], titles(shown)
+    assert_equal ["1. one"], titles(shown), "the list does not stay under the window of a hook"
     assert_equal :handled, shown.perform("tui.select.cancel")
     assert_equal "turn_start", shown.selected.title
     assert_equal :cancelled, shown.perform("tui.select.cancel")
@@ -124,7 +132,7 @@ class HooksWindowTest < Minitest::Test
     choose(shown, "turn_start")
     choose(shown, "1. tasks")
 
-    assert_includes text(shown), "Plugin: tasks (built-in)"
+    assert_includes looked, "Plugin: tasks (built-in)"
   end
 
   def test_a_plugin_unloaded_while_it_is_looked_at_is_said_to_be_gone
@@ -135,8 +143,7 @@ class HooksWindowTest < Minitest::Test
     choose(shown, "2. two")
     @kernel.unload("two")
 
-    assert_includes text(shown), "This hook is gone: its plugin was unloaded."
-    shown.perform("tui.select.cancel")
+    assert_includes looked, "This hook is gone: its plugin was unloaded."
     assert_equal ["1. one"], titles(shown)
     @kernel.unload("one")
     assert_includes text(shown), "No hooks are set for this event."
@@ -151,7 +158,7 @@ class HooksWindowTest < Minitest::Test
       shown = window
       choose(shown, "tool_call")
       choose(shown, "1. one")
-      seen = text(shown)
+      seen = looked
     end
     @echo.define_singleton_method(:execute) do |arguments, signal: nil|
       look.call
@@ -174,8 +181,8 @@ class HooksWindowTest < Minitest::Test
 
     assert_equal "off after errors", point_at(shown, "1. slow").marks.first
     choose(shown, "1. slow")
-    assert_includes text(shown), "State: off after errors"
-    assert_includes text(shown), "Last error: did not finish within 0.05 s"
+    assert_includes looked, "State: off after errors"
+    assert_includes looked, "Last error: did not finish within 0.05 s"
   end
 
   def test_control_characters_in_a_plugin_name_or_error_do_not_reach_the_screen
@@ -186,7 +193,7 @@ class HooksWindowTest < Minitest::Test
     choose(shown, "turn_start")
     screens << text(shown)
     shown.perform("tui.select.confirm")
-    screens << text(shown)
+    screens << looked
 
     screens.each { |screen| refute_match(/[[:cntrl:]&&[^\n]]/, screen) }
     assert_includes screens.last, "Last error: "
@@ -201,8 +208,8 @@ class HooksWindowTest < Minitest::Test
     choose(shown, "turn_start")
     choose(shown, "1. bad")
 
-    assert_includes text(shown), "Last error: broke (RuntimeError)"
-    assert_includes text(shown), "Error log: #{LOG}"
+    assert_includes looked, "Last error: broke (RuntimeError)"
+    assert_includes looked, "Error log: #{LOG}"
   end
 
   def test_the_error_of_an_older_hook_is_kept_and_still_comes_out
@@ -212,8 +219,8 @@ class HooksWindowTest < Minitest::Test
     choose(shown, "note")
     choose(shown, "1. old")
 
-    assert_includes text(shown), "Last error: no (RuntimeError)"
-    assert_match(/Last run: [\d.]+ ms/, text(shown))
+    assert_includes looked, "Last error: no (RuntimeError)"
+    assert_match(/Last run: [\d.]+ ms/, looked)
   end
 
   def test_with_all_hooks_disabled_no_hook_of_a_plugin_runs_blocking_ones_included
@@ -235,7 +242,7 @@ class HooksWindowTest < Minitest::Test
     assert_includes text(shown), "All hooks of plugins are off: disableAllHooks is set in your settings."
     choose(shown, "tool_call")
     choose(shown, "2. guard")
-    assert_includes text(shown), "State: off: disableAllHooks"
+    assert_includes looked, "State: off: disableAllHooks"
   end
 
   def test_only_the_users_own_settings_can_disable_all_hooks

@@ -539,7 +539,7 @@ class ProfileReadersTest < Minitest::Test
     TLRuby::TUI::BuiltinCommands.register(commands, host)
     commands.dispatch("/status", running: false)
 
-    assert_includes host.notices.last.first.lines(chomp: true), "Profile: work"
+    assert_includes host.popups.last.fetch(1).lines(chomp: true), "Profile: work"
   end
 
   def test_the_command_line_takes_the_profile_and_the_import

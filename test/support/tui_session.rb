@@ -58,6 +58,13 @@ module TUISession
     says(*pieces, "\n#{last}", pause: pause)
   end
 
+  # Closes the window over the conversation, once the whole of it is there.
+  def close_window(screen)
+    screen.wait_for("Esc close", "no window opened")
+    screen.key(:esc)
+    screen.wait_gone("Esc close")
+  end
+
   # Waits for the first frame.
   def ready(screen, message = "the screen never opened")
     screen.wait_until(message) { screen.alternate? && screen.output.include?("───") }
