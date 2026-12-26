@@ -213,7 +213,9 @@ class LeavingEndToEndTest < Minitest::Test
   # An error that is no error of the session closes the screen. What was typed
   # during the run is said once the terminal is back.
   def test_an_unexpected_error_says_what_was_not_sent
-    with_screen(long_answer(300, pause: 0.02), command: BROKEN_SCREEN, cols: 100) do |screen, _server|
+    # Long enough to type during it, and over well within the wait below where a
+    # pause takes five times as long, as on the macOS runners.
+    with_screen(long_answer(120, pause: 0.02), command: BROKEN_SCREEN, cols: 100) do |screen, _server|
       ready(screen)
       send_line(screen, "break")
       # A message typed before the request is out goes with it; the first words
