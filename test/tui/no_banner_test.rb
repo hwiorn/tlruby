@@ -130,6 +130,25 @@ class NoBannerScreenTest < Minitest::Test
     end
   end
 
+  def test_the_option_goes_with_other_options
+    on_screen(args: ["--no-banner", "--model", "claude-sonnet-5-5"]) do |screen, _server|
+      assert_match NoBannerTest::KEYS, screen.lines.first
+      refute banner?(screen), "--no-banner shows the banner"
+      assert_includes screen.text, "Sonnet 5.5", "the other option was not taken"
+      leave(screen)
+    end
+  end
+
+  def test_another_spelling_of_the_option_is_refused_by_the_program
+    FakeLLM.run(text: "unused") do |url, server|
+      out, err, status = FakeLLM.tlruby(url, "--no-banners", "-p", "ping")
+
+      assert_equal ["", 1], [out, status.exitstatus]
+      assert_includes err, "Unknown option: --no-banners"
+      assert_empty server.requests
+    end
+  end
+
   def test_print_mode_answers_as_without_the_option
     FakeLLM.run(text: "pong") do |url, _server|
       out, err, status = FakeLLM.tlruby(url, "--no-banner", "-p", "ping")

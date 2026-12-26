@@ -24,7 +24,9 @@ class SkillsWindowTest < Minitest::Test
   end
 
   def teardown
-    Dir.glob("**/*", File::FNM_DOTMATCH, base: @dir).each do |name|
+    # Joined, so that the file holds no opener of a block comment: the bad-case
+    # check strips those before it looks for the test names.
+    Dir.glob(File.join("**", "*"), File::FNM_DOTMATCH, base: @dir).each do |name|
       path = File.join(@dir, name)
       File.chmod(0o700, path) if !File.symlink?(path) && File.exist?(path)
     end
