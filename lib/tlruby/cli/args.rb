@@ -102,7 +102,7 @@ module TLRuby
 
       def read
         if COMMANDS.include?(@argv.first)
-          @errors << "\"#{@argv.first}\" is a Pi command that tlruby does not support yet"
+          @errors << "Unknown command: #{@argv.first}"
         else
           while (argument = @argv.shift)
             one(argument)

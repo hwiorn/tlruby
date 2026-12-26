@@ -34,8 +34,8 @@ class PTYScreen
 
   # How a cell is drawn: colours are nil (the terminal's own), a palette number
   # or [red, green, blue].
-  Pen = Data.define(:fg, :bg, :bold, :dim, :reverse)
-  PLAIN = Pen.new(fg: nil, bg: nil, bold: false, dim: false, reverse: false)
+  Pen = Data.define(:fg, :bg, :bold, :dim, :reverse, :italic, :underline)
+  PLAIN = Pen.new(fg: nil, bg: nil, bold: false, dim: false, reverse: false, italic: false, underline: false)
 
   # The interpreter of the output.
   class Grid
@@ -191,8 +191,12 @@ class PTYScreen
                when 0 then PLAIN
                when 1 then @pen.with(bold: true)
                when 2 then @pen.with(dim: true)
+               when 3 then @pen.with(italic: true)
+               when 4 then @pen.with(underline: true)
                when 7 then @pen.with(reverse: true)
                when 22 then @pen.with(bold: false, dim: false)
+               when 23 then @pen.with(italic: false)
+               when 24 then @pen.with(underline: false)
                when 27 then @pen.with(reverse: false)
                when 30..37 then @pen.with(fg: number - 30)
                when 90..97 then @pen.with(fg: number - 82)
@@ -417,9 +421,8 @@ class PTYScreen
   end
 
   # The live processes of the session of this terminal, and what they started,
-  # also in sessions of its own, as tlruby starts commands (Linux).
-  def processes
-    running = Dir.glob(File.join("/proc", "[0-9]*", "stat")).filter_map { |path| process(path) }
+  # also in sessions of its own, as tlruby starts commands.
+  def processes(running = running_processes)
     mine, others = running.partition { |one| one[:session] == @pid }
     loop do
       pids = mine.map { |one| one[:pid] }
@@ -427,6 +430,24 @@ class PTYScreen
       break mine if started.empty?
 
       mine += started
+    end
+  end
+
+  def running_processes
+    return listed_by_ps unless File.directory?("/proc/self")
+
+    Dir.glob(File.join("/proc", "[0-9]*", "stat")).filter_map { |path| process(path) }
+  end
+
+  # Where there is no /proc (macOS).
+  def listed_by_ps
+    IO.popen(%w[ps -A -o pid=,ppid=,state=], &:readlines).filter_map do |line|
+      pid, parent, state = line.split
+      next if state.start_with?("Z")
+
+      { pid: Integer(pid), parent: Integer(parent), session: Process.getsid(Integer(pid)) }
+    rescue Errno::ESRCH
+      # It ended after ps listed it.
     end
   end
 
