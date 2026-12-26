@@ -738,3 +738,11 @@ end
 - 색이 없는 터미널, 좁은 창, 다시 연 대화에서도 읽힌다
 - 파일: `lib/tlruby/tui/diff_view.rb`, `lib/tlruby/tui/transcript.rb`, `lib/tlruby/tui/markdown.rb`, `lib/tlruby/tui/theme.rb`, `lib/tlruby/tools/line_diff.rb`, `lib/tlruby/tools/edit_diff.rb`, `lib/tlruby/tools/write.rb`, `lib/tlruby/session/export/page.rb`, `sig/tlruby/tui/diff_view.rbs`, `docs/guide/screen.md`, `test/tui/diff_view_test.rb`, `test/e2e/diff_view_test.rb`
 - 실패하는 시험을 먼저 쓰고 `script/proof 42`로 끝낸다.
+
+### Task 43: 명령 이름
+
+- 요구사항: REQ-SKILL-8 (2026-12-26 추가)
+- 겹친 이름은 정한 순서로 하나가 갖고 /skill:이름과 /prompt:이름은 늘 된다
+- 겹친 것은 목록에 긴 이름과 출처가 함께 나온다
+- 파일: `lib/tlruby/prompt_templates.rb`, `lib/tlruby/skills.rb`, `lib/tlruby/cli/resources.rb`, `lib/tlruby/tui/commands.rb`, `lib/tlruby/tui/skills_screen.rb`, `lib/tlruby/tui/completion.rb`, `docs/guide/instructions-and-skills.md`, `docs/guide/differences-from-pi.md`, `test/command_names_test.rb`, `test/e2e/command_names_test.rb`
+- 실패하는 시험을 먼저 쓰고 `script/proof 43`으로 끝낸다.
