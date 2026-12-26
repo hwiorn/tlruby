@@ -29,6 +29,10 @@ is nothing for them to turn off.
 - `/<name>` is a prompt template's before a skill's, also with `-p`. There a
   core command's name is sent as typed.
 - A session is locked while it is open.
+- The search of the session list puts the best matches first. It treats your
+  first message as the title of a session without a name, shows where a
+  conversation matched, and searches a called skill as what you typed.
+  Scattered letters do not run over your home folder's part of a path.
 - `edit` refuses a file that is not UTF-8, and does not damage it.
 - A run that gets the same tool results again and again is stopped.
   `limits.tokens` and `limits.seconds` can stop it too.
@@ -45,6 +49,10 @@ is nothing for them to turn off.
   - `--export` also takes a session id and writes `.jsonl`. Pi takes a file and
     writes HTML.
   - The default name starts with `tlruby-session-`.
+- Messages you type while the model works all go with the next request. Pi
+  gives it one at a time by default.
+- The default system prompt says how to work, and tlruby adds short notes behind
+  the conversation. See [Instructions](instructions-and-skills.md).
 
 ## Added
 

@@ -8,6 +8,7 @@
 require "json"
 require "securerandom"
 require_relative "../llm/message"
+require_relative "../note"
 
 module TLRuby
   module Session
@@ -31,7 +32,7 @@ module TLRuby
       BRANCH_SUMMARY = "The following is a summary of a branch that this conversation came back from:\n\n" \
                        "<summary>\n%s</summary>"
       COMPACTION_SUMMARY = "The conversation history before this point was compacted into the following " \
-                           "summary:\n\n<summary>\n%s\n</summary>"
+                           "summary:\n\n<summary>\n%s\n</summary>\n\n#{Note::AFTER_SUMMARY}".freeze
 
       def self.timestamp = Time.now.utc.strftime("%Y-%m-%dT%H:%M:%S.%LZ")
 

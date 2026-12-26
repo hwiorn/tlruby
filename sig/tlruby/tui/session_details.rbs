@@ -93,11 +93,15 @@ module TLRuby
       @view: SessionView?
       @width: Integer
       @height: Integer
+      @woken: (^(SessionBrowser) -> void)?
+      @finder: Session::Search::Finder
+      @said: String
+      @moved: bool
 
       attr_reader picker: Picker
 
       def initialize: (source source, effects: Effects, keys: Keybindings, ?current: String?, ?home: String?,
-                       ?clock: ^() -> Time, ?free: free?, ?mouse: bool) -> void
+                       ?clock: ^() -> Time, ?free: free?, ?mouse: bool, ?woken: (^(SessionBrowser) -> void)?, ?slice: Float) -> void
       def selected: () -> Picker::Item?
       def full?: () -> bool
       def busy?: () -> bool
@@ -127,10 +131,16 @@ module TLRuby
       def change: () -> :handled
       def relist: () -> void
       def load: () -> void
+      def search: () -> void
+      def typed: () -> void
+      def hold: () -> void
+      def annotate: () -> void
+      def excerpt_rows: () -> Array[Array[Picker::run]]
       def item: (Session::List::Info info) -> Picker::Item
       def detail_rows: () -> Array[Array[Picker::run]]
       def head_rows: () -> Array[Array[Cells::run]]
       def toolbar: () -> Array[Cells::run]
+      def with_progress: (Array[Cells::run] runs) -> Array[Cells::run]
       def choice: (Symbol control, Array[String] names, Integer at) -> Array[Cells::run]
       def chosen: (Symbol control, String name) -> Cells::run
       def list_keys: () -> Array[String]

@@ -58,9 +58,12 @@ module TLRuby
         prompted
       end
 
-      # To be called for every prompt of the user, also one that steers a run.
-      def prompted
-        @revision = board.revision
+      # To be called for every message of the user's. One that comes +midway+,
+      # into a run at work on the list, leaves it at work: the run goes on after
+      # the model has answered, unless it paused the list.
+      def prompted(midway: false)
+        @midway = midway && board.revision != @revision
+        @revision = @midway ? -1 : board.revision
         @idle = 0
         @pushes = 0
         @done_before = {} #: Hash[[String, Hash[String, LLM::json]], bool]
@@ -98,6 +101,9 @@ module TLRuby
       def after(reply, cancelled: false, refused: nil)
         return stay(:cancelled, "the run was interrupted") if cancelled || reply.stop_reason == "aborted"
         return stay(:done, "no to-do item is open") if board.list.open.empty?
+
+        paused = board.list.paused
+        return stay(:done, "the to-do list is paused: #{paused}") if paused
         return Decision.new(refused) if refused
 
         why = quiet(reply)
@@ -152,12 +158,14 @@ module TLRuby
       def push
         @pushes += 1
         open = board.list.open
-        message = TLRuby::Todo::Notice.about(
+        lines = [
           "The to-do list is not finished. Open items:", *TLRuby::Todo.lines(open, most: TLRuby::Todo::NAMED),
           "Go on with them and keep the list up to date with the todo tool. " \
           "Mark an item you will not do as cancelled.",
           "If you cannot go on without the user, ask and stop."
-        )
+        ]
+        lines << "If the user told you to stop, send the list with \"paused\" and stop." if @midway
+        message = TLRuby::Todo::Notice.about(*lines)
         count = open.size == 1 ? "1 to-do item is" : "#{open.size} to-do items are"
         Decision.new(Verdict.new(:continue, "going on: #{count} open"), message)
       end

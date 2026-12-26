@@ -14,8 +14,10 @@ module TLRuby
     SNIPPETS: Hash[String, String]
     GUIDELINES: Hash[String, Array[String]]
     PROJECT_FILES: Array[String]
+    ADDED: Regexp
 
     def self.build: (cwd: String, agent_dir: String?, tools: Array[String], model: String, provider: String, ?custom: String?, ?append: Array[String], ?context_files: bool, ?settings: Instructions::Settings, ?skills: String) -> Prompt
+    def self.size_line: (String text) -> String
 
     private
 

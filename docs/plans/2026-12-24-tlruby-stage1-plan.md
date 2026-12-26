@@ -741,8 +741,34 @@ end
 
 ### Task 43: 명령 이름
 
-- 요구사항: REQ-SKILL-8 (2026-12-26 추가)
+- 요구사항: REQ-SKILL-8, REQ-TUI-16 (2026-12-26 추가)
+- 고른 명령과 스킬의 전체 설명, 종류, 파일이 함께 나온다
+- 더한 파일: `lib/tlruby/tui/picker.rb`, `lib/tlruby/tui/builtin_commands.rb`, `lib/tlruby/tui/skills_window.rb`, `test/tui/explanations_test.rb`
 - 겹친 이름은 정한 순서로 하나가 갖고 /skill:이름과 /prompt:이름은 늘 된다
 - 겹친 것은 목록에 긴 이름과 출처가 함께 나온다
 - 파일: `lib/tlruby/prompt_templates.rb`, `lib/tlruby/skills.rb`, `lib/tlruby/cli/resources.rb`, `lib/tlruby/tui/commands.rb`, `lib/tlruby/tui/skills_screen.rb`, `lib/tlruby/tui/completion.rb`, `docs/guide/instructions-and-skills.md`, `docs/guide/differences-from-pi.md`, `test/command_names_test.rb`, `test/e2e/command_names_test.rb`
 - 실패하는 시험을 먼저 쓰고 `script/proof 43`으로 끝낸다.
+
+### Task 44: npm 설치
+
+- 요구사항: REQ-DIST-1 (2026-12-26 추가)
+- npx와 npm으로 설치한 tlruby가 설치된 Ruby 3.3 이상으로 실행된다
+- 맞는 Ruby가 없으면 설치 방법을 알려 준다
+- 파일: `npm/package.json`, `npm/bin/tlruby.js`, `npm/README.md`, `script/npm_package`, `docs/guide/install.md`, `README.md`, `test/npm_package_test.rb`, `test/e2e/npm_test.rb`
+- 실패하는 시험을 먼저 쓰고 `script/proof 44`로 끝낸다. 올리는 것은 사용자가 그때마다 정한다.
+
+### Task 45: 팝업
+
+- 요구사항: REQ-TUI-17 (2026-12-26 추가)
+- 자세한 내용과 확인 질문이 가운데 팝업으로 열린다
+- 팝업에서 스크롤과 검색이 되고 닫으면 보던 자리로 돌아간다
+- 파일: `lib/tlruby/tui/popup.rb`, `lib/tlruby/tui/app.rb`, `lib/tlruby/tui/session_details.rb`, `lib/tlruby/tui/skills_window.rb`, `lib/tlruby/tui/hooks_window.rb`, `lib/tlruby/tui/menus.rb`, `lib/tlruby/tui/builtin_commands.rb`, `lib/tlruby/tui/skills_screen.rb`, `sig/tlruby/tui/popup.rbs`, `docs/guide/screen.md`, `test/tui/popup_test.rb`, `test/e2e/popup_test.rb`
+- 실패하는 시험을 먼저 쓰고 `script/proof 45`로 끝낸다.
+
+### Task 46: 세션 검색
+
+- 요구사항: REQ-SESSION-6 (2026-12-26 추가)
+- 대화 내용, 폴더, ID로 세션을 찾는다
+- 따옴표로 묶은 구절을 그대로 찾는다
+- 파일: `lib/tlruby/session/search.rb`, `lib/tlruby/session/list.rb`, `lib/tlruby/tui/session_details.rb`, `sig/tlruby/session/search.rbs`, `docs/guide/sessions.md`, `test/session_search_test.rb`, `test/e2e/session_search_test.rb`
+- 실패하는 시험을 먼저 쓰고 `script/proof 46`로 끝낸다.

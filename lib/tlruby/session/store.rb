@@ -290,8 +290,8 @@ module TLRuby
       end
 
       def record(said)
-        # What the to-do list told the model is kept as Pi keeps such a message.
-        return append(said.entry).first if said.is_a?(Todo::Notice)
+        # What the program itself told the model is kept as Pi keeps such a message.
+        return append(said.entry).first if said.is_a?(Note)
 
         fields = [Entry.message(said)]
         if said.is_a?(LLM::AssistantMessage)

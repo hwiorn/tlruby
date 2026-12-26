@@ -415,9 +415,11 @@ class AppTest < Minitest::Test
         screen.wait_until("the run never ended") { !screen.lines[-2].include?("esc") }
 
         assert_equal 2, server.requests.size
-        assert_equal "more please",
-                     server.requests.last.json.fetch("messages").last.fetch("content")[0].fetch("text")
+        said, note = server.requests.last.json.fetch("messages").last(2).map { |one| one.fetch("content") }
+        assert_equal "more please", said[0].fetch("text")
+        assert_includes JSON.generate(note), "Work is open"
         refute_includes screen.text, "Steering:"
+        refute_includes screen.text, "tlruby-note"
         assert_equal [["user", "count"], ["assistant", "word1 word2"], ["user", "more please"],
                       ["assistant", "steered"]], session_messages(home)
       end

@@ -6,6 +6,7 @@
 
 require_relative "../llm/message"
 require_relative "../session/details"
+require_relative "../session/search"
 require_relative "../shell_line"
 require_relative "../todo"
 require_relative "../tools/pipeline"
@@ -192,6 +193,7 @@ module TLRuby
       def noted(record)
         content = record["content"]
         return say(:dim, "To-do: the model was told of the list") if TLRuby::Todo::Notice.notice?(content)
+        return if TLRuby::Note.note?(content)
 
         say(:note, text(content)) unless record["display"] == false
       end
@@ -315,7 +317,10 @@ module TLRuby
       # order, or nil where no sessions are kept. +current+ is the file of the
       # session in use. +free+ says whether a reply with no recorded cost was
       # free.
-      def initialize(source, effects:, keys:, current: nil, home: nil, clock: -> { Time.now }, free: nil, mouse: true)
+      # +woken+ is told of the list when pasted text leaves files to be read, so that
+      # #step is called again; +slice+ is how long one step of a search reads.
+      def initialize(source, effects:, keys:, current: nil, home: nil, clock: -> { Time.now }, free: nil, mouse: true,
+                     woken: nil, slice: Session::Search::SLICE)
         @source = source
         @effects = effects
         @keys = keys
@@ -331,6 +336,12 @@ module TLRuby
         # The sessions read so far, by file, so that none is read twice.
         @known = {} #: Hash[String, Session::List::Info]
         @items = [] #: Array[Picker::Item]
+        @woken = woken
+        @finder = Session::Search::Finder.new(->(path) { @known.fetch(path) }, slice: slice,
+                                              folder: ->(cwd) { SessionDetails.folder(cwd, @home) })
+        # What was last said about the list, and whether the user chose a row.
+        @said = "" #: String
+        @moved = false
         @list = nil #: Session::List?
         # The file to choose again once it is listed.
         @wanted = nil #: String?
@@ -340,7 +351,7 @@ module TLRuby
         @view = nil #: SessionView?
         @width = 80
         @height = 24
-        @picker = Picker.new(side: :right, empty: "No sessions found")
+        @picker = Picker.new(side: :right, empty: "No sessions found", finder: @finder)
         relist
       end
 
@@ -352,7 +363,7 @@ module TLRuby
       # Whether #step has something to do.
       def busy?
         details = @details
-        !@list.nil? || (!details.nil? && !details.done?) || (@view&.busy? || false)
+        !@list.nil? || (!details.nil? && !details.done?) || (@view&.busy? || false) || @finder.busy?
       end
 
       # One piece of the reading that waits: what the user looks at comes first.
@@ -361,7 +372,8 @@ module TLRuby
         details = @details
         if view&.busy? then view.step
         elsif details && !details.done? then details.step
-        else load
+        elsif @list then load
+        else search
         end
       end
 
@@ -381,14 +393,22 @@ module TLRuby
 
         outcome = @view ? read_key(actions, typed) : list_key(actions, typed)
         follow
+        annotate
         outcome
       end
 
       # Text that was pasted.
       def type(text)
         view = @view
-        view ? view.conversation.paste(text) : @picker.type(text)
+        if view
+          view.conversation.paste(text)
+        else
+          typed
+          @picker.type(text)
+        end
         follow
+        annotate
+        @woken&.call(self) if @finder.busy?
       end
 
       # Closes what is open over the list, and says whether something was.
@@ -409,7 +429,7 @@ module TLRuby
 
         head = head_rows
         foot = @height >= 4 ? hints(list_keys, @height >= 8 ? 2 : 1) : Array.new
-        @picker.detail = detail_rows
+        @picker.detail = excerpt_rows + detail_rows
         @picker.resize(@width, @height - head.size - foot.size)
         [*head, *@picker.rows, *foot].first(@height)
       end
@@ -433,7 +453,12 @@ module TLRuby
         action = actions.find { |name| MOVES.include?(name) }
         return :handled unless action || typed
 
-        @wanted = nil
+        if typed || action == "tui.editor.deleteCharBackward"
+          typed()
+        else
+          @wanted = nil
+          @moved = true
+        end
         outcome = action ? @picker.perform(action) : @picker.type(typed.to_s)
         return confirm if outcome == :chosen
 
@@ -458,12 +483,13 @@ module TLRuby
         @items.reject! { |item| item.value == path }
         @known.delete(path)
         @picker.replace(@items)
-        @picker.note = "That session file no longer exists"
+        @said = "That session file no longer exists"
         :handled
       end
 
       def toggle
         path = selected&.value
+        @moved = true
         if path.nil? || path == @opened
           collapse
         else
@@ -516,14 +542,15 @@ module TLRuby
         @wanted = selected&.value || @wanted
         collapse
         @items = []
+        @finder.reset
         @picker.replace(@items)
-        @picker.note = ""
+        @said = ""
         @list = @source.call(@everywhere, @order)
-        @picker.loading = !@list.nil?
+        annotate
       rescue Session::Error => error
         @list = nil
-        @picker.loading = false
-        @picker.note = error.message
+        @said = error.message
+        annotate
       end
 
       def load
@@ -535,11 +562,45 @@ module TLRuby
         end
         @items.concat(made)
         @picker.add(made)
-        @picker.loading = !list.done?
         broken = list.broken
-        @picker.note = "#{broken} broken session file#{"s" unless broken == 1} skipped" if broken.positive?
-        @wanted = nil if @wanted && @picker.select(@wanted)
+        @said = "#{broken} broken session file#{"s" unless broken == 1} skipped" if broken.positive?
         @list = nil if list.done?
+        hold
+        annotate
+      end
+
+      # One step of the reading that a search needs, after the list is read.
+      def search
+        if @finder.step
+          @picker.add([])
+          hold
+          follow
+        end
+        annotate
+      end
+
+      # Something new is searched for, so the best match is chosen again.
+      def typed
+        @wanted = nil
+        @moved = false
+      end
+
+      # Keeps the chosen row while matches come in: the session chosen before the
+      # list was read again, else the one the user moved to, else the best.
+      def hold
+        wanted = @wanted
+        if wanted && @picker.select(wanted)
+          @wanted = nil
+          @moved = true
+        elsif @finder.searching? && !@moved
+          best = @picker.items.first
+          @picker.select(best.value) if best
+        end
+      end
+
+      def annotate
+        @picker.note = [@finder.error, @said].compact.reject(&:empty?).join(" · ")
+        @picker.loading = !@list.nil? || @finder.busy?
       end
 
       def item(info)
@@ -548,6 +609,21 @@ module TLRuby
         Picker::Item.new(value: info.path, title: info.title, search: info.title,
                          description: [folder, info.messages, age].compact.join(" "),
                          marks: info.path == @current ? ["(current)"] : [])
+      end
+
+      # Under the chosen session, where its messages matched. The row is there
+      # for every session once one shows it, so that the list keeps its place.
+      def excerpt_rows
+        return Array.new unless @finder.excerpts?
+
+        item = selected
+        found = item && @finder.excerpt(item.value)
+        return [[["", :dim]]] unless found
+
+        before = Picker.line(found.before)
+        before = "…#{before.each_grapheme_cluster.to_a.last(@width / 4).join}" if cells(before) > @width / 4
+        around = Cells.cut([["    #{before}#{Picker.line(found.after)}", :dim]], 0...@width)
+        [[[around.map(&:first).join, :dim]]]
       end
 
       def detail_rows
@@ -565,7 +641,18 @@ module TLRuby
       def head_rows
         return Array.new if @height < 3
 
-        [Cells.cut(toolbar, 0...@width)]
+        [Cells.cut(with_progress(toolbar), 0...@width)]
+      end
+
+      # How far a search has read, after the toolbar.
+      def with_progress(runs)
+        return runs unless @finder.searching? && (@list || @finder.busy?)
+
+        done, listed = @finder.progress
+        count = "#{done}/#{[@list&.total || 0, listed].max}"
+        wide = cells(runs.map(&:first).join)
+        said = ["  searching #{count}", "  #{count}"].find { |text| wide + cells(text) <= @width }
+        said ? [*runs, [said, :dim]] : runs
       end
 
       # What is listed and in which order, as much of it as fits.

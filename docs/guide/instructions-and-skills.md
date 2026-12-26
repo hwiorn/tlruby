@@ -29,6 +29,31 @@ The `contextFiles` setting changes these names. With
 `APPEND_SYSTEM.md` adds to it. A project's copies in `.tlruby/` are not loaded,
 and tlruby says so.
 
+## How the model is told to work
+
+The default system prompt asks the model to carry a task through, read before it
+changes, change what was asked and no more, check its work with tests or a run,
+say plainly what failed, ask before what cannot be undone or leaves your
+machine, and answer in your language. It also says how to treat a message that
+comes while work is open. A rule about a tool is there only when the tool is on.
+The prompt stays the same for the whole session.
+
+What changes during a session goes behind the conversation instead, as short
+notes in `<tlruby-note>` tags that the screen does not show:
+
+- the date, the system, the git branch and how many files were already changed,
+  before your first message, and again when the date or the branch changes;
+- the open to-do items and what to do with your message, when it comes into the
+  work;
+- that a command may have run only partly, after you stop a run;
+- that a summary stands in for the earlier conversation, behind a summary.
+
+A failed call may get a line of advice under it: the second failed edit of a
+file, and a command that ran into its timeout.
+
+`/status` says how long the system prompt is, and how much of it your files and
+skills added.
+
 ## Skills
 
 A skill is a folder with a `SKILL.md` file: a name, a description and steps. The
