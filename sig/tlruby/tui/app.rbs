@@ -29,25 +29,13 @@ module TLRuby
 
     # The conversation on a full screen.
     class App
-      class Question
-        attr_accessor text: String
-        attr_accessor call: LLM::ToolCall
-        attr_accessor answer: Thread::Queue
-        attr_accessor choices: Picker
-        attr_accessor moved: bool
-
-        def initialize: (String text, LLM::ToolCall call, Thread::Queue answer, Picker choices, bool moved) -> void
-      end
-
       ICON_COLUMNS: Integer
       KEY_WAIT_SECONDS: Float
       YIELD_SECONDS: Float
       REFUSED: String
       PRESSED_TWICE: Array[String]
-      ANSWER_KEYS: Array[String]
       HINT_STYLE: Ratatui::Style
       EMPTY_ONLY: Array[String]
-      NO_MODIFIERS: Array[Symbol]
       COPIED: String
       HELD: String
       OUTCOMES: Hash[String, [Symbol, Symbol]]
@@ -85,7 +73,7 @@ module TLRuby
       @reading: Agent::Cancel?
       @reading_says: String?
       @user: LLM::UserMessage?
-      @question: Question?
+      @question: Popup::Approval?
       @home: String
       @window: Window?
       @pointer: bool
@@ -129,6 +117,7 @@ module TLRuby
       @task: Async::Task?
       @run: Async::Task?
       @failure: StandardError?
+      @unsent: Array[String | Array[LLM::Text | LLM::Image]]
       @reporter: Reporter?
       @watch: HangWatch?
       @warnings: Notices?
@@ -143,7 +132,6 @@ module TLRuby
       def receive: (Agent::Event event) -> void
       def handle: (Hash[Symbol, untyped] event) -> void # untyped: the events of ratatui-rb differ by their type
       def notice: (String text, ?Symbol kind) -> void
-      def ask: (String question, LLM::ToolCall call) -> (bool | String)
       def quit: (?Integer status) -> void
       def unpicked?: () -> bool
       def draw: (_Terminal terminal) -> void
@@ -205,8 +193,6 @@ module TLRuby
                          ?not_before: Time?) -> void
       def opened: (Array[String | Paste::found] parts, ?Agent::Cancel? cancel) -> String
       def content_of: (String marked) -> Array[LLM::Text | LLM::Image]?
-      def reply: (Symbol | String name, Array[Symbol] modifiers) -> void
-      def choose_answer: (Question question, Array[String] found) -> void
       def content: (Integer width, Integer under, Integer room) -> [Array[Ratatui::Line], [Integer, Integer]?]
       def suggestion_rows: (Integer width, Integer room) -> Array[Ratatui::Line]
       def perform: (String action, Symbol | String name, Array[Symbol] modifiers) -> void
@@ -253,8 +239,6 @@ module TLRuby
       def freshen: (Ratatui::Frame frame, Integer width, Integer ending, Float at) -> void
       def box: (Ratatui::Frame frame, Integer width, Integer under) -> Integer
       def input_rows: (Integer width, Integer under) -> [Array[Ratatui::Line], [Integer, Integer]]
-      def question_rows: (Integer width, Integer room) -> Array[Ratatui::Line]
-      def shortened: (String text, Integer width, Integer most, Symbol style) -> Array[Ratatui::Line]
     end
   end
 end

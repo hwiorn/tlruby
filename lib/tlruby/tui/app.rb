@@ -93,11 +93,6 @@ module TLRuby
     # The conversation on a full screen: it draws, reads keys and runs the
     # agent, all in one event loop.
     class App
-      # A question of a plugin that waits for an answer.
-      # +choices+ is the window of the answers, and +moved+ says that the arrows
-      # were used on it.
-      Question = Struct.new(:text, :call, :answer, :choices, :moved)
-
       # A narrower screen has no room for the ruby beside the words.
       ICON_COLUMNS = 30
       # How often the keys are looked at when nothing comes: rarely, since each
@@ -112,9 +107,6 @@ module TLRuby
       PRESSED_TWICE = %w[app.interrupt app.clear].freeze
       # What the bottom row says of a second press: seen without colour too.
       HINT_STYLE = Ratatui::Style.new.add_modifier(:bold).add_modifier(:reversed)
-      NO_MODIFIERS = [] #: Array[Symbol]
-      # The keys that pick an answer of a question.
-      ANSWER_KEYS = %w[tui.select.up tui.select.down].freeze
       COPIED = "Copied last agent message to clipboard"
       HELD = "Wait for the attachment, or press esc to cancel it"
       # What the status row says of a run that ended as its last answer did.
@@ -188,7 +180,7 @@ module TLRuby
         @reading = nil #: Agent::Cancel?
         @reading_says = nil #: String?
         @user = nil #: LLM::UserMessage?
-        @question = nil #: Question?
+        @question = nil #: Popup::Approval?
         @window = nil #: Window?
         # The windows over the conversation, the one on top last; see popup.rb.
         @popups = [] #: Array[Popup]
@@ -235,6 +227,8 @@ module TLRuby
         @cancel = nil #: Agent::Cancel?
         @run = nil #: Async::Task?
         @failure = nil #: StandardError?
+        # What was not sent when the screen closed for an error.
+        @unsent = [] #: Array[String | Array[LLM::Text | LLM::Image]]
         # What the banner of a new conversation names.
         @banner = nil #: Logo::Banner?
         @model = TUI.clean(model)
@@ -290,7 +284,10 @@ module TLRuby
         return 128 + Signal.list.fetch("HUP") if screen.lost?
 
         failure = @failure
-        raise failure if failure
+        if failure
+          tell_unsent(notices)
+          raise failure
+        end
 
         status
       end
@@ -331,7 +328,7 @@ module TLRuby
           act_on_waiting(now: true)
           @escape.admit(nil)
           @escape.forget
-          paste(event[:text]) if popup || !@question
+          paste(event[:text])
         when :mouse then return point(event)
         when :color_scheme_changed then return scheme_told(event[:scheme])
         end
@@ -364,23 +361,6 @@ module TLRuby
 
         @transcript.said(kind, "#{TUI.clean(text)}\n")
         changed
-      end
-
-      # Puts a question of a plugin on the screen and waits for the answer,
-      # which no answer refuses.
-      def ask(question, call)
-        answer = Thread::Queue.new
-        flush
-        @question = Question.new(question, call, answer, Picker.yes_no(""), false)
-        forget = @cancel&.on_abort { answer << false }
-        begin
-          changed
-          answer.pop == true ? true : REFUSED
-        ensure
-          forget&.call
-          @question = nil
-          changed
-        end
       end
 
       def quit(status = 0) = @quit << status
@@ -522,6 +502,7 @@ module TLRuby
         # The first is raised and written where it is caught.
         @reporter&.record("tui.loop", error, handled: "closed the screen") if @failure
         @failure ||= error
+        keep_unsent
         quit(1)
       end
 
@@ -633,7 +614,6 @@ module TLRuby
 
       def key(name, modifiers)
         return popup_key(name, modifiers) if popup
-        return reply(name, modifiers) if @question
 
         typed = typed_text(name, modifiers)
         action = bound(name, modifiers)
@@ -695,7 +675,7 @@ module TLRuby
       def typed_text(name, modifiers)
         return unless name.is_a?(String) && (modifiers - [:shift]).empty?
 
-        text = TUI.clean(name)
+        text = TUI.safe(name)
         text unless text.empty?
       end
 
@@ -709,8 +689,10 @@ module TLRuby
 
       def paste(text)
         line = Editor.normalize(text).tr("\n", " ")
-        return popup&.paste(line) if popup
+        over = popup
+        return over.paste(line) if over&.takes_paste?
 
+        over&.note_typing
         window = @window
         if window
           picker = window.picker
@@ -820,30 +802,6 @@ module TLRuby
         content[0] = LLM::Text.new(History.trim(@editor.expanded(sent))) unless sent.equal?(marked)
         @waiting.mark(content, marked)
         content
-      end
-
-      # y and n answer, and Esc refuses. Enter answers only with a choice the
-      # arrows were used on, so that one typed ahead approves nothing.
-      def reply(name, modifiers)
-        question = @question or return
-        @escape.forget
-        case [name, modifiers]
-        when ["y", NO_MODIFIERS] then question.answer << true
-        when ["n", NO_MODIFIERS] then question.answer << false
-        else choose_answer(question, @keys.actions(name, modifiers))
-        end
-      end
-
-      def choose_answer(question, found)
-        # An Esc closes the question as it does any window, and the run goes on.
-        return question.answer << false if found.intersect?(PRESSED_TWICE)
-
-        if (action = found.find { |one| ANSWER_KEYS.include?(one) })
-          question.choices.perform(action)
-          question.moved = true
-        elsif question.moved && found.include?("tui.select.confirm")
-          question.answer << (question.choices.selected&.value == true)
-        end
       end
 
       def perform(action, name, modifiers)
@@ -1123,11 +1081,16 @@ module TLRuby
         end
       rescue Session::Error => error
         unsaved(error)
+      rescue StandardError
+        # The screen closes for it (#watched), and #settle would drop these.
+        keep_unsent
+        raise
       ensure
         @running = @taking = false
         @limit_until = nil
-        # A summary that raised ends without saying so.
-        @summarizing = false
+        # A summary that raised ends without saying so, and so does a wait.
+        @summarizing = @retrying = false
+        drop_summary
         @transcript.settle(@shell_tool)
         # A run that was cut off leaves nothing behind either.
         give_back(@waiting.take_all(@agent)) if cancel.aborted?
@@ -1470,8 +1433,6 @@ module TLRuby
 
       # What stands between the rules, and where the cursor is in it.
       def content(width, under, room)
-        return [question_rows(width, room), nil] if @question
-
         window = @window
         return input_rows(width, under) unless window
 
@@ -1496,31 +1457,6 @@ module TLRuby
           style ? Ratatui::Line.new([Ratatui::Span.styled(text, style)]) : Cells.line([[text, :text]])
         end
         [lines, cursor]
-      end
-
-      def question_rows(width, room)
-        question = @question or return []
-        hint = Cells.line([[Cells.fit("y = yes, n or esc = no", width), :note]])
-        # The answers are left out where the question itself has no room.
-        question.choices.resize(width, 2)
-        answers = room >= 5 ? question.choices.rows.map { |row| Cells.line(row) } : Array.new
-        room -= answers.size
-        each = Cells.at_least((room - 1) / 2, 1)
-        arguments = "#{question.call.name} #{JSON.generate(question.call.arguments)}"
-        shortened("? #{question.text}", width, each.clamp(1, 4), :tool) +
-          shortened("  #{arguments}", width, (room - 1 - each).clamp(1, 4), :output) + answers + [hint]
-      end
-
-      # +text+ on at most +most+ rows, saying how much is left out.
-      def shortened(text, width, most, style)
-        clean = TUI.clean(text).tr("\n", " ")
-        # Enough to fill the rows, however long the text is.
-        rows = Cells.wrap([[clean[0, width * (most + 1)].to_s, style]], width)
-        return rows.map { |row| Cells.line(row) } if rows.size <= most && clean.length <= width * (most + 1)
-
-        kept = rows.first(most - 1)
-        left = clean.length - kept.sum { |row| row.sum { |part, _| part.length } }
-        kept.map { |row| Cells.line(row) } + [Cells.line([[Cells.fit("… #{left} characters not shown", width), :note]])]
       end
     end
   end

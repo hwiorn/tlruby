@@ -541,6 +541,48 @@ class SteeringTest < Minitest::Test
 
   def git(*args) = assert(system("git", "-C", @dir, "-c", "user.name=t", "-c", "user.email=t@t", *args, out: File::NULL))
 
+  # REQ-PROMPT-1: a summary takes the note away with what it replaces.
+  def test_after_a_summary_the_facts_of_the_session_are_said_again
+    git("init", "-q", "-b", "main")
+    little = TLRuby::Compaction::Settings.new(keep_recent_tokens: 1)
+    with_agent(says("Hi."), says("Yes."), says("## Goal\nship"), says("Ok."), says("Fine."),
+               compaction: little) do |agent, server|
+      ask(agent, "hi")
+      ask(agent, "sure?")
+      agent.compact
+      ask(agent, "now?")
+      ask(agent, "and now?")
+
+      after = heard(server.requests[3])
+      assert_equal 1, after.grep(/Session facts/).size, "the summary took the facts and they were not said again"
+      assert_includes after.grep(/Session facts/).first, "Git branch: main"
+      assert_equal 1, heard(server.requests.last).grep(/Session facts/).size
+      before, later = server.requests.last(2).map { |request| unmarked(request.json.fetch("messages")) }
+      assert_equal before, later.first(before.size), "an earlier part of the conversation changed"
+    end
+  end
+
+  # +messages+ without the marks of the cache, which move with the last message.
+  def unmarked(messages)
+    messages.map do |said|
+      content = said["content"]
+      content.is_a?(Array) ? said.merge("content" => content.map { |block| block.except("cache_control") }) : said
+    end
+  end
+
+  # A reopened session holds the note still: it is not said a second time.
+  def test_a_reopened_session_does_not_say_the_facts_twice
+    folder = File.join(@dir, "sessions")
+    @session = TLRuby::Session::Store.create(folder, cwd: @dir, warnings: StringIO.new)
+    with_agent(says("Hi.")) { |agent, _| ask(agent, "hi") }
+    @session = TLRuby::Session::Store.open(@session.path, cwd: @dir, warnings: StringIO.new)
+    with_agent(says("Yes.")) do |agent, server|
+      ask(agent, "sure?")
+
+      assert_equal 1, heard(server.requests.last).grep(/Session facts/).size
+    end
+  end
+
   def test_the_facts_name_the_branch_and_the_users_changes_and_come_again_for_another_branch
     git("init", "-q", "-b", "main")
     File.write(File.join(@dir, "mine.txt"), "draft")

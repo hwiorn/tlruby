@@ -249,7 +249,7 @@ module TLRuby
         end
 
         emit.call(Event.new(type: "turn_start"))
-        [*@notes.before(prompts), *prompts, *added].each { |prompt| add(prompt, emit) }
+        [*@notes.before(prompts, @messages), *prompts, *added].each { |prompt| add(prompt, emit) }
         # A new message is sent even when a summary for it freed too little.
         tell(make_room(signal, emit))
         return stop_at_summary(emit) if @summary_stop

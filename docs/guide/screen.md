@@ -27,6 +27,14 @@ Questions before something is deleted, or before a folder is trusted, open in a
 window too. Up and Down choose, Enter takes the choice, and the safe one is
 chosen at first. Nothing is answered by itself, and there is no time limit.
 
+A hook may ask you to approve a call of a tool. The window shows the hook's
+question, the tool and all it was given, and it starts at No. PageUp, PageDown
+and the mouse wheel scroll it, Up and Down choose, Enter takes the choice. Esc
+or Ctrl+C refuses the call, and the run goes on. What you type meanwhile goes
+into the input box. So that typing cannot answer by accident, the window takes
+Up, Down, Enter, Esc and Ctrl+C only once it has been there, with nothing typed,
+for half a second.
+
 - Up and Down scroll a line, PageUp and PageDown a page, Home and End go to the
   ends. The mouse wheel scrolls too. `↑ more` and `↓ more` say that there is
   more.
@@ -45,13 +53,24 @@ opens every output and closes them again. The whole of each is also in the
 transcript of the saved session: open the list with `/resume`, choose the
 session and press Ctrl+T.
 
+## Characters you would not see
+
+Some characters show as nothing or turn the reading direction, so that a file
+name or a command could look like another one. In tool titles, tool output,
+diffs, notices, lists and questions such a character is shown by its number,
+such as `<U+202E>`. In the words of an answer and of your own messages the
+characters that turn the direction are left out. Emoji and the joiners of
+languages that need them stay as they are. Only the screen changes: the model
+and the files get the text as it was.
+
 ## Diffs
 
 After `edit`, and after `write`, the screen shows what changed: the line
 numbers, the removed lines with `-`, the added lines with `+`, and how many of
 each beside the name of the file. Where one line took the place of one other,
-the words that changed are shown with the colours swapped. A new file shows all
-its lines as added.
+the words that changed are shown with the colours swapped. Very long lines, and
+the later pairs of a very large diff, are shown without that. A new file shows
+all its lines as added.
 
 The same colours are used for a unified diff that a command printed, as with
 `git diff` or `diff -u`, and for a code block of an answer marked `diff` or

@@ -19,6 +19,43 @@ module TLRuby
         give_back(@waiting.take_all(@agent))
       end
 
+      # The one place that lets go of what belongs to the conversation on the
+      # screen, for another one to take its place. What waited is back in the
+      # box by now (#leave_run); the input box, its pictures and pastes are the
+      # user's and stay. Returns the shell lines that could not be written.
+      def forget_conversation
+        @conversation.clear
+        @banner = @user = @outcome = @sessions = nil
+        @parts = {}
+        @tools.clear
+        @busy.clear
+        @status.reset
+        @history.clear
+        @paced = @glowing = nil
+        @glow.clear
+        @writing = false
+        @summary_asked = nil
+        @summarizing = @retrying = false
+        @limit_until = nil
+        @shell_run = @shell_cancel = @shell_tool = nil
+        @pending_shell.drop
+      end
+
+      def tell_not_saved(lines)
+        return if lines.empty?
+
+        named = lines.map { |execution| "!#{execution.command}" }.join(", ")
+        notice("Not saved in the conversation you left, as it could not be written: #{named}", :error)
+      end
+
+      # An error closes the screen: what was typed to be sent is kept, to be
+      # said by #tell_unsent once the terminal is back.
+      def keep_unsent = @unsent.concat(@waiting.take_all(@agent))
+
+      def tell_unsent(out)
+        @unsent.each { |content| out.puts("Not sent: #{Waiting.words(content)}") }
+      end
+
       # The history is that of the branch shown, so this is for after it is. A
       # box that another text is to take is kept in it.
       def shelve(draft)
@@ -43,7 +80,7 @@ module TLRuby
         end
 
         notice("This session was held in another folder and stays where it is. To open it there, run:")
-        @transcript.copyable(TUI.clean(command_to_open(there, store.path.to_s)))
+        @transcript.copyable(TUI.safe(command_to_open(there, store.path.to_s)))
         changed
         true
       end

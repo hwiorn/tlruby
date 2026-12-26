@@ -7,11 +7,11 @@ module TLRuby
       SECTIONS: Hash[String, Array[[Symbol, String]]]
       LEADS: Hash[String, String]
 
-      def self.sections: (Array[String] tools) -> Array[[String, String]]
+      def self.sections: (Array[String] tools, files: bool) -> Array[[String, String]]
 
       private
 
-      def self.offered?: (Symbol needs, Array[String] tools) -> bool
+      def self.offered?: (Symbol needs, Array[String] tools, bool files) -> bool
     end
   end
 end
