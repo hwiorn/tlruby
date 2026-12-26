@@ -1,0 +1,5 @@
+module TLRuby
+  module LLM
+    def self.load_network: () -> void
+  end
+end
