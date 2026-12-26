@@ -36,7 +36,7 @@ module TLRuby
 
       # Whether +block+ is still being written.
       def open?(block)
-        index = block - @starts.size
+        index = block - sealed_blocks
         !index.negative? && @pending[index]&.open == true
       end
 

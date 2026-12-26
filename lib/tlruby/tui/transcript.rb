@@ -883,6 +883,7 @@ module TLRuby
 
       # The entry of +block+, or nil when it has no text.
       def read(block)
+        @view.renew(block)
         text = +""
         @view.lines_of(block).times do |offset|
           line = @view.line(@view.line_of(block, offset).to_i)

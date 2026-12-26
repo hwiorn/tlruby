@@ -37,6 +37,11 @@ module TLRuby
       REDRAW = Request.new(kind: :redraw)
       # How long one slice of a search may hold up keys and frames.
       SEARCH_SECONDS = 0.004
+      # How long one slice of building tool output anew may hold them up, and
+      # how long after it the next one is due: at once would leave no turn for
+      # the keys to be read.
+      REBUILD_SECONDS = 0.008
+      REBUILD_PAUSE = 0.001
       NEW_BELOW = " ↓ New messages · Ctrl+End "
       SCROLLING = { "tui.altScreen.pageUp" => :page_up, "tui.altScreen.pageDown" => :page_down,
                     "tui.altScreen.top" => :top, "tui.altScreen.bottom" => :bottom }.freeze
@@ -56,7 +61,8 @@ module TLRuby
         # The words looked for, or nil while the search box is closed.
         @query = nil #: String?
         @search = nil #: Search?
-        @from = 0
+        @from = nil #: Integer?
+        @place = nil #: Scrollback::Place?
         @revealed = false
       end
 
@@ -141,14 +147,19 @@ module TLRuby
       def open_search
         @query = +""
         @search = nil
-        @from = @view.top_line
+        # The place read, by its block: line numbers may still move.
+        @from = nil
+        @place = @view.places(@view.shown.first(1)).first
         REDRAW
       end
 
       # Does what has come due before a frame: scrolling by the wheel or at an
-      # edge, a slice of a search. Whether anything changed.
+      # edge, a slice of building tool output anew or of a search. Whether
+      # anything changed.
       def tick(now)
         changed = @mouse.settle(now)
+        return rebuild unless @view.settled?
+
         search = @search
         return changed if !search || search.done?
 
@@ -161,6 +172,8 @@ module TLRuby
 
       # When tick has something to do without an event, or nil.
       def due(now)
+        return now + REBUILD_PAUSE unless @view.settled?
+
         search = @search
         search && !search.done? ? now : @mouse.due
       end
@@ -216,9 +229,27 @@ module TLRuby
       def look_for(query)
         @query = query
         @from = @search&.current&.line || @from
-        @search = (Search.new(@view, query, width: ->(cluster) { Cells.width(cluster) }, from: @from) unless query.strip.empty?)
-        @revealed = false
+        @search = nil
+        # A search counts lines by their global numbers: it waits until no
+        # block is left to build.
+        find if @view.settled?
         REDRAW
+      end
+
+      def find
+        query = @query
+        return if !query || query.strip.empty?
+
+        place = @place
+        from = @from ||= (place && @view.line_of(place.block, place.offset)) || 0
+        @search = Search.new(@view, query, width: ->(cluster) { Cells.width(cluster) }, from: from)
+        @revealed = false
+      end
+
+      def rebuild
+        @view.catch_up(REBUILD_SECONDS)
+        find if @view.settled?
+        true
       end
 
       def step_to(direction)

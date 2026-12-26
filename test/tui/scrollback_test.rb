@@ -314,7 +314,11 @@ class ScrollbackTest < Minitest::Test
 
   def line(text) = TLRuby::TUI::Scrollback::Line.of(text)
 
-  def replace(view, lines) = view.replace(lines) { |id| lines.fetch(id) }
+  # Replaces blocks and builds all of them, as the screen does between frames.
+  def replace(view, lines)
+    view.replace(lines) { |id| lines.fetch(id) }
+    view.catch_up
+  end
 
   def test_an_empty_chunk_comes_back
     view = scrollback
