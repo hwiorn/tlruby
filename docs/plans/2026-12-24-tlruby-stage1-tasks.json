@@ -738,7 +738,7 @@
         "lib/tlruby/tui/app.rb",
         "lib/tlruby/tui/paste.rb",
         "lib/tlruby/clipboard.rb",
-        "lib/tlruby/image_type.rb",
+        "lib/tlruby/tools/read.rb",
         "test/tui/paste_test.rb",
         "test/e2e/tui_test.rb"
       ],
@@ -789,6 +789,7 @@
         "lib/tlruby/tui/transcript.rb",
         "lib/tlruby/tui/scrollback.rb",
         "lib/tlruby/tui/search.rb",
+        "lib/tlruby/tui/conversation.rb",
         "test/tui/scrollback_test.rb",
         "test/e2e/tui_test.rb"
       ],
@@ -838,6 +839,9 @@
         "lib/tlruby/tui/app.rb",
         "lib/tlruby/tui/picker.rb",
         "lib/tlruby/tui/commands.rb",
+        "lib/tlruby/tui/pickers.rb",
+        "lib/tlruby/tui/menus.rb",
+        "lib/tlruby/tui/builtin_commands.rb",
         "test/tui/pickers_test.rb",
         "test/e2e/tui_test.rb"
       ],
@@ -938,9 +942,13 @@
       ],
       "files": [
         "lib/tlruby/tui/app.rb",
-        "lib/tlruby/tui/stream_pacer.rb",
-        "lib/tlruby/tui/terminal_status.rb",
+        "lib/tlruby/tui/pacing.rb",
+        "lib/tlruby/tui/paced.rb",
+        "lib/tlruby/tui/terminal_progress.rb",
         "test/tui/effects_test.rb",
+        "test/tui/pacing_test.rb",
+        "test/tui/paced_test.rb",
+        "test/tui/terminal_progress_test.rb",
         "test/e2e/tui_test.rb"
       ],
       "readiness": [
@@ -991,7 +999,7 @@
         "NOTICE",
         "LICENSE",
         "tlruby.gemspec",
-        "script/record-demo",
+        "script/demo",
         "test/release_test.rb"
       ],
       "readiness": [
@@ -1310,6 +1318,8 @@
       ],
       "files": [
         "lib/tlruby/compaction.rb",
+        "lib/tlruby/agent/compactor.rb",
+        "lib/tlruby/tui/summaries.rb",
         "lib/tlruby/agent/loop.rb",
         "lib/tlruby/config.rb",
         "lib/tlruby/tui/app.rb",
@@ -1361,6 +1371,9 @@
       ],
       "files": [
         "lib/tlruby/error_log.rb",
+        "lib/tlruby/error_log/redactor.rb",
+        "lib/tlruby/error_log/run_marker.rb",
+        "lib/tlruby/error_log/sink.rb",
         "lib/tlruby/kernel.rb",
         "lib/tlruby/tui/app.rb",
         "lib/tlruby/cli.rb",
@@ -1593,6 +1606,7 @@
         "tlruby.gemspec",
         "test/models_test.rb",
         "test/models_custom_test.rb",
+        "test/tui/pickers_test.rb",
         "test/e2e/tui_test.rb"
       ],
       "readiness": [
@@ -1645,6 +1659,10 @@
         "lib/tlruby/agent/todo_guard.rb",
         "lib/tlruby/agent/loop.rb",
         "lib/tlruby/session/store.rb",
+        "lib/tlruby/tui/todos.rb",
+        "lib/tlruby/tui/todo_panel.rb",
+        "lib/tlruby/tui/todo_command.rb",
+        "lib/tlruby/tui/todo_editor.rb",
         "lib/tlruby/config.rb",
         "lib/tlruby/tui/app.rb",
         "test/todo_test.rb",
@@ -1759,6 +1777,8 @@
         "test/llm/retry_test.rb",
         "test/agent_limit_test.rb",
         "test/session_paused_test.rb",
+        "test/e2e/print_mode_test.rb",
+        "lib/tlruby/tui/limits.rb",
         "test/e2e/tui_test.rb"
       ],
       "readiness": [
@@ -1808,7 +1828,9 @@
         "wiring"
       ],
       "files": [
-        "lib/tlruby/pi_import.rb",
+        "lib/tlruby/folder_import.rb",
+        "lib/tlruby/pi_folder.rb",
+        "lib/tlruby/cli/onboarding.rb",
         "lib/tlruby/config.rb",
         "lib/tlruby/cli.rb",
         "lib/tlruby/cli/args.rb",
@@ -1869,7 +1891,9 @@
         "lib/tlruby/cli.rb",
         "lib/tlruby/cli/args.rb",
         "lib/tlruby/cli/first_run.rb",
-        "lib/tlruby/pi_import.rb",
+        "lib/tlruby/folder_import.rb",
+        "lib/tlruby/pi_folder.rb",
+        "lib/tlruby/cli/onboarding.rb",
         "lib/tlruby/session/store.rb",
         "lib/tlruby/session/list.rb",
         "lib/tlruby/system_prompt.rb",
@@ -1926,6 +1950,10 @@
       ],
       "files": [
         "lib/tlruby/mods/status_area.rb",
+        "lib/tlruby/mods/status_area/colors.rb",
+        "lib/tlruby/mods/status_area/options.rb",
+        "lib/tlruby/mods/status_area/paint.rb",
+        "lib/tlruby/mods/status_area/rows.rb",
         "lib/tlruby/tui/status_line.rb",
         "lib/tlruby/git_state.rb",
         "lib/tlruby/usage.rb",
@@ -2041,6 +2069,7 @@
         "lib/tlruby/tui/app.rb",
         "lib/tlruby/config.rb",
         "lib/tlruby/cli/args.rb",
+        "lib/tlruby/tui/theme_menu.rb",
         "test/tui/theme_test.rb",
         "test/e2e/tui_test.rb",
         "lib/tlruby/tui/builtin_commands.rb",
@@ -2094,6 +2123,8 @@
       "files": [
         "lib/tlruby/session/export.rb",
         "lib/tlruby/session/export/page.rb",
+        "lib/tlruby/cli/export.rb",
+        "lib/tlruby/tui/export_command.rb",
         "lib/tlruby/tui/builtin_commands.rb",
         "lib/tlruby/tui/menus.rb",
         "lib/tlruby/cli/args.rb",

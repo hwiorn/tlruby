@@ -356,16 +356,65 @@ class PopupTest < Minitest::Test
     assert_nil box(screen)
   end
 
-  def test_a_question_is_never_answered_by_itself
-    screen = clocked
-    answers = asked(screen)
+  # What the screen asks its program about a project folder not yet decided on.
+  Undecided = Struct.new(:answers) do
+    def trust_question = "/tmp/project"
 
+    def answer_trust(yes)
+      answers << yes
+      []
+    end
+
+    def templates = []
+
+    def skills = []
+
+    def several? = false
+
+    def todo_panel? = false
+  end
+
+  # Waits an hour and then does all but the one key that takes the choice.
+  def left_alone(screen)
     screen.jump(3600)
     screen.draw
     type(screen, "yY1 ")
     %i[tab left right].each { |key| press(screen, key) }
     screen.app.handle({ type: :paste, text: "y\n" })
     screen.draw
+  end
+
+  def test_neither_the_trust_question_nor_a_deletion_is_ever_answered_yes_by_itself
+    screen = clocked
+    trusted = []
+    screen.app.instance_variable_set(:@live, Undecided.new(trusted))
+    assert screen.app.send(:ask_trust, []), "the trust question was not asked"
+    screen.draw
+    assert_includes screen.lines.join("\n"), "Trust /tmp/project?"
+    left_alone(screen)
+    assert_empty trusted
+    press(screen, :enter)
+    assert_equal [false], trusted
+
+    in_a_folder do |home|
+      window, file = skill_window(home)
+      asked = window.type("d")
+      answers = []
+      screen.app.ask_popup(asked.title, asked.text, asked.choices, safe: asked.safe) { |yes| answers << yes }
+      screen.draw
+      left_alone(screen)
+      assert_empty answers
+      press(screen, :enter)
+      assert_equal [false], answers
+      assert File.exist?(file)
+    end
+  end
+
+  def test_a_question_is_never_answered_by_itself
+    screen = clocked
+    answers = asked(screen)
+
+    left_alone(screen)
     assert_empty answers
 
     press(screen, :enter)
