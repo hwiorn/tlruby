@@ -70,9 +70,13 @@ class CommandNamesTest < Minitest::Test
   # What the commands of a screen list for what is typed.
   def listed(commands, typed) = commands.suggest(typed).map(&:name)
 
+  # What the user said last, without the note tlruby puts behind it.
   def said(request)
-    content = request.json.fetch("messages").last.fetch("content")
-    content.is_a?(String) ? content : content.filter_map { |block| block["text"] }.join
+    texts = request.json.fetch("messages").map do |message|
+      content = message.fetch("content")
+      content.is_a?(String) ? content : content.filter_map { |block| block["text"] }.join
+    end
+    texts.reject { |text| text.start_with?("<tlruby-note>") }.last
   end
 
   def assert_skill(name, words, text)
