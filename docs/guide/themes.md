@@ -25,10 +25,15 @@ A value in Pi's form `light-name/dark-name` counts as `system`.
 
 ## How `system` works
 
-tlruby asks the terminal for its background colour. Where the terminal tells of
-a change from light to dark, tlruby follows while it runs. Where the background
-cannot be learnt, it uses colours that can be read on black and on white.
+tlruby asks the terminal for its background colour when it starts, and again
+after a suspend or the external editor. A terminal that knows mode 2031 also
+reports a change between light and dark, and tlruby follows the report at once,
+while it runs. With another terminal the theme stays until tlruby asks again.
+Where the background cannot be learnt, it uses colours that can be read on black
+and on white.
 
 `/status` says which theme is on and how tlruby learnt the background.
+
+On Windows no change is reported.
 
 Themes of Pi, with colours of your own, are not supported.

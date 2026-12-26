@@ -19,7 +19,6 @@ module TLRuby
         def self.new: (keys: Array[key]) -> instance
       end
 
-      QUESTION: String
       HEAD: String
       LIMIT: Integer
       SECONDS: Float

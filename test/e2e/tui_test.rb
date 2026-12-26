@@ -3049,7 +3049,6 @@ class TUIEndToEndTest < Minitest::Test
       end
       ask(screen, "one")
       screen.wait_for("A heading")
-      answers["11?"] = "\e]11;rgb:1e1e/1e1e/2e2e\a"
       screen.type("\e[?997;1n")
       screen.wait_until("the theme did not follow the terminal") do
         rule_colour(screen) == 8 && status_colour(screen) == 217
