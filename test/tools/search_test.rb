@@ -141,6 +141,20 @@ module SearchCases
     assert_equal ["a.txt:3: (x"], listed(grep("(x", cwd: root, literal: true))
   end
 
+  # Lines are found where they stand in a file, whatever is looked at first.
+  def test_grep_finds_lines_at_the_edges_of_lines_and_files
+    root = tree("edges", "one.txt" => "alpha\nmid\nomega", "two.txt" => "\uFEFFalpha beta\nends here\n",
+                         "ko.txt" => "첫째 줄\n바늘 하나\n", "empty.txt" => "")
+    first = ["one.txt:1: alpha", "two.txt:1: alpha beta"]
+    {
+      "^alpha" => first, "al.*a$" => first, "omega$" => ["one.txt:3: omega"],
+      "here$|^mid" => ["one.txt:2: mid", "two.txt:2: ends here"], "바늘 하나" => ["ko.txt:2: 바늘 하나"],
+      "alpha\\.|a\\ b" => ["two.txt:1: alpha beta"], "alph." => first
+    }.each { |pattern, expected| assert_equal expected, listed(grep(pattern, cwd: root)), pattern }
+    assert_equal first, listed(grep("ALPHA", cwd: root, ignoreCase: true))
+    assert_equal "No matches found", text_of(grep("nothing_here", cwd: root))
+  end
+
   def test_grep_adds_context_and_stops_at_the_limit
     root = tree("context", "context.txt" => "before\nmatch one\nafter\nmiddle\nmatch two\nafter two")
     result = grep("match", cwd: root, limit: 1, context: 1)
@@ -437,6 +451,18 @@ class SearchInRubyTest < Minitest::Test
 
   def rg = nil
   def fd = nil
+
+  # What tells a line's end apart from the file's is matched line by line, not
+  # first against the whole file.
+  def test_anchors_and_lookarounds_are_matched_against_each_line
+    root = tree("per-line", "a.txt" => "one beta\nbeta two\nalpha beta\n")
+    both = ["a.txt:2: beta two"]
+
+    assert_equal both, listed(grep("\\Abeta", cwd: root))
+    assert_equal both, listed(grep("(?<![a-z\\n ])beta", cwd: root))
+    assert_equal ["a.txt:1: one beta", "a.txt:3: alpha beta"], listed(grep("beta(?!\\n| )", cwd: root))
+    assert_equal ["a.txt:1: one beta", "a.txt:3: alpha beta"], listed(grep("beta\\z", cwd: root))
+  end
 
   def test_searches_without_rg_and_fd
     script = <<~RUBY

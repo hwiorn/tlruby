@@ -3,6 +3,7 @@ module TLRuby
     # File work the built-in tools share.
     module Files
       DROP_POLL_SECONDS: Float
+      YIELDING: Integer
 
       def self.apart: [T] () { () -> T } -> T
 

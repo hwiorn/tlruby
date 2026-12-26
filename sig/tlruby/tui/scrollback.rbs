@@ -114,6 +114,9 @@ module TLRuby
       @height: Integer
 
       @layout: _Layout
+      @kept: Hash[Integer, Array[Shown]]?
+      @kept_revision: Integer
+      @kept_width: Integer
       @store: Store
       @starts: Array[Integer]
       @pending: Array[Block]
@@ -121,6 +124,7 @@ module TLRuby
       @unseen: bool
 
       def initialize: (_Layout layout) -> void
+      def keep_rows: () -> self
       def clear: () -> void
       def append: (Array[String | Line] lines, ?open: bool) -> Integer
       def update: (Integer id, Array[String | Line] lines, ?from: Integer) -> void
@@ -161,6 +165,7 @@ module TLRuby
       def first_line: (Integer id) -> Integer
       def lines_in: (Integer id) -> Integer
       def laid: (Integer index) -> Array[Shown]
+      def wrap: (Integer index) -> Array[Shown]
       def forward: (Integer index, Integer row, Integer count) -> Array[Shown]
       def tail: (Integer count) -> Array[Shown]
       def above: (Integer index, Integer row, Integer count) -> [Integer, Integer]
