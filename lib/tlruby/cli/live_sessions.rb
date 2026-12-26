@@ -45,12 +45,19 @@ module TLRuby
       def holding(path)
         raise Session::Error, Session::Details::GONE unless File.file?(path)
 
-        lock = Session::Lock.acquire(File.realdirpath(path), warnings: @warnings)
+        lock = lock_of(path)
         begin
           yield
         ensure
           lock.release
         end
+      end
+
+      # As in a folder that cannot be written, or on a full disk.
+      def lock_of(path)
+        Session::Lock.acquire(File.realdirpath(path), warnings: @warnings)
+      rescue SystemCallError => error
+        raise Session::Error, "The session cannot be changed: #{CLI.text(error.message)}"
       end
     end
   end

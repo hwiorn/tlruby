@@ -13,6 +13,9 @@ module TLRuby
 
     # Written beside what was moved.
     NOTE = "from.json"
+    # What the note says of a path that is not UTF-8, which JSON cannot hold.
+    ESCAPED = "the path is not UTF-8: in \"from\", \\xNN is the byte NN in hexadecimal and \\\\ is one " \
+              "backslash, as printf %b reads them"
 
     # @dynamic folder
     attr_reader :folder
@@ -34,8 +37,7 @@ module TLRuby
       made = make(name)
       kept = File.join(made, File.basename(target))
       begin
-        note = { "from" => target, "deleted" => @clock.call.iso8601 }
-        File.write(File.join(made, NOTE), "#{JSON.pretty_generate(note)}\n")
+        File.write(File.join(made, NOTE), "#{JSON.pretty_generate(note(target))}\n")
         move(target, kept)
       rescue SystemCallError, Refused
         FileUtils.remove_entry(made, true) unless File.exist?(kept) || File.symlink?(kept)
@@ -46,10 +48,24 @@ module TLRuby
 
     private
 
+    def note(target)
+      deleted = @clock.call.iso8601
+      path = target.dup.force_encoding(Encoding::UTF_8)
+      return { "from" => path, "deleted" => deleted } if path.valid_encoding?
+
+      written = path.each_char.map do |char|
+        next char.bytes.map { format("\\x%02X", _1) }.join unless char.valid_encoding?
+
+        char == "\\" ? "\\\\" : char
+      end
+      { "from" => written.join, "escaped" => ESCAPED, "deleted" => deleted }
+    end
+
     # A folder of its own for each delete: <time>-<name>, with a number when
     # that is there.
     def make(name)
-      stamp = "#{@clock.call.strftime("%Y%m%d-%H%M%S")}-#{name.gsub(/[^\p{Alnum}._-]+/, "-")[0, 60]}"
+      plain = name.dup.force_encoding(Encoding::UTF_8).scrub("-").gsub(/[^\p{Alnum}._-]+/, "-")
+      stamp = "#{@clock.call.strftime("%Y%m%d-%H%M%S")}-#{plain[0, 60]}"
       FileUtils.mkdir_p(@folder, mode: 0o700)
       made = File.join(@folder, stamp)
       number = 1
