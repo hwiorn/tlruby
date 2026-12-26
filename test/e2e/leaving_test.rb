@@ -154,6 +154,7 @@ class LeavingEndToEndTest < Minitest::Test
       screen.wait_for("cannot save the session")
       send_line(screen, "/usage")
       screen.wait_for(/4[.,]?0?k/, "the paid reply is not counted")
+      close_window(screen)
 
       allow_writing(home)
       send_line(screen, "third ask")

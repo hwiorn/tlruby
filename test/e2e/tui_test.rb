@@ -350,6 +350,7 @@ class TUIEndToEndTest < Minitest::Test
         screen.wait_for("unknown action \"tui.editor.fly\"", "the unknown action was not reported")
         screen.type("?")
         screen.wait_for("ctrl+y undo", "? did not show the changed key")
+        close_window(screen)
         screen.type("가나 다라\x17")
         screen.wait_until("ctrl+w did not delete the word") { screen.input_lines == ["가나"] }
         screen.type("\x19")
@@ -1163,12 +1164,17 @@ class TUIEndToEndTest < Minitest::Test
       answered(screen, "counted")
       ask(screen, "/usage")
       screen.wait_for("Total: input", "/usage showed no total")
+      screen.wait_for("Esc close")
 
       assert_includes screen.text, "anthropic/claude-opus-5-5: input"
       assert_includes screen.text, "window 1,000,000 tokens"
+      close_window(screen)
+      refute_includes screen.text, "Total: input", "/usage stayed in the conversation"
       ask(screen, "/status")
       screen.wait_for("Session file:", "/status showed nothing")
+      screen.wait_for("Esc close")
       assert_includes screen.text, "Model: claude-opus-5-5"
+      close_window(screen)
       assert_equal 1, server.requests.size
       quit(screen)
     end
@@ -1282,6 +1288,7 @@ class TUIEndToEndTest < Minitest::Test
         screen.wait_until("/usage did not say when the limit lifts") do
           screen.lines.count { |line| line.match?(LIMIT_ROW) } >= 2
         end
+        close_window(screen)
         screen.key(:esc)
         screen.wait_for("Operation aborted")
         screen.wait_gone("esc to stop waiting")
@@ -1734,6 +1741,7 @@ class TUIEndToEndTest < Minitest::Test
         answered(screen, "ok")
         ask(screen, "/status")
         screen.wait_for("Profile: work")
+        close_window(screen)
         ask(screen, "/resume #{OTHER}")
         answered(screen, "work answer")
         quit(screen)
@@ -2183,6 +2191,7 @@ class TUIEndToEndTest < Minitest::Test
         assert_equal "Review follow.rb with care.", said(server.requests.last).strip
         ask(screen, "/status")
         screen.wait_for("Skills: 1 (1 offered to the model,")
+        close_window(screen)
         assert_equal 2, server.requests.size
         ask(screen, "/skill:status now")
         answered(screen, "three-done")
@@ -2383,6 +2392,7 @@ class TUIEndToEndTest < Minitest::Test
         ready(screen)
         ask(screen, "/status")
         screen.wait_for("Skills: 2 (2 offered to the model,", "/status does not show what skills add")
+        close_window(screen)
         ask(screen, "hi")
         answered(screen, "one-done")
         ask(screen, "/skills")
@@ -2781,6 +2791,7 @@ class TUIEndToEndTest < Minitest::Test
       screen.wait_for("1. guard")
       screen.key(:enter)
       screen.wait_for("Plugin: guard")
+      screen.wait_for("Esc close", "the window of the hook was not drawn")
 
       ["mods.rb:", "Blocks: yes", "Tools: bash", "Last run: not run yet", "Last error: none",
        "errors.jsonl", "State: on"].each { |part| assert_includes screen.text, part }

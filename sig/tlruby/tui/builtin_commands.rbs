@@ -7,6 +7,7 @@ module TLRuby
       def profile: () -> String?
       def notice: (String text, ?Symbol kind) -> void
       def open_hooks: () -> void
+      def open_popup: (String title, String text) -> void
       def open_theme: (String name) -> void
       def theme_report: () -> String
       def session_named: (String name) -> void
@@ -93,7 +94,7 @@ module TLRuby
       def blocks: (untyped content, String type) -> Array[Hash[String, untyped]] # as read from a file
       def rename: (String argument) -> void
       def session_name: () -> String?
-      def show: (String? text) -> void
+      def show: (String title, String? text) -> void
       def usage_report: () -> String?
       def spent: (Usage::Tally tally) -> String
       def dollars: (Usage::Tally tally) -> String
