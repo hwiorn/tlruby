@@ -131,7 +131,7 @@ class ThemeNameTest < Minitest::Test
   private
 
   def config_theme(mine, project: nil)
-    Dir.mktmpdir do |base|
+    ScreenFolder.make do |base|
       home = File.join(base, "home")
       folder = File.join(home, ".tlruby", "agent")
       cwd = File.join(base, "project")
@@ -469,7 +469,7 @@ class ThemeCommandTest < Minitest::Test
   JSON
 
   def with_settings(content = KEPT)
-    Dir.mktmpdir do |folder|
+    ScreenFolder.make do |folder|
       file = File.join(folder, "settings.json")
       File.write(file, content) if content
       yield file
@@ -684,7 +684,7 @@ class ThemeTerminalTest < Minitest::Test
   end
 
   def on(terminal, settings: nil, env: {}, args: [], replies: [], **options)
-    Dir.mktmpdir("tlruby-theme") do |home|
+    ScreenFolder.make do |home|
       file = File.join(home, ".tlruby", "agent", "settings.json")
       FileUtils.mkdir_p(File.dirname(file))
       File.write(file, JSON.generate(settings)) if settings
@@ -864,7 +864,7 @@ class ThemeTerminalTest < Minitest::Test
   end
 
   def test_changes_are_not_asked_for_while_the_external_editor_runs
-    Dir.mktmpdir("tlruby-editor") do |dir|
+    ScreenFolder.make do |dir|
       editor = File.join(dir, "editor")
       File.write(editor, "#!/bin/sh\nprintf EDITOR-RAN\n")
       File.chmod(0o755, editor)

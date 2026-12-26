@@ -13,7 +13,7 @@ class SessionSearchEndToEndTest < Minitest::Test
   include SavedSessions
 
   def with_sessions
-    Dir.mktmpdir("tlruby-search-e2e") do |base|
+    ScreenFolder.make do |base|
       home, project = %w[home project].map { |name| File.join(base, name).tap { |path| Dir.mkdir(path) } }
       saved_session(home, project, id: "01a9f3c2-0000-7000-8000-000000000001", asked: "tidy the parser",
                                    answer: "the tokenizer drops a \e]0;pwned\aquokka byte")

@@ -127,7 +127,8 @@ sets one. Esc stops it.
 Start a line with `!` to run a command yourself:
 
 - `!git status` runs it. The command and its output go to the model with the
-  conversation.
+  conversation. A command that is still running when you send a message goes with
+  the message after it.
 - `!!cat notes.txt` runs it and keeps it from the model. The session file still
   keeps it.
 

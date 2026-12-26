@@ -272,6 +272,35 @@ class PrintModeTest < Minitest::Test
     assert_equal [["Tool ls not found", true]], results_of_calls(["t1", "ls", {}])
   end
 
+  SLOW_START = File.expand_path("../support/slow_start", __dir__)
+
+  # A command runs as soon as it is started, which is before tlruby has its
+  # handle on it: a Ctrl+C just then must end it too.
+  def test_ctrl_c_while_a_command_is_being_started_ends_it_too
+    Dir.mktmpdir("tlruby-e2e") do |dir|
+      pids = File.join(dir, "pids")
+      command = "echo $$ >> #{pids}; sleep 30 & echo $! >> #{pids}; wait"
+      FakeLLM.run(FakeLLM.reply(FakeLLM.tool_events(["t1", "bash", { command: command }]))) do |url, _server|
+        env = { "RUBYOPT" => "#{ENV.fetch("RUBYOPT", "")} -r#{SLOW_START}" }
+        status, output = interrupt_once(url, dir, env: env) { File.exist?(pids) && File.read(pids).count("\n") == 2 }
+
+        assert_equal [130, ""], [status.exitstatus, output]
+      end
+      started = File.readlines(pids).map(&:to_i)
+      wait_until(2) { started.none? { |pid| there?(pid) } }
+    ensure
+      File.readlines(pids).map(&:to_i).each { |pid| Process.kill(:KILL, pid) if there?(pid) } if File.exist?(pids)
+    end
+  end
+
+  # Without /proc: a process that was ended is gone once its new parent reaps it.
+  def there?(pid)
+    Process.kill(0, pid)
+    true
+  rescue Errno::ESRCH
+    false
+  end
+
   def test_ctrl_c_during_a_command_ends_its_whole_process_group
     Dir.mktmpdir("tlruby-e2e") do |dir|
       pids = File.join(dir, "pids")
@@ -297,9 +326,9 @@ class PrintModeTest < Minitest::Test
 
   # Starts a prompt, sends SIGINT once the block is true, and returns the status
   # with everything printed.
-  def interrupt_once(url, home, &ready)
+  def interrupt_once(url, home, env: {}, &ready)
     reader, writer = IO.pipe
-    pid = Process.spawn(FakeLLM.environment(url, home), FakeLLM::EXE, "-p", "go", out: writer, err: writer,
+    pid = Process.spawn(FakeLLM.environment(url, home, env), FakeLLM::EXE, "-p", "go", out: writer, err: writer,
                         pgroup: true)
     writer.close
     wait_until(10, &ready)
