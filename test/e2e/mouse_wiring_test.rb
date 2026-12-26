@@ -15,7 +15,7 @@ class MouseWiringTest < Minitest::Test
   WHEEL_UP = "\e[<64;5;5M"
 
   def wheel_and_quit(settings)
-    Dir.mktmpdir("tlruby-mouse") do |home|
+    ScreenFolder.make do |home|
       agent = File.join(home, ".tlruby", "agent")
       FileUtils.mkdir_p(agent, mode: 0o700)
       File.write(File.join(agent, "settings.json"), JSON.generate(settings), perm: 0o600)

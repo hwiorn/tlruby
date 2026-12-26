@@ -129,8 +129,14 @@ module TLRuby
 
       def run(command, timeout, output, stopped, partials)
         partials&.push(Result.new([]))
-        group = ProcessGroup.new([SHELL, "-c", command], cwd: @cwd, env: command_environment)
+        owned = nil #: ProcessGroup?
         begin
+          # tlruby ending, as by Ctrl+C, kills this thread. A kill between the
+          # start of the command and the handle on it would leave the command
+          # running, so it waits until the handle is kept.
+          group = Thread.handle_interrupt(Object => :never) do
+            owned = ProcessGroup.new([SHELL, "-c", command], cwd: @cwd, env: command_environment)
+          end
           shown = 0.0
           changed = false
           take = lambda do |chunk|
@@ -155,13 +161,13 @@ module TLRuby
           when :timed_out then group.terminate(&take)
           when :aborted
             @leftovers.take(group)
-            group = nil
+            owned = nil
           end
           output.finish
           partials&.push(partial(output)) if changed
           Run.new(ending, code, exit_after)
         ensure
-          group&.close
+          owned&.close
         end
       end
 
