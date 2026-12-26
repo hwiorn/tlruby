@@ -1,0 +1,57 @@
+name: CI
+'on':
+  push:
+    branches: [main]
+  pull_request:
+  # The release runs these same jobs before it builds anything.
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  test:
+    name: ${{ matrix.part }}, Ruby ${{ matrix.ruby }}, ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04]
+        ruby: ['3.3', '3.4', '4.0']
+        part: [plain, nested, types]
+        include:
+          - {os: macos-15, ruby: '4.0', part: plain}
+          - {os: macos-15, ruby: '4.0', part: nested}
+          - {os: macos-15, ruby: '4.0', part: types}
+    env:
+      # A shared runner cannot be held to how fast it is. The tests that judge
+      # that are left out here, each by name in the log, and run everywhere else.
+      # The five minutes of the nested run are not judged either; it still runs.
+      TLRUBY_TEST_LEAVE_OUT_TIMES: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ruby/setup-ruby@c04864c8440636611d91260c6d4f607989d5d39e # v1.351.0
+        with:
+          ruby-version: ${{ matrix.ruby }}
+          bundler-cache: true
+      # setup-ruby names the gems by a full path. The tests that run the gates on
+      # a copy of the project need the copy to name its own.
+      - run: bundle config set --local path vendor/bundle
+      # The temporary folder of macOS is behind a symbolic link, and the tests
+      # compare the paths they make with the paths they get back.
+      - if: runner.os == 'macOS'
+        run: echo "TMPDIR=$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - run: bin/check "$PART"
+        env:
+          PART: ${{ matrix.part }}

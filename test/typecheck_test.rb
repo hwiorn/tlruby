@@ -455,8 +455,16 @@ class RuntimeTypeCheckTest < Minitest::Test
       elapsed = seconds do
         output, status = copy.run("bin/test", "--rbs", *spare, "test/sample_test.rb", *others)
         assert_predicate status, :success?, output
+        # The run inside shows its output only when it fails, and what it left out has to be in the log.
+        puts output.lines.grep(/left out \(/)
       end
-      assert_operator elapsed, :<=, 300
+      # A shared runner runs these tests for what they check. Only its speed is not judged.
+      if ENV[LeftOut::SWITCH]
+        puts "not judged (#{LeftOut::SWITCH} is set): the five minutes of #{self.class.name}##{name}, " \
+             "which took #{elapsed.round} s"
+      else
+        assert_operator elapsed, :<=, 300
+      end
     end
   end
 end
@@ -506,9 +514,9 @@ class GemPackageTest < Minitest::Test
     assert_includes license, "Copyright (c) 2026 Tim Lee\n"
   end
 
-  def test_names_the_author_without_an_email_or_homepage
+  def test_names_the_author_without_an_email_and_the_repository_as_homepage
     assert_equal ["Tim Lee"], specification.authors
     assert_nil specification.email
-    assert_nil specification.homepage
+    assert_equal "https://github.com/hwiorn/tlruby", specification.homepage
   end
 end

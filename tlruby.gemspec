@@ -8,6 +8,8 @@ Gem::Specification.new do |spec|
   spec.authors = ["Tim Lee"]
   spec.summary = "A terminal coding agent written in Ruby"
   spec.license = "MIT"
+  spec.homepage = "https://github.com/hwiorn/tlruby"
+  spec.metadata["source_code_uri"] = spec.homepage
   spec.required_ruby_version = ">= 3.3"
   spec.files = Dir["LICENSE", "NOTICE", "README.md", "docs/guide/*.md", "exe/*", "lib/**/*.rb",
                    "lib/tlruby/models/*.json", "lib/tlruby/skills/*/SKILL.md", "sig/**/*.rbs",
@@ -15,6 +17,8 @@ Gem::Specification.new do |spec|
   spec.bindir = "exe"
   spec.executables = ["tlruby"]
   spec.add_dependency "async", "~> 2.46"
-  # 0.4.0 is the first with Ratatui::ImageData.fit and Terminal#enable_mouse.
-  spec.add_dependency "ratatui-rb", "~> 0.4.0"
+  # 0.4.1 is the first that keeps the keys typed after a report of the terminal,
+  # gives a change of the colour scheme as an event and shows the cursor again
+  # before what is printed after the screen is closed.
+  spec.add_dependency "ratatui-rb", "~> 0.4.1"
 end
