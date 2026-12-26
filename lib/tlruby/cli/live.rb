@@ -183,7 +183,7 @@ module TLRuby
         folder = @folder or return
         folder = File.realpath(folder) if File.directory?(folder)
         Session::List.browse(folder, cwd: @cwd, chosen: !@choice.session_folder.nil?, everywhere: everywhere,
-                                     order: order)
+                                     order: order, taken: @resources.taken)
       end
 
       # What was saved for this folder, newest first.

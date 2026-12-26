@@ -68,8 +68,9 @@ Skills are offered only when the `read` tool is on.
 | `.agents/skills/` and `.claude/skills/`, from here up to the repository | the project's |
 | `~/.claude/skills/` | yours, only with the `claudeSkills` setting |
 
-Run a skill with `/skill:<name>`, or with `/<name>` when no other command has
-that name. Words after it go to the model with the skill. `/skills` lists them.
+Run a skill with `/skill:<name>`, or with `/<name>` when no core command and
+no prompt template has that name (see [Names that clash](#names-that-clash)).
+Words after it go to the model with the skill. `/skills` lists them.
 There Space switches a skill between on, name only, only by you, and off. Enter
 reads it, `d` deletes it. The `skills` setting adds more folders.
 
@@ -85,9 +86,8 @@ Three skills come with tlruby:
 
 They are only for you: the model is not told of them, and they add nothing to a
 prompt until you call one. A skill of yours of the same name, or one of a project
-you trust, is used instead. A prompt template of the same name keeps `/<name>`,
-and `/skill:<name>` still runs the skill. `/skills` marks them as built-in. You
-can switch one off there, but not delete it.
+you trust, is used instead. `/skills` marks them as built-in. You can switch one
+off there, but not delete it.
 
 The model is sent the whole text of a skill you call. The screen shows it as one
 line, `[skill] name`, with what you typed after the command below it. Ctrl+O
@@ -96,8 +96,47 @@ opens and closes the text. A file of `/export` folds it too.
 ## Prompt templates
 
 A Markdown file in `<profile>/prompts/` or `.tlruby/prompts/` is a command named
-after the file. A file review.md gives the command /review. Words after the
-command fill the template's arguments.
+after the file. A file review.md gives the command `/review`, and
+`/prompt:review` calls it too. Words after the command fill the template's
+arguments.
+
+## Names that clash
+
+A built-in command, a prompt template and a skill can have one name. `/<name>`
+is then the first of these:
+
+1. a core built-in command,
+2. a prompt template,
+3. a skill of yours or of a project you trust,
+4. any other built-in command,
+5. a skill that comes with tlruby.
+
+The core commands are `/model`, `/new`, `/resume`, `/compact`, `/rewind`,
+`/status`, `/skills`, `/hooks` and `/quit`. Nothing replaces them: you need them
+to keep your conversation, to see and undo what changed, and to leave.
+
+Your templates and skills, and those of a project you trust, can replace every
+other built-in command: today `/tree`, `/thinking`, `/export`, `/copy`,
+`/name`, `/usage`, `/theme`, `/fork` and `/todo`. The built-in one is then
+`/tlruby:<name>`, with the same arguments, and tlruby says once which file took
+the name. `/tlruby:<name>` works for every built-in command, also when nothing
+replaced it. Keys always do the built-in action. Switch the skill off in
+`/skills`, or take the template away and start again, to give the name back.
+`-ns` and `-np` give the names back too.
+
+`/prompt:<name>` always calls the template and `/skill:<name>` the skill. The
+list under `/` shows the ones that lost the short name by their long name, with
+where they come from. At the start tlruby says once how to call each of them; a
+skill that comes with tlruby gives way without a word.
+
+With `-p` a built-in command does not run. A name that can be replaced calls the
+template or the skill; a core command's name is sent as you typed it.
+
+A name with a space has no short form. Call it with `/prompt:<name>` or
+`/skill:<name>`; the list does not show it.
+
+Of two templates or two skills with one name, only one is used, that of a
+project you trust first, and tlruby names the file.
 
 ## Trust
 
@@ -112,6 +151,6 @@ them in a project you do not know.
 ## Leave them out
 
 `-ns` starts without skills, the built-in ones too, and `-np` without prompt
-templates. A name of one is then sent as you typed it, unless a skill or template
-that is still there has it. tlruby asks about a project only when something of it
+templates, so `/prompt:<name>` calls nothing. A name of one is then sent as you
+typed it, unless a skill or template that is still there has it. tlruby asks about a project only when something of it
 would be used.

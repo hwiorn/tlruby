@@ -5,6 +5,7 @@
 # License, Copyright (c) 2026 Earendil Inc. See NOTICE.
 
 require_relative "commands"
+require_relative "explanation"
 
 module TLRuby
   module TUI
@@ -29,9 +30,12 @@ module TLRuby
         @at = @dismissed = nil #: [String, [Integer, Integer]]?
         @width = 80
         @height = 24
+        # The most rows there were since the list opened.
+        @tallest = 0
       end
 
       def resize(width, height)
+        @tallest = 0 unless width == @width && height == @height
         @width = width
         @height = height
         @picker&.resize(width, height)
@@ -44,10 +48,26 @@ module TLRuby
         @dismissed = nil
         @at = state(editor)
         @picker = list(before_cursor(editor))
+        @tallest = 0 unless @picker
       end
 
       def close
+        @tallest = 0
         @picker = nil
+      end
+
+      # The rows of the list and, where +room+ has them to spare, of what is
+      # told about the chosen item. There are as many as the most there were
+      # since the list opened, so that the input box stays where it is.
+      def rows(width, room)
+        picker = @picker or return []
+        resize(width, room)
+        listed = picker.rows
+        about = picker.selected&.about
+        told = about && listed.size + Explanation::ROWS <= room
+        shown = told && about ? listed + Explanation.rows(about, width) : listed
+        @tallest = Cells.at_least(@tallest, told ? listed.size + Explanation::ROWS : listed.size)
+        shown + Array.new(Cells.at_least(@tallest.clamp(0, room) - shown.size, 0)) { [] }
       end
 
       # What the key named +action+ does to the list: :handled, :submit when the

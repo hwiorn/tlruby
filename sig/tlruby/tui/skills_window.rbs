@@ -6,6 +6,8 @@ module TLRuby
       LABELS: Hash[Symbol, String]
       LEAD: Integer
       NO_STATE: String
+      LEAST: Integer
+      START: Integer
 
       # A row's path, and why it was left out.
       type key = [String, String?]
@@ -19,6 +21,7 @@ module TLRuby
       @width: Integer
       @height: Integer
       @offset: Integer
+      @tallest: Integer
       @header: Array[row]?
       @entries: Hash[key, SkillManager::Entry]
       @picker: Picker
@@ -39,6 +42,8 @@ module TLRuby
       private
 
       def fitted: (Picker picker, Integer height) -> Picker
+      def list_rows: (Integer height) -> Array[row]
+      def about: (SkillManager::Entry current) -> Explanation::About
       def header: () -> Array[row]
       def total: () -> String
       def say: (String message) -> void

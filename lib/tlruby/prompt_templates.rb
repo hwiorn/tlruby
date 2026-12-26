@@ -4,6 +4,7 @@
 # prompt entries of src/core/package-manager.ts at 9d2e941), MIT License,
 # Copyright (c) 2026 Earendil Inc. See NOTICE.
 
+require_relative "command_names"
 require_relative "resource_files"
 
 module TLRuby
@@ -14,15 +15,18 @@ module TLRuby
     PLACEHOLDER = /\$\{(\d+|ARGUMENTS|@):-([^}]*)\}|\$\{@:(\d+)(?::(\d+))?\}|\$(ARGUMENTS|@|\d+)/
 
     class Template
-      # @dynamic name, description, argument_hint, content, path
+      # @dynamic name, description, argument_hint, content, path, origin
       attr_reader :name, :description, :argument_hint, :content, :path
+      # Whose folder it is in: :tlruby for the user's, or :project.
+      attr_reader :origin
 
-      def initialize(name:, description:, argument_hint:, content:, path:)
+      def initialize(name:, description:, argument_hint:, content:, path:, origin:)
         @name = name
         @description = description
         @argument_hint = argument_hint
         @content = content
         @path = path
+        @origin = origin
       end
     end
 
@@ -104,7 +108,7 @@ module TLRuby
     # the user's. An untrusted project's folder is not looked into.
     def self.load(cwd:, trusted:, agent_dir:)
       found = new
-      found.add(ResourceFiles.project_prompt_folder(cwd)) if trusted
+      found.add(ResourceFiles.project_prompt_folder(cwd), :project) if trusted
       user = ResourceFiles.user_folder(agent_dir, "prompts")
       found.add(user) if user
       found
@@ -153,7 +157,8 @@ module TLRuby
     end
 
     # The markdown files directly in +folder+.
-    def add(folder)
+    def add(folder, origin = :tlruby)
+      @origin = origin
       names = ResourceFiles.names(folder, @skipped)
       ignore = ResourceFiles::Ignore.new.enter(folder, @skipped)
       names.each { |name| load_file(File.join(folder, name), name, ignore) }
@@ -161,18 +166,49 @@ module TLRuby
 
     def find(name) = @by_name[name]
 
-    # "/name arguments" as the template filled in; any other text as it is.
-    def expand(text)
-      found = (COMMAND.match(text) if text.valid_encoding?)
-      return text unless found
+    # The template +text+ calls and the words after its name, nil when it calls
+    # none. "/prompt:name" always calls it; "/name" not where +taken+ says the
+    # name is another command's.
+    def called(text, taken: nil)
+      return unless text.valid_encoding?
 
-      template = find(found[1].to_s)
+      text.start_with?(CommandNames::PROMPT) ? by_long_name(text) : by_short_name(text, taken)
+    end
+
+    # "/name arguments" or "/prompt:name arguments" as the template filled in;
+    # any other text as it is.
+    def expand(text, taken: nil)
+      template, words = called(text, taken: taken)
       return text unless template
 
-      PromptTemplates.substitute(template.content, PromptTemplates.parse_args(found[2].to_s))
+      PromptTemplates.substitute(template.content, PromptTemplates.parse_args(words.to_s))
+    end
+
+    # What to say of the templates "/name" does not run.
+    def shadowed(taken:)
+      @templates.filter_map do |template|
+        CommandNames.note("prompt template", CommandNames::PROMPT, template.name, taken)
+      end
     end
 
     private
+
+    def by_long_name(text)
+      name = CommandNames.spaced(text, CommandNames::PROMPT, @by_name.keys, ends: [" ", "\t", "\n"]) ||
+             text.delete_prefix(CommandNames::PROMPT)[/\A[^[:space:]]*/].to_s
+      template = find(name)
+      template && [template, text[(CommandNames::PROMPT.length + name.length)..].to_s]
+    end
+
+    # "/skill:name" is a skill's whatever a template is called.
+    def by_short_name(text, taken)
+      found = COMMAND.match(text) or return
+      name = found[1].to_s
+      return if CommandNames.long?(name) || taken&.call(name)
+
+      template = find(name)
+      template && [template, found[2].to_s]
+    end
 
     def load_file(path, name, ignore)
       return if name.start_with?(".") || !name.b.end_with?(".md")
@@ -209,7 +245,8 @@ module TLRuby
       hint = document.data["argument-hint"]
       hint = ResourceFiles.clean(hint) if hint.is_a?(String)
       Template.new(name: name, description: description_of(document),
-                   argument_hint: (hint if hint.is_a?(String) && !hint.empty?), content: document.body, path: path)
+                   argument_hint: (hint if hint.is_a?(String) && !hint.empty?), content: document.body, path: path,
+                   origin: @origin)
     end
 
     # The front matter's description, or the start of the first line.

@@ -50,7 +50,10 @@ After a stop it sets the list to paused. tlruby then does not push it on. Say
 
 ## Commands
 
-Type `/` to see them.
+Type `/` to see them. Under the list stands the whole description of the chosen
+one, on at most three lines, with what it is (built-in, skill, prompt template),
+how to call it and the file it comes from. A window that is too low shows the
+list alone. `/skills` does the same for its skills.
 
 | Command | What it does |
 |---|---|

@@ -1,0 +1,5 @@
+# tlruby GitHub 배포 requirements
+# 원장: docs/requirements/2026-12-24-tlruby-stage1.ledger.json
+
+# REQ-DIST-2
+default github-release: 저장소가 GitHub에 있다 AND 버전과 같은 이름의 태그를 올린다 → 지원하는 Ruby와 운영체제에서 시험을 모두 통과한 뒤에만 릴리스가 생기고, gem과 npm 꾸러미, 확인용 해시가 붙으며, 그 주소로 npx와 gem install이 된다

@@ -4,6 +4,7 @@
 # src/core/package-manager.ts and the skill command of src/core/agent-session.ts
 # at 9d2e941), MIT License, Copyright (c) 2026 Earendil Inc. See NOTICE.
 
+require_relative "command_names"
 require_relative "plain_front_matter"
 require_relative "resource_files"
 require_relative "skill_call"
@@ -16,7 +17,7 @@ module TLRuby
   class Skills
     NAME_CHARS = 64
     DESCRIPTION_CHARS = 1024
-    COMMAND = "/skill:"
+    COMMAND = CommandNames::SKILL
     FILE = "SKILL.md"
     # The folder of the skills that come with tlruby. Nothing is written there.
     BUILTIN = File.expand_path("skills", __dir__).to_s
@@ -271,12 +272,13 @@ module TLRuby
     # command's, "/name arguments" runs a skill too. Raises Off for a skill that
     # is off, and Unreadable when the body cannot be read.
     def expand(text, taken: nil)
-      space = text.index(" ")
-      skill = called(text[0...(space || text.length)].to_s, taken)
+      spaced = CommandNames.spaced(text, COMMAND, @by_name.keys, ends: [" "])
+      length = spaced ? COMMAND.length + spaced.length : text.index(" ") || text.length
+      skill = called(text[0, length].to_s, taken)
       return text unless skill
       raise Off, "skill #{skill.name} is off: switch it on in /skills" if skill.state == SkillSettings::OFF
 
-      arguments = space ? ResourceFiles.trim(text[(space + 1)..].to_s) : ""
+      arguments = ResourceFiles.trim(text[length..].to_s)
       arguments.empty? ? block(skill) : "#{block(skill)}\n\n#{arguments}"
     end
 
@@ -284,18 +286,19 @@ module TLRuby
     # off and whose name a command can have.
     def commands(taken:)
       @skills.filter_map do |skill|
-        next if skill.state == SkillSettings::OFF || !skill.name.match?(/\A[^[:space:][:cntrl:]]+\z/)
+        next if skill.state == SkillSettings::OFF || !skill.name.match?(CommandNames::NAME)
 
         [taken.call(skill.name) ? "skill:#{skill.name}" : skill.name, skill]
       end
     end
 
-    # What to say of the skills that another command's name keeps from "/name".
+    # What to say of the skills "/name" does not run. A shipped one gives way
+    # without a word.
     def shadowed(taken:)
-      commands(taken: taken).filter_map do |command, skill|
-        next if command == skill.name || skill.origin == :builtin
+      @skills.filter_map do |skill|
+        next if skill.state == SkillSettings::OFF || skill.origin == :builtin
 
-        "/#{skill.name} is another command: run the skill #{skill.name} as /#{command}"
+        CommandNames.note("skill", COMMAND, skill.name, taken)
       end
     end
 
@@ -309,7 +312,11 @@ module TLRuby
       return unless taken && command.start_with?("/")
 
       name = command.delete_prefix("/")
-      find(name) unless taken.call(name)
+      return if CommandNames.long?(name) || taken.call(name)
+
+      skill = find(name)
+      # A shipped skill replaces no command.
+      skill unless skill&.origin == :builtin && CommandNames::BUILTIN.include?(name)
     end
 
     # A lone markdown file that is no skill is passed over without a word, as Pi

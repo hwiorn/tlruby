@@ -1814,6 +1814,89 @@ def show_colours(screen, *texts)
   abort_unless(removed.size == 1 && added.size == 1 && removed != added, "the diff is not coloured")
 end
 
+# A template and a skill of one name, and of a built-in command's name, in the
+# real program: what the start says, what the list under "/" and /skills show,
+# what each name sends on the screen and with -p, and what the list of sessions
+# shows.
+def call_clashing_names
+  exec("bundle", "exec", "ruby", __FILE__, "43", chdir: ROOT) unless defined?(Bundler)
+  require_relative "../test/support/pty_screen"
+  Dir.mktmpdir("tlruby-proof") do |base|
+    home, project = %w[home project].map { |name| File.join(base, name).tap { |path| Dir.mkdir(path) } }
+    FileUtils.mkdir_p(File.join(home, ".tlruby/agent/prompts"))
+    %w[status deploy].each do |name|
+      lay_skill(File.join(home, ".tlruby/agent/skills"), name)
+      File.write(File.join(home, ".tlruby/agent/prompts/#{name}.md"), "Template #{name} $1.\n")
+    end
+    File.write(File.join(home, ".tlruby/agent/prompts/copy.md"), "Template copy $1.\n")
+    call_on_screen(home, project)
+    call_with_print_mode(home, project)
+  end
+end
+
+def call_on_screen(home, project)
+  replies = %w[one two three].map { |word| FakeLLM.reply(FakeLLM.text_events("#{word}-done")) }
+  FakeLLM.run(*replies) do |url, server|
+    screen_in(url, home, project) do |screen|
+      screen.wait_for("run the skill deploy as /skill:deploy")
+      show_screen(screen, "the start says how to call what lost the short name")
+      screen.type("/deplo")
+      screen.wait_for("(tlruby) Does deploy")
+      screen.wait_for("prompt template · /deploy")
+      show_screen(screen, "the list under / and what it tells of the chosen one")
+      screen.type("\x15")
+      screen.wait_gone("(tlruby) Does deploy")
+      show_replaced_command(screen)
+      show_skills_window(screen)
+      send_line(screen, "/skill:deploy a", "one-done")
+      send_line(screen, "/deploy b", "two-done")
+      send_line(screen, "/prompt:status c", "three-done")
+      sent = server.requests.map { |one| one.json.fetch("messages").last.fetch("content").first.fetch("text") }
+      puts "--- sent", sent.map { |text| text.lines.first.chomp }
+      abort_unless(sent[0].start_with?('<skill name="deploy"') && sent[1] == "Template deploy b." &&
+                   sent[2] == "Template status c.", "a name did not call what it says")
+    end
+  end
+end
+
+def show_replaced_command(screen)
+  screen.type("/tlruby:co")
+  screen.wait_for("built-in · /tlruby:copy")
+  show_screen(screen, "the built-in command whose name a template took")
+  screen.type("\x15")
+  screen.wait_gone("built-in · /tlruby:copy")
+end
+
+def show_skills_window(screen)
+  screen.type("/skills")
+  screen.key(:enter)
+  screen.wait_for("skill · ~/.tlruby/agent/skills/")
+  show_screen(screen, "/skills")
+  screen.key(:esc)
+  screen.wait_gone("characters in every prompt")
+end
+
+def call_with_print_mode(home, project)
+  FakeLLM.run(text: "typed") do |url, server|
+    run_step("bundle", "exec", "exe/tlruby", "-p", "/prompt:status from", env: FakeLLM.environment(url, home),
+                                                                       expected_output: "typed\n")
+    said = server.requests.last.json.fetch("messages").last.fetch("content").first.fetch("text")
+    abort "script/proof: -p did not fill the template by its long name" unless said.strip == "Template status from."
+  end
+  FakeLLM.run(text: "again") do |url, _server|
+    screen_in(url, home, project, args: ["--continue"]) do |screen|
+      screen.type("/resume")
+      screen.key(:enter)
+      screen.wait_for("Resume session")
+      screen.wait_for("/skill:deploy a", "the list did not show the typed line")
+      show_screen(screen, "the list of sessions")
+      abort_unless(!screen.text.include?("<skill"), "the list of sessions shows the block of a skill")
+      screen.key(:esc)
+      screen.wait_gone("Resume session")
+    end
+  end
+end
+
 def steered_replies
   list = lambda do |id, extra|
     FakeLLM.reply(FakeLLM.tool_events([id, "todo", { items: [{ id: 1, text: "tidy", status: "pending" }] }.merge(extra)]))
@@ -1845,6 +1928,66 @@ def show_notes(requests)
   abort_unless(texts.last.start_with?("<tlruby-note>\nWork is open"), "no note came behind them")
   resumed = requests.fetch(4).body
   abort_unless(resumed.include?("the list is paused (you said stop)"), "go on was not told of the pause")
+end
+
+# The npm package of this checkout is packed and installed by npm into a
+# temporary prefix. The first run installs the gem from a source on this disk
+# and answers from the fake server; the second only answers.
+def install_with_npm
+  # The source is made of the .gem files of the bundle, which has to be set up
+  # before anything is loaded.
+  exec("bundle", "exec", RbConfig.ruby, __FILE__, "44", chdir: ROOT) unless defined?(Bundler)
+
+  require_relative "../test/support/npm_package"
+  abort "script/proof: node is not installed" unless NpmPackage.node
+
+  folder = NpmPackage.temporary("proof")
+  home = NpmPackage.home(File.join(folder, "home"))
+  environment = NpmPackage.environment(home, "npm_config_offline" => "true", "npm_config_update_notifier" => "false",
+                                             "npm_config_audit" => "false", "npm_config_fund" => "false")
+  npm = File.join(File.dirname(NpmPackage.node), "npm")
+  run_step(npm, "pack", "--silent", "--pack-destination", folder, NpmPackage.built, env: environment, chdir: folder)
+  tarball = Dir[File.join(folder, "tlruby-*.tgz")].fetch(0)
+  run_step(npm, "install", "--silent", "--global", "--prefix", File.join(folder, "prefix"), tarball,
+           env: environment, chdir: folder)
+  version = File.basename(tarball, ".tgz").delete_prefix("tlruby-")
+  into = File.join(NpmPackage.data(home), "#{version}-ruby#{RUBY_VERSION}-#{RbConfig::CONFIG.fetch("arch")}")
+  said = "tlruby: first run: installing tlruby #{version} and the gems it needs into #{into} (Ruby #{RUBY_VERSION})\n"
+  FakeLLM.run(text: "안녕하세요") do |url, _|
+    env = FakeLLM.environment(url, home, environment)
+    command = [File.join(folder, "prefix/bin/tlruby"), "-p", "인사해 줘"]
+    run_step(*command, env: env, chdir: folder, expected_output: "#{said}안녕하세요\n")
+    run_step(*command, env: env, chdir: folder, expected_output: "안녕하세요\n")
+  end
+end
+
+# A session is found by what was said in it, through /resume, and where it
+# matched is shown.
+def find_a_session_by_what_was_said
+  exec("bundle", "exec", "ruby", __FILE__, "46", chdir: ROOT) unless defined?(Bundler)
+  require_relative "../test/support/pty_screen"
+  Dir.mktmpdir("tlruby-proof") do |base|
+    home, project = %w[home project].map { |name| File.join(base, name).tap { |path| Dir.mkdir(path) } }
+    said = [["tidy the parser", "the tokenizer drops a quokka byte"], ["write release notes", "they mention the wombat"]]
+    FakeLLM.run(*said.map { |_, answer| FakeLLM.reply(FakeLLM.text_events(answer)) }) do |url, server|
+      env = FakeLLM.environment(url, home, { "TERM" => "xterm-256color" })
+      said.each do |question, answer|
+        run_step("bundle", "exec", File.join(ROOT, "exe/tlruby"), "-p", question,
+                 env: env.merge("BUNDLE_GEMFILE" => File.join(ROOT, "Gemfile")), chdir: project,
+                 expected_output: "#{answer}\n")
+      end
+      screen_in(url, home, project) do |screen|
+        send_line(screen, "/resume", "write release notes")
+        screen.type("quokka")
+        screen.wait_gone("write release notes")
+        screen.wait_for("drops a quokka byte")
+        show_screen(screen, "found by a word of the answer")
+        screen.key(:esc)
+        screen.wait_gone("Resume session")
+      end
+      abort_unless(server.requests.size == 2, "searching asked the model something")
+    end
+  end
 end
 
 SCENES = {
@@ -1893,7 +2036,10 @@ SCENES = {
   "40" => -> { steer_a_run },
   "41" => -> { run_the_shipped_skills },
   "42" => -> { show_coloured_diffs },
-  "45" => -> { show_windows_over_the_conversation }
+  "43" => -> { call_clashing_names },
+  "44" => -> { install_with_npm },
+  "45" => -> { show_windows_over_the_conversation },
+  "46" => -> { find_a_session_by_what_was_said }
 }.freeze
 
 scene = SCENES[ARGV.first] if ARGV.size == 1

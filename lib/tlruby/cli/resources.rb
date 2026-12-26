@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require_relative "../command_names"
 require_relative "../project_trust"
 require_relative "../prompt_templates"
 require_relative "../skills"
@@ -49,12 +50,14 @@ module TLRuby
         found.notices + load(found.trusted?)
       end
 
-      # What +line+ stands for: a skill's text, a filled-in template, or itself.
-      # What is wrong is yielded; nil is returned for a line that is not to be
-      # sent, one that calls a skill that is off.
-      def expand(line, taken: ->(name) { !@templates.find(name).nil? })
-        sent = @skills.expand(line, taken: taken)
-        sent == line ? @templates.expand(line) : sent
+      # What +line+ stands for: a filled-in template, a skill's text, or itself.
+      # +taken+ says whether a short name is another command's. What is wrong is
+      # yielded; nil is returned for a line that is not to be sent, one that
+      # calls a skill that is off.
+      def expand(line, taken: CommandNames::CORE)
+        return @templates.expand(line, taken: taken) if @templates.called(line, taken: taken)
+
+        @skills.expand(line, taken: taken)
       rescue Skills::Off => error
         yield error.message
         nil
@@ -62,6 +65,10 @@ module TLRuby
         yield error.message
         line
       end
+
+      # Says whether "/name" is a core command's or a prompt template's, so
+      # that no skill is called by it.
+      def taken = ->(name) { CommandNames::CORE.call(name) || !@templates.find(name).nil? }
 
       # What /skills works on, nil without a folder of the user's to keep its
       # settings in. +taken+ says whether a name is that of another command.

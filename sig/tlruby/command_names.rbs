@@ -1,0 +1,17 @@
+module TLRuby
+  # Who has a "/" name.
+  module CommandNames
+    BUILTIN: Array[String]
+    REPLACEABLE: Array[String]
+    CORE: ^(String) -> bool
+    NAME: Regexp
+    SKILL: String
+    PROMPT: String
+    OWN: String
+
+    def self.long?: (String name) -> bool
+    def self.replaced: (String name, String path) -> String
+    def self.spaced: (String text, String prefix, Array[String] names, ends: Array[String]) -> String?
+    def self.note: (String kind, String prefix, String name, ^(String) -> boolish taken) -> String?
+  end
+end

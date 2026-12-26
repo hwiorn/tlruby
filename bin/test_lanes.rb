@@ -25,6 +25,7 @@ module TestLanes
   # processor comes out longer, so they start after all the others, when the
   # typechecks that run beside the first of those have ended.
   MEASURING = {
+    "test/npm_package_test.rb" => 2,
     "test/tui/scrollback_test.rb" => nil,
     "test/tui/effects_test.rb" => nil,
     "test/tui/paste_test.rb" => nil,
