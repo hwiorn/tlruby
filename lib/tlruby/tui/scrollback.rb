@@ -10,11 +10,17 @@ module TLRuby
     # compressed by the chunk. A block that still changes is open: it stays as
     # it is until it is closed, and so does everything after it.
     #
+    # Finished blocks are kept in segments, so that replacing blocks builds anew
+    # only the segments that are looked at; see scrollback_rebuild.rb.
+    #
     # +layout+ answers call(line, width) with the rows of a Line, one at least,
     # each a list of [text, style].
     class Scrollback
       # Lines to a compressed chunk.
       CHUNK = 256
+      # Finished blocks to a segment, the part that is built anew as one: enough
+      # for a screen, and few enough to build between two keys.
+      SEGMENT = 32
       # Rows of a page that stay on the next one, as in Pi.
       OVERLAP = 4
       # What a row holds besides the margin in front of it, a space or the bar
@@ -58,20 +64,31 @@ module TLRuby
         # Chunks kept inflated: the screen shows two at most.
         OPENED = 4
 
-        def initialize(codes = {}, values = [])
+        # Lines kept.
+        # @dynamic size
+        attr_reader :size
+
+        def initialize(codes = {}, values = [], opened = Hash.new.compare_by_identity,
+                       read = Hash.new.compare_by_identity)
           @packed = [] #: Array[[String, String]]
           @texts = [] #: Array[String]
           @metas = [] #: Array[[Symbol, Integer, Array[Integer]]]
+          @size = 0
           @codes = codes
           @values = values
-          @opened = {} #: Hash[Integer, chunk]
+          @opened = opened
+          @read = read
         end
 
         # An empty store that numbers the styles as this one does, so that lines
-        # can be copied to it as they are kept.
-        def emptied = Store.new(@codes, @values)
+        # can be copied to it as they are kept, and that shares its inflated
+        # chunks with it.
+        def emptied = Store.new(@codes, @values, @opened, @read)
 
-        def size = (@packed.size * CHUNK) + @texts.size
+        # Compresses the lines that wait for a full chunk; none may come after.
+        def finish
+          pack unless @texts.empty?
+        end
 
         def push(line)
           runs = line.runs.flat_map { |text, style| [code(style), text.bytesize] }
@@ -106,15 +123,16 @@ module TLRuby
         end
 
         # The text of up to +count+ lines from +first+ on. Chunks read for it
-        # do not stay inflated.
+        # do not stay inflated, but for the last: the next read of a search
+        # begins in it when it does not end where a chunk does.
         def texts(first, count)
           taken = [] #: Array[String]
           index = first
           last = first + count < size ? first + count : size
           while index < last
             number, offset = index.divmod(CHUNK)
-            blob = @packed[number]&.first
-            lines = blob ? @opened[number]&.first || inflate_texts(blob) : @texts
+            packed = @packed[number]
+            lines = packed ? @opened[packed]&.first || read(packed) : @texts
             part = lines[offset, last - index].to_a
             taken.concat(part)
             index += part.size
@@ -124,7 +142,8 @@ module TLRuby
 
         def packed_bytes = @packed.sum { |text, meta| text.bytesize + meta.bytesize }
 
-        # How many chunks are inflated now.
+        # How many chunks are inflated now, those of the stores it shares them
+        # with too.
         def opened = @opened.size
 
         private
@@ -132,6 +151,7 @@ module TLRuby
         def add(text, meta)
           @texts << text
           @metas << meta
+          @size += 1
           pack if @texts.size == CHUNK
         end
 
@@ -142,15 +162,23 @@ module TLRuby
         end
 
         def open(number)
-          chunk = @opened.delete(number)
+          packed = @packed.fetch(number)
+          chunk = @opened.delete(packed)
           unless chunk
-            text, meta = @packed.fetch(number)
+            text, meta = packed
             # Loads only what #pack dumped in this process.
             chunk = [inflate_texts(text), Marshal.load(Zlib::Inflate.inflate(meta))] #: chunk
           end
-          @opened[number] = chunk
+          @opened[packed] = chunk
           @opened.shift if @opened.size > OPENED
           chunk
+        end
+
+        def read(packed)
+          @read[packed] || begin
+            @read.clear
+            @read[packed] = inflate_texts(packed.first)
+          end
         end
 
         # The fastest level: the best one saves a tenth and no more.
@@ -174,7 +202,10 @@ module TLRuby
 
       # One thing in the conversation that is not compressed yet.
       Block = Struct.new(:lines, :open)
-      private_constant :Anchor, :Block, :NOT_BLANK
+
+      # Finished blocks: their lines, and the first line of each among them.
+      Segment = Struct.new(:store, :starts)
+      private_constant :Anchor, :Block, :Segment, :NOT_BLANK
 
       # Grows with every change to the lines.
       attr_reader :revision
@@ -200,19 +231,16 @@ module TLRuby
 
       # Starts over with nothing in it, its size kept.
       def clear
-        @store = Store.new
-        @starts = [] #: Array[Integer]
-        @pending = [] #: Array[Block]
+        empty
         @anchor = nil #: Anchor?
         @unseen = false
-        @revision += 1
       end
 
       # Adds a block of lines at the end and returns its number. An +open+ block
       # may still change.
       def append(lines, open: false)
         @pending << Block.new(lines.map { |line| Line.of(line) }, open)
-        id = @starts.size + @pending.size - 1
+        id = sealed_blocks + @pending.size - 1
         arrived(id) unless lines.empty?
         seal
         id
@@ -239,38 +267,11 @@ module TLRuby
       # for a conversation that is still short. The numbers of the blocks after
       # the first move by one less than there are +blocks+.
       def replace_first(*blocks)
-        rest = (1...(@starts.size + @pending.size)).map { |id| kept(id) }
+        catch_up
+        rest = (1...(sealed_blocks + @pending.size)).map { |id| kept(id) }
         @anchor = nil
         @unseen = false
         store_anew([*blocks.map { |lines| [lines, false] }, *rest])
-      end
-
-      # Each block +ids+ includes now has the lines the given block makes for
-      # its id, closed blocks too. All else stays, and so does the place that is
-      # read. The lines are made one block at a time, so that those of a long
-      # conversation are never all held at once.
-      def replace(ids)
-        store, starts, pending = @store, @starts, @pending
-        anchor, unseen = @anchor, @unseen
-        @store = store.emptied
-        @starts = []
-        @pending = []
-        @anchor = nil
-        @revision += 1
-        starts.each_with_index do |first, id|
-          next append(yield(id)) if ids.include?(id)
-
-          # A finished block that stays is copied as it is kept, without its
-          # lines being built: all before it are finished, so it is too.
-          @starts << @store.size
-          first.upto((starts[id + 1] || store.size) - 1) { |index| @store.copy(store, index) }
-        end
-        pending.each_with_index do |block, at|
-          id = starts.size + at
-          append(ids.include?(id) ? yield(id) : block.lines, open: block.open)
-        end
-        @anchor = anchor
-        @unseen = unseen
       end
 
       # The rows line +index+ takes at the width of the screen.
@@ -284,14 +285,17 @@ module TLRuby
       end
 
       # Lines in the conversation.
-      def size = @store.size + @pending.sum { |block| block.lines.size }
+      def size = @sealed + @pending.sum { |block| block.lines.size }
 
       # Lines at the start that are compressed or about to be, and can no longer
-      # change.
-      def sealed = @store.size
+      # change but by #replace.
+      def sealed = @sealed
 
       def line(index)
-        return @store.line(index) if index < @store.size
+        if index < @sealed
+          number = holder(index)
+          return @segments.fetch(number).store.line(index - @firsts.fetch(number))
+        end
 
         block, offset = locate(index)
         pending(block).lines.fetch(offset)
@@ -299,8 +303,16 @@ module TLRuby
 
       # The text of up to +count+ lines from +first+ on.
       def texts(first, count)
-        taken = @store.texts(first, count)
-        start = @store.size
+        taken = [] #: Array[String]
+        if first < @sealed
+          number = holder(first)
+          while number < @segments.size && taken.size < count
+            from = first + taken.size - @firsts.fetch(number)
+            taken.concat(@segments.fetch(number).store.texts(from, count - taken.size))
+            number += 1
+          end
+        end
+        start = @sealed
         @pending.each do |block|
           from = (first - start).clamp(0, block.lines.size)
           upto = (first + count - start).clamp(0, block.lines.size)
@@ -310,9 +322,9 @@ module TLRuby
         taken
       end
 
-      def packed_bytes = @store.packed_bytes
+      def packed_bytes = @segments.sum { |segment| segment.store.packed_bytes }
 
-      def opened = @store.opened
+      def opened = @styles.opened
 
       def resize(width, height)
         return if width == @width && height == @height
@@ -324,6 +336,7 @@ module TLRuby
 
       # The rows on the screen, the top one first.
       def shown
+        ready
         index, row = position
         return tail(@height) unless index && row
 
@@ -342,6 +355,7 @@ module TLRuby
       def unseen? = @unseen
 
       def page_up(count = page)
+        ready(count + @height)
         first = shown.first or return
         index, row = above(first.line, first.row, count)
         hold(index, row)
@@ -350,12 +364,16 @@ module TLRuby
       def page_down(count = page)
         return if following?
 
+        ready(count + @height + 1)
         first = shown.first or return
         target = forward(first.line, first.row, count + 1).last or return
         hold(target.line, target.row)
       end
 
-      def top = hold(0, 0)
+      def top
+        ready(@height + 1, 0, 0)
+        hold(0, 0)
+      end
 
       def bottom
         @anchor = nil
@@ -377,8 +395,30 @@ module TLRuby
 
       def page = @height > OVERLAP ? @height - OVERLAP : 1
 
+      # Nothing kept, and nothing left to build anew.
+      def empty
+        # Holds no lines: it numbers the styles of all segments.
+        @styles = Store.new
+        @segments = [] #: Array[Segment]
+        # The first line of each segment.
+        @firsts = [] #: Array[Integer]
+        @sealed = 0
+        @pending = [] #: Array[Block]
+        forget_rebuild
+        @revision += 1
+      end
+
+      def sealed_blocks
+        last = @segments.last or return 0
+        ((@segments.size - 1) * SEGMENT) + last.starts.size
+      end
+
+      # The segment that holds the finished line +index+.
+      def holder(index) = (@firsts.bsearch_index { |first| first > index } || @firsts.size) - 1
+
       def pending(id)
-        block = @pending[id - @starts.size] if id >= @starts.size
+        sealed = sealed_blocks
+        block = @pending[id - sealed] if id >= sealed
         block or raise ArgumentError, "block #{id} is sealed or unknown"
       end
 
@@ -391,21 +431,39 @@ module TLRuby
       def seal
         while (block = @pending.first) && !block.open
           @pending.shift
-          @starts << @store.size
-          block.lines.each { |line| @store.push(line) }
+          segment = filling
+          segment.starts << segment.store.size
+          block.lines.each { |line| segment.store.push(line) }
+          segment.store.finish if segment.starts.size == SEGMENT
+          @sealed += block.lines.size
         end
+      end
+
+      # The segment the next finished block goes to.
+      def filling
+        last = @segments.last
+        return last if last && last.starts.size < SEGMENT
+
+        made = Segment.new(@styles.emptied, [])
+        @segments << made
+        @firsts << @sealed
+        made
       end
 
       # The block that holds line +index+, and the line's place in it.
       def locate(index)
-        if index < @store.size
-          id = (@starts.bsearch_index { |start| start > index } || @starts.size) - 1
-          return [id, index - @starts.fetch(id)]
+        if index < @sealed
+          number = holder(index)
+          within = index - @firsts.fetch(number)
+          starts = @segments.fetch(number).starts
+          at = (starts.bsearch_index { |start| start > within } || starts.size) - 1
+          return [(number * SEGMENT) + at, within - starts.fetch(at)]
         end
 
-        rest = index - @store.size
+        rest = index - @sealed
+        sealed = sealed_blocks
         @pending.each_with_index do |block, number|
-          return [@starts.size + number, rest] if rest < block.lines.size
+          return [sealed + number, rest] if rest < block.lines.size
 
           rest -= block.lines.size
         end
@@ -415,29 +473,32 @@ module TLRuby
       # The lines of the block +id+ and whether more may come to it.
       def kept(id)
         first = first_line(id)
-        open = id >= @starts.size && @pending.fetch(id - @starts.size).open
+        open = id >= sealed_blocks && pending(id).open
         [Array.new(lines_in(id)) { |offset| line(first + offset) }, open] #: [Array[Line], bool]
       end
 
       # Stores +blocks+, each [lines, open], in the place of everything.
       def store_anew(blocks)
-        @store = Store.new
-        @starts.clear
-        @pending.clear
-        @revision += 1
+        empty
         blocks.each do |lines, open|
           append(lines, open: open) #: Integer
         end
       end
 
       def first_line(id)
-        @starts[id] || (@store.size + @pending.first(id - @starts.size).sum { |block| block.lines.size })
+        sealed = sealed_blocks
+        return @sealed + @pending.first(id - sealed).sum { |block| block.lines.size } if id >= sealed
+
+        number, at = id.divmod(SEGMENT)
+        @firsts.fetch(number) + @segments.fetch(number).starts.fetch(at)
       end
 
       def lines_in(id)
-        start = @starts[id] or return pending(id).lines.size
+        return pending(id).lines.size if id >= sealed_blocks
 
-        (@starts[id + 1] || @store.size) - start
+        number, at = id.divmod(SEGMENT)
+        segment = @segments.fetch(number)
+        (segment.starts[at + 1] || segment.store.size) - segment.starts.fetch(at)
       end
 
       # Every row of line +index+ at the width of the screen.
@@ -537,9 +598,12 @@ module TLRuby
       # After a new size, follows the end when it is on the screen. The anchor
       # is otherwise left as it was, so that the old size shows the old rows.
       def settle
+        ready
         index, row = position
         bottom if index && row && forward(index, row, @height + 1).size <= @height
       end
     end
   end
 end
+
+require_relative "scrollback_rebuild"

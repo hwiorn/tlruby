@@ -3,12 +3,14 @@
 require_relative "../watch"
 require_relative "effects"
 require_relative "gem_art"
-require_relative "logo"
 require_relative "runs"
 require_relative "tool_shown"
 
 module TLRuby
   module TUI
+    # Read when a banner is first made: a run with --no-banner makes none.
+    autoload :Logo, "#{__dir__}/logo"
+
     # The effects and gems of the screen as registrations. A plugin puts its
     # own effect at a point, changes the colours or period or picture of the
     # built-in one, or turns it off. Motion stays with the program: an effect is

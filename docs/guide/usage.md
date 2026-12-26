@@ -217,6 +217,7 @@ turns off the hooks that are not built in.
 | `--offline` | Do nothing on the network besides asking the model |
 | `--verbose` | Say which model, key source and instruction files are used |
 | `--use-theme <name>` | `system`, `light` or `dark`, for this run |
+| `--no-banner` | No banner on a new conversation; for a program that starts tlruby. [The start picture](screen.md#the-start-picture) |
 | `--acp` | Serve an editor over the Agent Client Protocol |
 | `-h`, `--help` | Show the help |
 | `-v`, `--version` | Show the version |

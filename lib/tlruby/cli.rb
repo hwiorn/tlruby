@@ -261,6 +261,7 @@ module TLRuby
                                 keys: TUI::Keybindings.load(@home, @env, folder: @profile.folder),
                                 motion: motion, mouse: mouse, profile: @profile.label, theme: theme_choice(config),
                                 join_pasted_lines: config.join_pasted_lines, reporter: @reporter, registry: registry,
+                                banner: !@args.no_banner?,
                                 progress: TUI::TerminalProgress.new(@env, title: config.terminal_title,
                                                                           progress: config.terminal_progress))
         live = yield ->(text) { app.notice(text) }

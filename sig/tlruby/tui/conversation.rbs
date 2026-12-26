@@ -15,6 +15,8 @@ module TLRuby
 
       REDRAW: Request
       SEARCH_SECONDS: Float
+      REBUILD_SECONDS: Float
+      REBUILD_PAUSE: Float
       NEW_BELOW: String
       SCROLLING: Hash[String, Symbol]
       ACTIONS: Array[String]
@@ -24,7 +26,8 @@ module TLRuby
       @mouse: Mouse
       @query: String?
       @search: Search?
-      @from: Integer
+      @from: Integer?
+      @place: Scrollback::Place?
       @revealed: bool
 
       attr_reader transcript: Transcript
@@ -55,6 +58,8 @@ module TLRuby
       def closing?: (Array[String] actions) -> bool
       def close_search: () -> Request
       def look_for: (String query) -> Request
+      def find: () -> void
+      def rebuild: () -> bool
       def step_to: (Symbol direction) -> Request
       def reveal_first: (Search search) -> void
       def new_below: (Integer width, Integer rows) -> [Integer, Range[Integer]]?

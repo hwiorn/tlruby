@@ -62,10 +62,12 @@ module TLRuby
         @metas: Array[meta]
         @codes: Hash[style, Integer]
         @values: Array[style]
-        @opened: Hash[Integer, chunk]
+        @opened: Hash[[String, String], chunk]
+        @read: Hash[[String, String], Array[String]]
 
-        def initialize: (?Hash[style, Integer] codes, ?Array[style] values) -> void
+        def initialize: (?Hash[style, Integer] codes, ?Array[style] values, ?Hash[[String, String], chunk] opened, ?Hash[[String, String], Array[String]] read) -> void
         def emptied: () -> Store
+        def finish: () -> void
         def push: (Line line) -> void
         def copy: (Store other, Integer index) -> void
         def raw: (Integer index) -> [String, meta]
@@ -79,6 +81,7 @@ module TLRuby
         def add: (String text, meta meta) -> void
         def pack: () -> void
         def open: (Integer number) -> chunk
+        def read: ([String, String] packed) -> Array[String]
         def deflate: (String blob) -> String
         def inflate_texts: (String blob) -> Array[String]
         def code: (style value) -> Integer
@@ -105,7 +108,16 @@ module TLRuby
         def initialize: (Array[Line] lines, bool open) -> void
       end
 
+      # Finished blocks: their lines, and the first line of each in them.
+      class Segment
+        attr_accessor store: Store
+        attr_accessor starts: Array[Integer]
+
+        def initialize: (Store store, Array[Integer] starts) -> void
+      end
+
       CHUNK: Integer
+      SEGMENT: Integer
       OVERLAP: Integer
       NOT_BLANK: Regexp
 
@@ -117,8 +129,10 @@ module TLRuby
       @kept: Hash[Integer, Array[Shown]]?
       @kept_revision: Integer
       @kept_width: Integer
-      @store: Store
-      @starts: Array[Integer]
+      @styles: Store
+      @segments: Array[Segment]
+      @firsts: Array[Integer]
+      @sealed: Integer
       @pending: Array[Block]
       @anchor: Anchor?
       @unseen: bool
@@ -129,8 +143,6 @@ module TLRuby
       def append: (Array[String | Line] lines, ?open: bool) -> Integer
       def update: (Integer id, Array[String | Line] lines, ?from: Integer) -> void
       def replace_first: (*Array[String | Line] blocks) -> void
-
-      def replace: (_Ids ids) { (Integer) -> Array[String | Line] } -> void
       def height_of: (Integer index) -> Integer
       def close: (Integer id, ?Array[String | Line]? lines) -> void
       def size: () -> Integer
@@ -154,6 +166,10 @@ module TLRuby
       private
 
       def page: () -> Integer
+      def empty: () -> void
+      def sealed_blocks: () -> Integer
+      def holder: (Integer index) -> Integer
+      def filling: () -> Segment
       def pending: (Integer id) -> Block
       def arrived: (Integer id) -> void
       def seal: () -> void

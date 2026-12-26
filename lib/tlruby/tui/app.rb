@@ -28,7 +28,6 @@ require_relative "effects"
 require_relative "escape"
 require_relative "history"
 require_relative "keybindings"
-require_relative "logo"
 require_relative "error_watch"
 require_relative "leaving"
 require_relative "limits"
@@ -118,7 +117,8 @@ module TLRuby
       def initialize(cwd:, model:, thinking:, home: nil, keys: Keybindings.new, motion: Motion.new(NO_ENVIRONMENT),
                      clock: -> { Process.clock_gettime(Process::CLOCK_MONOTONIC) }, mouse: true,
                      clipboard: Clipboard.new, profile: nil, join_pasted_lines: true, reporter: nil,
-                     progress: TerminalProgress.new(NO_ENVIRONMENT), registry: nil, theme: Theme::Choice.new)
+                     progress: TerminalProgress.new(NO_ENVIRONMENT), registry: nil, theme: Theme::Choice.new,
+                     banner: true)
         # What plugins put on the screen, see plugged.rb.
         @registry = registry
         @reporter = reporter
@@ -229,7 +229,8 @@ module TLRuby
         @failure = nil #: StandardError?
         # What was not sent when the screen closed for an error.
         @unsent = [] #: Array[String | Array[LLM::Text | LLM::Image]]
-        # What the banner of a new conversation names.
+        # Whether a new conversation gets a banner, and what the banner names.
+        @bannered = banner
         @banner = nil #: Logo::Banner?
         @model = TUI.clean(model)
         @folder = TUI.clean(home && !home.empty? && "#{cwd}/".start_with?("#{home}/") ? "~#{cwd.delete_prefix(home)}" : cwd)
@@ -238,12 +239,14 @@ module TLRuby
         plug_in
       end
 
-      # Opens a new conversation: the banner stands first, and the keys follow
-      # it without naming the program again.
+      # Opens a new conversation: the banner stands first, unless the run has
+      # none, and the keys follow without naming the program again.
       def greet
-        banner = @banner = Logo::Banner.new(motion: @motion, version: VERSION, model: @model, folder: @folder, at: now)
-        banner.plugins = @effects.plugins
-        @transcript.open_with(banner, @keys.hint)
+        if @bannered
+          banner = @banner = Logo::Banner.new(motion: @motion, version: VERSION, model: @model, folder: @folder, at: now)
+          banner.plugins = @effects.plugins
+        end
+        @transcript.open_with(@banner, @keys.hint)
         changed
       end
 
