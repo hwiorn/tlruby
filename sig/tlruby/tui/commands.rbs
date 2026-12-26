@@ -10,6 +10,9 @@ module TLRuby
       class Command
         @arguments: bool
         @during_run: bool
+        @from: String?
+        @file: String?
+        @kind: String?
 
         attr_reader name: String
         attr_reader description: String
@@ -18,14 +21,26 @@ module TLRuby
         attr_reader completions: completions?
         attr_reader run: runner?
         attr_reader item: Picker::Item
+        attr_reader also: String?
 
         def initialize: (name: String, description: String, argument_hint: String, source: source, arguments: bool,
-                         during_run: bool, completions: completions?, run: runner?) -> void
+                         during_run: bool, completions: completions?, run: runner?, also: String?, ?from: String?,
+                         ?file: String?, ?kind: String?, ?replaces: String?) -> void
         def arguments?: () -> bool
         def during_run?: () -> bool
         def summary: () -> String
         def bare_name: () -> String
+        def replaceable?: () -> bool
+        def renamed: (String name) -> Command
+
+        private
+
+        def about: (String? replaces) -> Explanation::About
       end
+
+      KINDS: Hash[source, String]
+
+      OWN: String
 
       NAME: Regexp
       TEXT_SOURCES: Array[source]
@@ -37,8 +52,12 @@ module TLRuby
 
       def initialize: (?failed: ^(StandardError error) -> String) { (String text, Symbol kind) -> void } -> void
       def add: (String name, description: String, ?argument_hint: String, ?source: source, ?arguments: bool,
-                ?during_run: bool, ?completions: completions?) ?{ (String argument) -> void } -> disposer
+                ?during_run: bool, ?completions: completions?, ?also: String?,
+                ?replaces: bool, ?from: String?, ?kind: String?, ?file: String?) ?{ (String argument) -> void } -> disposer
       def taken?: (String name) -> bool
+      def open?: (String name, ?replaces: bool) -> bool
+      def runs?: (String name) -> bool
+      def replaced?: (String name) -> bool
       def names: () -> Array[String]
       def dispatch: (String line, ?running: bool) -> bool
       def parse: (String line) -> [Command, String]?
@@ -47,7 +66,9 @@ module TLRuby
 
       private
 
-      def remove: (Command command) -> void
+      def lookup: (String name) -> Command?
+      def own: (String name) -> Command?
+      def remove: (Command command, Command? held) -> void
       def rank: (Command command, String wanted) -> Integer
       def call: (Command command, String argument) -> void
     end

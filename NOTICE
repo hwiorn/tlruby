@@ -29,8 +29,8 @@ catalog and the data under lib/tlruby/models, made from Pi's by
 script/models, the finding of a model by its name, the models and
 modelOverrides of models.json, thinking levels, output limits, prices and
 their test cases. Also the slash commands and the suggestions while one is
-typed, the list windows and their selectors, the session list and the branch
-tree. Also, of the full screen mode, the keys and page overlap of scrolling the
+typed, the list windows and their selectors, the session list, the rules of its
+search and the branch tree. Also, of the full screen mode, the keys and page overlap of scrolling the
 conversation, the matching and choice of match of its search, the speed of the
 mouse wheel, the selecting of words and lines and the scrolling at the edges
 while selecting, and their test cases; and the writing of the clipboard. Also

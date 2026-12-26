@@ -5,6 +5,7 @@
 # Copyright (c) 2026 Earendil Inc. See NOTICE.
 
 require_relative "../fuzzy"
+require_relative "explanation"
 require_relative "transcript"
 
 module TLRuby
@@ -15,15 +16,18 @@ module TLRuby
     class Picker
       # One thing to choose.
       class Item
-        # @dynamic value, title, description, marks, key, search, lead
+        # @dynamic value, title, description, marks, key, search, lead, about
         attr_reader :value, :title, :description, :marks, :key, :search, :lead
+
+        # What is told under a list while the item is the chosen one.
+        attr_reader :about
 
         # +value+ is what the caller gets back. +marks+ are short words after
         # the title, +key+ a character that chooses the item in a list without
         # a search, +search+ what is searched when not the title and the
         # description, and +lead+ what stands before the title while nothing is
         # searched for.
-        def initialize(value:, title:, description: "", marks: [], key: nil, search: nil, lead: "")
+        def initialize(value:, title:, description: "", marks: [], key: nil, search: nil, lead: "", about: nil)
           @value = value
           @title = Picker.line(title)
           @description = Picker.line(description)
@@ -31,6 +35,7 @@ module TLRuby
           @key = key
           @search = search && Picker.line(search)
           @lead = Picker.line(lead)
+          @about = about
         end
 
         def searched = @search || "#{@title} #{@description}"
@@ -65,7 +70,7 @@ module TLRuby
       # in a list without a search of its own. +empty+ is said of a list that
       # holds nothing, and +note+ under the list.
       def initialize(items = [], heading: "", search: true, side: :column, empty: "Nothing to choose",
-                     highlight: "", selected: 0, most: MOST, loading: false, note: "")
+                     highlight: "", selected: 0, most: MOST, loading: false, note: "", finder: nil)
         @all = items.dup
         @heading = TUI.clean(heading)
         @search = search
@@ -80,6 +85,8 @@ module TLRuby
         @width = 80
         @height = 24
         @finder = nil #: Fuzzy::Search[Item]?
+        # Who searches in place of the fuzzy search of the items' own text.
+        @matcher = finder
         refilter
         @selected = selected.clamp(0, Cells.at_least(@matches.size - 1, 0))
       end
@@ -353,19 +360,25 @@ module TLRuby
       end
 
       def refilter
+        # A matcher is told of every change, a blank query among them.
+        matched = @matcher&.filter(@all, @query)
         @matches =
           if @query.strip.empty?
             @all.map { |item| [item, nil] }
           else
-            finder = @finder ||= Fuzzy::Search.new(@all) { |item| item.searched }
-            finder.filter(@query).map { |found| [found.item, found] }
+            matched ||= (@finder ||= Fuzzy::Search.new(@all) { |item| item.searched }).filter(@query)
+            matched.map { |found| [found.item, found] }
           end #: Array[[Item, Fuzzy::Found[Item]?]]
         @widest = @matches.map { |item, _| label_width(item) }.max || 0
       end
 
       def label_width(item)
-        Cells.sum(item.title.grapheme_clusters) + item.marks.sum { |mark| Cells.sum(mark.grapheme_clusters) + 1 }
+        widest_start(item.title) + item.marks.sum { |mark| widest_start(mark) + 1 }
       end
+
+      # The cells of as much of +text+ as can widen the column, which has at
+      # most COLUMN.end of them: a long mark costs a key no more than a short one.
+      def widest_start(text) = Cells.sum(text[0, COLUMN.end].to_s.grapheme_clusters)
 
       def step(by)
         @selected = (@selected + by) % @matches.size unless @matches.empty?

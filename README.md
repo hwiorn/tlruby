@@ -30,7 +30,7 @@ See [Privacy and security](docs/guide/privacy.md).
 
 ## Install from a checkout
 
-There is no released gem. Run tlruby from a copy of its source.
+There is no released gem or npm package. Run tlruby from a copy of its source.
 
 ```sh
 cd /path/to/tlruby
@@ -41,6 +41,9 @@ bundle install
 `bin/tlruby` works from any folder. The folder you are in is the folder tlruby
 works on. It loads the gems of the checkout, not those of your project. The
 commands the model runs get your environment as you had it.
+
+To build the gem or the npm package from the copy and install that, see
+[Install](docs/guide/install.md).
 
 To type only `tlruby`, make a link in a folder of your `PATH`:
 
@@ -119,6 +122,7 @@ See [Editor integration](docs/guide/editor-integration.md).
 
 | Page | What it covers |
 |---|---|
+| [Install](docs/guide/install.md) | The gem, npm and npx, which Ruby, where the files go |
 | [First start](docs/guide/first-start.md) | Keys, a provider of your own, the first model |
 | [Using tlruby](docs/guide/usage.md) | Ways to run it, commands, tools, `!`, paste, options |
 | [Keys](docs/guide/keys.md) | Every key, and `keybindings.json` |

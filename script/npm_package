@@ -1,0 +1,34 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# Usage: script/npm_package [FOLDER]
+# Puts the npm package of tlruby into FOLDER (default: pkg/npm): the launcher of
+# npm/ and the gem of the same version. It publishes nothing.
+
+require "fileutils"
+require "json"
+require "rubygems/package"
+
+ROOT = File.dirname(__dir__)
+
+folder = File.expand_path(ARGV.fetch(0, File.join(ROOT, "pkg/npm")))
+spec = Gem::Specification.load(File.join(ROOT, "tlruby.gemspec"))
+
+# What an earlier build put there, such as the gem of another version.
+%w[bin gem].each { |part| FileUtils.rm_rf(File.join(folder, part)) }
+FileUtils.mkdir_p([File.join(folder, "bin"), File.join(folder, "gem")])
+{ "npm/bin/tlruby.js" => "bin/tlruby.js", "npm/README.md" => "README.md",
+  "LICENSE" => "LICENSE", "NOTICE" => "NOTICE" }.each do |from, to|
+  FileUtils.cp(File.join(ROOT, from), File.join(folder, to), preserve: true)
+end
+
+Gem::DefaultUserInteraction.use_ui(Gem::SilentUI.new) do
+  Dir.chdir(ROOT) { Gem::Package.build(spec, false, false, File.join(folder, "gem", spec.file_name)) }
+end
+
+package = JSON.parse(File.read(File.join(ROOT, "npm/package.json"))).merge(
+  { "version" => spec.version.to_s, "description" => spec.summary, "license" => spec.license,
+    "author" => spec.authors.join(", "), "repository" => spec.metadata["source_code_uri"] }.compact
+)
+File.write(File.join(folder, "package.json"), "#{JSON.pretty_generate(package)}\n")
+puts folder

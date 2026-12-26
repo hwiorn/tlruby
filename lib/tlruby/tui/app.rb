@@ -170,7 +170,7 @@ module TLRuby
         @status = StatusLine.new(cwd: cwd, model: model, thinking: thinking, home: home, profile: profile)
         @home = home.to_s
         @keys = keys
-        @history = History.new
+        @history = History.new(long_only)
         @editor = Editor.new(history: @history)
         # The entries of the answer being received, by the place of the block.
         @parts = {} #: Hash[Integer, Transcript::Said]
@@ -212,7 +212,6 @@ module TLRuby
         @summarizing = false
         # The "/" names of skills and templates, see skills_screen.rb.
         @offered = [] #: Array[^() -> void]
-        @others = [] #: Array[String]
         @shadowed = [] #: Array[String]
         @running = @retrying = @dirty = @typed = @writing = false
         @retried = nil #: Agent::Event?
@@ -1483,11 +1482,9 @@ module TLRuby
 
       # The suggestions under the input box, in at most +room+ rows.
       def suggestion_rows(width, room)
-        picker = @completion.picker
-        return Array.new unless picker && room.positive? && !@question && !@window
+        return Array.new unless @completion.picker && room.positive? && !@question && !@window
 
-        @completion.resize(width, room)
-        picker.rows.map { |row| Cells.line(row) }
+        @completion.rows(width, room).map { |row| Cells.line(row) }
       end
 
       # The rows of the input box around the cursor, and where it is in them.

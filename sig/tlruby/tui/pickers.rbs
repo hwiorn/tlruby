@@ -11,6 +11,8 @@ module TLRuby
       end
 
       def self.models: (Array[Model] models, ?current: Model?, ?query: String) -> Picker
+      THINKING: Hash[String, String]
+
       def self.thinking: (Array[String] levels, ?current: String?) -> Picker
       def self.themes: (String current) -> Picker
       def self.theme_items: (String? current) -> Array[Picker::Item]

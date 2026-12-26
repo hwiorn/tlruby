@@ -11,16 +11,24 @@ module TLRuby
         attr_reader key: String?
         attr_reader search: String?
         attr_reader lead: String
+        attr_reader about: Explanation::About?
 
         # untyped: what a list's items stand for is its caller's own.
         def initialize: (value: untyped, title: String, ?description: String, ?marks: Array[String], ?key: String?,
-                         ?search: String?, ?lead: String) -> void # value: see attr_reader
+                         ?search: String?, ?lead: String,
+                         ?about: Explanation::About?) -> void # value: see attr_reader
         def searched: () -> String
       end
 
       type run = [String, Symbol]
       type outcome = :chosen | :cancelled | :handled
       type side = :column | :right
+
+      # What searches in place of the fuzzy search: told of every change of
+      # the items and of what is typed.
+      interface _Matcher
+        def filter: (Array[Item] items, String query) -> Array[Fuzzy::Found[Item]]
+      end
 
       MOST: Integer
       COLUMN: Range[Integer]
@@ -36,6 +44,7 @@ module TLRuby
       @width: Integer
       @height: Integer
       @finder: Fuzzy::Search[Item]?
+      @matcher: _Matcher?
       @matches: Array[[Item, Fuzzy::Found[Item]?]]
       @widest: Integer
 
@@ -52,7 +61,8 @@ module TLRuby
       def self.yes_no: (String heading) -> Picker
 
       def initialize: (?Array[Item] items, ?heading: String, ?search: bool, ?side: side, ?empty: String,
-                       ?highlight: String, ?selected: Integer, ?most: Integer, ?loading: bool, ?note: String) -> void
+                       ?highlight: String, ?selected: Integer, ?most: Integer, ?loading: bool, ?note: String,
+                       ?finder: _Matcher?) -> void
       def items: () -> Array[Item]
       def selected: () -> Item?
       def add: (Array[Item] items) -> void
@@ -88,6 +98,7 @@ module TLRuby
       def search_again: () -> :handled
       def refilter: () -> void
       def label_width: (Item item) -> Integer
+      def widest_start: (String text) -> Integer
       def step: (Integer by) -> :handled
       def go: (Integer place) -> :handled
     end

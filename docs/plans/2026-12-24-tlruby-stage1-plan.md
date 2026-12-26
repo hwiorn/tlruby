@@ -772,3 +772,12 @@ end
 - 따옴표로 묶은 구절을 그대로 찾는다
 - 파일: `lib/tlruby/session/search.rb`, `lib/tlruby/session/list.rb`, `lib/tlruby/tui/session_details.rb`, `sig/tlruby/session/search.rbs`, `docs/guide/sessions.md`, `test/session_search_test.rb`, `test/e2e/session_search_test.rb`
 - 실패하는 시험을 먼저 쓰고 `script/proof 46`로 끝낸다.
+
+### Task 47: GitHub 배포
+
+- 요구사항: REQ-DIST-2 (2026-12-26 추가)
+- main과 풀 리퀘스트에서 시험이 돈다
+- 버전 태그에서 시험을 통과하면 gem과 npm 꾸러미가 릴리스에 붙는다
+- 릴리스 주소로 npx가 된다
+- 파일: `.github/workflows/ci.yml`, `.github/workflows/release.yml`, `script/release_files`, `README.md`, `docs/guide/install.md`, `npm/README.md`, `npm/package.json`, `tlruby.gemspec`, `test/release_test.rb`, `test/e2e/release_test.rb`
+- 실패하는 시험을 먼저 쓰고 `script/proof 47`로 끝낸다. 태그는 사용자가 올린다.

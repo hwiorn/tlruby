@@ -1,0 +1,132 @@
+module TLRuby
+  module Session
+    module Search
+      SLICE: Float
+
+      class Excerpt
+        attr_reader before: String
+        attr_reader after: String
+
+        def initialize: (before: String, after: String) -> void
+      end
+
+      class Hit
+        attr_reader score: Float
+        attr_reader excerpt: Excerpt?
+
+        def initialize: (score: Float, excerpt: Excerpt?) -> void
+      end
+
+      class Head
+        SKILL: Regexp
+
+        attr_reader title: String
+        attr_reader id: String
+        attr_reader cwd: String
+        attr_reader folder: String
+
+        def initialize: (title: String, id: String, cwd: String, folder: String) -> void
+        def self.of: (List::Info info, String folder) -> Head
+      end
+
+      class Query
+        TIMEOUT: Float
+        PARTS: Regexp
+        TITLE: Float
+        TEXT: Float
+        SCATTERED: Float
+
+        class Part
+          attr_reader pattern: Regexp
+          attr_reader fuzzy: Fuzzy::Token?
+
+          def initialize: (pattern: Regexp, fuzzy: Fuzzy::Token?) -> void
+        end
+
+        @parts: Array[Part]
+
+        attr_reader error: String?
+
+        def initialize: (String typed) -> void
+        def blank?: () -> bool
+        def judge: (Head head, String? text) -> [Hit?, bool]
+
+        private
+
+        def words: (String text) -> void
+        def word: (String word) -> void
+        def literal: (String source) -> Regexp
+        def pattern: (String source) -> void
+        def closeness: (Part part, String text) -> Float?
+        def excerpt: (MatchData found) -> Excerpt
+      end
+
+      class Texts
+        LIMIT: Integer
+        BETWEEN: String
+        SPEAKERS: Array[String]
+
+        class Reading
+          attr_accessor path: String
+          attr_accessor modified: Time
+          attr_accessor at: Integer
+          attr_accessor said: Array[String]
+
+          def initialize: (String path, Time modified, Integer at, Array[String] said) -> void
+        end
+
+        @limit: Integer
+        @kept: Hash[String, [Time, String]]
+        @reading: Reading?
+
+        attr_reader bytes: Integer
+
+        def initialize: (?limit: Integer) -> void
+        def read: (String path, Time modified, deadline: Float) -> String?
+
+        private
+
+        def finished?: (Reading reading, Float deadline) -> bool
+        def spoken: (String line) -> String?
+        def joined: (untyped content) -> String # untyped: parsed JSON
+        def typed: (String text) -> String
+        def masked: (String text) -> String
+        def keep: (String path, Time modified, String text) -> String
+      end
+
+      class Finder
+        @info: ^(String) -> List::Info
+        @folder: ^(String) -> String
+        @slice: Float
+        @texts: Texts
+        @typed: String
+        @query: Query
+        @items: Array[TUI::Picker::Item]
+        @excerpts: bool
+        @gave_up: String?
+        @results: Hash[String, Hit?]
+        @heads: Hash[String, Hit?]
+        @next: Integer
+
+        def initialize: (^(String) -> List::Info info, folder: ^(String) -> String, ?slice: Float) -> void
+        def reset: () -> void
+        def error: () -> String?
+        def searching?: () -> bool
+        def busy?: () -> bool
+        def excerpts?: () -> bool
+        def excerpt: (String path) -> Excerpt?
+        def progress: () -> [Integer, Integer]
+        def filter: (Array[TUI::Picker::Item] items, String typed) -> Array[Fuzzy::Found[TUI::Picker::Item]]
+        def step: () -> bool
+
+        private
+
+        def pending: () -> String?
+        def ranked: () -> Array[Fuzzy::Found[TUI::Picker::Item]]
+        def judged: (String path) -> Hit?
+        def head: (List::Info info) -> Head
+        def give_up: () -> Array[Fuzzy::Found[TUI::Picker::Item]]
+      end
+    end
+  end
+end

@@ -2181,7 +2181,7 @@ class TUIEndToEndTest < Minitest::Test
       first = says("one-", "done", pause: 0.4)
       with_screen(first, says("two-done"), says("three-done"), home: home, project: project) do |screen, server|
         screen.wait_for("description is required", "a skill left out was not named with the reason")
-        screen.wait_for("/model is not offered", "a template named like a command was not named")
+        screen.wait_for("/prompt:model", "a template named like a command was not named")
         screen.wait_for("/skill:status", "a skill named like a command was not named")
         ask(screen, "go")
         screen.type("/review follow.rb\e\r")
@@ -2401,6 +2401,8 @@ class TUIEndToEndTest < Minitest::Test
         3.times { screen.type(" ") }
         screen.wait_for(/→.*\bnotes\b.*\boff\b/, "the skill was not switched off")
         screen.key(:esc)
+        # The open window says the same, and Esc and a "/" read at once are one key.
+        screen.wait_gone("Space: on, name-only")
         screen.wait_for("prompt cache is made anew once", "the change was not said")
         ask(screen, "/notes")
         screen.wait_for("skill notes is off", "an off skill was run")
