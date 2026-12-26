@@ -741,7 +741,9 @@ end
 
 ### Task 43: 명령 이름
 
-- 요구사항: REQ-SKILL-8 (2026-12-26 추가)
+- 요구사항: REQ-SKILL-8, REQ-TUI-16 (2026-12-26 추가)
+- 고른 명령과 스킬의 전체 설명, 종류, 파일이 함께 나온다
+- 더한 파일: `lib/tlruby/tui/picker.rb`, `lib/tlruby/tui/builtin_commands.rb`, `lib/tlruby/tui/skills_window.rb`, `test/tui/explanations_test.rb`
 - 겹친 이름은 정한 순서로 하나가 갖고 /skill:이름과 /prompt:이름은 늘 된다
 - 겹친 것은 목록에 긴 이름과 출처가 함께 나온다
 - 파일: `lib/tlruby/prompt_templates.rb`, `lib/tlruby/skills.rb`, `lib/tlruby/cli/resources.rb`, `lib/tlruby/tui/commands.rb`, `lib/tlruby/tui/skills_screen.rb`, `lib/tlruby/tui/completion.rb`, `docs/guide/instructions-and-skills.md`, `docs/guide/differences-from-pi.md`, `test/command_names_test.rb`, `test/e2e/command_names_test.rb`

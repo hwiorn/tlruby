@@ -2285,13 +2285,15 @@
       "title": "명령 이름",
       "acceptance": [
         "겹친 이름은 정한 순서로 하나가 갖고 /skill:이름과 /prompt:이름은 늘 된다",
-        "겹친 것은 목록에 긴 이름과 출처가 함께 나온다"
+        "겹친 것은 목록에 긴 이름과 출처가 함께 나온다",
+        "고른 명령과 스킬의 전체 설명, 종류, 파일이 함께 나온다"
       ],
       "depends_on": [
         "41"
       ],
       "covers": [
-        "REQ-SKILL-8"
+        "REQ-SKILL-8",
+        "REQ-TUI-16"
       ],
       "layers": [
         "user_contract",
@@ -2308,7 +2310,11 @@
         "docs/guide/instructions-and-skills.md",
         "docs/guide/differences-from-pi.md",
         "test/command_names_test.rb",
-        "test/e2e/command_names_test.rb"
+        "test/e2e/command_names_test.rb",
+        "lib/tlruby/tui/picker.rb",
+        "lib/tlruby/tui/builtin_commands.rb",
+        "lib/tlruby/tui/skills_window.rb",
+        "test/tui/explanations_test.rb"
       ],
       "readiness": [
         {
@@ -2319,7 +2325,7 @@
       ],
       "verification": {
         "boundary": {
-          "command": "bin/test test/command_names_test.rb",
+          "command": "bin/test test/command_names_test.rb test/tui/explanations_test.rb",
           "expect_output": "0 failures, 0 errors"
         },
         "blast_radius": {
