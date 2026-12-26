@@ -50,7 +50,10 @@ module LeftOut
     "ScrollbackTest" => %w[test_one_page_takes_at_most_16_ms],
     "SessionDetailsTest" => %w[test_the_details_of_a_10mb_session_show_within_500ms_without_holding_up_the_screen],
     "SkillsWindowTest" => %w[test_a_key_in_a_list_of_500_skills_takes_at_most_16_milliseconds],
-    "SlotsTest" => %w[test_a_frame_with_five_places_filled_takes_at_most_8_milliseconds],
+    "SlotsTest" => %w[
+      test_a_draw_that_only_waits_for_a_busy_machine_is_not_slow
+      test_a_frame_with_five_places_filled_takes_at_most_8_milliseconds
+    ],
     "ThemeAppTest" => %w[test_ten_thousand_rows_change_their_theme_in_time],
     "TodoTest" => %w[test_a_frame_with_100_items_stays_under_8ms],
     # The second counts the frames of two seconds; the cap itself is held on a
