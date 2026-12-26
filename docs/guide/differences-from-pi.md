@@ -43,6 +43,10 @@ is nothing for them to turn off.
   - `--export` also takes a session id and writes `.jsonl`. Pi takes a file and
     writes HTML.
   - The default name starts with `tlruby-session-`.
+- Messages you type while the model works all go with the next request. Pi
+  gives it one at a time by default.
+- The default system prompt says how to work, and tlruby adds short notes behind
+  the conversation. See [Instructions](instructions-and-skills.md).
 
 ## Added
 

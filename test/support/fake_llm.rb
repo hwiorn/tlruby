@@ -27,6 +27,20 @@ class FakeLLM
   Reply = Struct.new(:status, :chunks, :finish, :headers, :pause, keyword_init: true)
   Request = Struct.new(:request_line, :headers, :body, :connection, keyword_init: true) do
     def json = JSON.parse(body)
+
+    # As +json+, without the session facts tlruby puts before a first message:
+    # for tests of what else a request carries.
+    def spoken
+      json.tap do |sent|
+        %w[messages input].each { |list| sent[list]&.reject! { |said| FakeLLM.facts?(said) } }
+      end
+    end
+  end
+
+  def self.facts?(said)
+    content = said["content"]
+    content = content.first["text"] if content.is_a?(Array)
+    content.to_s.start_with?("<tlruby-note>\nSession facts.\n")
   end
 
   attr_reader :url, :requests, :connections, :cert_store

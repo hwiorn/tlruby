@@ -297,7 +297,9 @@ class SessionStoreTest < Minitest::Test
 
     summary, *rest = texts(open_session.messages)
     assert_equal "The conversation history before this point was compacted into the following summary:\n\n" \
-                 "<summary>\nwhat happened\n</summary>", summary
+                 "<summary>\nwhat happened\n</summary>\n\n<tlruby-note>\nThis summary stands in for the earlier " \
+                 "conversation. Do not redo work it reports as done. Read a file again before you edit it, as it " \
+                 "may have changed. A later message of the user wins over the summary.\n</tlruby-note>", summary
     assert_equal %w[kept new], rest
   end
 

@@ -7,6 +7,7 @@
 
 require "json"
 require_relative "../llm/message"
+require_relative "../note"
 
 module TLRuby
   module Compaction
@@ -177,7 +178,8 @@ module TLRuby
           text.empty? ? [] : ["[Tool result]: #{shorten(text, RESULT_CHARS)}"]
         else
           text = text_of(message.content)
-          text.empty? ? [] : ["[User]: #{text}"]
+          # What tlruby itself told the model is nothing the user asked for.
+          text.empty? || text.start_with?("<#{Note::TAG}>\n") ? [] : ["[User]: #{text}"]
         end
       end
 

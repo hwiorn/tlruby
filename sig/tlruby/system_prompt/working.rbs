@@ -1,0 +1,17 @@
+module TLRuby
+  module SystemPrompt
+    # How the model is to work.
+    module Working
+      LOOKING: Array[String]
+      CHANGING: Array[String]
+      SECTIONS: Hash[String, Array[[Symbol, String]]]
+      LEADS: Hash[String, String]
+
+      def self.sections: (Array[String] tools) -> Array[[String, String]]
+
+      private
+
+      def self.offered?: (Symbol needs, Array[String] tools) -> bool
+    end
+  end
+end
