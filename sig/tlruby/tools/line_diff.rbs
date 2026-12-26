@@ -27,7 +27,7 @@ module TLRuby
       def row: (String sign, Integer number, Line line) -> String
       def shown: (Integer size, Integer context, bool after_change, bool before_change) -> [Integer, Integer]
       def hunks: (Integer context) -> Array[Range[Integer]]
-      def hunk: (Range[Integer] range) -> String
+      def hunk: (Array[Line] lines, Integer old_before, Integer new_before) -> String
       def patch_row: (Line line) -> String
       def diff: (Array[String] before, Array[String] after) -> Array[Line]
       def removals_first: (Array[Line] lines) -> Array[Line]

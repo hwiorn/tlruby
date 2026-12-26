@@ -603,13 +603,13 @@ module TLRuby
         end
 
         act_on_waiting(now: true)
-        key(name, modifiers)
+        attempt { key(name, modifiers) }
       end
 
       # Acts on the press that waits, once its wait is over, or at once for
       # +now+: what waits was pressed before what comes.
       def act_on_waiting(now: false)
-        @escape.release(now: now) { key(@held[0], @held[1]) }
+        @escape.release(now: now) { attempt { key(@held[0], @held[1]) } }
       end
 
       def key(name, modifiers)

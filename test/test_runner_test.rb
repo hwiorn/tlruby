@@ -189,6 +189,21 @@ class TestRunnerTest < Minitest::Test
     end
   end
 
+  # As a failure that names a file in bytes that are no text, which macOS gives.
+  def test_a_file_that_writes_bytes_that_are_no_text_is_shown_and_counted
+    ProjectCopy.open do |copy|
+      copy.write("test/raw_test.rb", <<~'RUBY')
+        $stdout.write("a name: a\xFF.md\n".b, "1 runs, 1 assertions, 0 failures, 1 errors, 0 skips\n")
+        exit 1
+      RUBY
+      output, status = copy.run("bin/test", "test/raw_test.rb")
+
+      assert_equal false, status.success?
+      assert_includes output.scrub, "a name: a"
+      assert_includes output.scrub, "TOTAL 1 runs, 1 assertions, 0 failures, 1 errors, 0 skips"
+    end
+  end
+
   def test_a_machine_with_few_cores_runs_fewer_files_at_once
     require File.join(ProjectCopy::ROOT, "bin/test_lanes")
 

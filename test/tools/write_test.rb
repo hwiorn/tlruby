@@ -5,8 +5,11 @@
 # 9d2e941), MIT License, Copyright (c) 2026 Earendil Inc.
 
 require "test_helper"
+require "json"
+require "open3"
 require "rbconfig"
 require "async"
+require "support/timing"
 require "support/tool_pipeline"
 require "tlruby/tools/write"
 require "tlruby/tools/edit"
@@ -182,6 +185,33 @@ class WriteTest < Minitest::Test
     refute_path_exists "a.txt"
   end
 
+  def test_a_cancel_while_the_diff_is_made_leaves_the_file_as_it_was
+    File.write("a.txt", "old\n")
+    signal = Flag.new(false)
+    describe = TLRuby::Tools::EditDiff.method(:describe)
+    TLRuby::Tools::EditDiff.define_singleton_method(:describe) do |*given|
+      signal.aborted = true
+      describe.call(*given)
+    end
+
+    result = write_file("a.txt", "new\n", signal: signal)
+
+    assert_equal ["Operation aborted", true], [text_of(result), result.is_error]
+    assert_equal "old\n", File.read("a.txt")
+  ensure
+    TLRuby::Tools::EditDiff.define_singleton_method(:describe, describe) if describe
+  end
+
+  def test_each_hunk_of_a_patch_says_which_lines_of_both_texts_it_covers
+    old = Array.new(12) { "line#{_1 + 1}\n" }
+    new = ["first\n", *old[0, 3], *old[4, 4], "eight and a half\n", *old[8, 3], "last\n"]
+
+    patch = TLRuby::Tools::LineDiff.new(old.join, new.join).patch("a.txt", 0)
+
+    assert_equal ["@@ -0,0 +1,1 @@", "@@ -4,1 +4,0 @@", "@@ -8,0 +9,1 @@", "@@ -12,1 +13,1 @@"],
+                 patch.lines(chomp: true).grep(/\A@@/)
+  end
+
   def run_together(paths)
     events = []
     pipeline = TLRuby::Tools::Pipeline.new(Registry.new([Slow.new(events)]))
@@ -336,5 +366,20 @@ class WriteTest < Minitest::Test
                  "Automatically creates parent directories.", tool.description
     assert_equal %w[path content], tool.parameters.fetch("required")
     assert_equal File.join(@dir, "a.txt"), tool.changed_path({ "path" => "a.txt" })
+  end
+end
+
+class LineDiffTimeTest < Minitest::Test
+  include Timing
+
+  def test_the_patch_of_900_scattered_changes_costs_at_most_250_ms
+    root = File.dirname(__dir__, 2)
+    output, status = Open3.capture2e(RbConfig.ruby, "-I", File.join(root, "lib"),
+                                     File.join(root, "test/support/line_diff_times.rb"))
+
+    assert_predicate status, :success?, output
+    hunks, took = JSON.parse(output.lines.last)
+    assert_equal 900, hunks
+    assert_time(timing("the patch of 900 changes in 250,000 lines", [took]).worst, :<=, 250)
   end
 end

@@ -2,9 +2,12 @@
 
 require "test_helper"
 require "json"
+require "support/another_writer"
 require "tlruby/settings_edit"
 
 class SettingsEditTest < Minitest::Test
+  include AnotherWriter
+
   def setup
     @dir = File.realpath(Dir.mktmpdir("tlruby-edit"))
     @path = File.join(@dir, "settings.json")
@@ -38,7 +41,7 @@ class SettingsEditTest < Minitest::Test
 
     assert_equal "{\n  \"skillOverrides\": {\n    \"a\": \"off\"\n  }\n}\n", set(nil)
     assert_equal 0o600, File.stat(@path).mode & 0o777
-    assert_equal ["settings.json"], Dir.children(File.dirname(@path))
+    assert_equal %w[settings.json settings.json.lock], Dir.children(File.dirname(@path)).sort
   end
 
   def test_the_files_mode_and_a_link_to_it_are_kept
@@ -52,6 +55,30 @@ class SettingsEditTest < Minitest::Test
     assert File.symlink?(@path)
     assert_equal({ "skillOverrides" => { "a" => "off" } }, JSON.parse(File.read(real)))
     assert_equal 0o640, File.stat(real).mode & 0o777
+  end
+
+  def test_a_change_waits_for_the_other_writer_and_keeps_what_it_wrote
+    { -> { TLRuby::SettingsEdit.set(@path, "skillOverrides", "a", "off") } =>
+        { "theme" => "dark", "skillOverrides" => { "a" => "off" } },
+      -> { TLRuby::SettingsEdit.set_top(@path, "tone", "plain") } => { "theme" => "dark", "tone" => "plain" } }
+      .each do |change, wanted|
+        File.write(@path, "{}")
+
+        while_another_writes(@path, { "theme" => "dark" }) { change.call }
+
+        assert_equal wanted, JSON.parse(File.read(@path))
+      end
+  end
+
+  def test_a_lock_that_is_kept_leaves_the_file_alone_and_says_so
+    File.write(@path, "{}")
+
+    error = while_the_lock_is_kept(@path) do
+      assert_raises(TLRuby::SettingsEdit::Failed) { TLRuby::SettingsEdit.set_top(@path, "theme", "dark") }
+    end
+
+    assert_equal "cannot be written (another process holds its lock)", error.message
+    assert_equal "{}", File.read(@path)
   end
 
   def test_a_file_that_is_no_object_is_left_alone

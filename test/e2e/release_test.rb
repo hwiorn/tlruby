@@ -115,13 +115,19 @@ class ReleaseDownloadTest < Minitest::Test
   end
 
   def test_gem_installs_the_file_of_the_release
-    skip "sha256sum is not installed" unless NpmPackage.program("sha256sum")
+    mac = RUBY_PLATFORM.include?("darwin")
+    checker = mac ? "shasum" : "sha256sum"
+    skip "#{checker} is not installed" unless NpmPackage.program(checker)
 
     gems = File.join(@folder, "gems")
     env = environment("GEM_HOME" => gems, "GEM_PATH" => gems)
     env["PATH"] = "#{File.join(gems, "bin")}#{File::PATH_SEPARATOR}#{env["PATH"]}"
+    typed = commands("curl")
+    # What the notes of the release tell a Mac to type: its sha256sum reads no
+    # list from a pipe.
+    typed = typed.sub("sha256sum -c", "shasum -a 256 -c") if mac
 
-    out = shell("#{commands("curl")}tlruby --version\n", env)
+    out = shell("#{typed}tlruby --version\n", env)
 
     assert_includes out, "#{ReleaseFiles::GEM_FILE}: OK"
     assert_equal "tlruby #{ReleaseFiles::VERSION}", out.lines(chomp: true).last

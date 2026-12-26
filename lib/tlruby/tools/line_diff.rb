@@ -69,7 +69,18 @@ module TLRuby
       end
 
       def patch(path, context)
-        "--- #{path}\n+++ #{path}\n#{hunks(context).map { |range| hunk(range) }.join}"
+        added = removed = 0
+        # A line that only one text has lies in a hunk, so those before a hunk
+        # are those of the earlier hunks.
+        written = hunks(context).map do |range|
+          lines = @lines[range].to_a
+          old_before = range.begin - added
+          new_before = range.begin - removed
+          added += lines.count { _1.kind == :added }
+          removed += lines.count { _1.kind == :removed }
+          hunk(lines, old_before, new_before)
+        end
+        "--- #{path}\n+++ #{path}\n#{written.join}"
       end
 
       private
@@ -94,14 +105,14 @@ module TLRuby
         end
       end
 
-      def hunk(range)
-        before = @lines.first(range.begin)
-        lines = @lines[range].to_a
-        removed = lines.count { |line| line.kind != :added }
-        added = lines.count { |line| line.kind != :removed }
-        old_start = before.count { |line| line.kind != :added } + (removed.zero? ? 0 : 1)
-        new_start = before.count { |line| line.kind != :removed } + (added.zero? ? 0 : 1)
-        "@@ -#{old_start},#{removed} +#{new_start},#{added} @@\n#{lines.map { |line| patch_row(line) }.join}"
+      # +old_before+ and +new_before+ count the lines of each text before +lines+.
+      def hunk(lines, old_before, new_before)
+        old_count = lines.count { _1.kind != :added }
+        new_count = lines.count { _1.kind != :removed }
+        old_start = old_before + (old_count.zero? ? 0 : 1)
+        new_start = new_before + (new_count.zero? ? 0 : 1)
+        rows = lines.map { patch_row(_1) }.join
+        "@@ -#{old_start},#{old_count} +#{new_start},#{new_count} @@\n#{rows}"
       end
 
       def patch_row(line)

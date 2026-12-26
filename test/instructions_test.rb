@@ -435,27 +435,27 @@ class InstructionsTest < Minitest::Test
   end
 
   def test_a_main_file_that_links_outside_to_anything_else_is_not_read_and_is_reported
-    other = link(File.join(@root, "AGENTS.md"), outside("shared.md", "private"))
-    key = link(File.join(@root, "CLAUDE.md"), write(File.join(@home, ".ssh/id_rsa"), "private"))
-    stored = link(File.join(@root, "GEMINI.md"), outside(".ssh/AGENTS.md", "private"))
-    block_of_key = "-----BEGIN RSA PRIVATE KEY-----\nprivate\n"
+    other = link(File.join(@root, "AGENTS.md"), outside("shared.md", "sealed-words"))
+    key = link(File.join(@root, "CLAUDE.md"), write(File.join(@home, ".ssh/id_rsa"), "sealed-words"))
+    stored = link(File.join(@root, "GEMINI.md"), outside(".ssh/AGENTS.md", "sealed-words"))
+    block_of_key = "-----BEGIN RSA PRIVATE KEY-----\nsealed-words\n"
     holding = link(File.join(@cwd, "AGENTS.md"), outside("keys/AGENTS.md", block_of_key))
     prompt = build
 
     assert_read [], prompt
-    refute_includes prompt.text, "private"
+    refute_includes prompt.text, "sealed-words"
     assert_notices prompt, outside_notice(other), outside_notice(key), secret_notice(stored), secret_notice(holding)
   end
 
   def test_a_link_inside_the_project_to_a_secret_store_is_not_read
-    project(".env", "TOKEN=private")
-    project("notes.txt", "-----BEGIN PRIVATE KEY-----\nprivate\n")
+    project(".env", "TOKEN=sealed-words")
+    project("notes.txt", "-----BEGIN PRIVATE KEY-----\nsealed-words\n")
     main = link(File.join(@root, "AGENTS.md"), ".env")
     nearest = link(File.join(@cwd, "AGENTS.md"), "../notes.txt")
     prompt = build
 
     assert_read [], prompt
-    refute_includes prompt.text, "private"
+    refute_includes prompt.text, "sealed-words"
     assert_notices prompt, secret_notice(main), secret_notice(nearest)
   end
 
