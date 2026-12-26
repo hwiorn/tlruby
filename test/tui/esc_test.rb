@@ -717,6 +717,7 @@ class EscScreenTest < Minitest::Test
     call = TLRuby::LLM::ToolCall.new(id: "c1", name: "bash", arguments: { "command" => "ls" })
     asked = Thread.new { clocked.app.ask("Run this command?", call) }
     Thread.pass until asked.status == "sleep"
+    settled(clocked)
     key(clocked, :esc)
 
     refute_equal true, asked.value
@@ -729,6 +730,13 @@ class EscScreenTest < Minitest::Test
     refute_predicate cancel, :aborted?, "holding Esc stopped the run"
   end
 
+  # Draws the question and waits until it takes an answer.
+  def settled(clocked)
+    shown(clocked)
+    clocked.jump(TLRuby::TUI::Popup::Approval::QUIET)
+    clocked
+  end
+
   def test_an_esc_on_a_question_answers_no_and_interrupts_nothing
     clocked, = screen
     cancel = TLRuby::Agent::Cancel.new
@@ -737,9 +745,9 @@ class EscScreenTest < Minitest::Test
     call = TLRuby::LLM::ToolCall.new(id: "c1", name: "bash", arguments: { "command" => "ls" })
     asked = Thread.new { clocked.app.ask("Run this command?", call) }
     Thread.pass until asked.status == "sleep"
-    shown(clocked)
+    settled(clocked)
 
-    assert(clocked.lines.any? { |line| line.include?("y = yes, n or esc = no") })
+    assert(clocked.lines.any? { |line| line.include?("Esc refuse") })
     key(clocked, :esc)
 
     refute_equal true, asked.value

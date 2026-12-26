@@ -131,7 +131,7 @@ class TUIEndToEndTest < Minitest::Test
     asking = [calls(["c1", "bash", { command: "true" }]), File.expand_path("../support/tlruby_asking", __dir__)]
     scenes = { idle: [says("ok"), FakeLLM::EXE, nil, nil],
                streaming: [long_answer(500, pause: 0.02), FakeLLM::EXE, "go", "word1"],
-               asking: [*asking, "go", "y = yes"] }
+               asking: [*asking, "go", "Approve this call?"] }
     scenes.each do |name, (reply, command, prompt, shown)|
       with_screen(reply, command: command, shell: nil) do |screen, _server|
         ready(screen)
@@ -2658,7 +2658,7 @@ class TUIEndToEndTest < Minitest::Test
                               env: TerminalEnv::WINDOWS) do |screen, _server|
       ready(screen)
       ask(screen, "go")
-      screen.wait_for("y = yes")
+      screen.wait_for("Approve this call?")
       wait_for_progress(screen, TerminalEnv::WORKING)
       screen.hang_up
     end

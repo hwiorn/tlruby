@@ -19,9 +19,40 @@ require_relative "tool_shown"
 
 module TLRuby
   module TUI
+    # What turns the reading direction of the text around it.
+    TURNS = /[\u202A-\u202E\u2066-\u2069]/
+    # What a terminal draws as nothing, and what turns the direction. The tags
+    # of a flag belong to it, and a joiner between two letters or two emoji of
+    # beyond ASCII joins them.
+    UNSEEN = Regexp.union(
+      /\u{1F3F4}[\u{E0020}-\u{E007F}]+/,
+      /[\u00AD\u061C\u115F\u1160\u180E\u200B\u200E\u200F\u2028-\u202E\u2060-\u2064\u2066-\u206F]/,
+      /[\u3164\uFEFF\uFFA0\uFFF9-\uFFFB\u{E0000}-\u{E007F}]/,
+      /(?<![^\p{ASCII}\p{Space}])[\u200C\u200D]/,
+      /[\u200C\u200D](?![^\p{ASCII}\p{Space}])/
+    )
+
     # Text from the model, tools, file names and errors, with nothing left in it
-    # that a terminal obeys.
-    def self.clean(text) = Modes::Print.clean(CLI.text(text)).gsub("\t", "   ")
+    # that a terminal obeys. For what is kept or sent: nothing else changes.
+    def self.safe(text) = Modes::Print.clean(CLI.text(text)).gsub("\t", "   ")
+
+    # As .safe, for the screen, where a name or a command must not look like
+    # another: what would not be seen is shown by its number, such as <U+202E>.
+    def self.clean(text)
+      said = safe(text)
+      return said if said.ascii_only?
+
+      said.gsub(UNSEEN) { |found| found.start_with?("\u{1F3F4}") ? found : format("<U+%04X>", found.ord) }
+    end
+
+    # As .safe, for the words of an answer and of the user on the screen: they
+    # keep their direction.
+    def self.prose(text)
+      said = safe(text)
+      return said if said.ascii_only?
+
+      said.gsub(TURNS, "").tr("\u2028\u2029", "  ")
+    end
 
     # Widths as ratatui counts them, and wrapping by them.
     module Cells
@@ -276,7 +307,7 @@ module TLRuby
           written = @complete.zero? ? 0 : @complete + 1
           made = complete
           rest = [] #: Array[Scrollback::Line]
-          rest << line(TUI.clean(@tail), @markdown.dup) unless @tail.empty?
+          rest << line(cleaned(@tail), @markdown.dup) unless @tail.empty?
           return if written.zero? && made.empty? && rest.empty?
 
           made.unshift(Scrollback::Line.new(kind: :blank)) if written.zero?
@@ -288,11 +319,17 @@ module TLRuby
           made = [] #: Array[Scrollback::Line]
           while (cut = line_end)
             piece = @tail.slice!(0, cut).to_s
-            made << line(TUI.clean(piece).chomp, @markdown)
+            made << line(cleaned(piece).chomp, @markdown)
             @cut = !piece.end_with?("\n")
             @complete += 1
           end
           made
+        end
+
+        # What someone says keeps its direction; a note of tlruby's names files
+        # and commands, which must read as they are.
+        def cleaned(source)
+          %i[assistant thinking user].include?(@kind) ? TUI.prose(source) : TUI.clean(source)
         end
 
         # The bytes of the first complete line of the rest.
@@ -475,7 +512,10 @@ module TLRuby
           return unless @state == :done && CHANGING.include?(@name)
 
           diff = detail(:diff)
-          DiffView.numbered(diff) if diff && !diff.empty?
+          return unless diff && !diff.empty?
+
+          # A line at a time: what one line holds must not take the next one away.
+          DiffView.numbered(diff.split("\n").map { |line| TUI.clean(line) }.join("\n"))
         end
 
         def diff_lines(rows)

@@ -301,9 +301,9 @@ class KeybindingsTest < Minitest::Test
   end
 
   def test_a_question_is_answered_by_the_keys_that_are_set
-    box = InputBox.new(keys: keybindings("app.clear" => "ctrl+x"))
+    box = InputBox.new(keys: keybindings("app.clear" => "ctrl+x", "tui.select.cancel" => "ctrl+y"))
     waiting = box.ask("run it?")
-    box.press("c", :ctrl).press(:enter)
+    box.press("c", :ctrl).press(:esc, :shift)
     refute waiting.join(0.05), "a key that is not set answered"
 
     box.press("x", :ctrl)
