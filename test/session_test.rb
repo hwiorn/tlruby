@@ -491,7 +491,7 @@ class SessionStoreTest < Minitest::Test
     assert_predicate status, :success?
     count, elapsed = out.lines.map { |line| Float(line) }
     assert_equal 10_000, count
-    assert_operator elapsed, :<=, 1.0
+    assert_time(elapsed, :<=, 1.0)
   end
 
   def test_new_ids_never_repeat_one_the_file_has

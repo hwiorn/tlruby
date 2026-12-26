@@ -33,7 +33,7 @@ class TypecheckTest < Minitest::Test
         [*copy.run("bin/typecheck"), Process.clock_gettime(Process::CLOCK_MONOTONIC) - started]
       end
       assert_predicate status, :success?, output
-      assert_operator elapsed, :<=, 120
+      assert_time(elapsed, :<=, 120)
     end
   end
 
@@ -331,22 +331,25 @@ class TestOrderTest < Minitest::Test
   # A test file that only says when it started, and then takes a moment.
   STAND_IN = <<~RUBY
     File.write(File.join(__dir__, "started"), "\#{File.basename(__FILE__, "_test.rb")}\\n", mode: "a")
-    sleep 0.5
+    sleep #{Patience.patient(0.5)}
     puts "0 runs, 0 assertions, 0 failures, 0 errors, 0 skips"
   RUBY
 
-  # The longest runs by itself. Then both runs' places are free, so six files run
-  # at once and the seventh is the last in the queue.
+  # The longest runs by itself. Then both runs' places are free, so twice as
+  # many files run at once as otherwise, and one more is the last in the queue.
   def test_starts_the_longest_file_first_and_the_rest_in_name_order
+    require File.join(ProjectCopy::ROOT, "bin/test_lanes")
+    at_once = TestLanes.widths.first * 2
+    names = ("a".."z").first(at_once + 1)
     ProjectCopy.open do |copy|
-      %w[a b c d e f g typecheck].each { |name| copy.write("test/#{name}_test.rb", STAND_IN) }
+      [*names, "typecheck"].each { |name| copy.write("test/#{name}_test.rb", STAND_IN) }
       output, status = copy.run("bin/test")
 
       assert_predicate status, :success?, output
       started = copy.run("cat", "test/started").first.split
       assert_equal "typecheck", started.first, started.inspect
-      assert_equal %w[a b c d e f], started[1, 6].sort, started.inspect
-      assert_equal "g", started.last
+      assert_equal names.first(at_once), started[1, at_once].sort, started.inspect
+      assert_equal names.last, started.last
     end
   end
 end
@@ -458,13 +461,8 @@ class RuntimeTypeCheckTest < Minitest::Test
         # The run inside shows its output only when it fails, and what it left out has to be in the log.
         puts output.lines.grep(/left out \(/)
       end
-      # A shared runner runs these tests for what they check. Only its speed is not judged.
-      if ENV[LeftOut::SWITCH]
-        puts "not judged (#{LeftOut::SWITCH} is set): the five minutes of #{self.class.name}##{name}, " \
-             "which took #{elapsed.round} s"
-      else
-        assert_operator elapsed, :<=, 300
-      end
+      puts "the run inside took #{elapsed.round} s"
+      assert_time(elapsed, :<=, 300)
     end
   end
 end

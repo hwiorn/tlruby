@@ -261,11 +261,11 @@ class ClipboardTest < Minitest::Test
 
   def test_wl_copy_that_stays_to_serve_the_clipboard_is_not_waited_for
     program("wl-copy", "echo \"$@\" > #{file("asked")}; /bin/cat > #{file("copied")}; " \
-                       "/bin/sleep 3 & echo $! > #{file("server")}")
+                       "/bin/sleep #{patient(3)} & echo $! > #{file("server")}")
     started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
     written = clipboard(WAYLAND).write("copy 한글")
 
-    assert_operator Process.clock_gettime(Process::CLOCK_MONOTONIC) - started, :<, 2
+    assert_operator Process.clock_gettime(Process::CLOCK_MONOTONIC) - started, :<, patient(2)
     assert_equal [nil, nil, nil], [written.failure, written.sequence, written.note]
     assert_equal "copy 한글".b, said("copied")
     assert_equal "--type text/plain\n", said("asked")

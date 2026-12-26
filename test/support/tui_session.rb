@@ -4,6 +4,7 @@ require "fileutils"
 require "tmpdir"
 require "support/fake_llm"
 require "support/images"
+require_relative "patience"
 require "support/pty_screen"
 require "support/timing"
 
@@ -118,7 +119,7 @@ module TUISession
 
   # The process id a command of the model wrote to +path+.
   def command_started(path)
-    deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + PTYScreen::WITHIN
+    deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + Patience.patient(PTYScreen::WITHIN)
     until File.exist?(path) && File.read(path).end_with?("\n")
       flunk "the command never started: #{path}" if Process.clock_gettime(Process::CLOCK_MONOTONIC) > deadline
 

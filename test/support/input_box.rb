@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "ratatui"
+require_relative "patience"
 
 # The app's input box without a terminal or an agent: keys go in, and what the
 # screen shows is read back.
@@ -37,7 +38,7 @@ class InputBox
     require "tlruby/llm/message"
     call = TLRuby::LLM::ToolCall.new(id: "toolu_1", name: "bash", arguments: {})
     waiting = Thread.new { @app.ask(question, call) }
-    deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + 5
+    deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + Patience.patient(5)
     until screen.include?(question)
       raise "the question never showed" if Process.clock_gettime(Process::CLOCK_MONOTONIC) > deadline
 

@@ -511,7 +511,7 @@ class LeftOutTest < Minitest::Test
       File.file?(File.join(ProjectCopy::ROOT, "test/typecheck_test.rb"))
 
     tests = defined_tests
-    listed = [LeftOut::TIMES, LeftOut::PROC, LeftOut::GNU_FIND, LeftOut::DEV_FULL].flat_map do |list|
+    listed = [LeftOut::TIMES, LeftOut::PARTS, LeftOut::PROC, LeftOut::GNU_FIND, LeftOut::DEV_FULL].flat_map do |list|
       list.flat_map { |type, names| names.map { |name| [type, name] } }
     end
 
@@ -541,6 +541,84 @@ class LeftOutTest < Minitest::Test
 
     refute_includes out, "left out"
     assert_match(/1 runs, [1-9]\d* assertions, \d+ failures, 0 errors, 0 skips/, out)
+  end
+
+  def test_a_wait_is_longer_on_a_shared_runner_and_only_there
+    assert_equal 2, Patience.patient(2, {})
+    assert_equal 2 * Patience::FACTOR, Patience.patient(2, { LeftOut::SWITCH => "1" })
+  end
+
+  def test_a_test_named_in_parts_runs_and_only_its_time_is_left_out_and_named
+    out, status = Open3.capture2e({ LeftOut::SWITCH => "1" }, RbConfig.ruby, "-Ilib", "-Itest",
+                                  "test/compaction_test.rb", "--name",
+                                  "test_a_cancelled_summary_leaves_the_conversation_as_it_was",
+                                  chdir: ProjectCopy::ROOT)
+
+    assert_predicate status, :success?, out
+    assert_includes out, "left out (#{LeftOut::SWITCH} is set): the time judged by " \
+                         "CompactionTest#test_a_cancelled_summary_leaves_the_conversation_as_it_was\n"
+    assert_match(/1 runs, [1-9]\d* assertions, 0 failures, 0 errors, 0 skips/, out)
+  end
+
+  # Judges a time in each of the ways there are, and is in neither list.
+  FORGOTTEN = <<~RUBY
+    require "test_helper"
+    require "support/timing"
+
+    class ForgottenTest < Minitest::Test
+      include Timing
+
+      def test_a_bound = assert_time(1, :<=, 2)
+      def test_a_measurement = timing("forgotten", [1.0])
+    end
+  RUBY
+
+  def forgotten(switch)
+    Open3.capture2e({ LeftOut::SWITCH => switch }, RbConfig.ruby, "-Ilib", "-Itest", "-e", FORGOTTEN,
+                    chdir: ProjectCopy::ROOT)
+  end
+
+  def test_a_new_test_that_judges_a_time_fails_on_a_shared_runner_until_it_is_listed
+    out, status = forgotten("1")
+
+    refute_predicate status, :success?, out
+    assert_includes out, "2 runs, 2 assertions, 2 failures, 0 errors, 0 skips"
+    %w[test_a_bound test_a_measurement].each do |name|
+      assert_includes out, "ForgottenTest##{name} judges a time: name it in LeftOut::TIMES, " \
+                           "or in LeftOut::PARTS if it shows behaviour too"
+    end
+    out, status = forgotten(nil)
+
+    assert_predicate status, :success?, out
+  end
+
+  # What a measured time is called where one is bounded.
+  A_TIME = /\b(timing|took|elapsed|seconds|median|p95|clock_gettime|times?|best_p95|best|spent|keystrokes)\b/
+
+  # The bounds from above on something called a time that do not go through
+  # assert_time, so that the switch would not know of them, each with the test
+  # it stands in. A bound that only says "it did not hang" is written with patient.
+  def unguarded(file)
+    found = []
+    walk = lambda do |node, test|
+      test = node.name.to_s if node.is_a?(Prism::DefNode) && node.name.start_with?("test_")
+      if node.is_a?(Prism::CallNode) && node.name == :assert_operator
+        value, operator, limit = node.arguments.arguments
+        bounded = %w[< <=].include?(operator.unescaped) && value.slice.match?(A_TIME)
+        found << ["#{file}:#{node.location.start_line}", test] if bounded && !limit.slice.include?("patient(")
+      end
+      node.compact_child_nodes.each { |child| walk.call(child, test) }
+    end
+    walk.call(Prism.parse_file(File.join(ProjectCopy::ROOT, file)).value, nil)
+    found
+  end
+
+  def test_no_test_bounds_a_time_past_the_guard
+    whole = LeftOut::TIMES.values.flatten
+    files = Dir["test/**/*_test.rb", base: ProjectCopy::ROOT]
+    past = files.flat_map { |file| unguarded(file) }.reject { |_, test| whole.include?(test) }
+
+    assert_empty past.map(&:first), "use assert_time, so that a shared runner leaves the judgement out"
   end
 
   def test_what_is_not_there_leaves_its_tests_out_by_name_too

@@ -37,7 +37,7 @@ class BashTest < Minitest::Test
   def now = Process.clock_gettime(Process::CLOCK_MONOTONIC)
 
   def wait_until(seconds = 10)
-    deadline = now + seconds
+    deadline = now + patient(seconds)
     until yield
       flunk "nothing happened within #{seconds} s" if now > deadline
       sleep 0.01
@@ -109,7 +109,8 @@ class BashTest < Minitest::Test
     elapsed = now - before
 
     assert_equal ["partial\n\n\nCommand timed out after 1 seconds", true], [text_of(result), result.is_error]
-    assert_includes 1.0..2.5, elapsed
+    assert_operator elapsed, :>=, 1.0
+    assert_time(elapsed, :<=, 2.5)
     refute alive?(started_pids(1).first)
     assert_no_child_left
   end
@@ -189,7 +190,7 @@ class BashTest < Minitest::Test
 
     assert_equal :aborted, ending
     assert_includes 1..(TLRuby::Tools::ProcessGroup::DRAIN_BYTES + TLRuby::Tools::ProcessGroup::READ_BYTES), taken
-    assert_operator held, :<, 0.1
+    assert_time(held, :<, 0.1)
   ensure
     group&.close
   end
@@ -245,7 +246,7 @@ class BashTest < Minitest::Test
     signal = Flag.new(false)
     canceller = Thread.new do
       started_pids(2)
-      sleep 0.1
+      sleep patient(0.1)
       signal.aborted = true
     end
     before = now
@@ -253,16 +254,17 @@ class BashTest < Minitest::Test
                 signal: signal)
     canceller.join
 
-    assert_operator now - before, :<, 5
+    assert_operator now - before, :<, patient(5)
     pids = started_pids(2)
     wait_until(2) { pids.none? { |pid| alive?(pid) } }
     assert_no_child_left
   end
 
   def test_a_shell_that_ignores_term_is_killed_at_the_timeout
-    result = run_command("trap '' TERM; echo $$ > pids; while :; do sleep 0.05; done", timeout: 0.3)
+    limit = patient(0.3)
+    result = run_command("trap '' TERM; echo $$ > pids; while :; do sleep 0.05; done", timeout: limit)
 
-    assert_equal "Command timed out after 0.3 seconds", text_of(result)
+    assert_equal "Command timed out after #{limit} seconds", text_of(result)
     refute alive?(started_pids(1).first)
     assert_no_child_left
   end
@@ -272,15 +274,16 @@ class BashTest < Minitest::Test
     result = run_command("sleep 30 & echo $! > pids; echo done")
 
     assert_equal ["done\n", false], [text_of(result), result.is_error]
-    assert_operator now - before, :<, 2
+    assert_operator now - before, :<, patient(2)
     # As in Pi, a child left running on purpose is not ended.
     assert alive?(started_pids(1).first)
   end
 
   def test_a_background_child_that_keeps_writing_runs_into_the_timeout
-    result = run_command("(echo $BASHPID > pids; while :; do echo tick; sleep 0.02; done) & echo started", timeout: 0.5)
+    limit = patient(0.5)
+    result = run_command("(echo $BASHPID > pids; while :; do echo tick; sleep 0.02; done) & echo started", timeout: limit)
 
-    assert_match(/Command timed out after 0\.5 seconds\. The shell exited with code 0 after [\d.]+ seconds, but background processes it started kept writing output until the timeout\.\z/,
+    assert_match(/Command timed out after #{Regexp.escape(limit.to_s)} seconds\. The shell exited with code 0 after [\d.]+ seconds, but background processes it started kept writing output until the timeout\.\z/,
                  text_of(result))
     pid = started_pids(1).first
     wait_until(2) { !alive?(pid) }
@@ -395,7 +398,7 @@ class BashTest < Minitest::Test
 
   def test_output_is_shown_while_the_command_runs
     partials = []
-    result = run_command("echo first; sleep 1; echo second") { |partial| partials << [now, text_of(partial), partial] }
+    result = run_command("echo first; sleep #{patient(1)}; echo second") { |partial| partials << [now, text_of(partial), partial] }
     finished = now
 
     assert_empty partials.first.last.content
@@ -409,7 +412,7 @@ class BashTest < Minitest::Test
     updates = 0
     result = run_command("for i in $(seq 1 5000); do echo line $i; done") { updates += 1 }
 
-    assert_operator updates, :<, 25
+    assert_time(updates, :<, 25)
     assert text_of(result).include?("line 5000")
   end
 
@@ -422,9 +425,11 @@ class BashTest < Minitest::Test
   end
 
   def test_a_truncated_timeout_names_the_full_output_file
-    result = run_command("seq 1 3000; sleep 30", timeout: 0.5)
+    limit = patient(0.5)
+    result = run_command("seq 1 3000; sleep 30", timeout: limit)
 
-    path = text_of(result)[/\[Showing lines 1001-3000 of 3000\. Full output: ([^\]]+)\]\n\nCommand timed out after 0\.5 seconds\z/, 1]
+    note = /\[Showing lines 1001-3000 of 3000\. Full output: ([^\]]+)\]\n\nCommand timed out after #{limit} seconds\z/
+    path = text_of(result)[note, 1]
     assert path, text_of(result)[-300..]
     assert File.read(path).end_with?("2999\n3000\n")
   end

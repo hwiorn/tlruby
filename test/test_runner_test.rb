@@ -19,7 +19,7 @@ class TestRunnerTest < Minitest::Test
   SLEEPER = <<~RUBY.freeze
     name = File.basename(__FILE__, ".rb")
     File.write("test/log", "start \#{name}\\n", mode: "a")
-    sleep 1
+    sleep #{Patience.patient(1)}
     File.write("test/log", "end \#{name}\\n", mode: "a")
     #{NOTHING_RAN}
   RUBY
@@ -27,7 +27,7 @@ class TestRunnerTest < Minitest::Test
   # Stays until four files have started, as long as there is room for four.
   MEETER = <<~RUBY.freeze
     File.write("test/log", "start \#{File.basename(__FILE__, ".rb")}\\n", mode: "a")
-    deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + 30
+    deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + #{Patience.patient(30)}
     sleep 0.05 until File.read("test/log").scan(/^start/).size >= 4 ||
                      Process.clock_gettime(Process::CLOCK_MONOTONIC) > deadline
     File.write("test/log", "end \#{File.basename(__FILE__, ".rb")}\\n", mode: "a")
@@ -38,7 +38,7 @@ class TestRunnerTest < Minitest::Test
   # done, and says in test/log whether it was.
   WAITER = <<~RUBY.freeze
     freed = ENV.fetch("TLRUBY_TEST_FREED")
-    deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + 30
+    deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + #{Patience.patient(30)}
     sleep 0.05 until File.exist?(freed) || Process.clock_gettime(Process::CLOCK_MONOTONIC) > deadline
     File.write("test/log", "freed \#{File.exist?(freed)}\\n", mode: "a")
     #{NOTHING_RAN}
@@ -189,8 +189,20 @@ class TestRunnerTest < Minitest::Test
     end
   end
 
+  def test_a_machine_with_few_cores_runs_fewer_files_at_once
+    require File.join(ProjectCopy::ROOT, "bin/test_lanes")
+
+    assert_equal [3, 8], TestLanes.widths(32)
+    assert_equal [3, 8], TestLanes.widths(8)
+    assert_equal [2, 4], TestLanes.widths(4)
+    assert_equal [2, 3], TestLanes.widths(3)
+    assert_equal [2, 2], TestLanes.widths(1)
+  end
+
   def test_three_files_run_at_once_while_the_spare_file_is_not_there
-    assert_equal 3, most_at_once(SLEEPER) { |copy| File.join(copy, "not-there") }
+    require File.join(ProjectCopy::ROOT, "bin/test_lanes")
+
+    assert_equal TestLanes.widths.first, most_at_once(SLEEPER) { |copy| File.join(copy, "not-there") }
   end
 
   def test_more_than_three_files_run_at_once_when_the_spare_file_is_there

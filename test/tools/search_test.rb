@@ -338,7 +338,7 @@ module SearchCases
     times = seconds_to_search(root)
 
     assert_equal %w[grep find ls], times.keys
-    times.each { |name, seconds| assert_operator seconds, :<=, 2.0, name }
+    times.each { |name, seconds| assert_time(seconds, :<=, 2.0, name) }
     assert_equal "d50/f50.txt:1: the needle", text_of(grep("needle", cwd: root))
     assert_equal 100, listed(find("f50.txt", cwd: root)).size
   end

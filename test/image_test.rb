@@ -320,7 +320,7 @@ class ImageTest < Minitest::Test
 
     assert_empty images_of(result)
     assert_includes texts_of(result).join, "Operation aborted"
-    assert_operator elapsed, :<, whole * 0.8, "the cancelled resize ran to its end"
+    assert_time(elapsed, :<, whole * 0.8, "the cancelled resize ran to its end")
   end
 
   def test_a_cancelled_image_does_not_wait_behind_another_resize

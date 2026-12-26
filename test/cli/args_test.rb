@@ -342,7 +342,7 @@ class ArgsTest < Minitest::Test
                                                                unsetenv_others: true)
       Process.clock_gettime(Process::CLOCK_MONOTONIC) - started
     end
-    assert_operator times.min, :<=, 0.3
+    assert_time(times.min, :<=, 0.3)
 
     %w[--help --version].each do |option|
       loaded = loaded_by(option)

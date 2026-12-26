@@ -28,9 +28,9 @@ ROOT = File.dirname(__dir__)
 
 ChosenRuby.start(__FILE__, ARGV)
 
-MAX_PROCESSES = 3
-# With typecheck_test.rb twice and bin/typecheck beside them, 11 processes.
-WIDE_PROCESSES = 8
+# Three and eight, or fewer on a small machine. With typecheck_test.rb twice and
+# bin/typecheck beside the eight, 11 processes.
+MAX_PROCESSES, WIDE_PROCESSES = TestLanes.widths
 # Of the files that judge processor time, how many run at once in the second
 # lane: a time counted on a busy processor comes out longer.
 MEASURING_PROCESSES = 4

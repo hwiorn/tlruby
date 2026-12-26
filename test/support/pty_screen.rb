@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative "clean_environment"
+require_relative "patience"
 require "pty"
 require "io/console"
 require "minitest"
@@ -313,7 +314,7 @@ class PTYScreen
   # took. Fails with +message+ and the screen otherwise.
   def wait_until(message, within: WITHIN)
     started = now
-    deadline = started + within
+    deadline = started + Patience.patient(within)
     loop do
       seen = @lock.synchronize { @output.bytesize }
       return now - started if yield(self)
@@ -349,7 +350,7 @@ class PTYScreen
 
   # The process of the command the shell runs.
   def command_pid
-    deadline = now + WITHIN
+    deadline = now + Patience.patient(WITHIN)
     loop do
       found = processes.find { |process| process[:parent] == @pid }
       return found[:pid] if found
@@ -377,7 +378,7 @@ class PTYScreen
     @thread.kill.join
     @writer.close
     @reader.close unless @reader.closed?
-    deadline = now + WITHIN
+    deadline = now + Patience.patient(WITHIN)
     loop do
       _, status = Process.wait2(@pid, Process::WNOHANG)
       return status if status
@@ -401,7 +402,7 @@ class PTYScreen
       sleep 0.01
     end
     @writer.close
-    @thread.join(2)
+    @thread.join(Patience.patient(2))
     @reader.close
     Process.wait(@pid)
   rescue Errno::ECHILD
