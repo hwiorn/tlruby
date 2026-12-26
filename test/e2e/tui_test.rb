@@ -2637,14 +2637,14 @@ class TUIEndToEndTest < Minitest::Test
       ready(screen)
       ask(screen, "go")
       screen.wait_for("y = yes")
-      assert_equal TerminalEnv::WORKING, progress(screen).last
+      wait_for_progress(screen, TerminalEnv::WORKING)
       screen.hang_up
     end
     with_screen(limited(600), env: TerminalEnv::WINDOWS) do |screen, _server|
       ready(screen)
       ask(screen, "go")
       screen.wait_for("esc to stop waiting")
-      assert_equal TerminalEnv::WORKING, progress(screen).last
+      wait_for_progress(screen, TerminalEnv::WORKING)
       screen.key(:esc)
       # The request the wait was for had failed, so the turn ends with the error.
       wait_for_progress(screen, TerminalEnv::FAILED)
