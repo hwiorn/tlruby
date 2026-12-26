@@ -9304,6 +9304,12 @@
       "ids": [
         "REQ-SKILL-8"
       ]
+    },
+    {
+      "approval": "SPECCHG-20261226-REPLACEABLE-COMMANDS",
+      "ids": [
+        "docs/requirements/2026-12-26-tlruby-command-names.allium"
+      ]
     }
   ]
 }

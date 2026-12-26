@@ -18,11 +18,11 @@
       "approval": "SPECCHG-20261226-BACKGROUND-LIKE-CLAUDE"
     },
     "docs/requirements/2026-12-24-tlruby-stage1.ledger.json": {
-      "bytes": 300423,
+      "bytes": 300585,
       "kind": "ledger",
-      "sha256": "ae602bc08ea5da76685b5eb12b7359a0ba4237bd4c5eb79cef994f3fdae6fbec",
-      "updated_at": "2026-12-26T01:06:53Z",
-      "writer_action": "apply",
+      "sha256": "0cc7bc0136453dba3f82f61995923ed3f92b8929884c8bf19b3a55cf76a5fdcb",
+      "updated_at": "2026-12-26T01:06:55Z",
+      "writer_action": "contract",
       "approval": "SPECCHG-20261226-REPLACEABLE-COMMANDS"
     },
     "docs/requirements/2026-12-25-tlruby-pi.allium": {
@@ -64,6 +64,14 @@
       "updated_at": "2026-12-26T00:42:40Z",
       "writer_action": "contract",
       "approval": "SPECCHG-20261226-BACKGROUND-LIKE-CLAUDE"
+    },
+    "docs/requirements/2026-12-26-tlruby-command-names.allium": {
+      "bytes": 531,
+      "kind": "contract",
+      "sha256": "281944fce067e6bea531876f13aeb79fc77f65adf4232791ca77995b97e3102b",
+      "updated_at": "2026-12-26T01:06:55Z",
+      "writer_action": "contract",
+      "approval": "SPECCHG-20261226-REPLACEABLE-COMMANDS"
     }
   }
 }
