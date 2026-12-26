@@ -9,6 +9,7 @@ require "stringio"
 require "tmpdir"
 # No test, and no program a test starts, reaches another machine.
 require_relative "support/network_guard"
+require_relative "support/left_out"
 
 # bin/test runs some files in several processes, and names in TLRUBY_TEST_SHARE
 # the file that says which tests are this one's: those of its lane (judging no
@@ -52,8 +53,8 @@ end
 # A throwaway copy of the project, so a test can break it and run the real gates.
 class ProjectCopy
   ROOT = File.dirname(__dir__)
-  ENTRIES = %w[.bundle Gemfile Gemfile.lock LICENSE NOTICE README.md Steepfile bin docs/guide exe lib script sig
-               tlruby.gemspec].freeze
+  ENTRIES = %w[.bundle .github Gemfile Gemfile.lock LICENSE NOTICE README.md Steepfile bin docs/guide exe lib npm
+               script sig tlruby.gemspec].freeze
   # The copy must not inherit this process's bundle or runtime-check settings.
   # It keeps the guard of the tests against other machines.
   ENVIRONMENT = Bundler.unbundled_env.reject { |key, _| key.start_with?("RBS_TEST_") }.tap do |env|
