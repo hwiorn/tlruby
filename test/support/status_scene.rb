@@ -3,6 +3,7 @@
 # A kernel with the mod loaded and a screen that asks it for its rows the way
 # the program will: the status line part first, then the place below the input.
 require "support/git_repo"
+require_relative "patience"
 require "tlruby/tui/slots"
 
 class StatusScene
@@ -73,7 +74,7 @@ class StatusScene
 
   # Draws until no read of git is under way, and once more.
   def settle(git, **)
-    deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + 10
+    deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + Patience.patient(10)
     loop do
       rows(**)
       break unless git.busy?

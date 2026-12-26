@@ -355,7 +355,7 @@ class ACPTest < Minitest::Test
 
       Process.kill(:TERM, app.process.pid)
 
-      assert app.process.join(3), "tlruby did not end on SIGTERM"
+      assert app.process.join(patient(3)), "tlruby did not end on SIGTERM"
       assert_equal 143, app.process.value.exitstatus
       wait_until(2) { !alive?(pid) }
       app.close
@@ -371,7 +371,7 @@ class ACPTest < Minitest::Test
       app.hang_up
       app.prompt(session, "길게")
 
-      assert app.process.join(5), "tlruby did not end when nothing reads its output"
+      assert app.process.join(patient(5)), "tlruby did not end when nothing reads its output"
       assert_equal 0, app.process.value.exitstatus
       app.close
       assert_equal "", app.errors
@@ -610,7 +610,7 @@ class ACPTest < Minitest::Test
             ticks += 1
           end
         end
-        sleep 0.2
+        sleep patient(0.2)
         refute sender.finished?, "nothing held the sender back"
         assert_operator stdio.waiting_bytes, :<=, 64 * 1024
         assert_operator ticks, :>, 5, "the event loop stood still"
@@ -912,7 +912,7 @@ class ACPTest < Minitest::Test
       id = app.prompt(session, "go")
       app.read_until { |message| message["method"] == "session/update" }
 
-      assert_operator cancel_and_time(app, session, id), :<=, CANCEL_SECONDS
+      assert_time(cancel_and_time(app, session, id), :<=, CANCEL_SECONDS)
       reply = records(session_files(home).fetch(0)).filter_map { |record| record["message"] }.last
       assert_equal %w[assistant aborted], reply.values_at("role", "stopReason")
       assert_equal "end_turn", stop_reason(app.response_to(app.prompt(session, "again")))
@@ -931,7 +931,7 @@ class ACPTest < Minitest::Test
       pid_file = File.join(work, "pid")
       wait_until(5) { File.exist?(pid_file) && File.read(pid_file).end_with?("\n") }
 
-      assert_operator cancel_and_time(app, session, id), :<=, CANCEL_SECONDS
+      assert_time(cancel_and_time(app, session, id), :<=, CANCEL_SECONDS)
       refute alive?(Integer(File.read(pid_file)))
       assert_equal "failed", final_update(app, "t1")["status"]
       assert_equal 1, server.requests.size
@@ -953,7 +953,7 @@ class ACPTest < Minitest::Test
       id = app.prompt(session, "go")
       wait_until(5) { app.errors.include?("Usage limit reached. Resumes at") }
 
-      assert_operator cancel_and_time(app, session, id), :<=, CANCEL_SECONDS
+      assert_time(cancel_and_time(app, session, id), :<=, CANCEL_SECONDS)
       assert_equal 1, server.requests.size
       pauses = records(session_files(home).fetch(0)).select { |record| record["customType"] == "tlruby.pause" }
       assert_equal ["usage_limit", nil], pauses.map { |record| record.dig("data", "why") }
@@ -981,7 +981,7 @@ class ACPTest < Minitest::Test
       id = app.prompt(session, "go")
       wait_until(5) { app.errors.include?("retry 1 of 10") }
 
-      assert_operator cancel_and_time(app, session, id), :<=, CANCEL_SECONDS
+      assert_time(cancel_and_time(app, session, id), :<=, CANCEL_SECONDS)
       assert_equal 1, server.requests.size
     end
   end
@@ -1109,7 +1109,7 @@ class ACPTest < Minitest::Test
 
   def test_cancel_while_waiting_for_approval_answers_cancelled_within_100ms
     waiting_for_approval do |app, session, id, asked, work, server, home|
-      assert_operator cancel_and_time(app, session, id), :<=, CANCEL_SECONDS
+      assert_time(cancel_and_time(app, session, id), :<=, CANCEL_SECONDS)
       app.answer(asked, { outcome: { outcome: "cancelled" } })
 
       refute_path_exists File.join(work, "made.txt")

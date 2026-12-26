@@ -194,7 +194,7 @@ class ShellLineTest < Minitest::Test
   def test_a_silent_command_can_be_cancelled
     signal = TLRuby::Agent::Cancel.new
     stopper = Thread.new do
-      sleep 0.3
+      sleep patient(0.3)
       signal.abort!
     end
     execution = run_line("!sleep 30", signal: signal)
@@ -298,7 +298,7 @@ class ShellLineTest < Minitest::Test
     output.append("done\n".b)
     output.finish
 
-    assert_operator Process.clock_gettime(Process::CLOCK_PROCESS_CPUTIME_ID) - began, :<, 1
+    assert_time(Process.clock_gettime(Process::CLOCK_PROCESS_CPUTIME_ID) - began, :<, 1)
     assert output.snapshot.content.end_with?("done\n")
   end
 

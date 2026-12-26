@@ -353,7 +353,7 @@ class OpenAIResponsesTest < Minitest::Test
     events = [*FakeLLM.message_item(0, *Array.new(20_000, "word ")), FakeLLM.response_end]
     reply = FakeLLM.raw(events.map { |event| FakeLLM.sse(event) }.join)
 
-    assert_operator seconds_to_stream("tlruby/llm/openai_responses", "OpenAIResponses", reply), :<, 1.0
+    assert_time(seconds_to_stream("tlruby/llm/openai_responses", "OpenAIResponses", reply), :<, 1.0)
   end
 
   def test_the_servers_error_text_is_shown_and_the_key_is_not

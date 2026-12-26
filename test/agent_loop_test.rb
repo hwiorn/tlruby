@@ -448,7 +448,7 @@ class AgentLoopTest < Minitest::Test
 
   def test_results_keep_call_order_when_a_later_call_finishes_first
     probe = Probe.new do |arguments, *|
-      sleep(arguments["tag"] == "slow" ? 0.1 : 0.01)
+      sleep(arguments["tag"] == "slow" ? patient(0.1) : 0.01)
       text_result(arguments["tag"])
     end
     wanted = [["t1", "probe", { tag: "slow" }], ["t2", "probe", { tag: "fast" }]]

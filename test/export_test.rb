@@ -626,8 +626,8 @@ class ExportOnTheScreenTest < Minitest::Test
         took = Process.clock_gettime(Process::CLOCK_MONOTONIC) - began
 
 
-        assert_operator took, :<=, 5.0 + (keys.size * 0.02), "writing 10,000 messages took #{took.round(1)} s"
-        assert_operator timing("keys while 10,000 messages are exported", keys).p95, :<=, 50.0
+        assert_time(took, :<=, 5.0 + (keys.size * 0.02), "writing 10,000 messages took #{took.round(1)} s")
+        assert_time(timing("keys while 10,000 messages are exported", keys).p95, :<=, 50.0)
         assert_operator File.read(out).scan("answer number ").size, :==, 5_000
       end
     end

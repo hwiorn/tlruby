@@ -32,8 +32,10 @@ module Timing
     (Process.clock_gettime(clock) - started) * 1000
   end
 
-  # Prints and returns what +times+, in milliseconds, came to.
+  # Prints and returns what +times+, in milliseconds, came to. A script that
+  # only measures is no test and has no lists to be in.
   def timing(name, times)
+    speed_guard! if respond_to?(:speed_guard!)
     sorted = times.sort
     result = Result.new(median: sorted[sorted.size / 2], p95: sorted[(sorted.size * 0.95).ceil - 1],
                         worst: sorted.last)

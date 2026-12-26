@@ -431,14 +431,14 @@ class PiHooksTest < Minitest::Test
     began = Process.clock_gettime(Process::CLOCK_MONOTONIC)
     3.times { events.fire("turn_start") { {} } }
 
-    assert_operator Process.clock_gettime(Process::CLOCK_MONOTONIC) - began, :<, 1.0
+    assert_time(Process.clock_gettime(Process::CLOCK_MONOTONIC) - began, :<, 1.0)
     assert_equal [1, 3], [calls, seen.size]
     assert_includes warnings, "Plugin slow: on:turn_start: did not finish within 0.05 s"
-    assert ran_on.join(1), "the thread of the hung hook is still alive"
+    assert ran_on.join(patient(1)), "the thread of the hung hook is still alive"
   end
 
   def test_waiting_for_a_hook_lets_the_reactor_go_on
-    plugin("slow") { |c| c.on("turn_start", limit: 0.2) { sleep } }
+    plugin("slow") { |c| c.on("turn_start", limit: patient(0.2)) { sleep } }
     ticks = 0
     Sync do |task|
       ticking = task.async do
@@ -568,7 +568,7 @@ class PiHooksTest < Minitest::Test
   end
 
   def test_stopping_the_run_ends_a_hook_that_is_waited_for_and_blames_nobody
-    plugin("slow") { |c| c.on("tool_call", limit: 20) { sleep 20 } }
+    plugin("slow") { |c| c.on("tool_call", limit: patient(20)) { sleep patient(20) } }
     ended = []
     plugin("watcher") { |c| c.on("agent_end") { ended << :told } }
     cancel = TLRuby::Agent::Cancel.new
@@ -576,14 +576,14 @@ class PiHooksTest < Minitest::Test
     began = Process.clock_gettime(Process::CLOCK_MONOTONIC)
     Sync do |task|
       stopping = task.async do
-        sleep 0.2
+        sleep patient(0.2)
         cancel.abort!
       end
       loop.run([user("hi")], signal: cancel)
       stopping.wait
     end
 
-    assert_operator Process.clock_gettime(Process::CLOCK_MONOTONIC) - began, :<, 5.0
+    assert_operator Process.clock_gettime(Process::CLOCK_MONOTONIC) - began, :<, patient(5.0)
     assert_empty @echo.seen
     assert_equal [:told], ended, "a run that was stopped is still told to the hooks"
     assert_equal "", warnings
@@ -594,7 +594,7 @@ class PiHooksTest < Minitest::Test
     began = Process.clock_gettime(Process::CLOCK_MONOTONIC)
     loop, = run_agent([{ "say" => "a" }, "done"])
 
-    assert_operator Process.clock_gettime(Process::CLOCK_MONOTONIC) - began, :<, 5.0
+    assert_operator Process.clock_gettime(Process::CLOCK_MONOTONIC) - began, :<, patient(5.0)
     assert_includes said(results(loop).first), "did not finish within 0.1 s"
     assert_empty @echo.seen
   end

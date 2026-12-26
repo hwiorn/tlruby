@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require "etc"
 require "prism"
 
 # What bin/test knows of the test files that take long: in which order to start
@@ -48,6 +49,11 @@ module TestLanes
 
   SHARES = LONGEST.merge(MEASURING).freeze
 
+  # How many files run at once, [of those that judge a time, of those that do
+  # not], on a machine of +cores+. With few, more at once only makes each wait
+  # longer, until a screen test gives up.
+  def self.widths(cores = Etc.nprocessors) = cores < 8 ? [2, cores.clamp(2, 4)] : [3, 8]
+
   # What a test may call without a receiver and still be known to judge no time:
   # checks of what something is, and helpers that only prepare, wait or look.
   # Anything else that is not a method of the test's own file counts as judging.
@@ -56,7 +62,7 @@ module TestLanes
     assert_path_exists assert_predicate assert_raises assert_same refute refute_empty refute_equal refute_includes
     refute_instance_of refute_kind_of refute_match refute_nil refute_path_exists refute_predicate flunk pass
 
-    __dir__ catch format lambda loop puts raise require sleep Array Async Float Integer Sync capture_subprocess_io
+    __dir__ catch format lambda loop patient puts raise require sleep Array Async Float Integer Sync capture_subprocess_io
 
     answered ask calls command_started entry environment finish group_alive? header input_shows left long_answer
     png quit ready records said saved_session says session_files session_folder spoken_by tlruby tool_results

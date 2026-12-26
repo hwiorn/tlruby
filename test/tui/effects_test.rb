@@ -404,7 +404,7 @@ class EffectsTest < Minitest::Test
         ready(screen)
         ask(screen, "go")
         screen.wait_for("Done")
-        sleep 1.0
+        sleep patient(1.0)
         pid = screen.command_pid
         bytes = screen.bytes
         used = processor_seconds(pid)
@@ -414,7 +414,7 @@ class EffectsTest < Minitest::Test
 
         puts "\nidle for 5 s: #{share.round(2)}% of a core, #{screen.bytes - bytes} bytes written"
         assert_equal bytes, screen.bytes, "idle screen was redrawn"
-        assert_operator share, :<=, 1.0
+        assert_time(share, :<=, 1.0)
       end
     end
   end
@@ -508,7 +508,7 @@ class EffectsTest < Minitest::Test
     began = Process.clock_gettime(Process::CLOCK_MONOTONIC)
     subject.ask_system(seconds: 0.3)
 
-    assert_operator Process.clock_gettime(Process::CLOCK_MONOTONIC) - began, :<, 1.0, reason
+    assert_time(Process.clock_gettime(Process::CLOCK_MONOTONIC) - began, :<, 1.0, reason)
     assert_predicate subject, :moves?, reason
   end
 

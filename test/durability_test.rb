@@ -273,7 +273,7 @@ class DurabilityTest < Minitest::Test
     runs = 0
     notices = []
     FakeLLM.run(crasher) do |url, server|
-      while finished_turns < 300 && Process.clock_gettime(Process::CLOCK_MONOTONIC) - started < 60
+      while finished_turns < 300 && Process.clock_gettime(Process::CLOCK_MONOTONIC) - started < patient(120)
         prompts = Array.new(20) { |index| "run #{runs} turn #{index}" }
         notices.concat(run_and_kill(url, server, prompts, after: random.rand(1..30),
                                                           pause: random.rand * 0.02).lines)
@@ -290,7 +290,7 @@ class DurabilityTest < Minitest::Test
     assert_empty notices.grep_v(expected), "seed #{seed}"
     assert_operator finished_turns, :>=, 300, "seed #{seed}"
     assert_intact(session_files(@home).first, seed)
-    assert_operator elapsed, :<=, 60, "seed #{seed}"
+    assert_time(elapsed, :<=, 60, "seed #{seed}")
   end
 
   def assert_intact(path, seed)

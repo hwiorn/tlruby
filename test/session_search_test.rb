@@ -258,7 +258,7 @@ class SessionSearchTest < Minitest::Test
 
     assert_empty titles(list)
     assert_includes shown(list), "The pattern takes too long"
-    assert_operator took, :<, 1000.0, "one match gave up, not every one"
+    assert_time(took, :<, 1000.0, "one match gave up, not every one")
     assert_equal %w[first second], titles(search("re:!$")).sort, "the next pattern is searched"
   end
 
@@ -539,8 +539,8 @@ class SessionSearchTest < Minitest::Test
       figures
     end
 
-    assert_operator rounds.map { |figures| timing("search keys", figures.fetch("keys")).p95 }.min, :<=, 50.0
-    assert_operator rounds.map { |figures| timing("search steps", figures.fetch("steps")).p95 }.min, :<=, 50.0
+    assert_time(rounds.map { |figures| timing("search keys", figures.fetch("keys")).p95 }.min, :<=, 50.0)
+    assert_time(rounds.map { |figures| timing("search steps", figures.fetch("steps")).p95 }.min, :<=, 50.0)
   end
 
   def write_many(count)

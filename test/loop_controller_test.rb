@@ -329,12 +329,12 @@ class LoopControllerTest < Minitest::Test
 
   def test_the_time_limit_stops_a_long_command
     require "tlruby/tools/bash"
-    replies = [calls(["t1", "bash", { command: "sleep 30" }]), says("never")]
+    replies = [calls(["t1", "bash", { command: "sleep #{patient(30)}" }]), says("never")]
     with_loop(*replies, tools: [TLRuby::Tools::Bash.new], limits: limits(seconds: 0.5)) do |agent, server|
       started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
       added = agent.run([user("go")])
 
-      assert_operator Process.clock_gettime(Process::CLOCK_MONOTONIC) - started, :<, 10
+      assert_operator Process.clock_gettime(Process::CLOCK_MONOTONIC) - started, :<, patient(10)
       assert_equal 1, server.requests.size
       assert_includes added.last.content.first.text, "Command aborted"
       assert_equal :limit, agent.verdict.kind

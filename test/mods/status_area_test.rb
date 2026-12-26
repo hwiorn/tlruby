@@ -292,14 +292,14 @@ class StatusAreaTest < Minitest::Test
     clocked.start_answer
     clocked.draw
     frames = clocked.draws
-    rows, seconds = drawn.values_at(:row, :second)
+    rows, seconds_row = drawn.values_at(:row, :second)
     clocked.answer("word " * 300)
     clocked.advance(1.0)
     frames = clocked.draws - frames
 
     assert_operator frames, :>, 3, "the answer was not paced"
     assert_equal frames, drawn[:row] - rows
-    assert_operator drawn[:second] - seconds, :<=, 1, "the second row was drawn though nothing of it changed"
+    assert_operator drawn[:second] - seconds_row, :<=, 1, "the second row was drawn though nothing of it changed"
     kernel.unload("status-area")
   end
 
@@ -527,12 +527,12 @@ class StatusAreaTest < Minitest::Test
   def test_a_hung_git_is_killed_and_the_screen_goes_on
     pids = File.join(@root, "pids")
     bin = stub_git(@root, "echo $$ >> #{pids}\nexec sleep 30")
-    git = GitState.new(@root, env: { "PATH" => "#{bin}:#{ENV.fetch("PATH")}" }, timeout: 0.3)
+    git = GitState.new(@root, env: { "PATH" => "#{bin}:#{ENV.fetch("PATH")}" }, timeout: patient(0.3))
     made = scene(mod(git:))
     made.emit("status_values", values)
     began = Process.clock_gettime(Process::CLOCK_MONOTONIC)
     assert_includes made.text, "48%"
-    assert_operator Process.clock_gettime(Process::CLOCK_MONOTONIC) - began, :<, 0.2, "drawing waited for git"
+    assert_time(Process.clock_gettime(Process::CLOCK_MONOTONIC) - began, :<, 0.2, "drawing waited for git")
     assert made.due, "a read under way asks to be looked at again"
     text = made.settle(git)
 
@@ -659,7 +659,7 @@ class StatusAreaTest < Minitest::Test
     assert_predicate status, :success?, out
     best = out[/lowest p95 CPU ([0-9.]+) ms/, 1]
     assert best, out
-    assert_operator Float(best), :<, 16.0, out
+    assert_time(Float(best), :<, 16.0, out)
   end
 
   def test_an_idle_screen_does_not_run_git_again

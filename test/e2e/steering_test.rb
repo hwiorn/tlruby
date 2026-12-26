@@ -84,7 +84,7 @@ class SteeringEndToEndTest < Minitest::Test
       ended(screen)
 
       screen.wait_for("0/3 done · paused", "the panel does not show the pause")
-      sleep 0.3
+      sleep patient(0.3)
       assert_equal 4, server.requests.size
       ask(screen, "go on")
       answered(screen, "all-done")

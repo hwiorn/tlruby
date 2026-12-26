@@ -369,7 +369,7 @@ class PrintModeTest < Minitest::Test
   # Sends SIGINT once the request is in flight and waits at most two seconds.
   def interrupt(pid, server)
     wait_until(10) { server.requests.any? }
-    sleep 0.1
+    sleep patient(0.1)
     Process.kill(:INT, -pid)
     status = nil
     wait_until(2) { (status = Process.wait2(pid, Process::WNOHANG)&.last) }
@@ -382,7 +382,7 @@ class PrintModeTest < Minitest::Test
   end
 
   def wait_until(seconds)
-    deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + seconds
+    deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + patient(seconds)
     until yield
       flunk "nothing happened within #{seconds} s" if Process.clock_gettime(Process::CLOCK_MONOTONIC) > deadline
       sleep 0.01

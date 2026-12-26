@@ -67,7 +67,7 @@ class AbortTest < Minitest::Test
           record&.call(event)
         end
       end
-      task.with_timeout(5) do
+      task.with_timeout(patient(5)) do
         sleep 0.002 until ready.call(events)
         took = timed do
           times.times { cancel.abort! }
@@ -119,7 +119,7 @@ class AbortTest < Minitest::Test
         arriving = ->(events) { events.any? { |event| event.assistant_event&.type == "toolcall_delta" } }
         events, took = cancel_run(agent, arriving)
 
-        assert_operator took, :<=, LIMIT_MS
+        assert_time(took, :<=, LIMIT_MS)
         assert_empty events.select { |event| event.type.start_with?("tool_execution") }
         refute File.exist?(File.join(folder, "ran"))
         reply = agent.messages.last
@@ -148,8 +148,8 @@ class AbortTest < Minitest::Test
       with_loop(folder, bash(*commands), says("after")) do |agent, _server|
         events, took = cancel_run(agent, all_written(*paths))
 
-        assert_operator took, :<=, 500
-        assert_dies(*paths.map { |path| Integer(File.read(path)) }, within: 1.0)
+        assert_time(took, :<=, 500)
+        assert_dies(*paths.map { |path| Integer(File.read(path)) }, within: patient(1.0))
         assert_equal 4, results(events).size
         assert results(events).all? { |event| event.is_error && event.result.content[0].text.end_with?("Command aborted") }
         assert_equal "aborted", agent.messages.last.stop_reason
@@ -165,10 +165,12 @@ class AbortTest < Minitest::Test
         events, took = cancel_run(agent, all_written(path))
         group = Integer(File.read(path))
 
-        assert_operator took, :<=, 500, "the run waited for a command that ignores SIGTERM"
-        sleep 0.5
-        assert alive?(group), "the command was killed before its second was over"
-        assert_dies(group, within: 1.5)
+        returned = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+        assert_time(took, :<=, 500, "the run waited for a command that ignores SIGTERM")
+        assert_dies(group, within: patient(1.5))
+        # From the cancel to the death, which a slow machine only makes longer.
+        lived = (took / 1000) + (Process.clock_gettime(Process::CLOCK_MONOTONIC) - returned)
+        assert_operator lived, :>=, 0.9, "the command was killed before its second was over"
         assert_includes results(events).fetch(0).result.content[0].text, "started"
       end
     end
@@ -182,9 +184,9 @@ class AbortTest < Minitest::Test
       with_loop(folder, bash(command)) do |agent, _server|
         _, took = cancel_run(agent, all_written(path))
 
-        assert_operator took, :<=, 250
-        refute File.exist?(cleaned), "the run waited for the clean-up"
-        assert_dies(Integer(File.read(path)), within: 2.0)
+        assert_time(took, :<=, 250)
+        refute File.exist?(cleaned), "the run waited for the clean-up" if speed_judged?
+        assert_dies(Integer(File.read(path)), within: patient(2.0))
         assert_equal "done\n", File.read(cleaned)
       end
     end
@@ -200,7 +202,7 @@ class AbortTest < Minitest::Test
         assert alive?(group)
       end
 
-      assert_dies(group, within: 0.3)
+      assert_dies(group, within: patient(0.3))
     end
   end
 

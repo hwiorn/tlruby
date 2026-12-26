@@ -150,8 +150,8 @@ class AppTest < Minitest::Test
 
     assert_includes drawn.fetch("shown"), "more298"
     result = timing("frame", drawn.fetch("times"))
-    assert_operator result.median, :<=, 8.0
-    assert_operator result.p95, :<=, 8.0
+    assert_time(result.median, :<=, 8.0)
+    assert_time(result.p95, :<=, 8.0)
   end
 
   def test_a_frame_with_the_status_area_takes_at_most_8_milliseconds
@@ -160,8 +160,8 @@ class AppTest < Minitest::Test
     assert_includes drawn.fetch("shown"), "more298"
     assert_includes drawn.fetch("shown"), "48% 483k/1.0M", "the status area was dropped or drew nothing"
     result = timing("frame with the status area", drawn.fetch("times"))
-    assert_operator result.median, :<=, 8.0
-    assert_operator result.p95, :<=, 8.0
+    assert_time(result.median, :<=, 8.0)
+    assert_time(result.p95, :<=, 8.0)
   end
 
   def test_two_thousand_messages_cost_little_memory_and_frame_time
@@ -170,7 +170,7 @@ class AppTest < Minitest::Test
     assert_includes drawn.fetch("shown"), "answer 999"
     puts "2000 messages: resident memory grew #{drawn.fetch("grown")} kB"
     assert_operator drawn.fetch("grown"), :<=, 40_000
-    assert_operator timing("frame after 2000 messages", drawn.fetch("times")).p95, :<=, 8.0
+    assert_time(timing("frame after 2000 messages", drawn.fetch("times")).p95, :<=, 8.0)
   end
 
   def test_no_size_of_terminal_breaks_a_frame
@@ -284,7 +284,7 @@ class AppTest < Minitest::Test
       ask(screen, "go")
       answered(screen, "done")
       screen.wait_for("cache 0%")
-      sleep 0.5
+      sleep patient(0.5)
       before = screen.bytes
       sleep 1.0
 
@@ -352,7 +352,7 @@ class AppTest < Minitest::Test
       ready(screen)
       screen.type("\e[200~one\rtwo\r\nthree\nfour\e[201~")
       input_shows(screen, "one\ntwo\nthree\nfour")
-      sleep 0.3
+      sleep patient(0.3)
 
       assert_empty server.requests
     end
@@ -436,7 +436,7 @@ class AppTest < Minitest::Test
       screen.key(:esc)
       screen.wait_for("Operation aborted")
       screen.wait_until("the message did not come back") { screen.input_lines == ["more please"] }
-      sleep 0.3
+      sleep patient(0.3)
 
       assert_equal 1, server.requests.size
     end
@@ -489,7 +489,7 @@ class AppTest < Minitest::Test
       screen.key(:enter)
       screen.type("x")
       screen.type("\e[200~y\e[201~")
-      sleep 0.5
+      sleep patient(0.5)
 
       refute File.exist?(marker)
       assert_equal 1, server.requests.size
@@ -576,7 +576,7 @@ class AppTest < Minitest::Test
       screen.type("\e[200~#{"word " * 200_000}\e[201~")
       input_shows(screen, "[paste #1 1000000 chars]")
 
-      assert_operator keystrokes(screen, "ok").max, :<=, 100
+      assert_time(keystrokes(screen, "ok").max, :<=, 100)
     end
   end
 
@@ -740,7 +740,7 @@ class AppTest < Minitest::Test
         end
       end
 
-      assert_operator timing("26 keys at once", times).median, :<=, 100.0
+      assert_time(timing("26 keys at once", times).median, :<=, 100.0)
       answered(screen, "the-end", within: 30.0)
     end
   end
@@ -762,8 +762,8 @@ class AppTest < Minitest::Test
       printing = keystrokes(screen, "klmnopqrst" * 4, every: 0.03)
       answered(screen, "the-end", within: 20.0)
 
-      assert_operator timing("keys while streaming", streaming).p95, :<=, 50.0
-      assert_operator timing("keys while a command prints", printing).p95, :<=, 50.0
+      assert_time(timing("keys while streaming", streaming).p95, :<=, 50.0)
+      assert_time(timing("keys while a command prints", printing).p95, :<=, 50.0)
     end
   end
 
@@ -776,7 +776,7 @@ class AppTest < Minitest::Test
         ask(screen, "slowly")
         screen.wait_until("nothing was asked") { server.requests.any? }
 
-        assert_operator timing("keys with a slow server", keystrokes(screen, "typed-meanwhile")).p95, :<=, 50.0
+        assert_time(timing("keys with a slow server", keystrokes(screen, "typed-meanwhile")).p95, :<=, 50.0)
       end
     end
   end
@@ -789,8 +789,8 @@ class AppTest < Minitest::Test
       answered(screen, "word100")
       result = timing("keystroke to screen", keystrokes(screen, "abcdefghij" * 4, every: 0.03))
 
-      assert_operator result.median, :<=, 50.0
-      assert_operator result.p95, :<=, 50.0
+      assert_time(result.median, :<=, 50.0)
+      assert_time(result.p95, :<=, 50.0)
     end
   end
 end

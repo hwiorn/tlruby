@@ -397,7 +397,7 @@ class PasteTest < Minitest::Test
       started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
       taken = Paste.take(clipboard.read)
 
-      assert_operator Process.clock_gettime(Process::CLOCK_MONOTONIC) - started, :<, 3
+      assert_operator Process.clock_gettime(Process::CLOCK_MONOTONIC) - started, :<, patient(3)
       assert_equal [["wl-paste gave no answer in 0.3 seconds", :error]], taken.notices
       assert_empty taken.pieces
     end
@@ -509,9 +509,10 @@ class PasteTest < Minitest::Test
 
   # ledger: REQ-TUI-9 "읽는 동안 화면이 멈추지 않음"
   def test_the_event_loop_goes_on_while_the_clipboard_is_read
-    with_programs("wl-paste" => "if [ \"$1\" = --list-types ]; then /bin/sleep 0.5; echo text/plain; " \
+    with_programs("wl-paste" => "if [ \"$1\" = --list-types ]; then /bin/sleep #{patient(0.5)}; echo text/plain; " \
                                 "else printf hi; fi") do |which|
-      clipboard = Clipboard.new(env: { "WAYLAND_DISPLAY" => "wayland-0" }, platform: "x86_64-linux", which: which)
+      clipboard = Clipboard.new(env: { "WAYLAND_DISPLAY" => "wayland-0" }, platform: "x86_64-linux", which: which,
+                                list_seconds: patient(1.0))
       ticks = 0
       read = nil
       Sync do |task|

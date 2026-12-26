@@ -373,7 +373,7 @@ class OpenAICompletionsTest < Minitest::Test
   def test_twenty_thousand_pieces_are_processed_within_a_second
     reply = FakeLLM.raw(FakeLLM.completion_text(*Array.new(20_000, "word ")).map { |chunk| FakeLLM.data(chunk) }.join)
 
-    assert_operator seconds_to_stream("tlruby/llm/openai_completions", "OpenAICompletions", reply), :<, 1.0
+    assert_time(seconds_to_stream("tlruby/llm/openai_completions", "OpenAICompletions", reply), :<, 1.0)
   end
 
   def test_the_servers_error_text_is_shown_and_the_key_is_not

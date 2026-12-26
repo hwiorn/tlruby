@@ -297,7 +297,7 @@ class SummaryLimitTest < Minitest::Test
         two_turns(screen)
         ask(screen, "/compact")
         screen.wait_until("the summary was never asked for") { server.requests.size == 3 }
-        sleep 0.5
+        sleep patient(0.5)
         screen.key(:esc)
         screen.wait_for("Summary cancelled: the conversation is as it was")
         paid = records(home).find { |one| one["customType"] == "tlruby.summary_usage" }

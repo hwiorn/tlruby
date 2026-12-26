@@ -134,11 +134,11 @@ class GitStateTest < Minitest::Test
 
   def test_a_git_that_writes_without_end_is_cut_off
     bin = stub_git(@root, "exec yes")
-    git = TLRuby::GitState.new(@root, env: { "PATH" => "#{bin}:#{ENV.fetch("PATH")}" }, timeout: 5)
+    git = TLRuby::GitState.new(@root, env: { "PATH" => "#{bin}:#{ENV.fetch("PATH")}" }, timeout: patient(5))
     began = Process.clock_gettime(Process::CLOCK_MONOTONIC)
 
     assert_nil git.read
-    assert_operator Process.clock_gettime(Process::CLOCK_MONOTONIC) - began, :<, 4
+    assert_time(Process.clock_gettime(Process::CLOCK_MONOTONIC) - began, :<, 4)
   end
 
   def test_refresh_reads_again_once_when_asked_during_a_read
@@ -146,7 +146,7 @@ class GitStateTest < Minitest::Test
     bin = stub_git(@root, "echo x >> #{calls}\nsleep 0.2\nexit 128")
     git = TLRuby::GitState.new(@root, env: { "PATH" => "#{bin}:#{ENV.fetch("PATH")}" })
     5.times { git.refresh }
-    200.times { git.busy? ? sleep(0.02) : break }
+    patient(200).times { git.busy? ? sleep(0.02) : break }
     refute git.busy?
 
     assert_includes 1..2, File.readlines(calls).size
@@ -157,12 +157,12 @@ class GitStateTest < Minitest::Test
     bin = stub_git(@root, "echo $$ >> #{pids}\nexec sleep 30")
     git = TLRuby::GitState.new(@root, env: { "PATH" => "#{bin}:#{ENV.fetch("PATH")}" }, timeout: 20)
     git.refresh
-    200.times { File.size?(pids) ? break : sleep(0.02) }
+    patient(200).times { File.size?(pids) ? break : sleep(0.02) }
     assert File.size?(pids), "no read was started"
     began = Process.clock_gettime(Process::CLOCK_MONOTONIC)
     git.close
 
-    assert_operator Process.clock_gettime(Process::CLOCK_MONOTONIC) - began, :<, 1
+    assert_time(Process.clock_gettime(Process::CLOCK_MONOTONIC) - began, :<, 1)
     refute process_alive?(Integer(File.read(pids)))
     refute git.busy?
     git.refresh
