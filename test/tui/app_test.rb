@@ -447,23 +447,34 @@ class AppTest < Minitest::Test
     with_screen(calls(bash(command)), says("over"), command: wrapper("tlruby_asking")) do |screen, server, project|
       ready(screen)
       ask(screen, "do it")
-      screen.wait_for("y = yes, n or esc = no", "the question never appeared")
+      screen.wait_for("Approve this call?", "the question never appeared")
       marker = File.join(project, "allowed")
       refute File.exist?(marker)
       yield screen, server, marker
     end
   end
 
+  # The window takes an answer once it was on the screen a short time.
+  def settled = sleep(patient(0.7))
+
+  def chosen(screen, choice)
+    screen.wait_until("#{choice} is not chosen") { screen.lines.any? { |line| line.include?("→ #{choice}") } }
+  end
+
   def test_a_question_of_a_plugin_shows_the_tool_and_is_answered_on_the_screen
     asking do |screen, _server, marker|
       assert_includes screen.text, "Run this command? touch allowed"
-      assert(screen.lines.any? { |line| line.include?("bash") && line.include?("\"command\"") })
-      screen.type("y")
+      assert_includes screen.text, "command: touch allowed"
+      settled
+      screen.type("\e[A")
+      chosen(screen, "Yes")
+      screen.key(:enter)
       answered(screen, "over")
       assert File.exist?(marker)
     end
     asking do |screen, server, marker|
-      screen.type("n")
+      settled
+      screen.key(:enter)
       answered(screen, "over")
       refute File.exist?(marker)
       assert server.requests.last.json.fetch("messages").last.fetch("content")[0].fetch("is_error")
@@ -472,11 +483,14 @@ class AppTest < Minitest::Test
 
   def test_the_arrows_choose_an_answer_and_enter_then_gives_it
     asking do |screen, _server, marker|
-      assert(screen.lines.any? { |line| line.start_with?("→ Yes") })
+      chosen(screen, "No")
+      settled
       screen.type("\e[B")
-      screen.wait_until("the choice did not move") { screen.lines.any? { |line| line.start_with?("→ No") } }
+      chosen(screen, "Yes")
       screen.type("\e[B")
-      screen.wait_until("the choice did not come back") { screen.lines.any? { |line| line.start_with?("→ Yes") } }
+      chosen(screen, "No")
+      screen.type("\e[A")
+      chosen(screen, "Yes")
       screen.key(:enter)
       answered(screen, "over")
 
@@ -484,16 +498,17 @@ class AppTest < Minitest::Test
     end
   end
 
-  def test_enter_and_pasted_text_never_approve
+  # What is typed as the question appears answers nothing and is kept.
+  def test_typed_and_pasted_text_never_answers_and_stays_in_the_box
     asking do |screen, server, marker|
-      screen.key(:enter)
-      screen.type("x")
-      screen.type("\e[200~y\e[201~")
-      sleep patient(0.5)
+      screen.type("x\r\e[200~y\e[201~")
+      input_shows(screen, "xy")
+      settled
 
       refute File.exist?(marker)
       assert_equal 1, server.requests.size
-      assert_includes screen.text, "y = yes, n or esc = no"
+      assert_includes screen.text, "Approve this call?"
+      settled
       screen.key(:esc)
       answered(screen, "over")
 
@@ -501,18 +516,24 @@ class AppTest < Minitest::Test
     end
   end
 
-  def test_a_long_call_is_shortened_in_the_question_and_says_so
+  def test_a_long_call_is_whole_in_the_question_and_scrolls
     asking("touch allowed # #{"x" * 4000}\e]52;c;UVVFUw==\a END") do |screen, _server, _marker|
-      assert_includes screen.text, "not shown"
-      assert_includes screen.text, "y = yes, n or esc = no"
+      assert_includes screen.text, "PgUp/PgDn scroll"
+      refute_includes screen.text, "END"
+      # The plugin's question repeats the command, so it is there twice.
+      screen.type("\e[6~" * 30)
+      screen.wait_for("END", "the end of the command never showed")
+      assert_includes screen.text, "<U+001B>]52"
       refute_includes screen.output, "\e]52"
-      screen.type("n")
+      settled
+      screen.key(:enter)
       answered(screen, "over")
     end
   end
 
   def test_esc_on_a_question_refuses_the_tool_and_the_run_goes_on
     asking do |screen, server, marker|
+      settled
       screen.key(:esc)
       answered(screen, "over")
 
@@ -543,9 +564,8 @@ class AppTest < Minitest::Test
   # A clipboard whose picture takes long to come.
   def with_slow_clipboard
     Dir.mktmpdir("tlruby-slow") do |dir|
-      script = "#!/bin/sh\ncase \"$1\" in\n--list-types) echo image/png ;;\n*) exec sleep 30 ;;\nesac\n"
-      File.write(File.join(dir, "wl-paste"), script, perm: 0o755)
-      yield TUISession::NO_CLIPBOARD.merge("WAYLAND_DISPLAY" => "test", "PATH" => "#{dir}:#{ENV.fetch("PATH")}")
+      script = "case \"$1\" in\n--list-types) echo image/png ;;\n*) exec sleep 30 ;;\nesac"
+      yield clipboard_of(dir, "wl-paste" => script)
     end
   end
 
@@ -596,7 +616,8 @@ class AppTest < Minitest::Test
       FileUtils.mkdir_p(File.join(home, ".tlruby/agent"))
       File.write(File.join(home, ".tlruby/agent/settings.json"), "{")
       with_screen(home: home) do |screen, _server|
-        screen.wait_for("settings.json")
+        # Read from the output: on a row the path may be cut, as a long one is.
+        screen.wait_until("the reason was never said") { screen.output.include?("settings.json") }
 
         assert_equal 1, left(screen)
         refute_includes screen.output, "\e[?1049h"
@@ -645,12 +666,12 @@ class AppTest < Minitest::Test
       input_shows(screen, "draft")
       screen.key(:ctrl_z)
       screen.wait_for("STOPPED", "tlruby never stopped")
-      screen.wait_until("the settings never showed") { screen.output.split("STOPPED").last.include?(":") }
+      screen.wait_until("the settings never showed") { screen.settings.size == 2 }
 
       assert_equal [false, true, false, 0],
                    [screen.alternate?, screen.cursor_visible?, screen.paste?, screen.keyboard_pushes]
-      settings = screen.output.scan(/^[0-9a-f]+(?::[0-9a-f]+){10,}\r?$/).map(&:strip)
-      assert_equal settings.first, settings.last
+      before, stopped = screen.settings
+      assert_equal before, stopped
       screen.type("\r")
       screen.wait_until("fg did not bring the screen back") do
         screen.alternate? && screen.input_lines == ["draft"] && screen.keyboard_pushes == 1 && screen.paste?
@@ -672,7 +693,8 @@ class AppTest < Minitest::Test
       end
 
       assert_includes screen.output, "EDITOR-RUNNING"
-      before, inside = screen.output.scan(/^[0-9a-f]+(?::[0-9a-f]+){10,}\r?$/).map(&:strip)
+      before, inside = screen.settings
+      refute_nil inside, "the editor never said how the terminal was set"
       assert_equal before, inside, "the editor did not get the terminal as the shell had it"
       assert_operator screen.output.index("\e[?1049l"), :<, screen.output.index("EDITOR-RUNNING")
       assert_equal 1, screen.keyboard_pushes
@@ -706,6 +728,19 @@ class AppTest < Minitest::Test
       ask(screen, "break")
 
       assert_equal 1, left(screen)
+    end
+  end
+
+  def test_a_key_that_fails_says_why_and_the_screen_goes_on
+    with_screen(says("still here"), command: wrapper("tlruby_with_a_failing_key")) do |screen, _server|
+      ready(screen)
+      screen.type("\et")
+      screen.wait_for("Permission denied - injected")
+      ask(screen, "hi")
+      answered(screen, "still here")
+      screen.key(:ctrl_d)
+
+      assert_equal 0, left(screen)
     end
   end
 

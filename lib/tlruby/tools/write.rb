@@ -70,6 +70,7 @@ module TLRuby
         make_folder(File.dirname(file))
         check(signal)
         change = change_to(path, file, content)
+        check(signal)
         Files.write(file, content)
         check(signal)
         change

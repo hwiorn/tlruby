@@ -21,6 +21,7 @@ module TLRuby
       UNANSWERED = "Error: the terminal did not answer the keyboard query.\n" \
                    "Set #{SKIP_VARIABLE}=1 to start without it; Shift+Enter is then not told from Enter.".freeze
       SIGNALS = %w[INT TERM HUP TSTP CONT WINCH].freeze
+      SHOW_CURSOR = "\e[?25h"
       # Mode 2031: whether the terminal says when it turns dark or light. Pi
       # sets it too (packages/tui/src/tui.ts, MIT, see NOTICE).
       REPORTS_ON = "\e[?2031h"
@@ -197,11 +198,18 @@ module TLRuby
 
       private
 
-      # A terminal whose other end has closed answers nothing any more.
+      # A terminal whose other end has closed: Linux refuses to tell its size,
+      # macOS tells it still and refuses what is written, so both are asked. The
+      # cursor is shown, as closing the screen does anyway.
       def gone?
-        IO.console&.winsize
+        console = IO.console
+        console&.winsize
+        Fiber.blocking do
+          console&.write(SHOW_CURSOR)
+          console&.flush
+        end
         false
-      rescue SystemCallError
+      rescue SystemCallError, IOError
         true
       end
 

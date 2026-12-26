@@ -10,7 +10,9 @@ module TLRuby
 
       NUMBERED: Regexp
       WORD: Regexp
-      WORDS_UP_TO: Integer
+      BYTES_UP_TO: Integer
+      APART_UP_TO: Integer
+      WORK_UP_TO: Integer
       SIGNS: Hash[String, Symbol]
       HUNK: Regexp
       EXTENDED: Regexp
@@ -31,7 +33,9 @@ module TLRuby
 
       def self.lone_pairs: (Array[row] rows) -> Array[Integer]
 
-      def self.mark_words: (row removed, row added) -> [row, row]
+      def self.mark_words: (Array[row] rows, Integer at, Integer left) -> Integer
+
+      def self.apart: (Array[String] before, Array[String] after) -> Integer
 
       def self.side: (Array[Tools::LineDiff::Line] tokens, Symbol role, Symbol word) -> Array[part]
 

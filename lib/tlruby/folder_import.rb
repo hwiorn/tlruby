@@ -8,6 +8,7 @@ require "json"
 require "fileutils"
 require "securerandom"
 require_relative "config"
+require_relative "file_lock"
 require_relative "profile"
 
 module TLRuby
@@ -460,13 +461,24 @@ module TLRuby
         from = present("settings.json") or next
         theirs = object(from)
         path = destination("settings.json")
-        mine = own("settings.json", path)
-        added = new_settings(theirs, mine, report)
-        next if added.empty?
+        locked(path) do
+          mine = own("settings.json", path)
+          added = new_settings(theirs, mine, report)
+          next if added.empty?
 
-        replace(path, "#{JSON.pretty_generate(mine.merge(added))}\n")
-        added.each_key { report.take("settings.json #{_1}") }
+          replace(path, "#{JSON.pretty_generate(mine.merge(added))}\n")
+          added.each_key { report.take("settings.json #{_1}") }
+        end
       end
+    end
+
+    # Runs the block, which reads, changes and writes the file at +path+, while
+    # no other tlruby does.
+    def locked(path, &)
+      FileUtils.mkdir_p(File.dirname(path), mode: 0o700)
+      FileLock.hold(path, &)
+    rescue FileLock::Busy => error
+      raise Left, error.message
     end
 
     def new_settings(theirs, mine, report)
@@ -703,17 +715,19 @@ module TLRuby
 
       unit(report, "auth.json") do
         path = destination("auth.json")
-        mine = own("auth.json", path)
-        added = theirs.reject do |provider, _|
-          (mine.key?(provider) || had.include?(provider)).tap do |has|
-            report.skip("the key for #{provider}", "tlruby already has a key for it") if has
+        locked(path) do
+          mine = own("auth.json", path)
+          added = theirs.reject do |provider, _|
+            (mine.key?(provider) || had.include?(provider)).tap do |has|
+              report.skip("the key for #{provider}", "tlruby already has a key for it") if has
+            end
           end
-        end
-        next if added.empty?
+          next if added.empty?
 
-        entries = added.transform_values { |key| { "type" => "api_key", "key" => key } }
-        replace(path, "#{JSON.pretty_generate(mine.merge(entries))}\n", 0o600)
-        added.each_key { report.take("API key for #{_1}") }
+          entries = added.transform_values { |key| { "type" => "api_key", "key" => key } }
+          replace(path, "#{JSON.pretty_generate(mine.merge(entries))}\n", 0o600)
+          added.each_key { report.take("API key for #{_1}") }
+        end
       end
     end
 
