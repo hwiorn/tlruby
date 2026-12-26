@@ -1,11 +1,11 @@
 # frozen_string_literal: true
 
 require_relative "effect_slots"
-require_relative "hooks_window"
 require_relative "parts"
 require_relative "runs"
 require_relative "slots"
 require_relative "tool_shown"
+require_relative "windows"
 
 module TLRuby
   module TUI

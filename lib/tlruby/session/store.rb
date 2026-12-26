@@ -162,6 +162,7 @@ module TLRuby
         # The bytes a write has still to append.
         @owed = "".b
         @named = nil #: [Integer, String?]?
+        @branch = nil #: [[Integer, String?], Array[record]]?
         @mutex = Thread::Mutex.new
         path ||= folder && File.join(folder, "#{@header["timestamp"].tr(":.", "-")}_#{self.id}.jsonl")
         # Pi records no branch, and keeps a member of the header it does not know.
@@ -188,7 +189,15 @@ module TLRuby
       # @dynamic leaf_id
       attr_reader :leaf_id
 
-      def branch = Entry.branch(@entries, leaf_id)
+      # The entries from the first to the one the conversation is at. A turn asks
+      # several times, so they are followed once until an entry is added or
+      # forgotten, or the conversation goes elsewhere. The list is the caller's.
+      def branch
+        at = [@entries.size, leaf_id] #: [Integer, String?]
+        kept = @branch
+        kept = @branch = [at, Entry.branch(@entries, leaf_id)] unless kept && kept.first == at
+        kept.last.dup
+      end
 
       # Goes on from the entry +id+, or from before the first one for nil. What
       # is added next starts another branch.
@@ -351,6 +360,7 @@ module TLRuby
           added = lines.map { |line| JSON.parse(line, max_nesting: false) }
           @entries.concat(added)
           @leaf_id = added.last&.fetch("id")
+          follow(before, leaf, added)
           begin
             persist(lines.join)
           rescue Error
@@ -376,6 +386,13 @@ module TLRuby
       end
 
       private
+
+      # +added+ hang one under the other below +leaf+: a branch kept for that
+      # leaf, when there were +size+ entries, only grows by them.
+      def follow(size, leaf, added)
+        at, path = @branch
+        @branch = [[@entries.size, @leaf_id], path.to_a + added] if at == [size, leaf]
+      end
 
       # What is still owed is tried once more. Each of those records raised when
       # it was added, to whoever told the user of it, so a second failure has

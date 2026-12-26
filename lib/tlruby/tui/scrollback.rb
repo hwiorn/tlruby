@@ -184,7 +184,18 @@ module TLRuby
         @width = 80
         @height = 24
         @revision = 0
+        @kept = nil #: Hash[Integer, Array[Shown]]?
+        @kept_revision = @kept_width = 0
         clear
+      end
+
+      # From here on the rows of a line are kept once it is wrapped, until a
+      # line or the width changes. For a view whose lines stay while every key
+      # asks for their rows, as those of a window do; the layout must give a
+      # line the same rows every time.
+      def keep_rows
+        @kept = {}
+        self
       end
 
       # Starts over with nothing in it, its size kept.
@@ -431,6 +442,17 @@ module TLRuby
 
       # Every row of line +index+ at the width of the screen.
       def laid(index)
+        kept = @kept or return wrap(index)
+        # A change to any line, or another width, and all are wrapped anew.
+        unless @kept_revision == @revision && @kept_width == @width
+          kept.clear
+          @kept_revision = @revision
+          @kept_width = @width
+        end
+        kept[index] ||= wrap(index)
+      end
+
+      def wrap(index)
         line = line(index)
         text = line.text
         cursor = 0

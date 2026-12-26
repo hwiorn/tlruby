@@ -8,7 +8,7 @@ require_relative "../session/branches"
 require_relative "completion"
 require_relative "picker"
 require_relative "pickers"
-require_relative "session_details"
+require_relative "windows"
 
 module TLRuby
   module TUI

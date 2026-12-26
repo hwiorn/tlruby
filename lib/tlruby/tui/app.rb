@@ -618,7 +618,10 @@ module TLRuby
         typed = typed_text(name, modifiers)
         action = bound(name, modifiers)
         @escape.forget unless PRESSED_TWICE.include?(action)
-        return todo_key(name, modifiers, typed) if @window&.picker.is_a?(TodoEditor) && !PRESSED_TWICE.include?(action)
+        # With no window the question would load the editor of the list.
+        window = @window
+        listed = window && window.picker.is_a?(TodoEditor)
+        return todo_key(name, modifiers, typed) if listed && !PRESSED_TWICE.include?(action)
         return window_key(name, modifiers, typed) if @window && !PRESSED_TWICE.include?(action)
         return if suggestion_key?(name, modifiers) || conversed(name, modifiers, typed)
         return if key_taken?(name, modifiers)
@@ -1304,7 +1307,7 @@ module TLRuby
       # The list of sessions while one of its views takes the whole screen.
       def session_view
         browser = @window&.picker
-        browser if !@question && browser.is_a?(SessionBrowser) && browser.full?
+        browser if !@question && browser && browser.is_a?(SessionBrowser) && browser.full?
       end
 
       def full_view(frame, browser)
