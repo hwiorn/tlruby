@@ -2502,6 +2502,63 @@
           "expect_output": "PROOF OK"
         }
       }
+    },
+    {
+      "id": "47",
+      "title": "GitHub 배포",
+      "acceptance": [
+        "main과 풀 리퀘스트에서 시험이 돈다",
+        "버전 태그에서 시험을 통과하면 gem과 npm 꾸러미가 릴리스에 붙는다",
+        "릴리스 주소로 npx가 된다"
+      ],
+      "depends_on": [
+        "44"
+      ],
+      "covers": [
+        "REQ-DIST-2"
+      ],
+      "layers": [
+        "user_contract",
+        "runtime_logic",
+        "wiring"
+      ],
+      "files": [
+        ".github/workflows/ci.yml",
+        ".github/workflows/release.yml",
+        "script/release_files",
+        "README.md",
+        "docs/guide/install.md",
+        "npm/README.md",
+        "npm/package.json",
+        "tlruby.gemspec",
+        "test/release_test.rb",
+        "test/e2e/release_test.rb"
+      ],
+      "readiness": [
+        {
+          "command": "bin/test test/release_test.rb",
+          "expect_exit": 1,
+          "expect_output": "the release workflow is missing"
+        }
+      ],
+      "verification": {
+        "boundary": {
+          "command": "bin/test test/release_test.rb",
+          "expect_output": "0 failures, 0 errors"
+        },
+        "blast_radius": {
+          "command": "bin/check",
+          "expect_output": "CHECK OK"
+        },
+        "wiring": {
+          "command": "bin/test test/e2e/release_test.rb",
+          "expect_output": "0 failures, 0 errors"
+        },
+        "direct_proof": {
+          "command": "script/proof 47",
+          "expect_output": "PROOF OK"
+        }
+      }
     }
   ]
 }
