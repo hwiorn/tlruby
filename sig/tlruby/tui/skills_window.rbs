@@ -9,6 +9,43 @@ module TLRuby
       LEAST: Integer
       START: Integer
 
+      class Ask < Data
+        attr_reader title: String
+        attr_reader text: String
+        attr_reader choices: Array[Picker::Item]
+        attr_reader safe: untyped # untyped: the value of a choice
+        attr_reader answer: ^(untyped) -> void # untyped: the value of a choice
+
+        def self.new: (title: String, text: String, choices: Array[Picker::Item], safe: untyped, answer: ^(untyped) -> void) -> instance # untyped: as above
+      end
+
+      class Card
+        CHANGED: String
+        GONE: String
+
+        @head: Array[String]
+        @path: String
+        @read: ^() -> Array[String]
+        @stamp: [Integer, Integer, Time]?
+        @text: String
+
+        attr_reader title: String
+
+        def initialize: (Array[String] head, String path) { () -> Array[String] } -> void
+        def busy?: () -> bool
+        def step: () -> nil
+        def text: () -> String
+
+        private
+
+        def stamp: () -> [Integer, Integer, Time]?
+        def reread: ([Integer, Integer, Time]? found) -> void
+        def written: (Array[String] lines) -> String
+      end
+
+      # What a key does: as a picker says, or what to show in a window.
+      type outcome = Picker::outcome | Ask | Card
+
       # A row's path, and why it was left out.
       type key = [String, String?]
       # A picker's rows and wrapped text differ only in the names of their styles.
@@ -20,15 +57,10 @@ module TLRuby
       @message: String
       @width: Integer
       @height: Integer
-      @offset: Integer
       @tallest: Integer
       @header: Array[row]?
       @entries: Hash[key, SkillManager::Entry]
       @picker: Picker
-      @question: Picker?
-      @removal: SkillManager::Removal?
-      @view: Array[String]?
-      @wrapped: Array[row]?
 
       def initialize: (SkillManager manager) -> void
       def loading: () -> bool
@@ -36,8 +68,8 @@ module TLRuby
       def resize: (Integer width, Integer height) -> void
       def rows: () -> Array[row]
       def cursor: () -> [Integer, Integer]?
-      def type: (String text) -> Picker::outcome
-      def perform: (String action) -> Picker::outcome?
+      def type: (String text) -> outcome
+      def perform: (String action) -> outcome?
 
       private
 
@@ -54,14 +86,9 @@ module TLRuby
       def label: (String state) -> String
       def entry: () -> SkillManager::Entry?
       def cycle: () -> void
-      def ask: () -> void
-      def answer: (bool yes) -> void
-      def confirm: (Picker::outcome? outcome) -> :handled
-      def open: () -> void
-      def scroll: (String action) -> :handled
-      def view_rows: () -> Array[row]
-      def room: () -> Integer
-      def lines: () -> Array[row]
+      def ask: () -> (Ask | :handled)
+      def delete: (SkillManager::Removal removal) -> void
+      def open: () -> (Card | :handled)
       def search: (String text) -> void
       def erase: () -> void
     end

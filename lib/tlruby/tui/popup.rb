@@ -2,6 +2,7 @@
 
 require_relative "app"
 require_relative "conversation"
+require_relative "editor"
 require_relative "keybindings"
 require_relative "picker"
 require_relative "transcript"
@@ -281,10 +282,7 @@ module TLRuby
           text = @source.call
           if text != @text
             @text = text
-            lines = lines_of(Popup.text(text))
-            @view.update(@block, lines)
-            @widest = widest(lines)
-            @needed = nil
+            show(lines_of(Popup.text(text)))
           end
           super
         end
@@ -292,6 +290,157 @@ module TLRuby
         private
 
         def changes? = true
+
+        # Puts +lines+ in place of the rows. A window that showed its first row
+        # goes on doing so.
+        def show(lines)
+          first = @view.shown.first
+          top = !first || (first.line.zero? && first.row.zero?)
+          @view.update(@block, lines)
+          @view.top if top
+          @widest = widest(lines)
+          @needed = nil
+        end
+      end
+
+      # A window of what a card says: read a piece at a time while it is busy,
+      # and anew when its file changed. It is as wide as a window gets, so that
+      # it does not widen as its rows come.
+      class Card < Live
+        # How long one frame reads.
+        SLICE = 0.008
+        # The next piece waits this long, so that the keys are looked at.
+        PAUSE = 0.001
+
+        def initialize(card, keys:, effects:, mouse: true)
+          @card = card
+          @read = nil #: Float?
+          super(card.title, -> { card.text }, keys: keys, effects: effects, mouse: mouse)
+        end
+
+        def tick(now)
+          changed = super
+          return changed unless @card.busy?
+
+          stop = Process.clock_gettime(Process::CLOCK_MONOTONIC) + SLICE
+          Fiber.blocking do
+            @card.step
+            @card.step while @card.busy? && Process.clock_gettime(Process::CLOCK_MONOTONIC) < stop
+          end
+          @read = now
+          true
+        end
+
+        def due(now)
+          return super unless @card.busy?
+
+          read = @read
+          read ? read + PAUSE : now
+        end
+
+        private
+
+        def wanted = MAX_WIDTH
+      end
+
+      # A window that asks for one line, filled with what is there now. Enter
+      # saves what is typed, unless nothing is; Esc leaves it.
+      class Field < Live
+        MARK = "> "
+        WIDTH = 60
+        # What moves between lines, which one line has none of.
+        BETWEEN_LINES = %w[tui.editor.cursorUp tui.editor.cursorDown tui.editor.pageUp tui.editor.pageDown
+                           tui.editor.historyPrevious tui.editor.historyNext].freeze
+
+        # Where the cursor was put, once the window is drawn.
+        # @dynamic cursor
+        attr_reader :cursor
+
+        # The block gets the line that was saved.
+        def initialize(title, value, keys:, effects:, mouse: true, &saved)
+          @editor = Editor.new(Picker.line(value))
+          @saved = saved
+          @value = nil
+          @cursor = nil
+          @before = ""
+          @shown = MARK
+          super(title, -> { @shown }, keys: keys, effects: effects, mouse: mouse)
+        end
+
+        def draw(frame, height)
+          fit_line(frame.area.width, height)
+          super
+          place_cursor(frame)
+        end
+
+        def key(name, modifiers, typed)
+          return :handled unless @drawn
+
+          found = @keys.actions(name, modifiers)
+          return :close if found.intersect?(CLOSING)
+          return save if found.include?("tui.select.confirm")
+
+          action = found.find do |one|
+            one.start_with?("tui.editor.") && Editor::ACTIONS.key?(one) && !BETWEEN_LINES.include?(one)
+          end
+          if action then @editor.perform(action)
+          elsif typed then typed.each_grapheme_cluster { |character| @editor.type(character) }
+          end
+          :handled
+        end
+
+        def mouse(_event, _now) = nil
+
+        def paste(text)
+          @editor.insert_paste(Picker.line(text))
+        end
+
+        def closed
+          value = @value
+          @saved.call(value) if value
+        end
+
+        private
+
+        def save
+          line = @editor.text.strip
+          return :handled if line.empty?
+
+          @value = line
+          :close
+        end
+
+        # What of the line a window of this width shows: it reaches back from
+        # the cursor as far as there is room, and then on.
+        def fit_line(width, height)
+          wide = width < NARROW || height < LOW ? width : Popup.at_most(WIDTH, width - 4)
+          room = Cells.at_least(wide - 4 - MARK.size, 1)
+          text = @editor.text
+          column = @editor.cursor.fetch(1)
+          before = text[0, column].to_s.grapheme_clusters
+          before.shift while before.any? && Cells.sum(before) >= room
+          after = text[column..].to_s.grapheme_clusters
+          after.pop while after.any? && Cells.sum(before) + Cells.sum(after) > room
+          @before = before.join
+          @shown = "#{MARK}#{@before}#{after.join}"
+        end
+
+        def place_cursor(frame)
+          x, y, _, height = @body
+          return if height.zero?
+
+          column = x + 1 + Cells.sum("#{MARK}#{@before}".grapheme_clusters)
+          @cursor = [column, y]
+          frame.set_cursor_position(column, y)
+        end
+
+        def wanted = WIDTH
+
+        def hints
+          save = hint("save", key_names("tui.select.confirm"))
+          cancel = hint("cancel", key_names("tui.select.cancel"))
+          forms([save, cancel], [cancel])
+        end
       end
 
       # A question with a few answers, the safe one chosen at first. Only a key of
@@ -300,9 +449,11 @@ module TLRuby
       class Question < Popup
         # +choices+ are Picker items, +safe+ the value of the one that is chosen
         # at first. The block gets the value of the one taken, or nil when the
-        # question was left.
-        def initialize(title, text, choices, safe:, keys:, effects:, mouse: true, &answered)
+        # question was left. With +quits+, the keys that leave the program do so
+        # from it.
+        def initialize(title, text, choices, safe:, keys:, effects:, mouse: true, quits: false, &answered)
           super(title, Popup.text(text), keys: keys, effects: effects, mouse: mouse, &nil)
+          @quits = quits
           @choices = Picker.question("", choices)
           @choices.select(safe)
           @answered = answered
@@ -310,10 +461,11 @@ module TLRuby
         end
 
         def key(name, modifiers, typed)
+          found = @keys.actions(name, modifiers)
+          return :quit if @quits && found.intersect?(%w[app.clear app.exit])
           return :handled unless @drawn
           return super if @conversation.searching?
 
-          found = @keys.actions(name, modifiers)
           if (action = found.find { |one| %w[tui.select.up tui.select.down].include?(one) })
             @choices.perform(action)
           elsif found.include?("tui.select.confirm")
@@ -359,10 +511,19 @@ module TLRuby
         push_popup(Popup.new(title, Popup.text(text), **popup_parts))
       end
 
+      # Shows what +card+ says in a window, read as it goes.
+      def open_card(card) = push_popup(Popup::Card.new(card, **popup_parts))
+
       # Asks in a window on top of what is open. The block gets the value of the
       # choice taken, or nil when the question was left.
-      def ask_popup(title, text, choices, safe:, &answered)
-        push_popup(Popup::Question.new(title, text, choices, safe: safe, **popup_parts, &answered))
+      def ask_popup(title, text, choices, safe:, quits: false, &answered)
+        push_popup(Popup::Question.new(title, text, choices, safe: safe, quits: quits, **popup_parts, &answered))
+      end
+
+      # Asks for one line in a window, filled with +value+. The block gets the
+      # line that was saved.
+      def ask_line(title, value, &saved)
+        push_popup(Popup::Field.new(title, value, **popup_parts, &saved))
       end
 
       private
@@ -384,10 +545,14 @@ module TLRuby
         return suspend_screen if @keys.actions(name, modifiers).include?("app.suspend")
 
         window = popup or return
-        return unless window.key(name, modifiers, typed_text(name, modifiers)) == :close
-
-        @popups.pop
-        attempt { window.closed }
+        case window.key(name, modifiers, typed_text(name, modifiers))
+        when :close
+          @popups.pop
+          attempt { window.closed }
+        when :quit
+          @popups.clear
+          quit_from_window
+        end
       end
 
       def draw_popups(frame)

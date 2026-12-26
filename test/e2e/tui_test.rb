@@ -1516,6 +1516,7 @@ class TUIEndToEndTest < Minitest::Test
         screen.type("\x05")
         screen.wait_for("Messages:", "the details were not opened")
         refute_includes screen.text, "tlruby.pause"
+        close_window(screen)
         screen.type("\x14")
         screen.wait_for("Read only", "the transcript was not opened")
         refute_includes screen.text, "tlruby.pause"
@@ -1619,6 +1620,7 @@ class TUIEndToEndTest < Minitest::Test
       screen.wait_for("Resume session", "no list of sessions")
       screen.type("\x05")
       screen.wait_for("Messages:", "the details were not opened")
+      close_window(screen)
       screen.type("\x14")
       screen.wait_for("Read only", "the transcript was not opened")
       sleep 1.5 # long enough for the count to be drawn again behind the view
@@ -2076,6 +2078,7 @@ class TUIEndToEndTest < Minitest::Test
         screen.type("\x05")
         screen.wait_for("Branch", "the session's details were not shown")
         screen.wait_for("feature/details")
+        close_window(screen)
         screen.type("\x14")
         screen.wait_for("Read only", "the transcript was not opened")
         screen.wait_for("new-answer")
@@ -2429,7 +2432,10 @@ class TUIEndToEndTest < Minitest::Test
         screen.wait_for(/→.*\bpdf\b/, "the window did not open")
         screen.key(:delete)
         screen.wait_for("Move the skill pdf to the trash?", "no question")
-        screen.type("y")
+        screen.wait_for("→ No", "the question does not start at No")
+        screen.type("\e[B")
+        screen.wait_for("→ Yes")
+        screen.key(:enter)
         screen.wait_for("Skills: 0", "the skill stayed")
         screen.key(:esc)
         screen.wait_gone("Skills: 0")

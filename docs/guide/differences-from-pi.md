@@ -33,6 +33,8 @@ is nothing for them to turn off.
   first message as the title of a session without a name, shows where a
   conversation matched, and searches a called skill as what you typed.
   Scattered letters do not run over your home folder's part of a path.
+- A deleted session goes to `trash/` in your profile, not through the `trash`
+  command. In the list of `-r`, Ctrl+D leaves; Ctrl+Backspace deletes there.
 - `edit` refuses a file that is not UTF-8, and does not damage it.
 - A run that gets the same tool results again and again is stopped.
   `limits.tokens` and `limits.seconds` can stop it too.

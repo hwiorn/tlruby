@@ -30,7 +30,7 @@ module TLRuby
 
       def initialize: (String title, Array[Array[Cells::run]] rows, keys: Keybindings, effects: Effects, ?mouse: bool) -> void
       def draw: (Ratatui::Frame frame, Integer height) -> void
-      def key: (Symbol | String name, Array[Symbol] modifiers, String? typed) -> (:close | :handled)
+      def key: (Symbol | String name, Array[Symbol] modifiers, String? typed) -> (:close | :handled | :quit)
       def mouse: (Mouse::event event, Float now) -> Conversation::Request?
       def paste: (String text) -> void
       def tick: (Float now) -> bool
@@ -72,6 +72,60 @@ module TLRuby
         private
 
         def changes?: () -> bool
+        def show: (Array[Scrollback::Line] lines) -> void
+      end
+
+      # What a window reads a piece at a time.
+      interface _Card
+        def title: () -> String
+        def text: () -> String
+        def busy?: () -> bool
+        def step: () -> void
+      end
+
+      class Card < Live
+        SLICE: Float
+        PAUSE: Float
+
+        @card: _Card
+        @read: Float?
+
+        def initialize: (_Card card, keys: Keybindings, effects: Effects, ?mouse: bool) -> void
+        def tick: (Float now) -> bool
+        def due: (Float now) -> Float?
+
+        private
+
+        def wanted: () -> Integer
+      end
+
+      class Field < Live
+        MARK: String
+        WIDTH: Integer
+        BETWEEN_LINES: Array[String]
+
+        @editor: Editor
+        @saved: ^(String line) -> void
+        @value: String?
+        @before: String
+        @shown: String
+
+        attr_reader cursor: [Integer, Integer]?
+
+        def initialize: (String title, String value, keys: Keybindings, effects: Effects, ?mouse: bool) { (String line) -> void } -> void
+        def draw: (Ratatui::Frame frame, Integer height) -> void
+        def key: (Symbol | String name, Array[Symbol] modifiers, String? typed) -> (:close | :handled)
+        def mouse: (Mouse::event event, Float now) -> nil
+        def paste: (String text) -> void
+        def closed: () -> void
+
+        private
+
+        def save: () -> (:close | :handled)
+        def fit_line: (Integer width, Integer height) -> void
+        def place_cursor: (Ratatui::Frame frame) -> void
+        def wanted: () -> Integer
+        def hints: () -> Array[String]
       end
 
       # A question with a few answers. Only a key of the user answers it.
@@ -79,9 +133,10 @@ module TLRuby
         @choices: Picker
         @answered: ^(untyped value) -> void # untyped: what a choice stands for
         @value: untyped # untyped: as above
+        @quits: bool
 
-        def initialize: (String title, String text, Array[Picker::Item] choices, safe: untyped, keys: Keybindings, effects: Effects, ?mouse: bool) { (untyped value) -> void } -> void # untyped: as above
-        def key: (Symbol | String name, Array[Symbol] modifiers, String? typed) -> (:close | :handled)
+        def initialize: (String title, String text, Array[Picker::Item] choices, safe: untyped, keys: Keybindings, effects: Effects, ?mouse: bool, ?quits: bool) { (untyped value) -> void } -> void # untyped: as above
+        def key: (Symbol | String name, Array[Symbol] modifiers, String? typed) -> (:close | :handled | :quit)
         def closed: () -> void
 
         private
@@ -97,7 +152,9 @@ module TLRuby
       @box_top: Integer?
 
       def open_popup: (String title, String | ^() -> String text) -> void
-      def ask_popup: (String title, String text, Array[Picker::Item] choices, safe: untyped) { (untyped value) -> void } -> void # untyped: what a choice stands for
+      def open_card: (Popup::_Card card) -> void
+      def ask_popup: (String title, String text, Array[Picker::Item] choices, safe: untyped, ?quits: bool) { (untyped value) -> void } -> void # untyped: what a choice stands for
+      def ask_line: (String title, String value) { (String line) -> void } -> void
 
       private
 

@@ -56,6 +56,10 @@ module TLRuby
         "app.model.cycleForward" => %w[ctrl+p], "app.model.cycleBackward" => %w[shift+ctrl+p],
         # tlruby's own, in the list of sessions.
         "app.session.expand" => %w[ctrl+e], "app.session.transcript" => %w[ctrl+t],
+        # Pi's, in the list of sessions. The list takes them before the keys
+        # that leave the program or search the history.
+        "app.session.rename" => %w[ctrl+r], "app.session.delete" => %w[ctrl+d],
+        "app.session.deleteNoninvasive" => %w[ctrl+backspace],
         # tlruby's own, over the input box.
         "app.todo.toggle" => %w[alt+t]
       }.freeze
@@ -86,8 +90,8 @@ module TLRuby
         app.thinking.toggle
         app.session.toggleNamedFilter app.session.new app.session.tree
         app.session.fork app.session.resume app.tree.foldOrUp app.tree.unfoldOrDown app.tree.editLabel
-        app.tree.toggleLabelTimestamp app.session.togglePath app.session.toggleSort app.session.rename
-        app.session.delete app.session.deleteNoninvasive app.models.save app.models.enableAll app.models.clearAll
+        app.tree.toggleLabelTimestamp app.session.togglePath app.session.toggleSort app.models.save
+        app.models.enableAll app.models.clearAll
         app.models.toggleProvider app.models.reorderUp app.models.reorderDown app.tree.filter.default
         app.tree.filter.noTools app.tree.filter.userOnly app.tree.filter.labeledOnly app.tree.filter.all
         app.tree.filter.cycleForward app.tree.filter.cycleBackward
@@ -144,7 +148,9 @@ module TLRuby
                      "tui.select.down" => "item below", "tui.select.pageUp" => "items above",
                      "tui.select.pageDown" => "items below", "tui.select.confirm" => "choose",
                      "tui.select.cancel" => "close the list", "app.session.expand" => "session details",
-                     "app.session.transcript" => "session transcript" },
+                     "app.session.transcript" => "session transcript", "app.session.rename" => "rename session",
+                     "app.session.delete" => "delete session",
+                     "app.session.deleteNoninvasive" => "delete session with nothing searched" },
         "Conversation" => { "tui.altScreen.pageUp" => "scroll up", "tui.altScreen.pageDown" => "scroll down",
                             "tui.altScreen.top" => "to the start", "tui.altScreen.bottom" => "to the end",
                             "tui.altScreen.search" => "search", "app.message.copy" => "copy the last answer",

@@ -42,6 +42,9 @@ default keys are used and tlruby says why.
 | `app.tools.expand` | `ctrl+o` | Open or close every tool output |
 | `app.session.expand` | `ctrl+e` | Session details, in the list of sessions |
 | `app.session.transcript` | `ctrl+t` | Whole transcript, in the list of sessions |
+| `app.session.rename` | `ctrl+r` | Rename a session, in the list of sessions |
+| `app.session.delete` | `ctrl+d` | Delete a session, in the list of sessions |
+| `app.session.deleteNoninvasive` | `ctrl+backspace` | The same, while nothing is searched |
 | `app.todo.toggle` | `alt+t` | Show or hide the to-do list |
 | `tui.input.submit` | `enter` | Send |
 | `tui.input.newLine` | `shift+enter` `ctrl+j` | New line |

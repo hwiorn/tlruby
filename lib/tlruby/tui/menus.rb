@@ -16,19 +16,17 @@ module TLRuby
     # and what the slash commands do there.
     class App
       # A list that stands in place of the input box, and what choosing in it
-      # does; +left+ is what leaving it with nothing chosen does, +quits+
-      # whether Ctrl+C and Ctrl+D leave the program from it, and +moved+ what a
-      # move in it shows.
+      # does; +left+ is what leaving it with nothing chosen does, and +moved+
+      # what a move in it shows.
       class Window
-        # @dynamic picker, choose, again, left, quits, moved
-        attr_reader :picker, :choose, :again, :left, :quits, :moved
+        # @dynamic picker, choose, again, left, moved
+        attr_reader :picker, :choose, :again, :left, :moved
 
-        def initialize(picker, choose, again, left, quits, moved = nil)
+        def initialize(picker, choose, again, left, moved = nil)
           @picker = picker
           @choose = choose
           @again = again
           @left = left
-          @quits = quits
           @moved = moved
         end
       end
@@ -144,7 +142,7 @@ module TLRuby
         source = ->(everywhere, order) { @live&.saved(everywhere: everywhere, order: order) }
         free = ->(provider, id, usage) { @live&.free_reply?(provider, id, usage) }
         browser = SessionBrowser.new(source, effects: @effects, keys: @keys, current: @session&.path, home: @home,
-                                             free: free, mouse: @pointer, woken: ->(waiting) { read_browser(waiting) })
+                                             free: free, mouse: @pointer, leaves: @waiting.held?, woken: ->(waiting) { read_browser(waiting) })
         choose(browser) { |path| resume_at(path) }
         read_browser(browser)
       end
@@ -220,14 +218,14 @@ module TLRuby
       end
 
       # +again+ is the key that opened the list and moves down it when pressed
-      # once more. With +quits:+ Ctrl+C and Ctrl+D leave the program from it.
-      # +moved+ is told the value the list was moved to; what it showed is then
-      # taken back by +left+ should another list take the place of this one.
-      def choose(picker, again: nil, left: nil, quits: false, moved: nil, &choose)
+      # once more. +moved+ is told the value the list was moved to; what it showed
+      # is then taken back by +left+ should another list take the place of this
+      # one.
+      def choose(picker, again: nil, left: nil, moved: nil, &choose)
         @completion.close
         before = @window
         before.left&.call if before&.moved
-        @window = Window.new(picker, choose, again, left, quits, moved)
+        @window = Window.new(picker, choose, again, left, moved)
         changed
       end
 
@@ -243,7 +241,6 @@ module TLRuby
         window = @window or return
         found = @keys.actions(name, modifiers)
         return suspend_screen if found.include?("app.suspend")
-        return quit_from_window if window.quits && found.include?("app.exit")
         return leave_window if @waiting.held? && found.include?("app.exit")
         picker = window.picker
         return browse(window, picker, found, typed) if picker.is_a?(SessionBrowser)
@@ -255,6 +252,8 @@ module TLRuby
         case result
         when :chosen then chosen(window)
         when :cancelled then leave_window
+        when SkillsWindow::Card then open_card(result)
+        when SkillsWindow::Ask then ask_popup(result.title, result.text, result.choices, safe: result.safe, &result.answer)
         else
           listed = picker #: Picker
           window.moved&.call(listed.selected&.value)
@@ -264,6 +263,9 @@ module TLRuby
         case (outcome = browser.key(found, typed))
         when :chosen then chosen(window)
         when :cancelled then leave_window
+        when SessionDetails::Card then open_card(outcome)
+        when SessionBrowser::Delete then delete_asked(browser, outcome)
+        when SessionBrowser::Rename then rename_asked(browser, outcome)
         # A copy in the transcript: no notice in the running conversation.
         when Conversation::Request then take(outcome, nil)
         end

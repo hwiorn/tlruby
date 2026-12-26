@@ -4,7 +4,11 @@ require "test_helper"
 require "tlruby"
 require "tlruby/clipboard"
 require "tlruby/tui/app"
+require "tlruby/skill_manager"
+require "tlruby/tui/session_details"
+require "tlruby/tui/skills_window"
 require "support/clocked_app"
+require "support/session_files"
 require "support/timing"
 require "json"
 require "open3"
@@ -14,6 +18,7 @@ require "rbconfig"
 # driven by the keys and the pointer as the app hands them over and read back
 # from the cells of a test terminal.
 class PopupTest < Minitest::Test
+  include SessionFiles
   include Timing
 
   CONTROL = /[\u0000-\u001f\u007f-\u009f]/
@@ -113,7 +118,7 @@ class PopupTest < Minitest::Test
     end
   end
 
-  def said(screen, text)
+  def answered(screen, text)
     screen.start_answer
     screen.finish_answer(text)
     screen.draw
@@ -125,7 +130,7 @@ class PopupTest < Minitest::Test
 
   def test_short_content_makes_a_window_sized_to_it_over_the_conversation
     screen = clocked
-    said(screen, "the answer behind")
+    answered(screen, "the answer behind")
     opened(screen, "Status", "one\ntwo")
     place = box(screen)
 
@@ -187,7 +192,7 @@ class PopupTest < Minitest::Test
     screen = clocked
     # Rows of wide characters that start on odd and on even columns, so that
     # both sides of a window cut one, whatever its width.
-    said(screen, Array.new(30) { |number| number.even? ? "가" * 38 : "a#{"가" * 37}" }.join("\n"))
+    answered(screen, Array.new(30) { |number| number.even? ? "가" * 38 : "a#{"가" * 37}" }.join("\n"))
     before = screen_rows(screen)
 
     [20, 21, 24, 25].each do |length|
@@ -473,7 +478,7 @@ class PopupTest < Minitest::Test
   def test_text_is_selected_and_copied_from_the_window_alone
     clipboard = KeptClipboard.new
     screen = clocked(clipboard: clipboard)
-    said(screen, "behind the window")
+    answered(screen, "behind the window")
     opened(screen, "Status", "copy these words\nand no others")
     place = box(screen)
     row = place.y + 1
@@ -544,6 +549,192 @@ class PopupTest < Minitest::Test
     assert_includes inside(screen).last, "F3 find"
     press(screen, :f3)
     assert_includes screen_text(screen), "Find:"
+  end
+
+  def in_a_folder
+    Dir.mktmpdir("tlruby-popup") { |home| yield File.realpath(home) }
+  end
+
+  def session_in(home, *records, turns: 0)
+    said_so = Array.new(turns) do |turn|
+      said("t#{turn}", turn.zero? ? nil : "t#{turn - 1}", turn.even? ? "user" : "assistant", "word " * 500)
+    end
+    path = File.join(home, "one.jsonl")
+    write_session(path, header(home, id: "id-one"), said("a1", nil, "user", "parser work"), *records, *said_so)
+  end
+
+  def card_of(path, home)
+    TLRuby::TUI::SessionDetails::Card.new(now: -> { Time.now }, home: home) { TLRuby::Session::Details.new(path) }
+  end
+
+  def read_through(screen, within: 200)
+    frames = 0
+    while screen_text(screen).include?("Reading…")
+      screen.advance(0.05)
+      screen.draw
+      frames += 1
+      flunk "the window never finished reading:\n#{screen_text(screen)}" if frames > within
+    end
+    frames
+  end
+
+  def skill_window(home)
+    file = File.join(home, ".tlruby/agent/skills/pdf/SKILL.md")
+    FileUtils.mkdir_p(File.dirname(file))
+    File.write(file, "---\nname: pdf\ndescription: Read PDF files.\n---\nSteps of pdf.\n")
+    manager = TLRuby::SkillManager.new(home: home, cwd: home, trusted: true, env: {},
+                                       agent_dir: File.join(home, ".tlruby/agent"))
+    [TLRuby::TUI::SkillsWindow.new(manager).tap { |window| window.resize(100, 30) }, file]
+  end
+
+  # ledger: REQ-TUI-17 dependency_failure "읽는 사이에 파일이 없어진 세션과 스킬"
+  def test_a_session_or_skill_whose_file_is_gone_or_changed_says_so_in_its_window
+    in_a_folder do |home|
+      path = session_in(home)
+      screen = clocked
+      assert_respond_to screen.app, :open_card, "the window of a card is missing"
+      screen.app.open_card(card_of(path, home))
+      screen.draw
+      read_through(screen)
+      assert_includes screen_text(screen), "id-one"
+
+      File.write(path, "#{JSON.generate(said("a2", "a1", "assistant", "one more"))}\n", mode: "a")
+      press(screen, :down)
+      read_through(screen)
+      assert_includes screen_text(screen), "Changed on disk: read again"
+
+      File.delete(path)
+      press(screen, :down)
+      read_through(screen)
+      assert_includes screen_text(screen), "This session file no longer exists"
+      press(screen, :esc)
+      assert_nil box(screen)
+
+      window, file = skill_window(home)
+      card = window.perform("tui.select.confirm")
+      screen.app.open_card(card)
+      screen.draw
+      assert_includes screen_text(screen), "Steps of pdf."
+
+      File.write(file, "---\nname: pdf\ndescription: Read PDF files.\n---\nOther steps.\n")
+      press(screen, :down)
+      press(screen, :home)
+      assert_includes screen_text(screen), "Changed on disk: read again"
+      assert_includes screen_text(screen), "Other steps."
+
+      File.delete(file)
+      press(screen, :down)
+      assert_includes screen_text(screen), "This skill file no longer exists"
+    end
+  end
+
+  def test_a_large_session_is_read_a_piece_at_a_time_in_its_window
+    in_a_folder do |home|
+      path = session_in(home, turns: 3000)
+      screen = clocked
+      assert_respond_to screen.app, :open_card, "the window of a card is missing"
+      screen.app.open_card(card_of(path, home))
+      screen.draw
+
+      assert_includes screen_text(screen), "Reading…"
+      assert_operator read_through(screen), :>, 0
+      assert_includes screen_text(screen), "Messages: 3001"
+    end
+  end
+
+  # ledger: REQ-TUI-17 trust_boundary "지우기와 신뢰 질문은 저절로 예가 되지 않음"
+  def test_the_question_before_deleting_a_skill_starts_at_no
+    in_a_folder do |home|
+      window, file = skill_window(home)
+
+      asked = window.type("d")
+
+      assert_respond_to asked, :safe, "the question is missing"
+      assert_equal [false, %w[No Yes]], [asked.safe, asked.choices.map(&:title)]
+      assert asked.choices.all? { |choice| !choice.description.empty? }
+      asked.answer.call(nil)
+      asked.answer.call(false)
+      assert File.exist?(file)
+    end
+  end
+
+  def test_a_question_that_may_be_left_so_quits_at_ctrl_c_and_ctrl_d
+    [["c", :ctrl], ["d", :ctrl]].each do |key|
+      screen = clocked
+      answers = [] #: Array[untyped]
+      assert_respond_to screen.app, :ask_popup, "the popup is missing"
+      screen.app.ask_popup("Trust folder", "Trust it?", items, safe: false, quits: true) { |yes| answers << yes }
+      screen.draw
+      press(screen, *key)
+
+      assert left?(screen), "#{key.inspect} did not leave the program"
+      assert_empty answers
+      assert_nil box(screen)
+    end
+  end
+
+  def asked_line(screen, value, saved)
+    assert_respond_to screen.app, :ask_line, "the window of a line is missing"
+    screen.app.ask_line("Rename session", value) { |line| saved << line }
+    screen.draw
+    screen
+  end
+
+  def test_a_line_is_edited_in_a_window_and_saved_by_enter
+    saved = [] #: Array[String]
+    screen = asked_line(clocked, "parser work", saved)
+    assert_includes screen_text(screen), "> parser work"
+    assert screen.app.instance_variable_get(:@popups).any?
+
+    press(screen, :backspace)
+    type(screen, "s 한글")
+    press(screen, :left)
+    press(screen, "u", :ctrl)
+    type(screen, "new ")
+    press(screen, :enter)
+
+    assert_equal ["new 글"], saved
+    assert_nil box(screen)
+    assert_equal "", draft(screen)
+  end
+
+  def test_a_line_left_or_emptied_saves_nothing
+    saved = [] #: Array[String]
+    screen = asked_line(clocked, "parser work", saved)
+    press(screen, "u", :ctrl)
+    press(screen, :enter)
+    refute_nil box(screen), "an empty line was saved"
+    press(screen, :esc)
+
+    asked_line(screen, "parser work", saved)
+    press(screen, "c", :ctrl)
+
+    assert_empty saved
+    assert_nil box(screen)
+    refute left?(screen)
+  end
+
+  def test_a_key_pressed_before_the_line_is_on_the_screen_saves_nothing
+    saved = [] #: Array[String]
+    screen = clocked
+    assert_respond_to screen.app, :ask_line, "the window of a line is missing"
+    screen.app.ask_line("Rename session", "parser work") { |line| saved << line }
+    screen.jump(1)
+    screen.app.handle({ type: :key, key: :enter, modifiers: [], kind: :press })
+    screen.draw
+
+    assert_empty saved
+    refute_nil box(screen)
+  end
+
+  def test_the_cursor_stands_where_the_line_is_typed
+    screen = asked_line(clocked, "한글", [])
+    row = screen_rows(screen).index { |line| line.include?("> 한글") }
+
+    cursor = screen.app.instance_variable_get(:@popups).last.cursor
+
+    assert_equal row, cursor.fetch(1)
+    assert_equal screen_rows(screen)[row].index("> ") + 2 + 4, cursor.fetch(0)
   end
 
   def frames(scene)

@@ -36,8 +36,21 @@ back to the input box, and nothing more is sent until the file takes it.
 
 `/resume` and `-r` open it. Type to search. Left and Right change the choice in
 brackets: this folder or all folders. Tab goes to the order, last used or
-created. Ctrl+E shows the details of a session. Ctrl+T shows its whole
-transcript.
+created. Ctrl+E shows the details of a session in a
+[window](screen.md#windows) over the list. Ctrl+T shows its whole transcript.
+
+### Rename and delete
+
+- Ctrl+R renames the chosen session, as `/name` does the open one. Enter saves,
+  Esc leaves the name as it was.
+- Ctrl+D deletes it, after a question that starts at No. The file is moved to
+  `trash/` in your profile, beside a note of where it came from.
+- Ctrl+Backspace deletes too, while nothing is searched. In the list that
+  `tlruby -r` opens, and while a run waits for a limit, Ctrl+D leaves instead,
+  so use this key there.
+
+The session that is open here is not deleted, and a session that another tlruby
+has open is neither deleted nor renamed.
 
 ### Search
 

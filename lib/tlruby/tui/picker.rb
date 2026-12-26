@@ -96,6 +96,9 @@ module TLRuby
 
       def selected = @matches[@selected]&.first
 
+      # Whether something is typed into the search line.
+      def searched? = !@query.empty?
+
       # Takes in more items, keeping the one that is chosen.
       def add(items)
         kept = selected

@@ -530,7 +530,8 @@ def edit_the_input_box
   require_relative "../test/support/pty_screen"
   Dir.mktmpdir("tlruby-proof") do |home|
     FileUtils.mkdir_p(File.join(home, ".tlruby", "agent"))
-    changed = JSON.generate("tui.editor.undo" => "ctrl+x", "tui.editor.fly" => "ctrl+t")
+    # Ctrl+X copies the last answer, so undo moves to Ctrl+Y and yank gives it up.
+    changed = JSON.generate("tui.editor.undo" => "ctrl+y", "tui.editor.yank" => [], "tui.editor.fly" => "ctrl+t")
     File.write(File.join(home, ".tlruby", "agent", "keybindings.json"), changed)
     puts "keybindings.json: #{changed}"
     FakeLLM.run(text: "받았어요") do |url, server|
@@ -541,8 +542,8 @@ def edit_the_input_box
         show_input(screen, "typed", ["안녕 세상"])
         screen.type("\x17")
         show_input(screen, "after ctrl+w", ["안녕"])
-        screen.type("\x18")
-        show_input(screen, "after ctrl+x, the undo key of the file", ["안녕 세상"])
+        screen.type("\x19")
+        show_input(screen, "after ctrl+y, the undo key of the file", ["안녕 세상"])
         screen.key(:enter)
         screen.wait_for("받았어요")
         screen.type("?")
@@ -748,9 +749,9 @@ def show_screen(screen, what) = puts("--- #{what}", screen.lines.map(&:rstrip).r
 
 # Closes the window over the conversation, once the whole of it is there.
 def close_window(screen)
-  screen.wait_for("Esc close")
+  screen.wait_for("╰")
   screen.key(:esc)
-  screen.wait_gone("Esc close")
+  screen.wait_gone("╰")
 end
 
 # The list windows change the model, the session and the point of the
@@ -869,7 +870,12 @@ def change_the_theme
         send_line(screen, "a question", "some words")
         wait_for_theme(screen, "light")
         answers["11?"] = "\e]11;rgb:1e1e/1e1e/2e2e\a"
+        # The terminal library holds the report, and what is typed after it,
+        # until tlruby asks about the colour and is answered. A question asked
+        # for another reason may have turned the screen dark already.
+        asked = screen.output.scan("\e]11;?").size
         screen.type("\e[?997;1n")
+        screen.wait_until("the terminal was not asked again") { screen.output.scan("\e]11;?").size > asked }
         wait_for_theme(screen, "dark")
         puts "input box after the terminal's report: #{screen.input_lines.map(&:strip).inspect}"
         send_line(screen, "/status", "Theme: system (dark, from the terminal's background)")
@@ -1014,7 +1020,7 @@ def ask_the_program
       screen_in(url, home, project) do |screen|
         send_line(screen, "first question", "first-answer")
         screen.type("/")
-        screen.wait_for("Select model")
+        screen.wait_for("Choose the model to talk to")
         show_screen(screen, "the command list")
         screen.key(:esc)
         screen.key(:backspace)
@@ -1032,7 +1038,11 @@ def ask_the_program
         screen.key(:enter)
         screen.wait_for("second-answer")
         show_screen(screen, "sent again")
-        abort_unless(server.requests.last.json.fetch("messages").size == 1, "the old turn was sent again")
+        # tlruby's note of the date and the system goes ahead of what was typed.
+        spoken = server.requests.last.json.fetch("messages").reject do |message|
+          message["content"].to_s.start_with?("<tlruby-note>")
+        end
+        abort_unless(spoken.size == 1, "the old turn was sent again")
         search_earlier_input(screen)
         abort_unless(server.requests.size == 2, "what the search put in the box was sent")
       end
@@ -1750,7 +1760,12 @@ def show_windows_over_the_conversation
   Dir.mktmpdir("tlruby-proof") do |base|
     home, project = %w[home project].map { |name| File.join(base, name).tap { |path| Dir.mkdir(path) } }
     words = (1..300).map { |number| "word#{number}#{(number % 10).zero? ? "\n" : " "}" }
-    FakeLLM.run(FakeLLM.reply(FakeLLM.text_events(*words, "\nthe-end"), pause: 0.01)) do |url, _|
+    saved = FakeLLM.reply(FakeLLM.text_events("kept-answer"))
+    FakeLLM.run(saved, FakeLLM.reply(FakeLLM.text_events(*words, "\nthe-end"), pause: 0.01)) do |url, _|
+      env = FakeLLM.environment(url, home, { "TERM" => "xterm-256color" })
+      run_step("bundle", "exec", File.join(ROOT, "exe/tlruby"), "-p", "the old question",
+               env: env.merge("BUNDLE_GEMFILE" => File.join(ROOT, "Gemfile")), chdir: project,
+               expected_output: "kept-answer\n")
       screen_in(url, home, project) do |screen|
         send_line(screen, "count", "word3")
         send_line(screen, "/status", "Session id:")
@@ -1759,9 +1774,40 @@ def show_windows_over_the_conversation
         close_window(screen)
         abort_unless(!screen.text.include?("Session id:"), "/status stayed in the conversation")
         read_the_key_list(screen)
+        manage_saved_sessions(screen, home)
       end
     end
   end
+end
+
+# The list of sessions: the details in a window, a new name, and a delete that
+# asks first and moves the file to the trash.
+def manage_saved_sessions(screen, home)
+  send_line(screen, "/resume", "the old question")
+  screen.type("\e[B")
+  screen.wait_for(/→ .*the old question/)
+  screen.type("\x05")
+  screen.wait_for("Messages: 2")
+  screen.wait_for("╰")
+  show_screen(screen, "the details of a session, in a window over the list")
+  close_window(screen)
+  screen.type("\x12")
+  screen.wait_for("Rename session")
+  screen.type(" again\r")
+  screen.wait_for(/→ .*again/)
+  show_screen(screen, "renamed from the list")
+  screen.type("\x04")
+  screen.wait_for("→ No")
+  show_screen(screen, "the question before a delete starts at No")
+  screen.type("\e[B")
+  screen.wait_for("→ Yes")
+  screen.key(:enter)
+  screen.wait_for("Moved to")
+  show_screen(screen, "deleted: the file is in the trash")
+  trashed = Dir.glob(File.join(home, ".tlruby/agent/trash/*/*.jsonl"))
+  abort_unless(trashed.size == 1, "the deleted session is not in the trash")
+  screen.key(:esc)
+  screen.wait_gone("Ctrl+T transcript")
 end
 
 def read_the_key_list(screen)

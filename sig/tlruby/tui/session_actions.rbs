@@ -1,0 +1,13 @@
+module TLRuby
+  module TUI
+    class App
+      private
+
+      def delete_asked: (SessionBrowser browser, SessionBrowser::Delete wanted) -> void
+      def delete_session: (SessionBrowser browser, CLI::Live live, String path) -> void
+      def rename_asked: (SessionBrowser browser, SessionBrowser::Rename wanted) -> void
+      def name_session: (SessionBrowser browser, CLI::Live live, String path, String name) -> void
+      def open_here?: (String path) -> bool
+    end
+  end
+end
