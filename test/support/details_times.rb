@@ -30,20 +30,20 @@ totals = []
 steps = []
 12.times do
   longest = 0.0
+  shown = ""
   total = cpu do
-    browser.key(keys.actions("e", %i[ctrl]), nil)
-    while browser.busy?
+    card = browser.key(keys.actions("e", %i[ctrl]), nil)
+    while card.busy?
       longest = [longest, cpu do
-        browser.step
-        browser.rows
+        card.step
+        card.text
       end].max
     end
-    browser.rows
+    shown = card.text
   end
-  abort "no details" unless browser.rows.any? { |row| row.map(&:first).join.include?("Messages:") }
+  abort "no details" unless shown.include?("Messages:")
 
   totals << total
   steps << longest
-  browser.key(keys.actions("e", %i[ctrl]), nil)
 end
 puts JSON.generate("total" => totals, "step" => steps)

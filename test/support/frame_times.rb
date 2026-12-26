@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 # Usage: ruby -Ilib -Itest support/frame_times.rb (long_answer | many_messages | effects | long_input | banner
-#          | banner_large | theme_change | status_area | long_diff)
+#          | banner_large | theme_change | status_area | long_diff | long_window)
 # Times frames of the screen and prints what it saw as JSON. It is a process of
 # its own, so that no runtime type check is measured with the frames.
 
@@ -193,6 +193,29 @@ def status_area(_app)
                                  last: usage, cost: 0.42 })
   long_answer(TLRuby::TUI::App.new(cwd: "/tmp/project", model: MODEL, thinking: "high", motion: COLOUR,
                                    registry: kernel.registry))
+end
+
+# A window of 10,000 rows over a long conversation: what it costs to open, and
+# frames of it while it is scrolled through and while it stands.
+def long_window(app)
+  200.times { |number| converse(app, number) }
+  terminal = Ratatui::Terminal.test(120, 40)
+  app.draw(terminal)
+  behind = Array.new(100) { timed(FRAME_CLOCK) { app.draw(terminal) } }
+  text = (1..10_000).map { |number| "row #{number}. 한글 and words that fill a row of the window " * 2 }.join("\n")
+  opening = timed(FRAME_CLOCK) do
+    app.open_popup("Long", text)
+    app.draw(terminal)
+  end
+  times = Array.new(300) do |number|
+    key = number < 100 ? :page_down : :up
+    key = :end if number == 100
+    app.handle({ type: :key, key: key, modifiers: [], kind: :press })
+    timed(FRAME_CLOCK) { app.draw(terminal) }
+  end
+  app.handle({ type: :key, key: :end, modifiers: [], kind: :press })
+  app.draw(terminal)
+  { times: times, shown: (0...40).map { |row| terminal.line(row) }, behind: behind, opening: opening }
 end
 
 COLOUR = TLRuby::TUI::Motion.new({ "COLORTERM" => "truecolor" })

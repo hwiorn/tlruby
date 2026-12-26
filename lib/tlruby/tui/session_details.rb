@@ -15,18 +15,15 @@ require_relative "picker"
 
 module TLRuby
   module TUI
-    # What an opened entry of the list of sessions says, as rows.
+    # What the window over the list of sessions says of one of them.
     module SessionDetails
       MARKS = { "user" => ">", "assistant" => "<", "bashExecution" => "" }.freeze
 
-      def self.rows(report, now:, home:)
+      def self.lines(report, now:, home:)
         lines = fields(report, now, home).filter_map do |label, value|
           "#{"#{label}:".ljust(9)} #{Picker.line(value)}" if value
         end
         lines.concat(talk(report.last))
-        lines.map.with_index(1) do |line, number|
-          [[number == lines.size ? "  └ " : "  │ ", :dim], [line, :dim]]
-        end
       end
 
       def self.fields(report, now, home)
@@ -81,6 +78,44 @@ module TLRuby
       end
 
       private_class_method :fields, :talk, :stamp, :place, :times, :dollars
+
+      # The details of one session as the window that shows them reads them: a
+      # piece at a time, and again when the file changed.
+      class Card
+        CHANGED = "Changed on disk: read again"
+
+        # @dynamic title
+        attr_reader :title
+
+        # +now+ tells the time and the block reads the session anew.
+        def initialize(now:, home:, &read)
+          @title = "Session"
+          @now = now
+          @home = home
+          @read = read
+          @details = read.call
+          @changed = false
+        end
+
+        def busy? = !@details.done?
+
+        def step = @details.step
+
+        def text
+          reread if @details.done? && @details.changed?
+          return "Reading… #{@details.percent}%" if busy?
+
+          report = @details.report or return Picker.line(@details.error.to_s)
+          [*(CHANGED if @changed), *SessionDetails.lines(report, now: @now.call, home: @home)].join("\n")
+        end
+
+        private
+
+        def reread
+          @details = @read.call
+          @changed = true
+        end
+      end
     end
 
     # The whole talk of one saved session, to be read: a conversation of its own,
@@ -294,9 +329,10 @@ module TLRuby
     end
 
     # The list of saved sessions that /resume and -r open: which folders it
-    # lists and in which order, the entry that is opened and the transcript that
-    # is shown. It is state and rows only. Keys come as the actions bound to
-    # them and the text they type; reading is done by #step, one piece at a time.
+    # lists and in which order, and the transcript that is shown. It is state and
+    # rows only. Keys come as the actions bound to them and the text they type;
+    # reading is done by #step, one piece at a time. What is shown in a window
+    # over the list, and what is asked of a session, it gives back to the app.
     class SessionBrowser
       LOADED_AT_ONCE = 50
       # The actions that move in the list or search it.
@@ -310,6 +346,11 @@ module TLRuby
       KEY_NAMES = { "up" => "↑", "down" => "↓", "left" => "←", "right" => "→", "escape" => "Esc",
                     "pageUp" => "PgUp", "pageDown" => "PgDn" }.freeze
 
+      # A key asks to delete the session at +path+; +about+ says what it holds.
+      Delete = Data.define(:path, :title, :about)
+      # A key asks to name the session at +path+, whose name is +name+ now.
+      Rename = Data.define(:path, :name)
+
       # @dynamic picker
       attr_reader :picker
 
@@ -319,8 +360,11 @@ module TLRuby
       # free.
       # +woken+ is told of the list when pasted text leaves files to be read, so that
       # #step is called again; +slice+ is how long one step of a search reads.
+      # With +leaves+, the key that leaves the program leaves from this list, so
+      # its hint of delete names the other key.
       def initialize(source, effects:, keys:, current: nil, home: nil, clock: -> { Time.now }, free: nil, mouse: true,
-                     woken: nil, slice: Session::Search::SLICE)
+                     woken: nil, slice: Session::Search::SLICE, leaves: false)
+        @leaves = leaves
         @source = source
         @effects = effects
         @keys = keys
@@ -345,9 +389,6 @@ module TLRuby
         @list = nil #: Session::List?
         # The file to choose again once it is listed.
         @wanted = nil #: String?
-        # The entry that is opened, what is read of it, and the transcript.
-        @opened = nil #: String?
-        @details = nil #: Session::Details?
         @view = nil #: SessionView?
         @width = 80
         @height = 24
@@ -361,17 +402,12 @@ module TLRuby
       def full? = !@view.nil?
 
       # Whether #step has something to do.
-      def busy?
-        details = @details
-        !@list.nil? || (!details.nil? && !details.done?) || (@view&.busy? || false) || @finder.busy?
-      end
+      def busy? = !@list.nil? || (@view&.busy? || false) || @finder.busy?
 
       # One piece of the reading that waits: what the user looks at comes first.
       def step
         view = @view
-        details = @details
         if view&.busy? then view.step
-        elsif details && !details.done? then details.step
         elsif @list then load
         else search
         end
@@ -387,14 +423,38 @@ module TLRuby
       def copied(press, now, reason: nil) = @view&.conversation&.copied(press, now, reason: reason)
 
       # A key. :chosen and :cancelled as of a Picker, a Conversation::Request to
-      # be carried out, :handled, or nil for a key that is the program's.
+      # be carried out, the Card to show in a window, a Delete or a Rename that
+      # is asked for, :handled, or nil for a key that is the program's.
       def key(actions, typed)
         return if actions.include?("app.suspend")
 
         outcome = @view ? read_key(actions, typed) : list_key(actions, typed)
-        follow
         annotate
         outcome
+      end
+
+      # The session at +path+ is not there any more: the one after it is chosen,
+      # or the one before it.
+      def removed(path)
+        listed = @picker.items.map(&:value)
+        at = listed.index(path)
+        beside = at && (listed[at + 1] || (listed[at - 1] if at.positive?))
+        @items.reject! { |item| item.value == path }
+        @known.delete(path)
+        @picker.replace(@items)
+        @picker.select(beside) if beside
+        @moved = true
+        annotate
+      end
+
+      # A session was given another name: the list is read again, and it stays
+      # chosen.
+      def renamed = relist
+
+      # Says +text+ under the list.
+      def say(text)
+        @said = text
+        annotate
       end
 
       # Text that was pasted.
@@ -406,7 +466,6 @@ module TLRuby
           typed
           @picker.type(text)
         end
-        follow
         annotate
         @woken&.call(self) if @finder.busy?
       end
@@ -429,7 +488,7 @@ module TLRuby
 
         head = head_rows
         foot = @height >= 4 ? hints(list_keys, @height >= 8 ? 2 : 1) : Array.new
-        @picker.detail = excerpt_rows + detail_rows
+        @picker.detail = excerpt_rows
         @picker.resize(@width, @height - head.size - foot.size)
         [*head, *@picker.rows, *foot].first(@height)
       end
@@ -445,8 +504,10 @@ module TLRuby
       private
 
       def list_key(actions, typed)
-        return toggle if actions.include?("app.session.expand")
+        return card if actions.include?("app.session.expand")
         return show if actions.include?("app.session.transcript")
+        return delete_asked if delete?(actions)
+        return rename_asked if actions.include?("app.session.rename")
         return focus if actions.include?("tui.input.tab")
         return change if actions.intersect?(SIDEWAYS)
 
@@ -480,23 +541,44 @@ module TLRuby
         path = selected&.value.to_s
         return :chosen if File.file?(path)
 
-        @items.reject! { |item| item.value == path }
-        @known.delete(path)
-        @picker.replace(@items)
-        @said = "That session file no longer exists"
+        removed(path)
+        say("That session file no longer exists")
         :handled
       end
 
-      def toggle
-        path = selected&.value
+      def card
+        item = selected or return :handled
         @moved = true
-        if path.nil? || path == @opened
-          collapse
-        else
-          @opened = path
-          @details = read(path)
-        end
-        :handled
+        path = item.value
+        SessionDetails::Card.new(now: @clock, home: @home) { read(path) }
+      end
+
+      # The key of Pi that works only while nothing is searched for deletes too,
+      # as a search has no use for it then.
+      def delete?(actions)
+        return true if actions.include?("app.session.delete")
+
+        actions.include?("app.session.deleteNoninvasive") && !@picker.searched?
+      end
+
+      def delete_asked
+        item = selected or return :handled
+        @moved = true
+        Delete.new(path: item.value, title: item.title, about: about(@known.fetch(item.value)))
+      end
+
+      # What the question before a delete says of a session.
+      def about(info)
+        age = Session::List.age(info.modified, @clock.call)
+        folder = SessionDetails.folder(info.cwd, @home) if @everywhere
+        count = "#{info.messages} message#{"s" unless info.messages == 1}"
+        [folder, count, "last used #{age == "now" ? "just now" : "#{age} ago"}"].compact.join(" · ")
+      end
+
+      def rename_asked
+        item = selected or return :handled
+        @moved = true
+        Rename.new(path: item.value, name: @known[item.value]&.name.to_s)
       end
 
       def show
@@ -507,20 +589,6 @@ module TLRuby
 
       def read(path)
         Session::Details.new(path) { |provider, model, usage| @free&.call(provider, model, usage) || false }
-      end
-
-      def collapse
-        @opened = @details = nil
-      end
-
-      # Only the chosen entry stays opened, and what its file holds now is read
-      # when it has been written to.
-      def follow
-        opened = @opened or return
-        return collapse unless selected&.value == opened
-
-        details = @details
-        @details = read(opened) if details&.done? && details.changed?
       end
 
       def focus
@@ -540,7 +608,6 @@ module TLRuby
 
       def relist
         @wanted = selected&.value || @wanted
-        collapse
         @items = []
         @finder.reset
         @picker.replace(@items)
@@ -574,7 +641,6 @@ module TLRuby
         if @finder.step
           @picker.add([])
           hold
-          follow
         end
         annotate
       end
@@ -626,16 +692,6 @@ module TLRuby
         [[[around.map(&:first).join, :dim]]]
       end
 
-      def detail_rows
-        details = @details or return Array.new
-        return [[["  └ Reading… #{details.percent}%", :dim]]] unless details.done?
-
-        report = details.report
-        return [[["  └ #{Picker.line(details.error.to_s)}", :note]]] unless report
-
-        SessionDetails.rows(report, now: @clock.call, home: @home)
-      end
-
       # The row over the list that says which sessions it holds, on a screen
       # with room for it.
       def head_rows
@@ -683,6 +739,8 @@ module TLRuby
       def list_keys
         [hint("tui.select.confirm", "open"), hint("tui.select.cancel", "close"),
          hint("app.session.expand", "details"), hint("app.session.transcript", "transcript"),
+         hint("app.session.rename", "rename"),
+         hint(@leaves ? "app.session.deleteNoninvasive" : "app.session.delete", "delete"),
          hint("tui.input.tab", "#{pair("tui.editor.cursorLeft", "tui.editor.cursorRight", "")} folder, sort"),
          "#{pair("tui.select.up", "tui.select.down", "")} move"].compact
       end

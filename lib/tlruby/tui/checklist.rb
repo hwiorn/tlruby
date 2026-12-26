@@ -18,7 +18,7 @@ module TLRuby
       end
 
       # The values that are marked, in the order shown.
-      def marked = @choices.map { |_, value, _| value }.select { @marked[it] }
+      def marked = @choices.map { |_, value, _| value }.select { @marked[_1] }
 
       def type(text)
         item = @picker.selected

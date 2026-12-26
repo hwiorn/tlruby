@@ -22,7 +22,7 @@ class PiImportTest < Minitest::Test
     TLRuby::FolderImport.new(source: pi, target: target, kind: :pi, cwd: @cwd, **options)
   end
 
-  def reasons(report) = report.skipped.to_h { [it.name, it.reason] }
+  def reasons(report) = report.skipped.to_h { [_1.name, _1.reason] }
 
   def taken(report) = report.taken.map(&:name)
 
@@ -255,7 +255,7 @@ class PiImportTest < Minitest::Test
     assert_equal "m1", config.default_model
     assert_equal "review", read(".tlruby/agent/skills/review/SKILL.md")
     assert_equal SECRET, json(".tlruby/agent/auth.json").dig("anthropic", "key")
-    assert_empty Dir.glob("**/*", base: target).select { File.symlink?(File.join(target, it)) }
+    assert_empty Dir.glob("**/*", base: target).select { File.symlink?(File.join(target, _1)) }
   end
 
   def test_importing_twice_changes_nothing
@@ -375,7 +375,7 @@ class PiImportTest < Minitest::Test
 
     report = importer.import(%i[skills])
 
-    %w[skills/keys.md skills/a/everything].each { assert_includes reasons(report)[it], "settings, keys or sessions" }
+    %w[skills/keys.md skills/a/everything].each { assert_includes reasons(report)[_1], "settings, keys or sessions" }
     assert_equal %w[skills/a skills/a/SKILL.md], Dir.glob("skills/**/*", base: target).sort
   end
 
@@ -412,7 +412,7 @@ class PiImportTest < Minitest::Test
     report = importer.import(ALL)
 
     assert_equal before, snapshot(".pi")
-    %w[settings.json auth.json].each { assert_includes reasons(report)[it], "into the source" }
+    %w[settings.json auth.json].each { assert_includes reasons(report)[_1], "into the source" }
     assert_includes reasons(report)["skills/note.md"], "into the source"
   end
 
@@ -434,8 +434,8 @@ class PiImportTest < Minitest::Test
     report = importer.import(ALL)
 
     assert_equal %w[skills/ok skills/ok/SKILL.md], Dir.glob("{skills,prompts}/**/*", base: target).sort
-    assert_equal 3, report.skipped.count { it.reason.include?("control characters") }
-    report.lines.each { refute_match(/[\p{Cc}\p{Cf}]/, it) }
+    assert_equal 3, report.skipped.count { _1.reason.include?("control characters") }
+    report.lines.each { refute_match(/[\p{Cc}\p{Cf}]/, _1) }
   end
 
   def test_the_report_says_what_was_taken_and_why_the_rest_was_not
@@ -570,7 +570,7 @@ class PiImportTest < Minitest::Test
     report = importer.import([], sessions: :all)
 
     assert_equal ["aa"], listed.map(&:id)
-    assert_equal 4, report.skipped.count { it.reason == "not a session file" }
+    assert_equal 4, report.skipped.count { _1.reason == "not a session file" }
     refute_includes report.lines.join, SECRET
   end
 
@@ -581,7 +581,7 @@ class PiImportTest < Minitest::Test
 
     report = importer.import([], sessions: :all)
 
-    report.lines.each { refute_match(/[\p{Cc}\p{Cf}]/, it) }
+    report.lines.each { refute_match(/[\p{Cc}\p{Cf}]/, _1) }
     refute_match(/[[:cntrl:]]/, TLRuby::TUI::Picker.line(listed.first.title))
   end
 
@@ -618,7 +618,7 @@ class PiImportTest < Minitest::Test
 
     assert_predicate status, :success?, output
     rounds = output.lines.map(&:to_f)
-    puts "\ncounting 1,000 sessions, p95 of CPU ms in three rounds: #{rounds.map { it.round(1) }.join(', ')}"
+    puts "\ncounting 1,000 sessions, p95 of CPU ms in three rounds: #{rounds.map { _1.round(1) }.join(', ')}"
     assert_operator rounds.min, :<=, 500
   end
 
@@ -627,7 +627,7 @@ class PiImportTest < Minitest::Test
     in_pi("skills/.omnia-manifest", "{}")
     in_pi("prompts/.DS_Store", "x")
 
-    assert_equal ["skills/a"], importer.offer.parts.find { it.key == :skills }.names
+    assert_equal ["skills/a"], importer.offer.parts.find { _1.key == :skills }.names
 
     report = importer.import(%i[skills])
 
@@ -688,7 +688,7 @@ class PiImportTest < Minitest::Test
     report = importer.import(%i[keys])
 
     refute kept?("auth.json")
-    assert_empty offer.parts.find { it.key == :keys }&.names.to_a
+    assert_empty offer.parts.find { _1.key == :keys }&.names.to_a
     assert_includes reasons(report)["the login for anthropic"], "subscription"
     assert_includes reasons(report)["the key for other"], "subscription"
     refute_includes report.lines.join + offer.lines.join, SECRET
@@ -704,7 +704,7 @@ class PiImportTest < Minitest::Test
     assert_equal({ "anthropic" => api_key("sk-mine"), "extra" => { "type" => "oauth" }, "openai" => api_key("sk-pi2") },
                  keys_of_tlruby)
     assert_equal 0o600, File.stat(File.join(target, "auth.json")).mode & 0o777
-    %w[anthropic local].each { assert_includes reasons(report)["the key for #{it}"], "tlruby already has" }
+    %w[anthropic local].each { assert_includes reasons(report)["the key for #{_1}"], "tlruby already has" }
   end
 
   def test_a_key_got_by_a_command_is_copied_and_not_run
@@ -717,7 +717,7 @@ class PiImportTest < Minitest::Test
     assert_equal %w[anthropic openai], keys_of_tlruby.keys
     assert_equal "!touch #{ran}", keys_of_tlruby.dig("anthropic", "key")
     refute_path_exists ran
-    %w[local there].each { assert_includes reasons(report)["the key for #{it}"], "reads the source folder" }
+    %w[local there].each { assert_includes reasons(report)["the key for #{_1}"], "reads the source folder" }
   end
 
   def test_keys_written_in_models_json_go_to_auth_json_only_when_chosen
@@ -751,7 +751,7 @@ class PiImportTest < Minitest::Test
       full = File.join(target, name)
       refute_includes File.binread(full), SECRET, name if File.file?(full)
     end
-    refute importer.offer.parts.find { it.key == :keys }.chosen
+    refute importer.offer.parts.find { _1.key == :keys }.chosen
   end
 
   def test_a_broken_auth_file_is_named_without_its_content
@@ -800,6 +800,6 @@ class PiImportTest < Minitest::Test
 
     assert_includes report.lines, "Imported: API key for anthropic"
     assert_includes offer.lines.join("\n"), "API keys for anthropic"
-    report.lines.each { refute_match(/[\p{Cc}\p{Cf}]|sk-/, it) }
+    report.lines.each { refute_match(/[\p{Cc}\p{Cf}]|sk-/, _1) }
   end
 end

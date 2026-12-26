@@ -249,7 +249,8 @@ class KeybindingsTest < Minitest::Test
     box = InputBox.new(width: 100, height: 40, keys: keys)
     box.press("?")
 
-    shown = box.rows.map(&:strip).join(" ")
+    # The keys are in a window, whose rows wrap between its sides.
+    shown = box.rows.map { |row| row.strip.delete_prefix("│").delete_suffix("│").strip }.join(" ")
     ["ctrl+x undo", "enter send", "shift+enter, ctrl+j new line", "alt+enter send after this run",
      "ctrl+r search history", "ctrl+v paste an image or text", "? show these keys", "ctrl+c clear",
      "ctrl+l choose a model"].each { |entry| assert_includes shown, entry }
@@ -362,7 +363,7 @@ class WindowsKeybindingsTest < Minitest::Test
 
   Keys = TLRuby::TUI::Keybindings
 
-  def table(keys) = Keys::DEFAULTS.keys.to_h { [it, keys.keys(it)] }
+  def table(keys) = Keys::DEFAULTS.keys.to_h { [_1, keys.keys(_1)] }
 
   def test_windows_has_pis_windows_keys_for_every_action
     assert_equal Keys::DEFAULTS.merge(WINDOWS), table(Keys.new(env: {}, platform: :windows))
@@ -376,7 +377,7 @@ class WindowsKeybindingsTest < Minitest::Test
     linux = Keys.platform({}, host: "linux", release: "Linux version 6.1.0-generic")
     mac = Keys.platform({ "WSLENV" => "x" }, host: "darwin24", release: "")
 
-    [linux, mac].each { assert_equal Keys::DEFAULTS, table(Keys.new(env: {}, platform: it)) }
+    [linux, mac].each { assert_equal Keys::DEFAULTS, table(Keys.new(env: {}, platform: _1)) }
     assert_equal Keys::DEFAULTS, table(Keys.new)
   end
 

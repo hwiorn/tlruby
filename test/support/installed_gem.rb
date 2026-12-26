@@ -30,7 +30,7 @@ module InstalledGem
     end
   end
 
-  def self.files(folder) = Dir.glob("**/*", File::FNM_DOTMATCH, base: folder).select { File.file?(File.join(folder, it)) }
+  def self.files(folder) = Dir.glob("**/*", File::FNM_DOTMATCH, base: folder).select { File.file?(File.join(folder, _1)) }
 
   # The environment of a command run from the installed gem: nothing of this
   # process's but the search path, and +options+ for Ruby.

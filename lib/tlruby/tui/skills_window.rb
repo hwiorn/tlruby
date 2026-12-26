@@ -8,9 +8,10 @@ require_relative "picker"
 
 module TLRuby
   module TUI
-    # The /skills window: the list by source, the text of one skill, and the
-    # question before a delete. It answers to what the app asks of a list's
-    # picker, so the app holds it as one; all work on files is the manager's.
+    # The /skills window: the list by source. It answers to what the app asks of
+    # a list's picker, so the app holds it as one; the text of one skill and the
+    # question before a delete it gives to the app, which shows them in windows
+    # over it. All work on files is the manager's.
     class SkillsWindow
       HINT = "Space: on, name-only, user-only, off · Enter: read · d: delete · /: search · Esc: close"
       LABELS = { tlruby: "tlruby", project: "project", agents: ".agents", claude: "Claude",
@@ -22,6 +23,58 @@ module TLRuby
       # As much of a description as a row is given: more than any row holds.
       START = 300
 
+      # The question before a delete: what is asked, its choices with the safe
+      # one, and what is done with the answer.
+      Ask = Data.define(:title, :text, :choices, :safe, :answer)
+
+      # The text of one skill, as the window that shows it reads it: again when
+      # its file changed.
+      class Card
+        CHANGED = "Changed on disk: read again"
+        GONE = "This skill file no longer exists"
+
+        # @dynamic title
+        attr_reader :title
+
+        # +head+ is what is told before the text of the file at +path+, which the
+        # block reads.
+        def initialize(head, path, &read)
+          @title = "Skill"
+          @head = head
+          @path = path
+          @read = read
+          @stamp = stamp
+          @text = written([*head, *(@stamp ? read.call : [GONE])])
+        end
+
+        def busy? = false
+
+        def step = nil
+
+        # Put together when the file is read, not at each frame: it may be long.
+        def text
+          found = stamp
+          reread(found) unless found == @stamp
+          @text
+        end
+
+        private
+
+        def stamp
+          stat = File.stat(@path)
+          [stat.ino, stat.size, stat.mtime]
+        rescue SystemCallError
+          nil
+        end
+
+        def reread(found)
+          @stamp = found
+          @text = written(found ? [CHANGED, *@head, *@read.call] : [*@head, GONE])
+        end
+
+        def written(lines) = TUI.clean(lines.join("\n"))
+      end
+
       def initialize(manager)
         @manager = manager
         @query = +""
@@ -30,7 +83,6 @@ module TLRuby
         @message = ""
         @width = 80
         @height = 20
-        @offset = 0
         # The most rows the list and what is told under it took.
         @tallest = 0
         build(0)
@@ -42,7 +94,7 @@ module TLRuby
       def selected = nil
 
       def resize(width, height)
-        @wrapped = @header = nil unless width == @width
+        @header = nil unless width == @width
         @tallest = 0 unless width == @width && height == @height
         @width = width
         @height = height
@@ -50,29 +102,16 @@ module TLRuby
 
       # The window has a heading of its own, so that a change of state or of
       # message does not take a new picker.
-      def rows
-        return view_rows if @view
-
-        question = @question
-        return fitted(question, @height).rows if question
-
-        header + list_rows(@height - header.size)
-      end
+      def rows = header + list_rows(@height - header.size)
 
       def cursor
-        return if @view || @question
-
         column, row = @picker.cursor
         [column, row + header.size] if column && row
       end
 
       def type(text)
-        question = @question
-        return confirm(question.type(text)) if question
-        return :handled if @view
-
         if text == " " then cycle
-        elsif text == "d" && !@searching then ask
+        elsif text == "d" && !@searching then return ask
         elsif text == "/" && !@searching then @searching = true
         else search(text)
         end
@@ -80,14 +119,10 @@ module TLRuby
       end
 
       def perform(action)
-        question = @question
-        return confirm(question.perform(action)) if question
-        return scroll(action) if @view
-
         case action
-        when "tui.select.confirm" then open
+        when "tui.select.confirm" then return open
         when "tui.editor.deleteCharBackward" then erase
-        when "tui.editor.deleteCharForward" then ask
+        when "tui.editor.deleteCharForward" then return ask
         else
           hush unless action == "tui.select.cancel"
           return @picker.perform(action)
@@ -206,32 +241,21 @@ module TLRuby
       end
 
       def ask
-        current = entry or return
+        current = entry or return :handled
         removal = Fiber.blocking { @manager.removal(current) }
-        heading = "Move the skill #{current.name} to the trash?\n#{@manager.short(removal.target)}"
-        heading += "\nIt is tracked by git." if removal.tracked
-        # No comes first, so an Enter typed ahead deletes nothing.
-        @question = Picker.question(heading, [Picker::Item.new(value: false, title: "No", key: "n"),
-                                              Picker::Item.new(value: true, title: "Yes", key: "y")])
-        @removal = removal
+        text = "Move the skill #{current.name} to the trash?\n#{@manager.short(removal.target)}"
+        text += "\nIt is tracked by git." if removal.tracked
+        # The safe choice comes first, so an Enter typed ahead deletes nothing.
+        choices = [Picker::Item.new(value: false, title: "No", description: "Keep the skill"),
+                   Picker::Item.new(value: true, title: "Yes", description: "Move it to the trash")]
+        Ask.new(title: "Delete skill", text: text, choices: choices, safe: false,
+                answer: ->(yes) { delete(removal) if yes == true })
       rescue SkillManager::Refused => error
         say(error.message)
-      end
-
-      def confirm(outcome)
-        case outcome
-        when :chosen then answer(@question&.selected&.value == true)
-        when :cancelled then answer(false)
-        end
         :handled
       end
 
-      def answer(yes)
-        removal = @removal
-        @question = nil
-        @removal = nil
-        return unless yes && removal
-
+      def delete(removal)
         at = @picker.items.index { |item| item.equal?(@picker.selected) }.to_i
         say(Fiber.blocking { @manager.delete(removal) })
         # Every file was read again, so every row is made again.
@@ -241,43 +265,13 @@ module TLRuby
       end
 
       def open
-        current = entry or return
+        current = entry or return :handled
         skill = current.skill
         state = skill ? "#{label(skill.state)} · #{@manager.chars(current)} chars" : NO_STATE
         left = current.reason
         reason = left && @manager.short(left)
         head = [current.name, "#{LABELS.fetch(current.origin)} · #{state}", @manager.short(current.path), reason, ""]
-        @view = head.compact + Fiber.blocking { @manager.text(current) }
-        @wrapped = nil
-        @offset = 0
-      end
-
-      def scroll(action)
-        case action
-        when "tui.select.cancel" then @view = nil
-        when "tui.select.up" then @offset -= 1
-        when "tui.select.down" then @offset += 1
-        when "tui.select.pageUp" then @offset -= room
-        when "tui.select.pageDown" then @offset += room
-        end
-        :handled
-      end
-
-      def view_rows
-        all = lines
-        @offset = @offset.clamp(0, Cells.at_least(all.size - room, 0))
-        shown = all[@offset, room].to_a
-        footer = [["Esc: back · #{@offset + shown.size}/#{all.size}", :dim]] #: row
-        shown + [footer]
-      end
-
-      def room = Cells.at_least(@height - 1, 1)
-
-      def lines
-        @wrapped ||= @view.to_a.flat_map do |line|
-          wrapped = Cells.wrap([[TUI.clean(line), :text]], @width)
-          wrapped.empty? ? [[["", :text]]] : wrapped
-        end
+        Card.new(head.compact, current.path) { Fiber.blocking { @manager.text(current) } }
       end
 
       def search(text)

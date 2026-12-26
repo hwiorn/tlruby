@@ -41,6 +41,7 @@ class UnknownPriceTest < Minitest::Test
           screen.wait_for("holds 1200, cost #{told}", "the reply was not told of")
           ask(screen, "/usage")
           screen.wait_for("cache write 0 · #{reported}", "/usage did not say the cost")
+          close_window(screen)
           screen.key(:ctrl_d)
           assert_equal 0, left(screen)
         end

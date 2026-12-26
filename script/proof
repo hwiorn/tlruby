@@ -530,7 +530,8 @@ def edit_the_input_box
   require_relative "../test/support/pty_screen"
   Dir.mktmpdir("tlruby-proof") do |home|
     FileUtils.mkdir_p(File.join(home, ".tlruby", "agent"))
-    changed = JSON.generate("tui.editor.undo" => "ctrl+x", "tui.editor.fly" => "ctrl+t")
+    # Ctrl+X copies the last answer, so undo moves to Ctrl+Y and yank gives it up.
+    changed = JSON.generate("tui.editor.undo" => "ctrl+y", "tui.editor.yank" => [], "tui.editor.fly" => "ctrl+t")
     File.write(File.join(home, ".tlruby", "agent", "keybindings.json"), changed)
     puts "keybindings.json: #{changed}"
     FakeLLM.run(text: "받았어요") do |url, server|
@@ -541,14 +542,15 @@ def edit_the_input_box
         show_input(screen, "typed", ["안녕 세상"])
         screen.type("\x17")
         show_input(screen, "after ctrl+w", ["안녕"])
-        screen.type("\x18")
-        show_input(screen, "after ctrl+x, the undo key of the file", ["안녕 세상"])
+        screen.type("\x19")
+        show_input(screen, "after ctrl+y, the undo key of the file", ["안녕 세상"])
         screen.key(:enter)
         screen.wait_for("받았어요")
         screen.type("?")
         screen.wait_for("show these keys")
         puts "--- after ? in the empty input box"
         puts screen.lines.map(&:rstrip)
+        close_window(screen)
         screen.key(:ctrl_d)
         screen.wait_for("DONE")
         status = screen.output[/EXIT (\d+)/, 1]
@@ -745,6 +747,13 @@ end
 
 def show_screen(screen, what) = puts("--- #{what}", screen.lines.map(&:rstrip).reject(&:empty?))
 
+# Closes the window over the conversation, once the whole of it is there.
+def close_window(screen)
+  screen.wait_for("╰")
+  screen.key(:esc)
+  screen.wait_gone("╰")
+end
+
 # The list windows change the model, the session and the point of the
 # conversation, and the requests go where was chosen.
 def choose_in_windows
@@ -752,7 +761,7 @@ def choose_in_windows
   require_relative "../test/support/pty_screen"
   Dir.mktmpdir("tlruby-proof") do |base|
     home, project = %w[home project].map { |name| File.join(base, name).tap { |path| Dir.mkdir(path) } }
-    answers = %w[first-answer second-answer third-answer].map { FakeLLM.reply(FakeLLM.text_events(it)) }
+    answers = %w[first-answer second-answer third-answer].map { FakeLLM.reply(FakeLLM.text_events(_1)) }
     FakeLLM.run(*answers) do |url, server|
       screen_in(url, home, project) do |screen|
         send_line(screen, "first question", "first-answer")
@@ -822,7 +831,7 @@ def abort_unless(held, what) = (abort "script/proof: #{what}" unless held)
 
 # The colour of the dim rule over the input box, which tells the theme drawn.
 def rule_colour(screen)
-  row = screen.lines.index { it.start_with?("───") }
+  row = screen.lines.index { _1.start_with?("───") }
   row && screen.styled.fetch(row).first[1].fg
 end
 
@@ -838,12 +847,12 @@ end
 # The colour of the mark of the model in the status area, one of its two rows
 # at the bottom of the screen.
 def mark_colour(screen)
-  row = screen.lines.rindex { it.include?("◆") } or return
+  row = screen.lines.rindex { _1.include?("◆") } or return
   screen.styled.fetch(row)[screen.lines.fetch(row).index("◆")][1].fg
 end
 
 def heading_colour(screen)
-  row = screen.lines.index { it.include?("A heading") } or return
+  row = screen.lines.index { _1.include?("A heading") } or return
   screen.styled.fetch(row)[screen.lines.fetch(row).index("A")][1].fg
 end
 
@@ -864,7 +873,8 @@ def change_the_theme
         screen.type("\e[?997;1n")
         wait_for_theme(screen, "dark")
         puts "input box after the terminal's report: #{screen.input_lines.map(&:strip).inspect}"
-        send_line(screen, "/status", "Theme: system (dark, from the terminal's background)")
+        send_line(screen, "/status", "Theme: system (dark, as the terminal reports it)")
+        close_window(screen)
 
         send_line(screen, "/theme", "For a light background")
         screen.type("\e[B")
@@ -971,7 +981,7 @@ def scroll_and_search
   Dir.mktmpdir("tlruby-proof") do |base|
     home, project = %w[home project].map { |name| File.join(base, name).tap { |path| Dir.mkdir(path) } }
     rows = (1..60).map { |number| "row-#{number}\n" }.join
-    answers = [rows, "came-later"].map { FakeLLM.reply(FakeLLM.text_events(it)) }
+    answers = [rows, "came-later"].map { FakeLLM.reply(FakeLLM.text_events(_1)) }
     FakeLLM.run(*answers) do |url, _server|
       screen_in(url, home, project) do |screen|
         send_line(screen, "count", "row-60")
@@ -1000,19 +1010,21 @@ def ask_the_program
   require_relative "../test/support/pty_screen"
   Dir.mktmpdir("tlruby-proof") do |base|
     home, project = %w[home project].map { |name| File.join(base, name).tap { |path| Dir.mkdir(path) } }
-    answers = %w[first-answer second-answer].map { FakeLLM.reply(FakeLLM.text_events(it)) }
+    answers = %w[first-answer second-answer].map { FakeLLM.reply(FakeLLM.text_events(_1)) }
     FakeLLM.run(*answers) do |url, server|
       screen_in(url, home, project) do |screen|
         send_line(screen, "first question", "first-answer")
         screen.type("/")
-        screen.wait_for("Select model")
+        screen.wait_for("Choose the model to talk to")
         show_screen(screen, "the command list")
         screen.key(:esc)
         screen.key(:backspace)
         send_line(screen, "/usage", "Total: input")
         show_screen(screen, "/usage")
+        close_window(screen)
         send_line(screen, "/status", "Session file:")
         show_screen(screen, "/status")
+        close_window(screen)
         send_line(screen, "/rewind", "Files on disk are not changed.")
         show_screen(screen, "/rewind")
         screen.key(:enter)
@@ -1021,7 +1033,11 @@ def ask_the_program
         screen.key(:enter)
         screen.wait_for("second-answer")
         show_screen(screen, "sent again")
-        abort_unless(server.requests.last.json.fetch("messages").size == 1, "the old turn was sent again")
+        # tlruby's note of the date and the system goes ahead of what was typed.
+        spoken = server.requests.last.json.fetch("messages").reject do |message|
+          message["content"].to_s.start_with?("<tlruby-note>")
+        end
+        abort_unless(spoken.size == 1, "the old turn was sent again")
         search_earlier_input(screen)
         abort_unless(server.requests.size == 2, "what the search put in the box was sent")
       end
@@ -1065,7 +1081,7 @@ def copy_with_the_pointer
       PTYScreen.run([FakeLLM::EXE], env: settings, chdir: project) do |screen|
         screen.wait_for("───")
         send_line(screen, "say", "alpha beta gamma")
-        screen.wait_until("no copy button") { screen.lines.any? { it.include?("alpha beta gamma  ") } }
+        screen.wait_until("no copy button") { screen.lines.any? { _1.include?("alpha beta gamma  ") } }
         click_copy(screen, "alpha beta gamma")
         screen.wait_for("copied")
         show_screen(screen, "the button was pressed")
@@ -1082,14 +1098,14 @@ def copy_with_the_pointer
 end
 
 def click_copy(screen, beside)
-  row = screen.lines.index { it.include?(beside) && it.include?("copy") } or abort "script/proof: no copy button"
+  row = screen.lines.index { _1.include?(beside) && _1.include?("copy") } or abort "script/proof: no copy button"
   column = screen.lines[row].rindex("copy")
   screen.type("\e[<0;#{column + 1};#{row + 1}M")
   screen.type("\e[<0;#{column + 1};#{row + 1}m")
 end
 
 def drag_over(screen, word)
-  row = screen.lines.index { it.include?(word) }
+  row = screen.lines.index { _1.include?(word) }
   column = screen.lines[row].index(word)
   screen.type("\e[<0;#{column + 1};#{row + 1}M")
   screen.type("\e[<32;#{column + word.length};#{row + 1}M")
@@ -1185,7 +1201,7 @@ def import_from_pi
     File.write(File.join(pi, "settings.json"), JSON.generate(defaultModel: "claude-haiku-4-5"))
     File.write(File.join(pi, "auth.json"), JSON.generate(anthropic: { type: "api_key", key: "sk-proof-pi" }),
                perm: 0o600)
-    before = Dir.glob("**/*", base: pi).to_h { [it, File.binread(File.join(pi, it))] }
+    before = Dir.glob("**/*", base: pi).to_h { [_1, File.binread(File.join(pi, _1))] }
     FakeLLM.run(text: "네") do |url, server|
       env = FakeLLM.environment(url, home, { "TERM" => "xterm-256color" })
       PTYScreen.run([FakeLLM::EXE, "--import-pi"], env: env, chdir: project, rows: 30) do |screen|
@@ -1205,7 +1221,7 @@ def import_from_pi
       abort_unless(sent.json["model"] == "claude-haiku-4-5" && sent.headers["x-api-key"] == "sk-proof-pi",
                    "what was imported was not used")
     end
-    abort_unless(before == Dir.glob("**/*", base: pi).to_h { [it, File.binread(File.join(pi, it))] },
+    abort_unless(before == Dir.glob("**/*", base: pi).to_h { [_1, File.binread(File.join(pi, _1))] },
                  "Pi's folder changed")
   end
 end
@@ -1237,7 +1253,7 @@ def use_a_profile
         abort_unless(screen.restored? && screen.output.include?("tlruby --profile work --resume"),
                      "the command to reopen does not name the profile")
       end
-      kept = %w[agent profiles/work].map { Dir.glob(File.join(home, ".tlruby", it, "sessions", "*", "*")).size }
+      kept = %w[agent profiles/work].map { Dir.glob(File.join(home, ".tlruby", _1, "sessions", "*", "*")).size }
       puts "--- sessions of the default profile: #{kept[0]}, of work: #{kept[1]}; requests: #{server.requests.size}"
       abort_unless(kept == [0, 1], "the session is not in the profile")
     end
@@ -1262,7 +1278,7 @@ def paste_text_and_a_picture
       settings = FakeLLM.environment(url, home, env.merge("TERM" => "xterm-256color"))
       PTYScreen.run([FakeLLM::EXE], env: settings, chdir: project) do |screen|
         screen.wait_for("───")
-        screen.type("look at \e[200~#{(1..11).map { "line #{it}" }.join("\n")}\e[201~ and \x16")
+        screen.type("look at \e[200~#{(1..11).map { "line #{_1}" }.join("\n")}\e[201~ and \x16")
         screen.wait_until("the markers did not show") do
           screen.input_lines == ["look at [paste #1 +11 lines] and [image #1]"]
         end
@@ -1270,7 +1286,7 @@ def paste_text_and_a_picture
         screen.key(:enter)
         screen.wait_for("seen")
         sent = server.requests.last.json.fetch("messages").last.fetch("content")
-        puts "--- the model was sent #{sent.map { it["type"] }.join(" and ")}: #{sent.first["text"].lines.size} lines"
+        puts "--- the model was sent #{sent.map { _1["type"] }.join(" and ")}: #{sent.first["text"].lines.size} lines"
         abort_unless(sent.first["text"].include?("line 11 and [image #1]"), "the pasted text was not sent in full")
         abort_unless(sent.last["type"] == "image", "the picture was not sent")
         screen.key(:ctrl_d)
@@ -1491,7 +1507,7 @@ def read_the_installed_gem
     folder = InstalledGem.install(temporary)
     files = InstalledGem.files(folder)
     wanted = ["LICENSE", "NOTICE", "README.md", *Dir["docs/guide/*.md", base: ROOT].sort]
-    puts "#{File.basename(folder)}: #{files.size} files, among them", wanted.map { "  #{it}" }
+    puts "#{File.basename(folder)}: #{files.size} files, among them", wanted.map { "  #{_1}" }
     held = wanted.size > 3 && (wanted - files).empty?
     abort "script/proof: the gem lacks a notice or a page of the guide" unless held
 
@@ -1731,6 +1747,80 @@ def show_coloured_diffs
   end
 end
 
+# A window over the conversation: /status while the model answers, the list of
+# keys scrolled and searched, and nothing of either left in the conversation.
+def show_windows_over_the_conversation
+  exec("bundle", "exec", "ruby", __FILE__, "45", chdir: ROOT) unless defined?(Bundler)
+  require_relative "../test/support/pty_screen"
+  Dir.mktmpdir("tlruby-proof") do |base|
+    home, project = %w[home project].map { |name| File.join(base, name).tap { |path| Dir.mkdir(path) } }
+    words = (1..300).map { |number| "word#{number}#{(number % 10).zero? ? "\n" : " "}" }
+    saved = FakeLLM.reply(FakeLLM.text_events("kept-answer"))
+    FakeLLM.run(saved, FakeLLM.reply(FakeLLM.text_events(*words, "\nthe-end"), pause: 0.01)) do |url, _|
+      env = FakeLLM.environment(url, home, { "TERM" => "xterm-256color" })
+      run_step("bundle", "exec", File.join(ROOT, "exe/tlruby"), "-p", "the old question",
+               env: env.merge("BUNDLE_GEMFILE" => File.join(ROOT, "Gemfile")), chdir: project,
+               expected_output: "kept-answer\n")
+      screen_in(url, home, project) do |screen|
+        send_line(screen, "count", "word3")
+        send_line(screen, "/status", "Session id:")
+        screen.wait_for("the-end")
+        show_screen(screen, "/status over an answer that went on")
+        close_window(screen)
+        abort_unless(!screen.text.include?("Session id:"), "/status stayed in the conversation")
+        read_the_key_list(screen)
+        manage_saved_sessions(screen, home)
+      end
+    end
+  end
+end
+
+# The list of sessions: the details in a window, a new name, and a delete that
+# asks first and moves the file to the trash.
+def manage_saved_sessions(screen, home)
+  send_line(screen, "/resume", "the old question")
+  screen.type("\e[B")
+  screen.wait_for(/→ .*the old question/)
+  screen.type("\x05")
+  screen.wait_for("Messages: 2")
+  screen.wait_for("╰")
+  show_screen(screen, "the details of a session, in a window over the list")
+  close_window(screen)
+  screen.type("\x12")
+  screen.wait_for("Rename session")
+  screen.type(" again\r")
+  screen.wait_for(/→ .*again/)
+  show_screen(screen, "renamed from the list")
+  screen.type("\x04")
+  screen.wait_for("→ No")
+  show_screen(screen, "the question before a delete starts at No")
+  screen.type("\e[B")
+  screen.wait_for("→ Yes")
+  screen.key(:enter)
+  screen.wait_for("Moved to")
+  show_screen(screen, "deleted: the file is in the trash")
+  trashed = Dir.glob(File.join(home, ".tlruby/agent/trash/*/*.jsonl"))
+  abort_unless(trashed.size == 1, "the deleted session is not in the trash")
+  screen.key(:esc)
+  screen.wait_gone("Ctrl+T transcript")
+end
+
+def read_the_key_list(screen)
+  screen.type("?")
+  screen.wait_for("↓ more")
+  screen.type("\e[6~")
+  screen.wait_for("↑ more")
+  show_screen(screen, "the list of keys, one page down")
+  screen.type("\e[102;6u")
+  screen.type("suspend")
+  screen.wait_for("Find: suspend")
+  show_screen(screen, "searched in the window")
+  screen.key(:esc)
+  screen.wait_gone("Find:")
+  close_window(screen)
+  abort_unless(!screen.text.include?("Lists:"), "the keys stayed in the conversation")
+end
+
 # Messages typed while a command runs go to the model together, with one note
 # about the open items; "stop" leaves the list paused and nothing goes on until
 # the user says so.
@@ -1793,8 +1883,11 @@ def call_on_screen(home, project)
       show_screen(screen, "the start says how many names clash")
       screen.type("/status")
       screen.key(:enter)
+      screen.wait_for("↓ more")
+      screen.type("\e[F")
       screen.wait_for("run the skill deploy as /skill:deploy")
       show_screen(screen, "/status says how to call what lost the short name")
+      close_window(screen)
       screen.type("/deplo")
       screen.wait_for("(tlruby) Does deploy")
       screen.wait_for("prompt template · /deploy")
@@ -2024,6 +2117,7 @@ SCENES = {
   "42" => -> { show_coloured_diffs },
   "43" => -> { call_clashing_names },
   "44" => -> { install_with_npm },
+  "45" => -> { show_windows_over_the_conversation },
   "46" => -> { find_a_session_by_what_was_said },
   "47" => -> { run_the_release_of_a_tag }
 }.freeze

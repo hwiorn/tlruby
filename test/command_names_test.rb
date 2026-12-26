@@ -122,6 +122,7 @@ class CommandNamesTest < Minitest::Test
       ask(screen, "/status")
       screen.wait_for("Session id:", "the built-in command did not run")
       assert_empty server.requests
+      close_window(screen)
       ask(screen, "/prompt:status now")
       answered(screen, "one-done")
 
@@ -360,6 +361,7 @@ class CommandNamesTest < Minitest::Test
       ask(screen, "/status")
       screen.wait_for("Session id:", "the built-in command did not run")
       assert_empty server.requests
+      close_window(screen)
       # A command that takes no argument makes the line text, and it stays text.
       ask(screen, "/quit now")
       answered(screen, "one-done")

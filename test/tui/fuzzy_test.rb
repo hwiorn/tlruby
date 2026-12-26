@@ -383,7 +383,7 @@ class FuzzyHistoryTest < Minitest::Test
   def test_the_history_window_lists_matches_best_first_with_the_matched_letters_marked
     picker = window(["sort all the data", "git push", "git status"], "stat")
 
-    assert_equal ["→ git status", "  sort all the data"], listed(picker).map { read(it) }
+    assert_equal ["→ git status", "  sort all the data"], listed(picker).map { read(_1) }
     assert_equal "stat", marked(listed(picker).first)
     assert_equal "git status", picker.selected.value
   end
@@ -391,13 +391,13 @@ class FuzzyHistoryTest < Minitest::Test
   def test_before_anything_is_typed_every_earlier_input_is_listed_the_latest_first
     picker = window(["the latest", "the one before", "the first"])
 
-    assert_equal ["→ the latest", "  the one before", "  the first"], listed(picker).map { read(it) }
+    assert_equal ["→ the latest", "  the one before", "  the first"], listed(picker).map { read(_1) }
   end
 
   def test_an_input_of_several_lines_is_one_row_with_its_breaks_marked_and_comes_back_whole
     picker = window(["첫 줄\n둘째 줄\n\n넷째"], "둘")
 
-    assert_equal ["→ 첫 줄 ⏎ 둘째 줄 ⏎  ⏎ 넷째"], listed(picker).map { read(it) }
+    assert_equal ["→ 첫 줄 ⏎ 둘째 줄 ⏎  ⏎ 넷째"], listed(picker).map { read(_1) }
     assert_equal "둘", marked(listed(picker).first)
     assert_equal "첫 줄\n둘째 줄\n\n넷째", picker.selected.value
   end
@@ -433,7 +433,7 @@ class FuzzyHistoryTest < Minitest::Test
   def test_an_input_with_a_paste_is_listed_by_the_name_of_the_paste_and_comes_back_with_it
     with_screen do |screen, server|
       ready(screen)
-      screen.type("see \e[200~#{(1..11).map { "line #{it}" }.join("\n")}\e[201~")
+      screen.type("see \e[200~#{(1..11).map { "line #{_1}" }.join("\n")}\e[201~")
       input_shows(screen, "see [paste #1 +11 lines]")
       screen.key(:enter)
       answered(screen, "ok")

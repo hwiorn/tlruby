@@ -1,11 +1,10 @@
 # frozen_string_literal: true
 
-require "fileutils"
 require "json"
 require "open3"
-require "time"
 require_relative "settings_edit"
 require_relative "skills"
+require_relative "trash"
 
 module TLRuby
   # What /skills shows and does, apart from its drawing: the skills and what was
@@ -15,8 +14,6 @@ module TLRuby
   class SkillManager
     ORIGINS = Skills::ORIGINS
     KEY = SkillSettings::OVERRIDES
-    # Written beside what was moved to the trash.
-    NOTE = "from.json"
     CHANGED = "Skills changed: the model gets the new list with the next message, " \
               "and the prompt cache is made anew once."
 
@@ -70,8 +67,7 @@ module TLRuby
       @taken = taken
       @builtin = builtin
       @agent_dir = agent_dir
-      @rename = rename
-      @clock = clock
+      @trash = Trash.new(agent_dir, rename: rename, clock: clock, shown: ->(path) { short(path) })
       @user_settings = none
       reload
       # What the model has been told when this was opened.
@@ -89,7 +85,7 @@ module TLRuby
 
     def settings_path = File.join(@agent_dir, "settings.json")
 
-    def trash = File.join(@agent_dir, "trash")
+    def trash = @trash.folder
 
     def entries
       found = @skills.skills.map do |skill|
@@ -164,18 +160,11 @@ module TLRuby
       end
 
       check(name, target, removal.root)
-      folder = trash_folder(name)
-      kept = File.join(folder, File.basename(target))
-      begin
-        note = { "from" => target, "deleted" => @clock.call.iso8601 }
-        File.write(File.join(folder, NOTE), "#{JSON.pretty_generate(note)}\n")
-        move(target, kept)
-      rescue SystemCallError, Refused
-        FileUtils.remove_entry(folder, true) unless File.exist?(kept) || File.symlink?(kept)
-        raise
-      end
+      folder = @trash.take(target, name)
       reload
-      "Moved to #{short(folder)}; #{NOTE} there says where it came from."
+      "Moved to #{short(folder)}; #{Trash::NOTE} there says where it came from."
+    rescue Trash::Refused => error
+      raise Refused, error.message
     rescue SystemCallError => error
       raise Refused, "#{removal.entry.name} could not be moved (#{error.class})"
     end
@@ -276,72 +265,6 @@ module TLRuby
       status.success? == true && !output.empty?
     rescue SystemCallError
       false
-    end
-
-    # A folder of its own for each delete: <time>-<name>, with a number when
-    # that is there.
-    def trash_folder(name)
-      stamp = "#{@clock.call.strftime("%Y%m%d-%H%M%S")}-#{name.gsub(/[^\p{Alnum}._-]+/, "-")[0, 60]}"
-      FileUtils.mkdir_p(trash, mode: 0o700)
-      folder = File.join(trash, stamp)
-      number = 1
-      begin
-        Dir.mkdir(folder, 0o700)
-      rescue Errno::EEXIST
-        number += 1
-        folder = File.join(trash, "#{stamp}-#{number}")
-        retry
-      end
-      folder
-    end
-
-    # Across file systems: copied, compared, and only then removed.
-    def move(from, to)
-      @rename.call(from, to)
-    rescue Errno::EXDEV
-      begin
-        copy(from, to)
-        raise Refused, "the copy in the trash differs: nothing was removed" unless same?(from, to)
-      rescue SystemCallError, Refused
-        FileUtils.remove_entry(to, true)
-        raise
-      end
-      begin
-        FileUtils.remove_entry(from)
-      rescue SystemCallError => error
-        raise Refused, "#{short(from)} is copied to the trash but could not be removed (#{error.class})"
-      end
-    end
-
-    # A link is made again as a link; what it leads to is not read.
-    def copy(from, to)
-      stat = File.lstat(from)
-      if stat.symlink?
-        File.symlink(File.readlink(from), to)
-      elsif stat.directory?
-        Dir.mkdir(to, 0o700)
-        Dir.each_child(from) { |name| copy(File.join(from, name), File.join(to, name)) }
-        File.chmod(stat.mode & 0o7777, to)
-      elsif stat.file?
-        File.open(to, File::WRONLY | File::CREAT | File::EXCL, 0o600) { |file| IO.copy_stream(from, file) }
-        File.chmod(stat.mode & 0o7777, to)
-      else
-        raise Refused, "#{short(from)} is neither a file, a folder nor a link: nothing was removed"
-      end
-    end
-
-    def same?(one, other)
-      first = File.lstat(one)
-      return false unless first.ftype == File.lstat(other).ftype
-
-      case first.ftype
-      when "link" then File.readlink(one) == File.readlink(other)
-      when "directory"
-        names = Dir.children(one).sort
-        names == Dir.children(other).sort &&
-          names.all? { |name| same?(File.join(one, name), File.join(other, name)) }
-      else FileUtils.compare_file(one, other)
-      end
     end
   end
 end

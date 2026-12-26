@@ -9,7 +9,7 @@ require "support/held_screen"
 class ExitsEndToEndTest < Minitest::Test
   include HeldScreen
 
-  PASTED = (1..12).map { "pasted line #{it}" }.join("\n").freeze
+  PASTED = (1..12).map { "pasted line #{_1}" }.join("\n").freeze
   MARKER = "[paste #1 +12 lines]"
   # What is put in the run to wait, and what stands for it on the screen.
   FEATURES = { steering: "queued steer", follow_up: "queued follow", shell: "from-shell", paste: MARKER }.freeze
@@ -55,7 +55,7 @@ class ExitsEndToEndTest < Minitest::Test
     when :follow_up then queue(screen, FEATURES[feature], ALT_ENTER)
     when :shell
       send_line(screen, "!echo from-shell")
-      screen.wait_until("the command never ran") { screen.lines.count { it.include?("from-shell") } >= 2 }
+      screen.wait_until("the command never ran") { screen.lines.count { _1.include?("from-shell") } >= 2 }
     when :paste
       screen.type("\e[200~#{PASTED}\e[201~")
       input_shows(screen, MARKER)
@@ -83,9 +83,9 @@ class ExitsEndToEndTest < Minitest::Test
     screen.key(:enter)
   end
 
-  def forbid_writing(home) = saved(home).each_key { File.chmod(0o400, it) }
+  def forbid_writing(home) = saved(home).each_key { File.chmod(0o400, _1) }
 
-  def allow_writing(home) = saved(home).each_key { File.chmod(0o600, it) }
+  def allow_writing(home) = saved(home).each_key { File.chmod(0o600, _1) }
 
   # The box holds what waited, a shell line that ran holds nothing.
   def assert_back(screen, feature)
@@ -99,7 +99,7 @@ class ExitsEndToEndTest < Minitest::Test
     return unless feature == :shell
 
     records = saved(home).values.select { |lines| JSON.generate(lines).include?(mark) }
-    runs = records.first.count { it.dig("message", "role") == "bashExecution" }
+    runs = records.first.count { _1.dig("message", "role") == "bashExecution" }
     assert_equal 1, runs, "the command is not in its session once"
   end
 
@@ -168,7 +168,7 @@ class ExitsEndToEndTest < Minitest::Test
 
     assert_equal "go on", said(server.requests.last).last
     assert_recorded(home, feature)
-    ids = saved(home).values.flatten.filter_map { it["id"] }
+    ids = saved(home).values.flatten.filter_map { _1["id"] }
     assert_equal ids.uniq, ids, "a record was written twice"
   end
 

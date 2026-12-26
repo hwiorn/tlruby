@@ -75,7 +75,7 @@ module TLRuby
 
         name, modifiers = event.values_at(:key, :modifiers)
         # The keys of the lists in the conversation.
-        action = @keys.actions(name, modifiers).find { App::WINDOW_KEYS.include?(it) }
+        action = @keys.actions(name, modifiers).find { App::WINDOW_KEYS.include?(_1) }
         if action then window.perform(action)
         elsif name.is_a?(String) && (modifiers - [:shift]).empty? then window.type(name)
         end

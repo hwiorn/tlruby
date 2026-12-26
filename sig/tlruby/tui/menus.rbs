@@ -6,10 +6,9 @@ module TLRuby
         attr_reader choose: ^(untyped value) -> void # untyped: what an item of the list stands for
         attr_reader again: String?
         attr_reader left: (^() -> void)?
-        attr_reader quits: bool
         attr_reader moved: (^(untyped value) -> void)? # untyped: as above
 
-        def initialize: (Picker | SessionBrowser | SkillsWindow | TodoEditor | HooksWindow picker, ^(untyped value) -> void choose, String? again, (^() -> void)? left, bool quits, ?(^(untyped value) -> void)? moved) -> void # untyped: as above
+        def initialize: (Picker | SessionBrowser | SkillsWindow | TodoEditor | HooksWindow picker, ^(untyped value) -> void choose, String? again, (^() -> void)? left, ?(^(untyped value) -> void)? moved) -> void # untyped: as above
       end
 
       @browsing: SessionBrowser?
@@ -45,7 +44,7 @@ module TLRuby
       def close_menu: () -> void
       def leave_window: () -> void
       def open_history: () -> void
-      def choose: (Picker | SessionBrowser | SkillsWindow | TodoEditor | HooksWindow picker, ?again: String?, ?left: (^() -> void)?, ?quits: bool, ?moved: (^(untyped value) -> void)?) { (untyped value) -> void } -> void # untyped: what an item stands for
+      def choose: (Picker | SessionBrowser | SkillsWindow | TodoEditor | HooksWindow picker, ?again: String?, ?left: (^() -> void)?, ?moved: (^(untyped value) -> void)?) { (untyped value) -> void } -> void # untyped: what an item stands for
       def quit_from_window: () -> void
       def window_key: (Symbol | String name, Array[Symbol] modifiers, String? typed) -> void
       def chosen: (Window window) -> void

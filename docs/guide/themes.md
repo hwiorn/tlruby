@@ -21,7 +21,7 @@ row of the status area are filled.
 - The `theme` setting does the same as a choice in `/theme`. See
   [Settings](settings.md). A project cannot set it.
 
-A value in Pi's form `light-name/dark-name` counts as `system`.
+A value of the form `light-name/dark-name` counts as `system`.
 
 ## How `system` works
 
@@ -36,4 +36,4 @@ and on white.
 
 On Windows no change is reported.
 
-Themes of Pi, with colours of your own, are not supported.
+Themes with colours of your own are not supported.

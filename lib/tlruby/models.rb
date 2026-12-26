@@ -49,13 +49,13 @@ module TLRuby
       def providers = DEFAULTS.keys | @custom.names
 
       def models(provider)
-        @models[provider] ||= definitions(provider).map { Model.new(provider, it) }.freeze
+        @models[provider] ||= definitions(provider).map { Model.new(provider, _1) }.freeze
       end
 
-      def all = providers.flat_map { models(it) }
+      def all = providers.flat_map { models(_1) }
 
       # The models of the providers the block says have a key.
-      def available(&) = providers.select(&).flat_map { models(it) }
+      def available(&) = providers.select(&).flat_map { models(_1) }
 
       # The model that +provider+ is asked for under +id+. One that is not
       # listed, as one newer than the catalog, gets safe defaults and a note
@@ -63,7 +63,7 @@ module TLRuby
       def model(provider, id)
         return unless providers.include?(provider)
 
-        models(provider).find { it.id == id } || unlisted(provider, id)
+        models(provider).find { _1.id == id } || unlisted(provider, id)
       end
 
       def default_id(provider) = DEFAULTS[provider] || models(provider).first&.id
@@ -72,7 +72,7 @@ module TLRuby
       # hold "/" itself, so the longest one counts.
       def split(reference)
         lower = reference.downcase
-        provider = providers.select { lower.start_with?("#{it.downcase}/") }.max_by(&:length) or return
+        provider = providers.select { lower.start_with?("#{_1.downcase}/") }.max_by(&:length) or return
         id = reference.delete_prefix(reference[0, provider.length + 1].to_s)
         [provider, id] unless id.empty?
       end
@@ -81,14 +81,14 @@ module TLRuby
       # none, or several that nothing decides between. The block says which
       # providers can be used and is only asked when more than one serves it.
       def resolve(reference, &usable)
-        raw = all.select { it.id.casecmp?(reference) }
+        raw = all.select { _1.id.casecmp?(reference) }
         named = named_by(reference, raw)
         others = raw - [named]
         candidates = [named, *others].compact
         return candidates.take(1) if candidates.map(&:provider).uniq.size <= 1
         return [named] if named && usable&.call(named.provider)
 
-        usable_others = others.select { usable&.call(it.provider) }
+        usable_others = others.select { usable&.call(_1.provider) }
         return usable_others if usable_others.size == 1
 
         usable_others.empty? && named ? [named] : candidates
@@ -100,7 +100,7 @@ module TLRuby
         provider, id = split(reference)
         return unless provider && id
 
-        models(provider).find { it.id.casecmp?(id) } || raw.find { it.provider == provider }
+        models(provider).find { _1.id.casecmp?(id) } || raw.find { _1.provider == provider }
       end
 
       def definitions(provider)
@@ -133,8 +133,8 @@ module TLRuby
       # The default model's, with the smallest output limit of the provider's
       # models that think.
       def built_in_like(provider, like)
-        found = definitions(provider).find { it.fetch("id") == like } #: definition
-        smallest = built_in(provider).select { it.fetch("reasoning") }.map { it.fetch("maxTokens") }.min
+        found = definitions(provider).find { _1.fetch("id") == like } #: definition
+        smallest = built_in(provider).select { _1.fetch("reasoning") }.map { _1.fetch("maxTokens") }.min
         found.except("contextWindow", "cost").merge("maxTokens" => smallest)
       end
 

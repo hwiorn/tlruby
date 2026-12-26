@@ -573,7 +573,7 @@ module TLRuby
     # How the status area looks is no reason to stop either.
     def merge_status_area(value)
       @status_area, problems = Mods::StatusArea.options(value)
-      problems.each { warn(it) }
+      problems.each { warn(_1) }
     end
 
     # The files of other tools under the home folder are the user's to turn on.

@@ -403,10 +403,12 @@ class SessionSearchTest < Minitest::Test
     session("a", *talk("first", "a zebra"))
     session("b", *talk("second", "nothing"))
     list = search("zebra")
-    press(list, "e", :ctrl)
+    card = press(list, "e", :ctrl)
+    card.step while card.busy?
 
-    assert_includes shown(list), "Messages"
-    assert_includes shown(list), "a zebra"
+    assert_includes card.text, "Messages"
+    assert_includes card.text, "a zebra"
+    assert_includes shown(list), "> zebra", "the search was lost under the window"
     press(list, "t", :ctrl)
 
     assert_predicate list, :full?

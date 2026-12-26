@@ -116,6 +116,7 @@ class FirstStartTest < Minitest::Test
         screen.wait_gone("characters in every prompt")
         screen.type("?")
         screen.wait_for("undo", "no list of keys")
+        close_window(screen)
         ask(screen, "/quit")
         assert_equal 0, left(screen)
       end

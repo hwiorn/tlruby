@@ -55,11 +55,11 @@ module TLRuby
 
       def line_up(contents) = @lined.concat(contents)
 
-      def next_lined = @lined.shift.tap { go(it) }
+      def next_lined = @lined.shift.tap { go(_1) }
 
       def follow(waiting) = @follow_ups << waiting
 
-      def next_follow_up = @follow_ups.shift.tap { go(it) }
+      def next_follow_up = @follow_ups.shift.tap { go(_1) }
 
       # +content+ is what is on its way now, nil when nothing of it is left to
       # send. An empty one adds no message.
@@ -102,7 +102,7 @@ module TLRuby
           @steering.delete_at(at) if at
           content
         end
-        [*taken, *@follow_ups.slice!(0, @follow_ups.size)].map { as_typed(it) }
+        [*taken, *@follow_ups.slice!(0, @follow_ups.size)].map { as_typed(_1) }
       end
 
       # Takes back everything that has no record, in the order it would have
@@ -112,7 +112,7 @@ module TLRuby
         first = [@going, *@steering.map(&:first)].compact
         @going = nil
         @steering.clear
-        [*first, *@lined.slice!(0, @lined.size), *@follow_ups.slice!(0, @follow_ups.size)].map { as_typed(it) }
+        [*first, *@lined.slice!(0, @lined.size), *@follow_ups.slice!(0, @follow_ups.size)].map { as_typed(_1) }
       end
 
       # The marked text of +content+ where there is one, to go back to the box.
@@ -122,7 +122,7 @@ module TLRuby
       def rows
         said = [] #: Array[[String, String]]
         @steering.each { |_, marked| said << [STEERING, marked] }
-        @follow_ups.each { said << [FOLLOW_UP, @marks[it] || Waiting.words(it)] }
+        @follow_ups.each { said << [FOLLOW_UP, @marks[_1] || Waiting.words(_1)] }
         said.map { |label, text| [label, SkillCall.read(text)&.line || text] }
       end
 

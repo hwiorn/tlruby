@@ -194,7 +194,7 @@ module TLRuby
         profile = Profile.select(home: env["HOME"].to_s, env: env, option: args.profile, cwd: @cwd)
         raise Profile::Refused, profile.missing(screen: false) unless profile.exist?
 
-        profile.notices.each { @log.puts("warning: #{it}") }
+        profile.notices.each { @log.puts("warning: #{_1}") }
         profile
       end
 

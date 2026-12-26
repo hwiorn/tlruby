@@ -43,8 +43,8 @@ module TLRuby
         add("export", ExportCommand::DESCRIPTION, hint: "<path>") { |path| ExportCommand.run(path, @host) }
         plain("copy", "Copy the model's last answer to the clipboard") { copy }
         add("name", "Give this session a name, shown in the list of /resume") { |name| rename(name) }
-        plain("usage", "Show tokens, cost and how full the context is") { show(usage_report) }
-        plain("status", "Show version, model, session and context files") { show(status_report) }
+        plain("usage", "Show tokens, cost and how full the context is") { show("Usage", usage_report) }
+        plain("status", "Show version, model, session and context files") { show("Status", status_report) }
         plain("skills", "List the skills, switch them on or off, or delete them") { @host.open_skills }
         plain("hooks", "Show the hooks and where they come from") { @host.open_hooks }
         add("theme", "Choose the colours of the screen", hint: "<theme>",
@@ -185,7 +185,8 @@ module TLRuby
         name unless name.empty?
       end
 
-      def show(text) = (@host.notice(text) if text)
+      # In a window, so that it is no part of the conversation.
+      def show(title, text) = (@host.open_popup(title, text) if text)
 
       # What /usage shows: the tokens and cost of every model in the session
       # file, and how much of its window the conversation takes. All of it is in
