@@ -756,7 +756,8 @@
         },
         "blast_radius": {
           "command": "bin/check",
-          "expect_output": "CHECK OK"
+          "expect_output": "CHECK OK",
+          "timeout_secs": 1200
         },
         "wiring": {
           "command": "bin/test test/e2e/tui_test.rb",
@@ -805,7 +806,8 @@
         },
         "blast_radius": {
           "command": "bin/check",
-          "expect_output": "CHECK OK"
+          "expect_output": "CHECK OK",
+          "timeout_secs": 1200
         },
         "wiring": {
           "command": "bin/test test/e2e/tui_test.rb",
@@ -853,7 +855,8 @@
         },
         "blast_radius": {
           "command": "bin/check",
-          "expect_output": "CHECK OK"
+          "expect_output": "CHECK OK",
+          "timeout_secs": 1200
         },
         "wiring": {
           "command": "bin/test test/e2e/tui_test.rb",
@@ -954,7 +957,8 @@
         },
         "blast_radius": {
           "command": "bin/check",
-          "expect_output": "CHECK OK"
+          "expect_output": "CHECK OK",
+          "timeout_secs": 1200
         },
         "wiring": {
           "command": "bin/test test/e2e/tui_test.rb",
@@ -1004,7 +1008,8 @@
         },
         "blast_radius": {
           "command": "bin/check",
-          "expect_output": "CHECK OK"
+          "expect_output": "CHECK OK",
+          "timeout_secs": 1200
         },
         "wiring": {
           "command": "exe/tlruby --version",
@@ -1208,7 +1213,8 @@
         },
         "blast_radius": {
           "command": "bin/check",
-          "expect_output": "CHECK OK"
+          "expect_output": "CHECK OK",
+          "timeout_secs": 1200
         },
         "wiring": {
           "command": "bin/test test/e2e/tui_test.rb",
@@ -1273,7 +1279,8 @@
         },
         "blast_radius": {
           "command": "bin/check",
-          "expect_output": "CHECK OK"
+          "expect_output": "CHECK OK",
+          "timeout_secs": 1200
         },
         "wiring": {
           "command": "bin/test test/e2e/tui_test.rb",
@@ -1323,7 +1330,8 @@
         },
         "blast_radius": {
           "command": "bin/check",
-          "expect_output": "CHECK OK"
+          "expect_output": "CHECK OK",
+          "timeout_secs": 1200
         },
         "wiring": {
           "command": "bin/test test/e2e/tui_test.rb",
@@ -1373,7 +1381,8 @@
         },
         "blast_radius": {
           "command": "bin/check",
-          "expect_output": "CHECK OK"
+          "expect_output": "CHECK OK",
+          "timeout_secs": 1200
         },
         "wiring": {
           "command": "bin/test test/e2e/tui_test.rb",
@@ -1437,7 +1446,8 @@
         },
         "blast_radius": {
           "command": "bin/check",
-          "expect_output": "CHECK OK"
+          "expect_output": "CHECK OK",
+          "timeout_secs": 1200
         },
         "wiring": {
           "command": "bin/test test/e2e/tui_test.rb test/e2e/print_mode_test.rb",
@@ -1490,7 +1500,8 @@
         },
         "blast_radius": {
           "command": "bin/check",
-          "expect_output": "CHECK OK"
+          "expect_output": "CHECK OK",
+          "timeout_secs": 1200
         },
         "wiring": {
           "command": "bin/test test/e2e/tui_test.rb",
@@ -1543,7 +1554,8 @@
         },
         "blast_radius": {
           "command": "bin/check",
-          "expect_output": "CHECK OK"
+          "expect_output": "CHECK OK",
+          "timeout_secs": 1200
         },
         "wiring": {
           "command": "bin/test test/e2e/tui_test.rb",
@@ -1597,7 +1609,8 @@
         },
         "blast_radius": {
           "command": "bin/check",
-          "expect_output": "CHECK OK"
+          "expect_output": "CHECK OK",
+          "timeout_secs": 1200
         },
         "wiring": {
           "command": "bin/test test/e2e/tui_test.rb",
@@ -1651,7 +1664,8 @@
         },
         "blast_radius": {
           "command": "bin/check",
-          "expect_output": "CHECK OK"
+          "expect_output": "CHECK OK",
+          "timeout_secs": 1200
         },
         "wiring": {
           "command": "bin/test test/e2e/tui_test.rb",
@@ -1700,7 +1714,8 @@
         },
         "blast_radius": {
           "command": "bin/check",
-          "expect_output": "CHECK OK"
+          "expect_output": "CHECK OK",
+          "timeout_secs": 1200
         },
         "wiring": {
           "command": "bin/test test/e2e/tui_test.rb",
@@ -1760,7 +1775,8 @@
         },
         "blast_radius": {
           "command": "bin/check",
-          "expect_output": "CHECK OK"
+          "expect_output": "CHECK OK",
+          "timeout_secs": 1200
         },
         "wiring": {
           "command": "bin/test test/e2e/tui_test.rb",
@@ -1817,7 +1833,8 @@
         },
         "blast_radius": {
           "command": "bin/check",
-          "expect_output": "CHECK OK"
+          "expect_output": "CHECK OK",
+          "timeout_secs": 1200
         },
         "wiring": {
           "command": "bin/test test/e2e/tui_test.rb",
@@ -1878,7 +1895,8 @@
         },
         "blast_radius": {
           "command": "bin/check",
-          "expect_output": "CHECK OK"
+          "expect_output": "CHECK OK",
+          "timeout_secs": 1200
         },
         "wiring": {
           "command": "bin/test test/e2e/tui_test.rb test/e2e/print_mode_test.rb",
@@ -1931,7 +1949,8 @@
         },
         "blast_radius": {
           "command": "bin/check",
-          "expect_output": "CHECK OK"
+          "expect_output": "CHECK OK",
+          "timeout_secs": 1200
         },
         "wiring": {
           "command": "bin/test test/e2e/tui_test.rb",
@@ -1982,7 +2001,8 @@
         },
         "blast_radius": {
           "command": "bin/check",
-          "expect_output": "CHECK OK"
+          "expect_output": "CHECK OK",
+          "timeout_secs": 1200
         },
         "wiring": {
           "command": "bin/test test/e2e/tui_test.rb",
@@ -2041,7 +2061,8 @@
         },
         "blast_radius": {
           "command": "bin/check",
-          "expect_output": "CHECK OK"
+          "expect_output": "CHECK OK",
+          "timeout_secs": 1200
         },
         "wiring": {
           "command": "bin/test test/e2e/tui_test.rb",
@@ -2096,7 +2117,8 @@
         },
         "blast_radius": {
           "command": "bin/check",
-          "expect_output": "CHECK OK"
+          "expect_output": "CHECK OK",
+          "timeout_secs": 1200
         },
         "wiring": {
           "command": "bin/test test/e2e/export_test.rb",
@@ -2155,7 +2177,8 @@
         },
         "blast_radius": {
           "command": "bin/check",
-          "expect_output": "CHECK OK"
+          "expect_output": "CHECK OK",
+          "timeout_secs": 1200
         },
         "wiring": {
           "command": "bin/test test/e2e/steering_test.rb test/e2e/print_mode_test.rb",
@@ -2211,7 +2234,8 @@
         },
         "blast_radius": {
           "command": "bin/check",
-          "expect_output": "CHECK OK"
+          "expect_output": "CHECK OK",
+          "timeout_secs": 1200
         },
         "wiring": {
           "command": "bin/test test/e2e/builtin_skills_test.rb",
@@ -2268,7 +2292,8 @@
         },
         "blast_radius": {
           "command": "bin/check",
-          "expect_output": "CHECK OK"
+          "expect_output": "CHECK OK",
+          "timeout_secs": 1200
         },
         "wiring": {
           "command": "bin/test test/e2e/diff_view_test.rb",
@@ -2308,7 +2333,6 @@
         "lib/tlruby/tui/skills_screen.rb",
         "lib/tlruby/tui/completion.rb",
         "docs/guide/instructions-and-skills.md",
-        "docs/guide/differences-from-pi.md",
         "test/command_names_test.rb",
         "test/e2e/command_names_test.rb",
         "lib/tlruby/tui/picker.rb",
@@ -2330,7 +2354,8 @@
         },
         "blast_radius": {
           "command": "bin/check",
-          "expect_output": "CHECK OK"
+          "expect_output": "CHECK OK",
+          "timeout_secs": 1200
         },
         "wiring": {
           "command": "bin/test test/e2e/command_names_test.rb",
@@ -2382,7 +2407,8 @@
         },
         "blast_radius": {
           "command": "bin/check",
-          "expect_output": "CHECK OK"
+          "expect_output": "CHECK OK",
+          "timeout_secs": 1200
         },
         "wiring": {
           "command": "bin/test test/e2e/npm_test.rb",
@@ -2440,7 +2466,8 @@
         },
         "blast_radius": {
           "command": "bin/check",
-          "expect_output": "CHECK OK"
+          "expect_output": "CHECK OK",
+          "timeout_secs": 1200
         },
         "wiring": {
           "command": "bin/test test/e2e/popup_test.rb",
@@ -2491,7 +2518,8 @@
         },
         "blast_radius": {
           "command": "bin/check",
-          "expect_output": "CHECK OK"
+          "expect_output": "CHECK OK",
+          "timeout_secs": 1200
         },
         "wiring": {
           "command": "bin/test test/e2e/session_search_test.rb",
@@ -2548,7 +2576,8 @@
         },
         "blast_radius": {
           "command": "bin/check",
-          "expect_output": "CHECK OK"
+          "expect_output": "CHECK OK",
+          "timeout_secs": 1200
         },
         "wiring": {
           "command": "bin/test test/e2e/release_test.rb",
@@ -2556,6 +2585,117 @@
         },
         "direct_proof": {
           "command": "script/proof 47",
+          "expect_output": "PROOF OK"
+        }
+      }
+    },
+    {
+      "id": "48",
+      "title": "배너 끄기",
+      "acceptance": [
+        "--no-banner면 배너와 그 움직임이 없다",
+        "옵션이 없으면 지금과 같다"
+      ],
+      "depends_on": [
+        "21"
+      ],
+      "covers": [
+        "REQ-CLI-8"
+      ],
+      "layers": [
+        "user_contract",
+        "runtime_logic",
+        "wiring"
+      ],
+      "files": [
+        "lib/tlruby/cli/args.rb",
+        "lib/tlruby/cli.rb",
+        "lib/tlruby/tui/app.rb",
+        "lib/tlruby/tui/effect_slots.rb",
+        "lib/tlruby/tui/transcript.rb",
+        "docs/guide/usage.md",
+        "docs/guide/screen.md",
+        "test/tui/no_banner_test.rb",
+        "test/cli/args_test.rb"
+      ],
+      "readiness": [
+        {
+          "command": "bin/test test/tui/no_banner_test.rb",
+          "expect_exit": 1,
+          "expect_output": "unknown option"
+        }
+      ],
+      "verification": {
+        "boundary": {
+          "command": "bin/test test/tui/no_banner_test.rb",
+          "expect_output": "0 failures, 0 errors"
+        },
+        "blast_radius": {
+          "command": "bin/check",
+          "expect_output": "CHECK OK",
+          "timeout_secs": 1200
+        },
+        "wiring": {
+          "command": "bin/test test/cli/args_test.rb test/tui/app_test.rb",
+          "expect_output": "0 failures, 0 errors"
+        },
+        "direct_proof": {
+          "command": "script/proof 48",
+          "expect_output": "PROOF OK"
+        }
+      }
+    },
+    {
+      "id": "49",
+      "title": "맨 아래로",
+      "acceptance": [
+        "위로 올라가 있으면 맨 아래로 가는 표시가 늘 나온다",
+        "누르거나 키로 맨 아래로 간다"
+      ],
+      "depends_on": [
+        "15"
+      ],
+      "covers": [
+        "REQ-TUI-18"
+      ],
+      "layers": [
+        "user_contract",
+        "runtime_logic",
+        "wiring"
+      ],
+      "files": [
+        "lib/tlruby/tui/conversation.rb",
+        "lib/tlruby/tui/scrollback.rb",
+        "lib/tlruby/tui/mouse.rb",
+        "lib/tlruby/tui/menus.rb",
+        "lib/tlruby/tui/keybindings.rb",
+        "docs/guide/screen.md",
+        "test/tui/to_bottom_test.rb",
+        "test/tui/scrollback_test.rb"
+      ],
+      "readiness": [
+        {
+          "command": "bin/test test/tui/to_bottom_test.rb",
+          "expect_exit": 1,
+          "expect_output": "Bottom"
+        }
+      ],
+      "verification": {
+        "boundary": {
+          "command": "bin/test test/tui/to_bottom_test.rb",
+          "expect_output": "0 failures, 0 errors"
+        },
+        "blast_radius": {
+          "command": "bin/check",
+          "expect_output": "CHECK OK",
+          "timeout_secs": 1200
+        },
+        "wiring": {
+          "command": "bin/test test/cli/args_test.rb test/tui/app_test.rb",
+          "expect_output": "0 failures, 0 errors"
+        },
+        "direct_proof": {
+          "command": "script/proof 49",
           "expect_output": "PROOF OK"
         }
       }
