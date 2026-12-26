@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-require_relative "llm/message"
+require_relative "note"
 require_relative "session/entry"
 
 module TLRuby
@@ -115,8 +115,9 @@ module TLRuby
 
     # The list as a value: every operation answers a new one.
     class List
-      # @dynamic items, news, next_id
-      attr_reader :items, :news, :next_id
+      # +paused+ is why the work on the list stands still, nil while it goes on.
+      # @dynamic items, news, next_id, paused
+      attr_reader :items, :news, :next_id, :paused
 
       # The list a session recorded. A record is read from a file, so whatever
       # in it is not an item or a change is left out.
@@ -128,7 +129,14 @@ module TLRuby
         # An id is never given out again, whatever the record says is next.
         free = (items.map(&:id) + changes.map(&:id)).max.to_i + 1
         after = data["nextId"]
-        new(items: items, news: changes, next_id: after.is_a?(Integer) && after > free ? after : free)
+        new(items: items, news: changes, next_id: after.is_a?(Integer) && after > free ? after : free,
+            paused: reason(data["paused"]))
+      end
+
+      # A reason to stand still as it is kept, nil for none.
+      def self.reason(value)
+        text = Todo.clean(value)[0, MAX_TEXT].to_s if value.is_a?(String)
+        text unless text.nil? || text.empty?
       end
 
       def self.listed(value)
@@ -162,7 +170,8 @@ module TLRuby
 
       private_class_method :listed
 
-      def initialize(items: [], news: [], next_id: 1)
+      def initialize(items: [], news: [], next_id: 1, paused: nil)
+        @paused = paused
         @items = items.dup.freeze
         @news = news.dup.freeze
         @next_id = next_id
@@ -184,8 +193,9 @@ module TLRuby
       def signature = items.map { |item| [item.id, item.text, item.status] }
 
       # The model's write of the whole list. Answers the list and what the
-      # model has to be told about it.
-      def write(entries)
+      # model has to be told about it. A write without +paused+ takes the work
+      # up again.
+      def write(entries, paused: nil)
         rows, after = written(entries)
         only_one_started(rows)
         rows = merged(rows)
@@ -197,7 +207,8 @@ module TLRuby
         end
         dropped = open.reject { |item| removed?(item.id) || rows.any? { |row| row.id == item.id } }
         notes << "Removed while unfinished: #{Todo.lines(dropped, most: NAMED).join(', ')}" unless dropped.empty?
-        [changed(rows, [], next_id: after), notes]
+        still = List.reason(paused) if rows.any?(&:open?)
+        [List.new(items: rows, news: [], next_id: after, paused: still), notes]
       end
 
       def add(text)
@@ -276,11 +287,14 @@ module TLRuby
       def remaining
         return "" if open.empty?
 
-        ["Open to-do items:", *Todo.lines(open, most: NAMED).map { |line| "- #{line}" }].join("\n")
+        said = ["Open to-do items:", *Todo.lines(open, most: NAMED).map { |line| "- #{line}" }]
+        said << "The list is paused (#{paused}): do not go on with it until the user says so." if paused
+        said.join("\n")
       end
 
       def record
-        { "items" => items.map(&:record), "news" => news.map(&:record), "nextId" => next_id }
+        kept = { "items" => items.map(&:record), "news" => news.map(&:record), "nextId" => next_id }
+        paused ? kept.merge("paused" => paused) : kept
       end
 
       private
@@ -439,15 +453,18 @@ module TLRuby
         end
       end
 
-      def changed(items, news, next_id: @next_id) = List.new(items: items, news: news, next_id: next_id)
+      def changed(items, news, next_id: @next_id)
+        List.new(items: items, news: news, next_id: next_id, paused: paused)
+      end
     end
 
     # The message that tells the model about the list: a user message to the
     # model, recorded as a custom message of the session.
-    class Notice < LLM::UserMessage
+    class Notice < Note
+      KIND = Todo::KIND
       OPENING = "<todo-list>"
 
-      def self.about(*lines) = new(content: [OPENING, *lines, "</todo-list>"].join("\n"))
+      def self.about(*lines) = new(content: wrap(*lines, tag: "todo-list"))
 
       # Whether +content+ of a recorded message is such a notice, which a
       # screen shows otherwise than what the user typed.
@@ -494,10 +511,10 @@ module TLRuby
         -> { @watchers.delete(block) }
       end
 
-      def write(entries)
+      def write(entries, paused: nil)
         notes = [] #: Array[String]
         change do |list|
-          after, notes = list.write(entries)
+          after, notes = list.write(entries, paused: paused)
           after
         end
         notes
@@ -549,7 +566,7 @@ module TLRuby
       end
 
       def show(list)
-        @revision += 1 unless list.signature == @list.signature
+        @revision += 1 unless list.signature == @list.signature && list.paused == @list.paused
         @list = list
       end
 

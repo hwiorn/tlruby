@@ -192,6 +192,7 @@ module TLRuby
       def noted(record)
         content = record["content"]
         return say(:dim, "To-do: the model was told of the list") if TLRuby::Todo::Notice.notice?(content)
+        return if TLRuby::Note.note?(content)
 
         say(:note, text(content)) unless record["display"] == false
       end

@@ -5,6 +5,7 @@
 # Earendil Inc. See NOTICE.
 
 require_relative "../llm/message"
+require_relative "../note"
 require_relative "projection"
 require_relative "tokens"
 
@@ -38,9 +39,22 @@ module TLRuby
         end
         # Entries that say nothing, such as a model change, stay with what follows.
         cut -= 1 while cut > from && items.fetch(cut - 1).messages.empty? && !items.fetch(cut - 1).compaction?
-        return Found.new(first: cut, turn_start: nil) if starts_turn?(items.fetch(cut))
+        placed(items, from, cut)
+      end
 
-        Found.new(first: cut, turn_start: cut.downto(from).find { |index| starts_turn?(items.fetch(index)) })
+      # The program's notes start no turn. Those just before a user's message,
+      # such as the facts of the session, belong to its turn.
+      def self.placed(items, from, cut)
+        cut += 1 while noted?(items.fetch(cut)) && cut + 1 < items.size && starts_turn?(items.fetch(cut + 1))
+        start = cut.downto(from).find { |index| starts_turn?(items.fetch(index)) }
+        return Found.new(first: with_notes(items, from, cut), turn_start: nil) if start == cut
+
+        Found.new(first: cut, turn_start: start && with_notes(items, from, start))
+      end
+
+      def self.with_notes(items, from, at)
+        at -= 1 while at > from && noted?(items.fetch(at - 1))
+        at
       end
 
       def self.points(items, from)
@@ -87,9 +101,16 @@ module TLRuby
 
       def self.omitted?(item) = item.messages.empty? && Projection.visible?(item.entry)
 
-      def self.starts_turn?(item) = !item.compaction? && item.messages.any?(LLM::UserMessage)
+      def self.starts_turn?(item) = !item.compaction? && item.messages.any?(LLM::UserMessage) && !noted?(item)
 
-      private_class_method :points, :between_call_and_result, :omitted_attempt_after?, :omitted?, :starts_turn?
+      def self.noted?(item)
+        item.messages.any? do |message|
+          message.is_a?(LLM::UserMessage) && message.content.to_s.start_with?("<#{Note::TAG}>\n")
+        end
+      end
+
+      private_class_method :points, :between_call_and_result, :omitted_attempt_after?, :omitted?, :starts_turn?,
+                           :noted?, :placed, :with_notes
     end
   end
 end

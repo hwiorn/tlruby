@@ -12,6 +12,7 @@ require_relative "events"
 require_relative "../llm/limit"
 require_relative "../llm/message"
 require_relative "compactor"
+require_relative "notes"
 require_relative "todo_guard"
 require_relative "../llm/overflow"
 require_relative "../llm/prefix_guard"
@@ -78,8 +79,10 @@ module TLRuby
                      guard: LLM::PrefixGuard.new, record: nil, notice: nil, system_prompt: nil, thinking: nil,
                      clock: -> { Process.clock_gettime(Process::CLOCK_MONOTONIC) },
                      retries: LLM::Retry.new, context_window: nil, on_overflow: nil, spec: nil, compactor: nil,
-                     todo: nil, gate: nil, keep_pause: nil, events: PiHooks.none)
+                     todo: nil, gate: nil, keep_pause: nil, events: PiHooks.none, notes: nil)
         @todo = todo
+        # What tlruby says to the model besides the to-do list's own notices.
+        @notes = notes || Notes.new(pipeline: pipeline, todo: todo)
         @compactor = compactor
         # Where in the messages those of the run begin, after those of it that
         # a summary replaced.
@@ -149,6 +152,7 @@ module TLRuby
 
       # A message while a limit is waited out goes out at once, after what was
       # stopped.
+      # Waits for the next request, which takes all that waits, in this order.
       def steer(message)
         @steered += 1
         @steering << message
@@ -245,23 +249,33 @@ module TLRuby
         end
 
         emit.call(Event.new(type: "turn_start"))
-        [*prompts, *added].each { |prompt| add(prompt, emit) }
+        [*@notes.before(prompts), *prompts, *added].each { |prompt| add(prompt, emit) }
         # A new message is sent even when a summary for it freed too little.
         tell(make_room(signal, emit))
         return stop_at_summary(emit) if @summary_stop
 
-        pending = @steering.shift(1)
+        # What is to go with the next request besides what was typed into the
+        # run: a follow-up or the to-do reminder.
+        pending = [] #: Array[LLM::UserMessage]
+        begun = prompts
         opening = true
         loop do
           # A run that goes on after a finished answer has nothing to ask.
           more = !(opening && prompts.empty? && answered?)
-          while more || !pending.empty?
+          while more || !pending.empty? || typed?(signal)
             emit.call(Event.new(type: "turn_start")) unless opening
             @open = true
-            prompted = opening ? !prompts.empty? : pending.any? { |message| !message.is_a?(Todo::Notice) }
+            # All that was typed goes together, in the order typed. A cancelled
+            # run sends nothing more, so what waits stays queued.
+            typed = typed?(signal) ? unqueue : [] #: Array[LLM::UserMessage]
+            taken = [*pending, *typed]
+            prompted = opening ? !prompts.empty? : taken.any? { |message| !message.is_a?(Note) }
             opening = false
-            pending.each { |message| add(message, emit) }
+            pending = []
+            taken.each { |message| add(message, emit, midway: true) }
             tell_news(emit)
+            note_behind([*begun, *taken], emit, midway: !typed.empty?)
+            begun = []
             reply, stopped = settle_within_window(signal, emit)
             if stopped || %w[error aborted].include?(reply.stop_reason)
               emit.call(Event.new(type: "turn_end", message: reply, tool_results: []))
@@ -277,24 +291,15 @@ module TLRuby
             delivered = deliver(calls, results, warning, emit)
             emit.call(Event.new(type: "turn_end", message: reply, tool_results: delivered))
             more = !calls.empty?
-            # A cancelled run sends nothing more, so what waits stays queued.
-            pending = signal&.aborted? ? [] : @steering.shift(1)
-            queued = !pending.empty? || !@follow_ups.empty?
-            if judge(reply, said, signal, prompted: prompted, queued: queued).stops?
-              # What waits stays queued for a later run.
-              @steering.unshift(*pending)
-              return finish(emit)
-            end
+            queued = typed?(signal) || !@follow_ups.empty?
+            return finish(emit) if judge(reply, said, signal, prompted: prompted, queued: queued).stops?
 
             full = make_room(signal, emit)
-            if @summary_stop
-              @steering.unshift(*pending)
-              return stop_at_summary(emit)
-            end
+            return stop_at_summary(emit) if @summary_stop
             next unless full
 
             # What the user queued is sent; the run does not go on by itself.
-            if more && pending.empty?
+            if more && !typed?(signal)
               conclude(Verdict.new(:blocked, halt_with(full)))
               return finish(emit)
             end
@@ -306,6 +311,13 @@ module TLRuby
         end
         nothing_to_ask if opening
         finish(emit)
+      end
+
+      def typed?(signal) = !signal&.aborted? && !@steering.empty?
+
+      def note_behind(messages, emit, midway:)
+        note = @notes.behind(messages, @messages, midway: midway)
+        add(note, emit) if note
       end
 
       # Whether the conversation ends with a finished answer, as after a summary
@@ -685,7 +697,11 @@ module TLRuby
         keep(pause)
         stopped = await(resets_at, model, steered, signal, emit)
         # Typed during the wait for a summary, it stays queued until the next turn.
-        @steering.shift(1).each { |message| add(message, emit) } if !summary && !stopped && @steered != steered
+        if !summary && !stopped && @steered != steered
+          typed = unqueue
+          typed.each { |message| add(message, emit, midway: true) }
+          note_behind(typed, emit, midway: true)
+        end
         stopped
       end
 
@@ -819,10 +835,10 @@ module TLRuby
         tell(@guard.answered(reply.usage)) if reported
       end
 
-      def add(message, emit)
-        if message.is_a?(LLM::UserMessage) && !message.is_a?(Todo::Notice)
+      def add(message, emit, midway: false)
+        if message.is_a?(LLM::UserMessage) && !message.is_a?(Note)
           @compactor&.prompted
-          @todo&.prompted
+          @todo&.prompted(midway: midway)
         end
         emit.call(Event.new(type: "message_start", message: message))
         message = @events.message_end(message)
@@ -859,12 +875,14 @@ module TLRuby
         end
       end
 
-      # Adds the results to the conversation. A warning goes into the last one
-      # before that is ever sent, so nothing sent before changes.
+      # Adds the results to the conversation. A warning goes into the last one,
+      # and advice under a failed one, before they are ever sent, so nothing
+      # sent before changes.
       def deliver(calls, results, warning, emit)
         calls.each_with_index.map do |call, index|
-          message = result_message(call, results.fetch(index), (warning if index == calls.size - 1))
-          add(message, emit) #: LLM::ToolResultMessage
+          result = results.fetch(index)
+          said = [@notes.advice(call, result, @messages), (warning if index == calls.size - 1)].compact
+          add(result_message(call, result, said), emit) #: LLM::ToolResultMessage
         end
       end
 
@@ -945,9 +963,8 @@ module TLRuby
                             result: result, is_error: result.is_error, duration_ms: duration))
       end
 
-      def result_message(call, result, warning)
-        content = result.content
-        content = [*content, LLM::Text.new(warning)] if warning
+      def result_message(call, result, said)
+        content = [*result.content, *said.map { |text| LLM::Text.new(text) }]
         LLM::ToolResultMessage.new(tool_call_id: call.id, tool_name: call.name, content: content,
                                    is_error: result.is_error, details: result.details)
       end

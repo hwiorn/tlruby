@@ -449,7 +449,7 @@ class ImageTest < Minitest::Test
 
       assert_equal [0, "ok\n", ""], seen.values_at("status", "out", "err")
       assert_equal "<file name=\"#{File.realpath(@dir)}/huge.png\">#{TOO_LARGE}</file>\nlook",
-                   server.requests.fetch(0).json.dig("messages", 0, "content", 0, "text")
+                   server.requests.fetch(0).spoken.dig("messages", 0, "content", 0, "text")
       assert_operator seen["grown"], :<, 128 * 1024 * 1024, "the file was taken into memory"
     end
   end

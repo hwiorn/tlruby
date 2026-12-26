@@ -1,0 +1,16 @@
+module TLRuby
+  # What tlruby itself says to the model. It is a user message to the model and
+  # a custom message in the session.
+  class Note < LLM::UserMessage
+    KIND: String
+    TAG: String
+    OPENINGS: Array[String]
+    AFTER_SUMMARY: String
+
+    def self.wrap: (*String lines, ?tag: String) -> String
+    def self.about: (*String lines) -> Note
+    def self.note?: (LLM::json | Array[LLM::input] content) -> bool
+
+    def entry: () -> Hash[String, LLM::json]
+  end
+end

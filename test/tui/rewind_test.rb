@@ -37,7 +37,7 @@ class RewindTest < Minitest::Test
   end
 
   def messages(request)
-    request.json.fetch("messages").map do |message|
+    request.spoken.fetch("messages").map do |message|
       content = message.fetch("content")
       content.is_a?(String) ? content : content.filter_map { |block| block["text"] }.join
     end
