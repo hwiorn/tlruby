@@ -207,7 +207,9 @@ module TLRuby
         @summarizing = false
         # The "/" names of skills and templates, see skills_screen.rb.
         @offered = [] #: Array[^() -> void]
-        @shadowed = [] #: Array[String]
+        @shadowed = [] #: Array[CommandNames::Clash]
+        @first_run = nil #: CLI::FirstRun?
+        @unrecorded = [] #: Array[CLI::FirstRun]
         @running = @retrying = @dirty = @typed = @writing = false
         @retried = nil #: Agent::Event?
         @retry_due = 0.0
@@ -266,6 +268,7 @@ module TLRuby
         greet if history.empty?
         # The instruction files that went into the system prompt.
         notice(context, :dim) if context
+        @first_run = first_run
         offer_resources
         @history.load(session.branch)
         status = 0
@@ -392,6 +395,7 @@ module TLRuby
         session_view&.tick(began)
         reveal_paced(began)
         terminal.draw(synchronized: true) { |frame| holding_notices { render(frame, began) } }
+        record_clashes
         tell_terminal(began)
         @shown = began
         @drawn = now

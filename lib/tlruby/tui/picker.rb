@@ -96,6 +96,15 @@ module TLRuby
 
       def selected = @matches[@selected]&.first
 
+      # Whether the chosen item's row, as wide as the list is now, ends with the
+      # whole of +text+.
+      def said?(text)
+        item, found = @matches[@selected]
+        return false unless item && !text.strip.empty?
+
+        row(item, found, true).map(&:first).join.end_with?(Picker.line(text))
+      end
+
       # Takes in more items, keeping the one that is chosen.
       def add(items)
         kept = selected

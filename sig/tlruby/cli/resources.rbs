@@ -18,6 +18,7 @@ module TLRuby
                        agent_dir: String?) -> void
       def open: (screen: boolish) -> Array[String]
       def skills_off?: () -> bool
+      def project?: (String path) -> bool
       def answer: (bool yes) -> Array[String]
       def expand: (String line, ?taken: ^(String) -> boolish) { (String message) -> void } -> String?
       def taken: () -> (^(String) -> bool)
@@ -27,6 +28,7 @@ module TLRuby
       private
 
       def trust: () -> ProjectTrust
+      def project_places: () -> Array[String]
       def unused: (ProjectTrust::Answer answer) -> Array[String]
       def load: (bool trusted) -> Array[String]
       def nothing_of_the_project?: () -> bool

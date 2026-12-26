@@ -19,12 +19,18 @@ module TLRuby
     PROMPT = "/prompt:"
     OWN = "/tlruby:"
 
+    # What is said of one clash of names, the file it is about, and whether that
+    # file took the name of a built-in command.
+    Clash = Data.define(:text, :path, :replaces)
+
     # Whether +name+ reads as a long name, which no short one may.
     def self.long?(name) = [SKILL, PROMPT, OWN].any? { |prefix| name.start_with?(prefix.delete_prefix("/")) }
 
     # What to say of the built-in command +name+ that the file at +path+
     # replaced.
-    def self.replaced(name, path) = "/#{name} is now #{path}; the built-in one is #{OWN}#{name}"
+    def self.replaced(name, path)
+      Clash.new(text: "/#{name} is now #{path}; the built-in one is #{OWN}#{name}", path: path, replaces: true)
+    end
 
     # The name among +names+ with a space in it that +text+ calls after
     # +prefix+, the longest first; +ends+ is what may follow it.
@@ -36,13 +42,14 @@ module TLRuby
       found.max_by(&:length)
     end
 
-    # What to say of the +kind+ called +name+ that "/name" does not run, nil
-    # where it does. +taken+ says whether another command has the name.
-    def self.note(kind, prefix, name, taken)
+    # What to say of the +kind+ called +name+, from the file at +path+, that
+    # "/name" does not run, nil where it does. +taken+ says whether another
+    # command has the name.
+    def self.note(kind, prefix, name, path, taken)
       why = if !name.match?(NAME) then "a name with a space has no /#{name}"
             elsif long?(name) || taken.call(name) then "/#{name} is another command"
             end
-      why && "#{why}: run the #{kind} #{name} as #{prefix}#{name}"
+      why && Clash.new(text: "#{why}: run the #{kind} #{name} as #{prefix}#{name}", path: path, replaces: false)
     end
   end
 end

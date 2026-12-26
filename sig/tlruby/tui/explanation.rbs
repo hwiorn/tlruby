@@ -16,7 +16,7 @@ module TLRuby
       READ: Integer
       NONE: String
 
-      def self.rows: (About about, Integer width) -> Array[Array[Cells::run]]
+      def self.rows: (About about, Integer width, ?said: bool) -> Array[Array[Cells::run]]
 
       private
 

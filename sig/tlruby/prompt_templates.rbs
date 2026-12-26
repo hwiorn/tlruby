@@ -64,7 +64,7 @@ module TLRuby
     def find: (String name) -> Template?
     def called: (String text, ?taken: (^(String) -> boolish)?) -> [Template, String]?
     def expand: (String text, ?taken: (^(String) -> boolish)?) -> String
-    def shadowed: (taken: ^(String) -> boolish) -> Array[String]
+    def shadowed: (taken: ^(String) -> boolish) -> Array[CommandNames::Clash]
 
     private
 

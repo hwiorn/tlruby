@@ -238,7 +238,7 @@ module TLRuby
          "API key: #{about.key_source || "unknown"}", "Folder: #{about.folder}", @host.theme_report,
          "Session name: #{session_name || "none"}", "Session id: #{session.id}",
          "Session file: #{session.path || "not saved"}",
-         about.instructions || "Context files: none", about.skills].compact.join("\n")
+         about.instructions || "Context files: none", about.skills, @host.clash_report].compact.join("\n")
       end
 
       def grouped(number) = number.to_s.reverse.scan(/\d{1,3}/).join(",").reverse

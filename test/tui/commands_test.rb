@@ -207,6 +207,49 @@ class CommandListTest < Minitest::Test
     assert_nil @completion.picker
   end
 
+  def test_one_enter_sends_a_value_that_is_typed_in_full
+    ["/thinking low", "/tlruby:thinking low", "/theme dark", "/model anthropic/claude-sonnet-5-6"].each do |line|
+      @editor.replace("")
+      type(line)
+
+      refute_nil @completion.picker, line
+      assert_equal :submit, key("tui.select.confirm"), line
+      assert_equal line, @editor.text
+      assert_nil @completion.picker
+    end
+  end
+
+  def test_a_value_typed_in_part_is_completed_by_the_first_enter
+    type("/thinking lo")
+
+    assert_equal :handled, key("tui.select.confirm")
+    assert_equal "/thinking low", @editor.text
+  end
+
+  def test_the_value_typed_in_full_is_chosen_though_another_is_listed_first
+    items = %w[abc-long abc].map { |one| TLRuby::TUI::Picker::Item.new(value: one, title: one) }
+    add("zzpick", completions: ->(_typed) { items }) { |_word| }
+    type("/zzpick abc")
+
+    assert_equal "abc", @completion.picker.selected.value
+    assert_equal :submit, key("tui.select.confirm")
+    assert_equal "/zzpick abc", @editor.text
+
+    @completion.update(@editor)
+    key("tui.select.up")
+
+    assert_equal :handled, key("tui.select.confirm"), "another value is chosen than the one typed"
+    assert_equal "/zzpick abc-long", @editor.text
+  end
+
+  def test_enter_within_a_longer_value_does_not_send_it
+    type("/thinking lowest")
+    3.times { @editor.perform("tui.editor.cursorLeft") }
+    @completion.update(@editor)
+
+    assert_equal :handled, key("tui.select.confirm")
+  end
+
   def test_tab_completes_a_command_name_and_goes_on_to_its_arguments
     type("/mod")
 

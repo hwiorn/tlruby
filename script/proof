@@ -1789,8 +1789,12 @@ def call_on_screen(home, project)
   replies = %w[one two three].map { |word| FakeLLM.reply(FakeLLM.text_events("#{word}-done")) }
   FakeLLM.run(*replies) do |url, server|
     screen_in(url, home, project) do |screen|
+      screen.wait_for("4 new name clashes; /status lists them")
+      show_screen(screen, "the start says how many names clash")
+      screen.type("/status")
+      screen.key(:enter)
       screen.wait_for("run the skill deploy as /skill:deploy")
-      show_screen(screen, "the start says how to call what lost the short name")
+      show_screen(screen, "/status says how to call what lost the short name")
       screen.type("/deplo")
       screen.wait_for("(tlruby) Does deploy")
       screen.wait_for("prompt template · /deploy")
@@ -1824,7 +1828,7 @@ def show_skills_window(screen)
   screen.wait_for("skill · ~/.tlruby/agent/skills/")
   show_screen(screen, "/skills")
   screen.key(:esc)
-  screen.wait_gone("characters in every prompt")
+  screen.wait_gone("skill · ~/.tlruby/agent/skills/")
 end
 
 def call_with_print_mode(home, project)
