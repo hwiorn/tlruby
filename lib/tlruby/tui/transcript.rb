@@ -77,6 +77,10 @@ module TLRuby
 
       def self.sum(clusters) = clusters.sum { |cluster| width(cluster) }
 
+      # The cells +text+ takes. Plain ASCII takes one a character, so it is
+      # counted without being taken apart, which would make a string of each.
+      def self.of(text) = text.ascii_only? ? text.length : sum(text.grapheme_clusters)
+
       # +value+, or +floor+ when it is less.
       def self.at_least(value, floor) = value < floor ? floor : value
 

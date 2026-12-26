@@ -47,6 +47,7 @@ module TLRuby
       @matcher: _Matcher?
       @matches: Array[[Item, Fuzzy::Found[Item]?]]
       @widest: Integer
+      @starts: Hash[String, Integer]
 
       attr_accessor loading: bool
       attr_writer note: String
@@ -93,6 +94,7 @@ module TLRuby
       def beside: (Array[run] label, Array[run] description) -> Array[run]
       def padded: (Array[run] runs, Integer width) -> Array[run]
       def cells: (Array[run] runs) -> Integer
+      def fits?: (Array[run] runs, Integer wide) -> bool
       def clip: (Array[run] runs, Integer wide) -> Array[run]
       def places: (Item item, Fuzzy::Found[Item]? found) -> [Array[Integer], Array[Integer]]
       def marked: (String text, Array[Integer] places, Symbol style) -> Array[run]
