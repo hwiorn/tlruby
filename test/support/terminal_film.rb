@@ -29,8 +29,8 @@ module TerminalFilm
   # eighths of the cell.
   BLOCKS = {
     "▀" => [[0, 0, 8, 4]],
-    **(1..8).to_h { [(0x2580 + it).chr(Encoding::UTF_8), [[0, 8 - it, 8, it]]] },
-    **(1..7).to_h { [(0x2590 - it).chr(Encoding::UTF_8), [[0, 0, it, 8]]] },
+    **(1..8).to_h { [(0x2580 + _1).chr(Encoding::UTF_8), [[0, 8 - _1, 8, _1]]] },
+    **(1..7).to_h { [(0x2590 - _1).chr(Encoding::UTF_8), [[0, 0, _1, 8]]] },
     "▐" => [[4, 0, 4, 8]], "▔" => [[0, 0, 8, 1]], "▕" => [[7, 0, 1, 8]],
     "▖" => [[0, 4, 4, 4]], "▗" => [[4, 4, 4, 4]], "▘" => [[0, 0, 4, 4]], "▝" => [[4, 0, 4, 4]],
     "▙" => [[0, 0, 4, 8], [4, 4, 4, 4]], "▚" => [[0, 0, 4, 4], [4, 4, 4, 4]],
@@ -92,7 +92,7 @@ module TerminalFilm
     when nil then nil
     when Array then hex(value)
     when 0...16 then PALETTE.fetch(value)
-    when 16...232 then hex((value - 16).digits(6).then { |d| [d[2] || 0, d[1] || 0, d[0] || 0] }.map { level(it) })
+    when 16...232 then hex((value - 16).digits(6).then { |d| [d[2] || 0, d[1] || 0, d[0] || 0] }.map { level(_1) })
     else hex([8 + ((value - 232) * 10)] * 3)
     end
   end
@@ -102,7 +102,7 @@ module TerminalFilm
   def self.hex(parts) = format("#%02x%02x%02x", *parts)
 
   def self.blend(colour, other, share)
-    pairs = [colour, other].map { |one| one[1..].scan(/../).map { it.to_i(16) } }
+    pairs = [colour, other].map { |one| one[1..].scan(/../).map { _1.to_i(16) } }
     hex(pairs.transpose.map { |mine, theirs| ((mine * share) + (theirs * (1 - share))).round })
   end
 
@@ -235,8 +235,8 @@ module TerminalFilm
     left = holds.dup
     shown.map do |frame, seconds|
       screen = text_of(frame.rows)
-      found = left.keys.select { screen.match?(it) }
-      [frame, [seconds, *found.map { left.delete(it) }].max]
+      found = left.keys.select { screen.match?(_1) }
+      [frame, [seconds, *found.map { left.delete(_1) }].max]
     end
   end
 

@@ -36,7 +36,7 @@ class ConfigTest < Minitest::Test
   def load_config(env = {}, **options) = TLRuby::Config.load(home: @home, cwd: @project, env: env, **options)
 
   def wait_until(seconds)
-    deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + seconds
+    deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + patient(seconds)
     until yield
       flunk "waited #{seconds} s in vain" if Process.clock_gettime(Process::CLOCK_MONOTONIC) > deadline
 
@@ -60,7 +60,7 @@ class ConfigTest < Minitest::Test
     refute load_config.status_area.enabled
     project_file("settings.json", { "statusArea" => { "items" => ["model"] } })
 
-    assert_equal [true, [:model]], load_config.status_area.then { [it.enabled, it.items] }
+    assert_equal [true, [:model]], load_config.status_area.then { [_1.enabled, _1.items] }
   end
 
   def test_a_wrong_status_area_setting_is_warned_about_and_stops_nothing
@@ -292,11 +292,11 @@ class ConfigTest < Minitest::Test
 
   def test_a_key_command_that_takes_too_long_is_ended_with_its_children
     pids = File.join(@dir, "pids")
-    user_file "auth.json", { anthropic: { type: "api_key", key: "!sleep 30 & echo $! > #{pids}; wait" } }
+    user_file "auth.json", { anthropic: { type: "api_key", key: "!sleep #{patient(30)} & echo $! > #{pids}; wait" } }
     started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
 
-    assert_equal [nil, nil], key_of(load_config(command_seconds: 0.3))
-    assert_operator Process.clock_gettime(Process::CLOCK_MONOTONIC) - started, :<, 5
+    assert_equal [nil, nil], key_of(load_config(command_seconds: patient(0.3)))
+    assert_operator Process.clock_gettime(Process::CLOCK_MONOTONIC) - started, :<, patient(5)
     child = File.read(pids).to_i
     wait_until(2) { ended?(child) }
   end

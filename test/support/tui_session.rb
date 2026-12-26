@@ -4,6 +4,7 @@ require "fileutils"
 require "tmpdir"
 require "support/fake_llm"
 require "support/images"
+require_relative "patience"
 require "support/pty_screen"
 require "support/timing"
 
@@ -78,6 +79,16 @@ module TUISession
     screen.wait_gone("╰")
   end
 
+  # Presses Esc +times+ times, each once the one before it has shown: a program
+  # that is behind reads keys sent together at once, and may lose one.
+  def close_levels(screen, times)
+    times.times do
+      before = screen.text
+      screen.key(:esc)
+      screen.wait_until("Esc changed nothing") { screen.text != before }
+    end
+  end
+
   # Waits for the first frame.
   def ready(screen, message = "the screen never opened")
     screen.wait_until(message) { screen.alternate? && screen.output.include?("───") }
@@ -139,7 +150,7 @@ module TUISession
 
   # The process id a command of the model wrote to +path+.
   def command_started(path)
-    deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + PTYScreen::WITHIN
+    deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + Patience.patient(PTYScreen::WITHIN)
     until File.exist?(path) && File.read(path).end_with?("\n")
       flunk "the command never started: #{path}" if Process.clock_gettime(Process::CLOCK_MONOTONIC) > deadline
 

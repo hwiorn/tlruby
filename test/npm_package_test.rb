@@ -58,7 +58,7 @@ class NpmPackageTest < Minitest::Test
   end
 
   def wait_until(what, within: 60)
-    deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + within
+    deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + patient(within)
     until yield
       flunk "waited #{within}s for #{what}" if Process.clock_gettime(Process::CLOCK_MONOTONIC) > deadline
       sleep 0.02

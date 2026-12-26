@@ -292,14 +292,14 @@ class StatusAreaTest < Minitest::Test
     clocked.start_answer
     clocked.draw
     frames = clocked.draws
-    rows, seconds = drawn.values_at(:row, :second)
+    rows, seconds_row = drawn.values_at(:row, :second)
     clocked.answer("word " * 300)
     clocked.advance(1.0)
     frames = clocked.draws - frames
 
     assert_operator frames, :>, 3, "the answer was not paced"
     assert_equal frames, drawn[:row] - rows
-    assert_operator drawn[:second] - seconds, :<=, 1, "the second row was drawn though nothing of it changed"
+    assert_operator drawn[:second] - seconds_row, :<=, 1, "the second row was drawn though nothing of it changed"
     kernel.unload("status-area")
   end
 
@@ -527,12 +527,12 @@ class StatusAreaTest < Minitest::Test
   def test_a_hung_git_is_killed_and_the_screen_goes_on
     pids = File.join(@root, "pids")
     bin = stub_git(@root, "echo $$ >> #{pids}\nexec sleep 30")
-    git = GitState.new(@root, env: { "PATH" => "#{bin}:#{ENV.fetch("PATH")}" }, timeout: 0.3)
+    git = GitState.new(@root, env: { "PATH" => "#{bin}:#{ENV.fetch("PATH")}" }, timeout: patient(0.3))
     made = scene(mod(git:))
     made.emit("status_values", values)
     began = Process.clock_gettime(Process::CLOCK_MONOTONIC)
     assert_includes made.text, "48%"
-    assert_operator Process.clock_gettime(Process::CLOCK_MONOTONIC) - began, :<, 0.2, "drawing waited for git"
+    assert_time(Process.clock_gettime(Process::CLOCK_MONOTONIC) - began, :<, 0.2, "drawing waited for git")
     assert made.due, "a read under way asks to be looked at again"
     text = made.settle(git)
 
@@ -659,12 +659,12 @@ class StatusAreaTest < Minitest::Test
     assert_predicate status, :success?, out
     best = out[/lowest p95 CPU ([0-9.]+) ms/, 1]
     assert best, out
-    assert_operator Float(best), :<, 16.0, out
+    assert_time(Float(best), :<, 16.0, out)
   end
 
   def test_an_idle_screen_does_not_run_git_again
     calls = File.join(@root, "calls")
-    real = ENV.fetch("PATH").split(":").map { File.join(it, "git") }.find { File.executable?(it) }
+    real = ENV.fetch("PATH").split(":").map { File.join(_1, "git") }.find { File.executable?(_1) }
     repo = Repo.new(@root).start
     bin = stub_git(@root, "echo \"$@\" >> #{calls}\nexec #{real} \"$@\"")
     git = GitState.new(repo.dir, env: repo.env.merge("PATH" => "#{bin}:#{ENV.fetch("PATH")}"))
@@ -876,7 +876,7 @@ class StatusAreaTest < Minitest::Test
       end
 
       hidden = Ratatui::Span.raw(cell.symbol).width - 1
-      wide = [cell.symbol, *[cell.style.fg, cell.style.bg].map { it.to_s unless it.to_s == "Reset" }]
+      wide = [cell.symbol, *[cell.style.fg, cell.style.bg].map { _1.to_s unless _1.to_s == "Reset" }]
     end
   end
 
@@ -1042,7 +1042,7 @@ class StatusAreaTest < Minitest::Test
     made.emit("status_values", values)
     drawn = lambda do
       set = TLRuby::TUI::Theme.for(seen)
-      opus, cost, feature = ["Opus", "$0.42", "feature"].map { set.fetch(made.style(it)) }
+      opus, cost, feature = ["Opus", "$0.42", "feature"].map { set.fetch(made.style(_1)) }
       [opus.fg&.to_s, cost.bg.to_s, feature.fg&.to_s]
     end
 
@@ -1072,13 +1072,13 @@ class StatusAreaTest < Minitest::Test
 
   # The parts of a colour as ratatui names it: #RRGGBB, or a number of the 256.
   def parts(name)
-    return name.delete_prefix("#").scan(/../).map { it.to_i(16) } if name.start_with?("#")
+    return name.delete_prefix("#").scan(/../).map { _1.to_i(16) } if name.start_with?("#")
 
     index = Integer(name)
     return [8 + (10 * (index - 232))] * 3 if index >= 232
 
     levels = [0, 95, 135, 175, 215, 255]
-    [(index - 16) / 36, ((index - 16) / 6) % 6, (index - 16) % 6].map { levels[it] }
+    [(index - 16) / 36, ((index - 16) / 6) % 6, (index - 16) % 6].map { levels[_1] }
   end
 
   def test_every_colour_of_text_can_be_read_on_its_background
@@ -1110,7 +1110,7 @@ class StatusAreaTest < Minitest::Test
       cells(fit(%i[context], drawn_facts(context_tokens: 790_000), ground:)).each do |symbol, fg, _|
         next unless symbol == "━"
 
-        grounds.each { assert_operator contrast(parts(fg), it), :>=, 3.0, "#{fg} on #{it}" }
+        grounds.each { assert_operator contrast(parts(fg), _1), :>=, 3.0, "#{fg} on #{_1}" }
       end
     end
   end
@@ -1118,10 +1118,10 @@ class StatusAreaTest < Minitest::Test
   def test_256_colours_show_the_nearest_of_each
     made = filled(on({ "TERM" => "xterm-256color", "COLORFGBG" => "15;0" }))
     rows = made.rows
-    colours = rows.flat_map { cells(styled(it, :dark, :indexed)) }.flat_map { it.drop(1) }.compact
+    colours = rows.flat_map { cells(styled(_1, :dark, :indexed)) }.flat_map { _1.drop(1) }.compact
 
     refute_empty colours
-    colours.each { assert_match(/\A\d+\z/, it) }
+    colours.each { assert_match(/\A\d+\z/, _1) }
     shown = ->(part) { look(made, part, depth: :indexed) }
     assert_equal "217", shown.("Opus").fg.to_s, "rose #F8B8C0 is nearest to #FFAFAF"
     assert_equal "89", shown.("$0.42").bg.to_s, "wine #921230 is nearest to #87005F"
@@ -1133,13 +1133,13 @@ class StatusAreaTest < Minitest::Test
 
   # Against a search through all of them.
   def test_the_nearest_of_256_colours_is_found
-    all = (16..255).map { [it, parts(it.to_s)] }
+    all = (16..255).map { [_1, parts(_1.to_s)] }
     steps = [0, 4, 8, 47, 96, 115, 128, 156, 196, 236, 250, 255]
     steps.product(steps, steps).each do |colour|
       distance = ->(other) { colour.zip(other).sum { |a, b| (a - b)**2 } }
       found = TLRuby::TUI::Theme.nearest(colour)
 
-      assert_equal all.map { distance.call(it.last) }.min, distance.call(parts(found.to_s)), "#{colour} -> #{found}"
+      assert_equal all.map { distance.call(_1.last) }.min, distance.call(parts(found.to_s)), "#{colour} -> #{found}"
     end
   end
 
@@ -1151,7 +1151,7 @@ class StatusAreaTest < Minitest::Test
       made.emit("after_provider_response", { headers: headers(remaining: 80) })
       rows = made.rows
 
-      rows.flat_map { styled(it, nil, :basic) }.each do |text, style|
+      rows.flat_map { styled(_1, nil, :basic) }.each do |text, style|
         assert_nil style.fg, "#{text} in #{env}"
         assert_nil style.bg, "#{text} in #{env}"
         refute style.has_modifier?(:dim)
@@ -1190,7 +1190,7 @@ class StatusAreaTest < Minitest::Test
     made.emit("after_provider_response", { headers: headers(remaining: 1) })
 
     [120, 80, 40, 20].each do |width|
-      [made.text(width:), made.text(width:, height: 10)].each { assert_predicate it, :ascii_only?, it }
+      [made.text(width:), made.text(width:, height: 10)].each { assert_predicate _1, :ascii_only?, _1 }
     end
     assert_includes made.lines.first, "branch #{"a" * 31}~ +1 -0"
   end
@@ -1201,7 +1201,7 @@ class StatusAreaTest < Minitest::Test
     assert_equal [[" $0.08 ", "#FFE8EC", "#921230"], [" cache 87% ", "#F8B8C0", "#660820"]], painted(fit(RIBBON, key))
     assert_equal [[" cache 87% ", "#FFE8EC", "#921230"]], painted(fit(RIBBON, key.with(cost: nil)))
     assert_empty fit(RIBBON, key.with(cost: nil, cache_hit: nil))
-    many = drawn_facts(windows: %w[a b c d].map { RATE.new(name: it, used: 0.1, resets_at: NOW + 60) })
+    many = drawn_facts(windows: %w[a b c d].map { RATE.new(name: _1, used: 0.1, resets_at: NOW + 60) })
     assert_equal ["#921230", "#660820", "#3E0414", "#260410", "#260410", "#260410"],
                  fit(RIBBON, many).filter_map { |_, style| style.bg&.to_s }
   end

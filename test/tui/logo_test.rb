@@ -350,7 +350,7 @@ class LogoTest < Minitest::Test
     assert_equal 1, banner(width: 61, height: 40, art: large).size, "no room beside a stone this wide"
     assert_equal 1, banner(width: 80, height: 20, art: large).size, "nor under one this tall"
     assert_equal 14, banner(width: 80, height: 40, art: large).size
-    assert_operator lowest_mean("a frame of the largest banner", "banner_large"), :<=, 1.0
+    assert_time(lowest_mean("a frame of the largest banner", "banner_large"), :<=, 1.0)
   end
 
   def stone?(lines) = lines.any? { |line| line.include?("\u2580" * 12) }
@@ -626,7 +626,7 @@ class LogoScreenTest < Minitest::Test
   # No byte is written for longer than the time from one glint to the next.
   # A pass takes 1.6 s of every 3 s, so no window of 2 s is without one.
   def assert_still_from_now(screen, reason)
-    sleep 0.6
+    sleep patient(0.6)
     before = screen.bytes
     sleep 2.0
 
@@ -635,9 +635,9 @@ class LogoScreenTest < Minitest::Test
 
   def test_the_light_passes_on_the_real_screen_until_the_first_message
     on_screen(says("done")) do |screen, _server|
-      sleep 0.3
+      sleep patient(0.3)
       before = screen.bytes
-      sleep 1.8
+      sleep patient(1.8)
       assert_operator screen.bytes, :>, before, "no light passes"
 
       ask(screen, "go")

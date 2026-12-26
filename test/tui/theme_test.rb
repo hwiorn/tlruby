@@ -25,7 +25,7 @@ module ThemeScene
   def parts(colour)
     case colour
     when Array then colour
-    when /\A#(\h\h)(\h\h)(\h\h)\z/ then $~.captures.map { it.to_i(16) }
+    when /\A#(\h\h)(\h\h)(\h\h)\z/ then $~.captures.map { _1.to_i(16) }
     when /\A\d+\z/ then indexed(Integer(colour))
     end
   end
@@ -80,7 +80,7 @@ module ThemeScene
 
   # The colour of the rule over the input box.
   def rule(clocked)
-    row = clocked.lines.index { it.start_with?("───") }
+    row = clocked.lines.index { _1.start_with?("───") }
     clocked.cell(0, row)[1]
   end
 
@@ -105,7 +105,7 @@ class ThemeNameTest < Minitest::Test
   end
 
   def test_the_names_of_the_setting_are_read_as_pi_writes_them
-    assert_equal NAMES, NAMES.map { TLRuby::ThemeName.read(it) }
+    assert_equal NAMES, NAMES.map { TLRuby::ThemeName.read(_1) }
     assert_equal "system", TLRuby::ThemeName.read("light/dark"), "a pair follows the terminal"
     assert_equal "system", TLRuby::ThemeName.read(" paper / ink ")
     ["", "purple", "Dark", "/dark", "a/b/c", 1, nil, ["dark"]].each do |other|
@@ -191,14 +191,14 @@ class ThemeColourTest < Minitest::Test
     %i[truecolor indexed].each do |depth|
       (0..15).each do |at|
         colour = parts(TLRuby::TUI::Theme.of(:light, depth).fetch(:"ramp_#{at}_of_15").fg.to_s)
-        PAGES[:light].each { assert_operator contrast(colour, it), :>=, 3.0, "#{depth} #{at} #{colour}" }
+        PAGES[:light].each { assert_operator contrast(colour, _1), :>=, 3.0, "#{depth} #{at} #{colour}" }
       end
     end
   end
 
   def test_the_roles_of_the_ruby_are_every_plugin_s_to_name
     row = %i[body muted accent accent_strong ruby ruby_strong added removed warning warning_strong strong track
-             ribbon_1 ribbon_4 alert ramp_0_of_15 ramp_9_of_9].map { ["x", it] }
+             ribbon_1 ribbon_4 alert ramp_0_of_15 ramp_9_of_9].map { ["x", _1] }
 
     assert_nil TLRuby::TUI::Runs.problem([row], 80, 1)
     [:ramp_16_of_15, :ramp_0_of_0, :ribbon_5, "ramp_1_of_2"].each do |other|
@@ -228,16 +228,16 @@ class ThemeColourTest < Minitest::Test
             dim: "DarkGray", thinking: "DarkGray", error: "Red", selected: "Cyan", match: "Yellow",
             user_bar: "168", button: "DarkGray", copied: "Green" }
 
-    assert_equal had, had.keys.to_h { [it, roles.fetch(it).fg.to_s] }
-    assert_equal %w[238 254], %i[user_dark user_light].map { roles.fetch(it).bg.to_s }
+    assert_equal had, had.keys.to_h { [_1, roles.fetch(_1).fg.to_s] }
+    assert_equal %w[238 254], %i[user_dark user_light].map { roles.fetch(_1).bg.to_s }
   end
 
   # ledger: REQ-THEME-1 "16색 터미널"
   def test_on_sixteen_colours_the_light_theme_names_the_terminal_s_own
     set = TLRuby::TUI::Theme.of(:light, :basic)
-    named = set.roles.reject { |role, _| role.start_with?("user_l", "user_d") }.values.map { it.fg.to_s }
+    named = set.roles.reject { |role, _| role.start_with?("user_l", "user_d") }.values.map { _1.fg.to_s }
 
-    refute named.any? { it.match?(/\A(#|\d)/) }, named.inspect
+    refute named.any? { _1.match?(/\A(#|\d)/) }, named.inspect
     refute_includes named, "Yellow", "yellow is not read on white"
     refute_includes named, "White"
     assert_equal "Magenta", set.fetch(:heading).fg.to_s
@@ -249,7 +249,7 @@ class ThemeColourTest < Minitest::Test
 
   # The colours the name of the logo is drawn in on +ground+.
   def logo_name(ground)
-    TLRuby::TUI::Theme::NAME_LEVELS.fetch(ground).map { TLRuby::TUI::Logo::RUBY.color(it) }
+    TLRuby::TUI::Theme::NAME_LEVELS.fetch(ground).map { TLRuby::TUI::Logo::RUBY.color(_1) }
   end
 
   # The grounds +of+ a theme: black or white alone for what keeps to it.
@@ -269,7 +269,7 @@ class ThemeColourTest < Minitest::Test
     pages(ground, ROLES_UNDER_ON_GREY.include?(role)).each do |page|
       # A role with a ground of its own carries its words there.
       shade = back ? parts(back) : page
-      words = front ? parts(front) : [WHITE, BLACK].max_by { contrast(it, shade) }
+      words = front ? parts(front) : [WHITE, BLACK].max_by { contrast(_1, shade) }
       assert_operator contrast(words, shade), :>=, least, "#{ground} #{role} on #{shade}"
     end
   end
@@ -413,7 +413,7 @@ class ThemeAppTest < Minitest::Test
     once, other = with_status_area(themed_app: ->(registry) { themed("light", fgbg: "15;0", flag: true, registry:) })
     assert_equal light, [once.cells_of("◆")[0][1], once.cells_of("$0.42")[0][2]], "--use-theme"
   ensure
-    [kernel, other].compact.each { it.unload("status-area") }
+    [kernel, other].compact.each { _1.unload("status-area") }
   end
 
   private
@@ -488,7 +488,7 @@ class ThemeCommandTest < Minitest::Test
       clocked = themed("dark", fgbg: "0;15", file: file)
       { "system" => [:up, :up], "light" => [:down], "dark" => [:down] }.each do |name, moves|
         open_list(clocked)
-        moves.each { press(clocked, it) }
+        moves.each { press(clocked, _1) }
         press(clocked, :enter)
 
         assert_equal name, JSON.parse(File.read(file))["theme"]
@@ -698,7 +698,7 @@ class ThemeTerminalTest < Minitest::Test
   end
 
   def rule_of(screen)
-    row = screen.lines.index { it.start_with?("───") }
+    row = screen.lines.index { _1.start_with?("───") }
     row && screen.styled.fetch(row).first[1].fg
   end
 

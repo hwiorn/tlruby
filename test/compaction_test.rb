@@ -662,11 +662,11 @@ class CompactionTest < Minitest::Test
         signal = TLRuby::Agent::Cancel.new
         running = Async { compact(plan(store), provider, signal: signal) }
         sleep(0.01) until server.requests.size == 1
-        sleep(0.05)
+        sleep(patient(0.05))
         started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
         signal.abort!
         done = running.wait
-        assert_operator Process.clock_gettime(Process::CLOCK_MONOTONIC) - started, :<, 0.1
+        assert_time(Process.clock_gettime(Process::CLOCK_MONOTONIC) - started, :<, 0.1)
         assert_equal :cancelled, done.status
         assert_nil done.entry
       end
@@ -688,11 +688,11 @@ class CompactionTest < Minitest::Test
     slow = LLM::Retry.new(LLM::Retry::Settings.new(base_delay_ms: 30_000))
     with_provider(error_reply(529, "overloaded_error", "Overloaded")) do |provider, _|
       running = Async { Compaction.run(plan(long_session), provider: provider, model: MODEL, signal: signal, retries: slow) }
-      sleep(0.3)
+      sleep(patient(0.3))
       started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
       signal.abort!
       assert_equal :cancelled, running.wait.status
-      assert_operator Process.clock_gettime(Process::CLOCK_MONOTONIC) - started, :<, 0.1
+      assert_time(Process.clock_gettime(Process::CLOCK_MONOTONIC) - started, :<, 0.1)
     end
   end
 

@@ -55,7 +55,7 @@ class ResourceSwitchesTest < Minitest::Test
 
   def sent(request) = request.json.fetch("messages").last.fetch("content").first.fetch("text")
 
-  def offered(requests) = SKILLS.keys.select { system_of(requests).include?("<name>#{it}</name>") }
+  def offered(requests) = SKILLS.keys.select { system_of(requests).include?("<name>#{_1}</name>") }
 
   def test_without_the_switches_every_skill_and_template_is_there
     trust
@@ -63,7 +63,7 @@ class ResourceSwitchesTest < Minitest::Test
     _err, requests = run_with("-p", "/recap", "/mine")
 
     assert_equal SKILLS.keys, offered(requests)
-    assert_equal ["Review the project.\n", "My template.\n"], requests.map { sent(it) }
+    assert_equal ["Review the project.\n", "My template.\n"], requests.map { sent(_1) }
   end
 
   def test_no_skills_offers_none_and_sends_a_skills_name_as_typed
@@ -75,7 +75,7 @@ class ResourceSwitchesTest < Minitest::Test
 
       assert_equal "", err, switch
       assert_empty offered(requests), switch
-      assert_equal [*typed, "Review the project.\n"], requests.map { sent(it) }, switch
+      assert_equal [*typed, "Review the project.\n"], requests.map { sent(_1) }, switch
     end
   end
 
@@ -86,7 +86,7 @@ class ResourceSwitchesTest < Minitest::Test
 
       assert_equal "", err, switch
       assert_equal SKILLS.keys, offered(requests), switch
-      assert_equal ["/recap", "/mine"], requests.first(2).map { sent(it) }, switch
+      assert_equal ["/recap", "/mine"], requests.first(2).map { sent(_1) }, switch
       assert_includes sent(requests.last), "Steps of own.", switch
     end
   end
@@ -97,7 +97,7 @@ class ResourceSwitchesTest < Minitest::Test
     _err, requests = run_with("--mode", "json", "-ns", "-np", "/skill:own", "/recap")
 
     assert_empty offered(requests)
-    assert_equal ["/skill:own", "/recap"], requests.map { sent(it) }
+    assert_equal ["/skill:own", "/recap"], requests.map { sent(_1) }
   end
 
   def test_an_editors_session_takes_the_switches_too
@@ -111,7 +111,7 @@ class ResourceSwitchesTest < Minitest::Test
         app.response_to(app.prompt(session, "/recap"))
 
         assert_empty offered(server.requests)
-        assert_equal ["/skill:own", "/recap"], server.requests.map { sent(it) }
+        assert_equal ["/skill:own", "/recap"], server.requests.map { sent(_1) }
       ensure
         app.close
         assert_empty app.violations

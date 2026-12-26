@@ -240,7 +240,7 @@ module TLRuby
       ].reject { |part| part.names.empty? }
       found = found_sessions(unused)
       here = Profile.session_folder_name(@cwd)
-      Offer.new(source: @source, parts: parts, here: total(found.select { it.folder == here }), all: total(found),
+      Offer.new(source: @source, parts: parts, here: total(found.select { _1.folder == here }), all: total(found),
                 elsewhere: sessions_elsewhere)
     end
 
@@ -417,14 +417,14 @@ module TLRuby
     # The names in a folder of the source that can be shown and taken.
     def entries(folder)
       from = present(folder) or return []
-      listed(from).reject { unprintable?(it) }.map { "#{folder}/#{it}" }
+      listed(from).reject { unprintable?(_1) }.map { "#{folder}/#{_1}" }
     rescue Left, SystemCallError
       [] # the import says why
     end
 
     # A name that begins with a dot is a program's own file, never a skill or a
     # prompt.
-    def listed(from) = Dir.children(from, encoding: Encoding::UTF_8).reject { it.start_with?(".") }.sort
+    def listed(from) = Dir.children(from, encoding: Encoding::UTF_8).reject { _1.start_with?(".") }.sort
 
     # Pi's order: the variable, then its setting. nil when the sessions are in
     # the source folder.
@@ -447,7 +447,7 @@ module TLRuby
       nil # the import says why
     end
 
-    def present_names(names) = names.select { there?(File.join(@source, it)) }
+    def present_names(names) = names.select { there?(File.join(@source, _1)) }
 
     def instruction_names = SystemPrompt::Instructions::Settings::NAMES
 
@@ -465,7 +465,7 @@ module TLRuby
         next if added.empty?
 
         replace(path, "#{JSON.pretty_generate(mine.merge(added))}\n")
-        added.each_key { report.take("settings.json #{it}") }
+        added.each_key { report.take("settings.json #{_1}") }
       end
     end
 
@@ -548,7 +548,7 @@ module TLRuby
 
     def left_out(taken, with_keys, report)
       providers = taken.uniq - ["headers"]
-      providers.each { report.skip("the key for #{it}", "keys are not chosen") } unless with_keys
+      providers.each { report.skip("the key for #{_1}", "keys are not chosen") } unless with_keys
       return unless taken.include?("headers")
 
       report.skip("headers in models.json", "values written out are secrets and are not copied")
@@ -713,7 +713,7 @@ module TLRuby
 
         entries = added.transform_values { |key| { "type" => "api_key", "key" => key } }
         replace(path, "#{JSON.pretty_generate(mine.merge(entries))}\n", 0o600)
-        added.each_key { report.take("API key for #{it}") }
+        added.each_key { report.take("API key for #{_1}") }
       end
     end
 
@@ -754,7 +754,7 @@ module TLRuby
 
     def copy_sessions(which, report)
       here = Profile.session_folder_name(@cwd)
-      found = found_sessions(report).select { which == :all || it.folder == here }
+      found = found_sessions(report).select { which == :all || _1.folder == here }
       tally = { taken: 0, bytes: 0, kept: 0 }
       begin
         found.group_by(&:folder).each do |folder, files|
@@ -812,7 +812,7 @@ module TLRuby
       Dir.children(folder, encoding: Encoding::UTF_8).each do |file|
         next unless file.valid_encoding? && file.end_with?(".jsonl")
 
-        line = File.open(File.join(folder, file), "rb") { it.gets("\n", HEADER_BYTES) }
+        line = File.open(File.join(folder, file), "rb") { _1.gets("\n", HEADER_BYTES) }
         id = session_id(line.to_s)
         ids[id] = true if id
       end

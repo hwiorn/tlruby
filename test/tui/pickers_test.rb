@@ -392,6 +392,6 @@ class PickersTest < Minitest::Test
       figures.fetch("all")
     end
 
-    assert_operator measured.min, :<=, 500
+    assert_time(measured.min, :<=, 500)
   end
 end

@@ -3,6 +3,7 @@
 require "json"
 require "open3"
 require "support/fake_llm"
+require_relative "patience"
 
 # Session files, and real exe/tlruby processes that write them.
 module SessionFiles
@@ -83,7 +84,7 @@ module SessionFiles
   end
 
   def wait_until(seconds)
-    deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + seconds
+    deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + Patience.patient(seconds)
     until yield
       flunk "waited #{seconds} s in vain" if Process.clock_gettime(Process::CLOCK_MONOTONIC) > deadline
 
