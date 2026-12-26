@@ -92,6 +92,7 @@ module TLRuby
       @typed: bool
       @writing: bool
       @motion: Motion
+      @bannered: bool
       @banner: Logo::Banner?
       @model: String
       @folder: String
@@ -125,7 +126,7 @@ module TLRuby
       def initialize: (cwd: String, model: String, thinking: String?, ?home: String?, ?keys: Keybindings,
                        ?motion: Motion, ?clock: ^() -> Float, ?mouse: bool, ?clipboard: Clipboard, ?profile: String?,
                        ?join_pasted_lines: bool, ?reporter: Reporter?, ?progress: TerminalProgress,
-                       ?registry: Registry?, ?theme: Theme::Choice) -> void
+                       ?registry: Registry?, ?theme: Theme::Choice, ?banner: bool) -> void
       def run: (Screen screen, _Keys input, agent: Agent::Loop, session: Session::Store, history: Array[LLM::message],
                 prompts: Array[Array[String | Paste::found]], notices: Notices, first_run: CLI::FirstRun,
                 ?context: String?, ?live: CLI::Live?, ?pick_session: bool) -> Integer
