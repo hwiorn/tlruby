@@ -7,6 +7,7 @@ module TLRuby
 
       def tell_status_values: () -> void
       def status_values: (Session::Store session, Models::Model? spec) -> Hash[Symbol, untyped] # untyped: values of several kinds
+      def session_tally: (Session::Store session) -> Usage::Tally
       def spent: (Usage::Tally tally, Models::Model? spec) -> Float?
       def tell: (^(Hash[Symbol, untyped]) -> void hook, Hash[Symbol, untyped] values) -> void # untyped: see status_values
     end

@@ -19,6 +19,7 @@ module TLRuby
       REPEATS: Integer
       WHOLE: Integer
       IDENTIFIER: Regexp
+      QUOTED: Regexp
 
       @secrets: Array[String]
       @mask: KeyMask

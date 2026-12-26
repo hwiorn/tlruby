@@ -1,6 +1,13 @@
 #!/usr/bin/env ruby
 # frozen_string_literal: true
 
+# Said before lib/ is read: an older Ruby could not run all of it.
+oldest = "3.3"
+needed = Gem::Requirement.new(">= #{oldest}")
+unless needed.satisfied_by?(Gem.ruby_version)
+  abort "tlruby: needs Ruby #{needed}, but Ruby #{RUBY_VERSION} is running (#{RbConfig.ruby})"
+end
+
 require_relative "../lib/tlruby"
 
 begin

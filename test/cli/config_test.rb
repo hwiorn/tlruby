@@ -4,6 +4,8 @@ require "test_helper"
 require "support/fake_llm"
 require "support/session_files"
 require "tlruby"
+# Named here: tlruby loads it, and what it brings, only on first use.
+require "tlruby/config"
 
 class ConfigTest < Minitest::Test
   include SessionFiles

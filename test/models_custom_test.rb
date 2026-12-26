@@ -59,7 +59,7 @@ class ModelsCustomTest < Minitest::Test
     assert_equal "http://localhost:11434/v1", found.base_url
     assert_nil found.note
     spent = Struct.new(:input, :output, :cache_read, :cache_write, :cache_write_1h).new(10, 10, 0, 0, nil)
-    assert_in_delta 0.0, found.cost_of(spent).fetch(:total)
+    assert_nil found.cost_of(spent)
   end
 
   def test_a_new_model_needs_a_base_url_and_a_way_of_asking
@@ -161,6 +161,28 @@ class ModelsCustomTest < Minitest::Test
     assert_nil found.split("claude-opus-5-5")
   end
 
+  def test_a_model_without_cost_has_no_price_and_one_of_zeros_is_free
+    zeros = { "input" => 0, "output" => 0, "cacheRead" => 0, "cacheWrite" => 0 }
+    found = catalog({ "lab" => provider([{ "id" => "unsaid" }, { "id" => "zeros", "cost" => zeros }]) })
+    usage = TLRuby::LLM::Usage.new
+    usage.input = 10
+
+    assert_nil found.model("lab", "unsaid").cost_of(usage)
+    assert_equal 0, found.model("lab", "zeros").cost_of(usage).fetch(:total)
+  end
+
+  # A file records 0 for a price that was not known too, as Pi's files do.
+  def test_a_recorded_zero_counts_as_a_price_only_where_the_reply_was_free
+    free, unpriced = %w[free unpriced].map do |model|
+      entry = { "type" => "message", "message" => { "role" => "assistant", "provider" => "lab", "model" => model,
+                                                    "usage" => { "input" => 10, "cost" => { "total" => 0 } } } }
+      TLRuby::Usage.of_entries([entry]) { |provider, id, _usage| [provider, id] == %w[lab free] }
+    end
+
+    assert_equal [true, false, 10], [free.priced?, free.unpriced?, free.input]
+    assert_equal [false, true, 10], [unpriced.priced?, unpriced.unpriced?, unpriced.input]
+  end
+
   def test_an_id_a_new_provider_does_not_list_gets_safe_defaults_and_a_note
     found = catalog({ "lab" => provider([{ "id" => "big", "reasoning" => true, "contextWindow" => 1_000_000 }]) })
     other = found.model("lab", "other")
@@ -171,7 +193,7 @@ class ModelsCustomTest < Minitest::Test
     assert_equal 16_384, other.max_tokens
     assert_equal ["off"], other.thinking_levels
     assert_equal "tlruby knows nothing of lab/other: it takes it to read text only and not to think, asks for at " \
-                 "most 16384 tokens, does not know its context window and counts no cost. " \
+                 "most 16384 tokens, and does not know its context window or its price. " \
                  "~/.tlruby/agent/models.json can describe it.", other.note
   end
 

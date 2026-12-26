@@ -1,9 +1,10 @@
 #!/usr/bin/env ruby
 # frozen_string_literal: true
 
-# Usage: bin/check [plain|nested|types]
+# Usage: bin/check [--ruby=PATH] [plain|nested|types]
 # The full check: the type gate, and every test once as it is and once under the
-# RBS runtime type check. The three commands run at the same time.
+# RBS runtime type check. The three commands run at the same time. --ruby runs
+# them all with that Ruby instead of the one that started this.
 #
 # test/typecheck_test.rb holds a test that runs every other test file under the
 # runtime check, on a copy of the project, and so `bin/test` runs them both
@@ -17,6 +18,9 @@
 # Every test is in one of the three.
 
 require "open3"
+require_relative "chosen_ruby"
+
+ChosenRuby.start(__FILE__, ARGV)
 
 ROOT = File.dirname(__dir__)
 NESTED = "test_unit_tests_with_the_check_on_finish_within_five_minutes"

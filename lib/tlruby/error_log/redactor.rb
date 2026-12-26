@@ -55,6 +55,9 @@ module TLRuby
       WHOLE = 8
 
       IDENTIFIER = /\A(?:[A-Za-z_@$][A-Za-z0-9_]{0,40}[?!=]?|[+\-*\/<>=!\[\]%&|^~]{1,3})\z/
+      # Ruby quotes a name as `name' before 3.4 and as 'name' from it on.
+      QUOTED = Regexp.new("(?<![A-Za-z0-9])#{RUBY_VERSION < "3.4" ? "[`']" : "'"}(.*?)'(?![A-Za-z0-9])",
+                          Regexp::MULTILINE)
 
       # +env+ gives the secrets it names, and +mask+ the keys the program knows,
       # those it learns later too.
@@ -237,7 +240,7 @@ module TLRuby
           value = $1.to_s
           named && value.match?(IDENTIFIER) ? found : size_of("", value)
         end
-        text.gsub(/(?<![A-Za-z0-9])'(.*?)'(?![A-Za-z0-9])/m) do |found|
+        text.gsub(QUOTED) do |found|
           value = $1.to_s
           (named || error.is_a?(NameError)) && value.match?(IDENTIFIER) ? found : size_of("", value)
         end
