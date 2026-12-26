@@ -158,6 +158,45 @@ class ApprovalTest < Minitest::Test
     assert_includes box.join, "y"
   end
 
+  def searching? = @clocked.app.send(:popup).instance_variable_get(:@conversation).searching?
+
+  # Yes is chosen and the window is searched, long after it appeared. The block
+  # puts text into the search, and the Esc that closes it comes later still.
+  def assert_enter_waits_after_the_search_is_closed
+    ask
+    settle
+    press(:up)
+    press("f", :ctrl, :shift)
+    assert_predicate self, :searching?, "the search of the window did not open"
+
+    yield
+    @clocked.draw
+    settle
+    press(:esc)
+    refute_predicate self, :searching?, "Esc did not close the search"
+    assert(@clocked.lines.any? { |line| line.include?("→ Yes") }, "Yes is not chosen")
+
+    @clocked.advance(0.1)
+    press(:enter)
+    assert_nil @asked.join(0.2), "Enter right after Esc accepted the call"
+    assert_open
+
+    settle
+    press(:enter)
+
+    assert_equal true, answer
+  end
+
+  def test_enter_right_after_esc_closes_a_typed_search_does_not_accept
+    assert_enter_waits_after_the_search_is_closed { type("bash") }
+  end
+
+  def test_enter_right_after_esc_closes_a_pasted_search_does_not_accept
+    assert_enter_waits_after_the_search_is_closed do
+      @clocked.app.handle({ type: :paste, text: "bash" })
+    end
+  end
+
   def test_backspace_edits_the_draft_under_the_window
     type("ab")
     ask
