@@ -1,0 +1,12 @@
+module TLRuby
+  module CLI
+    module ExportFile
+      def self.run: (Args args, env: Config::_Env, input: _Input, out: _Output,
+                     err: _Output) -> Integer
+
+      private
+
+      def self.saved: (Args args, Config config, Profile profile, home: String, err: _Output) -> Session::Export::Source
+    end
+  end
+end
