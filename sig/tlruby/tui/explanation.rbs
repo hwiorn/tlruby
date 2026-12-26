@@ -1,0 +1,26 @@
+module TLRuby
+  module TUI
+    # What stands under a list for its chosen item.
+    module Explanation
+      class About < Data
+        attr_reader text: String
+        attr_reader place: String
+
+        def self.new: (text: String, place: String) -> instance
+
+        def initialize: (text: String, place: String) -> void
+      end
+
+      LINES: Integer
+      ROWS: Integer
+      READ: Integer
+      NONE: String
+
+      def self.rows: (About about, Integer width) -> Array[Array[Cells::run]]
+
+      private
+
+      def self.described: (String text, Integer wide) -> Array[Array[Cells::run]]
+    end
+  end
+end

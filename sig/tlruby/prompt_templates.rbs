@@ -11,9 +11,10 @@ module TLRuby
       attr_reader argument_hint: String?
       attr_reader content: String
       attr_reader path: String
+      attr_reader origin: Symbol
 
       def initialize: (name: String, description: String, argument_hint: String?, content: String,
-        path: String) -> void
+        path: String, origin: Symbol) -> void
     end
 
     # The arguments of one command line, read character by character.
@@ -44,6 +45,8 @@ module TLRuby
 
     @by_name: Hash[String, Template]
     @files: Hash[String, bool]
+    # Whose the folder is that is being read.
+    @origin: Symbol
 
     def self.load: (cwd: String, trusted: bool, agent_dir: String?) -> PromptTemplates
     def self.parse_args: (String text) -> Array[String]
@@ -57,11 +60,16 @@ module TLRuby
     public
 
     def initialize: () -> void
-    def add: (String folder) -> void
+    def add: (String folder, ?Symbol origin) -> void
     def find: (String name) -> Template?
-    def expand: (String text) -> String
+    def called: (String text, ?taken: (^(String) -> boolish)?) -> [Template, String]?
+    def expand: (String text, ?taken: (^(String) -> boolish)?) -> String
+    def shadowed: (taken: ^(String) -> boolish) -> Array[String]
 
     private
+
+    def by_long_name: (String text) -> [Template, String]?
+    def by_short_name: (String text, (^(String) -> boolish)? taken) -> [Template, String]?
 
     def load_file: (String path, String name, ResourceFiles::Ignore ignore) -> void
     def keep: (String path, String name) -> void

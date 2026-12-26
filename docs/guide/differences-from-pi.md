@@ -26,6 +26,8 @@ is nothing for them to turn off.
 - A project's settings cannot say where requests go or add tools that change
   things. It can only tighten limits and retries.
 - A project's `SYSTEM.md` and `APPEND_SYSTEM.md` are not loaded.
+- `/<name>` is a prompt template's before a skill's, also with `-p`. There a
+  core command's name is sent as typed.
 - A session is locked while it is open.
 - `edit` refuses a file that is not UTF-8, and does not damage it.
 - A run that gets the same tool results again and again is stopped.
@@ -51,5 +53,12 @@ is nothing for them to turn off.
 - Ctrl+R searches earlier input. `?` shows the keys.
 - Profiles, and an import from Pi.
 - Lines that a screen cut are joined again when you paste them.
+- `/prompt:<name>` calls a prompt template, as `/skill:<name>` calls a skill
+  ([Names that clash](instructions-and-skills.md#names-that-clash)).
+- A template or a skill of yours can replace a built-in command that is not core,
+  and `/tlruby:<name>` still calls the built-in one. Pi has no such prefix and
+  lets nothing replace its commands.
+- The list under `/` and `/skills` show the whole description of the chosen
+  entry, what it is and how to call it.
 - A copy button on messages.
 - `--acp` for editors.

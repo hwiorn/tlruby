@@ -17,6 +17,10 @@ module TLRuby
                  listed: "listed", builtin: "built-in" }.freeze
       LEAD = 9
       NO_STATE = "left out"
+      # The rows the list has at the least beside what is told of a skill.
+      LEAST = 7
+      # As much of a description as a row is given: more than any row holds.
+      START = 300
 
       def initialize(manager)
         @manager = manager
@@ -27,6 +31,8 @@ module TLRuby
         @width = 80
         @height = 20
         @offset = 0
+        # The most rows the list and what is told under it took.
+        @tallest = 0
         build(0)
       end
 
@@ -37,6 +43,7 @@ module TLRuby
 
       def resize(width, height)
         @wrapped = @header = nil unless width == @width
+        @tallest = 0 unless width == @width && height == @height
         @width = width
         @height = height
       end
@@ -49,7 +56,7 @@ module TLRuby
         question = @question
         return fitted(question, @height).rows if question
 
-        header + fitted(@picker, @height - header.size).rows
+        header + list_rows(@height - header.size)
       end
 
       def cursor
@@ -95,6 +102,32 @@ module TLRuby
         picker
       end
 
+      # The list and, where +room+ has rows to spare beside it, what is told of
+      # the chosen skill. There are as many as the most there were, so that the
+      # input box stays where it is.
+      def list_rows(height)
+        room = Cells.at_least(height, 1)
+        current = entry
+        told = current && room - Explanation::ROWS >= LEAST
+        listed = fitted(@picker, told ? room - Explanation::ROWS : room).rows
+        shown = told && current ? listed + Explanation.rows(about(current), @width) : listed
+        @tallest = Cells.at_least(@tallest, told ? listed.size + Explanation::ROWS : listed.size)
+        shown + Array.new(Cells.at_least(@tallest.clamp(0, room) - shown.size, 0)) { [] }
+      end
+
+      # The whole description of +current+ and its place; for one left out, why.
+      def about(current)
+        skill = current.skill
+        unless skill
+          return Explanation::About.new(text: "Left out: #{@manager.short(current.reason.to_s)}",
+                                        place: "#{NO_STATE} · #{@manager.short(current.path)}")
+        end
+
+        kind = current.origin == :builtin ? "built-in skill" : "skill"
+        Explanation::About.new(text: skill.description,
+                               place: "#{kind} · #{@manager.short(File.dirname(current.path))}")
+      end
+
       def header
         @header ||= [total, @message.empty? ? HINT : @message].flat_map do |line|
           Cells.wrap([[TUI.clean(line), :note]], @width)
@@ -134,12 +167,15 @@ module TLRuby
       def keyed = @manager.entries.to_h { |one| [[one.path, one.reason], one] }
 
       # Everything goes into the row's one label: the picker cuts a column for
-      # descriptions, and this way only the end, the place or the reason, is cut.
+      # descriptions, and this way only the end, the description or the reason,
+      # is cut.
       def marks(entry)
         skill = entry.skill
         found = skill ? [label(skill.state), "#{@manager.chars(entry)} chars"] : [NO_STATE]
         found << "/skill:#{entry.name}" if @manager.shadowed?(entry)
-        found << @manager.short(entry.reason || File.dirname(entry.path))
+        # The place of a skill is told under the list, and the room in its row
+        # is the description's.
+        found << (skill ? skill.description[0, START].to_s : @manager.short(entry.reason || File.dirname(entry.path)))
         found.map { |mark| Picker.line(mark) }
       end
 

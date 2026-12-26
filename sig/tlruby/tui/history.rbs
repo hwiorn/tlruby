@@ -5,10 +5,11 @@ module TLRuby
       LIMIT: Integer
 
       @entries: Array[String]
+      @taken: ^(String) -> boolish
 
       def self.trim: (String text) -> String
 
-      def initialize: () -> void
+      def initialize: (?^(String) -> boolish taken) -> void
       def add: (String text) -> void
       def clear: () -> void
 

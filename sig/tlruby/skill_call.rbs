@@ -14,6 +14,8 @@ module TLRuby
 
     def initialize: (name: String, content: String, rest: String?) -> void
 
+    def typed: (^(String) -> boolish taken) -> String
+
     def line: () -> String
   end
 end

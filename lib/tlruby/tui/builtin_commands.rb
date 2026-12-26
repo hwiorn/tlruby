@@ -35,28 +35,30 @@ module TLRuby
       end
 
       def register
-        add("model", "Select model (opens selector UI)", hint: "<provider/model>",
-                                                         completions: ->(typed) { models(typed) }) { |term| model(term) }
-        plain("tree", "Navigate session tree (switch branches)") { @host.open_branches }
-        add("thinking", "Set thinking level", hint: "<level>",
+        add("model", "Choose the model to talk to", hint: "<provider/model>",
+                                                    completions: ->(typed) { models(typed) }) { |term| model(term) }
+        plain("tree", "Go to another branch of this conversation") { @host.open_branches }
+        add("thinking", "Set how much the model thinks before it answers", hint: "<level>",
                                               completions: ->(typed) { levels(typed) }) { |word| thinking(word) }
         add("export", ExportCommand::DESCRIPTION, hint: "<path>") { |path| ExportCommand.run(path, @host) }
-        plain("copy", "Copy last agent message to clipboard") { copy }
-        add("name", "Set session display name") { |name| rename(name) }
+        plain("copy", "Copy the model's last answer to the clipboard") { copy }
+        add("name", "Give this session a name, shown in the list of /resume") { |name| rename(name) }
         plain("usage", "Show tokens, cost and how full the context is") { show(usage_report) }
         plain("status", "Show version, model, session and context files") { show(status_report) }
-        plain("skills", "Show, switch and delete skills") { @host.open_skills }
+        plain("skills", "List the skills, switch them on or off, or delete them") { @host.open_skills }
         plain("hooks", "Show the hooks and where they come from") { @host.open_hooks }
-        add("theme", "Choose the theme", hint: "<theme>", completions: ->(typed) { themes(typed) }) do |name|
+        add("theme", "Choose the colours of the screen", hint: "<theme>",
+                                                         completions: ->(typed) { themes(typed) }) do |name|
           @host.open_theme(name)
         end
-        plain("fork", "Create a new fork from a previous user message") { @host.open_forks }
+        plain("fork", "Start a new session from one of your earlier messages") { @host.open_forks }
         plain("rewind", "Go back to before an earlier message of yours") { @host.open_rewind }
         plain("new", "Start a new session") { @host.new_session }
-        add("compact", "Manually compact the session context") do |instructions|
+        add("compact", "Summarize older messages to free room in the context") do |instructions|
           whole_host.compact(instructions.empty? ? nil : instructions)
         end
-        add("resume", "Resume another session", hint: "<session>", completions: ->(typed) { sessions(typed) }) do |named|
+        add("resume", "Open an earlier session and go on with it", hint: "<session>",
+                                                                  completions: ->(typed) { sessions(typed) }) do |named|
           named.empty? ? @host.open_sessions : @host.resume_session(named)
         end
         plain("quit", "Quit tlruby") { @host.quit }
@@ -126,7 +128,8 @@ module TLRuby
 
       def levels(typed)
         Fuzzy::Search.new(@host.thinking_levels) { |level| level }.filter(typed).map do |found|
-          Picker::Item.new(value: found.item, title: found.item)
+          Picker::Item.new(value: found.item, title: found.item,
+                           description: Pickers::THINKING.fetch(found.item, ""))
         end
       end
 

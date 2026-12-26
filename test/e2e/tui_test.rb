@@ -2173,7 +2173,7 @@ class TUIEndToEndTest < Minitest::Test
       first = says("one-", "done", pause: 0.4)
       with_screen(first, says("two-done"), says("three-done"), home: home, project: project) do |screen, server|
         screen.wait_for("description is required", "a skill left out was not named with the reason")
-        screen.wait_for("/model is not offered", "a template named like a command was not named")
+        screen.wait_for("/prompt:model", "a template named like a command was not named")
         screen.wait_for("/skill:status", "a skill named like a command was not named")
         ask(screen, "go")
         screen.type("/review follow.rb\e\r")

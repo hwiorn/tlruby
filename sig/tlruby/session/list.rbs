@@ -26,14 +26,16 @@ module TLRuby
 
       @cwd: String?
       @waiting: Array[[String, Time]]
+      @taken: ^(String) -> boolish
 
       attr_reader total: Integer
       attr_reader broken: Integer
 
       def self.age: (Time time, Time now) -> String
 
-      def initialize: (String folder, ?cwd: String?, ?nested: bool, ?order: Symbol) -> void
-      def self.browse: (String folder, cwd: String, chosen: bool, ?everywhere: bool, ?order: Symbol) -> List
+      def initialize: (String folder, ?cwd: String?, ?nested: bool, ?order: Symbol, ?taken: ^(String) -> boolish) -> void
+      def self.browse: (String folder, cwd: String, chosen: bool, ?everywhere: bool, ?order: Symbol,
+                        ?taken: ^(String) -> boolish) -> List
       def self.find: (String argument, home: String, cwd: String, ?folder: String?, ?agent: String?) -> String
       def self.command_to_reopen: (Store session, folder: String?, ?profile: String?) -> String?
 

@@ -7,6 +7,7 @@
 
 require "shellwords"
 require "time"
+require_relative "../skill_call"
 require_relative "store"
 
 module TLRuby
@@ -69,9 +70,12 @@ module TLRuby
 
       # With +cwd+, only the sessions of that folder's work are listed. With
       # +nested+, +folder+ holds the folders of the sessions. +order+ is :used,
-      # the last used first, or :created, the last made first.
-      def initialize(folder, cwd: nil, nested: false, order: :used)
+      # the last used first, or :created, the last made first. A first message
+      # that called a skill is told as the line that was typed, which +taken+,
+      # whether "/name" is not the skill's, is needed for.
+      def initialize(folder, cwd: nil, nested: false, order: :used, taken: CommandNames::CORE)
         @cwd = cwd
+        @taken = taken
         @broken = 0
         found = nested ? subfolders(folder).flat_map { |one| readable(one) } : files(folder)
         @waiting = sorted(found, order)
@@ -80,9 +84,10 @@ module TLRuby
 
       # The sessions to choose from: those of +cwd+'s work, or of every folder.
       # +folder+ holds this folder's or, when the user +chosen+ it, everyone's.
-      def self.browse(folder, cwd:, chosen:, everywhere: false, order: :used)
+      def self.browse(folder, cwd:, chosen:, everywhere: false, order: :used, taken: CommandNames::CORE)
         nested = everywhere && !chosen
-        new(nested ? File.dirname(folder) : folder, cwd: (cwd unless everywhere), nested: nested, order: order)
+        new(nested ? File.dirname(folder) : folder, cwd: (cwd unless everywhere), nested: nested, order: order,
+                                                    taken: taken)
       end
 
       # The file of the session +argument+ names: a file path, a full or partial
@@ -336,9 +341,11 @@ module TLRuby
         return unless message.is_a?(Hash) && message["role"] == "user"
 
         content = message["content"]
-        return titled(content) unless content.is_a?(Array)
-
-        titled(content.filter_map { |block| block["text"] if block.is_a?(Hash) && block["type"] == "text" }.join(" "))
+        if content.is_a?(Array)
+          content = content.filter_map { |block| block["text"] if block.is_a?(Hash) && block["type"] == "text" }.join(" ")
+        end
+        call = SkillCall.read(content) if content.is_a?(String)
+        titled(call ? call.typed(@taken) : content)
       end
 
       # The start of +text+ on one line, or nil when there is nothing in it.

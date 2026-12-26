@@ -15,7 +15,7 @@ module TLRuby
         live = @live or return
         return notice(SKILLS_OFF) if live.skills_off?
 
-        manager = live.skill_manager(taken: taken)
+        manager = live.skill_manager(taken: long_only)
         return notice("/skills needs a home folder") unless manager
 
         choose(SkillsWindow.new(manager), left: -> { skills_closed(live, manager) }) { nil }
@@ -53,38 +53,74 @@ module TLRuby
 
       # A "/" name for every template and skill. They are commands without a
       # block, so the line that names one is sent as text, by way of #expanded.
+      # Templates come first, so one has the short name before a skill.
       def offer_resources
         live = @live or return
+        # What they replaced has its name again before they are listed anew.
         @offered.each(&:call)
-        offered = [] #: Array[(^() -> void)?]
-        live.templates.templates.each do |template|
-          offered << offer(template.name, template.path, description: template.description,
-                                                         hint: template.argument_hint.to_s, source: :template)
-        end
-        # The names a skill may not take, which are the other commands'.
-        others = @others = @commands.names
-        live.skills.commands(taken: taken).each do |name, skill|
-          offered << offer(name, skill.path, description: skill.description, hint: "", source: :skill)
-        end
+        offered = offer_templates(live.templates) + offer_skills(live.skills)
         @offered = offered.compact
-        shadowed = live.skills.shadowed(taken: ->(name) { others.include?(name) })
-        (shadowed - @shadowed).each { |text| notice("Warning: #{text}") }
-        @shadowed = shadowed
+        name_clashes(live.templates, live.skills)
       end
 
-      def taken
-        others = @others
-        ->(name) { others.include?(name) }
-      end
-
-      def offer(name, path, description:, hint:, source:)
-        unless name.match?(Commands::NAME) && !@commands.taken?(name)
-          notice("Warning: #{path}: /#{name} is not offered: the name is another command's or has a space")
-          return
+      def offer_templates(templates)
+        templates.templates.map do |template|
+          offer(template.name, "#{CommandNames::PROMPT.delete_prefix("/")}#{template.name}",
+                origin: template.origin, path: template.path, replaces: true, source: :template,
+                description: template.description, hint: template.argument_hint.to_s)
         end
-
-        @commands.add(name, description: description, argument_hint: hint, source: source)
       end
+
+      def offer_skills(skills)
+        long = CommandNames::SKILL.delete_prefix("/")
+        skills.commands(taken: long_only).map do |_, skill|
+          offer(skill.name, "#{long}#{skill.name}", origin: skill.origin, path: skill.path,
+                                                    replaces: skill.origin != :builtin, source: :skill,
+                                                    description: skill.description, hint: "")
+        end
+      end
+
+      # Lists one under +name+, or under its +long+ name where +name+ is another
+      # command's that it may not replace. One whose name has a space is not
+      # listed: it is called by its long name alone.
+      def offer(name, long, origin:, path:, replaces:, source:, description:, hint:)
+        return unless name.match?(Commands::NAME)
+
+        short = !CommandNames.long?(name) && @commands.open?(name, replaces: replaces)
+        return if !short && @commands.taken?(long)
+
+        @commands.add(short ? name : long, description: description, argument_hint: hint, source: source,
+                                           also: (long if short), replaces: replaces,
+                                           from: (SkillsWindow::LABELS.fetch(origin) unless short),
+                                           kind: ("built-in skill" if origin == :builtin), file: from_home(path))
+      end
+
+      def from_home(path) = @home.empty? ? path : path.sub(/\A#{Regexp.escape(@home)}\//, "~/")
+
+      # Tells once of each built-in command that was replaced, and of each
+      # template and skill "/name" does not run, how it is called.
+      def name_clashes(templates, skills)
+        found = replacements(templates, skills) + templates.shadowed(taken: taken) + skills.shadowed(taken: long_only)
+        (found - @shadowed).each { |text| notice("Warning: #{Picker.line(text)}") }
+        @shadowed |= found
+      end
+
+      def replacements(templates, skills)
+        CommandNames::REPLACEABLE.filter_map do |name|
+          next unless @commands.replaced?(name)
+
+          by = templates.find(name) || skills.find(name)
+          by && CommandNames.replaced(name, by.path)
+        end
+      end
+
+      # Says whether "/name" runs a command, so that no template or skill is
+      # called by it.
+      def taken = ->(name) { @commands.runs?(name) }
+
+      # Says whether "/name" is a command's or a template's, so that the skill of
+      # that name is called by its long name alone.
+      def long_only = ->(name) { @commands.runs?(name) || !@live&.templates&.find(name).nil? }
 
       # The marked text a typed line is sent as: a skill's text or a filled-in
       # template where it names one, and the line itself otherwise. Nil when
