@@ -15,8 +15,13 @@ module TLRuby
     module DiffView
       NUMBERED = /\A([+\- ])( *\d*) (.*)\z/
       WORD = /\s+|[[:word:]]+|[^\s[:word:]]/
-      # Lines of more bytes than this are not compared word by word.
-      WORDS_UP_TO = 2000
+      # Comparing two lines costs the square of the words between the ends they
+      # share. A pair with more of them than APART_UP_TO gets no marks, and the
+      # pairs of one diff are compared until WORK_UP_TO is spent, each word read
+      # and each square counting against it. Longer lines are not even read.
+      BYTES_UP_TO = 10_000
+      APART_UP_TO = 1000
+      WORK_UP_TO = 1_000_000
       SIGNS = { "+" => :added, "-" => :removed }.freeze
       HUNK = /\A@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@/
       # What git says of a file between "diff --git" and its hunks.
@@ -30,7 +35,12 @@ module TLRuby
       # took the place of one other, the words that changed are marked.
       def self.numbered(diff)
         rows = diff.split("\n").map { |line| row(clean(line)) }
-        lone_pairs(rows).each { |at| rows[at], rows[at + 1] = mark_words(rows.fetch(at), rows.fetch(at + 1)) }
+        left = WORK_UP_TO
+        lone_pairs(rows).each do |at|
+          break unless left.positive?
+
+          left = mark_words(rows, at, left)
+        end
         rows
       end
 
@@ -82,14 +92,34 @@ module TLRuby
         end
       end
 
-      def self.mark_words(removed, added)
+      # Marks the changed words of the pair of lines at +at+ of +rows+ where the
+      # bounds allow, and returns what is left of +left+.
+      def self.mark_words(rows, at, left)
+        removed = rows.fetch(at)
+        added = rows.fetch(at + 1)
         texts = [removed, added].map { |row| row.fetch(1).fetch(0) }
-        return [removed, added] if texts.any? { |text| text.bytesize > WORDS_UP_TO }
+        return left if texts.any? { |text| text.bytesize > BYTES_UP_TO }
 
-        before, after = texts.map { |text| text.scan(WORD).map { |token| "#{token}\n" }.join }
-        tokens = Tools::LineDiff.new(before.to_s, after.to_s).lines
-        [[removed.fetch(0), *side(tokens.reject { |token| token.kind == :added }, :removed, :removed_word)],
-         [added.fetch(0), *side(tokens.reject { |token| token.kind == :removed }, :added, :added_word)]]
+        before, after = texts.map { |text| text.scan(WORD).map { |token| "#{token}\n" } }
+        left -= before.to_a.size + after.to_a.size
+        apart = apart(before.to_a, after.to_a)
+        return left if apart > APART_UP_TO || apart * apart > left
+
+        tokens = Tools::LineDiff.new(before.to_a.join, after.to_a.join).lines
+        rows[at] = [removed.fetch(0), *side(tokens.reject { |token| token.kind == :added }, :removed, :removed_word)]
+        rows[at + 1] = [added.fetch(0), *side(tokens.reject { |token| token.kind == :removed }, :added, :added_word)]
+        left - (apart * apart)
+      end
+
+      # How many words of both lines are left once the ends they share are put
+      # aside.
+      def self.apart(before, after)
+        limit = [before.size, after.size].min.to_i
+        head = 0
+        head += 1 while head < limit && before[head] == after[head]
+        tail = 0
+        tail += 1 while tail < limit - head && before[-1 - tail] == after[-1 - tail]
+        before.size + after.size - (2 * (head + tail))
       end
 
       # One side of two compared lines as parts. White space before the first
@@ -162,7 +192,7 @@ module TLRuby
         after
       end
 
-      private_class_method :row, :lone_pairs, :mark_words, :side, :announced, :inside, :hunk?, :hunk, :headers
+      private_class_method :row, :lone_pairs, :mark_words, :apart, :side, :announced, :inside, :hunk?, :hunk, :headers
     end
   end
 end

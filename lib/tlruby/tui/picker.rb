@@ -33,7 +33,7 @@ module TLRuby
           @description = Picker.line(description)
           @marks = marks.map { |mark| Picker.line(mark) }
           @key = key
-          @search = search && Picker.line(search)
+          @search = search && Picker.safe(search)
           @lead = Picker.line(lead)
           @about = about
         end
@@ -41,8 +41,11 @@ module TLRuby
         def searched = @search || "#{@title} #{@description}"
       end
 
-      # One line with nothing in it that a terminal obeys.
+      # One line with nothing in it that a terminal obeys, as the screen shows it.
       def self.line(text) = TUI.clean(text).gsub("\n", " ")
+
+      # As .line, for what is kept, sent or searched: nothing else changes.
+      def self.safe(text) = TUI.safe(text).gsub("\n", " ")
 
       # A question with a few answers, each an Item.
       def self.question(heading, choices, selected: 0)
@@ -121,7 +124,7 @@ module TLRuby
       def type(text)
         return answer(text) unless @search
 
-        @query << Picker.line(text)
+        @query << Picker.safe(text)
         search_again
       end
 

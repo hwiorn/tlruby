@@ -57,6 +57,7 @@ module TLRuby
       @detail: Array[Array[run]]
 
       def self.line: (String text) -> String
+      def self.safe: (String text) -> String
       def self.question: (String heading, Array[Item] choices, ?selected: Integer) -> Picker
       def self.yes_no: (String heading) -> Picker
 
