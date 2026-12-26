@@ -19,6 +19,11 @@ require_relative "tool_shown"
 
 module TLRuby
   module TUI
+    # Whatever Modes::Print.clean removes starts with one of these, and most
+    # text has none: looking for them costs far less than cleaning it.
+    CONTROLS = "\u0000-\u0008\u000B-\u001F\u007F-\u009F"
+    private_constant :CONTROLS
+
     # What turns the reading direction of the text around it.
     TURNS = /[\u202A-\u202E\u2066-\u2069]/
     # What a terminal draws as nothing, and what turns the direction. The tags
@@ -34,7 +39,11 @@ module TLRuby
 
     # Text from the model, tools, file names and errors, with nothing left in it
     # that a terminal obeys. For what is kept or sent: nothing else changes.
-    def self.safe(text) = Modes::Print.clean(CLI.text(text)).gsub("\t", "   ")
+    def self.safe(text)
+      text = CLI.text(text)
+      text = Modes::Print.clean(text) unless text.count(CONTROLS).zero?
+      text.gsub("\t", "   ")
+    end
 
     # As .safe, for the screen, where a name or a command must not look like
     # another: what would not be seen is shown by its number, such as <U+202E>.
@@ -556,9 +565,13 @@ module TLRuby
           said = (@result&.content || []).map { |block| block.is_a?(LLM::Text) ? block.text : "[image]" }.join("\n")
           lines = TUI.clean(said.gsub(/\r\n?/, "\n")).rstrip.split("\n")
           roles = @name == "bash" ? DiffView.unified(lines) : [] #: Array[Symbol?]
-          styled = lines.map.with_index { |line, at| [line, roles[at] || :output] } #: Array[Cells::run]
           why = detail(:noDiff)
-          shown = all? ? whole_lines(styled) : preview(styled)
+          shown = if all?
+                    styled = lines.map.with_index { |line, at| [line, roles[at] || :output] } #: Array[Cells::run]
+                    whole_lines(styled)
+                  else
+                    preview(lines, roles)
+                  end
           why ? [Scrollback::Line.new(runs: [["  No diff: #{why}", :dim]], kind: :output), *shown] : shown
         end
 
@@ -612,21 +625,28 @@ module TLRuby
         # long one is taken in pieces, so that no frame has all of it to wrap.
         def whole_lines(lines)
           shown = lines.first(WHOLE_LINES).flat_map do |line, style|
+            # Almost every line is one piece, and is not searched for more.
+            next first_piece(line, style) if line.length <= PIECE_LENGTH
+
             first, *rest = line.scan(PIECE)
-            [Scrollback::Line.new(runs: [["  #{first}", style]], kind: :output, indent: 2),
+            [first_piece(first.to_s, style),
              *rest.map { |piece| Scrollback::Line.new(runs: [[piece.to_s, style]], kind: :more, indent: 2) }]
           end
           hidden = lines.size - WHOLE_LINES
           hidden.positive? ? [*shown, note(hidden)] : shown
         end
 
+        def first_piece(text, style) = Scrollback::Line.new(runs: [["  #{text}", style]], kind: :output, indent: 2)
+
         # As Pi, the end of what a command printed and the start of anything
         # else.
-        def preview(lines)
+        def preview(lines, roles)
           bash = @name == "bash"
           hidden = lines.size - SHOWN_LINES
-          kept = bash ? lines.last(SHOWN_LINES) : lines.first(SHOWN_LINES)
-          shown = kept.map { |run| Scrollback::Line.new(runs: [run], kind: :preview) }
+          from = bash && hidden.positive? ? hidden : 0
+          shown = lines[from, SHOWN_LINES].to_a.map.with_index(from) do |line, at|
+            Scrollback::Line.new(runs: [[line, roles[at] || :output]], kind: :preview)
+          end
           return shown unless hidden.positive?
 
           bash ? [note(hidden), *shown] : [*shown, note(hidden)]
@@ -731,7 +751,8 @@ module TLRuby
       # read stays where it is.
       def toggle_expanded
         @expanded = !@expanded
-        @view.replace(@foldable.to_h { |entry| [entry.block, entry.lines] })
+        foldable = @foldable.to_h { |entry| [entry.block, entry] }
+        @view.replace(foldable) { |block| foldable.fetch(block).lines }
       end
 
       # Draws everything anew. Colours are chosen as the rows are laid out, so

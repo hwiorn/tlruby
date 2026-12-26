@@ -23,6 +23,7 @@ module TLRuby
         def written: (untyped value) -> String
         # untyped: any part of a payload.
         def unmarked: (untyped value) -> untyped
+        def marked?: (untyped value) -> bool # any JSON value
       end
 
       @clock: ^() -> Float
@@ -43,7 +44,7 @@ module TLRuby
       private
 
       def missed: (Integer read, Integer expected) -> String?
-      def difference: (Hash[String, json] previous, Start start) -> String?
+      def difference: (Hash[String, json] previous, Start start, Hash[String, json] now) -> String?
       # untyped: the names as read back from a session file.
       def tool_changes: (untyped before, Array[String] after) -> String
       def fingerprint_of: (Start start) -> Hash[String, json]
