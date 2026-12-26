@@ -63,11 +63,13 @@ class DocsTest < Minitest::Test
     assert_empty named - known, "options the pages name that tlruby does not take"
   end
 
+  # The registered commands, and one for each skill that comes with tlruby.
   def commands
     registry = TLRuby::TUI::Commands.new { nil }
     TLRuby::TUI::BuiltinCommands.register(registry, FakeHost.new)
     TLRuby::TUI::TodoCommand.register(registry, TodoHost.new)
-    registry.names
+    shipped = Dir["lib/tlruby/skills/*/SKILL.md", base: ROOT].map { |file| File.basename(File.dirname(file)) }
+    registry.names + shipped
   end
 
   def test_every_slash_command_is_in_the_documents_and_every_one_there_exists

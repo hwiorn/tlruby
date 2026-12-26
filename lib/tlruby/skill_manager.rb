@@ -58,9 +58,9 @@ module TLRuby
     # +project_settings+ is the project's settings.json as it counts, and
     # +taken+ says whether a name is that of a command that is not a skill's.
     # +agent_dir+ is tlruby's folder of the user's: their settings, their skills
-    # and the trash.
+    # and the trash. +builtin+ is as Skills.load takes it.
     def initialize(home:, cwd:, trusted:, env:, agent_dir:, project_settings: nil, taken: ->(_) { false },
-                   rename: ->(from, to) { File.rename(from, to) }, clock: -> { Time.now })
+                   builtin: nil, rename: ->(from, to) { File.rename(from, to) }, clock: -> { Time.now })
       @home = home
       @cwd = cwd
       @trusted = trusted
@@ -68,6 +68,7 @@ module TLRuby
       none = {} #: Hash[untyped, untyped] # untyped: what a settings file holds
       @project_settings = project_settings || none
       @taken = taken
+      @builtin = builtin
       @agent_dir = agent_dir
       @rename = rename
       @clock = clock
@@ -80,7 +81,8 @@ module TLRuby
     # Reads the settings and every skill again.
     def reload
       read_settings
-      @skills = Skills.load(home: @home, cwd: @cwd, trusted: @trusted, agent_dir: @agent_dir, settings: @settings)
+      @skills = Skills.load(home: @home, cwd: @cwd, trusted: @trusted, agent_dir: @agent_dir, settings: @settings,
+                            builtin: @builtin)
       broken = @broken
       @skills.leave(broken, :listed) if broken
     end

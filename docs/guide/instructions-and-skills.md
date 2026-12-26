@@ -43,9 +43,26 @@ Skills are offered only when the `read` tool is on.
 | `.agents/skills/` and `.claude/skills/`, from here up to the repository | the project's |
 | `~/.claude/skills/` | yours, only with the `claudeSkills` setting |
 
-Run a skill with `/skill:<name>`. `/skills` lists them. There Space switches a
-skill between on, name only, only by you, and off. Enter reads it, `d` deletes
-it. The `skills` setting adds more folders.
+Run a skill with `/skill:<name>`, or with `/<name>` when no other command has
+that name. Words after it go to the model with the skill. `/skills` lists them.
+There Space switches a skill between on, name only, only by you, and off. Enter
+reads it, `d` deletes it. The `skills` setting adds more folders.
+
+## Built-in skills
+
+Three skills come with tlruby:
+
+| Command | What it does |
+|---|---|
+| `/review` | finds real problems in the uncommitted changes, or in the commit, branch or files you name. It changes no file. |
+| `/init` | writes `AGENTS.md`. Where `AGENTS.md` or `CLAUDE.md` is there, it adds to it and does not overwrite it. |
+| `/commit` | commits the files of the work at hand in the repository's message style. It does not push. Words after it are a hint. |
+
+They are only for you: the model is not told of them, and they add nothing to a
+prompt until you call one. A skill of yours of the same name, or one of a project
+you trust, is used instead. A prompt template of the same name keeps `/<name>`,
+and `/skill:<name>` still runs the skill. `/skills` marks them as built-in. You
+can switch one off there, but not delete it.
 
 ## Prompt templates
 
@@ -65,6 +82,7 @@ them in a project you do not know.
 
 ## Leave them out
 
-`-ns` starts without skills and `-np` without prompt templates. A name of one is
-then sent as you typed it. tlruby asks about a project only when something of it
+`-ns` starts without skills, the built-in ones too, and `-np` without prompt
+templates. A name of one is then sent as you typed it, unless a skill or template
+that is still there has it. tlruby asks about a project only when something of it
 would be used.

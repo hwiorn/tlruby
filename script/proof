@@ -1649,6 +1649,44 @@ def export_a_conversation
   end
 end
 
+# The skills that come with tlruby in the real program: nothing of them is in a
+# request until one is called, /skills marks them, and -ns leaves them out.
+def run_the_shipped_skills
+  exec("bundle", "exec", "ruby", __FILE__, "41", chdir: ROOT) unless defined?(Bundler)
+  require_relative "../test/support/pty_screen"
+  Dir.mktmpdir("tlruby-proof") do |base|
+    home, project = %w[home project].map { |name| File.join(base, name).tap { |path| Dir.mkdir(path) } }
+    replies = %w[hello reviewed].map { |text| FakeLLM.reply(FakeLLM.text_events(text)) }
+    FakeLLM.run(*replies) do |url, server|
+      env = FakeLLM.environment(url, home, { "TERM" => "xterm-256color" })
+      PTYScreen.run([FakeLLM::EXE], env: env, chdir: project, rows: 40, cols: 120) do |screen|
+        screen.wait_for("───")
+        send_line(screen, "hi", "hello")
+        abort_unless(!server.requests.last.body.include?("/lib/tlruby/skills/"),
+                     "a skill nobody called was in the request")
+        send_line(screen, "/review the last commit", "reviewed")
+        said = server.requests.last.json.fetch("messages").last.fetch("content").first.fetch("text")
+        puts "--- /review sent", said.lines.first(4), "...", said.lines.last(3)
+        abort_unless(said.start_with?('<skill name="review"') && said.end_with?("</skill>\n\nthe last commit"),
+                     "/review did not send the shipped skill with its target")
+        send_line(screen, "/skills", "3 built-in")
+        show_screen(screen, "/skills")
+        screen.key(:esc)
+        screen.wait_until("the window never closed") { !screen.text.include?("3 built-in") }
+        screen.key(:ctrl_d)
+        screen.wait_for("DONE")
+        abort_unless(screen.restored?, "the screen did not end as it should")
+      end
+    end
+    FakeLLM.run(text: "as typed") do |url, server|
+      run_step("bundle", "exec", "exe/tlruby", "-p", "-ns", "/review", env: FakeLLM.environment(url, home),
+                                                                      expected_output: "as typed\n")
+      said = server.requests.last.json.fetch("messages").last.fetch("content").first.fetch("text")
+      abort "script/proof: -ns did not leave the shipped skills out" unless said == "/review"
+    end
+  end
+end
+
 def show_page(path)
   page = File.read(path, encoding: Encoding::UTF_8)
   mode = File.stat(path).mode.to_s(8)[-3..]
@@ -1710,7 +1748,8 @@ SCENES = {
   "36" => -> { show_the_status_area },
   "37" => -> { read_a_saved_session },
   "38" => -> { change_the_theme },
-  "39" => -> { export_a_conversation }
+  "39" => -> { export_a_conversation },
+  "41" => -> { run_the_shipped_skills }
 }.freeze
 
 scene = SCENES[ARGV.first] if ARGV.size == 1

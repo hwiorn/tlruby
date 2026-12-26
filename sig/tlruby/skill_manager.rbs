@@ -42,13 +42,14 @@ module TLRuby
     @project_settings: ResourceFiles::data
     @taken: ^(String) -> boolish
     @agent_dir: String
+    @builtin: String?
     @rename: ^(String, String) -> void
     @clock: ^() -> Time
     @user_settings: ResourceFiles::data
     @broken: ResourceFiles::Note?
     @given: String
 
-    def initialize: (home: String, cwd: String, trusted: bool, env: SkillSettings::_Env, agent_dir: String, ?project_settings: ResourceFiles::data?, ?taken: ^(String) -> boolish, ?rename: ^(String, String) -> void, ?clock: ^() -> Time) -> void
+    def initialize: (home: String, cwd: String, trusted: bool, env: SkillSettings::_Env, agent_dir: String, ?project_settings: ResourceFiles::data?, ?taken: ^(String) -> boolish, ?builtin: String?, ?rename: ^(String, String) -> void, ?clock: ^() -> Time) -> void
     def reload: () -> void
     def settings_path: () -> String
     def trash: () -> String
