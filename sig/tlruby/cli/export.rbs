@@ -7,6 +7,7 @@ module TLRuby
       private
 
       def self.saved: (Args args, Config config, Profile profile, home: String, err: _Output) -> Session::Export::Source
+      def self.unmasked: (Config config, _Output out) -> void
     end
   end
 end

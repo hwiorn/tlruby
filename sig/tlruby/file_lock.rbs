@@ -7,5 +7,10 @@ module TLRuby
     PAUSE: Float
 
     def self.hold: [T] (String file) { (?File) -> T } -> T
+
+    private
+
+    def self.beside: [T] (String file) { (File lock) -> T } -> T
+    def self.create: (String file) -> File
   end
 end

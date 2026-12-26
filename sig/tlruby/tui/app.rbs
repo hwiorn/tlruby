@@ -167,7 +167,8 @@ module TLRuby
       def pressed: (Hash[Symbol, untyped] event) -> void # untyped: an event of the gem
       def act_on_waiting: (?now: bool) -> void
       def typed_text: (Symbol | String name, Array[Symbol] modifiers) -> String?
-      def bound: (Symbol | String name, Array[Symbol] modifiers) -> String?
+      def bound: (Symbol | String name, Array[Symbol] modifiers, ?Symbol place) -> String?
+      def key_place: () -> Symbol
       def paste: (String text) -> void
       def insert_paste: (String text) -> void
       def run_shell: (String marked, ShellLine::Line line) -> void

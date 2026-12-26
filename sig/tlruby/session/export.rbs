@@ -29,6 +29,9 @@ module TLRuby
 
       def self.write: (Source source, String path, ?pause: ^() -> void) -> void
 
+      # What takes the known keys out of every text of a value.
+      def self.mask: () -> ^(value) -> value
+
       private
 
       def self.skipped: (String path, Array[Integer] lines) -> String
@@ -40,8 +43,6 @@ module TLRuby
       def self.jsonl: (Source source, ^(value) -> value mask, ^() -> void pause) -> String
 
       def self.from_elsewhere: (Source source) -> Array[record]
-
-      def self.mask: () -> ^(value) -> value
 
       def self.masked: (value value, Regexp found) -> value
 

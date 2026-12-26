@@ -762,6 +762,31 @@ class ACPTest < Minitest::Test
     end
   end
 
+  # A key command can fail for a while, as a locked password store does.
+  def test_a_key_command_that_failed_is_asked_again_with_the_next_prompt_only
+    with_app(text_reply("하나"), text_reply("둘"), env: { "ANTHROPIC_API_KEY" => nil }) do |app, server, work, home|
+      auth = File.join(home, ".tlruby", "agent", "auth.json")
+      FileUtils.mkdir_p(File.dirname(auth), mode: 0o700)
+      command = "!echo run >> runs; cat key"
+      File.write(auth, JSON.generate("anthropic" => { "type" => "api_key", "key" => command }), perm: 0o600)
+      runs = -> { File.readlines(File.join(home, "runs")).size }
+      app.initialize!
+      session = app.new_session(work)
+      assert_equal 1, runs.call
+
+      refused = app.response_to(app.prompt(session, "hi"))
+      assert_includes refused.dig("error", "message"), "No API key for provider: anthropic"
+      assert_equal 2, runs.call
+      assert_empty server.requests
+
+      File.write(File.join(home, "key"), "from-the-store\n")
+      assert_equal "end_turn", stop_reason(app.response_to(app.prompt(session, "again")))
+      assert_equal "end_turn", stop_reason(app.response_to(app.prompt(session, "more")))
+      assert_equal 3, runs.call
+      assert_equal(%w[from-the-store] * 2, server.requests.map { |request| request.headers["x-api-key"] })
+    end
+  end
+
   def test_the_api_key_never_reaches_the_app_the_log_or_the_session
     key = "sk-ant-test-0123456789abcdefghij"
     env = { "ANTHROPIC_API_KEY" => key }

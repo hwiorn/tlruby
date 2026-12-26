@@ -4,6 +4,7 @@ require "test_helper"
 require "json"
 require "stringio"
 require "support/fake_llm"
+require "support/tui_session"
 require "tlruby"
 require "tlruby/cli/choice"
 require "tlruby/session/entry"
@@ -457,6 +458,97 @@ class ModelsCustomTest < Minitest::Test
 
       assert_equal "from-the-line", choice.connection("anthropic").key
       assert_equal "lab-key", choice.connection("lab").key
+    end
+  end
+end
+
+# A key that a command gives, as a locked password store does not.
+class KeyCommandScreenTest < Minitest::Test
+  include TUISession
+
+  # Runs the screen with a key command that logs each time it is asked and
+  # gives the key once the file "key" is there.
+  def with_key_command(*args, replies: [], command: "echo run >> runs; cat key")
+    Dir.mktmpdir("tlruby-key-command") do |base|
+      home, project = %w[home project].map { |name| File.join(base, name) }
+      auth = File.join(home, ".tlruby", "agent", "auth.json")
+      FileUtils.mkdir_p(File.dirname(auth), mode: 0o700)
+      File.write(auth, JSON.generate("anthropic" => { "type" => "api_key", "key" => "!#{command}" }), perm: 0o600)
+      with_screen(*replies, args: args, env: { "ANTHROPIC_API_KEY" => nil }, home: home, project: project,
+                            rows: 40, cols: 120) do |screen, server|
+        ready(screen)
+        yield screen, server, home
+      end
+    end
+  end
+
+  def runs(home) = File.exist?(File.join(home, "runs")) ? File.readlines(File.join(home, "runs")).size : 0
+
+  def asked(screen, home, times)
+    screen.wait_until("the key command was not asked #{times} times") { runs(home) >= times }
+    assert_equal times, runs(home)
+  end
+
+  def unlock(home) = File.write(File.join(home, "key"), "from-the-store\n")
+
+  def quit(screen)
+    screen.key(:ctrl_c)
+    screen.key(:ctrl_d)
+    assert_equal 0, left(screen)
+  end
+
+  def test_a_key_command_that_failed_is_asked_again_with_the_next_message_and_never_by_itself
+    with_key_command(replies: [says("first-answer"), says("second-answer")]) do |screen, server, home|
+      asked(screen, home, 1)
+      ask(screen, "hello")
+      asked(screen, home, 2)
+      input_shows(screen, "hello")
+      sleep 0.5
+      assert_equal 2, runs(home), "the key command was run with no message sent"
+      assert_empty server.requests
+
+      unlock(home)
+      screen.key(:enter)
+      answered(screen, "first-answer")
+      ask(screen, "more")
+      answered(screen, "second-answer")
+
+      assert_equal 3, runs(home), "a key that was had is kept"
+      assert_equal(%w[from-the-store] * 2, server.requests.map { |request| request.headers["x-api-key"] })
+      quit(screen)
+    end
+  end
+
+  def test_a_message_given_at_the_start_asks_the_key_command_once
+    with_key_command("hello") do |screen, _server, home|
+      input_shows(screen, "hello")
+      assert_equal 1, runs(home)
+      screen.key(:enter)
+      asked(screen, home, 2)
+      quit(screen)
+    end
+  end
+
+  # The first Enter takes the suggested model, the second sends the line.
+  def choose(screen)
+    ask(screen, "/model claude-opus-5-5")
+    input_shows(screen, "anthropic/claude-opus-5-5")
+    screen.key(:enter)
+  end
+
+  def test_choosing_the_model_again_asks_the_key_command_again
+    with_key_command(replies: [says("chosen-answer")]) do |screen, server, home|
+      choose(screen)
+      asked(screen, home, 2)
+      unlock(home)
+      choose(screen)
+      asked(screen, home, 3)
+      ask(screen, "hello")
+      answered(screen, "chosen-answer")
+
+      assert_equal 3, runs(home)
+      assert_equal "from-the-store", server.requests.last.headers["x-api-key"]
+      quit(screen)
     end
   end
 end

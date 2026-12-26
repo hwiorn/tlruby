@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "time"
+require_relative "../key_mask"
 require_relative "../usage"
 require_relative "entry"
 
@@ -298,7 +299,7 @@ module TLRuby
       def one_line(text)
         return unless text.is_a?(String)
 
-        line = text.scrub[0, SNIPPET * 4].to_s.split.join(" ")[0, SNIPPET].to_s
+        line = KeyMask::SHARED.excerpt(text.scrub, SNIPPET * 4).split.join(" ")[0, SNIPPET].to_s
         line unless line.empty?
       end
 

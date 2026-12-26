@@ -48,7 +48,7 @@ module TLRuby
       def todo_panel?: () -> bool
       def start: () -> [Session::Store, Array[LLM::message], Agent::Loop]
       def keyed?: () -> bool
-      def ready?: () -> bool
+      def ready?: (?again: bool) -> bool
       def reread: () -> void
       def several?: () -> bool
       def no_key: () -> String
