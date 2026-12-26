@@ -8,6 +8,10 @@ module TLRuby
       @profile_option: String?
 
       def leave_run: () -> void
+      def forget_conversation: () -> Array[ShellLine::Execution]
+      def tell_not_saved: (Array[ShellLine::Execution] lines) -> void
+      def keep_unsent: () -> void
+      def tell_unsent: (Notices out) -> void
       def shelve: (String draft) -> void
 
       private

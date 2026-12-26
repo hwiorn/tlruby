@@ -87,7 +87,7 @@ module TLRuby
       # Text from outside as the editor keeps it: one kind of line break, no tab,
       # nothing a terminal obeys and no character that marks a paste.
       def self.normalize(text)
-        TUI.clean(CLI.text(text).gsub(/\r\n?/, "\n").gsub("\t", "    ").gsub(MARKS, ""))
+        TUI.safe(CLI.text(text).gsub(/\r\n?/, "\n").gsub("\t", "    ").gsub(MARKS, ""))
       end
 
       def initialize(text = "", history: History.new)

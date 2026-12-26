@@ -100,6 +100,134 @@ class LeavingEndToEndTest < Minitest::Test
     end
   end
 
+  # ---- What a conversation leaves behind ----
+
+  def ran_in(records) = records.count { |record| record.dig("message", "role") == "bashExecution" }
+
+  def test_a_shell_line_that_cannot_be_written_does_not_go_into_the_next_session
+    with_held(*answers("first-done", "second-done")) do |screen, server, _folder, home|
+      begun(screen)
+      forbid_writing(home)
+      send_line(screen, "!echo from-old")
+      screen.wait_for("cannot save the session")
+      send_line(screen, "/new")
+      screen.wait_for("Not saved in the conversation you left")
+      assert_includes screen.text, "!echo from-old"
+      send_line(screen, "hello new")
+      answered(screen, "second-done")
+      run_over(screen)
+
+      assert_equal ["hello new"], said(server.requests.last)
+      assert_equal 1, screen.text.scan("Not saved").size
+      assert_equal 0, ran_in(saved(home).values.flatten)
+      allow_writing(home)
+      quit(screen)
+    end
+  end
+
+  # The session stays the same, but not the conversation.
+  def test_going_back_drops_a_shell_line_that_cannot_be_written_and_says_so
+    with_held(*answers("first-done", "second-done", "third-done")) do |screen, server, _folder, home|
+      begun(screen)
+      send_line(screen, "second ask")
+      answered(screen, "second-done")
+      run_over(screen)
+      forbid_writing(home)
+      send_line(screen, "!echo from-old")
+      screen.wait_for("cannot save the session")
+      send_line(screen, "/rewind")
+      screen.wait_for("Rewind")
+      screen.key(:enter)
+      screen.wait_for("Not saved in the conversation you left")
+      assert_includes screen.text, "!echo from-old"
+      allow_writing(home)
+      screen.key(:enter)
+      answered(screen, "third-done")
+
+      refute_includes said(server.requests.last).join("\n"), "from-old"
+      assert_equal 0, ran_in(saved(home).values.flatten)
+      quit(screen)
+    end
+  end
+
+  SUMMARIES = { "compaction" => { "keepRecentTokens" => 5 } }.freeze
+
+  # A message that could not be saved leaves the session to be mended, which
+  # /compact does first.
+  def refused_summary(screen, path)
+    File.chmod(0o400, path)
+    send_line(screen, "!echo dirty")
+    screen.wait_for("cannot save the session")
+    send_line(screen, "/compact")
+    screen.wait_for("The summary that was asked for was not made")
+  end
+
+  def test_a_summary_that_was_refused_is_not_made_later
+    with_held(*answers("first-done", "gamma-done", "unwanted"), settings: SUMMARIES) do |screen, server, _folder, home|
+      send_line(screen, "first ask #{"word " * 20}")
+      answered(screen, "first-done")
+      run_over(screen)
+      refused_summary(screen, saved(home).keys.fetch(0))
+
+      allow_writing(home)
+      send_line(screen, "gamma")
+      answered(screen, "gamma-done")
+      run_over(screen)
+
+      assert_equal 2, server.requests.size, "a summary was asked for that the user did not ask for again"
+      refute(saved(home).values.flatten.any? { |record| record["type"] == "compaction" })
+      quit(screen)
+    end
+  end
+
+  def test_a_summary_that_was_refused_is_not_made_of_another_session
+    replies = answers("first-done", "alpha-done", "gamma-done", "unwanted")
+    with_held(*replies, settings: SUMMARIES) do |screen, server, _folder, home|
+      begun(screen)
+      send_line(screen, "/new")
+      screen.wait_for("New session started")
+      send_line(screen, "alpha question #{"word " * 20}")
+      answered(screen, "alpha-done")
+      run_over(screen)
+      paths = saved(home).keys.partition { |path| File.read(path).include?("first ask") }
+      first, other = paths.map { |found| found.fetch(0) }
+      send_line(screen, "/resume #{first}")
+      screen.wait_for("Resumed session")
+      refused_summary(screen, first)
+
+      send_line(screen, "/resume #{other}")
+      screen.wait_until("the other session is not shown") { screen.text.include?("alpha question") }
+      send_line(screen, "gamma")
+      answered(screen, "gamma-done")
+      run_over(screen)
+
+      assert_equal 3, server.requests.size
+      refute(saved(home).fetch(other).any? { |record| record["type"] == "compaction" })
+      File.chmod(0o600, first)
+      quit(screen)
+    end
+  end
+
+  BROKEN_SCREEN = File.expand_path("../support/tlruby_with_broken_screen", __dir__)
+
+  # An error that is no error of the session closes the screen. What was typed
+  # during the run is said once the terminal is back.
+  def test_an_unexpected_error_says_what_was_not_sent
+    slow = FakeLLM.reply(FakeLLM.text_events("one two three four"), pause: 0.6)
+    with_screen(slow, command: BROKEN_SCREEN, cols: 100) do |screen, _server|
+      ready(screen)
+      send_line(screen, "break")
+      screen.wait_for("esc to interrupt")
+      send_line(screen, "steer this")
+      send_line(screen, "and follow", ALT_ENTER)
+
+      assert_equal 1, left(screen)
+      said = screen.output.split("\e[?1049l").last
+      assert_includes said, "Not sent: steer this"
+      assert_includes said, "Not sent: and follow"
+    end
+  end
+
   # ---- A session that cannot be written ----
 
   def forbid_writing(home) = saved(home).each_key { File.chmod(0o400, _1) }

@@ -12,13 +12,15 @@ module TLRuby
     class Markdown
       # A fence that opens a block marked as a diff.
       DIFF = /\A {0,3}(?:`{3,}|~{3,})[ \t]*(?:diff|patch)(?![[:alnum:]_-])/i
-      FENCE = /\A {0,3}(```|~~~)/
+      # A fence: its marks, and what stands after them.
+      FENCE = /\A {0,3}(`{3,}|~{3,})(.*)/
       HEADING = /\A(\#{1,6})\s+(.*)/
       ITEM = /\A(\s*)([-*+]|\d{1,9}[.)])\s+(.*)/
       CODE = /(`[^`]+`)/
 
       def initialize
-        @fenced = false
+        # The marks that opened the code block that is open.
+        @fence = nil #: String?
         # In a block marked as a diff, the role of the last line and what its
         # hunk has still to show. Replaced, never changed, as a copy shares it.
         @diff = nil #: [Symbol?, DiffView::left?]?
@@ -28,12 +30,11 @@ module TLRuby
       # in what is wrapped goes. +continued+ says that +source+ goes on where the
       # line before was cut.
       def line(source, continued: false)
-        if source.match?(FENCE)
-          @fenced = !@fenced
-          @diff = ([nil, nil] if @fenced && source.match?(DIFF))
+        if fence?(source)
+          @diff = ([nil, nil] if @fence && source.match?(DIFF))
           [[[source, :dim]], 0]
         elsif @diff then [[["  #{source}", diff_role(source, continued)]], 2]
-        elsif @fenced then [[["  #{source}", :code]], 2]
+        elsif @fence then [[["  #{source}", :code]], 2]
         elsif (heading = source.match(HEADING)) then heading_line(heading)
         elsif (item = source.match(ITEM)) then item_line(item)
         else [inline(source), 0]
@@ -41,6 +42,19 @@ module TLRuby
       end
 
       private
+
+      # Whether +source+ opens or closes a code block, which it then does. A
+      # block is closed only by marks of the kind that opened it, at least as
+      # many and with nothing behind them.
+      def fence?(source)
+        found = FENCE.match(source) or return false
+        marks = found[1].to_s
+        open = @fence
+        return false if open && !(marks.start_with?(open) && found[2].to_s.strip.empty?)
+
+        @fence = (marks unless open)
+        true
+      end
 
       def diff_role(source, continued)
         role, left = @diff #: [Symbol?, DiffView::left?]

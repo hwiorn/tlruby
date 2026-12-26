@@ -316,6 +316,10 @@ module TLRuby
       end
 
       def empty? = @held.empty?
+
+      # Gives up what is still held and returns it: the conversation it ran in
+      # is left, and it goes into no other.
+      def drop = @held.shift(@held.size)
     end
   end
 end

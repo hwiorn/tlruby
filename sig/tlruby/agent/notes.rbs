@@ -20,7 +20,7 @@ module TLRuby
       @clock: ^() -> Time
 
       def initialize: (pipeline: Tools::Pipeline, ?todo: TodoGuard?, ?session: Session::Store?, ?clock: ^() -> Time) -> void
-      def before: (Array[LLM::UserMessage] prompts) -> Array[TLRuby::Note]
+      def before: (Array[LLM::UserMessage] prompts, Array[LLM::message] messages) -> Array[TLRuby::Note]
       def behind: (Array[LLM::UserMessage] said, Array[LLM::message] messages, midway: bool) -> TLRuby::Note?
       def advice: (LLM::ToolCall call, Tools::Result result, Array[LLM::message] messages) -> String?
 
@@ -32,7 +32,7 @@ module TLRuby
       def work: (TLRuby::Todo::List list) -> Array[String]
       def interrupted?: () -> bool
       def last_under: (Array[LLM::message] messages, String heading) -> String?
-      def facts: (Session::Store session) -> TLRuby::Note?
+      def facts: (Session::Store session, String? said) -> TLRuby::Note?
       def said_already?: (String content, String date, String? head) -> bool
       def git_lines: (String cwd, String head, bool untouched) -> Array[String]
       def system_name: () -> String
