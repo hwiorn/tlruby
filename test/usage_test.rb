@@ -21,7 +21,7 @@ class UsageTest < Minitest::Test
     end
     branch = [said.call("stop", 10, 90), said.call("error", 7, 0)]
 
-    assert_equal [10, 90], TLRuby::Usage.last_reply(branch).then { [it.input, it.cache_read] }
+    assert_equal [10, 90], TLRuby::Usage.last_reply(branch).then { [_1.input, _1.cache_read] }
     assert_equal 101, TLRuby::Usage.in_context(branch)
     assert_nil TLRuby::Usage.last_reply(branch + [{ "type" => "compaction" }])
   end

@@ -726,7 +726,7 @@ class SkillsTest < Minitest::Test
       times
     end
 
-    assert_operator p95, :<=, 200
+    assert_time(p95, :<=, 200)
   end
 
   def test_five_hundred_skills_load_within_300_milliseconds
@@ -738,7 +738,7 @@ class SkillsTest < Minitest::Test
     assert_predicate status, :success?, output
     count, times = JSON.parse(output.lines.last)
     assert_equal 500, count
-    assert_operator timing("loading 500 skills, CPU", times).median, :<=, 300
+    assert_time(timing("loading 500 skills, CPU", times).median, :<=, 300)
   end
 end
 

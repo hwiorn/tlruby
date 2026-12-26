@@ -5,12 +5,13 @@ require "open3"
 require "acp/sdk"
 require_relative "acp_schema"
 require_relative "fake_llm"
+require_relative "patience"
 
 # The editor's end of `tlruby --acp`: a real process and its pipes. Every line
 # tlruby writes is kept and checked against the official schema, and the same
 # object is what the acp-sdk client reads from and writes to.
 class ACPApp
-  PATIENCE = 10
+  PATIENCE = Patience.patient(10)
 
   # Lines tlruby wrote, and lines sent to it.
   attr_reader :received, :sent, :process
@@ -144,8 +145,8 @@ class ACPApp
   def close(patience = PATIENCE)
     @stdin.close unless @stdin.closed?
     status = finished(patience)
-    @error_reader.join(1)
-    @readers.each { |reader| reader.join(1) }
+    @error_reader.join(Patience.patient(1))
+    @readers.each { |reader| reader.join(Patience.patient(1)) }
     [@stdout, @stderr].each { |io| io.close unless io.closed? }
     status
   end

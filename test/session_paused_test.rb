@@ -229,7 +229,7 @@ class SessionPausedTest < Minitest::Test
   end
 
   def kill_when_recorded(pid)
-    deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + 20
+    deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + patient(20)
     until File.exist?(@path) && File.read(@path).match?(/tlruby\.pause.*\n/)
       flunk "the pause was never written" if Process.clock_gettime(Process::CLOCK_MONOTONIC) > deadline
       sleep 0.05

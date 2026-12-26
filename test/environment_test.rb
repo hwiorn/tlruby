@@ -59,8 +59,8 @@ class EnvironmentTest < Minitest::Test
 
   # The environment of someone who runs the tests with all of it set.
   def someones
-    folders = POINTING.to_h { [it, File.join(@theirs, it.start_with?("CLAUDE") ? "claude" : "agent")] }
-    ENV.to_h.merge(folders).merge(SECRETS.to_h { [it, "sk-leaked-#{it}"] }).merge(OTHER.to_h { [it, "leaked"] })
+    folders = POINTING.to_h { [_1, File.join(@theirs, _1.start_with?("CLAUDE") ? "claude" : "agent")] }
+    ENV.to_h.merge(folders).merge(SECRETS.to_h { [_1, "sk-leaked-#{_1}"] }).merge(OTHER.to_h { [_1, "leaked"] })
        .merge("HOME" => File.join(@theirs, "home"))
   end
 
@@ -74,7 +74,7 @@ class EnvironmentTest < Minitest::Test
 
   def test_every_test_file_loads_what_cleans_the_environment
     cleans = %r{^require(?:_relative)? "(?:\.\./)?(?:support/)?(?:test_helper|pi_harness|limit_fixtures)"$}
-    left = Dir["test/**/*_test.rb", base: ROOT].reject { File.read(File.join(ROOT, it)).match?(cleans) }
+    left = Dir["test/**/*_test.rb", base: ROOT].reject { File.read(File.join(ROOT, _1)).match?(cleans) }
 
     assert_empty left, "test files that keep the environment of whoever runs them"
   end
@@ -87,6 +87,6 @@ class EnvironmentTest < Minitest::Test
     refute_match(/[Ll]eaked/, said["body"], "a skill, a setting or a file of theirs reached the model")
     assert_empty said["names"] & (POINTING + SECRETS + OTHER - %w[ANTHROPIC_API_KEY ANTHROPIC_BASE_URL]),
                  "variables of theirs are still set"
-    said["homes"].each { refute it.start_with?(@theirs), "HOME is still theirs: #{it}" }
+    said["homes"].each { refute _1.start_with?(@theirs), "HOME is still theirs: #{_1}" }
   end
 end

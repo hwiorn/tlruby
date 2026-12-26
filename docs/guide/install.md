@@ -43,8 +43,14 @@ With RubyGems, download the file first:
 
 ```sh
 curl -LO $release/tlruby-$V.gem
-gem install ./tlruby-$V.gem
+gem install -E ./tlruby-$V.gem
 ```
+
+`-E` writes the `tlruby` command so that it takes the `ruby` of your `PATH`.
+Without it, a Ruby 3 that finds itself from its own folder, such as the ones
+mise downloads, writes a command that looks for `ruby` beside itself. That fails
+when your gems are in a folder of your own, as with `GEM_HOME` or a user
+install.
 
 ### Check the hashes
 
@@ -75,7 +81,7 @@ In the checkout:
 
 ```sh
 gem build tlruby.gemspec
-gem install ./tlruby-0.1.0.gem
+gem install -E ./tlruby-0.1.0.gem
 tlruby
 ```
 

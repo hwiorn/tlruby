@@ -94,7 +94,7 @@ module TLRuby
 
       # Whether the locale of +env+ can show characters beyond ASCII.
       def marks?(env)
-        name = %w[LC_ALL LC_CTYPE LANG].map { env[it].to_s }.find { !it.empty? }
+        name = %w[LC_ALL LC_CTYPE LANG].map { env[_1].to_s }.find { !_1.empty? }
         name.to_s.b.match?(/utf-?8/i)
       end
 
@@ -150,7 +150,7 @@ module TLRuby
           view.again_in(WAIT_SECONDS) if @git.busy?
           now = @clock.call
           windows = @options.items.include?(:limits) ? live(now) : Array.new
-          view.again_in(windows.map { tick(it.resets_at - now) }.min.to_f) unless windows.empty?
+          view.again_in(windows.map { tick(_1.resets_at - now) }.min.to_f) unless windows.empty?
           next [] if @low || chosen(Rows::RIBBON).empty?
 
           # The row stays where there is nothing to say yet, so that the box
@@ -219,8 +219,8 @@ module TLRuby
 
       # The fullest window of each kind that has not started over.
       def live(now)
-        [@waiting, *@rate].compact.select { it.resets_at > now }.group_by(&:name)
-                                   .filter_map { |_, windows| windows.max_by { [it.used, it.resets_at] } }
+        [@waiting, *@rate].compact.select { _1.resets_at > now }.group_by(&:name)
+                                   .filter_map { |_, windows| windows.max_by { [_1.used, _1.resets_at] } }
       end
 
       def chosen(items) = items & @options.items

@@ -14,8 +14,8 @@ module TLRuby
       # What there is to say goes to +say+. Raises CLI::Refused.
       def self.profile(args, home:, env:, input:, screen:, say:)
         chosen = chosen_profile(args, home, env)
-        chosen.notices.each { say.puts("Warning: #{it}") }
-        here(args, home, env, input, screen).prepare(chosen).each { say.puts(it) }
+        chosen.notices.each { say.puts("Warning: #{_1}") }
+        here(args, home, env, input, screen).prepare(chosen).each { say.puts(_1) }
         chosen
       rescue Profile::Refused, FolderImport::Refused => error
         raise Refused, error.message
@@ -24,7 +24,7 @@ module TLRuby
       # --import-pi: returns the exit status. Raises CLI::Refused.
       def self.command(args, home:, env:, input:, out:, screen:)
         lines, complete = here(args, home, env, input, screen).import(chosen_profile(args, home, env))
-        lines.each { out.puts(it) }
+        lines.each { out.puts(_1) }
         complete ? 0 : 1
       rescue Profile::Refused, FolderImport::Refused => error
         raise Refused, error.message

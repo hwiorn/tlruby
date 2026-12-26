@@ -570,13 +570,13 @@ class RetryLoopTest < Minitest::Test
       began = Process.clock_gettime(Process::CLOCK_MONOTONIC)
       Sync do |task|
         task.async do
-          sleep 0.3
+          sleep patient(0.3)
           signal[:aborted?] = true
         end
         agent.run([user("go")], signal: signal) { |event| events << event }
       end
 
-      assert_operator Process.clock_gettime(Process::CLOCK_MONOTONIC) - began, :<, 5
+      assert_operator Process.clock_gettime(Process::CLOCK_MONOTONIC) - began, :<, patient(5)
       ended = events.find { |event| event.type == "auto_retry_end" }
       assert_equal [false, 1, "Retry cancelled"], [ended.success, ended.attempt, ended.final_error]
       assert_equal [1, :cancelled], [server.requests.size, agent.verdict.kind]

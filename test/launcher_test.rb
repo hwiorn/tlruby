@@ -41,7 +41,7 @@ class LauncherTest < Minitest::Test
   # A terminal whose program has just +env+: the variables of this process are
   # taken away, as a pseudo terminal adds to them.
   def terminal(env, *argv, &block)
-    PTYScreen.run(argv, env: ENV.keys.to_h { [it, nil] }.merge(env), chdir: @project, &block)
+    PTYScreen.run(argv, env: ENV.keys.to_h { [_1, nil] }.merge(env), chdir: @project, &block)
   end
 
   def quit(screen)
@@ -93,7 +93,7 @@ class LauncherTest < Minitest::Test
 
       assert_equal 0, status, err
       result = server.requests.fetch(1).json.fetch("messages").last.fetch("content").fetch(0).fetch("content")
-      assert_the_users_own(variables(result.is_a?(String) ? result : result.map { it["text"] }.join), env)
+      assert_the_users_own(variables(result.is_a?(String) ? result : result.map { _1["text"] }.join), env)
     end
   end
 

@@ -49,7 +49,7 @@ module TLRuby
         # A frozen copy, so that nothing of it changes under a model.
         copy = JSON.parse(JSON.generate(providers), freeze: true) #: record
         @entries = copy.to_h { |name, value| [name, entry(name, value)] }
-        @names = @entries.keys.select { usable?(it) }.freeze
+        @names = @entries.keys.select { usable?(_1) }.freeze
       end
 
       # +definitions+, the catalog's models of +provider+, with what the file
@@ -58,12 +58,12 @@ module TLRuby
       def apply(provider, definitions)
         found = @entries[provider] or return definitions
 
-        list = definitions.map { moved(it, found) }
+        list = definitions.map { moved(_1, found) }
         found.models.each do |model|
-          at = list.index { it.fetch("id") == model.fetch("id") }
+          at = list.index { _1.fetch("id") == model.fetch("id") }
           at ? list[at] = model : list << model
         end
-        list.map { overridden(it, found.overrides[it.fetch("id")]) }
+        list.map { overridden(_1, found.overrides[_1.fetch("id")]) }
       end
 
       # How an unlisted model of an added provider is reached: as the provider
@@ -164,15 +164,15 @@ module TLRuby
 
       # The fields of a model or an override that are read, of the right kinds.
       def checked(from, path, whole_cost: true)
-        %w[id name api baseUrl].each { string(from, it, path) }
-        %w[contextWindow maxTokens].each { count(from, it, path) }
+        %w[id name api baseUrl].each { string(from, _1, path) }
+        %w[contextWindow maxTokens].each { count(from, _1, path) }
         reasoning = from.fetch("reasoning", false)
         invalid("#{path}.reasoning", "must be true or false") unless [true, false].include?(reasoning)
         input(from, path)
         efforts(from, path)
         cost(from, path, whole: whole_cost)
         compat_said(from["compat"], "#{path}.compat") if from.key?("compat")
-        (from.keys & NOT_YET).each { @notices << "#{path}.#{it} is not supported yet, so it is ignored" }
+        (from.keys & NOT_YET).each { @notices << "#{path}.#{_1} is not supported yet, so it is ignored" }
         from
       end
 
@@ -206,7 +206,7 @@ module TLRuby
         return unless from.key?("input")
 
         kinds = from["input"]
-        return if kinds.is_a?(Array) && kinds.all? { %w[text image].include?(it) }
+        return if kinds.is_a?(Array) && kinds.all? { %w[text image].include?(_1) }
 
         invalid("#{path}.input", "must be a list of text and image")
       end

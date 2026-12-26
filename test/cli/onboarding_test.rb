@@ -24,7 +24,7 @@ class OnboardingTest < Minitest::Test
     def choose(heading, choices) = answer(heading, choices.map(&:first))
 
     def several(heading, choices)
-      marked = choices.select { it[2] }.map { it[1] }
+      marked = choices.select { _1[2] }.map { _1[1] }
       given = answer(heading, choices)
       given == :as_marked ? marked : given
     end
@@ -206,7 +206,7 @@ class OnboardingTest < Minitest::Test
      "@file"].each do |other|
       errors = TLRuby::CLI::Args.parse(["--import-pi", *other.split]).errors
 
-      assert(errors.any? { it.start_with?("--import-pi cannot be combined with") }, "#{other}: #{errors}")
+      assert(errors.any? { _1.start_with?("--import-pi cannot be combined with") }, "#{other}: #{errors}")
     end
     assert_empty TLRuby::CLI::Args.parse(%w[--import-pi --profile work]).errors
   end

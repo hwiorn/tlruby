@@ -196,8 +196,8 @@ module Demo
     session = Dir.glob(File.join(home, ".tlruby/agent/sessions/**/*.jsonl")).first
     abort "script/demo: the run saved no session" unless session
 
-    used = File.readlines(session).filter_map { JSON.parse(it).dig("message", "usage") }
-    total = used.sum { it["totalTokens"].to_i }
+    used = File.readlines(session).filter_map { JSON.parse(_1).dig("message", "usage") }
+    total = used.sum { _1["totalTokens"].to_i }
     puts "requests: #{used.size}, tokens: #{total}"
   end
 
@@ -254,9 +254,9 @@ module Demo
     options = { model: "openai/gpt-5.4-mini", out: File.join(ROOT, "docs/demo.gif") }
     OptionParser.new do |parser|
       parser.banner = "Usage: script/demo --key-env NAME | --from FILE"
-      %w[key-env model keep from out].each { parser.on("--#{it} VALUE") }
+      %w[key-env model keep from out].each { parser.on("--#{_1} VALUE") }
     end.parse!(arguments, into: options)
-    key = options[:"key-env"] && ENV.fetch(options[:"key-env"]) { abort "script/demo: #{it} is not set" }
+    key = options[:"key-env"] && ENV.fetch(options[:"key-env"]) { abort "script/demo: #{_1} is not set" }
     abort "script/demo: give --key-env NAME or --from FILE (see the top of the script)" unless key || options[:from]
 
     frames = options[:from] ? kept(options[:from]) : record(key, options[:model])

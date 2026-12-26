@@ -488,13 +488,13 @@ class ErrorLogTest < Minitest::Test
     RUBY
 
     seconds = Array.new(3) do
-      output, status = Open3.capture2e("timeout", "60", *ruby(script, @agent))
+      output, status = Open3.capture2e("timeout", patient(60).to_s, *ruby(script, @agent))
       assert status.success?, "did not finish: #{output}"
       Float(output.lines.last)
     end
 
     puts "processor seconds to record 1 MB of data: #{seconds.map { |value| value.round(3) }.join(" ")}"
-    assert_operator seconds.min, :<, 1.0
+    assert_time(seconds.min, :<, 1.0)
   end
 
   def test_names_that_are_part_of_the_code_stay_readable
@@ -604,16 +604,16 @@ class HangWatchTest < Minitest::Test
         end
       end
       watcher.start
-      sleep 0.2
+      sleep patient(0.2)
       yield
-      sleep 0.2
+      sleep patient(0.2)
     ensure
       watcher.stop
       beating&.stop
     end
   end
 
-  def quick_watch = TLRuby::HangWatch.new(open_log, thread: Thread.current, limit: 0.4, beat: 0.05, tick: 0.05)
+  def quick_watch = TLRuby::HangWatch.new(open_log, thread: Thread.current, limit: patient(0.4), beat: 0.05, tick: 0.05)
 
   def endless_mod(seconds)
     stop_at = Process.clock_gettime(Process::CLOCK_MONOTONIC) + seconds
@@ -623,23 +623,25 @@ class HangWatchTest < Minitest::Test
   def test_an_endless_loop_is_written_with_the_call_path_it_was_in
     watcher = quick_watch
 
-    with_event_loop(watcher) { endless_mod(1.5) }
+    with_event_loop(watcher) { endless_mod(patient(1.5)) }
 
     assert_equal 1, hangs.length
     assert(hangs[0]["error"]["backtrace"].any? { |frame| frame.include?("endless_mod") })
     assert_equal "TLRuby::HangWatch::Hang", hangs[0]["error"]["class"]
     assert_match(/\Athe event loop has not run for \d+\.\d s\z/, hangs[0]["error"]["message"])
-    assert(events.any? { |event| event.match?(/answered again after 1\.\d s/) })
+    told = Float(events.join[/answered again after ([\d.]+) s/, 1])
+    assert_operator told, :>=, patient(1.5) - 0.5
+    assert_operator told, :<, patient(1.5) + patient(0.5)
   end
 
   def test_a_long_tool_run_that_leaves_the_loop_running_is_not_a_hang
     watcher = quick_watch
 
     with_event_loop(watcher) do
-      sleep 1.0
-      Process.wait(Process.spawn("sleep", "1"))
-      watcher.pause { Thread.new { sleep 1.0 }.join }
-      watcher.pause { watcher.pause { endless_mod(1.0) } }
+      sleep patient(1.0)
+      Process.wait(Process.spawn("sleep", patient(1).to_s))
+      watcher.pause { Thread.new { sleep patient(1.0) }.join }
+      watcher.pause { watcher.pause { endless_mod(patient(1.0)) } }
     end
 
     assert_empty lines
@@ -698,7 +700,7 @@ class HangWatchTest < Minitest::Test
     script = <<~RUBY
       require "async"
       log = TLRuby::ErrorLog.new(ARGV[0])
-      watch = TLRuby::HangWatch.new(log, limit: 0.5, beat: 0.05, tick: 0.1)
+      watch = TLRuby::HangWatch.new(log, limit: #{patient(0.5)}, beat: 0.05, tick: 0.1)
       Sync do |task|
         beating = task.async { loop { watch.beat; sleep 0.05 } }
         watch.start
@@ -708,7 +710,7 @@ class HangWatchTest < Minitest::Test
           $stdout.flush
           $stdin.gets
         end
-        sleep 0.5
+        sleep #{patient(0.5)}
         watch.stop
         beating.stop
       end
@@ -717,7 +719,7 @@ class HangWatchTest < Minitest::Test
     IO.popen(ruby(script, @agent), "r+", err: %i[child out]) do |child|
       assert_equal "running\n", child.gets
       Process.kill(:STOP, child.pid)
-      sleep 2.5
+      sleep patient(2.5)
       Process.kill(:CONT, child.pid)
       child.puts "go on"
       output = child.read
@@ -763,7 +765,7 @@ class HangWatchTest < Minitest::Test
     _, errors = capture_subprocess_io do
       watcher.start
       clocks.instance_variable_set(:@fail, true)
-      sleep 0.2
+      sleep patient(0.2)
       watcher.stop
       watcher.stop
     end

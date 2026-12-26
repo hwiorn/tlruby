@@ -51,8 +51,8 @@ module TLRuby
         def self.shown(text) = text.gsub(/[\p{Cc}\p{Bidi_Control}]/, "")
 
         def self.compose(lead, items, facts, dropped, paint)
-          groups = (items - RIBBON).map { group(it, facts, dropped, paint) }.reject(&:empty?)
-          blocks = (items & RIBBON).flat_map { blocks(it, facts, dropped, paint) }
+          groups = (items - RIBBON).map { group(_1, facts, dropped, paint) }.reject(&:empty?)
+          blocks = (items & RIBBON).flat_map { blocks(_1, facts, dropped, paint) }
           groups << ribbon(blocks, paint) unless blocks.empty?
           groups.unshift(lead) unless lead.empty?
           first, *rest = groups
@@ -189,11 +189,11 @@ module TLRuby
 
         # The fullest first; what is not low gives way as the room does.
         def self.limits(facts, dropped, paint)
-          kept = facts.windows.sort_by { -it.used }.select.with_index do |window, place|
+          kept = facts.windows.sort_by { -_1.used }.select.with_index do |window, place|
             percent(window.used, 1) >= LOW ||
               !(dropped.include?(:window) || (place.positive? && dropped.include?(:other_windows)))
           end
-          kept.map { limit(it, facts.now, dropped, paint) }
+          kept.map { limit(_1, facts.now, dropped, paint) }
         end
 
         def self.limit(window, now, dropped, paint)

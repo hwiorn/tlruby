@@ -503,7 +503,7 @@ class InstructionsTest < Minitest::Test
     server = Dir.chdir(File.join(@dir, "outside")) { UNIXServer.new("s") }
     socket = link(File.join(@root, "GEMINI.md"), File.join(@dir, "outside", "s"))
     main = project(".windsurfrules", "@CLAUDE.md")
-    prompt = Timeout.timeout(5) { build }
+    prompt = Timeout.timeout(patient(5)) { build }
 
     assert_read [main], prompt
     assert_notices prompt, *[pipe, device, socket].map { |path| /#{Regexp.escape(path)}.*not a regular file/ }
@@ -677,7 +677,7 @@ class InstructionsTest < Minitest::Test
       [name, time.round]
     end
 
-    assert_empty times.select { |_, time| time > 200 }, times.inspect
+    assert_time(times.values.max, :<=, 200, times.inspect)
   end
 
   # The times of one reading of @root in a process of its own, with no runtime
@@ -700,7 +700,7 @@ class InstructionsTest < Minitest::Test
     assert_read [main, *imported.first(100)], prompt
     assert_notices prompt, /\AWarning: #{Regexp.escape(main)} .*1000/,
                    /\AWarning: .*100 files.*#{Regexp.escape(main)}/
-    assert_operator best_p95("100 of 3000 imports, CPU time") { import_times }, :<=, 200
+    assert_time(best_p95("100 of 3000 imports, CPU time") { import_times }, :<=, 200)
   end
 
   def test_files_that_are_refused_count_toward_the_limit_of_imports

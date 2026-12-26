@@ -378,7 +378,7 @@ class JsonModeTest < Minitest::Test
 
         assert_equal 20_000, out.each_line.count { |line| line.include?("\"text_delta\"") }
       end
-      assert_operator seconds.min, :<=, 2.0
+      assert_time(seconds.min, :<=, 2.0)
     end
   end
 

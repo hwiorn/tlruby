@@ -417,7 +417,7 @@ class AnthropicTest < Minitest::Test
       assert status.success?, out
       deltas, length, elapsed = out.split
       assert_equal ["20000", "100000"], [deltas, length], out
-      assert_operator elapsed.to_f, :<, 1.0
+      assert_time(elapsed.to_f, :<, 1.0)
     end
   end
 
