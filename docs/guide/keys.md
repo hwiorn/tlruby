@@ -119,7 +119,8 @@ ones:
 - Undo: `ctrl+z` on Windows, `alt+z` in WSL, and `ctrl+7` on both. There is no
   suspend key on Windows.
 
-tlruby is not tested on Windows.
+tlruby does not support native Windows and has not been run on Windows or WSL;
+see [Windows](windows.md).
 
 ## Old terminals
 

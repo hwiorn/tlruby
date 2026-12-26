@@ -291,6 +291,18 @@ class ReleaseWorkflowTest < Minitest::Test
     assert_equal "1", job.fetch("env").fetch(LeftOut::SWITCH)
   end
 
+  # The launcher is run by whatever Node the user has, and Node 18 is the oldest
+  # the package names. On macOS the job "test" runs these tests with its Node.
+  def test_the_npm_package_is_tested_with_the_oldest_node_it_names
+    job = jobs("ci").fetch("oldest-node")
+    node = job.fetch("steps").find { |step| step["uses"].to_s.start_with?("actions/setup-node@") }
+    named = JSON.parse(File.read(File.join(ROOT, "npm/package.json"))).dig("engines", "node")
+
+    assert_equal ">=#{node.fetch("with").fetch("node-version")}", named
+    assert_includes job.fetch("steps").filter_map { |step| step["run"] },
+                    "bin/test test/npm_package_test.rb test/e2e/npm_test.rb"
+  end
+
   def test_a_release_needs_every_test_job
     assert_equal "./.github/workflows/ci.yml", jobs("release").fetch("tests").fetch("uses")
     assert_includes triggers("ci").keys, "workflow_call"
