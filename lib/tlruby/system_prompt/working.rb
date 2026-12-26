@@ -26,7 +26,7 @@ module TLRuby
           [:run, "When the same fix fails twice, check the assumption behind it before you try again."],
           [:run, "Give a command that may not end a timeout; run a server or watcher in the background with its " \
                  "output in a file."],
-          [:look, "Do independent reads and searches in one go."]
+          [:look, "Make the calls that do not depend on each other in one reply, to read and to write."]
         ],
         "care" => [
           [:change, "Ask before what cannot be undone or leaves this machine: deleting work, rewriting history, " \
@@ -51,9 +51,9 @@ module TLRuby
         ],
         "answers" => [
           [:always, "Answer in the language the user writes in, also in what you say between tool calls."],
-          [:tools, "Before a group of tool calls, say in a short line what you are about to do."],
-          [:always, "Be brief. End with what you did and how you checked it, and say plainly what failed, was " \
-                    "not checked or was skipped."],
+          [:always, "Answer a question fully, and check the answer before you give it."],
+          [:always, "Keep it short. End with what you did and how you checked it, and say plainly what failed, " \
+                    "was not checked or was skipped."],
           [:look, "Give the path of a file you speak of, and the line where that helps."]
         ]
       }.freeze #: Hash[String, Array[[Symbol, String]]]
@@ -73,7 +73,6 @@ module TLRuby
         when :change then tools.intersect?(CHANGING)
         when :run then tools.include?("bash")
         when :todo then tools.include?("todo")
-        when :tools then !tools.empty?
         else true
         end
       end
