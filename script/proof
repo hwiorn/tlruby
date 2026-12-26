@@ -1798,6 +1798,37 @@ def show_notes(requests)
   abort_unless(resumed.include?("the list is paused (you said stop)"), "go on was not told of the pause")
 end
 
+# The npm package of this checkout is packed and installed by npm into a
+# temporary prefix. The first run installs the gem from a source on this disk
+# and answers from the fake server; the second only answers.
+def install_with_npm
+  # The source is made of the .gem files of the bundle, which has to be set up
+  # before anything is loaded.
+  exec("bundle", "exec", RbConfig.ruby, __FILE__, "44", chdir: ROOT) unless defined?(Bundler)
+
+  require_relative "../test/support/npm_package"
+  abort "script/proof: node is not installed" unless NpmPackage.node
+
+  folder = NpmPackage.temporary("proof")
+  home = NpmPackage.home(File.join(folder, "home"))
+  environment = NpmPackage.environment(home, "npm_config_offline" => "true", "npm_config_update_notifier" => "false",
+                                             "npm_config_audit" => "false", "npm_config_fund" => "false")
+  npm = File.join(File.dirname(NpmPackage.node), "npm")
+  run_step(npm, "pack", "--silent", "--pack-destination", folder, NpmPackage.built, env: environment, chdir: folder)
+  tarball = Dir[File.join(folder, "tlruby-*.tgz")].fetch(0)
+  run_step(npm, "install", "--silent", "--global", "--prefix", File.join(folder, "prefix"), tarball,
+           env: environment, chdir: folder)
+  version = File.basename(tarball, ".tgz").delete_prefix("tlruby-")
+  into = File.join(NpmPackage.data(home), "#{version}-ruby#{RUBY_VERSION}-#{RbConfig::CONFIG.fetch("arch")}")
+  said = "tlruby: first run: installing tlruby #{version} and the gems it needs into #{into} (Ruby #{RUBY_VERSION})\n"
+  FakeLLM.run(text: "안녕하세요") do |url, _|
+    env = FakeLLM.environment(url, home, environment)
+    command = [File.join(folder, "prefix/bin/tlruby"), "-p", "인사해 줘"]
+    run_step(*command, env: env, chdir: folder, expected_output: "#{said}안녕하세요\n")
+    run_step(*command, env: env, chdir: folder, expected_output: "안녕하세요\n")
+  end
+end
+
 SCENES = {
   "1" => lambda do
     run_step("exe/tlruby", "--version", expected_output: "tlruby 0.1.0\n")
@@ -1843,7 +1874,8 @@ SCENES = {
   "39" => -> { export_a_conversation },
   "40" => -> { steer_a_run },
   "41" => -> { run_the_shipped_skills },
-  "42" => -> { show_coloured_diffs }
+  "42" => -> { show_coloured_diffs },
+  "44" => -> { install_with_npm }
 }.freeze
 
 scene = SCENES[ARGV.first] if ARGV.size == 1
