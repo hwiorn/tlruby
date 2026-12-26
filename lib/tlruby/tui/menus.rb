@@ -37,6 +37,7 @@ module TLRuby
                        tui.editor.deleteCharBackward tui.editor.deleteCharForward].freeze
       SUGGESTION_KEYS = %w[tui.input.tab tui.select.up tui.select.down tui.select.pageUp tui.select.pageDown
                            tui.select.confirm].freeze
+      ENDS = %w[tui.altScreen.top tui.altScreen.bottom].freeze
 
       # What the slash commands ask of the program.
 
@@ -247,6 +248,8 @@ module TLRuby
         return browse(window, picker, found, typed) if picker.is_a?(SessionBrowser)
 
         action = found.include?(window.again) ? "tui.select.down" : found.find { |one| WINDOW_KEYS.include?(one) }
+        return scroll_behind(name, modifiers) unless action || typed
+
         result = if action then picker.perform(action)
                  elsif typed then picker.type(typed)
                  end
@@ -272,6 +275,12 @@ module TLRuby
         end
         read_browser(browser) if @window.equal?(window)
         changed(typed: true)
+      end
+
+      # A list in the place of the input box leaves the conversation in view:
+      # the keys to its two ends still reach it.
+      def scroll_behind(name, modifiers)
+        @conversation.key(@keys.actions(name, modifiers, :box) & ENDS, nil)
       end
 
       def chosen(window)

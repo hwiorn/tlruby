@@ -18,6 +18,7 @@ module TLRuby
     class Keybindings
       FILE = "keybindings.json"
       NONE = [] #: Array[String]
+      KEY_NAMES = { "escape" => "Esc", "up" => "↑", "down" => "↓", "pageUp" => "PgUp", "pageDown" => "PgDn" }.freeze
 
       # What tlruby does with a key and the keys it has when nothing is set, in
       # the order in which a key with several actions goes to them, which is
@@ -244,6 +245,13 @@ module TLRuby
 
       # The keys of an action, as they are written.
       def keys(action) = @keys.fetch(action, NONE)
+
+      # The first key of an action as a hint on the screen names it, "Ctrl+End",
+      # or nil without one.
+      def name_of(action)
+        key = keys(action).first or return
+        key.split(/\+(?=.)/).map { |part| KEY_NAMES.fetch(part) { part.capitalize } }.join("+")
+      end
 
       # What the key the terminal reports does where it is read, +place+ being
       # one of Claims::PLACES, the first being the one that goes before the

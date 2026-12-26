@@ -14,6 +14,8 @@ module TLRuby
         def self.new: (conversation: Integer, columns: Integer, ?indicator: [Integer, Range[Integer]]?, ?input: Range[Integer]?, ?list: Range[Integer]?) -> Areas
 
         def initialize: (conversation: Integer, columns: Integer, ?indicator: [Integer, Range[Integer]]?, ?input: Range[Integer]?, ?list: Range[Integer]?) -> void
+
+        def with: (?indicator: [Integer, Range[Integer]]?) -> Areas
       end
 
       # What the caller has to do. +kind+ is :redraw, :copy (value: the selected
@@ -55,6 +57,7 @@ module TLRuby
       def clear: () -> void
       def enabled?: () -> bool
       def draw: (Array[Scrollback::Shown] shown, Areas areas) -> Frame
+      def indicate: (Integer row, Range[Integer] columns) -> void
       def handle: (event event, Float now) -> Result?
       def settle: (Float now) -> bool
       def due: () -> Float?
