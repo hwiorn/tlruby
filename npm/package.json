@@ -1,5 +1,6 @@
 {
   "name": "tlruby",
+  "repository": "https://github.com/hwiorn/tlruby",
   "bin": {
     "tlruby": "bin/tlruby.js"
   },

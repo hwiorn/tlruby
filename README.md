@@ -28,9 +28,23 @@ See [Privacy and security](docs/guide/privacy.md).
   That gem has prebuilt packages for common Linux and macOS machines. On other
   machines it is built from source, which needs Rust.
 
+## Install a release
+
+Each release on the [releases page](https://github.com/hwiorn/tlruby/releases)
+holds a gem, an npm package and their hashes. tlruby is not on RubyGems.org or
+the npm registry. With Node 18 or newer and a version from that page:
+
+```sh
+V=0.1.0
+npx https://github.com/hwiorn/tlruby/releases/download/v$V/tlruby-$V.tgz
+```
+
+[Install](docs/guide/install.md) says how to install the gem file, how to check
+the hashes and how npx keeps what it downloaded.
+
 ## Install from a checkout
 
-There is no released gem or npm package. Run tlruby from a copy of its source.
+You can also run tlruby from a copy of its source.
 
 ```sh
 cd /path/to/tlruby
