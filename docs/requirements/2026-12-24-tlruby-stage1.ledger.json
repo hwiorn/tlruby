@@ -5944,6 +5944,93 @@
       ]
     },
     {
+      "id": "REQ-SKILL-8",
+      "title": "이름이 겹쳐도 긴 이름으로 부를 수 있다",
+      "level": "L2",
+      "origin": "user_confirmed",
+      "source_ref": "docs/interviews/2026-12-24-tlruby-design.md#명령-이름",
+      "observation": {
+        "given": "기본 명령, 템플릿, 스킬의 이름이 겹친다",
+        "when": "/를 입력하거나 짧은 이름이나 긴 이름으로 부른다",
+        "then": "짧은 이름은 기본 명령, 템플릿, 사용자 스킬, 내장 스킬 순서로 하나가 갖고, /skill:이름과 /prompt:이름은 늘 되며, 겹친 것은 목록에 긴 이름과 출처가 함께 나온다"
+      },
+      "rows": [
+        {
+          "lens": "input_classes",
+          "closure": {
+            "kind": "test",
+            "ref": "test/command_names_test.rb",
+            "cases": [
+              "기본 명령과 같은 이름의 템플릿",
+              "기본 명령과 같은 이름의 스킬",
+              "템플릿과 스킬이 같은 이름",
+              "/prompt: 뒤에 없는 이름",
+              "/prompt:이름 뒤에 인자"
+            ]
+          }
+        },
+        {
+          "lens": "state_order",
+          "closure": {
+            "kind": "test",
+            "ref": "test/command_names_test.rb",
+            "cases": [
+              "실행 중에 부름",
+              "/skills에서 끄고 켠 뒤",
+              "-p로 긴 이름을 부름"
+            ]
+          }
+        },
+        {
+          "lens": "dependency_failure",
+          "closure": {
+            "kind": "test",
+            "ref": "test/command_names_test.rb",
+            "cases": [
+              "읽을 수 없는 템플릿"
+            ]
+          }
+        },
+        {
+          "lens": "trust_boundary",
+          "closure": {
+            "kind": "test",
+            "ref": "test/command_names_test.rb",
+            "cases": [
+              "신뢰하지 않은 프로젝트의 템플릿은 긴 이름으로도 부를 수 없음",
+              "신뢰한 프로젝트도 기본 명령을 대신하지 못함"
+            ]
+          }
+        },
+        {
+          "lens": "cost",
+          "closure": {
+            "kind": "out_of_scope",
+            "reason": "이름 목록은 이미 읽은 것에서 만들며 새로 읽는 것이 없다"
+          }
+        },
+        {
+          "lens": "observability",
+          "closure": {
+            "kind": "test",
+            "ref": "test/command_names_test.rb",
+            "cases": [
+              "겹친 이름이 있으면 어떻게 부르는지 한 번 알려 준다"
+            ]
+          }
+        },
+        {
+          "lens": "reach",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/command_names_test.rb",
+            "depth": "e2e",
+            "environment": "가짜 LLM 서버와 PTY에서 실제 exe/tlruby 실행"
+          }
+        }
+      ]
+    },
+    {
       "id": "REQ-SLOT-1",
       "title": "화면의 자리와 내장 화면을 플러그인이 채우거나 교체한다",
       "level": "L2",
@@ -8879,7 +8966,8 @@
     "docs/requirements/2026-12-26-tlruby-prompt.allium",
     "docs/requirements/2026-12-26-tlruby-builtin-skills.allium",
     "docs/requirements/2026-12-26-tlruby-diff-view.allium",
-    "docs/requirements/2026-12-26-tlruby-delivery.allium"
+    "docs/requirements/2026-12-26-tlruby-delivery.allium",
+    "docs/requirements/2026-12-26-tlruby-command-names.allium"
   ],
   "approvals": [
     {
