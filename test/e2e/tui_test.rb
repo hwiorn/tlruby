@@ -1847,8 +1847,8 @@ class TUIEndToEndTest < Minitest::Test
           answered(screen, "ok")
 
           sent = server.requests.last.json.fetch("messages").last.fetch("content")
-          assert_equal data, sent.find { it["type"] == "image" }&.dig("source", "data")
-          saved = Dir[File.join(home, ".tlruby/agent/sessions/**/*.jsonl")].map { File.read(it) }.join
+          assert_equal data, sent.find { _1["type"] == "image" }&.dig("source", "data")
+          saved = Dir[File.join(home, ".tlruby/agent/sessions/**/*.jsonl")].map { File.read(_1) }.join
           assert_includes saved, data
           quit(screen)
         end
@@ -2066,10 +2066,10 @@ class TUIEndToEndTest < Minitest::Test
         told = server.requests.last.json.fetch("messages").to_json
         assert_includes told, "public-out"
         refute_includes told, "private-out"
-        saved = Dir[File.join(home, ".tlruby/agent/sessions/**/*.jsonl")].flat_map { File.readlines(it) }
-        records = saved.filter_map { JSON.parse(it)["message"] }.select { it["role"] == "bashExecution" }
+        saved = Dir[File.join(home, ".tlruby/agent/sessions/**/*.jsonl")].flat_map { File.readlines(_1) }
+        records = saved.filter_map { JSON.parse(_1)["message"] }.select { _1["role"] == "bashExecution" }
         assert_equal [["public-out", false], ["private-out", true]],
-                     records.map { it.values_at("output", "excludeFromContext") }
+                     records.map { _1.values_at("output", "excludeFromContext") }
         quit(screen)
       end
     end
@@ -3092,13 +3092,13 @@ class TUIEndToEndTest < Minitest::Test
   # The palette number of the rule over the input box: dim, which the theme
   # gives.
   def rule_colour(screen)
-    row = screen.lines.index { it.start_with?("───") }
+    row = screen.lines.index { _1.start_with?("───") }
     row && screen.styled.fetch(row).first[1].fg
   end
 
   # The palette number of the model's name in the status area, at the bottom.
   def status_colour(screen)
-    row = screen.lines.rindex { it.include?("Opus") }
+    row = screen.lines.rindex { _1.include?("Opus") }
     row && screen.styled.fetch(row)[screen.lines.fetch(row).index("Opus")][1].fg
   end
 

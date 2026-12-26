@@ -57,8 +57,8 @@ class QueuedEndToEndTest < Minitest::Test
 
   # What the user said in +request+, a message each.
   def said(request)
-    mine = request.spoken.fetch("messages").select { it["role"] == "user" }
-    mine.map { |message| Array(message["content"]).filter_map { it["text"] }.join }
+    mine = request.spoken.fetch("messages").select { _1["role"] == "user" }
+    mine.map { |message| Array(message["content"]).filter_map { _1["text"] }.join }
   end
 
   def requests(screen, server, count)
@@ -81,7 +81,7 @@ class QueuedEndToEndTest < Minitest::Test
     assert_equal 0, left(screen)
   end
 
-  def answers(*words) = words.map { says(it) }
+  def answers(*words) = words.map { says(_1) }
 
   def test_a_message_typed_while_the_run_ends_is_sent_at_once_after_it
     with_held(*answers("one-done", "two-done", "three-done")) do |screen, server, folder|
@@ -217,7 +217,7 @@ class QueuedEndToEndTest < Minitest::Test
       send_line(screen, "first ask")
       held(screen, folder, "settled")
       send_line(screen, "!echo shelled")
-      screen.wait_until("the command never ran") { screen.lines.count { it.include?("shelled") } >= 2 }
+      screen.wait_until("the command never ran") { screen.lines.count { _1.include?("shelled") } >= 2 }
       queue(screen, "second ask")
       free(folder, "settled")
       requests(screen, server, 2)

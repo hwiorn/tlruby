@@ -273,7 +273,7 @@ class ModelsCustomTest < Minitest::Test
 
   # --- the catalog as the program uses it ---
 
-  def agent_dir(home) = File.join(home, ".tlruby", "agent").tap { FileUtils.mkdir_p(it, mode: 0o700) }
+  def agent_dir(home) = File.join(home, ".tlruby", "agent").tap { FileUtils.mkdir_p(_1, mode: 0o700) }
 
   def with_models_json(models, env = {})
     Dir.mktmpdir("tlruby-models") do |home|
@@ -348,7 +348,7 @@ class ModelsCustomTest < Minitest::Test
   end
 
   def completion(*pieces)
-    FakeLLM.completion([FakeLLM.chunk({ role: "assistant" }), *pieces.map { FakeLLM.chunk({ content: it }) },
+    FakeLLM.completion([FakeLLM.chunk({ role: "assistant" }), *pieces.map { FakeLLM.chunk({ content: _1 }) },
                         FakeLLM.chunk(finish: "stop")])
   end
 
@@ -407,7 +407,7 @@ class ModelsCustomTest < Minitest::Test
 
         assert_equal 0, status.exitstatus, err
         session = Dir[File.join(home, ".tlruby/agent/sessions/**/*.jsonl")].fetch(0)
-        usage = File.foreach(session).map { JSON.parse(it) }.filter_map { it.dig("message", "usage") }.fetch(0)
+        usage = File.foreach(session).map { JSON.parse(_1) }.filter_map { _1.dig("message", "usage") }.fetch(0)
         price = TLRuby::Models::Catalog.new.model("anthropic", "claude-opus-5-5")
         spent = Struct.new(:input, :output, :cache_read, :cache_write, :cache_write_1h).new(12, 5, 0, 0, nil)
         assert_in_delta price.cost_of(spent)[:total], usage.dig("cost", "total"), 1e-12

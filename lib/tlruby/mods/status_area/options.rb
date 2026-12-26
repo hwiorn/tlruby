@@ -30,10 +30,10 @@ module TLRuby
         return ITEMS if value.nil?
 
         names = ITEMS.map(&:to_s)
-        unless value.is_a?(Array) && value.all? { names.include?(it) }
+        unless value.is_a?(Array) && value.all? { names.include?(_1) }
           problems << "statusArea.items must list some of #{names.join(", ")}"
         end
-        value.is_a?(Array) ? ITEMS.select { value.include?(it.to_s) } : ITEMS
+        value.is_a?(Array) ? ITEMS.select { value.include?(_1.to_s) } : ITEMS
       end
       private_class_method :items_of
     end

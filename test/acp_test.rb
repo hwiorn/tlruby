@@ -732,9 +732,9 @@ class ACPTest < Minitest::Test
       ensure
         File.chmod(0o700, *folders)
       end
-      logged = File.readlines(File.join(home, ".tlruby", "agent", "logs", "errors.jsonl")).map { JSON.parse(it) }
+      logged = File.readlines(File.join(home, ".tlruby", "agent", "logs", "errors.jsonl")).map { JSON.parse(_1) }
 
-      assert_equal [first], logged.filter_map { it["session"] if it.fetch("where") == "acp.prompt" }
+      assert_equal [first], logged.filter_map { _1["session"] if _1.fetch("where") == "acp.prompt" }
     end
   end
 

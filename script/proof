@@ -761,7 +761,7 @@ def choose_in_windows
   require_relative "../test/support/pty_screen"
   Dir.mktmpdir("tlruby-proof") do |base|
     home, project = %w[home project].map { |name| File.join(base, name).tap { |path| Dir.mkdir(path) } }
-    answers = %w[first-answer second-answer third-answer].map { FakeLLM.reply(FakeLLM.text_events(it)) }
+    answers = %w[first-answer second-answer third-answer].map { FakeLLM.reply(FakeLLM.text_events(_1)) }
     FakeLLM.run(*answers) do |url, server|
       screen_in(url, home, project) do |screen|
         send_line(screen, "first question", "first-answer")
@@ -831,7 +831,7 @@ def abort_unless(held, what) = (abort "script/proof: #{what}" unless held)
 
 # The colour of the dim rule over the input box, which tells the theme drawn.
 def rule_colour(screen)
-  row = screen.lines.index { it.start_with?("───") }
+  row = screen.lines.index { _1.start_with?("───") }
   row && screen.styled.fetch(row).first[1].fg
 end
 
@@ -847,12 +847,12 @@ end
 # The colour of the mark of the model in the status area, one of its two rows
 # at the bottom of the screen.
 def mark_colour(screen)
-  row = screen.lines.rindex { it.include?("◆") } or return
+  row = screen.lines.rindex { _1.include?("◆") } or return
   screen.styled.fetch(row)[screen.lines.fetch(row).index("◆")][1].fg
 end
 
 def heading_colour(screen)
-  row = screen.lines.index { it.include?("A heading") } or return
+  row = screen.lines.index { _1.include?("A heading") } or return
   screen.styled.fetch(row)[screen.lines.fetch(row).index("A")][1].fg
 end
 
@@ -981,7 +981,7 @@ def scroll_and_search
   Dir.mktmpdir("tlruby-proof") do |base|
     home, project = %w[home project].map { |name| File.join(base, name).tap { |path| Dir.mkdir(path) } }
     rows = (1..60).map { |number| "row-#{number}\n" }.join
-    answers = [rows, "came-later"].map { FakeLLM.reply(FakeLLM.text_events(it)) }
+    answers = [rows, "came-later"].map { FakeLLM.reply(FakeLLM.text_events(_1)) }
     FakeLLM.run(*answers) do |url, _server|
       screen_in(url, home, project) do |screen|
         send_line(screen, "count", "row-60")
@@ -1010,7 +1010,7 @@ def ask_the_program
   require_relative "../test/support/pty_screen"
   Dir.mktmpdir("tlruby-proof") do |base|
     home, project = %w[home project].map { |name| File.join(base, name).tap { |path| Dir.mkdir(path) } }
-    answers = %w[first-answer second-answer].map { FakeLLM.reply(FakeLLM.text_events(it)) }
+    answers = %w[first-answer second-answer].map { FakeLLM.reply(FakeLLM.text_events(_1)) }
     FakeLLM.run(*answers) do |url, server|
       screen_in(url, home, project) do |screen|
         send_line(screen, "first question", "first-answer")
@@ -1081,7 +1081,7 @@ def copy_with_the_pointer
       PTYScreen.run([FakeLLM::EXE], env: settings, chdir: project) do |screen|
         screen.wait_for("───")
         send_line(screen, "say", "alpha beta gamma")
-        screen.wait_until("no copy button") { screen.lines.any? { it.include?("alpha beta gamma  ") } }
+        screen.wait_until("no copy button") { screen.lines.any? { _1.include?("alpha beta gamma  ") } }
         click_copy(screen, "alpha beta gamma")
         screen.wait_for("copied")
         show_screen(screen, "the button was pressed")
@@ -1098,14 +1098,14 @@ def copy_with_the_pointer
 end
 
 def click_copy(screen, beside)
-  row = screen.lines.index { it.include?(beside) && it.include?("copy") } or abort "script/proof: no copy button"
+  row = screen.lines.index { _1.include?(beside) && _1.include?("copy") } or abort "script/proof: no copy button"
   column = screen.lines[row].rindex("copy")
   screen.type("\e[<0;#{column + 1};#{row + 1}M")
   screen.type("\e[<0;#{column + 1};#{row + 1}m")
 end
 
 def drag_over(screen, word)
-  row = screen.lines.index { it.include?(word) }
+  row = screen.lines.index { _1.include?(word) }
   column = screen.lines[row].index(word)
   screen.type("\e[<0;#{column + 1};#{row + 1}M")
   screen.type("\e[<32;#{column + word.length};#{row + 1}M")
@@ -1201,7 +1201,7 @@ def import_from_pi
     File.write(File.join(pi, "settings.json"), JSON.generate(defaultModel: "claude-haiku-4-5"))
     File.write(File.join(pi, "auth.json"), JSON.generate(anthropic: { type: "api_key", key: "sk-proof-pi" }),
                perm: 0o600)
-    before = Dir.glob("**/*", base: pi).to_h { [it, File.binread(File.join(pi, it))] }
+    before = Dir.glob("**/*", base: pi).to_h { [_1, File.binread(File.join(pi, _1))] }
     FakeLLM.run(text: "네") do |url, server|
       env = FakeLLM.environment(url, home, { "TERM" => "xterm-256color" })
       PTYScreen.run([FakeLLM::EXE, "--import-pi"], env: env, chdir: project, rows: 30) do |screen|
@@ -1221,7 +1221,7 @@ def import_from_pi
       abort_unless(sent.json["model"] == "claude-haiku-4-5" && sent.headers["x-api-key"] == "sk-proof-pi",
                    "what was imported was not used")
     end
-    abort_unless(before == Dir.glob("**/*", base: pi).to_h { [it, File.binread(File.join(pi, it))] },
+    abort_unless(before == Dir.glob("**/*", base: pi).to_h { [_1, File.binread(File.join(pi, _1))] },
                  "Pi's folder changed")
   end
 end
@@ -1253,7 +1253,7 @@ def use_a_profile
         abort_unless(screen.restored? && screen.output.include?("tlruby --profile work --resume"),
                      "the command to reopen does not name the profile")
       end
-      kept = %w[agent profiles/work].map { Dir.glob(File.join(home, ".tlruby", it, "sessions", "*", "*")).size }
+      kept = %w[agent profiles/work].map { Dir.glob(File.join(home, ".tlruby", _1, "sessions", "*", "*")).size }
       puts "--- sessions of the default profile: #{kept[0]}, of work: #{kept[1]}; requests: #{server.requests.size}"
       abort_unless(kept == [0, 1], "the session is not in the profile")
     end
@@ -1278,7 +1278,7 @@ def paste_text_and_a_picture
       settings = FakeLLM.environment(url, home, env.merge("TERM" => "xterm-256color"))
       PTYScreen.run([FakeLLM::EXE], env: settings, chdir: project) do |screen|
         screen.wait_for("───")
-        screen.type("look at \e[200~#{(1..11).map { "line #{it}" }.join("\n")}\e[201~ and \x16")
+        screen.type("look at \e[200~#{(1..11).map { "line #{_1}" }.join("\n")}\e[201~ and \x16")
         screen.wait_until("the markers did not show") do
           screen.input_lines == ["look at [paste #1 +11 lines] and [image #1]"]
         end
@@ -1286,7 +1286,7 @@ def paste_text_and_a_picture
         screen.key(:enter)
         screen.wait_for("seen")
         sent = server.requests.last.json.fetch("messages").last.fetch("content")
-        puts "--- the model was sent #{sent.map { it["type"] }.join(" and ")}: #{sent.first["text"].lines.size} lines"
+        puts "--- the model was sent #{sent.map { _1["type"] }.join(" and ")}: #{sent.first["text"].lines.size} lines"
         abort_unless(sent.first["text"].include?("line 11 and [image #1]"), "the pasted text was not sent in full")
         abort_unless(sent.last["type"] == "image", "the picture was not sent")
         screen.key(:ctrl_d)
@@ -1507,7 +1507,7 @@ def read_the_installed_gem
     folder = InstalledGem.install(temporary)
     files = InstalledGem.files(folder)
     wanted = ["LICENSE", "NOTICE", "README.md", *Dir["docs/guide/*.md", base: ROOT].sort]
-    puts "#{File.basename(folder)}: #{files.size} files, among them", wanted.map { "  #{it}" }
+    puts "#{File.basename(folder)}: #{files.size} files, among them", wanted.map { "  #{_1}" }
     held = wanted.size > 3 && (wanted - files).empty?
     abort "script/proof: the gem lacks a notice or a page of the guide" unless held
 

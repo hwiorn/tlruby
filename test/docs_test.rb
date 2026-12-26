@@ -34,7 +34,7 @@ class DocsTest < Minitest::Test
     self.class.page(name)
   end
 
-  def all = PAGES.map { self.class.page(it) }.join("\n")
+  def all = PAGES.map { self.class.page(_1) }.join("\n")
 
   # The rows of the tables of +name+ whose first cell is one code span.
   def rows(name)
@@ -42,7 +42,7 @@ class DocsTest < Minitest::Test
   end
 
   def help_options
-    TLRuby::CLI::Args::HELP.scan(/^  (-\S.*?)(?:\s{2,}|$)/).flatten.flat_map { it.scan(/(?<![\w<])--?[a-z][a-z-]*/) }
+    TLRuby::CLI::Args::HELP.scan(/^  (-\S.*?)(?:\s{2,}|$)/).flatten.flat_map { _1.scan(/(?<![\w<])--?[a-z][a-z-]*/) }
   end
 
   # In some page, and in the table of all options.
@@ -86,7 +86,7 @@ class DocsTest < Minitest::Test
     top = reading[/%w\[([\w ]+)\]\.each do \|key\|\n\s+value = source\.string/, 1].split
     top += reading.scan(/(?:found\["|source\.object\(found, ")(\w+)"/).flatten
     top += TLRuby::Config::SKILL_KEYS
-    top.uniq.flat_map { |key| nested(key)&.map { "#{key}.#{it}" } || [key] }
+    top.uniq.flat_map { |key| nested(key)&.map { "#{key}.#{_1}" } || [key] }
   end
 
   def nested(key)
@@ -96,7 +96,7 @@ class DocsTest < Minitest::Test
     when "limits" then TLRuby::Config::LIMITS
     when "todo" then TLRuby::Todo::Settings::KEYS
     when "retry"
-      ["enabled", *(retried.keys - ["provider"]), *retried.fetch("provider").keys.map { "provider.#{it}" }]
+      ["enabled", *(retried.keys - ["provider"]), *retried.fetch("provider").keys.map { "provider.#{_1}" }]
     when "compaction"
       code = self.class.source("lib/tlruby/compaction.rb")[/def self\.problem\(found\).*?(?=def self\.read)/m]
       code.scan(/found\["(\w+)"\]/).flatten + code[/%w\[([\w ]+)\]/, 1].split
@@ -151,14 +151,14 @@ class DocsTest < Minitest::Test
   def test_every_environment_variable_in_the_documents_is_read_and_those_of_tlruby_are_documented
     named = all.scan(/(?<![$\w])[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+(?![\w.])/).uniq
 
-    assert_empty(named.reject { program.include?(it) }, "variables the pages name that nothing reads")
+    assert_empty(named.reject { program.include?(_1) }, "variables the pages name that nothing reads")
     assert_empty program.scan(/"(TLRUBY_[A-Z_]+)"/).flatten.uniq - named - ["TLRUBY_VERSION"],
                  "variables of tlruby that no page names"
   end
 
   # The anchor of a heading, as Git hosts make them.
   def anchors(name)
-    self.class.page(name).scan(/^#+ (.+)$/).flatten.map { it.downcase.gsub(/[^\w\- ]/, "").tr(" ", "-") }
+    self.class.page(name).scan(/^#+ (.+)$/).flatten.map { _1.downcase.gsub(/[^\w\- ]/, "").tr(" ", "-") }
   end
 
   def test_every_link_in_the_documents_leads_to_a_file_and_a_heading
@@ -176,7 +176,7 @@ class DocsTest < Minitest::Test
   def test_every_file_the_documents_name_is_in_the_project_or_known_to_the_program
     named = all.scan(%r{`([^`\s*]+\.(?:jsonl|json|md|rb)|(?:bin|exe|lib)/[\w./-]+)`}).flatten.uniq
     # A name with a placeholder such as <id> in it is of no one file.
-    named.reject! { File.basename(it).include?("<") }
+    named.reject! { File.basename(_1).include?("<") }
 
     refute_empty named
     named.each do |path|
@@ -189,6 +189,6 @@ class DocsTest < Minitest::Test
 
   def test_no_page_marks_something_as_not_there_yet
     assert_operator PAGES.size, :>, 1, "there is no user guide"
-    PAGES.each { refute_match(/NOT YET|TODO:|TBD/, self.class.page(it), it) }
+    PAGES.each { refute_match(/NOT YET|TODO:|TBD/, self.class.page(_1), _1) }
   end
 end
