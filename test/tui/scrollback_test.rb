@@ -9,6 +9,7 @@ require "json"
 require "open3"
 require "rbconfig"
 require "tlruby/tui/scrollback"
+require "tlruby/tui/scrollback_places"
 require "tlruby/tui/search"
 require "support/conversation"
 require "support/scrollback_layout"
@@ -155,6 +156,20 @@ class ScrollbackTest < Minitest::Test
     view.page_down
     assert_predicate view, :following?
     refute_predicate view, :unseen?
+  end
+
+  def test_there_are_lines_below_only_where_the_view_is_not_at_the_newest
+    view = filled_scrollback(40)
+    refute_predicate view, :below?
+    view.page_up(1)
+    assert_predicate view, :below?
+    view.page_down(1)
+    refute_predicate view, :below?
+    view.pin(view.places(view.shown).first)
+    refute_predicate view, :following?
+    refute_predicate view, :below?, "a view held at the end has nothing below"
+    view.append(["line 41"])
+    assert_predicate view, :below?
   end
 
   def test_a_block_with_no_lines_yet_is_not_new_content

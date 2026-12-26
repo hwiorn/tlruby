@@ -317,6 +317,18 @@ class SessionDetailsTest < Minitest::Test
     end
   end
 
+  def test_the_transcript_has_the_mark_that_leads_to_the_bottom
+    session("long", *talk("question", "line\n" * 90), ago: 100)
+    list = browser
+
+    transcript(list)
+    press(list, :home, :ctrl)
+
+    assert_includes screen(list), " ↓ Bottom · Ctrl+End "
+    press(list, :end, :ctrl)
+    refute_includes screen(list), "↓ Bottom"
+  end
+
   def test_closing_the_transcript_returns_to_the_same_place
     20.times { |number| session("s#{number}", *talk("question #{number}", "line\n" * 90), ago: 100 + number) }
     list = browser

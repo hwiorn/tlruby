@@ -42,7 +42,6 @@ module TLRuby
       # the keys to be read.
       REBUILD_SECONDS = 0.008
       REBUILD_PAUSE = 0.001
-      NEW_BELOW = " ↓ New messages · Ctrl+End "
       SCROLLING = { "tui.altScreen.pageUp" => :page_up, "tui.altScreen.pageDown" => :page_down,
                     "tui.altScreen.top" => :top, "tui.altScreen.bottom" => :bottom }.freeze
       # The actions that are the conversation's alone.
@@ -53,7 +52,9 @@ module TLRuby
       # @dynamic transcript
       attr_reader :transcript
 
-      def initialize(effects, mouse: true, whole: false)
+      # With +keys+, a view that is not at the newest line marks the way back.
+      def initialize(effects, mouse: true, whole: false, keys: nil)
+        @keys = keys
         @transcript = Transcript.new(effects, whole: whole)
         @view = @transcript.view
         @mouse = Mouse.new(@view, width: ->(cluster) { Cells.width(cluster) }, enabled: mouse)
@@ -70,15 +71,14 @@ module TLRuby
       # seconds, or as they stand when +at+ is nil.
       def rows(width, height, at: nil)
         shown = @transcript.shown(width, height, at: at)
-        below = new_below(width, shown.size)
-        frame = @mouse.draw(shown, Mouse::Areas.new(conversation: height, columns: width, indicator: below))
+        frame = @mouse.draw(shown, Mouse::Areas.new(conversation: height, columns: width))
         rows = shown.map(&:runs)
         frame.marks.each { |mark| paint(rows, mark.row, mark.from...mark.upto, :marked) }
         found(rows, shown)
         frame.buttons.each do |button|
           put(rows, button.row, button.column, [[button.text, BUTTON_STYLES.fetch(button.state)]])
         end
-        put(rows, below.fetch(0), below.fetch(1).begin, [[NEW_BELOW, :bar]]) if below
+        mark_bottom(rows, width, frame.buttons)
         search_box(rows, width)
         rows
       end
@@ -267,14 +267,30 @@ module TLRuby
         @revealed = true
       end
 
-      # Where the note of new messages goes, on the last row: the row and its
-      # columns. Nil when there is nothing new or no room for it.
-      def new_below(width, rows)
-        columns = Cells.sum(NEW_BELOW.grapheme_clusters)
-        return unless @view.unseen? && rows.positive? && width >= columns
+      # Draws the way back to the newest line in the middle of the last row, or
+      # left of a copy button that is there, and lets the pointer find it.
+      def mark_bottom(rows, width, buttons)
+        keys = @keys
+        return unless keys && !rows.empty? && @view.below?
 
-        left = (width - columns) / 2
-        [rows - 1, left...(left + columns)]
+        row = rows.size - 1
+        room = buttons.find { |button| button.row == row }&.column || width
+        text = bottom_texts(keys).find { |said| Cells.sum(said.grapheme_clusters) <= room } or return
+        columns = Cells.sum(text.grapheme_clusters)
+        middle = (width - columns) / 2
+        left = middle + columns > room ? room - columns : middle
+        put(rows, row, left, [[text, :bar]])
+        @mouse.indicate(row, left...(left + columns))
+      end
+
+      # What the mark may say, the fullest first. Without the mouse it is a hint,
+      # and keeps the key longest.
+      def bottom_texts(keys)
+        words = @view.unseen? ? "New messages" : "Bottom"
+        key = keys.name_of("tui.altScreen.bottom")
+        return [" ↓ #{words} ", " ↓ "] unless key
+
+        [" ↓ #{words} · #{key} ", " ↓ #{@mouse.enabled? ? words : key} ", " ↓ "]
       end
 
       def found(rows, shown)

@@ -54,7 +54,7 @@ module TLRuby
 
       attr_reader conversation: Conversation
 
-      def initialize: (Session::Details details, String title, effects: Effects, mouse: bool) -> void
+      def initialize: (Session::Details details, String title, effects: Effects, mouse: bool, ?keys: Keybindings?) -> void
       def busy?: () -> bool
       def step: () -> void
       def key: (Array[String] actions, String? typed) -> Conversation::Request?

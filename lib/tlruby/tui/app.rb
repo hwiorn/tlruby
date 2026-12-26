@@ -146,7 +146,7 @@ module TLRuby
         @effects = Effects.new(motion)
         # Whether the pointer is asked for, for the views of other sessions.
         @pointer = mouse
-        @conversation = Conversation.new(@effects, mouse: mouse)
+        @conversation = Conversation.new(@effects, mouse: mouse, keys: keys)
         @transcript = @conversation.transcript
         @transcript.expand_hint = keys.expand_hint
         # The block that appears at an even pace, and its pace.

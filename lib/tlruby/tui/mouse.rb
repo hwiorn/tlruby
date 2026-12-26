@@ -13,7 +13,7 @@ module TLRuby
       Areas = Data.define(:conversation, :columns, :indicator, :input, :list)
 
       class Areas
-        # @dynamic conversation, columns, indicator, input, list
+        # @dynamic conversation, columns, indicator, input, list, with
         def initialize(conversation:, columns:, indicator: nil, input: nil, list: nil) = super
       end
 
@@ -65,6 +65,11 @@ module TLRuby
 
         @selection.drawn(@rows)
         Frame.new(marks: @selection.marks(@rows), buttons: @buttons.placements(@rows, areas.columns))
+      end
+
+      # The way back to the newest line was drawn on +row+, over +columns+.
+      def indicate(row, columns)
+        @areas = @areas&.with(indicator: [row, columns])
       end
 
       def handle(event, now)

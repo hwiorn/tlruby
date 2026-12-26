@@ -9,7 +9,6 @@ module TLRuby
       CLOSING: Array[String]
       MOVES: Hash[String, Array[Symbol | Integer]]
       CONTENT: Array[String]
-      KEY_NAMES: Hash[String, String]
 
       def self.text: (String text) -> Array[Array[Cells::run]]
       def self.at_most: (Integer value, Integer limit) -> Integer
@@ -57,7 +56,6 @@ module TLRuby
       def ruled: (String ends, Integer width, ?String title, ?String? mark) -> Array[Cells::run]
       def side: (Array[Cells::run] runs, Integer inner) -> Array[Cells::run]
       def cells: (Array[Cells::run] runs) -> Integer
-      def key_name: (String action) -> String?
       def clear_edges: (Ratatui::Frame frame, Integer x, Integer y, Integer wide) -> void
       def two_columns?: (Ratatui::Cell? cell) -> bool
 
