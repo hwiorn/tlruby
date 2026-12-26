@@ -89,9 +89,9 @@ class ReleaseTest < Minitest::Test
   end
 
   def test_every_ported_file_in_the_gem_says_where_it_comes_from
-    marked = packaged.grep(%r{\Alib/.*\.rb\z}).select { comments(it).match?(MARK) }
+    marked = packaged.grep(%r{\Alib/.*\.rb\z}).select { comments(_1).match?(MARK) }
     PORTED.each do |project, files|
-      files.map { "lib/tlruby/#{it}.rb" }.each do |file|
+      files.map { "lib/tlruby/#{_1}.rb" }.each do |file|
         assert_includes marked, file, "#{file} carries code of #{project} and has no mark"
         assert_includes comments(file), project, "#{file} does not name #{project}"
       end
@@ -114,8 +114,8 @@ class ReleaseTest < Minitest::Test
 
   def test_the_readme_warns_before_the_first_run_that_tools_run_without_asking
     readme = packaged_file("README.md")
-    sections = readme.split(/^## /).drop(1).to_h { [it.lines.first.strip, it] }
-    warning = sections.keys.find { it.match?(/without asking/i) }
+    sections = readme.split(/^## /).drop(1).to_h { [_1.lines.first.strip, _1] }
+    warning = sections.keys.find { _1.match?(/without asking/i) }
 
     assert warning, "no section of the README says what runs without asking"
     assert_operator sections.keys.index(warning), :<, sections.keys.index("First run"),
@@ -127,7 +127,7 @@ class ReleaseTest < Minitest::Test
 
   def test_the_guide_says_what_acp_lacks
     page = packaged_file("docs/guide/editor-integration.md")
-    limits = page.split(/^## /).find { it.start_with?("Limits today") }
+    limits = page.split(/^## /).find { _1.start_with?("Limits today") }
 
     assert limits, "the guide page on editors lists no limits"
     ["without asking", "No reopening of sessions", "No MCP servers", "No images", "model"].each do |limit|

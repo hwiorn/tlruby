@@ -363,7 +363,7 @@ class WindowsKeybindingsTest < Minitest::Test
 
   Keys = TLRuby::TUI::Keybindings
 
-  def table(keys) = Keys::DEFAULTS.keys.to_h { [it, keys.keys(it)] }
+  def table(keys) = Keys::DEFAULTS.keys.to_h { [_1, keys.keys(_1)] }
 
   def test_windows_has_pis_windows_keys_for_every_action
     assert_equal Keys::DEFAULTS.merge(WINDOWS), table(Keys.new(env: {}, platform: :windows))
@@ -377,7 +377,7 @@ class WindowsKeybindingsTest < Minitest::Test
     linux = Keys.platform({}, host: "linux", release: "Linux version 6.1.0-generic")
     mac = Keys.platform({ "WSLENV" => "x" }, host: "darwin24", release: "")
 
-    [linux, mac].each { assert_equal Keys::DEFAULTS, table(Keys.new(env: {}, platform: it)) }
+    [linux, mac].each { assert_equal Keys::DEFAULTS, table(Keys.new(env: {}, platform: _1)) }
     assert_equal Keys::DEFAULTS, table(Keys.new)
   end
 

@@ -547,7 +547,7 @@ class ShellLineScreenTest < Minitest::Test
       screen.wait_gone("esc to interrupt")
       ask(screen, "next")
       answered(screen, "ok")
-      told = server.requests.last.spoken.fetch("messages").map { it.to_json }
+      told = server.requests.last.spoken.fetch("messages").map { _1.to_json }
       assert_equal %w[go word1 mid-run next], told.map { |message| message[/go|word1|mid-run|next/] }, told.inspect
     end
   end

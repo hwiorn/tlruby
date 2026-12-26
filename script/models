@@ -20,7 +20,7 @@ pi, commit, out = ARGV
 abort "Usage: script/models PI_AI_DIR COMMIT [OUT_DIR]" unless pi && commit
 
 out ||= File.expand_path("../lib/tlruby/models", __dir__)
-data = %w[dist/providers/data src/providers/data].map { |folder| File.join(pi, folder) }.find { Dir.exist?(it) }
+data = %w[dist/providers/data src/providers/data].map { |folder| File.join(pi, folder) }.find { Dir.exist?(_1) }
 abort "script/models: no provider data under #{pi}" unless data
 
 def read(path) = JSON.parse(File.read(path, encoding: "UTF-8"))
@@ -29,8 +29,8 @@ source = { "package" => "@earendil-works/pi-ai", "version" => read(File.join(pi,
            "generatedAt" => read(File.join(data, ".manifest.json")).fetch("generatedAt"), "commit" => commit }
 
 PROVIDERS.each do |provider, api|
-  models = read(File.join(data, "#{provider}.json")).fetch(api).values.select { it["type"] == "chat" }
-  records = models.sort_by { it.fetch("id") }.map do |model|
+  models = read(File.join(data, "#{provider}.json")).fetch(api).values.select { _1["type"] == "chat" }
+  records = models.sort_by { _1.fetch("id") }.map do |model|
     record = model.slice(*FIELDS)
     compat = record.delete("compat").to_h.slice(*COMPAT)
     compat.empty? ? record : record.merge("compat" => compat)
@@ -39,9 +39,9 @@ PROVIDERS.each do |provider, api|
 
   FileUtils.mkdir_p(out)
   path = File.join(out, "#{provider}.json")
-  before = File.exist?(path) ? read(path).fetch("models").map { it["id"] } : []
-  after = records.map { it["id"] }
-  lines = records.map { JSON.generate(it) }.join(",\n")
+  before = File.exist?(path) ? read(path).fetch("models").map { _1["id"] } : []
+  after = records.map { _1["id"] }
+  lines = records.map { JSON.generate(_1) }.join(",\n")
   File.write(path, %({"source":#{JSON.generate(source)},\n"models":[\n#{lines}\n]}\n))
   puts "#{path}: #{records.size} models, added #{(after - before).join(" ")}, removed #{(before - after).join(" ")}"
 end

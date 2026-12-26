@@ -134,7 +134,7 @@ class TestRunnerTest < Minitest::Test
   def parted_copy
     ProjectCopy.open do |copy|
       { "other" => %w[test_one test_two], "typecheck" => ["test_gate", NESTED] }.each do |file, tests|
-        body = tests.map { "def #{it} = said" }.join("\n  ")
+        body = tests.map { "def #{_1} = said" }.join("\n  ")
         copy.write("test/#{file}_test.rb", NAMED.sub("CLASS", "#{file.capitalize}Test").sub("TESTS", body))
       end
       copy.write("bin/typecheck", "#!/bin/sh\necho typecheck >> test/log\n")
@@ -156,12 +156,12 @@ class TestRunnerTest < Minitest::Test
   def test_the_three_parts_of_the_check_run_every_test_the_whole_does
     parted_copy do |copy|
       whole = checked(copy)
-      plain, nested, types = %w[plain nested types].map { checked(copy, it) }
+      plain, nested, types = %w[plain nested types].map { checked(copy, _1) }
 
       assert_equal %w[test_one test_two], plain
       assert_equal [NESTED], nested
       assert_equal ["test_gate rbs", "typecheck"], types
-      names = ->(lines) { lines.map { it.delete_suffix(" rbs") }.uniq.sort }
+      names = ->(lines) { lines.map { _1.delete_suffix(" rbs") }.uniq.sort }
       assert_equal names.call(whole), names.call(plain + nested + types)
     end
   end

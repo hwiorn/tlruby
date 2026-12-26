@@ -55,8 +55,8 @@ module HeldScreen
 
   # What the user said in +request+, a message each.
   def said(request)
-    mine = request.spoken.fetch("messages").select { it["role"] == "user" }
-    mine.map { |message| Array(message["content"]).filter_map { it["text"] }.join }
+    mine = request.spoken.fetch("messages").select { _1["role"] == "user" }
+    mine.map { |message| Array(message["content"]).filter_map { _1["text"] }.join }
   end
 
   def requests(screen, server, count)
@@ -71,7 +71,7 @@ module HeldScreen
   # The records of every session file under +home+, by path.
   def saved(home)
     Dir[File.join(home, ".tlruby/agent/sessions/**/*.jsonl")].sort.to_h do |path|
-      [path, File.readlines(path).map { JSON.parse(it) }]
+      [path, File.readlines(path).map { JSON.parse(_1) }]
     end
   end
 
@@ -88,5 +88,5 @@ module HeldScreen
     FakeLLM.raw(JSON.generate(body), status: 429)
   end
 
-  def answers(*words) = words.map { says(it) }
+  def answers(*words) = words.map { says(_1) }
 end

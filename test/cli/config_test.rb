@@ -60,7 +60,7 @@ class ConfigTest < Minitest::Test
     refute load_config.status_area.enabled
     project_file("settings.json", { "statusArea" => { "items" => ["model"] } })
 
-    assert_equal [true, [:model]], load_config.status_area.then { [it.enabled, it.items] }
+    assert_equal [true, [:model]], load_config.status_area.then { [_1.enabled, _1.items] }
   end
 
   def test_a_wrong_status_area_setting_is_warned_about_and_stops_nothing
