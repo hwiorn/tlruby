@@ -18,12 +18,12 @@
       "approval": "SPECCHG-20261226-BACKGROUND-LIKE-CLAUDE"
     },
     "docs/requirements/2026-12-24-tlruby-stage1.ledger.json": {
-      "bytes": 300007,
+      "bytes": 300423,
       "kind": "ledger",
-      "sha256": "0fb54f74f5993705ba1fca6b365d0d7e78f46f25a261d73faa685f70009b1188",
-      "updated_at": "2026-12-26T00:51:32Z",
+      "sha256": "ae602bc08ea5da76685b5eb12b7359a0ba4237bd4c5eb79cef994f3fdae6fbec",
+      "updated_at": "2026-12-26T01:06:53Z",
       "writer_action": "apply",
-      "approval": null
+      "approval": "SPECCHG-20261226-REPLACEABLE-COMMANDS"
     },
     "docs/requirements/2026-12-25-tlruby-pi.allium": {
       "bytes": 1917,
