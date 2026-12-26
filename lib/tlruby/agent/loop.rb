@@ -75,11 +75,14 @@ module TLRuby
       # +gate+ is where a usage limit is waited out; without one the run stops
       # there. +keep_pause+ is given the Pause of a run that stops or waits for
       # its provider or another error, and nil when the user gives the wait up.
+      # +keep_result+ is given each result of a turn with several calls as its
+      # call ends, before the messages of the turn are recorded.
       def initialize(client:, pipeline:, model:, messages: [], controller: Controller.new,
                      guard: LLM::PrefixGuard.new, record: nil, notice: nil, system_prompt: nil, thinking: nil,
                      clock: -> { Process.clock_gettime(Process::CLOCK_MONOTONIC) },
                      retries: LLM::Retry.new, context_window: nil, on_overflow: nil, spec: nil, compactor: nil,
-                     todo: nil, gate: nil, keep_pause: nil, events: PiHooks.none, notes: nil)
+                     todo: nil, gate: nil, keep_pause: nil, keep_result: nil, events: PiHooks.none, notes: nil)
+        @keep_result = keep_result
         @todo = todo
         # What tlruby says to the model besides the to-do list's own notices.
         @notes = notes || Notes.new(pipeline: pipeline, todo: todo)
@@ -827,7 +830,7 @@ module TLRuby
         reported = Usage.reported?(reply.usage)
         failed = %w[error aborted].include?(reply.stop_reason)
         Usage.estimate!(request, reply) unless reported || (failed && reply.content.empty?)
-        reply.usage.cost = request.spec&.cost_of(reply.usage)
+        reply.usage.price(request.spec)
         @spent.add(reply.usage)
         @run_spent.add(reply.usage)
         usage = reply.usage
@@ -853,13 +856,33 @@ module TLRuby
         return [] if calls.empty?
 
         limited = deadline(signal)
-        outcomes = calls.map do |call|
+        outcomes = [] #: Array[Tools::Pipeline::Prepared | Tools::Result]
+        calls.each_with_index do |call, index|
           started(call, emit)
-          outcome = @pipeline.prepare(call, signal: limited)
-          ended(call, outcome, emit) if outcome.is_a?(Tools::Result)
-          outcome
+          outcomes << (outcome = @pipeline.prepare(call, signal: limited))
+          next unless outcome.is_a?(Tools::Result)
+
+          ended(call, outcome, emit)
+          save_early(calls, index, outcomes)
         end
         run_together(calls, outcomes, limited, emit)
+      end
+
+      # Hands over a result of a turn with several calls as soon as it is there,
+      # so that it outlives a kill while others run. Not when a hook may still
+      # change it, as one that takes a secret out. The advice under it is that of
+      # the results there are of the calls before it.
+      def save_early(calls, index, finished)
+        keep = @keep_result
+        return unless keep && calls.size > 1 && !@events.heard?("message_end")
+
+        call = calls.fetch(index)
+        result = finished.fetch(index) #: Tools::Result
+        before = calls.take(index).zip(finished).filter_map do |earlier, done|
+          result_message(earlier, done, []) if done.is_a?(Tools::Result)
+        end
+        said = [@notes.advice(call, result, @messages + before)].compact
+        keep.call(result_message(call, result, said))
       end
 
       # A reply cut at the token limit may carry cut arguments, so nothing runs.
@@ -930,6 +953,7 @@ module TLRuby
             call = calls.fetch(index)
             if result
               ended(call, results[index] = result, emit, duration)
+              save_early(calls, index, results)
             else
               emit.call(Event.new(type: "tool_execution_update", tool_call_id: call.id, tool_name: call.name,
                                   args: call.arguments, partial_result: partial))

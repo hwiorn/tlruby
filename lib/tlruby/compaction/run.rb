@@ -229,12 +229,7 @@ module TLRuby
         text
       end
 
-      def count(usage)
-        @usage.input += usage.input
-        @usage.output += usage.output
-        @usage.cache_read += usage.cache_read
-        @usage.cache_write += usage.cache_write
-      end
+      def count(usage) = @usage.add(usage)
 
       def compacted(text)
         raise Cancelled if @signal.aborted?

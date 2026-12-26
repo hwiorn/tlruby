@@ -62,11 +62,17 @@ module TLRuby
       attr_accessor cache_write_1h: Integer?
       attr_accessor reasoning: Integer?
       attr_accessor estimated: bool?
-      attr_accessor cost: Hash[Symbol, Numeric]?
+      # untyped: numbers, and Pi's flag totalFromProvider; also read from a file.
+      attr_accessor cost: Hash[Symbol, untyped]?
+      attr_accessor billed: Float?
+      NO_COST: Hash[Symbol, Integer]
 
       def initialize: () -> void
       # untyped: a server's JSON
       def self.counted: (untyped value) -> untyped
+      def price: (Models::Model? spec) -> void
+      def add: (Usage other) -> void
+      def empty?: () -> bool
       def to_h: () -> Hash[Symbol, json]
     end
 

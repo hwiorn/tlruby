@@ -301,6 +301,135 @@ class DurabilityTest < Minitest::Test
     assert_time(elapsed, :<=, 60, "seed #{seed}")
   end
 
+  # Three commands of which the second waits until the file go is there.
+  def three_commands
+    waiting = "echo two >> ran.log; while [ ! -e go ]; do sleep 0.05; done; echo two-done"
+    FakeLLM.tool_events(["toolu_1", "bash", { command: "echo one >> ran.log; echo one-done" }],
+                        ["toolu_2", "bash", { command: waiting }],
+                        ["toolu_3", "bash", { command: "echo three >> ran.log; echo three-done" }])
+  end
+
+  def saved_early
+    path = session_files(@home).first
+    return [] unless path
+
+    records(path).filter_map do |record|
+      record.dig("data", "message") if record["customType"] == "tlruby.tool_result"
+    end
+  end
+
+  # What the model was sent of each call, without the mark for the cache.
+  def sent_results(server) = tool_results(server.requests.last).map { |block| block.except("cache_control") }
+
+  def unkilled_results
+    File.write(File.join(@project, "go"), "")
+    replies = [FakeLLM.reply(three_commands), FakeLLM.reply(FakeLLM.text_events("done"))]
+    FakeLLM.run(*replies) do |url, server|
+      home = File.join(@root, "unkilled")
+      _, err, status = tlruby(url, home, "-p", "run them", chdir: @project)
+
+      assert_equal ["", 0], [err, status.exitstatus]
+      return sent_results(server)
+    end
+  ensure
+    FileUtils.rm_f(File.join(@project, "go"))
+    FileUtils.rm_f(File.join(@project, "ran.log"))
+  end
+
+  def test_the_results_that_were_there_when_tlruby_was_killed_are_still_there
+    unkilled = unkilled_results
+    FakeLLM.run(FakeLLM.reply(three_commands), FakeLLM.reply(FakeLLM.text_events("done"))) do |url, server|
+      pid = Process.spawn(environment(url, @home), FakeLLM::EXE, "-p", "run them",
+                          chdir: @project, out: File::NULL, err: File::NULL)
+      begin
+        wait_until(30) { saved_early.size == 2 && File.exist?(ran) && File.readlines(ran).size == 3 }
+      ensure
+        finish(pid)
+        File.write(File.join(@project, "go"), "")
+      end
+
+      out, err, status = run_in_project(url, "--continue", "-p", "go on")
+
+      assert_equal ["done\n", "warning: 1 tool call was interrupted and was not run again\n", 0],
+                   [out, err, status.exitstatus]
+      resumed = sent_results(server)
+
+      assert_equal(%w[toolu_1 toolu_2 toolu_3], resumed.map { |block| block["tool_use_id"] })
+      assert_equal unkilled.values_at(0, 2), resumed.values_at(0, 2)
+      assert_includes resumed[1].to_s, "It had started"
+      assert_equal %w[one three two], File.readlines(ran, chomp: true).sort, "a command ran again"
+    end
+  end
+
+  def ran = File.join(@project, "ran.log")
+
+  # A model that runs three commands at every prompt, each writing its own line
+  # after its own wait, and gives every turn the same call ids.
+  def several(rounds, random)
+    turn = 0
+    lambda do |request|
+      last = request.json["messages"].last["content"]
+      next FakeLLM.reply(FakeLLM.text_events("done")) if Array(last).grep(Hash).any? { |b| b["type"] == "tool_result" }
+
+      turn += 1
+      name = turn
+      FakeLLM.reply(FakeLLM.tool_events(*Array.new(3) do |index|
+        rounds[[name, index]] = "out-#{name}-#{index}"
+        command = "sleep #{random.rand(0.15).round(3)}; echo #{name}-#{index} >> ran.log; echo out-#{name}-#{index}"
+        ["call_#{index}", "bash", { command: command }]
+      end))
+    end
+  end
+
+  # What the file holds for each call of each turn: what was saved early and
+  # what was recorded as its result.
+  def turns_in(path)
+    records(path).each_with_object([]) do |record, turns|
+      message = record["message"]
+      if message && message["role"] == "assistant" && message["content"].any? { |b| b["type"] == "toolCall" }
+        turns << { early: {}, results: [] }
+      elsif record["customType"] == "tlruby.tool_result"
+        turns.last[:early][record.dig("data", "message", "toolCallId")] = record.dig("data", "message", "content")
+      elsif message && message["role"] == "toolResult"
+        turns.last[:results] << message
+      end
+    end
+  end
+
+  def test_no_finished_result_is_lost_and_no_call_runs_twice_when_killed_at_random_moments
+    seed = Integer(ENV.fetch("CRASH_SEED") { Random.new_seed % 1_000_000 })
+    random = Random.new(seed)
+    outputs = {}
+    model = several(outputs, random)
+    saved = 0
+    FakeLLM.run(*[model] * 400) do |url, server|
+      25.times do |round|
+        prompts = round.zero? ? ["-p", "go"] : ["--continue", "-p", "go on"]
+        run_and_kill(url, server, prompts, after: 1, pause: random.rand(0.4))
+        path = session_files(@home).first
+        next unless path
+
+        saved += turns_in(path).sum { |turn| turn[:results].empty? ? turn[:early].size : 0 }
+        _, err, status = run_in_project(url, "--continue", "-p", "what happened?")
+
+        assert_equal 0, status.exitstatus, "seed #{seed} round #{round}: #{err}"
+      end
+    end
+
+    turns_in(session_files(@home).first).each.with_index do |turn, number|
+      assert_equal %w[call_0 call_1 call_2], turn[:results].map { |result| result["toolCallId"] }, "seed #{seed}"
+      turn[:early].each do |id, content|
+        kept = turn[:results].find { |result| result["toolCallId"] == id }
+
+        assert_equal content, kept["content"], "seed #{seed} turn #{number}: the saved result of #{id} was not used"
+      end
+    end
+    lines = File.exist?(ran) ? File.readlines(ran, chomp: true) : []
+
+    assert_equal lines.uniq, lines, "seed #{seed}: a command ran again"
+    assert_operator saved, :>, 0, "seed #{seed}: no kill left a turn with saved results only"
+  end
+
   def assert_intact(path, seed)
     written = records(path).drop(1)
     ids = written.map { |record| record["id"] }

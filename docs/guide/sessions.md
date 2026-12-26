@@ -99,7 +99,9 @@ searched as its name and what you typed after it, not as its text.
 
 A session opens after tlruby was killed. A line cut in half is dropped, and
 tlruby says so. A tool call that was running is not run again. The model is told
-that it may or may not have finished.
+that it may or may not have finished. When the model made several calls at once,
+the results of those that had finished are kept. They are not kept early while a
+Pi `message_end` hook is in use, which may still change them.
 
 One session is open in one tlruby at a time. A second one says which process has
 it.

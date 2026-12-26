@@ -110,8 +110,8 @@ module TLRuby
           end
           emit&.call(Event.new(type: "summarization_retry_finished")) if retried
           append(result, context)
-          add_counts(spent, result.usage)
-          spent.cost = context.spec&.cost_of(spent)
+          spent.add(result.usage)
+          spent.price(context.spec)
           answer = wait&.call(result) if result.status == :limited
           unless answer.is_a?(Context)
             status = answer.is_a?(Symbol) ? answer : result.status
@@ -122,13 +122,6 @@ module TLRuby
           again = plan(context) or return result.with(usage: spent)
           plan = again
         end
-      end
-
-      def add_counts(spent, usage)
-        spent.input += usage.input
-        spent.output += usage.output
-        spent.cache_read += usage.cache_read
-        spent.cache_write += usage.cache_write
       end
 
       # A failed summary is written to the error log, with the conversation
@@ -201,7 +194,7 @@ module TLRuby
       # entry of tlruby's own, which Pi passes over.
       def append(result, context)
         usage = result.usage
-        usage.cost = context.spec&.cost_of(usage)
+        usage.price(context.spec)
         entry = result.entry
         return if !entry && (usage.input + usage.output + usage.cache_read + usage.cache_write).zero?
 

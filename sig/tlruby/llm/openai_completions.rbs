@@ -15,6 +15,7 @@ module TLRuby
       @api_key: String
       @base_url: String
       @uri: URI::Generic
+      @openrouter: bool
       @http: HTTP
       @images: bool
 
@@ -82,6 +83,7 @@ module TLRuby
 
       class Reply
         @message: AssistantMessage
+        @openrouter: bool
         @emit: ^(Event) -> void
         @text: Text?
         @thinking: Thinking?
@@ -96,7 +98,7 @@ module TLRuby
         def self.details: (String? signature) -> Array[untyped]?
         def self.detail?: (untyped detail) -> bool # a server's JSON
 
-        def initialize: (AssistantMessage message) { (Event event) -> void } -> void
+        def initialize: (AssistantMessage message, ?openrouter: bool) { (Event event) -> void } -> void
         # untyped: a server's JSON, checked as it is taken.
         def chunk: (untyped chunk) -> void
         def finish: () -> void

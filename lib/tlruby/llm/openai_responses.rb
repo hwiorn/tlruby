@@ -29,7 +29,7 @@ module TLRuby
       end
 
       def read(response, message, &emit)
-        reply = Reply.new(message, &emit)
+        reply = Reply.new(message, openrouter: @openrouter, &emit)
         each_event(response) { |event| reply.event(event) }
         reply.finish
       end
@@ -170,7 +170,8 @@ module TLRuby
         BLOCKS = { "reasoning" => Thinking, "message" => Text, "function_call" => ToolCall }.freeze
         DELTAS = { Thinking => "thinking_delta", Text => "text_delta", ToolCall => "toolcall_delta" }.freeze
 
-        def initialize(message, &emit)
+        def initialize(message, openrouter: false, &emit)
+          @openrouter = openrouter
           @message = message
           @emit = emit
           @items = {}
@@ -336,6 +337,7 @@ module TLRuby
           read = details["cached_tokens"] || 0
           write = details["cache_write_tokens"] || 0
           usage = @message.usage
+          usage.billed = (OpenRouter.charged(sent) if @openrouter) || usage.billed
           usage.input = [0, (counts["input_tokens"] || 0) - read - write].max
           usage.output = counts["output_tokens"] || 0
           usage.cache_read = read
