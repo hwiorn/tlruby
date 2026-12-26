@@ -251,7 +251,7 @@ class ImageTest < Minitest::Test
       require "tlruby/tools/pipeline"
       TLRuby::CLI.run(["--version"], out: StringIO.new, err: StringIO.new)
       TLRuby::Tools::Read.new(cwd: ARGV[0]).execute({ "path" => "notes.txt" }, signal: nil)
-      library = %r{/ratatui(\\.rb|_rb\\.so)\\z}
+      library = %r{/ratatui(\\.rb|_rb\\.#{RbConfig::CONFIG["DLEXT"]})\\z}
       before = $LOADED_FEATURES.grep(library).size
       TLRuby::Image.prepare(File.binread(ARGV[1]), "image/gif")
       print before, " ", $LOADED_FEATURES.grep(library).size

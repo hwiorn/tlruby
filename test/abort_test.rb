@@ -88,7 +88,8 @@ class AbortTest < Minitest::Test
   def alive?(pid)
     Process.kill(0, -pid)
     true
-  rescue Errno::ESRCH
+  # macOS answers EPERM for a group of which only zombies are left.
+  rescue Errno::ESRCH, Errno::EPERM
     false
   end
 

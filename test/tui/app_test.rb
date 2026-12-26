@@ -543,9 +543,8 @@ class AppTest < Minitest::Test
   # A clipboard whose picture takes long to come.
   def with_slow_clipboard
     Dir.mktmpdir("tlruby-slow") do |dir|
-      script = "#!/bin/sh\ncase \"$1\" in\n--list-types) echo image/png ;;\n*) exec sleep 30 ;;\nesac\n"
-      File.write(File.join(dir, "wl-paste"), script, perm: 0o755)
-      yield TUISession::NO_CLIPBOARD.merge("WAYLAND_DISPLAY" => "test", "PATH" => "#{dir}:#{ENV.fetch("PATH")}")
+      script = "case \"$1\" in\n--list-types) echo image/png ;;\n*) exec sleep 30 ;;\nesac"
+      yield clipboard_of(dir, "wl-paste" => script)
     end
   end
 
@@ -596,7 +595,8 @@ class AppTest < Minitest::Test
       FileUtils.mkdir_p(File.join(home, ".tlruby/agent"))
       File.write(File.join(home, ".tlruby/agent/settings.json"), "{")
       with_screen(home: home) do |screen, _server|
-        screen.wait_for("settings.json")
+        # Read from the output: on a row the path may be cut, as a long one is.
+        screen.wait_until("the reason was never said") { screen.output.include?("settings.json") }
 
         assert_equal 1, left(screen)
         refute_includes screen.output, "\e[?1049h"
@@ -645,12 +645,12 @@ class AppTest < Minitest::Test
       input_shows(screen, "draft")
       screen.key(:ctrl_z)
       screen.wait_for("STOPPED", "tlruby never stopped")
-      screen.wait_until("the settings never showed") { screen.output.split("STOPPED").last.include?(":") }
+      screen.wait_until("the settings never showed") { screen.settings.size == 2 }
 
       assert_equal [false, true, false, 0],
                    [screen.alternate?, screen.cursor_visible?, screen.paste?, screen.keyboard_pushes]
-      settings = screen.output.scan(/^[0-9a-f]+(?::[0-9a-f]+){10,}\r?$/).map(&:strip)
-      assert_equal settings.first, settings.last
+      before, stopped = screen.settings
+      assert_equal before, stopped
       screen.type("\r")
       screen.wait_until("fg did not bring the screen back") do
         screen.alternate? && screen.input_lines == ["draft"] && screen.keyboard_pushes == 1 && screen.paste?
@@ -672,7 +672,8 @@ class AppTest < Minitest::Test
       end
 
       assert_includes screen.output, "EDITOR-RUNNING"
-      before, inside = screen.output.scan(/^[0-9a-f]+(?::[0-9a-f]+){10,}\r?$/).map(&:strip)
+      before, inside = screen.settings
+      refute_nil inside, "the editor never said how the terminal was set"
       assert_equal before, inside, "the editor did not get the terminal as the shell had it"
       assert_operator screen.output.index("\e[?1049l"), :<, screen.output.index("EDITOR-RUNNING")
       assert_equal 1, screen.keyboard_pushes
