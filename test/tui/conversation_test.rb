@@ -105,6 +105,19 @@ class ConversationWiringTest < Minitest::Test
 
   def conversation(screen) = screen.app.instance_variable_get(:@conversation)
 
+  # What the screen takes out of any text is what printed text takes out, with
+  # a tab as three spaces: nothing of a terminal's own language is drawn.
+  def test_text_on_the_screen_loses_what_printed_text_loses
+    assert_equal "ared   bc\nd[e", TLRuby::TUI.clean("a\e[31mred\e[0m\tb\u0007\u0085c\r\nd\e]0;title\a[e")
+    given = (0..0xFFFF).reject { |code| code.between?(0xD800, 0xDFFF) }.map { |code| "a#{code.chr(Encoding::UTF_8)}b" }
+    given.push("a\e]8;;x\e\\b", "bad \xff byte", "plain".b, "한글\t🙂")
+    differing = given.reject do |text|
+      TLRuby::TUI.clean(text) == TLRuby::Modes::Print.clean(TLRuby::CLI.text(text)).gsub("\t", "   ")
+    end
+
+    assert_empty differing
+  end
+
   def test_page_up_and_down_and_both_ends_show_their_place
     screen = long_conversation
     assert screen.shows?("entry 099")

@@ -5,8 +5,21 @@ require_relative "../session/entry"
 module TLRuby
   module Compaction
     # An entry that is part of the context, and where it stands on the branch.
-    class Item < Data.define(:entry, :at, :messages)
-      # @dynamic initialize, entry, at, messages
+    class Item
+      # @dynamic entry, at
+      attr_reader :entry, :at
+
+      # +edit+ is the latest edit of the entry. +spent+ entries tell nothing.
+      def initialize(entry:, at:, edit: nil, spent: false)
+        @entry = entry
+        @at = at
+        @edit = edit
+        @spent = spent
+      end
+
+      # Made when first asked for: of a long conversation whose replies were
+      # counted by the provider, only the last entries are ever read.
+      def messages = @messages ||= @spent ? [] : Projection.messages(@entry, @edit)
 
       def compaction? = entry["type"] == "compaction"
     end
@@ -21,7 +34,7 @@ module TLRuby
           entry = branch.fetch(at)
           # An older compaction among the kept entries is in the newest one.
           spent = entry["type"] == "compaction" && at != newest
-          Item.new(entry: entry, at: at, messages: spent ? [] : messages(entry, edits[entry["id"]]))
+          Item.new(entry: entry, at: at, edit: edits[entry["id"]], spent: spent)
         end
       end
 
@@ -46,7 +59,7 @@ module TLRuby
 
       def self.messages(entry, edit) = Session::Entry.context([entry, edit].compact).first
 
-      private_class_method :selected, :messages
+      private_class_method :selected
     end
   end
 end

@@ -152,6 +152,28 @@ class DiffViewTest < Minitest::Test
     assert_equal "first\nsecond\n", File.read(File.join(@folder, "fresh.txt"))
   end
 
+  def test_closed_output_keeps_the_end_of_a_command_and_the_start_of_anything_else
+    said = (1..8).map { |number| "row #{number}" }.join("\r\n")
+    bash(said)
+    tool("read", { "path" => "rows.txt" }, "#{said}\n\n\n")
+
+    assert_equal ["... (3 more lines)", "row 4", "row 5", "row 6", "row 7", "row 8"],
+                 screen.map(&:strip).each_cons(6).find { |rows| rows.first == "... (3 more lines)" }
+    assert_equal ["row 1", "row 2", "row 3", "row 4", "row 5", "... (3 more lines)"],
+                 screen.map(&:strip).each_cons(6).find { |rows| rows.first == "row 1" }
+  end
+
+  def test_opened_output_shows_every_line_and_a_very_long_one_whole
+    long = "#{"a" * 2000}#{"b" * 2000}c"
+    tool("read", { "path" => "long.txt" }, "first\n\n#{long}\nlast")
+    expand
+    shown = screen.map(&:strip)
+
+    assert_includes shown, "last"
+    assert_equal 2000, shown.join.count("b")
+    assert_includes shown, "c"
+  end
+
   # ledger: REQ-TUI-15 "git diff의 출력"
   def test_the_output_of_git_diff_is_coloured_by_its_structure
     bash(<<~DIFF)
