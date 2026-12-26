@@ -13,6 +13,8 @@ module TLRuby
       def self.at_least: (Integer value, Integer floor) -> Integer
       def self.rows: (Array[String] clusters, Integer wide) -> Array[Range[Integer]]
       def self.fit: (String text, Integer wide) -> String
+      def self.fit_runs: (Array[run] runs, Integer wide) -> Array[run]
+      def self.hanging: (Array[run] runs, Integer wide) -> Array[Array[run]]
       def self.line: (Array[run] runs) -> Ratatui::Line
       def self.style: (Scrollback::style value) -> Ratatui::Style
       def self.layout: (Scrollback::Line line, Integer width, ?Symbol? background) -> Array[Array[run]]
@@ -59,11 +61,28 @@ module TLRuby
         def line: (String source, Markdown markdown) -> Scrollback::Line
       end
 
+      # A skill that was called, folded into one line.
+      class Called < Said
+        @call: SkillCall
+
+        def initialize: (SkillCall call, Transcript page, Integer block) -> void
+        def lines: () -> Array[Scrollback::Line]
+
+        private
+
+        def folded: () -> Scrollback::Line
+        def opened: () -> Array[Scrollback::Line]
+        def read: (String line, Markdown markdown) -> Array[Scrollback::Line]
+      end
+
       # A tool call: what it does, how it stands and a part of what it said.
       class Tool
         SHOWN_LINES: Integer
+        SHOWN_DIFF_LINES: Integer
+        CHANGING: Array[String]
         WHOLE_LINES: Integer
         PIECE: Regexp
+        PIECE_LENGTH: Integer
         ROW_CALL: Integer
 
         @whole: bool
@@ -74,7 +93,8 @@ module TLRuby
         @began: Float?
         @ended: Float?
         @state: Symbol
-        @output: String
+        @result: Tools::Result?
+        @counts: [Integer, Integer]?
         @title: String?
         @shown_to_plugins: ToolShown?
 
@@ -90,13 +110,22 @@ module TLRuby
 
         private
 
+        def all?: () -> bool
+        def counted: () -> Array[Cells::run]
+        def detail: (Symbol name) -> String?
+        def change: () -> Array[DiffView::row]?
+        def diff_lines: (Array[DiffView::row] rows) -> Array[Scrollback::Line]
+        def cut_row: (DiffView::row row) -> Scrollback::Line
+        def whole_row: (DiffView::row row) -> Array[Scrollback::Line]
+        def note: (Integer hidden) -> Scrollback::Line
+        def output_lines: () -> Array[Scrollback::Line]
         def title: () -> String
         def shown_to_plugins: () -> ToolShown?
         def plugin_lines: () -> Array[Scrollback::Line]
         def call: () -> String
-        def preview: () -> Array[String]
+        def preview: (Array[Cells::run] lines) -> Array[Scrollback::Line]
         def whole_call: () -> Array[Scrollback::Line]
-        def whole_lines: (Array[String] lines, Symbol style) -> Array[Scrollback::Line]
+        def whole_lines: (Array[Cells::run] lines) -> Array[Scrollback::Line]
       end
 
       type entry = [Symbol, String]
@@ -104,6 +133,9 @@ module TLRuby
       BANNER_ROOM: Integer
 
       @whole: bool
+      @expanded: bool
+      @expand_hint: String?
+      @foldable: Array[Tool | Called]
       @effects: Effects
       @open: Array[Said | Tool]
       @moving: Array[Tool]
@@ -120,6 +152,9 @@ module TLRuby
       attr_reader view: Scrollback
       attr_reader last_answer: (^() -> String)?
 
+      def expanded?: () -> bool
+      attr_accessor expand_hint: String?
+      def toggle_expanded: () -> void
       def initialize: (Effects effects, ?whole: bool) -> void
       def on_source: () { (Integer block, Symbol kind, ^() -> String source) -> void } -> void
       def before_next: () { () -> void } -> void
@@ -143,6 +178,8 @@ module TLRuby
 
       private
 
+      def words: (Symbol kind, String text) -> Said
+      def called: (SkillCall call, String text) -> Said
       def open_block?: (Integer block) -> bool
       def read: (Integer block) -> entry?
       def close: (Said | Tool entry) -> bool

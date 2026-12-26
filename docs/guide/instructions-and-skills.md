@@ -64,6 +64,10 @@ you trust, is used instead. A prompt template of the same name keeps `/<name>`,
 and `/skill:<name>` still runs the skill. `/skills` marks them as built-in. You
 can switch one off there, but not delete it.
 
+The model is sent the whole text of a skill you call. The screen shows it as one
+line, `[skill] name`, with what you typed after the command below it. Ctrl+O
+opens and closes the text. A file of `/export` folds it too.
+
 ## Prompt templates
 
 A Markdown file in `<profile>/prompts/` or `.tlruby/prompts/` is a command named

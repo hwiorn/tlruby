@@ -8,7 +8,9 @@ require "digest"
 require "json"
 require_relative "../../modes/print"
 require_relative "../../shell_line"
+require_relative "../../skill_call"
 require_relative "../../todo"
+require_relative "../../tui/diff_view"
 require_relative "../../tui/markdown"
 require_relative "../../tui/theme"
 
@@ -35,7 +37,14 @@ module TLRuby
           .error { color: var(--removed); }
           .title, .heading { color: var(--accent); font-weight: bold; }
           .bullet { color: var(--ruby); }
-          .inline, .code { color: var(--added); }
+          .inline, .code, .added { color: var(--added); }
+          .removed { color: var(--removed); }
+          .added_word, .removed_word { color: Canvas; }
+          .added_word { background: var(--added); }
+          .removed_word { background: var(--removed); }
+          .accent { color: var(--accent); }
+          .strong { font-weight: bold; }
+          .muted { color: var(--muted); }
         CSS
         ESCAPES = { "&" => "&amp;", "<" => "&lt;", ">" => "&gt;", '"' => "&quot;", "'" => "&#39;" }.freeze
         # What a browser shows from a data address without running anything.
@@ -150,7 +159,18 @@ module TLRuby
           text = said(content)
           return custom(text, nil) if Todo::Notice.notice?(text)
 
-          section("user", "#{escape(clean(text))}#{pictures(content)}")
+          call = SkillCall.read(text)
+          return section("user", "#{escape(clean(text))}#{pictures(content)}") unless call
+
+          skill(call)
+          words = "#{escape(clean(call.rest))}#{pictures(content)}"
+          section("user", words) unless words.empty?
+        end
+
+        # A called skill, folded; what it holds opens without a script.
+        def skill(call)
+          section("tool", "<details><summary>[skill] #{escape(clean(call.name))}</summary>" \
+                          "<pre>#{escape(clean(call.content))}</pre></details>")
         end
 
         def assistant(message)
@@ -174,15 +194,42 @@ module TLRuby
         def tool(name, arguments, result)
           call = arguments.nil? ? name : title(name, arguments)
           first, *rest = call.lines(chomp: true)
-          parts = ["<div class=\"title\">#{escape(rest.empty? ? first.to_s : "#{first} …")}</div>"]
+          rows = result && change(name, result)
+          parts = ["<div class=\"title\">#{escape(rest.empty? ? first.to_s : "#{first} …")}#{counted(rows)}</div>"]
           parts << folded(call) if !rest.empty? || call.length > 60
           if result
             content = result["content"]
-            parts << folded(said(content)) << pictures(content)
+            parts << output(name, rows, result) << pictures(content)
           else
             parts << "<div class=\"dim\">No result when this was exported</div>"
           end
           section(result && result["isError"] ? "tool failed" : "tool", parts.join)
+        end
+
+        # The rows of the diff of a change that was made, as on the screen.
+        def change(name, result)
+          details = result["details"]
+          return unless %w[edit write].include?(name) && !result["isError"] && details.is_a?(Hash)
+
+          diff = details["diff"]
+          TUI::DiffView.numbered(diff) if diff.is_a?(String) && !diff.empty?
+        end
+
+        def counted(rows)
+          return "" unless rows
+
+          added, removed = TUI::DiffView.counts(rows)
+          " #{span("+#{added}", :added)} #{span("-#{removed}", :removed)}"
+        end
+
+        def output(name, rows, result)
+          if rows
+            html = rows.map { |row| spans(row) }.join("\n")
+            return fold(html, rows.size, rows.sum { |row| row.sum { |text, _| text.length } })
+          end
+
+          text = said(result["content"])
+          name == "bash" ? printed(text) : folded(text)
         end
 
         def title(name, arguments)
@@ -197,7 +244,7 @@ module TLRuby
 
         def shell(message)
           run = ShellLine::Execution.read(message) or return
-          parts = ["<div class=\"title\">#{escape(clean(run.title))}</div>", folded(run.shown)]
+          parts = ["<div class=\"title\">#{escape(clean(run.title))}</div>", printed(run.shown)]
           parts << "<div class=\"dim\">#{escape(clean(run.notes.join("\n")))}</div>" unless run.notes.empty?
           section(run.result.is_error ? "shell failed" : "shell", parts.join)
         end
@@ -254,9 +301,7 @@ module TLRuby
           markdown = TUI::Markdown.new
           clean(text).split("\n", -1).map do |line|
             runs, = markdown.line(line)
-            runs.map do |part, style|
-              style == :text ? escape(part) : "<span class=\"#{style}\">#{escape(part)}</span>"
-            end.join
+            runs.map { |part, style| span(part, (style unless style == :text)) }.join
           end.join("\n")
         end
 
@@ -264,11 +309,34 @@ module TLRuby
           shown = clean(text).rstrip
           return "" if shown.empty?
 
-          count = shown.count("\n") + 1
-          return "<pre>#{escape(shown)}</pre>" if count <= FOLDED_LINES && shown.length <= FOLDED_CHARS
-
-          "<details><summary>#{count == 1 ? "1 line" : "#{count} lines"}</summary><pre>#{escape(shown)}</pre></details>"
+          fold(escape(shown), shown.count("\n") + 1, shown.length)
         end
+
+        # What a command printed, a diff in it in its colours.
+        def printed(text)
+          shown = clean(text).rstrip
+          return "" if shown.empty?
+
+          lines = shown.split("\n", -1)
+          roles = TUI::DiffView.unified(lines)
+          html = lines.zip(roles).map { |line, role| span(line, role) }.join("\n")
+          fold(html, lines.size, shown.length)
+        end
+
+        def fold(html, lines, length)
+          return "<pre>#{html}</pre>" if lines <= FOLDED_LINES && length <= FOLDED_CHARS
+
+          "<details><summary>#{lines == 1 ? "1 line" : "#{lines} lines"}</summary><pre>#{html}</pre></details>"
+        end
+
+        # The parts of one row, those of a kind that follow each other as one.
+        def spans(row)
+          row.chunk_while { |one, two| one.last == two.last }.map do |run|
+            span(run.map(&:first).join, run.fetch(0).last)
+          end.join
+        end
+
+        def span(text, role) = role ? "<span class=\"#{role}\">#{escape(text)}</span>" : escape(text)
 
         # Without the terminal sequences and other controls.
         def clean(text) = Modes::Print.clean(text.to_s.scrub.gsub(/\r\n?/, "\n"))

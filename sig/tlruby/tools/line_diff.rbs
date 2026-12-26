@@ -15,6 +15,8 @@ module TLRuby
       @width: Integer
       @lines: Array[Line]
 
+      attr_reader lines: Array[Line]
+
       def initialize: (String before, String after) -> void
       def first_changed_line: () -> Integer?
       def numbered: (Integer context) -> String

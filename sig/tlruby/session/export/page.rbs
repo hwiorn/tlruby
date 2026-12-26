@@ -58,6 +58,14 @@ module TLRuby
 
         def tool: (String name, value arguments, record? result) -> void
 
+        def skill: (SkillCall call) -> void
+
+        def change: (String name, record result) -> Array[TUI::DiffView::row]?
+
+        def counted: (Array[TUI::DiffView::row]? rows) -> String
+
+        def output: (String name, Array[TUI::DiffView::row]? rows, record result) -> String
+
         def title: (String name, value arguments) -> String
 
         def shell: (value message) -> void
@@ -81,6 +89,14 @@ module TLRuby
         def prose: (value text) -> String
 
         def folded: (value text) -> String
+
+        def printed: (value text) -> String
+
+        def fold: (String html, Integer lines, Integer length) -> String
+
+        def spans: (TUI::DiffView::row row) -> String
+
+        def span: (String text, untyped role) -> String # untyped: a style of markdown is any role or colour
 
         def clean: (value text) -> String
 

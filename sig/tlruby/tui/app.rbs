@@ -245,7 +245,7 @@ module TLRuby
       def partly: (String id, Tools::Result? result) -> void
       def called: (String id, Tools::Result? result, bool failed, ?ended: Float?) -> void
       def replay: (Array[Session::record] branch) -> void
-      def replayed: (LLM::message message) -> void
+      def replayed: (LLM::message message, ?untyped details) -> void # untyped: as the session's file holds them
       def recall: (LLM::AssistantMessage message) -> void
       def session_view: () -> SessionBrowser?
       def full_view: (Ratatui::Frame frame, SessionBrowser browser) -> void

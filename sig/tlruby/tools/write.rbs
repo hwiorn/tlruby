@@ -3,6 +3,7 @@ module TLRuby
     # Pi's write tool.
     class Write
       DESCRIPTION: String
+      DIFF_BYTES: Integer
       PARAMETERS: Hash[String, LLM::json]
 
       class Plugin
@@ -25,7 +26,13 @@ module TLRuby
       private
 
       def check: (_Signal? signal) -> void
-      def put: (String file, String content, _Signal? signal) -> void
+      def put: (String path, String file, String content, _Signal? signal) -> Hash[Symbol, (String | Integer)?]
+
+      def change_to: (String path, String file, String content) -> Hash[Symbol, (String | Integer)?]
+
+      def old_content: (String file) -> [String?, String?]
+
+      def comparable: (String bytes, String which) -> [String?, String?]
       def make_folder: (String folder) -> void
     end
   end
