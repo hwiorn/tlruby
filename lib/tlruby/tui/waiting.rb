@@ -21,6 +21,19 @@ module TLRuby
         content.filter_map { |block| block.text if block.is_a?(LLM::Text) }.join
       end
 
+      # What is on its way and has no record yet.
+      # @dynamic going
+      attr_reader :going
+
+      # The marked text of +content+ where there is one, which stays known.
+      def typed(content) = @marks[content] || content
+
+      # +content+ is taken back by who asks: nothing else gives it back then.
+      def withdraw(content)
+        @going = nil if @going.equal?(content)
+        @marks.delete(content)
+      end
+
       def initialize
         @held = nil #: Array[Array[String | Paste::found]]?
         # What is sent in turn, before any follow-up.

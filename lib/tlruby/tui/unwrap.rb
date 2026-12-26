@@ -41,7 +41,9 @@ module TLRuby
       # DIFF cannot match a text that holds none of these, and they are found
       # far faster.
       DIFF_MARKS = ["@@ ", "diff --git ", "--- a/", "+++ b/"].freeze
-      FENCE = /\A *(?:```|~~~)/
+      # A line that opens or closes a code block: how far it is set in, its
+      # marks, and what stands after them.
+      FENCE = /\A( *)(`{3,}|~{3,})(.*)/
       ITEM = /\A(?:[-*+•◦‣▪⏺●○]|\d{1,3}[.)]|[a-zA-Z][.)]|\[[ xX]\])(?: +|\z)/
       # A heading, a quote, a row of a table or a rule.
       SHAPED_START = /\A(?:\#{1,6} |>|\||[=\-_*~.]{3,}\z)/
@@ -195,13 +197,25 @@ module TLRuby
 
         def blank_at?(at) = at.negative? || @rows[at]&.blank? != false
 
+        # The lines of the code blocks, by their fences and all between. As the
+        # screen shows it (Markdown), a block is closed only by marks of the
+        # kind that opened it, at least as many and with nothing behind them;
+        # ones set in further than that are a line of the code.
         def fenced
-          inside = false
+          open = nil #: [String, Integer]?
           lines = {} #: Hash[Integer, bool]
           @rows.each_with_index do |row, at|
-            fence = row.line.match?(FENCE)
-            lines[at] = true if inside || fence
-            inside = !inside if fence
+            found = FENCE.match(row.line)
+            lines[at] = true if open || found
+            next unless found
+
+            indent = found[1].to_s.length
+            marks = found[2].to_s
+            if !open
+              open = [marks, indent]
+            elsif marks.start_with?(open.first) && found[3].to_s.strip.empty? && indent <= open.last + 3
+              open = nil
+            end
           end
           lines
         end

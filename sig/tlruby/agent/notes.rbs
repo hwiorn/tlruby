@@ -21,6 +21,7 @@ module TLRuby
 
       def initialize: (pipeline: Tools::Pipeline, ?todo: TodoGuard?, ?session: Session::Store?, ?clock: ^() -> Time) -> void
       def before: (Array[LLM::UserMessage] prompts, Array[LLM::message] messages) -> Array[TLRuby::Note]
+      def again: (Array[LLM::message] messages) -> TLRuby::Note?
       def behind: (Array[LLM::UserMessage] said, Array[LLM::message] messages, midway: bool) -> TLRuby::Note?
       def advice: (LLM::ToolCall call, Tools::Result result, Array[LLM::message] messages) -> String?
 

@@ -109,6 +109,15 @@ module TLRuby
         [column, row + header.size] if column && row
       end
 
+      def takes_text? = true
+
+      # What is typed while a question is over the window: all of it is searched
+      # for, and none of it acts.
+      def fill(text)
+        search(text)
+        :handled
+      end
+
       def type(text)
         if text == " " then cycle
         elsif text == "d" && !@searching then return ask
