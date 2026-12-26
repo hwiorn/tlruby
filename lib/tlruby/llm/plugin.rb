@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 require_relative "anthropic"
-require_relative "openai_responses"
+require_relative "../on_demand"
 require_relative "http"
 
 module TLRuby
@@ -38,8 +38,6 @@ module TLRuby
     # those of others as "llm_clients". It reads what an environment says of the
     # provider: its key, its address and its protocol.
     class ClientPlugin
-      DEFAULT_APIS = { "openai" => OpenAIResponses::API }.freeze
-
       def initialize(env, provider: "anthropic", images: true)
         @env = env
         @provider = provider
@@ -72,8 +70,11 @@ module TLRuby
 
       def api
         given = @env[variable("API")].to_s
-        given.empty? ? DEFAULT_APIS.fetch(@provider, Anthropic::API) : given
+        given.empty? ? default_api : given
       end
+
+      # A method, not a table: a table would read OpenAI's client at every start.
+      def default_api = @provider == "openai" ? OpenAIResponses::API : Anthropic::API
     end
   end
 end

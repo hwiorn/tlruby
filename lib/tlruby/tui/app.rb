@@ -45,7 +45,7 @@ require_relative "summaries"
 require_relative "theme_menu"
 require_relative "todo_command"
 require_relative "todos"
-require_relative "unwrap"
+require_relative "../on_demand"
 require_relative "waiting"
 
 module TLRuby

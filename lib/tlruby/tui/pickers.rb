@@ -4,7 +4,7 @@
 # Pi's selectors (packages/coding-agent/src/modes/interactive/components at
 # 9d2e941), MIT License, Copyright (c) 2026 Earendil Inc. See NOTICE.
 
-require_relative "../session/list"
+require_relative "../on_demand"
 require_relative "../theme_name"
 require_relative "picker"
 
