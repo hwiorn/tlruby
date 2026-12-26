@@ -15,6 +15,8 @@ Gem::Specification.new do |spec|
   spec.bindir = "exe"
   spec.executables = ["tlruby"]
   spec.add_dependency "async", "~> 2.46"
-  # 0.4.0 is the first with Ratatui::ImageData.fit and Terminal#enable_mouse.
-  spec.add_dependency "ratatui-rb", "~> 0.4.0"
+  # 0.4.1 is the first that keeps the keys typed after a report of the terminal,
+  # gives a change of the colour scheme as an event and shows the cursor again
+  # before what is printed after the screen is closed.
+  spec.add_dependency "ratatui-rb", "~> 0.4.1"
 end
