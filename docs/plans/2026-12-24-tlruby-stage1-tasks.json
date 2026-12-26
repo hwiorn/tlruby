@@ -2279,6 +2279,62 @@
           "expect_output": "PROOF OK"
         }
       }
+    },
+    {
+      "id": "43",
+      "title": "명령 이름",
+      "acceptance": [
+        "겹친 이름은 정한 순서로 하나가 갖고 /skill:이름과 /prompt:이름은 늘 된다",
+        "겹친 것은 목록에 긴 이름과 출처가 함께 나온다"
+      ],
+      "depends_on": [
+        "41"
+      ],
+      "covers": [
+        "REQ-SKILL-8"
+      ],
+      "layers": [
+        "user_contract",
+        "runtime_logic",
+        "wiring"
+      ],
+      "files": [
+        "lib/tlruby/prompt_templates.rb",
+        "lib/tlruby/skills.rb",
+        "lib/tlruby/cli/resources.rb",
+        "lib/tlruby/tui/commands.rb",
+        "lib/tlruby/tui/skills_screen.rb",
+        "lib/tlruby/tui/completion.rb",
+        "docs/guide/instructions-and-skills.md",
+        "docs/guide/differences-from-pi.md",
+        "test/command_names_test.rb",
+        "test/e2e/command_names_test.rb"
+      ],
+      "readiness": [
+        {
+          "command": "bin/test test/command_names_test.rb",
+          "expect_exit": 1,
+          "expect_output": "the template cannot be called"
+        }
+      ],
+      "verification": {
+        "boundary": {
+          "command": "bin/test test/command_names_test.rb",
+          "expect_output": "0 failures, 0 errors"
+        },
+        "blast_radius": {
+          "command": "bin/check",
+          "expect_output": "CHECK OK"
+        },
+        "wiring": {
+          "command": "bin/test test/e2e/command_names_test.rb",
+          "expect_output": "0 failures, 0 errors"
+        },
+        "direct_proof": {
+          "command": "script/proof 43",
+          "expect_output": "PROOF OK"
+        }
+      }
     }
   ]
 }
