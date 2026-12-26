@@ -835,7 +835,7 @@ class RenameKnownKeyTest < Minitest::Test
   CTRL_R = "\x12"
 
   def with_named_session
-    Dir.mktmpdir("tlruby-rename") do |base|
+    ScreenFolder.make do |base|
       home, project = %w[home project].map { |name| File.join(base, name) }
       FileUtils.mkdir_p([home, project])
       folder = TLRuby::Session::Store.folder(home, File.realpath(project))

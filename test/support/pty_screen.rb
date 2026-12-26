@@ -2,6 +2,7 @@
 
 require_relative "clean_environment"
 require_relative "patience"
+require_relative "screen_folder"
 require "pty"
 require "io/console"
 require "minitest"

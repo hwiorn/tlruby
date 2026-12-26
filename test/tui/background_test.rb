@@ -24,7 +24,7 @@ class BackgroundTest < Minitest::Test
   # Runs the screen on +terminal+ with an editor that leaves a mark if it is
   # ever started.
   def on_terminal(terminal, env: {}, **options)
-    Dir.mktmpdir("tlruby-editor-mark") do |folder|
+    ScreenFolder.make do |folder|
       mark = File.join(folder, "started")
       editor = File.join(folder, "editor")
       File.write(editor, "#!/bin/sh\n: > #{mark}\n")

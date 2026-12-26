@@ -10,7 +10,7 @@ class BuiltinSkillsEndToEndTest < Minitest::Test
   include TUISession
 
   def with_folders
-    Dir.mktmpdir("tlruby-shipped") do |base|
+    ScreenFolder.make do |base|
       home, project = %w[home project].map { |name| File.join(base, name) }
       FileUtils.mkdir_p([home, File.join(project, ".git")])
       yield home, project
@@ -23,8 +23,6 @@ class BuiltinSkillsEndToEndTest < Minitest::Test
   end
 
   def system_of(request) = JSON.generate(request.json.fetch("system"))
-
-  def sent(request) = request.json.fetch("messages").last.fetch("content").first.fetch("text")
 
   def quit(screen)
     screen.key(:ctrl_d)
@@ -40,8 +38,8 @@ class BuiltinSkillsEndToEndTest < Minitest::Test
         answered(screen, "one-done")
 
         assert_match(%r{\A<skill name="review" location="[^"]+/lib/tlruby/skills/review/SKILL\.md">},
-                     sent(server.requests.last))
-        assert sent(server.requests.last).end_with?("</skill>\n\nsrc/app.rb")
+                     server.requests.last.last_said)
+        assert server.requests.last.last_said.end_with?("</skill>\n\nsrc/app.rb")
         refute_includes system_of(server.requests.last), "<name>"
 
         ask(screen, "/skills")
@@ -58,8 +56,8 @@ class BuiltinSkillsEndToEndTest < Minitest::Test
 
         assert_equal 2, server.requests.size
         assert_match(%r{\A<skill name="init" location="[^"]+/lib/tlruby/skills/init/SKILL\.md">},
-                     sent(server.requests.last))
-        assert sent(server.requests.last).end_with?("</skill>\n\nthe tests")
+                     server.requests.last.last_said)
+        assert server.requests.last.last_said.end_with?("</skill>\n\nthe tests")
         assert_equal({ "commit" => "off" },
                      JSON.parse(File.read(File.join(home, ".tlruby/agent/settings.json"))).fetch("skillOverrides"))
         quit(screen)
@@ -82,7 +80,7 @@ class BuiltinSkillsEndToEndTest < Minitest::Test
         ask(screen, "/skill:review")
         answered(screen, "three-done")
 
-        said = server.requests.map { |request| sent(request) }
+        said = server.requests.map(&:last_said)
         assert_includes said.fetch(0), "My own commit."
         assert_equal "My own review.", said.fetch(1).chomp
         assert_match(%r{\A<skill name="review" location="[^"]+/lib/tlruby/skills/review/SKILL\.md">}, said.fetch(2))

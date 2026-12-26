@@ -26,7 +26,7 @@ class UnknownPriceTest < Minitest::Test
   def assert_cost_shown(said, told:, reported:)
     reply = FakeLLM.completion([FakeLLM.chunk({ content: "from the lab" }),
                                 FakeLLM.chunk(finish: "stop", usage: { prompt_tokens: 1000, completion_tokens: 200 })])
-    Dir.mktmpdir("tlruby-price") do |home|
+    ScreenFolder.make do |home|
       FileUtils.mkdir_p(File.join(home, ".tlruby", "agent"), mode: 0o700)
       FakeLLM.run(reply) do |url, _server|
         lab = { "baseUrl" => "#{url}/v1", "api" => "openai-completions", "apiKey" => "lab-key",

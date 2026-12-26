@@ -13,7 +13,7 @@ class LeavingEndToEndTest < Minitest::Test
 
   # A home with a session held in the folder "there", and a second folder.
   def with_two_folders(profile: nil)
-    Dir.mktmpdir("tlruby-folders") do |base|
+    ScreenFolder.make do |base|
       home, there, here = %w[home there here].map { File.join(File.realpath(base), _1) }
       FileUtils.mkdir_p([home, there, here])
       FileUtils.mkdir_p(File.join(home, ".tlruby/profiles", profile), mode: 0o700) if profile
@@ -354,7 +354,7 @@ class LeavingEndToEndTest < Minitest::Test
   end
 
   def test_a_message_of_the_command_line_is_in_the_box_when_giving_up_a_pause_cannot_be_written
-    Dir.mktmpdir("tlruby-paused") do |base|
+    ScreenFolder.make do |base|
       home, project = %w[home project].map { File.join(base, _1).tap { |path| Dir.mkdir(path) } }
       with_screen(limited(3600), home: home, project: project) do |screen, _server|
         ready(screen)
@@ -388,6 +388,8 @@ class LeavingEndToEndTest < Minitest::Test
       screen.wait_for("Usage limit reached")
       send_line(screen, "!echo from-$((1+1))-wait")
       screen.wait_for("from-2-wait", "the command did not run during the wait")
+      # Its output shows while it runs; only a command that has ended is told.
+      commands_done(screen)
 
       send_line(screen, "and now")
       answered(screen, "after-wait")
@@ -395,6 +397,35 @@ class LeavingEndToEndTest < Minitest::Test
       told = said(server.requests.last)
       assert_equal 1, told.join("\n").scan("from-2-wait").size, told.inspect
       assert_operator told.index { _1.include?("from-2-wait") }, :<, told.index("and now")
+      assert_equal 1, commands_saved(home).size
+      quit(screen)
+    end
+  end
+
+  # What a command gave goes to the model with the conversation. One that still
+  # runs when the next message is sent has given nothing yet: it is told with
+  # the message after that.
+  def test_a_shell_line_still_running_when_the_message_goes_is_told_with_the_next_one
+    with_held(limited(600), says("after-wait"), says("third-answer")) do |screen, server, _folder, home|
+      send_line(screen, "hello")
+      screen.wait_for("Usage limit reached")
+      send_line(screen, "!echo from-$((1+1))-wait; while [ ! -e ~/go ]; do sleep 0.1; done")
+      screen.wait_for("from-2-wait", "the command did not run during the wait")
+
+      send_line(screen, "and now")
+      answered(screen, "after-wait")
+
+      refute_includes said(server.requests.last).join("\n"), "from-2-wait"
+      File.write(File.join(home, "go"), "")
+      commands_done(screen)
+      send_line(screen, "then this")
+      answered(screen, "third-answer")
+
+      told = said(server.requests.last)
+      output = told.index { _1.include?("from-2-wait") }
+      assert_equal 1, told.join("\n").scan("from-2-wait").size, told.inspect
+      assert_operator told.index("and now"), :<, output, told.inspect
+      assert_operator output, :<, told.index("then this"), told.inspect
       assert_equal 1, commands_saved(home).size
       quit(screen)
     end

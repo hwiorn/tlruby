@@ -469,7 +469,7 @@ class KeyCommandScreenTest < Minitest::Test
   # Runs the screen with a key command that logs each time it is asked and
   # gives the key once the file "key" is there.
   def with_key_command(*args, replies: [], command: "echo run >> runs; cat key")
-    Dir.mktmpdir("tlruby-key-command") do |base|
+    ScreenFolder.make do |base|
       home, project = %w[home project].map { |name| File.join(base, name) }
       auth = File.join(home, ".tlruby", "agent", "auth.json")
       FileUtils.mkdir_p(File.dirname(auth), mode: 0o700)

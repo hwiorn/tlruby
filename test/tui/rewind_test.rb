@@ -29,7 +29,7 @@ class RewindTest < Minitest::Test
 
   # A session file in a project of its own, with +records+ after its header.
   def with_session(*records)
-    Dir.mktmpdir("tlruby-rewind") do |made|
+    ScreenFolder.make do |made|
       project = File.realpath(made)
       path = write_session(File.join(project, "talk.jsonl"), header(project, id: "talk"), *records)
       yield project, path
@@ -156,10 +156,12 @@ class RewindTest < Minitest::Test
     with_screen(long_answer(400, pause: 0.05)) do |screen|
       ready(screen)
       ask(screen, "go on")
-      screen.wait_until("the run never started") { screen.text.include?("esc to interrupt") }
+      # The row of work shows before the request is out, and a message typed
+      # then goes with it: the answer's first word comes after that.
+      screen.wait_for(/word\d/, "the answer never started")
       # Sent during the run, it waits, and goes back to the box when the run stops.
       ask(screen, "half written")
-      screen.wait_for("half written")
+      screen.wait_for("Steering: half written")
       rewind(screen)
       choose(screen, ["go on"])
 
