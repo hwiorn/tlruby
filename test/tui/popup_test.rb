@@ -365,9 +365,9 @@ class PopupTest < Minitest::Test
       []
     end
 
-    def templates = []
+    def templates = TLRuby::PromptTemplates.new
 
-    def skills = []
+    def skills = TLRuby::Skills.new
 
     def several? = false
 
