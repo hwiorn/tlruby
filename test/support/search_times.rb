@@ -21,7 +21,12 @@ def cpu_milliseconds
   (Process.clock_gettime(Process::CLOCK_PROCESS_CPUTIME_ID) - started) * 1000
 end
 
-def resident = File.read("/proc/self/status")[/^VmRSS:\s+(\d+)/, 1].to_i
+# In KB, from ps where there is no /proc (macOS).
+def resident
+  return File.read("/proc/self/status")[/^VmRSS:\s+(\d+)/, 1].to_i if File.directory?("/proc/self")
+
+  Integer(IO.popen(["ps", "-o", "rss=", "-p", Process.pid.to_s], &:read).strip)
+end
 
 folder = ARGV.fetch(0)
 source = ->(_everywhere, _order) { TLRuby::Session::List.new(folder, cwd: "/w") }
