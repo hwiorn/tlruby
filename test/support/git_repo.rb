@@ -3,6 +3,11 @@
 require "fileutils"
 require "open3"
 
+# git tidies a repository in the background after a commit, and the lock it
+# writes then is in the way of the folder's removal. These go before the command
+# of each git a test runs.
+GIT_NO_MAINTENANCE = %w[-c gc.auto=0 -c maintenance.auto=false].freeze
+
 # A repository of its own, cut off from the configuration of whoever runs the
 # tests.
 class Repo
@@ -17,7 +22,8 @@ class Repo
 
   def git(*args, at: dir)
     out, status = Open3.capture2e(env, "git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c",
-                                  "init.defaultBranch=main", *args, chdir: at, unsetenv_others: true)
+                                  "init.defaultBranch=main", *GIT_NO_MAINTENANCE, *args, chdir: at,
+                                  unsetenv_others: true)
     raise "git #{args.join(" ")}: #{out}" unless status.success?
 
     out

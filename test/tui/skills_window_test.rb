@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "test_helper"
+require "support/git_repo"
 require "json"
 require "open3"
 require "rbconfig"
@@ -244,7 +245,7 @@ class SkillsWindowTest < Minitest::Test
 
   def git(*arguments)
     environment = ENV.keys.grep(/\AGIT_/).to_h { |name| [name, nil] }
-    output, status = Open3.capture2e(environment, "git", "-C", @repo, *arguments)
+    output, status = Open3.capture2e(environment, "git", "-C", @repo, *GIT_NO_MAINTENANCE, *arguments)
     assert_predicate status, :success?, output
   end
 

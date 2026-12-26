@@ -213,18 +213,35 @@ class LeavingEndToEndTest < Minitest::Test
   # An error that is no error of the session closes the screen. What was typed
   # during the run is said once the terminal is back.
   def test_an_unexpected_error_says_what_was_not_sent
-    slow = FakeLLM.reply(FakeLLM.text_events("one two three four"), pause: 0.6)
-    with_screen(slow, command: BROKEN_SCREEN, cols: 100) do |screen, _server|
+    with_screen(long_answer(300, pause: 0.02), command: BROKEN_SCREEN, cols: 100) do |screen, _server|
       ready(screen)
       send_line(screen, "break")
-      screen.wait_for("esc to interrupt")
-      send_line(screen, "steer this")
-      send_line(screen, "and follow", ALT_ENTER)
+      # A message typed before the request is out goes with it; the first words
+      # of the answer come after that.
+      answered(screen, "word1")
+      queue(screen, "steer this")
+      queue(screen, "and follow", ALT_ENTER)
 
       assert_equal 1, left(screen)
       said = screen.output.split("\e[?1049l").last
       assert_includes said, "Not sent: steer this"
       assert_includes said, "Not sent: and follow"
+    end
+  end
+
+  # The other side of it: what a request took along was sent, and is not said.
+  def test_a_message_that_went_with_the_request_is_in_the_session_and_not_said_as_unsent
+    ScreenFolder.make do |home|
+      with_screen(says("one", pause: 0.3), command: BROKEN_SCREEN, cols: 100, home: home) do |screen, server|
+        ready(screen)
+        # Typed at once: the second message is there before the first request is out.
+        screen.type("break\rtake this along\r")
+
+        assert_equal 1, left(screen)
+        refute_includes screen.output.split("\e[?1049l").last, "Not sent:"
+        assert_equal ["break", "take this along"], server.requests.fetch(0).user_texts.last(2)
+        assert_includes JSON.generate(saved(home).values), "take this along"
+      end
     end
   end
 

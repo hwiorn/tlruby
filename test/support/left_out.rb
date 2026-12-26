@@ -199,6 +199,7 @@ module LeftOut
   # (APFS answers EILSEQ).
   RAW_NAMES = {
     "InstructionsTest" => %w[test_a_rule_whose_name_is_not_text_does_not_stop_the_run],
+    "PopupE2eTest" => %w[test_a_session_file_whose_name_is_not_utf_8_is_listed_and_deleted_beside_the_others],
     "SkillsTest" => %w[test_a_file_name_that_is_not_utf8_is_left_out_with_the_reason]
   }.freeze
 

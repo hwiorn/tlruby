@@ -354,7 +354,8 @@ class PopupE2eTest < Minitest::Test
       opened(screen, "Session id:")
       above = screen.lines.first(screen.row_of("╭"))
       assert(above.any? { |line| line.include?("word") }, "the conversation is not behind the window")
-      refute screen.cursor_visible?, "the cursor of the input box shows through the window"
+      # The cursor is hidden at the end of the frame that draws the window.
+      screen.wait_until("the cursor of the input box shows through the window") { !screen.cursor_visible? }
       close_window(screen)
       screen.wait_for("the-end")
       refute_includes screen.text, "Session id:"
