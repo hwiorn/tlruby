@@ -26,6 +26,9 @@ module TLRuby
       # before AM and PM, decomposed letters and curly quotes. A lookup that
       # fails for any reason but a missing file stops the search.
       def self.find(input, cwd)
+        # A name that is not UTF-8 has no other spelling: its bytes are all there is.
+        return [input, resolve(input, cwd)] unless input.valid_encoding?
+
         spellings = variants(input) + variants(input.gsub(UNICODE_SPACES, " "))
         candidates = spellings.map { |spelling| [spelling, resolve(spelling, cwd)] } #: Array[[String, String]]
         candidates.uniq! { |_, path| path }

@@ -62,14 +62,16 @@ module TLRuby
         @clock = clock
       end
 
-      # What goes before the messages +prompts+ that a run begins with. The
-      # repository is read on a thread of its own: the run goes on drawing, and
-      # no scheduler has Ruby warn of IO::Buffer on the user's screen.
-      def before(prompts)
+      # What goes before the messages +prompts+ that a run begins with, after
+      # what +messages+ already hold. The repository is read on a thread of its
+      # own: the run goes on drawing, and no scheduler has Ruby warn of
+      # IO::Buffer on the user's screen.
+      def before(prompts, messages)
         session = @session
         return [] unless session && prompts.any? { |message| users?(message) }
 
-        [Thread.new { facts(session) }.value].compact
+        said = last_under(messages, "#{FACTS}\n")
+        [Thread.new { facts(session, said) }.value].compact
       end
 
       # What goes behind +said+, the messages a request takes along, after what
@@ -134,18 +136,16 @@ module TLRuby
         nil
       end
 
-      def facts(session)
-        branch = session.branch
-        opening = "<#{Note::TAG}>\n#{FACTS}\n"
-        last = branch.reverse_each.find do |entry|
-          entry["type"] == "custom_message" && entry["content"].to_s.start_with?(opening)
-        end
+      # +said+ is the last note of the facts that the model still has.
+      def facts(session, said)
         date = @clock.call.strftime("%Y-%m-%d (%A)")
         cwd = session.cwd || Dir.pwd
         head = Session::GitBranch.of(cwd)
-        return if last && said_already?(last["content"].to_s, date, head)
+        return if said && said_already?(said, date, head)
 
-        answered = branch.any? { |entry| entry["type"] == "message" && entry.dig("message", "role") == "assistant" }
+        answered = session.branch.any? do |entry|
+          entry["type"] == "message" && entry.dig("message", "role") == "assistant"
+        end
         lines = [FACTS, "Date: #{date}. System: #{system_name}."]
         lines.concat(git_lines(cwd, head, !answered)) if head
         Note.about(*lines)

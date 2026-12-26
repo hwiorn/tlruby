@@ -8,7 +8,7 @@ require_relative "../session/branches"
 require_relative "completion"
 require_relative "picker"
 require_relative "pickers"
-require_relative "session_details"
+require_relative "windows"
 
 module TLRuby
   module TUI
@@ -439,16 +439,11 @@ module TLRuby
         @session = session
         @agent = agent
         @mend = false
-        @conversation.clear
-        @banner = @user = @outcome = @sessions = nil
-        @parts = {}
-        @tools.clear
-        @busy.clear
-        @status.reset
-        @history.clear
+        unsaved_lines = forget_conversation
         replay(session.branch)
         @history.load(session.branch)
         @transcript.add(kept)
+        tell_not_saved(unsaved_lines)
         show_model
         changed
       end

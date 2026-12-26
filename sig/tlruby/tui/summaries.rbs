@@ -4,11 +4,13 @@ module TLRuby
     class App
       SUMMARY_LATER: String
       NOTHING_TO_SUMMARIZE: String
+      SUMMARY_DROPPED: String
 
       def compact: (String? instructions) -> void
 
       private
 
+      def drop_summary: () -> void
       def upcoming: (Agent::Cancel cancel) -> Array[LLM::Text | LLM::Image]?
       def summarize_asked: (Agent::Cancel cancel) -> void
       def summarizing: (Agent::Event event) -> void

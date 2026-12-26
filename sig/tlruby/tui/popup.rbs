@@ -30,7 +30,7 @@ module TLRuby
 
       def initialize: (String title, Array[Array[Cells::run]] rows, keys: Keybindings, effects: Effects, ?mouse: bool) -> void
       def draw: (Ratatui::Frame frame, Integer height) -> void
-      def key: (Symbol | String name, Array[Symbol] modifiers, String? typed) -> (:close | :handled | :quit)
+      def key: (Symbol | String name, Array[Symbol] modifiers, String? typed) -> (:close | :handled | :quit | :box)
       def mouse: (Mouse::event event, Float now) -> Conversation::Request?
       def paste: (String text) -> void
       def tick: (Float now) -> bool
@@ -136,7 +136,7 @@ module TLRuby
         @quits: bool
 
         def initialize: (String title, String text, Array[Picker::Item] choices, safe: untyped, keys: Keybindings, effects: Effects, ?mouse: bool, ?quits: bool) { (untyped value) -> void } -> void # untyped: as above
-        def key: (Symbol | String name, Array[Symbol] modifiers, String? typed) -> (:close | :handled | :quit)
+        def key: (Symbol | String name, Array[Symbol] modifiers, String? typed) -> (:close | :handled | :quit | :box)
         def closed: () -> void
 
         private

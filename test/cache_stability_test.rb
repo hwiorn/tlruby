@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "test_helper"
+require "openssl"
 require "stringio"
 require "tlruby"
 require "tlruby/llm/plugin"
@@ -130,6 +131,25 @@ class CacheStabilityTest < Minitest::Test
       guard.sent(base)
       assert_nil guard.answered(usage(input: 9000))
     end
+  end
+
+  # The fingerprint is kept in the session: it is of the start as written, less
+  # the cache marks, wherever they stand.
+  def test_cache_marks_that_move_are_no_change_however_deep
+    mark = { cache_control: { type: "ephemeral" } }
+    asked = lambda do |marks|
+      result = { type: "tool_result", tool_use_id: "t", content: [{ type: "text", text: "x" }.merge(marks)] }
+      { role: "user", content: [result] }
+    end
+    guard = guard()
+
+    guard.sent(payload(tools: [], system: [{ type: "text", text: "rules" }.merge(mark)], messages: [asked.call(mark)]))
+    first = guard.fingerprint
+    written = JSON.generate(asked.call({}))
+
+    assert_equal OpenSSL::Digest::SHA256.hexdigest(written), first.fetch("messages")
+    assert_nil guard.sent(payload(tools: [], system: [{ type: "text", text: "rules" }],
+                                  messages: [asked.call({}), said("more")]))
   end
 
   private

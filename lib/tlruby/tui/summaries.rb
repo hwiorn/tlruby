@@ -7,6 +7,7 @@ module TLRuby
     class App
       SUMMARY_LATER = "The conversation will be summarized after this run"
       NOTHING_TO_SUMMARIZE = "Nothing to summarize: the conversation is too short, or it was just summarized"
+      SUMMARY_DROPPED = "The summary that was asked for was not made"
 
       # /compact: at once, or after the run that is going on.
       def compact(instructions)
@@ -19,6 +20,14 @@ module TLRuby
       end
 
       private
+
+      # A run that ends without having made the summary leaves none asked for.
+      def drop_summary
+        return unless @summary_asked
+
+        @summary_asked = nil
+        notice(SUMMARY_DROPPED, :error)
+      end
 
       # What converse sends next, after a summary that was asked for.
       def upcoming(cancel)

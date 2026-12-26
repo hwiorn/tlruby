@@ -39,7 +39,7 @@ module TLRuby
         @title = Picker.line(title)
         @keys = keys
         @conversation = Conversation.new(effects, mouse: mouse)
-        @view = @conversation.transcript.view
+        @view = @conversation.transcript.view.keep_rows
         lines = lines_of(rows)
         @block = @view.append(lines, open: changes?)
         @widest = widest(lines)
@@ -247,7 +247,7 @@ module TLRuby
         [["│", :accent], *fitted, [" " * rest, :text], ["│", :accent]]
       end
 
-      def cells(runs) = runs.sum { |text, _| Cells.sum(text.grapheme_clusters) }
+      def cells(runs) = runs.sum { |text, _| Cells.of(text) }
 
       def key_name(action)
         key = @keys.keys(action).first or return
@@ -358,7 +358,7 @@ module TLRuby
 
         # The block gets the line that was saved.
         def initialize(title, value, keys:, effects:, mouse: true, &saved)
-          @editor = Editor.new(Picker.line(value))
+          @editor = Editor.new(Picker.safe(value))
           @saved = saved
           @value = nil
           @cursor = nil
@@ -392,7 +392,7 @@ module TLRuby
         def mouse(_event, _now) = nil
 
         def paste(text)
-          @editor.insert_paste(Picker.line(text))
+          @editor.insert_paste(Picker.safe(text))
         end
 
         def closed
@@ -549,6 +549,8 @@ module TLRuby
         when :close
           @popups.pop
           attempt { window.closed }
+          popup&.shown_anew
+        when :box then typed_below(name, modifiers)
         when :quit
           @popups.clear
           quit_from_window
@@ -565,3 +567,6 @@ module TLRuby
     end
   end
 end
+
+# A window of its own kind: it needs the classes above.
+require_relative "approval"

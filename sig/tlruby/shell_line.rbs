@@ -139,6 +139,7 @@ module TLRuby
       def add: (Execution execution) -> void
       def flush: () -> void
       def empty?: () -> bool
+      def drop: () -> Array[Execution]
     end
   end
 end

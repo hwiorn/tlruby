@@ -8,6 +8,7 @@ require "json"
 require "fileutils"
 require "securerandom"
 require_relative "config"
+require_relative "file_lock"
 require_relative "profile"
 
 module TLRuby
@@ -27,7 +28,6 @@ module TLRuby
     class Full < StandardError; end
     private_constant :Full
 
-    MARKER = "pi-import-asked"
     STAGING = ".import-"
     CHOSEN = %i[settings skills instructions].freeze
     SETTINGS_FILES = %w[settings.json models.json keybindings.json].freeze
@@ -166,33 +166,6 @@ module TLRuby
 
       # How +name+ begins when its kind has many, else the name itself.
       def kind_of(name) = COUNTED.keys.find { |start| name.start_with?(start) } || name
-    end
-
-    # Pi's folder: what PI_CODING_AGENT_DIR names, else ~/.pi/agent; nil when
-    # there is none.
-    def self.pi_folder(home, env, cwd)
-      moved = env["PI_CODING_AGENT_DIR"].to_s
-      path = if !moved.empty? then Profile.expand(moved, home, cwd)
-             elsif !home.empty? then File.join(home, ".pi", "agent")
-             end
-      path if path && File.directory?(path)
-    end
-
-    # Whether to ask, on a start, if Pi's things should be imported: once, and
-    # only where there is a screen to ask on.
-    def self.ask?(source:, target:, screen:)
-      return false unless screen && source && target
-
-      !File.exist?(File.join(target, MARKER))
-    end
-
-    # Keeps in mind that the question was answered. Returns nil, or a warning.
-    def self.answered(target)
-      FileUtils.mkdir_p(target, mode: 0o700)
-      File.write(File.join(target, MARKER), "", perm: 0o600)
-      nil
-    rescue SystemCallError => error
-      "Warning: the question about Pi will be asked again: #{Profile.reason(error)}."
     end
 
     def self.size(bytes)
@@ -460,13 +433,24 @@ module TLRuby
         from = present("settings.json") or next
         theirs = object(from)
         path = destination("settings.json")
-        mine = own("settings.json", path)
-        added = new_settings(theirs, mine, report)
-        next if added.empty?
+        locked(path) do
+          mine = own("settings.json", path)
+          added = new_settings(theirs, mine, report)
+          next if added.empty?
 
-        replace(path, "#{JSON.pretty_generate(mine.merge(added))}\n")
-        added.each_key { report.take("settings.json #{_1}") }
+          replace(path, "#{JSON.pretty_generate(mine.merge(added))}\n")
+          added.each_key { report.take("settings.json #{_1}") }
+        end
       end
+    end
+
+    # Runs the block, which reads, changes and writes the file at +path+, while
+    # no other tlruby does.
+    def locked(path, &)
+      FileUtils.mkdir_p(File.dirname(path), mode: 0o700)
+      FileLock.hold(path, &)
+    rescue FileLock::Busy => error
+      raise Left, error.message
     end
 
     def new_settings(theirs, mine, report)
@@ -703,17 +687,19 @@ module TLRuby
 
       unit(report, "auth.json") do
         path = destination("auth.json")
-        mine = own("auth.json", path)
-        added = theirs.reject do |provider, _|
-          (mine.key?(provider) || had.include?(provider)).tap do |has|
-            report.skip("the key for #{provider}", "tlruby already has a key for it") if has
+        locked(path) do
+          mine = own("auth.json", path)
+          added = theirs.reject do |provider, _|
+            (mine.key?(provider) || had.include?(provider)).tap do |has|
+              report.skip("the key for #{provider}", "tlruby already has a key for it") if has
+            end
           end
-        end
-        next if added.empty?
+          next if added.empty?
 
-        entries = added.transform_values { |key| { "type" => "api_key", "key" => key } }
-        replace(path, "#{JSON.pretty_generate(mine.merge(entries))}\n", 0o600)
-        added.each_key { report.take("API key for #{_1}") }
+          entries = added.transform_values { |key| { "type" => "api_key", "key" => key } }
+          replace(path, "#{JSON.pretty_generate(mine.merge(entries))}\n", 0o600)
+          added.each_key { report.take("API key for #{_1}") }
+        end
       end
     end
 

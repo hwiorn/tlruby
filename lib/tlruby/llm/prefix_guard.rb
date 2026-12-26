@@ -5,8 +5,8 @@
 # MIT License, Copyright (c) 2026 Earendil Inc. See NOTICE.
 
 require "json"
-require "openssl"
 require_relative "message"
+require_relative "network"
 
 module TLRuby
   module LLM
@@ -60,11 +60,22 @@ module TLRuby
 
         def written(value) = JSON.generate(unmarked(value))
 
+        # +value+ without the cache marks, which move from request to request.
+        # Only what holds one is copied: of a long conversation, little does.
         def unmarked(value)
+          return value unless marked?(value)
+
           case value
           when Hash then value.except(:cache_control).transform_values { |inner| unmarked(inner) }
-          when Array then value.map { |inner| unmarked(inner) }
-          else value
+          else value.map { |inner| unmarked(inner) }
+          end
+        end
+
+        def marked?(value)
+          case value
+          when Hash then value.key?(:cache_control) || value.any? { |_, inner| marked?(inner) }
+          when Array then value.any? { |inner| marked?(inner) }
+          else false
           end
         end
       end
@@ -89,9 +100,10 @@ module TLRuby
       def sent(payload)
         start = Start.new(payload)
         previous = @fingerprint
-        change = previous && difference(previous, start)
+        now = fingerprint_of(start)
+        change = previous && difference(previous, start, now)
         @changed = !!change
-        @fingerprint = fingerprint_of(start)
+        @fingerprint = now
         answered_at = @answered_at
         @idle = answered_at ? @clock.call - answered_at : 0.0
         "Prompt cache: #{change}, so this request cannot reuse the cache." if change
@@ -135,8 +147,7 @@ module TLRuby
         "#{found}; it had been idle for #{(@idle / 60).round} minutes, longer than the cache lasts."
       end
 
-      def difference(previous, start)
-        now = fingerprint_of(start)
+      def difference(previous, start, now)
         if previous["model"] != now["model"]
           "the model changed from #{previous["model"]} to #{now["model"]}"
         elsif previous["protocol"] && previous["protocol"] != now["protocol"]
@@ -168,7 +179,10 @@ module TLRuby
       end
 
       # JSON keeps no raw newline, so joined lines cannot run together.
-      def digest(lines) = OpenSSL::Digest::SHA256.hexdigest(lines.join("\n"))
+      def digest(lines)
+        LLM.load_network
+        OpenSSL::Digest::SHA256.hexdigest(lines.join("\n"))
+      end
     end
   end
 end

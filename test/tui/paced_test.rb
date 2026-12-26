@@ -53,7 +53,9 @@ class PacedTest < Minitest::Test
     clocked.draw
 
     assert_equal SENTENCE, shown_of(clocked, SENTENCE)
-    key(clocked, "y")
+    clocked.jump(TLRuby::TUI::Popup::Approval::QUIET)
+    key(clocked, :up)
+    key(clocked, :enter)
     assert_equal true, asked.value
   ensure
     asked&.kill

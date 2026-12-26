@@ -69,7 +69,18 @@ module TLRuby
       end
 
       def patch(path, context)
-        "--- #{path}\n+++ #{path}\n#{hunks(context).map { |range| hunk(range) }.join}"
+        added = removed = 0
+        # A line that only one text has lies in a hunk, so those before a hunk
+        # are those of the earlier hunks.
+        written = hunks(context).map do |range|
+          lines = @lines[range].to_a
+          old_before = range.begin - added
+          new_before = range.begin - removed
+          added += lines.count { _1.kind == :added }
+          removed += lines.count { _1.kind == :removed }
+          hunk(lines, old_before, new_before)
+        end
+        "--- #{path}\n+++ #{path}\n#{written.join}"
       end
 
       private
@@ -94,14 +105,14 @@ module TLRuby
         end
       end
 
-      def hunk(range)
-        before = @lines.first(range.begin)
-        lines = @lines[range].to_a
-        removed = lines.count { |line| line.kind != :added }
-        added = lines.count { |line| line.kind != :removed }
-        old_start = before.count { |line| line.kind != :added } + (removed.zero? ? 0 : 1)
-        new_start = before.count { |line| line.kind != :removed } + (added.zero? ? 0 : 1)
-        "@@ -#{old_start},#{removed} +#{new_start},#{added} @@\n#{lines.map { |line| patch_row(line) }.join}"
+      # +old_before+ and +new_before+ count the lines of each text before +lines+.
+      def hunk(lines, old_before, new_before)
+        old_count = lines.count { _1.kind != :added }
+        new_count = lines.count { _1.kind != :removed }
+        old_start = old_before + (old_count.zero? ? 0 : 1)
+        new_start = new_before + (new_count.zero? ? 0 : 1)
+        rows = lines.map { patch_row(_1) }.join
+        "@@ -#{old_start},#{old_count} +#{new_start},#{new_count} @@\n#{rows}"
       end
 
       def patch_row(line)
@@ -141,26 +152,35 @@ module TLRuby
       end
 
       # For each distance, how far along +before+ each diagonal had got before
-      # that step, or nil when the distance passes the limit.
+      # that step, or nil when the distance passes the limit. Written with plain
+      # loops: it runs millions of times over a large file, and blocks and
+      # method calls would double what it takes.
       def search(before, after)
-        limit = [before.size + after.size, MAX_DISTANCE].min.to_i
+        across = before.size
+        down_to = after.size
+        limit = [across + down_to, MAX_DISTANCE].min.to_i
         reached = Array.new((2 * limit) + 3, 0)
         middle = limit + 1
         trace = [] #: Array[Array[Integer]]
-        (0..limit).each do |distance|
+        distance = 0
+        while distance <= limit
           trace << reached[middle - distance - 1, (2 * distance) + 3].to_a
-          (0..distance).each do |diagonal|
-            k = (2 * diagonal) - distance
-            down =k == -distance || (k != distance && reached.fetch(middle + k - 1) < reached.fetch(middle + k + 1))
-            x = down ? reached.fetch(middle + k + 1) : reached.fetch(middle + k - 1) + 1
+          k = -distance
+          while k <= distance
+            at = middle + k
+            down = k == -distance || (k != distance && reached.fetch(at - 1) < reached.fetch(at + 1))
+            x = down ? reached.fetch(at + 1) : reached.fetch(at - 1) + 1
             y = x - k
-            while x < before.size && y < after.size && before[x] == after[y]
+            while x < across && y < down_to && before[x] == after[y]
               x += 1
               y += 1
             end
-            reached[middle + k] = x
-            return trace if x >= before.size && y >= after.size
+            reached[at] = x
+            return trace if x >= across && y >= down_to
+
+            k += 2
           end
+          distance += 1
         end
         nil
       end

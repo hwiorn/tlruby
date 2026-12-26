@@ -1,0 +1,9 @@
+module TLRuby
+  module PiFolder
+    ASKED: String
+
+    def self.find: (String home, Config::_Env env, String cwd) -> String?
+    def self.ask?: (source: String?, target: String?, screen: bool) -> bool
+    def self.answered: (String target) -> String?
+  end
+end

@@ -47,7 +47,7 @@ module TLRuby
       # Whether Esc only left the line being written in the list of /todo.
       def todo_back?
         editor = @window&.picker
-        return false unless editor.is_a?(TodoEditor) && editor.back
+        return false unless editor && editor.is_a?(TodoEditor) && editor.back
 
         changed(typed: true)
         true

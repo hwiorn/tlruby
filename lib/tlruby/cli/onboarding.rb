@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-require_relative "../folder_import"
+require_relative "../pi_folder"
 require_relative "../profile"
 
 module TLRuby
@@ -81,7 +81,7 @@ module TLRuby
           report = take(asking, importer(source, folder, :pi))
           next [["Nothing was imported."], true] unless report
 
-          [[*report.lines(all: @verbose), (FolderImport.answered(folder) if profile.default?)].compact,
+          [[*report.lines(all: @verbose), (PiFolder.answered(folder) if profile.default?)].compact,
            report.complete?]
         end
       end
@@ -93,7 +93,7 @@ module TLRuby
         asker.call(folder, &)
       end
 
-      def pi_folder = FolderImport.pi_folder(@home, @env, @cwd)
+      def pi_folder = PiFolder.find(@home, @env, @cwd)
 
       def importer(source, target, kind)
         FolderImport.new(source: source, target: target, kind: kind, cwd: @cwd, home: @home, env: @env)
@@ -102,13 +102,13 @@ module TLRuby
       def first_run(profile)
         folder = profile.folder
         source = pi_folder
-        return [] unless profile.default? && FolderImport.ask?(source: source, target: folder, screen: !@asker.nil?)
+        return [] unless profile.default? && PiFolder.ask?(source: source, target: folder, screen: !@asker.nil?)
 
         ask(folder.to_s) do |asking|
           wanted = asking.yes?("Import from Pi's folder #{Profile.shown(source.to_s, @home)}?")
           report = take(asking, importer(source.to_s, folder.to_s, :pi)) if wanted
           lines = report ? report.lines(all: @verbose) : [] #: Array[String]
-          [*lines, FolderImport.answered(folder.to_s)].compact
+          [*lines, PiFolder.answered(folder.to_s)].compact
         end
       end
 

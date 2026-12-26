@@ -11,6 +11,12 @@ module TLRuby
     class RubyGrep
       UTF16 = { "\xFF\xFE".b => Encoding::UTF_16LE, "\xFE\xFF".b => Encoding::UTF_16BE }.freeze
 
+      # A pattern that, where it matches in a line, matches in the whole text too,
+      # and reads that through no slower than line by line: characters, ".",
+      # classes such as \d used once, "|", "^", "$" and \b. Nothing is grouped,
+      # and only "." is repeated, which stops at the end of a line.
+      WHOLE_TEXT = /\A(?:\.[*+?]?|\\[bBdDsSwW](?![*+?{])|\\[^A-Za-z0-9]|[\^$|]|[^.*+?()\[\]{}\\^$|])*+\z/
+
       def initialize(pattern:, glob:, context:, ignore_case:, literal:, signal:)
         source = literal ? Regexp.escape(pattern) : pattern
         begin
@@ -18,6 +24,9 @@ module TLRuby
         rescue RegexpError => error
           raise "regex parse error: #{error.message}"
         end
+        # Whether a file whose text does not match has no line that does, so
+        # that it need not be taken apart.
+        @whole_first = WHOLE_TEXT.match?(source)
         @override = glob && override(glob)
         @context = context
         @signal = signal
@@ -60,12 +69,18 @@ module TLRuby
                      .encode(Encoding::UTF_8, invalid: :replace, undef: :replace)
         end
 
-        data.force_encoding(Encoding::UTF_8).scrub("\uFFFD").delete_prefix("\uFEFF")
+        # Almost every file is text as it stands, and is not copied to say so.
+        data.force_encoding(Encoding::UTF_8)
+        data = data.scrub("\uFFFD") unless data.valid_encoding?
+        data.start_with?("\uFEFF") ? data.delete_prefix("\uFEFF") : data
       end
 
       # Returns true as soon as the block does.
       def lines(data, file)
-        lines = text(data).lines
+        whole = text(data)
+        return false if @whole_first && !@pattern.match?(whole)
+
+        lines = whole.lines
         matched = {} #: Hash[Integer, true]
         lines.each_with_index { |line, index| matched[index] = true if @pattern.match?(line.delete_suffix("\n")) }
         shown = -1

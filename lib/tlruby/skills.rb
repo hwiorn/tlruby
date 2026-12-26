@@ -200,6 +200,8 @@ module TLRuby
       @left_out = [] #: Array[LeftOut]
       @warnings = [] #: Array[ResourceFiles::Note]
       @by_name = {} #: Hash[String, Skill]
+      @chars = {} #: Hash[Skill, Integer]
+      @chars.compare_by_identity
       # The real paths of the files read, so that a link does not count twice.
       @files = {} #: Hash[String, bool]
       @origin = :listed
@@ -222,7 +224,11 @@ module TLRuby
     # The same skills under other settings, without reading a file again.
     def restate(settings)
       @settings = settings
-      @skills.map! { |skill| skill.with_state(settings.state(skill.name, hidden: skill.hidden?)) }
+      # A skill whose state stays is kept as it is, with what was counted of it.
+      @skills.map! do |skill|
+        state = settings.state(skill.name, hidden: skill.hidden?)
+        state == skill.state ? skill : skill.with_state(state)
+      end
       @skills.each { |skill| @by_name[skill.name] = skill }
     end
 
@@ -244,7 +250,12 @@ module TLRuby
 
     def find(name) = @by_name[name]
 
-    def prompt_chars = prompt.strip.length
+    # The length of #prompt as it stands there, counted without writing it: the
+    # window over hundreds of skills asks on every change.
+    def prompt_chars
+      offered = @skills.select(&:model_invocation?)
+      offered.empty? ? 0 : framed.strip.length + offered.sum { |skill| chars(skill) }
+    end
 
     def listing
       # A skill that came with tlruby adds nothing until the user offers it to the model.
@@ -259,12 +270,7 @@ module TLRuby
     # model may call none.
     def prompt
       offered = @skills.select(&:model_invocation?)
-      return "" if offered.empty?
-
-      ["\n\nThe following skills provide specialized instructions for specific tasks.",
-       "Use the read tool to load a skill's file when the task matches its description.",
-       "Resolve relative paths against the skill's directory (parent of SKILL.md). Use absolute paths in tool calls.",
-       "", "<available_skills>", *offered.flat_map { |skill| entry(skill) }, "</available_skills>"].join("\n")
+      offered.empty? ? "" : framed(*offered.flat_map { |skill| entry(skill) })
     end
 
     # "/skill:name arguments" as the skill's body and the arguments; any other
@@ -302,10 +308,19 @@ module TLRuby
       end
     end
 
-    # The characters +skill+ adds to every prompt.
-    def chars(skill) = skill.model_invocation? ? entry(skill).join("\n").length + 1 : 0
+    # The characters +skill+ adds to every prompt. A skill does not change, so
+    # each is counted once.
+    def chars(skill) = skill.model_invocation? ? (@chars[skill] ||= entry(skill).join("\n").length + 1) : 0
 
     private
+
+    # +entries+, the lines of the skills offered, with the words around them.
+    def framed(*entries)
+      ["\n\nThe following skills provide specialized instructions for specific tasks.",
+       "Use the read tool to load a skill's file when the task matches its description.",
+       "Resolve relative paths against the skill's directory (parent of SKILL.md). Use absolute paths in tool calls.",
+       "", "<available_skills>", *entries, "</available_skills>"].join("\n")
+    end
 
     def called(command, taken)
       return find(command.delete_prefix(COMMAND)) if command.start_with?(COMMAND)
