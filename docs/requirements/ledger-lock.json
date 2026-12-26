@@ -10,12 +10,12 @@
       "approval": null
     },
     "docs/requirements/2026-12-24-tlruby-later.ledger.json": {
-      "bytes": 110077,
+      "bytes": 110320,
       "kind": "ledger",
-      "sha256": "18ef7f26871027528fe1334760e9df3b4f87c250a8a7c9db73742340ade7181c",
-      "updated_at": "2026-12-26T00:40:44Z",
+      "sha256": "cee8a2428256752f5a8fe230a777fafe7a33e3c82c4f77f093e586fc5956b894",
+      "updated_at": "2026-12-26T00:42:38Z",
       "writer_action": "apply",
-      "approval": null
+      "approval": "SPECCHG-20261226-BACKGROUND-LIKE-CLAUDE"
     },
     "docs/requirements/2026-12-24-tlruby-stage1.ledger.json": {
       "bytes": 296564,
