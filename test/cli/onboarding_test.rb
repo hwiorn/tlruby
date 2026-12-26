@@ -114,7 +114,7 @@ class OnboardingTest < Minitest::Test
 
     assert_equal({ "defaultModel" => "mine" }, json(".tlruby/profiles/work/settings.json"))
     refute_path_exists File.join(folder("work"), "auth.json")
-    assert_includes lines.join("\n"), "settings.json"
+    assert_includes lines.join("\n"), "Imported: 1 setting"
     assert_equal [["settings", :settings, true], ["keys", :keys, false]], @answers.offered.last
   end
 
@@ -177,7 +177,7 @@ class OnboardingTest < Minitest::Test
     lines, complete = onboarding(%i[settings]).import(profile)
 
     assert complete
-    assert_includes lines.join("\n"), "Imported: settings.json defaultModel"
+    assert_includes lines.join("\n"), "Imported: 1 setting"
     assert_empty onboarding.prepare(profile)
   end
 
@@ -198,7 +198,7 @@ class OnboardingTest < Minitest::Test
 
     assert complete
     assert_equal "pi-model", json(".tlruby/profiles/work/settings.json")["defaultModel"]
-    assert_includes lines.join("\n"), "settings.json"
+    assert_includes lines.join("\n"), "Imported: 1 setting"
   end
 
   def test_the_import_command_does_not_go_with_a_run_or_a_session

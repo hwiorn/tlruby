@@ -18,6 +18,8 @@ module TLRuby
     # untyped: a value of parsed JSON, of any shape until the check has run.
     SHARED: Hash[String, ^(untyped) -> boolish]
     NOT_TAKEN: Hash[String, String]
+    PI_OWN: Array[String]
+    COUNTED: Hash[String, String]
     PRIVATE: Array[String]
     CONTROL: Regexp
     HEADER_BYTES: Integer
@@ -80,14 +82,22 @@ module TLRuby
       attr_reader taken: Array[Item]
       attr_reader skipped: Array[Item]
 
+      @passed_over: Array[Item]
       @complete: bool
 
       def initialize: () -> void
       def complete?: () -> bool
       def take: (String name) -> void
       def skip: (String name, String reason) -> void
+      def pass_over: (String name) -> void
       def stop: (String name, String reason) -> void
-      def lines: () -> Array[String]
+      def lines: (?all: bool) -> Array[String]
+
+      private
+
+      def counted: () -> Array[String]
+      def named: () -> Array[String]
+      def kind_of: (String name) -> String
     end
 
     @source: String

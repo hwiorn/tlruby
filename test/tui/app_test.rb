@@ -578,12 +578,14 @@ class AppTest < Minitest::Test
     end
   end
 
-  def test_without_a_model_key_the_reason_is_shown_and_no_screen_opens
-    with_screen(env: { "ANTHROPIC_API_KEY" => nil }) do |screen, _server|
-      screen.wait_for("No API key for provider: anthropic")
+  def test_without_a_model_key_the_screen_opens_and_the_reason_is_shown
+    with_screen(env: { "ANTHROPIC_API_KEY" => nil }) do |screen, server|
+      ready(screen)
+      screen.wait_for("No API key for anthropic yet.")
+      screen.key(:ctrl_d)
 
-      assert_equal 1, left(screen)
-      refute_includes screen.output, "\e[?1049h"
+      assert_equal 0, left(screen)
+      assert_empty server.requests
     end
   end
 

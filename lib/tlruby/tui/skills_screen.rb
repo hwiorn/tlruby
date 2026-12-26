@@ -28,6 +28,7 @@ module TLRuby
       # then the messages of the command line.
       def go_on(prompts)
         if @waiting.held? then attempt { open_sessions }
+        elsif @live&.several? then attempt { choose_first_model(prompts) }
         else attempt { offer_to_go_on(prompts) }
         end
       end

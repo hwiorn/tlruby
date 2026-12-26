@@ -22,12 +22,14 @@ module TLRuby
       def self.profile: (Args args, home: String, env: Config::_Env, input: _Input, screen: bool, say: _Output) -> Profile
       def self.command: (Args args, home: String, env: Config::_Env, input: _Input, out: _Output, screen: bool) -> Integer
       def self.chosen_profile: (Args args, String home, Config::_Env env) -> Profile
-      def self.here: (String home, Config::_Env env, _Input input, bool screen) -> Onboarding
+      def self.here: (Args args, String home, Config::_Env env, _Input input, bool screen) -> Onboarding
       # untyped: a lambda that takes the folder whose keys to use and a block
       def self.screen_asker: (String home, Config::_Env env, _Input input) -> untyped
 
+      @verbose: bool
+
       # untyped: see @asker
-      def initialize: (home: String, cwd: String, env: Config::_Env, asker: untyped) -> void
+      def initialize: (home: String, cwd: String, env: Config::_Env, asker: untyped, ?verbose: bool) -> void
       def prepare: (Profile profile) -> Array[String]
       def import: (Profile profile) -> [Array[String], bool]
 

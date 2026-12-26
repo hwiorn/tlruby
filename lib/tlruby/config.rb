@@ -245,6 +245,9 @@ module TLRuby
     # Whether the terminal is told the title and the progress of the work.
     # @dynamic terminal_title, terminal_progress
     attr_reader :terminal_title, :terminal_progress
+    # Differs after auth.json or models.json was saved and read again.
+    # @dynamic keys_stamp
+    attr_reader :keys_stamp
 
     def initialize(home:, cwd:, env:, folder:, command_seconds:)
       @compaction = Compaction::Settings.new
@@ -277,12 +280,30 @@ module TLRuby
     def read(project:)
       mine = user_source("settings.json")
       mine = mine ? settings_of(mine) : {} #: record
-      read_keys
-      read_models
-      hide_keys
+      @keys_stamp = saved_stamp
+      read_key_files
       theirs, path = project ? project_settings : [{}, ""] #: [record, String]
       merge(mine, theirs, path)
       self
+    end
+
+    # Reads auth.json and models.json again when one of them was saved since
+    # they were read, and returns what there is to say of them. A broken file
+    # raises Invalid and leaves what was read before.
+    def reread_keys
+      stamp = saved_stamp
+      return [] if stamp == @keys_stamp
+
+      before = [@providers, @keys, @catalog] #: [Hash[String, record], Hash[String, String?], Models::Catalog]
+      said = @notices.size
+      begin
+        read_key_files
+      rescue Invalid
+        @providers, @keys, @catalog = before
+        raise
+      end
+      @keys_stamp = stamp
+      @notices.drop(said)
     end
 
     # The address, protocol and key that +provider+ is asked with for +model+.
@@ -311,6 +332,25 @@ module TLRuby
     def shown(file) = folder ? Profile.shown(File.join(folder.to_s, file), @home) : file
 
     private
+
+    def read_key_files
+      @providers = {}
+      @keys = {}
+      @catalog = Models::Catalog.new(file: shown("models.json"))
+      read_keys
+      read_models
+      hide_keys
+    end
+
+    def saved_stamp
+      %w[auth.json models.json].map do |name|
+        source = user_source(name) or next
+        stat = File.stat(source.path)
+        [stat.mtime, stat.size, stat.ino]
+      rescue SystemCallError
+        nil
+      end
+    end
 
     # The keys that are written down or in the environment, none of which a
     # command's output may show. No key command is run for it.

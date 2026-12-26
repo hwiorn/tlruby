@@ -39,6 +39,10 @@ It needs a terminal, because it asks what to take. It copies once. Pi's folder
 is only read, and nothing you already have in tlruby is replaced. A change in
 Pi later does not reach tlruby until you import again.
 
+The report counts the settings, skills and prompt templates that came over and
+names what was skipped. With `--verbose` it names every item. Settings that
+only Pi has a use for, such as `lastChangelogVersion`, are not reported.
+
 | Part | What it is | Chosen at first |
 |---|---|---|
 | settings | The settings both know, `models.json`, `keybindings.json` | yes |

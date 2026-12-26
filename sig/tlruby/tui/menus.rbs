@@ -22,6 +22,9 @@ module TLRuby
       def models: () -> Array[Pickers::Model]
       def use_model: (Pickers::Model model) -> void
       def open_models: (String query) -> void
+      def tell_no_model: (CLI::Live live) -> void
+      def sendable?: () -> bool
+      def choose_first_model: (Array[Array[String | Paste::found]] prompts) -> void
       def thinking_levels: () -> Array[String]
       def use_thinking: (String level) -> void
       def open_thinking: () -> void

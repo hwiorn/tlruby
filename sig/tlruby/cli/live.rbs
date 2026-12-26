@@ -10,6 +10,7 @@ module TLRuby
       @kernel: Kernel
       @spec: Models::Model?
       @key_source: String?
+      @looked: Array[[Time, Integer, Integer]?]
       @instructions: String?
       @client: Modes::Print::_Provided
       @asked: String?
@@ -46,6 +47,11 @@ module TLRuby
       def todo_board: () -> TLRuby::Todo::Board?
       def todo_panel?: () -> bool
       def start: () -> [Session::Store, Array[LLM::message], Agent::Loop]
+      def keyed?: () -> bool
+      def ready?: () -> bool
+      def reread: () -> void
+      def several?: () -> bool
+      def no_key: () -> String
       def models: () -> Array[TUI::Pickers::Model]
       def use_model: (TUI::Pickers::Model model, ?source: String) -> void
       def thinking_levels: () -> Array[String]
@@ -65,6 +71,8 @@ module TLRuby
       def written: () -> String?
       def listed: (Models::Model? spec) -> Models::Model?
       def reach: (String provider, String id) -> [Models::Model?, Modes::Print::_Provided, Config::Connection]
+      def client_of: (String provider, Models::Model? spec, Config::Connection connection) -> Modes::Print::_Provided
+      def find_key: () -> bool
       def level_for: (Models::Model? spec, Config::Connection connection) -> String?
       def take: (TUI::Pickers::Model model, Models::Model? spec, Modes::Print::_Provided client, String? thinking,
                  String? key_source) -> void

@@ -129,10 +129,12 @@ module TLRuby
         end
       end
 
-      # The pause the session is to be asked about, nil when it is not.
+      # The pause the session is to be asked about, nil when it is not. Without
+      # a key it could not go on, so it is left to be asked about later.
       def found_pause
         session = @session
-        return if !session || @running || @window || @reading
+        live = @live
+        return if !session || @running || @window || @reading || (live && !live.keyed?)
 
         Session::Paused.find(session, warnings: @warnings)
       end

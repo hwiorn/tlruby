@@ -769,6 +769,8 @@ module TLRuby
       # +first+ goes before them: an empty content, with +not_before+, goes on
       # from where the session stopped.
       def send_prompts(prompts, first: [], not_before: nil)
+        return give_back(prompts.map { |parts| opened(parts) }) unless sendable?
+
         unless prompts.first&.any?(Array)
           contents = prompts.filter_map do |parts|
             content = content_of(opened(parts))
@@ -1039,6 +1041,9 @@ module TLRuby
       # while the loop takes it, and else it waits for the run to end.
       def send_off(marked)
         agent = @agent or return
+        # Without a key the message stays where it was typed.
+        return @editor.replace(marked) unless sendable?
+
         @history.add(marked)
         content = content_of(marked) or return
         content = hooked_content(content, ("steer" if @running)) or return

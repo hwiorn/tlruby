@@ -86,6 +86,9 @@ module TLRuby
     @secret: Secret
     @providers: Hash[String, record]
     @keys: Hash[String, String?]
+    @keys_stamp: Array[[Time, Integer, Integer]?]
+
+    attr_reader keys_stamp: Array[[Time, Integer, Integer]?]
 
     attr_reader default_provider: String?
     attr_reader default_model: String?
@@ -114,12 +117,15 @@ module TLRuby
 
     def initialize: (home: String, cwd: String, env: _Env, folder: String?, command_seconds: Float | Integer) -> void
     def read: (project: bool) -> self
+    def reread_keys: () -> Array[String]
     def connection: (String provider, ?api_key: String?, ?keyed: bool, ?model: Models::Model?) -> Connection
     def key?: (String provider, ?api_key: String?) -> bool
     def shown: (String file) -> String
 
     private
 
+    def read_key_files: () -> void
+    def saved_stamp: () -> Array[[Time, Integer, Integer]?]
     def hide_keys: () -> void
     def key_of: (String provider, String? api_key) -> [String?, String?]
     def present: (String? value) -> String?
