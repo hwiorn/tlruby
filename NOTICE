@@ -62,6 +62,10 @@ which a lost prompt cache is told. Also the export of a session: its two forms,
 the header and parent chain of the JSONL file, what the HTML page shows, the
 taking of the path after /export, and --export (core/session-export.ts,
 core/export-html, modes/interactive/interactive-mode.ts and utils/paths.ts).
+Also how a diff is coloured and its changed words are marked, and the key that
+opens tool output (modes/interactive/components/diff.ts). Also the block of a
+called skill and how it is folded (core/agent-session.ts and
+modes/interactive/components/skill-invocation-message.ts).
 
 MIT License
 

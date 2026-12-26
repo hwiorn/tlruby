@@ -1,0 +1,19 @@
+module TLRuby
+  class SkillCall
+    attr_reader name: String
+    attr_reader content: String
+    attr_reader rest: String?
+
+    BLOCK: Regexp
+
+    def self.new: (name: String, content: String, rest: String?) -> instance
+
+    def self.block: (String name, String location, String body) -> String
+
+    def self.read: (String text) -> SkillCall?
+
+    def initialize: (name: String, content: String, rest: String?) -> void
+
+    def line: () -> String
+  end
+end

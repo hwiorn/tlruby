@@ -49,6 +49,8 @@ module TLRuby
       def monotonic: () -> Float
       def scroll: (Array[String] actions) -> Request?
       def copy_answer: () -> Request
+
+      def toggle_tools: () -> Request
       def find_key: (Array[String] actions, String? typed) -> Request?
       def closing?: (Array[String] actions) -> bool
       def close_search: () -> Request

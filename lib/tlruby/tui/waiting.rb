@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative "../llm/message"
+require_relative "../skill_call"
 
 module TLRuby
   module TUI
@@ -122,7 +123,7 @@ module TLRuby
         said = [] #: Array[[String, String]]
         @steering.each { |_, marked| said << [STEERING, marked] }
         @follow_ups.each { said << [FOLLOW_UP, @marks[it] || Waiting.words(it)] }
-        said
+        said.map { |label, text| [label, SkillCall.read(text)&.line || text] }
       end
 
       # A run is over: what was sent is done with.

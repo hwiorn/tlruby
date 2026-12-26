@@ -95,6 +95,7 @@ module TLRuby
         scrolled = scroll(actions)
         return scrolled if scrolled
         return open_search if actions.include?("tui.altScreen.search")
+        return toggle_tools if actions.include?("app.tools.expand")
 
         copy_answer if actions.include?("app.message.copy")
       end
@@ -165,6 +166,13 @@ module TLRuby
       end
 
       private
+
+      # What is selected stands on rows that move.
+      def toggle_tools
+        @mouse.selection.clear
+        @transcript.toggle_expanded
+        REDRAW
+      end
 
       def monotonic = Process.clock_gettime(Process::CLOCK_MONOTONIC)
 

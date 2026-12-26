@@ -84,7 +84,8 @@ module TLRuby
 
       # The roles of the ruby's colours, for plugins to name in their runs as
       # they name the others: :body, the theme's own tint for words; :muted;
-      # :accent; :ruby; :added and :removed lines; :warning; and :track, the
+      # :accent; :ruby; :added and :removed lines, with :added_word and
+      # :removed_word for what changed in one; :warning; and :track, the
       # part of a bar that is not filled. nil is the terminal's own colour. On
       # sixteen colours they have none, but the weight of a strong one. With
       # them go :strong, bold and no colour, and those below.
@@ -235,7 +236,9 @@ module TLRuby
           blocks = RIBBONS.fetch(@ground).each_with_index.to_h do |(front, back), at|
             [:"ribbon_#{at + 1}", painted(front, back)]
           end
-          tones.merge(strong, blocks, alert: painted(ALERT.fetch(0), ALERT.fetch(1)),
+          # The words that changed within an added or a removed line.
+          words = %i[added removed].to_h { |name| [:"#{name}_word", tones.fetch(name).add_modifier(:reversed)] }
+          tones.merge(strong, words, blocks, alert: painted(ALERT.fetch(0), ALERT.fetch(1)),
                                       strong: Ratatui::Style.new.add_modifier(:bold))
         end
 

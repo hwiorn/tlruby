@@ -9,6 +9,8 @@ require "ratatui"
 require_relative "../cli"
 require_relative "../llm/message"
 require_relative "../modes/print"
+require_relative "../skill_call"
+require_relative "diff_view"
 require_relative "markdown"
 require_relative "scrollback_places"
 require_relative "selection"
@@ -65,6 +67,8 @@ module TLRuby
       # The most of +text+ that fits in +wide+ cells, marked when something is
       # left out.
       def self.fit(text, wide)
+        return text if text.length <= wide && text.ascii_only?
+
         clusters = text.grapheme_clusters
         return text if sum(clusters) <= wide
 
@@ -77,6 +81,37 @@ module TLRuby
           kept << cluster
         end
         "#{kept}…"
+      end
+
+      # The same of +runs+, each part in its style and the mark in that of the
+      # part it follows.
+      def self.fit_runs(runs, wide)
+        whole = runs.map(&:first).join
+        shown = fit(whole, wide)
+        return runs if shown.equal?(whole)
+
+        left = shown.length - 1
+        kept = [] #: Array[run]
+        runs.each do |text, style|
+          part = text[0, left].to_s
+          left -= part.length
+          kept << [part, style] unless part.empty?
+        end
+        [*kept, ["…", (kept.last || runs.fetch(0)).last]]
+      end
+
+      # A line of a diff: what follows its sign and number, the first run, is
+      # wrapped so that it goes on under its own start.
+      def self.hanging(runs, wide)
+        return [runs] if runs.sum { |text, _| text.ascii_only? ? text.length : wide + 1 } <= wide
+
+        sign, style = runs.fetch(0)
+        across = sum(sign.grapheme_clusters)
+        return wrap(runs, wide) if across * 2 >= wide
+
+        wrap(runs.drop(1), wide - across).map.with_index do |row, at|
+          [at.zero? ? [sign, style] : [" " * across, :text], *row]
+        end
       end
 
       # One row of the screen from runs of text and their styles, each by name or
@@ -99,9 +134,8 @@ module TLRuby
         case line.kind
         when :user, :user_more then user_rows(line.runs, inner, background)
         when :title then [title_row(line.runs, width)]
-        when :preview
-          text, style = line.runs.fetch(0)
-          [[["   ", :text], [fit(text, at_least(width - 4, 1)), style]]]
+        when :preview then [[["   ", :text], *fit_runs(line.runs, at_least(width - 4, 1))]]
+        when :diff then hanging(line.runs, inner).map { |row| [[" ", :text], *row] }
         when :blank then [[]]
         else wrap(line.runs, inner, indent: line.indent).map { |row| [[" ", :text], *row] }
         end
@@ -281,7 +315,11 @@ module TLRuby
           return Scrollback::Line.new(runs: [[source, :user]], kind: @cut ? :user_more : :user) if @kind == :user
 
           plain = [[source, @kind]] #: Array[Cells::run]
-          runs, indent = %i[assistant thinking].include?(@kind) ? markdown.line(source) : [plain, 0]
+          runs, indent = if %i[assistant thinking].include?(@kind)
+                           markdown.line(source, continued: @cut)
+                         else
+                           [plain, 0]
+                         end
           if @kind == :thinking
             runs = runs.map do |text, _|
               [text, :thinking] #: Cells::run
@@ -291,13 +329,59 @@ module TLRuby
         end
       end
 
+      # A skill that was called: one line, or all of its text while tool output
+      # is shown in full.
+      class Called < Said
+        def initialize(call, page, block)
+          super(:user, page, block)
+          @call = call
+        end
+
+        def lines
+          [Scrollback::Line.new(kind: :blank), *(@page.expanded? ? opened : [folded])]
+        end
+
+        private
+
+        def folded
+          hint = @page.expand_hint
+          runs = [["[skill] ", :accent_strong], [TUI.clean(@call.name), :text]] #: Array[Cells::run]
+          runs << [" (#{hint})", :dim] if hint
+          Scrollback::Line.new(runs: runs, kind: :output)
+        end
+
+        def opened
+          markdown = Markdown.new
+          source = @call.content.split("\n")
+          said = source.first(Tool::WHOLE_LINES).flat_map { |line| read(TUI.clean(line), markdown) }
+          hidden = source.size - Tool::WHOLE_LINES
+          said << Scrollback::Line.new(runs: [["  ... (#{hidden} more lines)", :dim]], kind: :output) if hidden.positive?
+          [Scrollback::Line.new(runs: [["[skill]", :accent_strong]], kind: :output),
+           Scrollback::Line.new(runs: [["  ", :text], [TUI.clean(@call.name), :tool]], kind: :output), *said]
+        end
+
+        # One line of the skill's text, a very long one in pieces.
+        def read(line, markdown)
+          pieces = line.scan(Tool::PIECE)
+          pieces = [""] if pieces.empty?
+          pieces.map.with_index do |piece, at|
+            runs, indent = markdown.line(piece.to_s, continued: at.positive?)
+            Scrollback::Line.new(runs: [["  ", :text], *runs], kind: at.zero? ? :output : :more, indent: indent + 2)
+          end
+        end
+      end
+
       # A tool call: what it does, how it stands and a part of what it said.
       class Tool
         SHOWN_LINES = 5
+        SHOWN_DIFF_LINES = 10
+        # The tools whose result tells what they changed in a file.
+        CHANGING = %w[edit write].freeze
         # What a view of everything keeps of one output, how long a piece of a
         # line is wrapped at once, and the length of a call that a row may cut.
         WHOLE_LINES = 10_000
         PIECE = /.{1,2000}/m
+        PIECE_LENGTH = 2000
         ROW_CALL = 60
 
         # @dynamic block, block=
@@ -315,13 +399,14 @@ module TLRuby
           @began = began
           @ended = nil #: Float?
           @state = :running
-          @output = +""
+          # What the tool said, and how many lines its diff adds and removes.
+          @result = nil #: Tools::Result?
+          @counts = nil #: [Integer, Integer]?
         end
 
         # +result+ is what the tool said so far.
         def show(result)
-          said = result.content.map { |block| block.is_a?(LLM::Text) ? block.text : "[image]" }.join("\n")
-          @output = TUI.clean(said.gsub(/\r\n?/, "\n")).rstrip
+          @result = result
           @page.write(self, 0, lines)
         end
 
@@ -335,12 +420,12 @@ module TLRuby
         # What is kept is still; the row that says how the call stands is made
         # anew while it moves.
         def lines
-          said = if @whole
-                   [*whole_call, *whole_lines(@output.split("\n"), :output)]
-                 else
-                   preview.map { |line| Scrollback::Line.new(runs: [[line, :output]], kind: :preview) }
-                 end
-          [Scrollback::Line.new(kind: :blank), header(nil), *said, *plugin_lines]
+          rows = change
+          # The row over the output counts the lines, so they are counted first.
+          @counts = rows && DiffView.counts(rows)
+          said = rows ? diff_lines(rows) : output_lines
+          call = all? ? whole_call : [] #: Array[Scrollback::Line]
+          [Scrollback::Line.new(kind: :blank), header(nil), *call, *said, *plugin_lines]
         end
 
         # The line that says what is called and how it stands at +at+.
@@ -354,7 +439,7 @@ module TLRuby
             style = span.style || STYLES.fetch(:text)
             [span.content, roles.fetch(style, style)] #: Cells::run
           end
-          Scrollback::Line.new(runs: [[title, :tool], ["  ", :text], *marker], kind: :title)
+          Scrollback::Line.new(runs: [[title, :tool], ["  ", :text], *counted, *marker], kind: :title)
         end
 
         def moving?(at) = @effects.marker_moves?(@state, at: at, began: @began, ended: @ended)
@@ -363,6 +448,79 @@ module TLRuby
         def still?(at) = @state != :running && !moving?(at)
 
         private
+
+        def all? = @whole || @page.expanded?
+
+        def counted
+          added, removed = @counts
+          return [] unless added
+
+          [["+#{added}", :added], [" ", :text], ["-#{removed}", :removed], ["  ", :text]] #: Array[Cells::run]
+        end
+
+        # What the screen keeps of the tool's own words: of the screen's and the
+        # session's details, not sent to the model. The names are Symbols as the
+        # tool gave them and Strings as the session's file holds them.
+        def detail(name)
+          details = @result&.details
+          return unless details.is_a?(Hash)
+
+          found = details[name] || details[name.name]
+          found if found.is_a?(String)
+        end
+
+        # The rows of the diff of a change that was made, nil when there is none
+        # to show.
+        def change
+          return unless @state == :done && CHANGING.include?(@name)
+
+          diff = detail(:diff)
+          DiffView.numbered(diff) if diff && !diff.empty?
+        end
+
+        def diff_lines(rows)
+          shown = rows.first(all? ? WHOLE_LINES : SHOWN_DIFF_LINES)
+          lines = shown.flat_map { |row| all? ? whole_row(row) : [cut_row(row)] }
+          hidden = rows.size - shown.size
+          hidden.positive? ? [*lines, note(hidden)] : lines
+        end
+
+        def cut_row(row)
+          runs = row.map { |text, role| [text[PIECE].to_s, role] } #: Array[Cells::run]
+          Scrollback::Line.new(runs: runs, kind: :preview)
+        end
+
+        # One row of a diff in full; a very long one is taken in pieces, without
+        # the marks on its words.
+        def whole_row(row)
+          sign, role = row.fetch(0)
+          first = ["  #{sign}", role] #: Cells::run
+          said = row.drop(1)
+          text = said.map(&:first).join
+          return [Scrollback::Line.new(runs: [first, *said], kind: :diff)] if text.length <= PIECE_LENGTH
+
+          head, *rest = text.scan(PIECE)
+          [Scrollback::Line.new(runs: [first, [head.to_s, role]], kind: :diff),
+           *rest.map { |piece| Scrollback::Line.new(runs: [[piece.to_s, role]], kind: :more, indent: 2) }]
+        end
+
+        def note(hidden)
+          kind = all? ? :output : :preview
+          text = "#{"  " if all?}... (#{hidden} more lines)"
+          Scrollback::Line.new(runs: [[text, all? ? :dim : :output]], kind: kind)
+        end
+
+        # What the tool said, as lines and the role of each: a diff that a
+        # command printed keeps its colours.
+        def output_lines
+          said = (@result&.content || []).map { |block| block.is_a?(LLM::Text) ? block.text : "[image]" }.join("\n")
+          lines = TUI.clean(said.gsub(/\r\n?/, "\n")).rstrip.split("\n")
+          roles = @name == "bash" ? DiffView.unified(lines) : [] #: Array[Symbol?]
+          styled = lines.map.with_index { |line, at| [line, roles[at] || :output] } #: Array[Cells::run]
+          why = detail(:noDiff)
+          shown = all? ? whole_lines(styled) : preview(styled)
+          why ? [Scrollback::Line.new(runs: [["  No diff: #{why}", :dim]], kind: :output), *shown] : shown
+        end
 
         # The call as plugins are told of it, one for each state, or nil with
         # no plugins to tell.
@@ -407,32 +565,31 @@ module TLRuby
           text = TUI.clean(call).rstrip
           return [] unless text.include?("\n") || text.length > ROW_CALL
 
-          whole_lines(text.split("\n"), :dim)
+          whole_lines(text.split("\n").map { |line| [line, :dim] })
         end
 
         # Every one of +lines+, wrapped on the screen rather than cut. A very
         # long one is taken in pieces, so that no frame has all of it to wrap.
-        def whole_lines(lines, style)
-          shown = lines.first(WHOLE_LINES).flat_map do |line|
+        def whole_lines(lines)
+          shown = lines.first(WHOLE_LINES).flat_map do |line, style|
             first, *rest = line.scan(PIECE)
             [Scrollback::Line.new(runs: [["  #{first}", style]], kind: :output, indent: 2),
              *rest.map { |piece| Scrollback::Line.new(runs: [[piece.to_s, style]], kind: :more, indent: 2) }]
           end
           hidden = lines.size - WHOLE_LINES
-          return shown unless hidden.positive?
-
-          [*shown, Scrollback::Line.new(runs: [["  ... (#{hidden} more lines)", :dim]], kind: :output)]
+          hidden.positive? ? [*shown, note(hidden)] : shown
         end
 
         # As Pi, the end of what a command printed and the start of anything
         # else.
-        def preview
-          lines = @output.split("\n")
+        def preview(lines)
+          bash = @name == "bash"
           hidden = lines.size - SHOWN_LINES
-          return lines unless hidden.positive?
+          kept = bash ? lines.last(SHOWN_LINES) : lines.first(SHOWN_LINES)
+          shown = kept.map { |run| Scrollback::Line.new(runs: [run], kind: :preview) }
+          return shown unless hidden.positive?
 
-          note = "... (#{hidden} more lines)"
-          @name == "bash" ? [note, *lines.last(SHOWN_LINES)] : [*lines.first(SHOWN_LINES), note]
+          bash ? [note(hidden), *shown] : [*shown, note(hidden)]
         end
       end
 
@@ -448,10 +605,21 @@ module TLRuby
       # @dynamic last_answer
       attr_reader :last_answer
 
+      # Whether all of each tool output and called skill is shown.
+      def expanded? = @whole || @expanded
+
+      # What a folded skill says of the key that opens it, nil for nothing.
+      # @dynamic expand_hint, expand_hint=
+      attr_accessor :expand_hint
+
       # With +whole+, the output of every tool call is shown in full, as for a
       # saved session that is read.
       def initialize(effects, whole: false)
         @whole = whole
+        @expanded = false
+        @expand_hint = nil #: String?
+        # The tool calls and skills on the screen, which open and close.
+        @foldable = [] #: Array[Tool | Called]
         @effects = effects
         @view = Scrollback.new(method(:layout))
         # What may still change, in the order it was added.
@@ -498,6 +666,7 @@ module TLRuby
         @view.clear
         @open.clear
         @moving.clear
+        @foldable.clear
         @shown = []
         @kinds.clear
         @entries.clear
@@ -508,7 +677,7 @@ module TLRuby
       # named the program for a conversation that has no banner.
       def open_with(banner, hint)
         @banner = banner
-        later = [*@open, @newest].compact.uniq
+        later = [*@open, *@foldable, @newest].compact.uniq
         @newest = nil if @newest&.block == 0
         @view.replace_first([Scrollback::Line.new(kind: :banner)],
                             [Scrollback::Line.new(kind: :blank), Scrollback::Line.new(runs: [[TUI.clean(hint), :dim]])])
@@ -518,6 +687,13 @@ module TLRuby
         @entries.clear
       end
 
+      # Opens every tool output and called skill, or closes them again. What is
+      # read stays where it is.
+      def toggle_expanded
+        @expanded = !@expanded
+        @view.replace(@foldable.to_h { |entry| [entry.block, entry.lines] })
+      end
+
       # Draws everything anew. Colours are chosen as the rows are laid out, so
       # only the picture of the banner is kept from before.
       def repaint = @banner&.forget
@@ -525,16 +701,8 @@ module TLRuby
       # Adds text of +kind+, to which more may be added when it is empty.
       def said(kind, text = "")
         @before_next&.call
-        entry = Said.new(kind, self, @view.append([], open: true))
-        @kinds << kind
-        @open << entry
-        @newest = entry
-        return entry if text.empty?
-
-        entry.update(text)
-        close(entry)
-        attach(entry.block, :user) { text.delete_suffix("\n") } if kind == :user
-        entry
+        call = SkillCall.read(text.chomp) if kind == :user
+        call ? called(call, text) : words(kind, text)
       end
 
       # A line with a button that copies it, such as a command to run.
@@ -549,6 +717,7 @@ module TLRuby
         entry = Tool.new(name, arguments, self, @effects, block, began: began, whole: @whole)
         @kinds << :tool
         @open << entry
+        @foldable << entry
         @moving << entry if began
         @newest = entry
         write(entry, 0, entry.lines)
@@ -614,6 +783,36 @@ module TLRuby
       end
 
       private
+
+      def words(kind, text)
+        entry = Said.new(kind, self, @view.append([], open: true))
+        @kinds << kind
+        @open << entry
+        @newest = entry
+        return entry if text.empty?
+
+        entry.update(text)
+        close(entry)
+        attach(entry.block, :user) { text.delete_suffix("\n") } if kind == :user
+        entry
+      end
+
+      # A message that began with a skill: its block folded, and what was typed
+      # with the call as a message of its own.
+      def called(call, text)
+        entry = Called.new(call, self, @view.append([], open: true))
+        @kinds << :user
+        @open << entry
+        @foldable << entry
+        @newest = entry
+        write(entry, 0, entry.lines)
+        close(entry)
+        rest = call.rest
+        return words(:user, "#{rest}\n") if rest
+
+        attach(entry.block, :user) { text.delete_suffix("\n") }
+        entry
+      end
 
       def open_block?(block) = @open.any? { |entry| entry.block == block }
 
