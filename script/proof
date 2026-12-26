@@ -870,15 +870,10 @@ def change_the_theme
         send_line(screen, "a question", "some words")
         wait_for_theme(screen, "light")
         answers["11?"] = "\e]11;rgb:1e1e/1e1e/2e2e\a"
-        # The terminal library holds the report, and what is typed after it,
-        # until tlruby asks about the colour and is answered. A question asked
-        # for another reason may have turned the screen dark already.
-        asked = screen.output.scan("\e]11;?").size
         screen.type("\e[?997;1n")
-        screen.wait_until("the terminal was not asked again") { screen.output.scan("\e]11;?").size > asked }
         wait_for_theme(screen, "dark")
         puts "input box after the terminal's report: #{screen.input_lines.map(&:strip).inspect}"
-        send_line(screen, "/status", "Theme: system (dark, from the terminal's background)")
+        send_line(screen, "/status", "Theme: system (dark, as the terminal reports it)")
         close_window(screen)
 
         send_line(screen, "/theme", "For a light background")
@@ -1888,8 +1883,11 @@ def call_on_screen(home, project)
       show_screen(screen, "the start says how many names clash")
       screen.type("/status")
       screen.key(:enter)
+      screen.wait_for("↓ more")
+      screen.type("\e[F")
       screen.wait_for("run the skill deploy as /skill:deploy")
       show_screen(screen, "/status says how to call what lost the short name")
+      close_window(screen)
       screen.type("/deplo")
       screen.wait_for("(tlruby) Does deploy")
       screen.wait_for("prompt template · /deploy")

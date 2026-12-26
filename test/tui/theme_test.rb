@@ -933,6 +933,7 @@ class ThemeTerminalTest < Minitest::Test
       screen.key(:ctrl_c)
       ask(screen, "/status")
       screen.wait_for("Theme: light (chosen)")
+      close_window(screen)
       # The report was taken in all the same: system shows it.
       ask(screen, "/theme system")
       screen.key(:enter)
