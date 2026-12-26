@@ -15,11 +15,17 @@ the `tlruby --resume <id>` line that tlruby prints on leaving.
 
 ## Windows
 
-`/status`, `/usage`, the list of keys (`?`) and a hook chosen in `/hooks` open
-in a window over the conversation. They add nothing to the conversation. The
+`/status`, `/usage`, the list of keys (`?`), a hook chosen in `/hooks`, the
+details of a session and the text of a skill open in a window over the
+conversation or the list. They add nothing to the conversation. The
 conversation goes on behind the window while the model answers, and Esc or
-Ctrl+C closes the window without stopping the run. What is in the input box
-stays.
+Ctrl+C closes the window without stopping the run. What is in the input box,
+and the place and the search of a list, stay. A session or a skill whose file
+changed or went away meanwhile says so in its window.
+
+Questions before something is deleted, or before a folder is trusted, open in a
+window too. Up and Down choose, Enter takes the choice, and the safe one is
+chosen at first. Nothing is answered by itself, and there is no time limit.
 
 - Up and Down scroll a line, PageUp and PageDown a page, Home and End go to the
   ends. The mouse wheel scrolls too. `↑ more` and `↓ more` say that there is

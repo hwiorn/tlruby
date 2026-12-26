@@ -1,0 +1,13 @@
+module TLRuby
+  module CLI
+    class Live
+      def session_free: (String path) -> String
+      def delete_session: (String path) -> String
+      def rename_session: (String path, String name) -> void
+
+      private
+
+      def holding: [T] (String path) { () -> T } -> T
+    end
+  end
+end

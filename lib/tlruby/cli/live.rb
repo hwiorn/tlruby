@@ -8,6 +8,7 @@ require_relative "../session/store"
 require_relative "../tui/builtin_commands"
 require_relative "../tui/pickers"
 require_relative "choice"
+require_relative "live_sessions"
 require_relative "live_skills"
 
 module TLRuby

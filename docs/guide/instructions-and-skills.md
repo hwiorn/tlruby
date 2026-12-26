@@ -72,7 +72,8 @@ Run a skill with `/skill:<name>`, or with `/<name>` when no core command and
 no prompt template has that name (see [Names that clash](#names-that-clash)).
 Words after it go to the model with the skill. `/skills` lists them.
 There Space switches a skill between on, name only, only by you, and off. Enter
-reads it, `d` deletes it. The `skills` setting adds more folders.
+reads it in a [window](screen.md#windows), `d` deletes it after a question. The
+`skills` setting adds more folders.
 
 ## Built-in skills
 
@@ -141,8 +142,9 @@ project you trust first, and tlruby names the file.
 ## Trust
 
 Skills and templates of a project can tell the model to do anything, and tools
-run without asking. So tlruby asks once before it uses those of a folder. The
-answer is kept in `trust.json` in your profile. Where it cannot ask, as with
+run without asking. So tlruby asks once before it uses those of a folder, in a
+window where No is chosen at first. Esc keeps no answer, and Ctrl+C or Ctrl+D
+leave the program. The answer is kept in `trust.json` in your profile. Where it cannot ask, as with
 `-p`, they are not used, and tlruby says so.
 
 Instruction files such as `AGENTS.md` are read without that question. Look at

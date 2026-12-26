@@ -1,0 +1,24 @@
+module TLRuby
+  class Trash
+    class Refused < StandardError
+    end
+
+    NOTE: String
+
+    @rename: ^(String, String) -> void
+    @clock: ^() -> Time
+    @shown: ^(String) -> String
+
+    attr_reader folder: String
+
+    def initialize: (String agent_dir, ?rename: ^(String, String) -> void, ?clock: ^() -> Time, ?shown: ^(String) -> String) -> void
+    def take: (String target, String name) -> String
+
+    private
+
+    def make: (String name) -> String
+    def move: (String from, String to) -> void
+    def copy: (String from, String to) -> void
+    def same?: (String one, String other) -> bool
+  end
+end

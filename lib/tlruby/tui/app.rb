@@ -38,6 +38,7 @@ require_relative "paced"
 require_relative "plugged"
 require_relative "popup"
 require_relative "screen"
+require_relative "session_actions"
 require_relative "skills_screen"
 require_relative "status_line"
 require_relative "status_values"
@@ -915,8 +916,6 @@ module TLRuby
 
       # Ctrl+C clears the input box, and twice in a row quits.
       def clear
-        return quit_from_window if @window&.quits
-
         case @escape.clear_action(menu: menu_open? || @conversation.searching?, draft: @editor.text)
         when :quit then quit(0)
         when :close_menu then close_menu

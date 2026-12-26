@@ -58,11 +58,12 @@ module TUISession
     says(*pieces, "\n#{last}", pause: pause)
   end
 
-  # Closes the window over the conversation, once the whole of it is there.
+  # Closes the window over the conversation or over a list, once the whole of
+  # it is there: a list names Esc too, so the window is told by its corners.
   def close_window(screen)
-    screen.wait_for("Esc close", "no window opened")
+    screen.wait_for("╰", "no window opened")
     screen.key(:esc)
-    screen.wait_gone("Esc close")
+    screen.wait_gone("╰")
   end
 
   # Waits for the first frame.
