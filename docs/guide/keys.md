@@ -21,6 +21,25 @@ An unknown action gives a warning and is ignored. Some action names that tlruby
 does not have yet are accepted and do nothing. If the file cannot be read, the
 default keys are used and tlruby says why.
 
+A key you give to one action is taken from the default keys of the others where
+both are read: with the file above, Ctrl+X undoes and no longer copies the last
+answer. The input box, an open list and the search of the conversation each read
+their own keys, so a key stays where the other action is read alone. With
+`app.session.delete` on `ctrl+c`, Ctrl+C deletes in the list of sessions and
+still clears the input box. `?` shows the keys of each action.
+
+One key to stop a run and one to quit are always left: a key that the file would
+take as the last of them stays where it was. An empty list turns an action off,
+also these.
+
+Where you cannot have what you wrote, or no key is left to stop or to quit,
+tlruby says so in one line at the start. So it does for two of your actions on
+one key, and for a key that a terminal without the enhanced keyboard protocol
+sends like the key of another action (Ctrl+I like Tab, Ctrl+M like Enter,
+Ctrl+[ like Esc, Ctrl+H like Backspace, Ctrl+- like Ctrl+7, Ctrl+\ like Ctrl+4,
+Ctrl+] like Ctrl+5, Ctrl+^ like Ctrl+6, and Ctrl+Shift with a letter like Ctrl
+with it).
+
 ## Default keys on Linux and macOS
 
 | Action | Keys | What it does |

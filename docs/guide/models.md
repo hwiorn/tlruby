@@ -49,7 +49,9 @@ The paths are those of your [profile](profiles.md). `auth.json`:
 
 A key may be the key itself, `$NAME` or `${NAME}` for an environment variable,
 or `!command` to take what a command prints. The command runs with `/bin/sh` in
-your home folder and has ten seconds. It runs only when the key is needed.
+your home folder and has ten seconds. It runs only when the key is needed. A
+key it gave is kept for the run. When it gives none, as with a locked password
+store, it runs again with your next message, or when you choose the model again.
 Write `$$` for a `$` and `$!` for a leading `!`.
 
 Keep a file that holds a key private with `chmod 600`. tlruby warns when others

@@ -7,6 +7,9 @@
 require "test_helper"
 require "support/tui_session"
 require "tlruby/prompt_templates"
+require "tlruby/config"
+require "tlruby/cli/args"
+require "tlruby/cli/resources"
 
 class PromptTemplatesTest < Minitest::Test
   Templates = TLRuby::PromptTemplates
@@ -315,6 +318,121 @@ class PromptTemplatesTest < Minitest::Test
     assert_empty found.templates + found.skipped
     assert_equal "/x", found.expand("/x")
   end
+
+  def test_a_template_changed_on_disk_is_read_as_it_is_now
+    path = write(user, "deploy.md", "Old $1.")
+    found = load
+    File.write(path, "---\ndescription: New words.\n---\nNew $1.")
+
+    assert_equal "New x.", found.expand("/deploy x")
+  end
+
+  # What a run holds of the templates, started the way the program starts it.
+  def resources(*argv, trusted: nil)
+    agent = File.join(@home, ".tlruby/agent")
+    TLRuby::ProjectTrust.new(home: @home, agent_dir: agent).save(@cwd, trusted) unless trusted.nil?
+    config = TLRuby::Config.load(home: @home, cwd: @cwd, env: {})
+    args = TLRuby::CLI::Args.parse(argv)
+    made = TLRuby::CLI::Resources.new(args, config: config, home: @home, cwd: @cwd, env: {}, agent_dir: agent)
+    made.tap { |one| one.open(screen: false) }
+  end
+
+  def taken_up(made) = made.templates.templates.map { |one| [one.name, one.description] }.sort
+
+  def test_templates_added_changed_and_removed_are_taken_up_when_read_again
+    write(user, "changed.md", "First words.")
+    gone = write(user, "gone.md", "Gone.")
+    made = resources
+    write(user, "changed.md", "Second words.")
+    write(user, "added.md", "Added.")
+    File.delete(gone)
+    assert_equal [["changed", "First words."], ["gone", "Gone."]], taken_up(made)
+
+    assert_empty made.reread_templates
+
+    assert_equal [["added", "Added."], ["changed", "Second words."]], taken_up(made)
+  end
+
+  def test_a_file_broken_since_the_start_is_reported_once_as_at_the_start
+    old = write(user, "old.md", "---\n[\n---\n")
+    made = resources
+    broken = write(user, "new.md", "---\ndescription: Broken: unquoted colon\n---\nDo.\n")
+
+    said = made.reread_templates
+
+    assert_equal 1, said.size, said.inspect
+    assert_match(/\AWarning: #{Regexp.escape(broken)}: .*line 1 column \d+/, said.first)
+    refute_includes said.first, old
+    assert_empty made.reread_templates
+    File.write(broken, "Mended.")
+    assert_empty made.reread_templates
+    File.write(broken, "---\n[\n---\n")
+    assert_equal 1, made.reread_templates.size
+  end
+
+  def test_a_template_whose_file_is_gone_or_broken_says_so_and_the_line_goes_as_typed
+    gone = write(user, "gone.md", "x")
+    broken = write(user, "broken.md", "y")
+    made = resources
+    File.delete(gone)
+    File.write(broken, "---\n[\n---\n")
+
+    { gone => "/gone a", broken => "/broken b" }.each do |path, line|
+      said = []
+
+      assert_equal(line, made.expand(line) { |message| said << message })
+      assert_equal 1, said.size
+      assert said.first.start_with?("#{path}: "), said.first
+    end
+  end
+
+  def test_a_template_that_appears_in_a_project_nobody_was_asked_about_is_not_used
+    made = resources
+    write(project, "theirs.md", "theirs")
+
+    said = made.reread_templates
+
+    assert_empty taken_up(made)
+    assert_equal ["Project skills and prompt templates in #{@cwd} are not used: this folder is not trusted. " \
+                  "Start tlruby again to be asked."], said
+    assert_empty made.reread_templates
+  end
+
+  def test_the_answer_about_the_folder_holds_when_templates_are_read_again
+    write(project, "first.md", "first")
+    yes = resources(trusted: true)
+    write(project, "second.md", "second")
+    assert_empty yes.reread_templates
+    assert_equal %w[first second], taken_up(yes).map(&:first)
+
+    no = resources(trusted: false)
+    write(project, "third.md", "third")
+    assert_empty no.reread_templates
+    assert_empty taken_up(no)
+  end
+
+  def test_a_folder_trusted_before_gives_the_templates_that_appear_later
+    made = resources(trusted: true)
+    write(project, "later.md", "later")
+
+    assert_empty made.reread_templates
+
+    assert_equal ["later"], taken_up(made).map(&:first)
+    assert made.project?(File.join(project, "later.md"))
+  end
+
+  def test_no_approve_and_no_prompt_templates_still_hold_when_read_again
+    refused = resources("--no-approve", trusted: true)
+    off = resources("--no-prompt-templates")
+    write(project, "theirs.md", "theirs")
+    write(user, "mine.md", "mine")
+
+    assert_empty refused.reread_templates
+    assert_empty off.reread_templates
+
+    assert_equal ["mine"], taken_up(refused).map(&:first)
+    assert_empty taken_up(off)
+  end
 end
 
 # What the running program says of a template it left out.
@@ -334,6 +452,71 @@ class PromptTemplatesScreenTest < Minitest::Test
         screen.key(:ctrl_d)
         assert_equal 0, left(screen)
       end
+    end
+  end
+
+  # Waits for the suggestions of +typed+ to hold +wanted+, then takes them away.
+  def suggests(screen, typed, wanted)
+    screen.type(typed)
+    screen.wait_for(wanted, "#{typed} did not suggest #{wanted.inspect}")
+    screen.type("\x15")
+    screen.wait_until("the list did not close") { screen.text.lines.grep(wanted).empty? }
+  end
+
+  def open_and_close_skills(screen)
+    ask(screen, "/skills")
+    screen.wait_for("Space: on, name-only")
+    screen.key(:esc)
+    screen.wait_gone("characters in every prompt")
+  end
+
+  # A home with its template folder, and a screen over it.
+  def with_templates(*replies, args: [])
+    Dir.mktmpdir("tlruby-template") do |base|
+      home, project = %w[home project].map { |name| File.join(base, name) }
+      prompts = File.join(home, ".tlruby", "agent", "prompts")
+      FileUtils.mkdir_p(prompts)
+      File.write(File.join(prompts, "one.md"), "---\ndescription: First words.\n---\nOld $1.")
+      with_screen(*replies, args: args, home: home, project: project, rows: 40, cols: 120) do |screen, server|
+        ready(screen)
+        yield screen, server, prompts
+        screen.key(:ctrl_d)
+        assert_equal 0, left(screen)
+      end
+    end
+  end
+
+  def test_opening_skills_takes_up_the_templates_and_their_names
+    with_templates(says("done-one")) do |screen, server, prompts|
+      suggests(screen, "/on", /First words\./)
+      File.write(File.join(prompts, "one.md"), "---\ndescription: Second words.\n---\nNew $1.")
+      File.write(File.join(prompts, "copy.md"), "My copy $1.")
+      File.write(File.join(prompts, "bad.md"), "---\n[\n---\n")
+      open_and_close_skills(screen)
+
+      screen.wait_for(%r{Warning: \S*prompts/bad\.md: }, "the broken file was not said")
+      suggests(screen, "/on", /Second words\./)
+      ask(screen, "/copy now")
+      answered(screen, "done-one")
+      assert_includes server.requests.last.body, "My copy now."
+
+      File.delete(File.join(prompts, "copy.md"))
+      open_and_close_skills(screen)
+      ask(screen, "/copy")
+      screen.wait_for(/clipboard/, "the name did not go back")
+      assert_equal 1, server.requests.size
+    end
+  end
+
+  def test_opening_skills_takes_up_templates_also_with_no_skills
+    with_templates(says("done"), args: ["--no-skills"]) do |screen, server, prompts|
+      File.write(File.join(prompts, "later.md"), "Later $1.")
+      ask(screen, "/skills")
+      screen.wait_for("Skills are off for this run")
+      ask(screen, "/later now")
+      answered(screen, "done")
+
+      assert_includes server.requests.last.body, "Later now."
     end
   end
 end

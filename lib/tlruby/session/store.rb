@@ -6,6 +6,7 @@
 
 require "json"
 require "securerandom"
+require_relative "../output_files"
 require_relative "../todo"
 require_relative "../usage"
 require_relative "../profile"
@@ -435,6 +436,8 @@ module TLRuby
 
         repair(path, lines)
         adopt(path, lines)
+        # The full output of its long commands is read from where it names it.
+        OutputFiles.keep(bytes)
       end
 
       # An older version is rewritten whole, keeping the lines that are not

@@ -10,6 +10,8 @@ require "tlruby/tui/motion"
 require "tlruby/tui/session_details"
 require "support/session_files"
 require "support/timing"
+require "support/tui_session"
+require "tlruby/key_mask"
 require "json"
 require "open3"
 require "rbconfig"
@@ -380,6 +382,31 @@ class SessionDetailsTest < Minitest::Test
     File.write(path, rest, mode: "a")
     card.text
     assert_includes read(card), "> Now whole"
+  end
+
+  def test_no_window_of_the_list_shows_a_known_key
+    key = "window-key-0123456789"
+    TLRuby::KeyMask::SHARED.add(key)
+    session("keyed", *talk("Use #{key} for it", "I will not repeat #{key}."),
+            entry("session_info", "n1", "a2", name: "work with #{key}"),
+            entry("message", "c1", "n1", message: { role: "bashExecution", command: "echo #{key}",
+                                                    output: "#{key}\n", exitCode: 0 }),
+            branch: "topic/#{key}")
+    list = browser
+
+    seen = [screen(list), details(list)]
+    press(list, :esc)
+    press(list, "d", :ctrl)
+    seen << screen(list)
+    press(list, :esc)
+    press(list, "r", :ctrl)
+    seen << screen(list)
+    press(list, :esc)
+    transcript(list)
+    seen << whole(list)
+
+    seen.each { |shown| refute_includes shown, "window-key" }
+    assert_includes seen.join, "[redacted]"
   end
 
   def test_the_list_and_transcript_never_touch_the_running_conversation
@@ -794,5 +821,64 @@ class SessionDetailsTest < Minitest::Test
     list.type("banan")
     assert_includes screen(list), "Find: banan"
     assert_nil list.key(@keys.actions("z", %i[ctrl]), nil), "suspending is the program's"
+  end
+end
+
+# The rename window starts with the name as the list shows it, with its keys
+# masked: what it saves is what the user sees and changed.
+class RenameKnownKeyTest < Minitest::Test
+  include TUISession
+  include SessionFiles
+
+  KEY = "sk-ant-rename-window-0123456789"
+  NAME = "work with #{KEY}".freeze
+  CTRL_R = "\x12"
+
+  def with_named_session
+    Dir.mktmpdir("tlruby-rename") do |base|
+      home, project = %w[home project].map { |name| File.join(base, name) }
+      FileUtils.mkdir_p([home, project])
+      folder = TLRuby::Session::Store.folder(home, File.realpath(project))
+      FileUtils.mkdir_p(folder)
+      path = write_session(File.join(folder, "s.jsonl"), header(File.realpath(project), id: "s1"),
+                           said("a1", nil, "user", "hi"), entry("session_info", "n1", "a1", name: NAME))
+      with_screen(env: { "ANTHROPIC_API_KEY" => KEY }, home: home, project: project, rows: 30,
+                  cols: 100) do |screen, _server|
+        ready(screen)
+        ask(screen, "/resume")
+        screen.wait_for("work with [redacted]")
+        yield screen, path
+      end
+    end
+  end
+
+  def names(path) = File.readlines(path).filter_map { |line| JSON.parse(line)["name"] }
+
+  def test_enter_on_the_unchanged_line_saves_nothing
+    with_named_session do |screen, path|
+      before = File.binread(path)
+      screen.type(CTRL_R)
+      screen.wait_for("Rename session")
+      screen.key(:enter)
+      screen.wait_gone("Rename session")
+      # A rename is written before the next key is read.
+      screen.type("zz")
+      screen.wait_for("> zz")
+
+      assert_equal before, File.binread(path)
+      refute_includes screen.text, "rename-window"
+    end
+  end
+
+  def test_a_changed_line_saves_what_it_shows
+    with_named_session do |screen, path|
+      screen.type(CTRL_R)
+      screen.wait_for("Rename session")
+      screen.type(" now")
+      screen.key(:enter)
+      screen.wait_until("the new name was not saved") { names(path).size == 2 }
+
+      assert_equal [NAME, "work with [redacted] now"], names(path)
+    end
   end
 end

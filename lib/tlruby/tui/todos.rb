@@ -35,7 +35,7 @@ module TLRuby
         editor = @window&.picker
         return unless editor.is_a?(TodoEditor)
 
-        found = @keys.actions(name, modifiers)
+        found = @keys.actions(name, modifiers, :list)
         return unwatched { @screen&.suspend } if found.include?("app.suspend")
 
         # One action of the key's, the first the list takes.

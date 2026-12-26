@@ -26,6 +26,14 @@ network use, not that of commands.
 The files tlruby makes there, and the temporary files, are readable by you
 alone.
 
+The files with the full output of long commands are named
+`tlruby-bash-<16 characters>.log` in the temporary folder (`$TMPDIR`, or the
+system's own). When tlruby starts, it removes yours that are older than 7 days.
+A session you continue keeps the files it names for 7 more days. The system may
+remove them sooner: where the temporary folder is kept in memory, they take
+memory and are gone after a restart of the computer. The model is told so when
+it reads a file that is gone.
+
 ## API keys in output
 
 tlruby replaces the keys it knows with `[redacted]` in the output of commands, in
@@ -55,11 +63,18 @@ is uploaded and there is no share link.
   the tools read and printed, pictures too. It does not hold the system prompt.
 - The keys tlruby knows are replaced with `[redacted]`, with the limits above.
   A key that a command in `auth.json` or `models.json` gives is known only once
-  a run has asked for it, so `--export` does not know it.
+  a run has asked for it. `--export` runs no command, so it does not take that
+  key out, and says for which providers.
 - A `.jsonl` file also records the folder the session was in.
 - Only you can read the file.
 
 Read the file before you give it to someone.
+
+## The list of sessions
+
+The list of sessions and its windows show the keys tlruby knows as
+`[redacted]`: names, first and last messages, and the transcript. The session
+file itself is not changed.
 
 ## The error log
 

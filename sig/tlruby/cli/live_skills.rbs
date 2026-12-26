@@ -13,6 +13,7 @@ module TLRuby
       def expand: (String line, taken: ^(String) -> boolish) { (String message) -> void } -> String?
       def skill_manager: (taken: ^(String) -> boolish) -> SkillManager?
       def skills_closed: (SkillManager manager) -> void
+      def reread_templates: () -> Array[String]
       def apply_prompt: () -> void
 
       private

@@ -55,6 +55,7 @@ module TLRuby
       @todo: TLRuby::Agent::TodoGuard?
       @thinking: String?
       @missing: String?
+      @choice: CLI::Choice
       @profile: Profile
       @first_run: CLI::FirstRun?
       @reporter: Reporter?
@@ -73,6 +74,7 @@ module TLRuby
       private
 
       def answer: (Array[LLM::Text] content, TLRuby::Agent::Cancel cancel) -> Messages::payload
+      def retake_key: () -> void
       def profile_of: (CLI::Args args, LLM::Anthropic::_Env env) -> Profile
       def chosen_for: (CLI::Args args, LLM::Anthropic::_Env env, Array[String] tools) -> [CLI::Choice, Config, CLI::chosen, Config::Connection]
       def take_up_skills: (CLI::Choice choice, Config config, CLI::Args args, LLM::Anthropic::_Env env) -> void

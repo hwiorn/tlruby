@@ -20,9 +20,10 @@ module TLRuby
 
       @problems: Array[String]
       @keys: Hash[String, Array[String]]
-      @actions: Hash[String, Array[String]]
+      @actions: Hash[Symbol, Hash[String, Array[String]]]
 
       attr_reader problems: Array[String]
+      attr_reader clash: String?
 
       def self.load: (String home, Config::_Env env, ?folder: String?) -> Keybindings
       def self.platform: (Config::_Env env, ?host: String, ?release: String?) -> Symbol
@@ -41,21 +42,21 @@ module TLRuby
       def hint: () -> String
       def expand_hint: () -> String?
       def keys: (String action) -> Array[String]
-      def actions: (Symbol | String name, Array[Symbol] modifiers) -> Array[String]
+      def actions: (Symbol | String name, Array[Symbol] modifiers, ?Symbol place) -> Array[String]
       def submits_after_backslash?: (Symbol | String name, Array[Symbol] modifiers) -> bool
       def help: () -> Array[String]
 
       private
 
-      def control_byte: (Array[String] held, String base) -> Array[String]?
+      def control_byte: (Hash[String, Array[String]] there, Array[String] held, String base) -> Array[String]?
       def defaults: (Symbol platform) -> Hash[String, Array[String]]
       def hint_of: (String action, String what, ?Integer count) -> String?
       # untyped: parsed JSON of any shape, checked entry by entry here.
-      def take: (Hash[String, untyped] user) -> void
+      def take: (Hash[String, untyped] user) -> Array[String]
       # untyped: parsed JSON of any shape, checked here before it is used.
       def checked: (String action, untyped value) -> Array[String]?
       def refuse: (String problem) -> nil
-      def index: () -> Hash[String, Array[String]]
+      def index: (Claims claims, Symbol place) -> Hash[String, Array[String]]
       def pressed: (Symbol | String name, Array[Symbol] modifiers) -> [String, Array[String]]
     end
   end

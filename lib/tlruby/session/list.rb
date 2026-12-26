@@ -7,6 +7,7 @@
 
 require "shellwords"
 require "time"
+require_relative "../key_mask"
 require_relative "../skill_call"
 require_relative "store"
 
@@ -353,7 +354,7 @@ module TLRuby
       def titled(text)
         return unless text.is_a?(String)
 
-        line = text.scrub("")[0, TITLE_LIMIT * 4].to_s.split.join(" ")[0, TITLE_LIMIT].to_s
+        line = KeyMask::SHARED.excerpt(text.scrub(""), TITLE_LIMIT * 4).split.join(" ")[0, TITLE_LIMIT].to_s
         line unless line.empty?
       end
     end

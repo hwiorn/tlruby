@@ -1,0 +1,53 @@
+module TLRuby
+  module TUI
+    class Keybindings
+      class Claims
+        PLACES: Array[Symbol]
+        NOWHERE: Array[Symbol]
+        LIST_ONLY: Regexp
+        IN_LISTS: Array[String]
+        SEARCH_ONLY: Regexp
+        IN_SEARCH: Array[String]
+        EMPTY_ONLY: Array[String]
+        NOTHING_TO_DO_THERE: Regexp
+        WAYS: Hash[String, String]
+        FIRST: Array[String]
+        SECOND: Regexp
+        SENT: Hash[String, [String, bool]]
+        NAMED_AT_MOST: Integer
+
+        @keys: Hash[String, Array[String]]
+        @mine: Array[String]
+        @gone: Hash[[String, String], Array[Symbol]]
+        @kept: Array[String]
+        @lost: Hash[[String, String], Array[String]]
+
+        def self.list_only?: (String action) -> bool
+
+        attr_reader claimed: Hash[String, Array[String]]
+
+        def initialize: (Hash[String, Array[String]] keys, Hash[String, Array[String]] defaults,
+                         Array[String] mine) -> void
+        def gone?: (String action, String key, Symbol place) -> bool
+        def clash: () -> String?
+
+        private
+
+        def rank: (String action) -> [Integer, Integer]
+        def spelled: (Array[String] keys) -> Array[String]
+        def holds?: (String action, String key) -> bool
+        def where: (String action, String key) -> Array[Symbol]
+        def take: (String winner, String key) -> void
+        def drop: (String action, String key, Array[Symbol] shared) -> void
+        def box_keys: (String action) -> Array[String]
+        def last_way?: (String action, String key) -> bool
+        def unreachable: () -> Array[String]
+        def idle_beside?: (String one, String other) -> bool
+        def places: (String action) -> Array[Symbol]
+        def alike: () -> Array[String]
+        def sent_as: (String key) -> String
+        def listed: (Array[String] names) -> String
+      end
+    end
+  end
+end

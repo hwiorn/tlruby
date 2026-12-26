@@ -161,15 +161,17 @@ module TLRuby
       raise Unreadable, "#{ResourceFiles.clean(file)}: not valid JSON"
     end
 
-    # The whole file is put in place at once, readable by the user alone.
+    # The whole file is put in place at once, readable by the user alone. A
+    # link stays a link, and the file it leads to is the one put in place.
     def replace(file, data)
-      staged = "#{file}.#{SecureRandom.hex(8)}.tmp"
+      target = File.symlink?(file) ? File.realdirpath(file) : file
+      staged = "#{target}.#{SecureRandom.hex(8)}.tmp"
       begin
         File.open(staged, File::WRONLY | File::CREAT | File::EXCL, 0o600) do |out|
           out.write("#{JSON.pretty_generate(data.sort.to_h)}\n")
           out.fsync
         end
-        File.rename(staged, file)
+        File.rename(staged, target)
       ensure
         FileUtils.rm_f(staged)
       end

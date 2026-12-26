@@ -25,9 +25,20 @@ module TLRuby
         path = Session::Export.target(args.messages.first, cwd: Dir.pwd, home: home, id: source.header["id"])
         Session::Export.write(source, path)
         out.puts(Session::Export.advice(path))
+        unmasked(config, out)
         0
       rescue Session::Error => error
         raise Refused, error.message
+      end
+
+      # No key command is run for an export: it may ask for a password, and
+      # nothing was asked of the keys.
+      def self.unmasked(config, out)
+        providers = config.command_keys
+        return if providers.empty?
+
+        out.puts("The keys that a command gives for #{Modes::Print.clean(providers.join(", "))} were not taken " \
+                 "out: --export runs no command. Look for them in the file.")
       end
 
       # What --session would open, only read.
@@ -38,7 +49,7 @@ module TLRuby
         Session::Export.read(path, warnings: err)
       end
 
-      private_class_method :saved
+      private_class_method :saved, :unmasked
     end
   end
 end

@@ -66,7 +66,7 @@ module TLRuby
 
       # What a key does: :close to close the window.
       def key(name, modifiers, typed)
-        found = @keys.actions(name, modifiers)
+        found = @keys.actions(name, modifiers, @conversation.searching? ? :search : :list)
         return close if found.intersect?(CLOSING)
 
         searching = @conversation.searching?
@@ -376,7 +376,7 @@ module TLRuby
         def key(name, modifiers, typed)
           return :handled unless @drawn
 
-          found = @keys.actions(name, modifiers)
+          found = @keys.actions(name, modifiers, :list)
           return :close if found.intersect?(CLOSING)
           return save if found.include?("tui.select.confirm")
 
@@ -461,7 +461,7 @@ module TLRuby
         end
 
         def key(name, modifiers, typed)
-          found = @keys.actions(name, modifiers)
+          found = @keys.actions(name, modifiers, @conversation.searching? ? :search : :list)
           return :quit if @quits && found.intersect?(%w[app.clear app.exit])
           return :handled unless @drawn
           return super if @conversation.searching?
@@ -542,7 +542,7 @@ module TLRuby
       # Every key is the window's while one is open, but the one that suspends.
       def popup_key(name, modifiers)
         @escape.forget
-        return suspend_screen if @keys.actions(name, modifiers).include?("app.suspend")
+        return suspend_screen if @keys.actions(name, modifiers, :list).include?("app.suspend")
 
         window = popup or return
         case window.key(name, modifiers, typed_text(name, modifiers))

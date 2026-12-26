@@ -33,6 +33,33 @@ class LoadTest < Minitest::Test
     assert_equal "loaded #{total} of #{total}", out.lines.last.to_s.chomp, out
   end
 
+  # Loading is not all: what a file that is required alone names when it is
+  # called must be there too.
+  def test_the_errors_of_the_command_line_work_when_required_before_the_rest
+    script = <<~'RUBY'
+      require ARGV.fetch(0) + "/tlruby/cli/errors"
+      require "stringio"
+      said = StringIO.new
+      reporter = TLRuby::CLI.reporter(ENV.to_h, said)
+      TLRuby::CLI.place_log(reporter, ENV.to_h, nil)
+      puts TLRuby::CLI.ended(reporter, RuntimeError.new("refused here"))
+      puts TLRuby::CLI.ended(reporter, ArgumentError.new("a fault here"))
+      reporter.tell("said at the start")
+      TLRuby::CLI.close(reporter)
+      puts said.string
+    RUBY
+    Dir.mktmpdir("tlruby-load") do |home|
+      env = { "BUNDLE_GEMFILE" => File.join(ProjectCopy::ROOT, "Gemfile"), "HOME" => home,
+              "TLRUBY_PROFILE" => nil }
+      out, status = Open3.capture2e(env, RbConfig.ruby, "-rbundler/setup", "-e", script, LIB)
+
+      assert_predicate status, :success?, out
+      assert_includes out, "refused here\n"
+      assert_includes out, "a fault here"
+      assert_includes out, "said at the start"
+    end
+  end
+
   # The screen is up before any request: what only a request needs is loaded
   # with the first one, and is there for it.
   def test_the_screen_loads_without_the_libraries_that_only_a_request_needs
