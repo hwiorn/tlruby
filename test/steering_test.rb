@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "test_helper"
+require "support/git_repo"
 require "json"
 require "stringio"
 require "tlruby"
@@ -539,7 +540,10 @@ class SteeringTest < Minitest::Test
     end
   end
 
-  def git(*args) = assert(system("git", "-C", @dir, "-c", "user.name=t", "-c", "user.email=t@t", *args, out: File::NULL))
+  def git(*args)
+    assert(system("git", "-C", @dir, "-c", "user.name=t", "-c", "user.email=t@t", *GIT_NO_MAINTENANCE, *args,
+                  out: File::NULL))
+  end
 
   # REQ-PROMPT-1: a summary takes the note away with what it replaces.
   def test_after_a_summary_the_facts_of_the_session_are_said_again

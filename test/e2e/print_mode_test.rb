@@ -301,6 +301,24 @@ class PrintModeTest < Minitest::Test
     false
   end
 
+  # A cancelled command is ended in the background, with a moment for it to end
+  # by itself: leaving must not leave one that ignores that.
+  def test_ctrl_c_ends_a_command_that_ignores_term
+    Dir.mktmpdir("tlruby-e2e") do |dir|
+      pids = File.join(dir, "pids")
+      command = "trap '' TERM; echo $$ >> #{pids}; sleep 30 & echo $! >> #{pids}; wait"
+      FakeLLM.run(FakeLLM.reply(FakeLLM.tool_events(["t1", "bash", { command: command }]))) do |url, _server|
+        status, = interrupt_once(url, dir) { File.exist?(pids) && File.read(pids).count("\n") == 2 }
+
+        assert_equal 130, status.exitstatus
+      end
+      started = File.readlines(pids).map(&:to_i)
+      wait_until(2) { started.none? { |pid| there?(pid) } }
+    ensure
+      File.readlines(pids).map(&:to_i).each { |pid| Process.kill(:KILL, pid) if there?(pid) } if File.exist?(pids)
+    end
+  end
+
   def test_ctrl_c_during_a_command_ends_its_whole_process_group
     Dir.mktmpdir("tlruby-e2e") do |dir|
       pids = File.join(dir, "pids")

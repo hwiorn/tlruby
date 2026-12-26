@@ -16,6 +16,20 @@ class GitStateTest < Minitest::Test
 
   def teardown = FileUtils.remove_entry(@root)
 
+  # git tidies a repository in the background after a commit, and the lock it
+  # writes then is in the way of the folder's removal.
+  def test_a_commit_of_the_tests_starts_no_maintenance_in_the_background
+    @repo.start
+    @repo.write("b.txt", "b\n")
+    @repo.git("add", "-A")
+    @repo.env["GIT_TRACE"] = "1"
+
+    traced = @repo.git("commit", "-m", "second")
+
+    assert_match(/trace: built-in: git commit/, traced, "git traced nothing")
+    refute_match(/git (maintenance|gc)\b/, traced)
+  end
+
   def read(at = @repo.dir) = TLRuby::GitState.new(at, env: @repo.env).read
 
   def test_a_clean_tree_has_no_lines_either_way
