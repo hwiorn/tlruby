@@ -417,9 +417,8 @@ class PTYScreen
   end
 
   # The live processes of the session of this terminal, and what they started,
-  # also in sessions of its own, as tlruby starts commands (Linux).
-  def processes
-    running = Dir.glob(File.join("/proc", "[0-9]*", "stat")).filter_map { |path| process(path) }
+  # also in sessions of its own, as tlruby starts commands.
+  def processes(running = running_processes)
     mine, others = running.partition { |one| one[:session] == @pid }
     loop do
       pids = mine.map { |one| one[:pid] }
@@ -427,6 +426,24 @@ class PTYScreen
       break mine if started.empty?
 
       mine += started
+    end
+  end
+
+  def running_processes
+    return listed_by_ps unless File.directory?("/proc/self")
+
+    Dir.glob(File.join("/proc", "[0-9]*", "stat")).filter_map { |path| process(path) }
+  end
+
+  # Where there is no /proc (macOS).
+  def listed_by_ps
+    IO.popen(%w[ps -A -o pid=,ppid=,state=], &:readlines).filter_map do |line|
+      pid, parent, state = line.split
+      next if state.start_with?("Z")
+
+      { pid: Integer(pid), parent: Integer(parent), session: Process.getsid(Integer(pid)) }
+    rescue Errno::ESRCH
+      # It ended after ps listed it.
     end
   end
 

@@ -1,8 +1,8 @@
 # Install
 
-Nothing is published yet: there is no released gem and no npm package. Today you
-build both from a checkout of the source. To run the checkout itself, see the
-[README](../../README.md#install-from-a-checkout).
+tlruby is installed from its releases on GitHub, or built from a checkout of the
+source. It is not on RubyGems.org or the npm registry. To run a checkout without
+installing it, see the [README](../../README.md#install-from-a-checkout).
 
 ## What you need
 
@@ -11,11 +11,65 @@ build both from a checkout of the source. To run the checkout itself, see the
 - A C compiler and `make`, because some of the gems tlruby needs are built on
   your machine. With the Ruby of a Linux distribution you also need its
   development headers (`ruby-dev` or `ruby-devel`).
-- The network, once: the gems tlruby needs come from your RubyGems sources.
+- The network: the gems tlruby needs come from your RubyGems sources.
 - tlruby is developed and tested on Linux. It is not tested on macOS, and it
   does not support Windows.
 
-## With gem
+## From a release
+
+A release on the [releases page](https://github.com/hwiorn/tlruby/releases)
+holds three files: the gem, the npm package with that same gem inside, and
+`SHA256SUMS` with their hashes. Set `V` to a version from that page:
+
+```sh
+V=0.1.0
+release=https://github.com/hwiorn/tlruby/releases/download/v$V
+```
+
+With npm or npx you also need Node 18 or newer. Run tlruby without installing
+it:
+
+```sh
+npx $release/tlruby-$V.tgz
+```
+
+Or install the `tlruby` command:
+
+```sh
+npm install -g $release/tlruby-$V.tgz
+```
+
+With RubyGems, download the file first:
+
+```sh
+curl -LO $release/tlruby-$V.gem
+gem install ./tlruby-$V.gem
+```
+
+### Check the hashes
+
+Download `SHA256SUMS` beside the file, and compare them before you install it:
+
+```sh
+curl -LO $release/tlruby-$V.tgz
+curl -LO $release/SHA256SUMS
+grep tlruby-$V.tgz SHA256SUMS | sha256sum -c
+npm install -g ./tlruby-$V.tgz
+```
+
+The check prints the name of the file and `OK`; do not install a file that fails
+it. For the gem, name `tlruby-$V.gem` instead. On macOS, use `shasum -a 256 -c`
+in place of `sha256sum -c`.
+
+### What npx keeps
+
+npx asks before it downloads a package for the first time. It keeps what it
+installed in its cache, the `_npx` folder below `npm config get cache`. When you
+give the same address again it runs that copy, but it still asks GitHub for the
+file first, so it needs the network. Use `npm install -g` for a command that does
+not. To remove the copies, remove the `_npx` folder.
+
+## Build the gem yourself
 
 In the checkout:
 
@@ -26,13 +80,14 @@ tlruby
 ```
 
 The name of the file carries the version that `gem build` says. The files go to
-your gem folder, which `gem env gemdir` names. To remove them:
+your gem folder, which `gem env gemdir` names. To remove them, however you
+installed the gem:
 
 ```sh
 gem uninstall tlruby
 ```
 
-## With npm or npx
+## Build the npm package yourself
 
 The npm package holds a small launcher and the gem of the same version. It also
 needs Node 18 or newer. Build it in the checkout:
@@ -50,6 +105,10 @@ npm install -g ./tlruby-0.1.0.tgz
 tlruby
 npx -p ./tlruby-0.1.0.tgz tlruby
 ```
+
+`script/release_files` writes all three files of a release into `pkg/release`.
+
+## How the npm package runs
 
 npm runs no script when it installs the package. To remove what npm installed:
 `npm uninstall -g tlruby`.

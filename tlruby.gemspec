@@ -8,6 +8,8 @@ Gem::Specification.new do |spec|
   spec.authors = ["Tim Lee"]
   spec.summary = "A terminal coding agent written in Ruby"
   spec.license = "MIT"
+  spec.homepage = "https://github.com/hwiorn/tlruby"
+  spec.metadata["source_code_uri"] = spec.homepage
   spec.required_ruby_version = ">= 3.3"
   spec.files = Dir["LICENSE", "NOTICE", "README.md", "docs/guide/*.md", "exe/*", "lib/**/*.rb",
                    "lib/tlruby/models/*.json", "lib/tlruby/skills/*/SKILL.md", "sig/**/*.rbs",
