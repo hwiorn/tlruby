@@ -5,7 +5,8 @@ tlruby saves each conversation as it happens, in
 are yours alone to read.
 
 A session file holds what you typed, what the model answered, and what the
-tools read and printed. See [Privacy and security](privacy.md) before you share
+tools read and printed. It also holds the git branch, the to-do list and the
+tool calls in progress. See [Privacy and security](privacy.md) before you share
 one.
 
 ## Go on with a session
@@ -31,6 +32,8 @@ A session that cannot be written stops the run. What waited to be sent goes
 back to the input box, and nothing more is sent until the file takes it.
 
 `--session-dir` or the `sessionDir` setting keeps sessions elsewhere.
+
+Sessions that you imported from Pi can be opened too.
 
 ## The list of sessions
 
@@ -84,23 +87,6 @@ that it may or may not have finished.
 One session is open in one tlruby at a time. A second one says which process has
 it.
 
-## Sessions and Pi
-
-tlruby writes Pi's session format, version 3, and opens Pi's files. This was
-tested with Pi 1.10.0: each continued a session that the other wrote.
-
-tlruby adds records of its own, which hold its to-do list, a wait for a limit,
-tool calls in progress and the like. Its first line also records the git
-branch.
-
-To go on with a Pi session:
-
-- `tlruby --fork <file>` works on a copy. Pi's file stays as it is.
-- `tlruby --session <file>` writes into Pi's file.
-
-Pi does not lock a session. Do not use Pi and tlruby on one file at the same
-time.
-
 ## Save a conversation to a file
 
 | Command | What it does |
@@ -123,7 +109,8 @@ session of this folder. No key and no model are needed.
 - The file holds the current branch only. After `/tree` or `/rewind`, what you
   left behind is not in it.
 - During an answer, what is finished so far is written. The run goes on.
-- An existing file is not replaced. Give another name.
+- An existing file is not replaced. Give another name. Missing folders are not
+  made.
 - Only you can read the file. Nothing is uploaded.
 - The keys tlruby knows are replaced with `[redacted]`. Other secrets stay. Look
   at the file before you give it to anyone. See
@@ -133,5 +120,4 @@ The HTML page is one file that needs no network and runs no script. It follows
 your system's light or dark setting. Long output is folded; click it to open.
 The system prompt is not in the page.
 
-The `.jsonl` file is a session file. `tlruby --session <file>` and
-`pi --session <file>` go on with it.
+The `.jsonl` file is a session file. `tlruby --session <file>` goes on with it.
