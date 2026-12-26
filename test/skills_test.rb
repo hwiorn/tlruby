@@ -708,6 +708,23 @@ class SkillsTest < Minitest::Test
     assert_equal "Skills: 2 (1 offered to the model, #{one} characters in every prompt)", found.listing
   end
 
+  # The count is made without writing the prompt and keeps what it counted: it
+  # has to stay the prompt's own length through every state.
+  def test_the_characters_counted_are_those_of_the_prompt_through_every_state
+    %w[first second third].each { |name| skill(user, name, description: "Reads <#{name}> & \"writes\" 한글.") }
+    found = load
+
+    states = TLRuby::SkillSettings::STATES
+    [states.fetch(1), states.fetch(2), states.fetch(3), states.fetch(0)].each do |state|
+      found.restate(TLRuby::SkillSettings.new(overrides: { "second" => state }))
+
+      assert_equal found.prompt.strip.length, found.prompt_chars, state
+      assert_equal state, found.find("second").state
+    end
+    found.restate(TLRuby::SkillSettings.new(overrides: %w[first second third].to_h { |name| [name, states.last] }))
+    assert_equal ["", 0], [found.prompt, found.prompt_chars]
+  end
+
   def test_two_hundred_skills_load_within_200_milliseconds
     moved = File.join(@dir, "claude-config")
     200.times do |number|

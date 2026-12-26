@@ -76,6 +76,7 @@ module TLRuby
     @settings: SkillSettings
     @origin: Symbol
     @by_name: Hash[String, Skill]
+    @chars: Hash[Skill, Integer]
     @files: Hash[String, bool]
 
     def self.load: (home: String?, cwd: String, trusted: bool, agent_dir: String?, ?builtin: String?, ?settings: SkillSettings, ?user: Integer) -> Skills
@@ -109,6 +110,7 @@ module TLRuby
     def check_name: (String name, String path) -> void
     def block: (Skill skill) -> String
     def entry: (Skill skill) -> Array[String]
+    def framed: (*String entries) -> String
     def escape: (String text) -> String
     def skip: (String path, String reason, ?name: String?) -> void
     def warn_about: (String path, String reason) -> void

@@ -16,6 +16,7 @@ module TLRuby
 
       def self.width: (String cluster) -> Integer
       def self.sum: (Array[String] clusters) -> Integer
+      def self.of: (String text) -> Integer
       def self.at_least: (Integer value, Integer floor) -> Integer
       def self.rows: (Array[String] clusters, Integer wide) -> Array[Range[Integer]]
       def self.fit: (String text, Integer wide) -> String
