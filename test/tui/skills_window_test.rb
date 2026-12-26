@@ -99,6 +99,17 @@ class SkillsWindowTest < Minitest::Test
 
   def answer(yes) = @asked.answer.call(yes)
 
+  def test_what_is_typed_under_a_question_is_searched_and_neither_deletes_nor_switches
+    skill(own, "dropper")
+    found = go_to(window, "dropper")
+
+    assert_predicate found, :takes_text?
+    assert_equal :handled, found.fill("d")
+    assert_equal :handled, found.fill("r")
+    assert_match(/^> dr$/, shown(found).lines.map(&:rstrip).join("\n"))
+    refute_path_exists settings_file
+  end
+
   # What the window that Enter asks for says.
   def read(window) = window.perform("tui.select.confirm").text
 

@@ -285,20 +285,25 @@ module TLRuby
       end
 
       # The conversation to go on with. A call the last run was cut off in is
-      # answered in the file first, and is not run again.
+      # answered in the file first, and is not run again: with the result saved
+      # when it ended, or as interrupted.
       def resume
         found, skipped = Entry.context(branch)
         if skipped.positive?
           notify "warning: left #{skipped} unreadable entr#{skipped == 1 ? "y" : "ies"} out of the conversation"
         end
         calls = Entry.unfinished(found)
-        unless calls.empty?
-          path = branch
-          calls.each { |call| record(Entry.interrupted(call, path)) }
-          noun, verb = calls.size == 1 ? ["tool call", "was"] : ["tool calls", "were"]
-          notify "warning: #{calls.size} #{noun} #{verb} interrupted and #{verb} not run again"
-        end
+        answer_unfinished(calls) unless calls.empty?
         messages
+      end
+
+      # Saves a result as its call ends, so that a kill while others run does not
+      # lose it. Its message is recorded later, in the order of the calls.
+      def keep_result(message)
+        append(Entry.custom(Entry::TOOL_RESULT, { "message" => message.to_h }), keep: false)
+        nil
+      rescue Error => error
+        notify "warning: a tool result was not saved early: #{error.message}"
       end
 
       def record(said)
@@ -387,6 +392,21 @@ module TLRuby
       end
 
       private
+
+      # Records an answer for each of +calls+, in their order.
+      def answer_unfinished(calls)
+        path = branch
+        saved = Entry.saved_results(path)
+        lost = calls.count do |call|
+          kept = saved[call.id]
+          kept ? append(kept) : record(Entry.interrupted(call, path))
+          !kept
+        end
+        return if lost.zero?
+
+        noun, verb = lost == 1 ? ["tool call", "was"] : ["tool calls", "were"]
+        notify "warning: #{lost} #{noun} #{verb} interrupted and #{verb} not run again"
+      end
 
       # +added+ hang one under the other below +leaf+: a branch kept for that
       # leaf, when there were +size+ entries, only grows by them.

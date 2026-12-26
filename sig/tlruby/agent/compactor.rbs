@@ -60,7 +60,7 @@ module TLRuby
       def skipped: (Compaction::Plan plan) -> Compaction::Result
       def asked_until_it_stands: (Compaction::Plan plan, Context context, String reason, Cancel signal, String? instructions,
                                   Array[String] queued, wait? wait) ?{ (Event event) -> void } -> Compaction::Result
-      def add_counts: (LLM::Usage spent, LLM::Usage usage) -> void
+
       def record_failure: (Compaction::Result result, String? instructions) -> void
       def retry_event: (String reason, Context context, Integer attempt, Integer? delay, String? error) -> Event
 

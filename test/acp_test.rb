@@ -425,6 +425,19 @@ class ACPTest < Minitest::Test
     end
   end
 
+  def test_an_editors_session_keeps_each_result_of_several_calls_as_it_ends
+    calls = [["t1", "bash", { command: "echo one" }], ["t2", "bash", { command: "echo two" }]]
+    with_app(tool_reply(*calls), text_reply("done")) do |app, _, work, home|
+      app.initialize!
+      app.response_to(app.prompt(app.new_session(work), "run both"))
+      kept = records(session_files(home).fetch(0)).filter_map do |record|
+        record.dig("data", "message", "toolCallId") if record["customType"] == "tlruby.tool_result"
+      end
+
+      assert_equal %w[t1 t2], kept.sort
+    end
+  end
+
   def test_sends_a_resource_link_to_the_model_as_text
     with_app(text_reply("네")) do |app, server, work|
       client = app.client

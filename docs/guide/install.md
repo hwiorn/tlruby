@@ -12,8 +12,9 @@ installing it, see the [README](../../README.md#install-from-a-checkout).
   your machine. With the Ruby of a Linux distribution you also need its
   development headers (`ruby-dev` or `ruby-devel`).
 - The network: the gems tlruby needs come from your RubyGems sources.
-- tlruby is developed and tested on Linux. It is not tested on macOS, and it
-  does not support Windows.
+- Linux or macOS. tlruby is developed on Linux. Its tests run on Linux with Ruby
+  3.3, 3.4 and 4.0 and on macOS (arm64) with Ruby 4.0, and it was tried on a
+  real Mac. It does not support Windows; see [Windows](windows.md).
 
 ## From a release
 
@@ -121,7 +122,8 @@ npm runs no script when it installs the package. To remove what npm installed:
 
 ### Which Ruby it takes
 
-The launcher takes the first of these that is Ruby 3.3 or newer:
+The launcher takes the first of these that is Ruby 3.3 or newer and older than
+4.2, from which on the ratatui-rb gem has no build yet:
 
 1. The `ruby` of your `PATH`.
 2. The newest one in the folders of mise, rbenv, asdf, chruby and Homebrew. No
@@ -151,6 +153,9 @@ part in it. The commands the model runs get your environment as you had it.
 If the installation fails, for example without the network, the launcher shows
 what `gem` said and leaves nothing half done. Run `tlruby` again.
 
-The launcher removes no older version. To remove the installations, remove the
-folder above. The next run installs again. Your settings, keys and sessions are
-not there.
+When a newer version starts, the launcher removes the installations of older
+versions. It keeps the newest of those, so that you can go back, and the ones a
+running tlruby uses. It removes only folders that hold its mark, so those of a
+launcher from before this stay. Nothing is removed by `--version`. To remove all
+installations, remove the folder above. The next run installs again. Your
+settings, keys and sessions are not there.

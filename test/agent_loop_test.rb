@@ -75,7 +75,7 @@ class AgentLoopTest < Minitest::Test
     require "tlruby/tools/read"
   end
 
-  def with_loop(*replies, tools: [], hooks: [], retrying: true)
+  def with_loop(*replies, tools: [], hooks: [], retrying: true, plugins: [], **options)
     load_loop
     retries = TLRuby::LLM::Retry.new(TLRuby::LLM::Retry::Settings.new(enabled: retrying))
     FakeLLM.run(*replies) do |url, server|
@@ -83,9 +83,9 @@ class AgentLoopTest < Minitest::Test
       begin
         env = { "ANTHROPIC_API_KEY" => "test-key", "ANTHROPIC_BASE_URL" => url }
         [TLRuby::LLM::ClientPlugin.new(env), TLRuby::Tools::Pipeline::Plugin.new,
-         TLRuby::Tools::Read::Plugin.new, ProbePlugin.new(tools, hooks)].each { |plugin| kernel.load(plugin) }
+         TLRuby::Tools::Read::Plugin.new, ProbePlugin.new(tools, hooks), *plugins].each { |plugin| kernel.load(plugin) }
         yield TLRuby::Agent::Loop.new(client: kernel.service("llm"), pipeline: kernel.service("tools"), model: MODEL,
-                                        retries: retries),
+                                        retries: retries, events: kernel.registry.pi, **options),
               server
       ensure
         kernel.plugins.reverse_each { |name| kernel.unload(name) }
@@ -130,6 +130,84 @@ class AgentLoopTest < Minitest::Test
         assert_includes server.requests.last.json.to_s, "비밀번호 아님", "file content never reached the model"
       end
     end
+  end
+
+  # A plugin that hears every message end and changes nothing.
+  class Listening
+    def name = "listening"
+
+    def apply(context) = context.on("message_end") { nil }
+  end
+
+  def texts_of(message) = message.content.map(&:text).join
+
+  # +quick+ answers at once; +slow+ only once +seen+ holds what was handed over
+  # before it ended.
+  def quick_and_slow(kept, seen)
+    slow = Probe.new("slow") do
+      sleep 0.001 until kept.any? { |message| message.tool_name == "quick" }
+      seen.concat(kept)
+      text_result("late")
+    end
+    [slow, Probe.new("quick") { text_result("early") }]
+  end
+
+  def test_each_result_of_a_turn_with_several_calls_is_handed_over_as_it_ends
+    kept = []
+    seen = []
+    delivered = nil
+    with_loop(calls(["t1", "slow", {}], ["t2", "quick", {}], ["t3", "missing", {}]), says("done"),
+              tools: quick_and_slow(kept, seen), keep_result: ->(message) { kept << message }) do |agent, server|
+      events = Timeout.timeout(5) { run_loop(agent) }
+      delivered = events.find { |event| event.type == "turn_end" }.tool_results
+
+      assert_equal %w[t1 t2 t3], answers(server.requests.last).map { |block| block["tool_use_id"] }
+    end
+
+    assert_equal %w[t3 t2], seen.map(&:tool_call_id), "the finished results were not there while one still ran"
+    assert_equal %w[t3 t2 t1], kept.map(&:tool_call_id)
+    assert_equal delivered.map { |message| [message.tool_call_id, texts_of(message), message.is_error] },
+                 kept.sort_by(&:tool_call_id).map { |message| [message.tool_call_id, texts_of(message), message.is_error] }
+  end
+
+  # The advice under a failed result is part of what the model is sent.
+  def test_a_result_handed_over_early_carries_the_advice_it_is_sent_with
+    kept = []
+    bash = Probe.new("bash") { TLRuby::Tools::Result.text("Command timed out after 1 seconds", is_error: true) }
+    quick = Probe.new("quick") { text_result("early") }
+    with_loop(calls(["t1", "bash", {}], ["t2", "quick", {}]), says("done"), tools: [bash, quick],
+              keep_result: ->(message) { kept << message }) do |agent, _|
+      events = run_loop(agent)
+
+      sent = events.find { |event| event.type == "turn_end" }.tool_results.first.content.map(&:text)
+      held = kept.find { |message| message.tool_call_id == "t1" }.content.map(&:text)
+
+      assert_operator held.size, :>, 1, "the result was handed over without its advice"
+      assert_equal sent, held
+    end
+  end
+
+  def test_the_only_result_of_a_turn_is_not_handed_over_early
+    kept = []
+    with_loop(calls(["t1", "quick", {}]), says("done"), tools: [Probe.new("quick") { text_result("early") }],
+              keep_result: ->(message) { kept << message }) do |agent, _|
+      run_loop(agent)
+    end
+
+    assert_empty kept
+  end
+
+  # Such a hook may take a secret out of a result, which must not be written
+  # before it has.
+  def test_no_result_is_handed_over_early_when_a_hook_may_change_messages
+    kept = []
+    with_loop(calls(["t1", "quick", {}], ["t2", "quick", {}]), says("done"),
+              tools: [Probe.new("quick") { text_result("early") }], plugins: [Listening.new],
+              keep_result: ->(message) { kept << message }) do |agent, _|
+      run_loop(agent)
+    end
+
+    assert_empty kept
   end
 
   def test_a_response_without_tool_calls_ends_the_loop

@@ -63,6 +63,21 @@ module TLRuby
       said.gsub(TURNS, "").tr("\u2028\u2029", "  ")
     end
 
+    # +text+ with each control character but a line break and a tab shown by its
+    # number: what such a character starts could hide what stands after it.
+    def self.numbered(text)
+      text.gsub("\r\n", "\n").gsub(/[[:cntrl:]&&[^\n\t]]/) { |found| format("<U+%04X>", found.ord) }
+    end
+
+    # For a row that has to stay short: what .safe would leave out without a
+    # word, a whole terminal sequence or one character, leaves the number of its
+    # first character, with "…" where more went with it.
+    def self.marked(text)
+      text.gsub("\r\n", "\n").gsub(Modes::Print::CONTROL) do |found|
+        format(found.size > 1 ? "<U+%04X…>" : "<U+%04X>", found.ord)
+      end
+    end
+
     # Widths as ratatui counts them, and wrapping by them.
     module Cells
       @widths = {} #: Hash[String, Integer]
@@ -601,7 +616,7 @@ module TLRuby
 
         def title
           @title ||= begin
-            lines = TUI.clean(call).lines(chomp: true)
+            lines = TUI.clean(TUI.marked(CLI.text(call))).lines(chomp: true)
             lines.size > 1 ? "#{lines.first} …" : lines.first.to_s
           end
         end
@@ -617,10 +632,11 @@ module TLRuby
           end
         end
 
-        # The whole call, when the row over the output may have cut it.
+        # The whole call, when the row over the output may have cut it or left
+        # something of it out. Every control character is there by its number.
         def whole_call
-          text = TUI.clean(call).rstrip
-          return [] unless text.include?("\n") || text.length > ROW_CALL
+          text = TUI.clean(TUI.numbered(CLI.text(call))).rstrip
+          return [] if text == title && text.length <= ROW_CALL
 
           whole_lines(text.split("\n").map { |line| [line, :dim] })
         end

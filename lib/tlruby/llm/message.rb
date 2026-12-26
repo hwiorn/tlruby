@@ -113,8 +113,11 @@ module TLRuby
       def to_h = { type: "image", data: @data, mimeType: @mime_type }
     end
 
-    # Token counts, and what they cost where the price of the model is known.
+    # Token counts, and what they cost where the provider or the price of the
+    # model tells.
     class Usage
+      NO_COST = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 }.freeze
+
       # @dynamic input, input=, output, output=, cache_read, cache_read=, cache_write, cache_write=
       # @dynamic cache_write_1h, cache_write_1h=, reasoning, reasoning=
       attr_accessor :input, :output, :cache_read, :cache_write, :cache_write_1h, :reasoning
@@ -122,6 +125,10 @@ module TLRuby
       # In dollars, as Pi records it; nil when the price is not known.
       # @dynamic cost, cost=
       attr_accessor :cost
+
+      # The dollars the provider said it charged, when it did.
+      # @dynamic billed, billed=
+      attr_accessor :billed
 
       # @dynamic estimated, estimated=
       # Set when the provider sent no counts and these are guessed.
@@ -141,10 +148,36 @@ module TLRuby
         end
       end
 
+      # Sets +cost+: what the provider charged, else the listed price of the
+      # tokens by +spec+; with neither it stays unknown. The parts are those of
+      # the listed price, and a charged total is marked, both as in Pi.
+      def price(spec)
+        listed = spec&.cost_of(self)
+        charged = billed
+        self.cost = charged ? (listed || NO_COST).merge(total: charged, totalFromProvider: true) : listed
+      end
+
+      # Adds what another request counted. The charges have a sum only while the
+      # charge of every request that counted anything is known.
+      def add(other)
+        return if other.empty?
+
+        charged = other.billed
+        so_far = billed
+        self.billed = empty? ? charged : so_far && charged && (so_far + charged)
+        self.input += other.input
+        self.output += other.output
+        self.cache_read += other.cache_read
+        self.cache_write += other.cache_write
+      end
+
+      # Whether it holds neither a count nor a charge.
+      def empty? = !billed && [input, output, cache_read, cache_write].all?(&:zero?)
+
       def to_h
         { input: input, output: output, cacheRead: cache_read, cacheWrite: cache_write, cacheWrite1h: cache_write_1h,
           reasoning: reasoning, estimated: estimated, totalTokens: input + output + cache_read + cache_write,
-          cost: cost || { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } }.compact
+          cost: cost || NO_COST }.compact
       end
     end
 

@@ -10,6 +10,7 @@ require "uri"
 require_relative "effort"
 require_relative "http"
 require_relative "message"
+require_relative "openrouter"
 require_relative "sse"
 require_relative "transform"
 
@@ -43,6 +44,7 @@ module TLRuby
         @api_key = api_key.to_s.strip
         @base_url = base_url.chomp("/")
         @uri = URI.parse("#{@base_url}/#{path}")
+        @openrouter = OpenRouter.serves?(@uri)
         @http = http
         @images = images
       end
@@ -205,7 +207,7 @@ module TLRuby
       def status_error(status, body) = "#{status}: #{body}"
 
       def read(response, message, &emit)
-        reply = Reply.new(message, &emit)
+        reply = Reply.new(message, openrouter: @openrouter, &emit)
         each_event(response) { |chunk| reply.chunk(chunk) }
         reply.finish
       end
@@ -348,7 +350,8 @@ module TLRuby
           !key.nil? && detail[key].is_a?(String)
         end
 
-        def initialize(message, &emit)
+        def initialize(message, openrouter: false, &emit)
+          @openrouter = openrouter
           @message = message
           @emit = emit
           @text = nil
@@ -397,6 +400,7 @@ module TLRuby
           read = details["cached_tokens"] || counts["prompt_cache_hit_tokens"] || counts["cached_tokens"] || 0
           write = details["cache_write_tokens"] || 0
           usage = @message.usage
+          usage.billed = (OpenRouter.charged(sent) if @openrouter) || usage.billed
           usage.input = [0, (counts["prompt_tokens"] || 0) - read - write].max
           usage.output = counts["completion_tokens"] || 0
           usage.cache_read = read

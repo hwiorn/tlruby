@@ -99,6 +99,11 @@ module TLRuby
       # @dynamic plain_repeats=
       attr_writer :plain_repeats
 
+      # Set before each key: whether it was already waiting when the one before
+      # it was read.
+      # @dynamic queued=
+      attr_writer :queued
+
       # +clock+ gives seconds that only go forward.
       def initialize(clock:)
         @clock = clock
@@ -107,44 +112,61 @@ module TLRuby
         @plain_repeats = false
         # The action of the last press of Esc or Ctrl+C, and when it came.
         @last = nil #: [String, Float]?
-        # The press that waits for its wait to end.
-        @waiting = nil #: [String, Float]?
+        # The action that waits for its wait to end, when it came, and how many
+        # presses of it wait.
+        @waiting = nil #: [String, Float, Integer]?
         @pressed = nil #: Float?
+        @queued = false
+        # How many presses of one key were read together, and whether the first
+        # of them came HOLD_SECONDS or more after the one before it.
+        @together = 1
+        @apart = true
       end
 
       # Whether the press of +action+, nil for any other key, is to be acted on
       # now. Where a held key comes as presses, one that follows another of its
       # key waits instead, so that a second press is told from a held key: it is
       # dropped when a further one comes within HOLD_SECONDS.
+      #
+      # What is read together says nothing of how far apart it came. Two presses
+      # of a key that waited so are two; more of them are a held key, and so are
+      # any that follow a press that closely.
       def admit(action)
         return true unless @plain_repeats
 
         at = @clock.call
         last = @last
         @last = ([action, at] if action)
-        return true unless action && last && last.first == action
+        before = (last.last if last && last.first == action)
+        if before && @queued
+          @together += 1
+        else
+          @together = 1
+          @apart = !before || at - before >= HOLD_SECONDS
+        end
+        return true unless action && before
 
-        @waiting = ([action, at] if at - last.last >= HOLD_SECONDS)
+        @waiting = waiting_after(action, at, at - before)
         false
       end
 
-      # When the wait of the press that waits ends, or nil.
+      # When the wait of what waits ends, or nil.
       def waits_until
         waiting = @waiting
-        waiting.last + HOLD_SECONDS if waiting
+        waiting[1] + HOLD_SECONDS if waiting
       end
 
-      # Yields for the press that waits, if its wait is over or +now+ says not
-      # to wait any longer. What is pressed in the block counts from when the
-      # key came.
+      # Yields once for each press that waits, if their wait is over or +now+
+      # says not to wait any longer. What is pressed in the block counts from
+      # when the key came.
       def release(now: false)
         waiting = @waiting
-        return unless waiting && (now || @clock.call >= waiting.last + HOLD_SECONDS)
+        return unless waiting && (now || @clock.call >= waiting[1] + HOLD_SECONDS)
 
         @waiting = nil
-        @pressed = waiting.last
+        @pressed = waiting[1]
         begin
-          yield
+          waiting[2].times { yield }
         ensure
           @pressed = nil
         end
@@ -211,6 +233,14 @@ module TLRuby
       end
 
       private
+
+      # What waits once a press of +action+ has come +gap+ seconds after another
+      # of its key.
+      def waiting_after(action, at, gap)
+        return ([action, at, 1] if gap >= HOLD_SECONDS) if @together == 1
+
+        [action, at, @waiting ? 2 : 1] if @together == 2 && @apart
+      end
 
       def pressed_at = @pressed || @clock.call
 

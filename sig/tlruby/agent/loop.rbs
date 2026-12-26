@@ -39,12 +39,14 @@ module TLRuby
       @context_window: Integer?
       @spec: Models::Model?
       @sent: Integer?
+      @summarized: bool
       @on_overflow: (^(LLM::AssistantMessage reply) -> void)?
       @started: Float?
       @run_spent: Usage::Tally
       @open: bool
       @gate: LLM::Limit::Gate?
       @keep_pause: (^(LLM::Pause? pause) -> void)?
+      @keep_result: (^(LLM::ToolResultMessage message) -> void)?
       @model_changes: Integer
       @steered: Integer
       @declined: bool
@@ -80,6 +82,7 @@ module TLRuby
                        ?system_prompt: String?, ?thinking: String?, ?clock: ^() -> Float, ?retries: LLM::Retry,
                        ?context_window: Integer?, ?on_overflow: (^(LLM::AssistantMessage reply) -> void)?, ?spec: Models::Model?,
                        ?gate: LLM::Limit::Gate?, ?keep_pause: (^(LLM::Pause? pause) -> void)?,
+                       ?keep_result: (^(LLM::ToolResultMessage message) -> void)?,
                        ?compactor: Compactor?, ?todo: TodoGuard?, ?events: PiHooks, ?notes: Notes?) -> void
 
       # What the last run added to the conversation.
@@ -120,6 +123,7 @@ module TLRuby
       def make_room: (Tools::_Signal? signal, listener emit) -> String?
       def cancel_of: (Tools::_Signal? signal) -> Cancel
       def adopt: (Compaction::Result result) -> void
+      def say_facts_again: (listener emit) -> void
       def settle_within_window: (Tools::_Signal? signal, listener emit) -> [LLM::AssistantMessage, Verdict?]
       def respond: (LLM::Retry retries, Tools::_Signal? signal, listener emit) -> LLM::AssistantMessage
       # A reply, asked for again while the retry rules allow it, with the
@@ -148,6 +152,8 @@ module TLRuby
       def too_long: (LLM::AssistantMessage reply, String why) -> Verdict
       def add: (LLM::message message, listener emit, ?midway: bool) -> LLM::message
       def answer: (Array[LLM::ToolCall] calls, Tools::_Signal? signal, listener emit) -> Array[Tools::Result]
+      def save_early: (Array[LLM::ToolCall] calls, Integer index,
+                       Array[(Tools::Pipeline::Prepared | Tools::Result)?] finished) -> void
       def refuse: (Array[LLM::ToolCall] calls, listener emit) -> Array[Tools::Result]
       def deliver: (Array[LLM::ToolCall] calls, Array[Tools::Result] results, String? warning,
                     listener emit) -> Array[LLM::ToolResultMessage]

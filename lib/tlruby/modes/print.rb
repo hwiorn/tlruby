@@ -62,6 +62,7 @@ module TLRuby
                                 guard: LLM::PrefixGuard.new(session.last_prefix),
                                 record: ->(verdict) { session.keep_verdict(verdict) }, notice: notice,
                                 keep_pause: ->(pause) { Session::Paused.keep(session, pause) },
+                                keep_result: ->(message) { session.keep_result(message) },
                                 compactor: Agent::Compactor.new(session: session, settings: compaction,
                                                                 reporter: kernel.reporter, events: kernel.registry.pi),
                                 todo: todo, notes: Agent::Notes.new(pipeline: pipeline, todo: todo, session: session),

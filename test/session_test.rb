@@ -401,6 +401,81 @@ class SessionStoreTest < Minitest::Test
 
   # The branch is kept from one call to the next: every way it can change has to
   # show, and what a caller does with the list it was given must not.
+  def interrupted_turn(store, *ids)
+    conversation(store, user("go"), answer(*ids.map { |id| call(id) }, stop: "toolUse"))
+    ids.each { |id| store.tool_started(call(id)) }
+    store
+  end
+
+  def results(messages) = messages.grep(LLM::ToolResultMessage)
+
+  def test_a_result_saved_as_it_ended_answers_its_call_in_a_reopened_session
+    store = interrupted_turn(open_session, "t1", "t2", "t3")
+    store.keep_result(result("t3", "third"))
+    store.keep_result(result("t1", "first", is_error: true))
+    store = reopen(store)
+
+    answered = results(store.resume)
+
+    assert_equal %w[t1 t2 t3], answered.map(&:tool_call_id), "the results are not in the order of the calls"
+    assert_equal ["first", TLRuby::Session::Entry::STARTED, "third"], texts(answered)
+    assert_equal [true, true, false], answered.map(&:is_error)
+    assert_equal "warning: 1 tool call was interrupted and was not run again\n", @warnings.string
+    assert_equal answered.map(&:tool_call_id), results(reopen(store).resume).map(&:tool_call_id)
+  end
+
+  def test_nothing_is_said_of_an_interruption_when_every_result_was_saved
+    store = interrupted_turn(open_session, "t1", "t2")
+    store.keep_result(result("t1", "first"))
+    store.keep_result(result("t2", "second"))
+
+    assert_equal %w[first second], texts(results(reopen(store).resume))
+    assert_empty @warnings.string
+  end
+
+  # Some providers give every turn the same call ids.
+  def test_a_saved_result_of_an_earlier_reply_answers_no_later_call
+    store = interrupted_turn(open_session, "call_0")
+    store.keep_result(result("call_0", "of the first turn"))
+    store.record(result("call_0", "of the first turn"))
+    store.record(answer(call("call_0"), stop: "toolUse"))
+
+    answered = results(reopen(store).resume)
+
+    assert_equal 2, answered.size
+    refute_equal "of the first turn", texts(answered).last
+  end
+
+  def test_a_saved_result_that_cannot_be_read_counts_as_none
+    store = interrupted_turn(open_session, "t1", "t2")
+    kind = TLRuby::Session::Entry::TOOL_RESULT
+    [{}, { "message" => "text" }, { "message" => { "role" => "user", "toolCallId" => "t1", "content" => [] } },
+     { "message" => { "role" => "toolResult", "toolCallId" => "t2", "content" => 7 } }].each do |data|
+      store.append(TLRuby::Session::Entry.custom(kind, data))
+    end
+
+    answered = results(reopen(store).resume)
+
+    assert_equal [TLRuby::Session::Entry::STARTED] * 2, texts(answered)
+  end
+
+  # The turn goes on: the result is recorded as a message when all have ended.
+  def test_a_result_that_cannot_be_saved_early_is_told_and_forgotten
+    outcome = apart do
+      Signal.trap("XFSZ", "IGNORE")
+      warnings = StringIO.new
+      store = interrupted_turn(Store.open(@path, cwd: @dir, warnings: warnings), "t1", "t2")
+      before = store.branch
+      room = Process.getrlimit(:FSIZE).last
+      Process.setrlimit(:FSIZE, RUBY_PLATFORM.include?("darwin") ? 40 : File.size(@path) + 40, room)
+      store.keep_result(result("t1", "x" * 100))
+      Process.setrlimit(:FSIZE, room, room)
+      "#{store.branch == before ? "forgotten" : "kept"}|#{warnings.string}"
+    end
+
+    assert_match(/\Aforgotten\|warning: a tool result was not saved early: cannot save the session to /, outcome)
+  end
+
   def test_the_branch_follows_every_change_of_the_conversation
     store = conversation(open_session, user("one"), answer(LLM::Text.new("1")))
     said = -> { texts(store.messages) }

@@ -23,8 +23,8 @@ tlruby
 how to check one, and how npx keeps what it downloaded.
 
 This package holds a small launcher and the tlruby gem. It needs Ruby 3.3 or
-newer on your computer, a C compiler and make. It does not install Ruby, and npm
-runs no script when it installs the package.
+newer, older than 4.2, on your computer, a C compiler and make. It does not
+install Ruby, and npm runs no script when it installs the package.
 
 On the first run the launcher says what it installs and where, and installs the
 gem and the gems that one needs into a folder of its own:
@@ -34,12 +34,15 @@ gem and the gems that one needs into a folder of its own:
 - anywhere `XDG_DATA_HOME` is set: `tlruby/npm` below it
 
 Your own gem folder and the Gemfile of your project are not touched. Later runs
-start at once. Remove the folder above to remove the installations.
+start at once. After a newer version, the launcher removes the installations of
+older ones, but the newest of those. Remove the folder above to remove them all.
 
 To choose the Ruby, set `TLRUBY_RUBY` to the full path of its `ruby`.
 
-tlruby is developed and tested on Linux. It is not tested on macOS, and it does
-not support Windows.
+tlruby is developed on Linux. Its tests run on Linux with Ruby 3.3, 3.4 and 4.0
+and on macOS (arm64) with Ruby 4.0, and it was tried on a real Mac. It does not
+support Windows; [what is known about
+Windows](https://github.com/hwiorn/tlruby/blob/main/docs/guide/windows.md).
 
 tlruby includes code adapted from other projects; see `NOTICE`. It is under the
 MIT licence; see `LICENSE`.

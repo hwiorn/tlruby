@@ -318,9 +318,10 @@ class EscTest < Minitest::Test
 
   # A press of +action+ that reaches App +after+ seconds: what is acted on at
   # once or once its wait is over is put in @acted.
-  def hit(action, after:)
+  def hit(action, after:, queued: false)
     @clock.pass(after)
     @escape.release { @acted << @waited }
+    @escape.queued = queued
     @acted << action if @escape.admit(action)
     @waited = action
   end
@@ -360,6 +361,58 @@ class EscTest < Minitest::Test
     wait(1.0)
 
     assert_equal ["app.clear"], @acted, "a held key was taken for two presses"
+  end
+
+  # What waited while tlruby was busy is read all at once: +queued+ is every
+  # press of it but the first.
+  def test_two_presses_that_queued_are_two
+    plain
+    hit("app.clear", after: 1.0)
+    hit("app.clear", after: 0, queued: true)
+    wait(0.1)
+
+    assert_equal %w[app.clear app.clear], @acted
+  end
+
+  def test_two_presses_that_queued_after_an_older_one_are_both_counted
+    plain
+    hit("app.clear", after: 0.1)
+    hit("app.clear", after: 5.0)
+    hit("app.clear", after: 0, queued: true)
+    wait(0.1)
+
+    assert_equal ["app.clear"] * 3, @acted
+  end
+
+  def test_a_held_key_that_queued_is_one_press
+    plain
+    hit("app.clear", after: 1.0)
+    10.times { hit("app.clear", after: 0, queued: true) }
+    wait(0.1)
+
+    assert_equal ["app.clear"], @acted
+  end
+
+  def test_two_queued_presses_of_a_key_that_is_still_held_are_one
+    plain
+    hit("app.clear", after: 1.0)
+    hit("app.clear", after: 0, queued: true)
+    hit("app.clear", after: 0.033)
+    wait(0.1)
+
+    assert_equal ["app.clear"], @acted
+  end
+
+  def test_repeats_that_queued_in_the_middle_of_a_held_key_are_no_press
+    plain
+    hit("app.clear", after: 1.0)
+    hit("app.clear", after: 0.5)
+    hit("app.clear", after: 0.033)
+    hit("app.clear", after: 0.04)
+    hit("app.clear", after: 0, queued: true)
+    wait(0.1)
+
+    assert_equal ["app.clear"], @acted
   end
 
   def test_another_action_is_not_a_repeat
@@ -694,6 +747,17 @@ class EscScreenTest < Minitest::Test
 
     assert_empty quits
     clocked.advance(0.002)
+
+    assert_equal [0], quits
+  end
+
+  def test_two_ctrl_cs_of_a_plain_terminal_that_queued_quit
+    clocked, quits = plain_screen
+    type(clocked, "draft")
+    ctrl_c(clocked)
+    clocked.app.instance_variable_get(:@escape).queued = true
+    ctrl_c(clocked)
+    clocked.advance(0.101)
 
     assert_equal [0], quits
   end

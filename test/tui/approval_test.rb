@@ -4,6 +4,8 @@ require_relative "../test_helper"
 require "tlruby"
 require "tlruby/tui/app"
 require_relative "../support/clocked_app"
+require_relative "../support/images"
+require "async"
 
 # The question that approves a call. It comes while the user may be typing:
 # nothing typed then answers it, and nothing typed is lost.
@@ -162,6 +164,116 @@ class ApprovalTest < Minitest::Test
     press(:backspace)
 
     assert_equal ["a"], box
+  end
+
+  # A list in the place of the input box, as /model opens it.
+  def open_list(picker)
+    @chosen = []
+    @clocked.app.send(:choose, picker) { |value| @chosen << value }
+    @clocked.draw
+  end
+
+  def fruit(search: true)
+    items = %w[apple banana berry].map do |name|
+      TLRuby::TUI::Picker::Item.new(value: name, title: name, key: name[0])
+    end
+    TLRuby::TUI::Picker.new(items, heading: "Fruit", search: search)
+  end
+
+  def refuse
+    settle
+    press(:esc)
+    answer
+    @clocked.draw
+  end
+
+  def test_keys_typed_over_a_list_under_the_window_go_into_its_search
+    open_list(fruit)
+    ask
+    type("bex")
+    press(:backspace)
+
+    assert_open
+    refuse
+
+    assert_includes screen, "> be"
+    refute_includes screen, "> bex"
+    refute_includes screen, "apple"
+    assert_empty @chosen
+    press(:esc)
+
+    assert_equal [""], box
+  end
+
+  def test_pasted_text_over_a_list_under_the_window_goes_into_its_search
+    open_list(fruit)
+    ask
+    @clocked.app.handle({ type: :paste, text: "bana" })
+    refuse
+
+    assert_includes screen, "> bana"
+    assert_empty @chosen
+  end
+
+  # A list that only answers to keys has no search: what was typed for the box
+  # chooses nothing in it and waits there.
+  def test_text_over_a_list_without_a_search_goes_to_the_box_and_chooses_nothing
+    open_list(fruit(search: false))
+    ask
+    type("ab")
+    @clocked.app.handle({ type: :paste, text: "a" })
+    refuse
+
+    assert_empty @chosen
+    press(:esc)
+
+    assert_equal ["aba"], box
+  end
+
+  def test_text_over_the_todo_list_runs_none_of_its_commands_and_goes_to_the_box
+    open_list(TLRuby::TUI::TodoEditor.new(TLRuby::Todo::Board.new))
+    ask
+    type("add")
+    refuse
+    press(:esc)
+
+    assert_equal ["add"], box
+  end
+
+  def test_text_over_a_todo_item_being_written_goes_on_in_its_line
+    open_list(TLRuby::TUI::TodoEditor.new(TLRuby::Todo::Board.new))
+    type("a")
+    ask
+    type("milk")
+    refuse
+
+    assert_includes screen, "milk"
+    press(:esc)
+    press(:esc)
+
+    assert_equal [""], box
+  end
+
+  # What a clipboard holds that has a picture in it.
+  class PictureClipboard
+    include TestImages
+
+    def read(signal: nil) = TLRuby::Clipboard::Picture.new(png(2, 2), "image/png")
+  end
+
+  def test_ctrl_v_over_the_window_attaches_the_picture_to_the_box
+    @clocked = ClockedApp.new(cols: 80, rows: 24, clipboard: PictureClipboard.new)
+    @clocked.app.instance_variable_set(:@cancel, @cancel)
+    @clocked.draw
+    Async do |task|
+      @clocked.app.instance_variable_set(:@task, task)
+      ask
+      press("v", :ctrl)
+    end
+    @clocked.draw
+
+    assert_open
+    assert_match(/\A\[image #1[^\]]*\]/, box.first)
   end
 
   def test_a_long_command_is_there_whole_and_scrolls

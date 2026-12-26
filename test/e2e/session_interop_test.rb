@@ -2,6 +2,8 @@
 
 require "test_helper"
 require "support/session_files"
+require "tlruby/llm/message"
+require "tlruby/session/store"
 
 # The original Pi and the real exe/tlruby take turns on one session file. Pi
 # runs with a temporary HOME and config folder, offline, against the fake
@@ -104,6 +106,41 @@ class SessionInteropTest < Minitest::Test
     entries = records(path).drop(1)
     assert_equal entries.size, File.readlines(path).size - 1, "every line should be an entry"
     assert_equal [nil, *entries.map { |entry| entry["id"] }[0...-1]], entries.map { |entry| entry["parentId"] }
+  end
+
+  # A session file as a kill leaves it while the second of two calls runs.
+  def killed_in_a_turn(path)
+    store = TLRuby::Session::Store.open(path, cwd: @project, warnings: StringIO.new)
+    calls = %w[toolu_1 toolu_2].map { |id| TLRuby::LLM::ToolCall.new(id: id, name: "read", arguments: {}) }
+    store.start(provider: "anthropic", model: "claude-opus-5-5")
+    store.record(TLRuby::LLM::UserMessage.new(content: [TLRuby::LLM::Text.new("read both")]))
+    store.record(TLRuby::LLM::AssistantMessage.new(model: "claude-opus-5-5", content: calls, stop_reason: "toolUse",
+                                                   provider: "anthropic", api: "anthropic-messages"))
+    calls.each { |call| store.tool_started(call) }
+    store.keep_result(TLRuby::LLM::ToolResultMessage.new(tool_call_id: "toolu_1", tool_name: "read",
+                                                         content: [TLRuby::LLM::Text.new("kept as it ended")]))
+    store.close
+  end
+
+  def answered_ids(request) = sent(request, "tool_result").map { |block| block["tool_use_id"] }
+
+  def test_pi_opens_a_session_with_results_tlruby_saved_early
+    path = File.join(@project, "killed.jsonl")
+    untouched = File.join(@project, "untouched.jsonl")
+    killed_in_a_turn(path)
+    FileUtils.cp(path, untouched)
+    replies = %w[pi tlruby again].map { |word| FakeLLM.reply(FakeLLM.text_events(word)) }
+    FakeLLM.run(*replies) do |url, server|
+      assert_equal "pi\n", pi(url, "--session", untouched, "-p", "go on")
+      assert_equal %w[toolu_1 toolu_2], answered_ids(server.requests.last)
+
+      out, _, status = tlruby(url, @home, "-p", "go on", "--session", path, chdir: @project)
+
+      assert_equal ["tlruby\n", 0], [out, status.exitstatus]
+      assert_equal "again\n", pi(url, "--session", path, "-p", "and now?")
+      assert_equal %w[toolu_1 toolu_2], answered_ids(server.requests.last)
+      assert_includes sent(server.requests.last, "tool_result").first.to_s, "kept as it ended"
+    end
   end
 
   def test_pi_continues_a_session_tlruby_wrote

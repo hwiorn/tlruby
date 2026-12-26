@@ -93,6 +93,12 @@ answer and no known price. `modelOverrides` changes a listed model. `headers` an
 `cacheWrite`. Give zeros for a model that costs nothing. Without `cost` the price
 is unknown: the status area shows none and `/usage` says `cost unknown`.
 
+A provider whose address is at `openrouter.ai` needs no `cost`: OpenRouter says
+in each answer what it charged, and tlruby shows that, also for a model that has
+a listed price. With your own key at the upstream provider, what that one charges
+is added. The fee for buying OpenRouter credits is in neither number. With
+`"api": "anthropic-messages"` this is not read.
+
 For the two built-in providers, `OPENAI_BASE_URL`, `ANTHROPIC_BASE_URL` and
 `OPENAI_API` do the same from the environment. An address in `models.json` wins.
 
