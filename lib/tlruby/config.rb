@@ -321,6 +321,14 @@ module TLRuby
       Connection.new(base_url: url, api: api.to_s, key: key, key_source: source, official: url.chomp("/") == official)
     end
 
+    # The providers with a key that a command gives: it is known only once the
+    # command has run, so it cannot be taken out of anything before that.
+    def command_keys
+      (@keys.keys | @providers.keys).select do |provider|
+        [@keys[provider], @providers.dig(provider, "apiKey")].any? { |value| value.to_s.start_with?("!") }
+      end
+    end
+
     # Whether there is a key for +provider+. No key command is run to find out.
     def key?(provider, api_key: nil)
       return true if present(api_key) || environment(KEY_VARIABLES[provider])

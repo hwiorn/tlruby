@@ -225,7 +225,7 @@ module TLRuby
 
       def self.reason(error) = SystemCallError.new(nil, error.errno).message
 
-      private_class_method :skipped, :free!, :said?, :jsonl, :from_elsewhere, :mask, :masked, :hidden, :apart,
+      private_class_method :skipped, :free!, :said?, :jsonl, :from_elsewhere, :masked, :hidden, :apart,
                            :place, :claim, :taken, :shown, :reason
     end
   end

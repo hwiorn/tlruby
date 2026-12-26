@@ -101,6 +101,13 @@ after the file. A file review.md gives the command `/review`, and
 `/prompt:review` calls it too. Words after the command fill the template's
 arguments.
 
+The text of a template is read when you call it, so a change applies at once.
+Open `/skills` to take up a file that was added or removed, or a new
+description; this works with `-ns` too. tlruby then names the files it could not
+read. Skills and templates of a project that appear while tlruby runs are used
+only in a folder you have trusted: where you were never asked, tlruby says that
+they are not used, and you start it again to be asked.
+
 ## Names that clash
 
 A built-in command, a prompt template and a skill can have one name. `/<name>`
@@ -122,7 +129,7 @@ other built-in command: today `/tree`, `/thinking`, `/export`, `/copy`,
 `/tlruby:<name>`, with the same arguments, and tlruby says which file took the
 name. `/tlruby:<name>` works for every built-in command, also when nothing
 replaced it. Keys always do the built-in action. Switch the skill off in
-`/skills`, or take the template away and start again, to give the name back.
+`/skills`, or take the template away and open `/skills`, to give the name back.
 `-ns` and `-np` give the names back too.
 
 `/prompt:<name>` always calls the template and `/skill:<name>` the skill. The

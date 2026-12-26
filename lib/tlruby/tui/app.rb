@@ -234,7 +234,7 @@ module TLRuby
         @model = TUI.clean(model)
         @folder = TUI.clean(home && !home.empty? && "#{cwd}/".start_with?("#{home}/") ? "~#{cwd.delete_prefix(home)}" : cwd)
         @transcript.said(:dim, "tlruby #{VERSION} · #{keys.hint}")
-        keys.problems.each { |problem| notice(problem) }
+        [*keys.problems, keys.clash].compact.each { |problem| notice(problem) }
         plug_in
       end
 
@@ -637,7 +637,7 @@ module TLRuby
       # Whether the key was for the conversation: scrolling, its search,
       # copying.
       def conversed(name, modifiers, typed)
-        request = @conversation.key(@keys.actions(name, modifiers), typed) or return false
+        request = @conversation.key(@keys.actions(name, modifiers, key_place), typed) or return false
         take(request, COPIED)
         true
       end
@@ -683,11 +683,20 @@ module TLRuby
       end
 
       # The first action of the key that does something now.
-      def bound(name, modifiers)
+      def bound(name, modifiers, place = key_place)
         # Those of the conversation were offered to it, and mean nothing here.
-        found = @keys.actions(name, modifiers) - Conversation::ACTIONS
+        found = @keys.actions(name, modifiers, place) - Conversation::ACTIONS
         found -= EMPTY_ONLY unless @editor.empty?
-        found.first
+        # A key of a list alone does nothing here, whoever set it.
+        found.find { |action| !Keybindings::Claims.list_only?(action) } || found.first
+      end
+
+      # Where a key is read now, for the keys that keybindings.json gives one of
+      # the places alone.
+      def key_place
+        return :list if popup || @window
+
+        @conversation.searching? ? :search : :box
       end
 
       def paste(text)
@@ -1015,7 +1024,7 @@ module TLRuby
       def send_off(marked)
         agent = @agent or return
         # Without a key the message stays where it was typed.
-        return @editor.replace(marked) unless sendable?
+        return @editor.replace(marked) unless sendable?(again: true)
 
         @history.add(marked)
         content = content_of(marked) or return

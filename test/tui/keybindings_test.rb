@@ -4,6 +4,10 @@ require "test_helper"
 require "tlruby"
 require "tlruby/tui/keybindings"
 require "support/input_box"
+require "support/clocked_app"
+require "support/session_files"
+require "support/tui_session"
+require "tlruby/session/store"
 
 # The default keys are Pi's (packages/tui/src/keybindings.ts and
 # packages/coding-agent/src/core/keybindings.ts at 9d2e941), MIT License,
@@ -60,7 +64,9 @@ class KeybindingsTest < Minitest::Test
   end
 
   def test_reads_a_shifted_letter_and_the_names_of_special_keys
-    keys = keybindings("tui.editor.undo" => %w[shift+l ctrl+space shift+tab esc return f5 super+k])
+    # Esc is taken only where another key still stops a run.
+    keys = keybindings("tui.editor.undo" => %w[shift+l ctrl+space shift+tab esc return f5 super+k],
+                       "app.interrupt" => "f2")
     [["L", %i[shift]], [" ", %i[ctrl]], [:back_tab, %i[shift]], [:esc, []], [:enter, []], [:f5, []],
      ["k", %i[super]]].each do |name, modifiers|
       assert_includes keys.actions(name, modifiers), "tui.editor.undo", "#{modifiers.inspect} #{name.inspect}"
@@ -438,5 +444,200 @@ class WindowsKeybindingsTest < Minitest::Test
 
     assert_match(/ctrl\+f/, listed)
     refute_match(/ctrl\+shift\+f/, listed)
+  end
+end
+
+# Two actions on one key: the user's key beats a default, and what cannot be
+# had is said at the start.
+class KeyClashTest < Minitest::Test
+  include TUISession
+  include SessionFiles
+
+  DEFAULTS = KeybindingsTest::DEFAULTS
+
+  def keybindings(user = {}) = TLRuby::TUI::Keybindings.new(user)
+
+  def test_a_users_key_beats_the_default_of_another_action
+    keys = keybindings("tui.editor.undo" => "ctrl+x")
+
+    assert_equal ["tui.editor.undo"], keys.actions("x", %i[ctrl])
+    assert_empty keys.keys("app.message.copy")
+    assert_includes keys.help.join("\n"), "ctrl+x undo"
+    refute_match(/copy/i, keys.help.join("\n"))
+    assert_nil keys.clash
+  end
+
+  # A key of the conversation is offered it before the box, so it must go.
+  def test_the_box_is_given_the_key_the_conversation_had
+    screen = ClockedApp.new(keys: keybindings("tui.editor.undo" => "ctrl+x"))
+    screen.draw
+
+    screen.app.handle({ type: :key, key: "a", modifiers: [], kind: :press })
+    screen.app.handle({ type: :key, key: "x", modifiers: [:ctrl], kind: :press })
+    screen.settle
+
+    refute_includes screen.lines.join("\n"), "No agent messages"
+    assert_empty screen.app.instance_variable_get(:@editor).text
+  end
+
+  def test_a_key_stays_where_the_users_action_is_never_read
+    keys = keybindings("app.todo.toggle" => "ctrl+e")
+
+    assert_equal ["app.todo.toggle"], keys.actions("e", %i[ctrl]) - ["app.session.expand"]
+    assert_includes keys.actions("e", %i[ctrl], :list), "tui.editor.cursorLineEnd"
+    assert_includes keys.actions("e", %i[ctrl], :list), "app.session.expand"
+    assert_equal %w[ctrl+e], keys.keys("app.session.expand")
+    assert_equal %w[end ctrl+e], keys.keys("tui.editor.cursorLineEnd")
+    assert_nil keys.clash
+  end
+
+  def test_a_key_given_to_a_list_is_not_taken_from_the_box
+    keys = keybindings("app.session.delete" => "ctrl+c")
+
+    assert_equal "app.clear", ClockedApp.new(keys: keys).app.send(:bound, "c", [:ctrl])
+    assert_includes keys.actions("c", %i[ctrl], :search), "app.clear"
+    assert_equal ["app.session.delete"], keys.actions("c", %i[ctrl], :list)
+    assert_equal %w[ctrl+c], keys.keys("app.clear")
+    assert_nil keys.clash
+  end
+
+  def test_a_key_given_to_the_box_keeps_its_meaning_in_lists
+    keys = keybindings("app.model.select" => "enter", "tui.editor.deleteToLineEnd" => "ctrl+r")
+
+    assert_includes keys.actions(:enter, [], :list), "tui.select.confirm"
+    refute_includes keys.actions(:enter, []), "tui.input.submit"
+    assert_includes keys.actions("r", %i[ctrl], :list), "app.session.rename"
+    assert_equal "tui.editor.deleteToLineEnd", ClockedApp.new(keys: keys).app.send(:bound, "r", [:ctrl])
+  end
+
+  def test_the_last_key_that_stops_a_run_is_not_taken
+    keys = keybindings("app.model.select" => "escape")
+
+    assert_equal "app.interrupt", keys.actions(:esc, []).first
+    assert_equal %w[escape], keys.keys("app.interrupt")
+    refute_includes keys.actions(:esc, []), "app.model.select"
+    assert_equal "keybindings.json: escape stays app.interrupt, not app.model.select: the file leaves no other " \
+                 "key to stop a run", keys.clash
+  end
+
+  def test_the_last_key_that_quits_is_not_taken
+    keys = keybindings("app.model.select" => "ctrl+c", "app.todo.toggle" => "ctrl+d")
+    left = keys.actions("c", %i[ctrl]) | keys.actions("d", %i[ctrl])
+
+    assert(left.include?("app.clear") || left.include?("app.exit"), left.inspect)
+    assert_match(/ stays app\.(clear|exit), not app\.[a-z.A-Z]+: the file leaves no other key to quit/, keys.clash)
+  end
+
+  # An empty list turns an action off (REQ-TUI-5): that is kept, and said.
+  def test_keys_turned_off_that_leave_no_way_to_stop_or_quit_are_said
+    keys = keybindings("app.interrupt" => [], "app.clear" => [], "app.exit" => [])
+
+    assert_empty keys.keys("app.interrupt")
+    assert_includes keys.clash, "no key stops a run"
+    assert_includes keys.clash, "no key quits; /quit does"
+    assert_nil keybindings("app.clear" => [], "app.interrupt" => "f2").clash
+  end
+
+  # ctrl+r renames in the list of sessions and searches the history in the box.
+  def test_a_key_of_a_list_takes_it_from_other_lists_alone
+    keys = keybindings("app.session.delete" => "ctrl+r")
+
+    assert_empty keys.keys("app.session.rename")
+    assert_equal %w[ctrl+r], keys.keys("app.history.search")
+    assert_equal "app.history.search", ClockedApp.new(keys: keys).app.send(:bound, "r", [:ctrl])
+    assert_includes keys.actions("r", %i[ctrl], :list), "app.session.delete"
+  end
+
+  # The running program routes the key by what is open.
+  def test_a_list_and_the_box_each_do_what_the_file_says_with_one_key
+    ScreenFolder.make do |base|
+      home, project = %w[home project].map { |name| File.join(base, name) }
+      agent = File.join(home, ".tlruby", "agent")
+      FileUtils.mkdir_p([agent, project])
+      File.write(File.join(agent, "keybindings.json"), JSON.generate("app.session.delete" => "ctrl+c"))
+      folder = TLRuby::Session::Store.folder(home, File.realpath(project))
+      FileUtils.mkdir_p(folder)
+      write_session(File.join(folder, "s.jsonl"), header(File.realpath(project), id: "s1"),
+                    said("a1", nil, "user", "an old talk"))
+      with_screen(home: home, project: project, rows: 30, cols: 100) do |screen, _server|
+        ready(screen)
+        screen.type("a draft")
+        screen.key(:ctrl_c)
+        screen.wait_until("the box was not cleared") { !screen.input_lines.join.include?("a draft") }
+        ask(screen, "/resume")
+        screen.wait_for("an old talk")
+        screen.key(:ctrl_c)
+        screen.wait_for("Delete", "the list did not ask about deleting")
+      end
+    end
+  end
+
+  def test_quitting_an_empty_box_and_deleting_in_a_full_one_share_a_key
+    keys = keybindings("tui.editor.deleteWordForward" => "ctrl+d")
+
+    assert_equal %w[ctrl+d], keys.keys("app.exit")
+    assert_equal %w[app.exit tui.editor.deleteWordForward], keys.actions("d", %i[ctrl]).first(2)
+    assert_nil keys.clash
+  end
+
+  def test_keys_written_as_the_defaults_take_nothing_away
+    keys = keybindings(DEFAULTS)
+
+    assert_equal DEFAULTS, DEFAULTS.keys.to_h { |action| [action, keys.keys(action)] }
+    assert_equal %w[ctrl+x], keys.keys("app.message.copy")
+    assert_nil keys.clash
+  end
+
+  def test_two_keys_of_the_users_on_one_key_are_said_in_one_line
+    keys = keybindings("tui.editor.undo" => "ctrl+q", "tui.editor.yank" => "ctrl+q", "app.interrupt" => "f2",
+                       "app.tools.expand" => "f2")
+
+    assert_equal "keybindings.json: f2 is app.interrupt, not app.tools.expand; " \
+                 "ctrl+q is tui.editor.undo, not tui.editor.yank", keys.clash
+    assert_equal ["tui.editor.undo"], keys.actions("q", %i[ctrl])
+    assert_empty keys.keys("tui.editor.yank")
+    assert_empty keys.keys("app.tools.expand")
+    assert_empty keys.problems
+  end
+
+  # Without the enhanced keyboard a terminal cannot tell these apart.
+  def test_keys_a_terminal_sends_alike_are_said
+    { "ctrl+-" => ["ctrl+7", "tui.editor.undo"], "ctrl+i" => ["tab", "tui.input.tab"],
+      "ctrl+m" => ["enter", "tui.input.submit"], "ctrl+[" => ["escape", "app.interrupt"],
+      "ctrl+h" => ["backspace", "tui.editor.deleteCharBackward"],
+      "ctrl+shift+c" => ["ctrl+c", "app.clear"] }.each do |key, (other, action)|
+      clash = keybindings("app.model.select" => key).clash.to_s
+
+      assert_match(/\Akeybindings\.json: some terminals send #{Regexp.escape(key)} as /, clash, key)
+      assert_includes clash, "as #{other} (#{action}", key
+    end
+  end
+
+  def test_an_action_tlruby_does_not_have_yet_takes_no_key
+    keys = keybindings("app.thinking.cycle" => "ctrl+x")
+
+    assert_equal %w[ctrl+x], keys.keys("app.message.copy")
+    assert_nil keys.clash
+  end
+
+  def test_the_clash_is_one_short_line_however_many_there_are
+    names = TLRuby::TUI::Keybindings::DEFAULTS.keys
+    clash = keybindings(names.to_h { |name| [name, %w[ctrl+o f5]] }).clash
+
+    assert_operator clash.length, :<, 400, clash
+    refute_includes clash, "\n"
+    assert_match(/ and \d+ more/, clash)
+  end
+
+  def test_the_start_says_the_clash_and_the_list_of_keys_shows_what_holds
+    keys = keybindings("tui.editor.undo" => "ctrl+q", "tui.editor.yank" => "ctrl+q")
+    screen = ClockedApp.new(cols: 100, keys: keys)
+    screen.draw
+
+    assert_includes screen.lines.join("\n"), "keybindings.json: ctrl+q is tui.editor.undo, not tui.editor.yank"
+    listed = keys.help.join("\n")
+    assert_includes listed, "ctrl+q undo"
+    refute_includes listed, "ctrl+q Put back"
+    assert_empty keys.keys("tui.editor.yank")
   end
 end

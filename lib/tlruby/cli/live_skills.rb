@@ -27,6 +27,8 @@ module TLRuby
 
       def skill_manager(taken:) = Fiber.blocking { @resources.manager(taken: taken) }
 
+      def reread_templates = Fiber.blocking { @resources.reread_templates }
+
       # Takes up what /skills left. The model is told of another list with the
       # next message, by #apply_prompt.
       def skills_closed(manager)

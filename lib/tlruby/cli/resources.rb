@@ -28,6 +28,9 @@ module TLRuby
         @question = nil #: String?
         @skills = Skills.new
         @templates = PromptTemplates.new
+        # Whether the user was asked about the project's files, or had said yes.
+        @agreed = false
+        @said = [] #: Array[String]
       end
 
       # Reads both and returns what is to be said. A project that was not decided
@@ -66,7 +69,7 @@ module TLRuby
       rescue Skills::Off => error
         yield error.message
         nil
-      rescue Skills::Unreadable => error
+      rescue Skills::Unreadable, ResourceFiles::Invalid => error
         yield error.message
         line
       end
@@ -80,14 +83,54 @@ module TLRuby
       def manager(taken:)
         agent_dir = @agent_dir or return
         require_relative "../skill_manager"
-        SkillManager.new(home: @home, cwd: @cwd, trusted: @trusted, env: @env, agent_dir: agent_dir,
+        SkillManager.new(home: @home, cwd: @cwd, trusted: consent.first, env: @env, agent_dir: agent_dir,
                          project_settings: @config.project_skill_settings, taken: taken, builtin: Skills::BUILTIN)
       end
 
       # The skills as /skills left them.
       def adopt(skills) = @skills = skills
 
+      # Reads the prompt templates again, as when /skills is opened, and returns
+      # what was not said yet of them, or of why the project's skills and
+      # templates are left out. What the user answered about the folder holds.
+      def reread_templates
+        yes, wrong = consent
+        @trusted ||= yes
+        unless @args.no_prompt_templates?
+          @templates = PromptTemplates.load(cwd: @cwd, trusted: yes, agent_dir: @agent_dir)
+          wrong += warnings(@templates.skipped)
+        end
+        new = wrong - @said
+        @said = wrong
+        new
+      end
+
       private
+
+      # Whether the project's skills and templates may be read again, and why
+      # not where that is to be said. Trust that came with nothing to ask about
+      # is no answer: what appears in the project later is not used.
+      def consent
+        return [false, []] if @args.no_approve?
+        return [true, []] if @agreed
+
+        decision = trust.decision(@cwd)
+        brought = decision.nil? && trust.required?(@cwd, skills: @config.skill_settings, kinds: kinds_used)
+        return [decision == true, []] unless brought
+
+        folder = ResourceFiles.clean(ResourceFiles.real(@cwd))
+        [false, ["Project skills and prompt templates in #{folder} are not used: this folder is not trusted. " \
+                 "Start tlruby again to be asked."]]
+      rescue ProjectTrust::Unreadable => error
+        [false, ["Warning: #{error.message}. Project skills and prompt templates are not used."]]
+      end
+
+      # What a project may give that this run would use.
+      def kinds_used
+        ProjectTrust::KINDS.reject { |kind| kind == :skills ? @args.no_skills? : @args.no_prompt_templates? }
+      end
+
+      def warnings(notes) = notes.map { |note| "Warning: #{note.path}: #{note.reason}" }
 
       def trust = ProjectTrust.new(home: @home, agent_dir: @agent_dir)
 
@@ -116,15 +159,15 @@ module TLRuby
         end
         @templates = PromptTemplates.load(cwd: @cwd, trusted: trusted, agent_dir: @agent_dir) unless
           @args.no_prompt_templates?
-        (@skills.skipped + @skills.warnings + @templates.skipped).map { |note| "Warning: #{note.path}: #{note.reason}" }
+        @agreed = trusted && trust.required?(@cwd, skills: @config.skill_settings)
+        @said = warnings(@templates.skipped)
+        warnings(@skills.skipped + @skills.warnings) + @said
       end
 
       # With --no-skills or --no-prompt-templates a project may hold nothing this
       # run would use: then nothing is asked and nothing is said.
       def nothing_of_the_project?
-        kinds = ProjectTrust::KINDS.reject do |kind|
-          kind == :skills ? @args.no_skills? : @args.no_prompt_templates?
-        end
+        kinds = kinds_used
         kinds != ProjectTrust::KINDS && !trust.required?(@cwd, skills: @config.skill_settings, kinds: kinds)
       end
     end

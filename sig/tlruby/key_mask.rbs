@@ -3,6 +3,7 @@ module TLRuby
   class KeyMask
     SHORTEST: Integer
     HIDDEN: String
+    UNSEEN: Regexp
     SHARED: KeyMask
 
     # One output, which may give a key in two pieces.
@@ -29,6 +30,7 @@ module TLRuby
     def add: (*String? values) -> void
     def stream: () -> Stream
     def values: () -> Array[String]
+    def excerpt: (String text, Integer size) -> String
 
     private
 

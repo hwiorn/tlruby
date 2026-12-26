@@ -5,6 +5,7 @@
 # MIT License, Copyright (c) 2026 Earendil Inc. See NOTICE.
 
 require_relative "../image"
+require_relative "../output_files"
 require_relative "files"
 require_relative "path"
 require_relative "pipeline"
@@ -212,7 +213,10 @@ module TLRuby
         type = Read.image_type(File.binread(found, SNIFF_BYTES).to_s)
         type ? image(found, spelling, type, signal) : page(found, spelling, offset, limit, signal)
       rescue SystemCallError => error
-        raise Files.failure(error, "access", Path.resolve(path, @cwd))
+        missing = Path.resolve(path, @cwd)
+        said = Files.failure(error, "access", missing)
+        gone = OutputFiles.gone(missing) if error.is_a?(Errno::ENOENT)
+        raise [said, gone].compact.join("\n")
       end
 
       def image(path, spelling, type, signal)

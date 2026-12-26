@@ -2,6 +2,7 @@
 
 require "test_helper"
 require "support/session_records"
+require "tlruby/key_mask"
 require "tlruby/session/list"
 
 class SessionListTest < Minitest::Test
@@ -76,6 +77,40 @@ class SessionListTest < Minitest::Test
     write(spoken("u1", nil, "user", words("가" * 5000)))
 
     assert_equal "가" * 200, only.first_message
+  end
+
+  # A key tlruby knows of, as one from its settings. There is one list of them
+  # for the process, so each test has a value of its own.
+  def known(value)
+    TLRuby::KeyMask::SHARED.add(value)
+    value
+  end
+
+  def test_a_known_key_is_not_shown_in_the_name_or_the_first_message
+    key = known("listed-key-0123456789")
+    write(spoken("u1", nil, "user", words("use #{key} please")),
+          record("session_info", "n1", "u1", name: "run with #{key}"))
+
+    assert_equal ["run with [redacted]", "use [redacted] please"], [only.name, only.first_message]
+    assert_equal "run with [redacted]", only.title
+  end
+
+  def test_a_known_key_cut_in_two_by_terminal_codes_is_not_shown
+    key = known("colored-key-0123456789")
+    write(spoken("u1", nil, "user", words("say #{key[0, 6]}\e[31m#{key[6..]}\u0007 now")))
+
+    assert_equal "say [redacted] now", only.first_message
+  end
+
+  def test_no_part_of_a_known_key_is_left_where_a_long_text_is_cut
+    key = known("edge-key-0123456789abcdefghij")
+    # The blanks are folded away, so what stands near the end of what is read
+    # would come into the title.
+    (770..830).step(3) do |before|
+      write(spoken("u1", nil, "user", words("#{" " * before}#{key} and more")))
+
+      refute_includes only.first_message.to_s, "edge", "#{before} characters before the key"
+    end
   end
 
   def test_the_newest_session_comes_first

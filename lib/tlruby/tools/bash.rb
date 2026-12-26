@@ -4,6 +4,7 @@
 # 9d2e941), MIT License, Copyright (c) 2026 Earendil Inc. See NOTICE.
 
 require "tmpdir"
+require_relative "../output_files"
 require_relative "output_accumulator"
 require_relative "pipeline"
 require_relative "process_group"
@@ -54,7 +55,13 @@ module TLRuby
         def apply(context)
           tool = Bash.new(cwd: @cwd)
           context.tool(tool)
-          context.on_dispose { tool.close }
+          # Old output files are removed beside the start, which waits for
+          # nothing. A run that ends at once gives it a moment.
+          sweeper = Thread.new { OutputFiles.sweep }
+          context.on_dispose do
+            sweeper.join(1)
+            tool.close
+          end
         end
       end
 
@@ -84,7 +91,7 @@ module TLRuby
           raise "Working directory does not exist: #{@cwd}\nCannot execute bash commands."
         end
 
-        output = OutputAccumulator.new(dir: @tmp_dir, prefix: "tlruby-bash")
+        output = OutputAccumulator.new(dir: @tmp_dir, prefix: OutputFiles::PREFIX)
         run = follow(arguments["command"].to_s, timeout, output, signal, &on_partial)
         answer(run, timeout, output)
       end

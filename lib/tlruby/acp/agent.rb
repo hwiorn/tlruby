@@ -106,6 +106,7 @@ module TLRuby
         @streamed = false
         # Apart from the reactor, where Ruby warns about IO::Buffer on stderr.
         choice, config, chosen, link = Tools::Files.apart { chosen_for(args, env, tools) }
+        @choice = choice
         @limits = limits || config.limits
         @retries = LLM::Retry.new(retries || config.retry)
         provider, @model, = chosen
@@ -271,6 +272,21 @@ module TLRuby
         choice.tell(chosen, link, prompt)
       end
 
+      # A key command that failed, as of a locked password store, is asked once
+      # more with each prompt until it gives a key.
+      def retake_key
+        provider = @client.provider
+        spec = @spec
+        link = Tools::Files.apart { @choice.connection(provider, model: spec) }
+        return unless link.key
+
+        clients = @kernel.service("llm_clients") #: LLM::Clients
+        client = clients.build(provider: provider, api: link.api, key: link.key.to_s, base_url: link.base_url,
+                               images: !spec || spec.images?) #: untyped # an LLM client, as the service "llm" is
+        @client = client
+        @missing = nil
+      end
+
       # +content+ as hooks of input leave the text +sent+ and the images, and
       # whether one took the prompt for itself.
       def heard(content, sent, events)
@@ -289,6 +305,7 @@ module TLRuby
         warn_client
         return finished("end_turn", "the prompt is empty") if content.all? { |block| block.text.strip.empty? }
 
+        retake_key if @missing
         missing = @missing
         raise RequestError.new(missing, code: RequestError::INTERNAL_ERROR) if missing
 

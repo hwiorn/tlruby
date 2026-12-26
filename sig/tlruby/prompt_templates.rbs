@@ -9,12 +9,12 @@ module TLRuby
       attr_reader name: String
       attr_reader description: String
       attr_reader argument_hint: String?
-      attr_reader content: String
       attr_reader path: String
       attr_reader origin: Symbol
 
-      def initialize: (name: String, description: String, argument_hint: String?, content: String,
+      def initialize: (name: String, description: String, argument_hint: String?,
         path: String, origin: Symbol) -> void
+      def content: () -> String
     end
 
     # The arguments of one command line, read character by character.

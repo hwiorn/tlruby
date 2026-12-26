@@ -6,6 +6,7 @@
 
 require_relative "../llm/message"
 require_relative "../session/details"
+require_relative "../session/export"
 require_relative "../session/search"
 require_relative "../shell_line"
 require_relative "../todo"
@@ -139,6 +140,8 @@ module TLRuby
         # without a result.
         @next = 0
         @calls = {} #: Hash[String, Transcript::Tool]
+        # Takes the known keys out of what the file holds.
+        @mask = Session::Export.mask
         @finished = false
         # What happened to the file, to be told.
         @trouble = nil #: String?
@@ -156,7 +159,7 @@ module TLRuby
         records, after = @details.records(@next, STEP)
         return @trouble = @details.gone? ? Session::Details::GONE : CHANGED unless records && after
 
-        records.each { |record| show(record) }
+        records.each { |record| show(@mask.call(record)) }
         @next = after
         finish if @next >= @details.chain.size
       end

@@ -119,6 +119,7 @@ module TLRuby
     def read: (project: bool) -> self
     def reread_keys: () -> Array[String]
     def connection: (String provider, ?api_key: String?, ?keyed: bool, ?model: Models::Model?) -> Connection
+    def command_keys: () -> Array[String]
     def key?: (String provider, ?api_key: String?) -> bool
     def shown: (String file) -> String
 

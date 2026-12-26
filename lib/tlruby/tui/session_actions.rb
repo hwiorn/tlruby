@@ -39,7 +39,10 @@ module TLRuby
         live.session_free(wanted.path) unless open_here?(wanted.path)
         ask_line("Rename session", wanted.name) do |line|
           name = Picker.safe(line).strip
-          name_session(browser, live, wanted.path, name) unless name.empty?
+          # An unchanged line saves nothing: what it shows may be less than the
+          # name is, as with a key masked in it.
+          kept = name.empty? || name == Picker.safe(wanted.name).strip
+          name_session(browser, live, wanted.path, name) unless kept
         end
       rescue Session::Error => error
         browser.say(error.message)

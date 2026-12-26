@@ -8,6 +8,10 @@ require "test_helper"
 require "json"
 require "support/acp_app"
 require "support/fake_llm"
+require "support/tui_session"
+require "tlruby/config"
+require "tlruby/cli/args"
+require "tlruby/cli/resources"
 require "tlruby/project_trust"
 require "tlruby/skills"
 require "tlruby/prompt_templates"
@@ -228,6 +232,34 @@ class ProjectTrustTest < Minitest::Test
       assert_equal "{\n  \"#{@cwd}\": true\n}\n", before.read
     end
     assert_equal [@dir, @cwd], JSON.parse(File.read(file)).keys
+  end
+
+  # As a settings file kept with one's dotfiles: the link stays a link.
+  def test_a_trust_file_that_is_a_link_is_written_where_it_leads
+    give_skills
+    kept = File.join(@dir, "dotfiles", "trust.json")
+    FileUtils.mkdir_p([File.dirname(kept), agent])
+    File.write(kept, "{}\n")
+    File.symlink(kept, file)
+
+    trust.save(@cwd, true)
+
+    assert File.symlink?(file), "the link was replaced by a file"
+    assert_equal({ @cwd => true }, JSON.parse(File.read(kept)))
+    assert_equal 0o600, File.stat(kept).mode & 0o777
+    assert_equal true, trust.decision(@cwd)
+  end
+
+  def test_a_trust_file_link_to_a_file_not_there_yet_makes_it
+    give_skills
+    kept = File.join(@dir, "dotfiles", "trust.json")
+    FileUtils.mkdir_p([File.dirname(kept), agent])
+    File.symlink(kept, file)
+
+    trust.save(@cwd, true)
+
+    assert File.symlink?(file)
+    assert_equal({ @cwd => true }, JSON.parse(File.read(kept)))
   end
 
   def test_a_project_cannot_mark_itself_trusted
@@ -614,6 +646,128 @@ class ProjectTrustModesTest < Minitest::Test
         app.close
         assert_empty app.violations
       end
+    end
+  end
+end
+
+# Trust that came with nothing to ask about is no answer: skills that appear in
+# a project after the start are not used, also when /skills reads them again.
+class LaterSkillsTest < Minitest::Test
+  include TUISession
+
+  OURS = %w[agents-one claude-one own-one].freeze
+  NOT_USED = "Project skills and prompt templates in %s are not used: this folder is not trusted. " \
+             "Start tlruby again to be asked."
+
+  def setup
+    @dir = File.realpath(ScreenFolder.make)
+    @home = File.join(@dir, "home")
+    @cwd = File.join(@dir, "project")
+    FileUtils.mkdir_p([@home, File.join(@cwd, ".git")])
+  end
+
+  def teardown = FileUtils.remove_entry(@dir)
+
+  def agent = File.join(@home, ".tlruby/agent")
+
+  def skill(folder, name)
+    path = File.join(folder, name, "SKILL.md")
+    FileUtils.mkdir_p(File.dirname(path))
+    File.write(path, "---\nname: #{name}\ndescription: Does #{name}.\n---\nSteps of #{name}.\n")
+  end
+
+  # A skill in each folder of the project's that skills are read from.
+  def bring(cwd = @cwd)
+    skill(File.join(cwd, ".tlruby/skills"), "own-one")
+    skill(File.join(cwd, ".agents/skills"), "agents-one")
+    skill(File.join(cwd, ".claude/skills"), "claude-one")
+  end
+
+  def resources(*argv, trusted: nil)
+    TLRuby::ProjectTrust.new(home: @home, agent_dir: agent).save(@cwd, trusted) unless trusted.nil?
+    config = TLRuby::Config.load(home: @home, cwd: @cwd, env: {})
+    TLRuby::CLI::Resources.new(TLRuby::CLI::Args.parse(argv), config: config, home: @home, cwd: @cwd, env: {},
+                                                              agent_dir: agent)
+                          .tap { |made| made.open(screen: false) }
+  end
+
+  def manager(made) = made.manager(taken: ->(_) { false })
+
+  # The skills that are not tlruby's own, as /skills lists them.
+  def listed(manager) = manager.entries.reject { |entry| entry.origin == :builtin }.map(&:name).sort
+
+  def test_the_manager_lists_no_skill_that_appeared_in_a_project_nobody_was_asked_about
+    skill(File.join(agent, "skills"), "mine")
+    made = resources
+    bring
+
+    assert_equal [NOT_USED % @cwd], made.reread_templates
+    found = manager(made)
+
+    assert_equal ["mine"], listed(found)
+    refute_match(/own-one|agents-one|claude-one/, found.skills.prompt)
+    found.cycle(found.entries.find { |entry| entry.name == "mine" })
+    assert_equal ["mine"], listed(found), "a switch read the project's skills"
+    made.adopt(found.skills)
+    assert_equal "/skill:own-one", made.expand("/skill:own-one") { |message| flunk message }
+    assert_empty made.reread_templates
+  end
+
+  def test_the_same_is_said_and_held_without_prompt_templates
+    made = resources("--no-prompt-templates")
+    bring
+
+    assert_equal [NOT_USED % @cwd], made.reread_templates
+    assert_empty listed(manager(made))
+  end
+
+  def test_a_path_the_projects_settings_list_is_held_to_the_same
+    FileUtils.mkdir_p(File.join(@cwd, ".tlruby"))
+    File.write(File.join(@cwd, ".tlruby/settings.json"), JSON.generate("skills" => ["listed"]))
+    made = resources
+    skill(File.join(@cwd, ".tlruby/listed"), "listed-one")
+
+    assert_equal [NOT_USED % @cwd], made.reread_templates
+    assert_empty listed(manager(made))
+  end
+
+  def test_a_folder_trusted_before_gives_the_skills_that_appear_later
+    made = resources(trusted: true)
+    bring
+
+    assert_empty made.reread_templates
+    assert_equal OURS, listed(manager(made))
+  end
+
+  def test_no_approve_gives_none_of_them_in_a_trusted_folder
+    made = resources("--no-approve", trusted: true)
+    bring
+
+    assert_empty made.reread_templates
+    assert_empty listed(manager(made))
+  end
+
+  def test_opening_skills_neither_lists_nor_sends_the_skills_that_appeared
+    skill(File.join(agent, "skills"), "mine")
+    with_screen(says("done"), env: { "CLAUDE_CONFIG_DIR" => nil }, home: @home, project: @cwd, rows: 60,
+                              cols: 200) do |screen, server|
+      ready(screen)
+      bring
+      ask(screen, "/skills")
+      screen.wait_for("this folder is not trusted")
+      screen.wait_for("Space: on, name-only")
+      refute_match(/own-one|agents-one|claude-one/, screen.text)
+      screen.type("   ")
+      screen.wait_for(/\boff\b.*mine/)
+      refute_match(/own-one|agents-one|claude-one/, screen.text)
+      screen.key(:esc)
+      screen.wait_gone("characters in every prompt")
+      ask(screen, "hello")
+      answered(screen, "done")
+
+      refute_match(/own-one|agents-one|claude-one/, server.requests.last.body)
+      screen.key(:ctrl_d)
+      assert_equal 0, left(screen)
     end
   end
 end
