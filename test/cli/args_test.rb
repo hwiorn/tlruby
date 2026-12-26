@@ -19,7 +19,7 @@ class ArgsTest < Minitest::Test
   SUPPORTED = %w[--print --continue --mode --provider --model --api-key --system-prompt --append-system-prompt
                  --name --no-session --session --session-id --fork --session-dir --tools --exclude-tools
                  --no-tools --no-builtin-tools --thinking --no-context-files --no-approve --offline --verbose
-                 --help --version --acp --no-skills --no-prompt-templates].freeze
+                 --help --version --acp --no-skills --no-prompt-templates --no-banner].freeze
 
   def parse(*argv) = TLRuby::CLI::Args.parse(argv)
 
@@ -223,6 +223,28 @@ class ArgsTest < Minitest::Test
     assert_equal [nil, ["Invalid thinking level \"huge\". Valid values: off, minimal, low, medium, high, xhigh, max"]],
                  [args.thinking, args.warnings]
     %w[off minimal low medium high xhigh max].each { |level| assert_equal level, parsed("--thinking", level).thinking }
+  end
+
+  def test_no_banner_is_read_and_goes_with_every_other_option
+    refute_predicate parsed, :no_banner?
+    [[], ["-p", "hi"], ["--mode", "json"], ["--acp"], ["--continue"], ["--resume"], ["--fork", "abc"],
+     ["--session", "abc"], ["--no-session"], ["--import-pi"], ["--export", "abc"]].each do |others|
+      assert_predicate parsed("--no-banner", *others), :no_banner?, others.inspect
+    end
+  end
+
+  def test_another_spelling_of_no_banner_is_refused
+    %w[--no-banners --banner --nobanner --no-banner=1].each do |option|
+      assert_error "Unknown option: #{option}", option
+    end
+    assert_error "Unknown option: -nb", "-nb"
+  end
+
+  def test_help_says_in_one_line_that_no_banner_is_for_programs
+    lines = TLRuby::CLI::Args::HELP.lines.grep(/--no-banner/)
+
+    assert_equal 1, lines.size
+    assert_match(/program that starts tlruby/, lines.first)
   end
 
   def test_tool_lists_are_split_and_checked

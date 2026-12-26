@@ -738,16 +738,17 @@ module TLRuby
       end
 
       # Puts +banner+ and the line +hint+ where the first entry was, which
-      # named the program for a conversation that has no banner.
+      # named the program for a conversation that goes on. Without a banner the
+      # line stands there alone.
       def open_with(banner, hint)
         @banner = banner
+        keys = Scrollback::Line.new(runs: [[TUI.clean(hint), :dim]])
+        opening = banner ? [[Scrollback::Line.new(kind: :banner)], [Scrollback::Line.new(kind: :blank), keys]] : [[keys]]
         later = [*@open, *@foldable, @newest].compact.uniq
         @newest = nil if @newest&.block == 0
-        @view.replace_first([Scrollback::Line.new(kind: :banner)],
-                            [Scrollback::Line.new(kind: :blank), Scrollback::Line.new(runs: [[TUI.clean(hint), :dim]])])
-        later.each { |entry| entry.block += 1 if entry.block.positive? }
-        @kinds.shift
-        @kinds.unshift(:banner, :dim)
+        @view.replace_first(*opening)
+        later.each { |entry| entry.block += opening.size - 1 if entry.block.positive? }
+        @kinds.unshift(:banner) if banner
         @entries.clear
       end
 
@@ -883,6 +884,7 @@ module TLRuby
 
       # The entry of +block+, or nil when it has no text.
       def read(block)
+        @view.renew(block)
         text = +""
         @view.lines_of(block).times do |offset|
           line = @view.line(@view.line_of(block, offset).to_i)
