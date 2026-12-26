@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "minitest"
+require "tmpdir"
 require_relative "patience"
 
 # The tests a machine cannot run or cannot judge, by the class or module that
@@ -187,16 +188,25 @@ module LeftOut
   # Writes to /dev/full, which stands for a disk with no room and is Linux's.
   DEV_FULL = { "WriteTest" => %w[test_reports_a_full_disk_and_keeps_the_old_file] }.freeze
 
+  # Makes a file whose name is not UTF-8, which the file system of macOS refuses
+  # (APFS answers EILSEQ).
+  RAW_NAMES = {
+    "InstructionsTest" => %w[test_a_rule_whose_name_is_not_text_does_not_stop_the_run],
+    "SkillsTest" => %w[test_a_file_name_that_is_not_utf8_is_left_out_with_the_reason]
+  }.freeze
+
   class << self
     # Why the test +name+ of +type+ is not run here, or nil.
     def reason(type, name, env = ENV, proc: File.directory?("/proc/self"), gnu_find: gnu_find?,
-               dev_full: File.chardev?("/dev/full"))
+               dev_full: File.chardev?("/dev/full"), raw_names: raw_names?)
       listed = ->(list) { list.fetch(type, []).include?(name) }
       return "#{SWITCH} is set" if env[SWITCH] && listed.call(TIMES)
       return "this system has no /proc" if !proc && listed.call(PROC)
       return "find here is not GNU find" if !gnu_find && listed.call(GNU_FIND)
 
-      "this system has no /dev/full" if !dev_full && listed.call(DEV_FULL)
+      return "this system has no /dev/full" if !dev_full && listed.call(DEV_FULL)
+
+      "no file name here can hold bytes that are not UTF-8" if !raw_names && listed.call(RAW_NAMES)
     end
 
     private
@@ -205,6 +215,17 @@ module LeftOut
       return @gnu_find if defined?(@gnu_find)
 
       @gnu_find = system("find", "--version", out: File::NULL, err: File::NULL) == true
+    end
+
+    def raw_names?
+      return @raw_names if defined?(@raw_names)
+
+      @raw_names = Dir.mktmpdir("tlruby-name") do |folder|
+        File.write(File.join(folder.b, "\xFF".b), "")
+        true
+      rescue Errno::EILSEQ
+        false
+      end
     end
   end
 

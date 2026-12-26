@@ -518,7 +518,8 @@ class LeftOutTest < Minitest::Test
       File.file?(File.join(ProjectCopy::ROOT, "test/typecheck_test.rb"))
 
     tests = defined_tests
-    listed = [LeftOut::TIMES, LeftOut::PARTS, LeftOut::PROC, LeftOut::GNU_FIND, LeftOut::DEV_FULL].flat_map do |list|
+    listed = [LeftOut::TIMES, LeftOut::PARTS, LeftOut::PROC, LeftOut::GNU_FIND, LeftOut::DEV_FULL,
+              LeftOut::RAW_NAMES].flat_map do |list|
       list.flat_map { |type, names| names.map { |name| [type, name] } }
     end
 
@@ -633,5 +634,12 @@ class LeftOutTest < Minitest::Test
 
     assert_nil LeftOut.reason("BashTest", name, {}, proc: true)
     assert_match(/\/proc/, LeftOut.reason("BashTest", name, {}, proc: false))
+  end
+
+  def test_a_test_of_a_name_that_is_not_utf8_is_left_out_where_no_file_can_have_one
+    name = LeftOut::RAW_NAMES.fetch("SkillsTest").first
+
+    assert_nil LeftOut.reason("SkillsTest", name, {}, raw_names: true)
+    assert_match(/UTF-8/, LeftOut.reason("SkillsTest", name, {}, raw_names: false))
   end
 end
