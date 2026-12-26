@@ -832,8 +832,9 @@ class TUIEndToEndTest < Minitest::Test
       screen.wait_for("Model: anthropic/claude-opus-4-8")
       ask(screen, "third")
       answered(screen, "three-done")
+      # A level typed in full is sent by one Enter.
       screen.type("/thinking low")
-      screen.key(:enter)
+      screen.wait_for(/→ low/)
       screen.key(:enter)
       screen.wait_for("Thinking level: low")
       ask(screen, "fourth")
@@ -842,6 +843,18 @@ class TUIEndToEndTest < Minitest::Test
       assert_equal %w[claude-haiku-4-5 claude-haiku-4-5-20251001 claude-opus-4-8 claude-opus-4-8],
                    server.requests.map { |request| model_of(request) }
       assert_equal "low", server.requests.last.json.dig("output_config", "effort")
+      quit(screen)
+    end
+  end
+
+  def test_a_description_the_list_shows_whole_is_not_told_a_second_time
+    with_screen do |screen, *|
+      ready(screen)
+      screen.type("/statu")
+      screen.wait_for("built-in · /status")
+
+      assert_equal 1, screen.text.scan("Show version, model, session and context files").size, screen.text
+      screen.type("\x15")
       quit(screen)
     end
   end
@@ -3066,7 +3079,6 @@ class TUIEndToEndTest < Minitest::Test
       end
       ask(screen, "one")
       screen.wait_for("A heading")
-      answers["11?"] = "\e]11;rgb:1e1e/1e1e/2e2e\a"
       screen.type("\e[?997;1n")
       screen.wait_until("the theme did not follow the terminal") do
         rule_colour(screen) == 8 && status_colour(screen) == 217

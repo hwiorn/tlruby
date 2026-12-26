@@ -119,19 +119,28 @@ to keep your conversation, to see and undo what changed, and to leave.
 Your templates and skills, and those of a project you trust, can replace every
 other built-in command: today `/tree`, `/thinking`, `/export`, `/copy`,
 `/name`, `/usage`, `/theme`, `/fork` and `/todo`. The built-in one is then
-`/tlruby:<name>`, with the same arguments, and tlruby says once which file took
-the name. `/tlruby:<name>` works for every built-in command, also when nothing
+`/tlruby:<name>`, with the same arguments, and tlruby says which file took the
+name. `/tlruby:<name>` works for every built-in command, also when nothing
 replaced it. Keys always do the built-in action. Switch the skill off in
 `/skills`, or take the template away and start again, to give the name back.
 `-ns` and `-np` give the names back too.
 
 `/prompt:<name>` always calls the template and `/skill:<name>` the skill. The
 list under `/` shows the ones that lost the short name by their long name, with
-where they come from. At the start tlruby says once how to call each of them; a
+where they come from. At the start tlruby says how to call each of them; a
 skill that comes with tlruby gives way without a word.
 
-With `-p` a built-in command does not run. A name that can be replaced calls the
-template or the skill; a core command's name is sent as you typed it.
+Each of these notes is said once. It is said again only when it changes: another
+name, another file or another outcome. More than three new ones are one line with
+their count, and `/status` always lists every clash there is. A project you trust
+that replaces a command is said at every start, since you did not do that
+yourself. tlruby keeps what it has said in the `notes-shown` folder of the
+[profile](profiles.md); where it cannot write there, it says so and repeats the
+note at the next start.
+
+With `-p` a built-in command does not run and no note about names is given. A
+name that can be replaced calls the template or the skill; a core command's name
+is sent as you typed it.
 
 A name with a space has no short form. Call it with `/prompt:<name>` or
 `/skill:<name>`; the list does not show it.

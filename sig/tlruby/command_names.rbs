@@ -9,9 +9,18 @@ module TLRuby
     PROMPT: String
     OWN: String
 
+    class Clash < Data
+      attr_reader text: String
+      attr_reader path: String
+      attr_reader replaces: bool
+
+      def self.new: (String text, String path, bool replaces) -> instance
+                  | (text: String, path: String, replaces: bool) -> instance
+    end
+
     def self.long?: (String name) -> bool
-    def self.replaced: (String name, String path) -> String
+    def self.replaced: (String name, String path) -> Clash
     def self.spaced: (String text, String prefix, Array[String] names, ends: Array[String]) -> String?
-    def self.note: (String kind, String prefix, String name, ^(String) -> boolish taken) -> String?
+    def self.note: (String kind, String prefix, String name, String path, ^(String) -> boolish taken) -> Clash?
   end
 end

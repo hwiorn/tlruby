@@ -52,8 +52,13 @@ After a stop it sets the list to paused. tlruby then does not push it on. Say
 
 Type `/` to see them. Under the list stands the whole description of the chosen
 one, on at most three lines, with what it is (built-in, skill, prompt template),
-how to call it and the file it comes from. A window that is too low shows the
-list alone. `/skills` does the same for its skills.
+how to call it and the file it comes from. Where the row in the list already
+shows the whole description, it is not repeated and its line stays blank. A
+window that is too low shows the list alone. `/skills` does the same for its
+skills.
+
+Enter completes a value you typed in part, such as the level of `/thinking`; a
+second Enter sends it. A value you typed in full is sent by the first Enter.
 
 | Command | What it does |
 |---|---|
@@ -70,7 +75,7 @@ list alone. `/skills` does the same for its skills.
 | `/skills` | Show your skills, switch or delete them |
 | `/hooks` | Show the hooks of plugins |
 | `/usage` | Tokens, cost and the room left in the context |
-| `/status` | Version, profile, model, key source, session and files in use |
+| `/status` | Version, profile, model, key source, session, files in use and clashes of names |
 | `/copy` | Copy the last answer |
 | `/export [path]` | Save the conversation to an HTML or `.jsonl` file. See [Sessions](sessions.md#save-a-conversation-to-a-file) |
 | `/theme` | Choose light, dark or system. See [Themes](themes.md) |

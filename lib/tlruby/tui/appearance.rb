@@ -16,6 +16,10 @@ module TLRuby
       # @dynamic name
       attr_reader :name
 
+      # How the ground was learnt, a key of HOW, or nil while it is not known.
+      # @dynamic how
+      attr_reader :how
+
       # +motion+ holds the ground the screen is drawn for, and +choice+ is the
       # theme asked for at the start.
       def initialize(motion, choice = Theme::Choice.new)

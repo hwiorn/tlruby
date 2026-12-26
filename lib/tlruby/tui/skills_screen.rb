@@ -10,6 +10,8 @@ module TLRuby
     # "/" names, the text such a line is sent as, and /skills.
     class App
       SKILLS_OFF = "Skills are off for this run (--no-skills)."
+      # As many new clashes as are said one by one.
+      MOST_CLASHES = 3
 
       def open_skills
         live = @live or return
@@ -19,6 +21,13 @@ module TLRuby
         return notice("/skills needs a home folder") unless manager
 
         choose(SkillsWindow.new(manager), left: -> { skills_closed(live, manager) }) { nil }
+      end
+
+      # What /status says of every clash there is now, nil without one.
+      def clash_report
+        live = @live or return
+        found = clashes(live.templates, live.skills)
+        ["Name clashes:", *found.map { |clash| "  #{Picker.line(clash.text)}" }].join("\n") unless found.empty?
       end
 
       private
@@ -100,12 +109,33 @@ module TLRuby
 
       def from_home(path) = @home.empty? ? path : path.sub(/\A#{Regexp.escape(@home)}\//, "~/")
 
-      # Tells once of each built-in command that was replaced, and of each
-      # template and skill "/name" does not run, how it is called.
+      # Tells of each clash of names that was not told of before. A project that
+      # replaced a command is said at every start, since the user did not do it.
       def name_clashes(templates, skills)
-        found = replacements(templates, skills) + templates.shadowed(taken: taken) + skills.shadowed(taken: long_only)
-        (found - @shadowed).each { |text| notice("Warning: #{Picker.line(text)}") }
+        found = clashes(templates, skills) - @shadowed
         @shadowed |= found
+        theirs, others = found.partition { |clash| clash.replaces && @live&.project?(clash.path) }
+        unseen = others.reject { |clash| told(clash)&.due? == false }
+        many = unseen.size > MOST_CLASHES
+        (many ? theirs : theirs + unseen).each { |clash| notice("Warning: #{Picker.line(clash.text)}") }
+        notice("Warning: #{unseen.size} new name clashes; /status lists them") if many
+        @unrecorded.concat(unseen.filter_map { |clash| told(clash) })
+      end
+
+      # Each built-in command that was replaced, and each template and skill
+      # "/name" does not run, with how it is called.
+      def clashes(templates, skills)
+        replacements(templates, skills) + templates.shadowed(taken: taken) + skills.shadowed(taken: long_only)
+      end
+
+      # What keeps that +clash+ was told of, nil where nothing does.
+      def told(clash) = @first_run&.about([clash.text, clash.path])
+
+      # Keeps what was told, once it has been on the screen.
+      def record_clashes
+        failed = @unrecorded.filter_map(&:record).first
+        @unrecorded.clear
+        notice(failed) if failed
       end
 
       def replacements(templates, skills)

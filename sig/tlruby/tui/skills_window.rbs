@@ -74,6 +74,7 @@ module TLRuby
       private
 
       def fitted: (Picker picker, Integer height) -> Picker
+      def explained: (SkillManager::Entry current) -> Array[row]
       def list_rows: (Integer height) -> Array[row]
       def about: (SkillManager::Entry current) -> Explanation::About
       def header: () -> Array[row]

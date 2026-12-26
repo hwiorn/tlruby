@@ -85,7 +85,7 @@ module TLRuby
     def leave: (ResourceFiles::Note note, Symbol origin, ?name: String, ?path: String) -> void
     def restate: (SkillSettings settings) -> void
     def commands: (taken: ^(String) -> boolish) -> Array[[String, Skill]]
-    def shadowed: (taken: ^(String) -> boolish) -> Array[String]
+    def shadowed: (taken: ^(String) -> boolish) -> Array[CommandNames::Clash]
     def chars: (Skill skill) -> Integer
     # A file or folder that the settings list.
     def add_listed: (String path) -> void

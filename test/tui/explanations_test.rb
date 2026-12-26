@@ -25,6 +25,7 @@ module ExplanationScene
 
   Found = Struct.new(:templates, :skills) do
     def todo_panel? = false
+    def project?(_path) = false
   end
 
   def setup
@@ -113,8 +114,31 @@ class ExplanationListTest < Minitest::Test
     list = rows.index { |line| line.start_with?("→ status") }
 
     assert list, shown
-    assert_equal "  Show version, model, session and context files", rows[list + 1].rstrip
+    assert_includes rows[list], "Show version, model, session and context files"
+    assert_empty rows[list + 1].rstrip, "the row says the description already"
     assert_equal "  built-in · /status", rows[list + 2].rstrip
+  end
+
+  def test_a_description_the_row_cuts_is_told_under_the_list
+    open_screen(cols: 50)
+    type("/statu")
+
+    assert_equal ["  Show version, model, session and context files", "  built-in · /status"],
+                 explanation("built-in · /status")
+  end
+
+  def test_the_width_of_the_moment_decides_whether_the_description_is_told_again
+    add("zzhinted", "Reads the notes of a meeting and writes what was decided.")
+    type("/zzhinted")
+
+    assert_equal ["", "  from a mod · /zzhinted"], explanation("from a mod · /zzhinted")
+    @clocked.resize(50, 30)
+
+    assert_equal ["  Reads the notes of a meeting and writes what was", "  decided.", "  from a mod · /zzhinted"],
+                 explanation("from a mod · /zzhinted")
+    @clocked.resize(80, 30)
+
+    assert_equal ["", "  from a mod · /zzhinted"], explanation("from a mod · /zzhinted")
   end
 
   # ledger: REQ-TUI-16 input_classes "세 줄이 넘는 설명"
@@ -165,7 +189,8 @@ class ExplanationListTest < Minitest::Test
     offer
     type("/zzfirst")
 
-    assert_equal "  Say what the file does.", explanation("prompt template · /zzfirst").first
+    assert_match(/→ zzfirst +.*Say what the file does\./, shown)
+    assert_equal ["", "  prompt template · /zzfirst"], explanation("prompt template · /zzfirst").map { |row| row[0, 28] }
     open_screen
     offer
     type("/zzempty")
@@ -181,7 +206,7 @@ class ExplanationListTest < Minitest::Test
     type("/zz")
     row = input_row("/zz")
 
-    assert_equal "  Short.", explanation("from a mod · /zzone").first
+    assert_equal ["", "  from a mod · /zzone"], explanation("from a mod · /zzone")
     press(:down)
 
     assert_equal row, input_row("/zz")
@@ -189,7 +214,7 @@ class ExplanationListTest < Minitest::Test
     press(:down)
 
     assert_equal row, input_row("/zz")
-    assert_equal "  Also short.", explanation("from a mod · /zzthree").first
+    assert_equal ["", "  from a mod · /zzthree"], explanation("from a mod · /zzthree")
     press(:up)
     press(:up)
 
@@ -206,7 +231,7 @@ class ExplanationListTest < Minitest::Test
     type("o")
 
     assert_equal row, input_row("/zzo"), shown
-    assert_equal "  Short.", explanation("from a mod · /zzone").first
+    assert_equal ["", "  from a mod · /zzone"], explanation("from a mod · /zzone")
     press(:esc)
 
     refute_includes shown, "from a mod"
@@ -242,6 +267,8 @@ class ExplanationListTest < Minitest::Test
   def test_control_characters_of_a_description_are_taken_out_before_drawing
     hostile = "\e[31mred\e[0m \e]0;title\a\tand\r\nmore\u0007 \u009b2J"
     skill("zzhostile", hostile)
+    # So narrow that the list shows no descriptions, and they stand under it.
+    open_screen(cols: 40)
     offer
     type("/zzhostile")
 

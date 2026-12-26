@@ -19,10 +19,12 @@ module TLRuby
       READ = 2_000
       NONE = "No description."
 
-      # +about+ as rows +width+ cells across.
-      def self.rows(about, width)
+      # +about+ as rows +width+ cells across. With +said+ the list shows the
+      # description already, and its row here is left blank.
+      def self.rows(about, width, said: false)
         wide = Cells.at_least(width - 2, 1)
-        [*described(about.text, wide), [["  ", :dim], [Cells.fit(TUI.clean(about.place).tr("\n", " "), wide), :dim]]]
+        above = said ? [[]] : described(about.text, wide) #: Array[Array[Cells::run]]
+        [*above, [["  ", :dim], [Cells.fit(TUI.clean(about.place).tr("\n", " "), wide), :dim]]]
       end
 
       # The rows of +text+, cleaned of what a terminal would act on, and marked

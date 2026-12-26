@@ -148,12 +148,9 @@ module TLRuby
         @clock = clock
         # Before anything is drawn: the theme gives every colour.
         @appearance = Appearance.new(motion, theme)
-        # A late answer of the terminal about its background; when it was last
-        # asked while reading, and until when the answer is waited for.
+        # A late answer of the terminal about its background.
         @answers = OscAnswer.new(clock)
-        @asked_at = @awaited_until = 0.0
-        @checks = 0
-        @keyed = @replaying = false
+        @replaying = false
         @effects = Effects.new(motion)
         # Whether the pointer is asked for, for the views of other sessions.
         @pointer = mouse
@@ -213,7 +210,9 @@ module TLRuby
         @summarizing = false
         # The "/" names of skills and templates, see skills_screen.rb.
         @offered = [] #: Array[^() -> void]
-        @shadowed = [] #: Array[String]
+        @shadowed = [] #: Array[CommandNames::Clash]
+        @first_run = nil #: CLI::FirstRun?
+        @unrecorded = [] #: Array[CLI::FirstRun]
         @running = @retrying = @dirty = @typed = @writing = false
         @retried = nil #: Agent::Event?
         @retry_due = 0.0
@@ -272,6 +271,7 @@ module TLRuby
         greet if history.empty?
         # The instruction files that went into the system prompt.
         notice(context, :dim) if context
+        @first_run = first_run
         offer_resources
         @history.load(session.branch)
         status = 0
@@ -333,6 +333,7 @@ module TLRuby
           @escape.forget
           paste(event[:text]) if popup || !@question
         when :mouse then return point(event)
+        when :color_scheme_changed then return scheme_told(event[:scheme])
         end
         changed(typed: true)
       end
@@ -402,6 +403,7 @@ module TLRuby
           holding_notices { render(frame, began) }
           draw_popups(frame)
         end
+        record_clashes
         tell_terminal(began)
         @shown = began
         @drawn = now
@@ -548,13 +550,12 @@ module TLRuby
         loop do
           # A resize makes nothing readable. Its signal draws the new size at
           # once, and the wait has a limit for what else the terminal holds.
-          ready = input.wait_readable(@checks.positive? ? CONFIRM_SECONDS : KEY_WAIT_SECONDS)
+          ready = input.wait_readable(KEY_WAIT_SECONDS)
           taken = 0
           while screen.open? && Ratatui::Events.poll(0)
             handle(Ratatui::Events.read)
             taken += 1
           end
-          ask_theme(input, held: ready ? taken.zero? : false)
           # A terminal that is gone stays readable.
           sleep(0.01) if ready && taken.zero?
         end
@@ -609,7 +610,6 @@ module TLRuby
         name, modifiers = event.values_at(:key, :modifiers)
         return if answer_key?(name, modifiers)
 
-        @keyed = true
         action = bound(name, modifiers)
         twice = action if PRESSED_TWICE.include?(action)
         # A held Ctrl+C or Esc is one press.

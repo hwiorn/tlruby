@@ -8,6 +8,7 @@ module TLRuby
       def templates: () -> PromptTemplates
       def skills: () -> Skills
       def skills_off?: () -> bool
+      def project?: (String path) -> bool
       def answer_trust: (bool yes) -> Array[String]
       def expand: (String line, taken: ^(String) -> boolish) { (String message) -> void } -> String?
       def skill_manager: (taken: ^(String) -> boolish) -> SkillManager?
