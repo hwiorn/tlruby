@@ -1,0 +1,91 @@
+{
+  "schema_version": 2,
+  "topic": "Approval search quiet period",
+  "source": "docs/requirements/approval-search.allium",
+  "requirements": [
+    {
+      "id": "REQ-SEARCHQUIET-1",
+      "title": "Closing the approval search starts the quiet period again",
+      "level": "L2",
+      "origin": "agent_assumed",
+      "source_ref": "docs/requirements/approval-search.allium",
+      "observation": {
+        "given": "the approval window accepted typed or pasted text in its search",
+        "when": "the user returns to the choices and presses Enter",
+        "then": "Enter cannot approve until 0.5 seconds of quiet after returning to the choices"
+      },
+      "rows": [
+        {
+          "lens": "input_classes",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/approval_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "typed search text -> test_enter_right_after_esc_closes_a_typed_search_does_not_accept",
+              "pasted search text -> test_enter_right_after_esc_closes_a_pasted_search_does_not_accept"
+            ]
+          }
+        },
+        {
+          "lens": "state_order",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/approval_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "window settled, search used, Esc, Enter at once, then Enter after quiet -> test_enter_right_after_esc_closes_a_typed_search_does_not_accept"
+            ]
+          }
+        },
+        {
+          "lens": "dependency_failure",
+          "closure": {
+            "kind": "out_of_scope",
+            "reason": "Only in-process key events and an injected clock are involved"
+          }
+        },
+        {
+          "lens": "trust_boundary",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/approval_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Enter meant for the search must not approve a tool call -> test_enter_right_after_esc_closes_a_pasted_search_does_not_accept"
+            ]
+          }
+        },
+        {
+          "lens": "cost",
+          "closure": {
+            "kind": "out_of_scope",
+            "reason": "One boolean check per key event of an open search"
+          }
+        },
+        {
+          "lens": "observability",
+          "closure": {
+            "kind": "out_of_scope",
+            "reason": "The window state is on the screen and nothing new is logged"
+          }
+        },
+        {
+          "lens": "reach",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/approval_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "key events given to the app -> test_enter_right_after_esc_closes_a_typed_search_does_not_accept"
+            ]
+          }
+        }
+      ],
+      "confirmed_by": "Existing quiet period in Popup::Approval and HANDOFF-2026-12-26-stage2.md:117; independent review and two failing regressions on 3711082 show the search bypass."
+    }
+  ],
+  "contracts": [
+    "docs/requirements/approval-search.allium"
+  ]
+}

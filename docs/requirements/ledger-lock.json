@@ -80,6 +80,14 @@
       "updated_at": "2026-12-26T01:06:55Z",
       "writer_action": "contract",
       "approval": "SPECCHG-20261226-REPLACEABLE-COMMANDS"
+    },
+    "docs/requirements/approval-search.ledger.json": {
+      "bytes": 3133,
+      "kind": "ledger",
+      "sha256": "a499a7d973d4076e26d850460bac66cb5389262c70f04b496ffdc040f2bf3bbc",
+      "updated_at": "2026-12-26T23:03:04Z",
+      "writer_action": "apply",
+      "approval": null
     }
   }
 }
