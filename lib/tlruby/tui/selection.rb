@@ -167,6 +167,8 @@ module TLRuby
         from, upto = chosen
         return unless from && upto
 
+        # The blocks between may not have been on the screen since they changed.
+        @scrollback.renew(from[0], upto[0])
         first = @scrollback.line_of(from[0], from[1])
         last = @scrollback.line_of(upto[0], upto[1])
         return unless first && last
