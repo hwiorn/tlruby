@@ -82,10 +82,10 @@
       "approval": "SPECCHG-20261226-REPLACEABLE-COMMANDS"
     },
     "docs/requirements/approval-search.ledger.json": {
-      "bytes": 3133,
+      "bytes": 5663,
       "kind": "ledger",
-      "sha256": "a499a7d973d4076e26d850460bac66cb5389262c70f04b496ffdc040f2bf3bbc",
-      "updated_at": "2026-12-26T23:03:04Z",
+      "sha256": "a244374af1e4eba8825789572a2b41120bbb1b8bd8acffa3b659776f475292f4",
+      "updated_at": "2026-12-26T23:09:28Z",
       "writer_action": "apply",
       "approval": null
     }

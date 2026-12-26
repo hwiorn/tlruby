@@ -83,6 +83,84 @@
         }
       ],
       "confirmed_by": "Existing quiet period in Popup::Approval and HANDOFF-2026-12-26-stage2.md:117; independent review and two failing regressions on 3711082 show the search bypass."
+    },
+    {
+      "id": "REQ-TUI-12",
+      "title": "세션과 모델을 화면에서 고른다",
+      "level": "L2",
+      "origin": "user_confirmed",
+      "source_ref": "docs/interviews/2026-12-24-tlruby-design.md#기본 단축키",
+      "observation": {
+        "given": "세션과 모델이 여러 개다",
+        "when": "/resume, /new, /model, Ctrl+L, Ctrl+P, 빈 입력의 Esc 두 번을 쓴다",
+        "then": "목록에서 고른 세션, 모델, 분기 지점으로 바뀐다"
+      },
+      "rows": [
+        {
+          "lens": "input_classes",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/pickers_test.rb",
+            "cases": [
+              "목록이 비어 있음 -> test_an_empty_list_says_so_and_chooses_nothing",
+              "검색어로 거르기 -> test_typing_narrows_the_list_and_erasing_widens_it"
+            ]
+          }
+        },
+        {
+          "lens": "state_order",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/pickers_test.rb",
+            "cases": [
+              "실행 중에 모델 변경 -> test_a_run_takes_the_model_chosen_while_it_goes_on"
+            ]
+          }
+        },
+        {
+          "lens": "dependency_failure",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/pickers_test.rb",
+            "cases": [
+              "깨진 세션 파일이 섞여 있음 -> test_broken_session_files_are_left_out_and_counted"
+            ]
+          }
+        },
+        {
+          "lens": "trust_boundary",
+          "closure": {
+            "kind": "out_of_scope",
+            "reason": "프로세스 안의 값만 다루고 외부 입력을 받지 않는다"
+          }
+        },
+        {
+          "lens": "cost",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/pickers_test.rb",
+            "cases": [
+              "세션 1,000개 목록이 500ms 이하 -> test_a_thousand_sessions_are_listed_within_500_ms"
+            ]
+          }
+        },
+        {
+          "lens": "observability",
+          "closure": {
+            "kind": "out_of_scope",
+            "reason": "화면이나 반환값으로 결과가 바로 드러난다"
+          }
+        },
+        {
+          "lens": "reach",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/tui_test.rb",
+            "depth": "e2e",
+            "environment": "가짜 LLM 서버와 PTY에서 실제 exe/tlruby 실행"
+          }
+        }
+      ]
     }
   ],
   "contracts": [
