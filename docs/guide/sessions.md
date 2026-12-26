@@ -39,6 +39,32 @@ brackets: this folder or all folders. Tab goes to the order, last used or
 created. Ctrl+E shows the details of a session. Ctrl+T shows its whole
 transcript.
 
+### Search
+
+Typing searches the title, the folder, the session ID and what you and the model
+said. The title is the name of the session, or else your first message. Tool
+output, thinking and the notes tlruby adds are not searched. A called skill is
+searched as its name and what you typed after it, not as its text.
+
+| You type | A session matches when |
+| --- | --- |
+| `cache build` | each word is somewhere in it |
+| `"build fails"` | it holds these words in this order |
+| `re:error \d{4}` | the pattern matches, whatever the case |
+
+- Words find titles and folders also by scattered letters: `rfctr` finds
+  "Refactor". The conversation and the ID must hold the word as typed.
+- Scattered letters run over the folder as the screen writes it, with `~` for
+  your home folder.
+- A quote with no partner is an ordinary character.
+- Matches in the title come first, then matches as typed elsewhere, then
+  scattered letters. Among equals, the order you chose holds.
+- Where the chosen session matched in its conversation is shown under it.
+- Titles match at once. Conversations are read while you type, and the first row
+  says how far that is. Nothing is written to disk. Keys that tlruby knows are
+  masked.
+- A pattern that cannot be read, or takes too long, matches nothing and says why.
+
 ## Branches
 
 - `/tree` moves to an earlier point. What you send then starts a new branch. The
