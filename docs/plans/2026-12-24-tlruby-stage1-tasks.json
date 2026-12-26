@@ -2335,6 +2335,58 @@
           "expect_output": "PROOF OK"
         }
       }
+    },
+    {
+      "id": "44",
+      "title": "npm 설치",
+      "acceptance": [
+        "npx와 npm으로 설치한 tlruby가 설치된 Ruby 3.3 이상으로 실행된다",
+        "맞는 Ruby가 없으면 설치 방법을 알려 준다"
+      ],
+      "depends_on": [],
+      "covers": [
+        "REQ-DIST-1"
+      ],
+      "layers": [
+        "user_contract",
+        "runtime_logic",
+        "wiring"
+      ],
+      "files": [
+        "npm/package.json",
+        "npm/bin/tlruby.js",
+        "npm/README.md",
+        "script/npm_package",
+        "docs/guide/install.md",
+        "README.md",
+        "test/npm_package_test.rb",
+        "test/e2e/npm_test.rb"
+      ],
+      "readiness": [
+        {
+          "command": "bin/test test/npm_package_test.rb",
+          "expect_exit": 1,
+          "expect_output": "the npm package is missing"
+        }
+      ],
+      "verification": {
+        "boundary": {
+          "command": "bin/test test/npm_package_test.rb",
+          "expect_output": "0 failures, 0 errors"
+        },
+        "blast_radius": {
+          "command": "bin/check",
+          "expect_output": "CHECK OK"
+        },
+        "wiring": {
+          "command": "bin/test test/e2e/npm_test.rb",
+          "expect_output": "0 failures, 0 errors"
+        },
+        "direct_proof": {
+          "command": "script/proof 44",
+          "expect_output": "PROOF OK"
+        }
+      }
     }
   ]
 }
