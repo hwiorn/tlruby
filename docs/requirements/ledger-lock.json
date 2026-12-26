@@ -17,12 +17,20 @@
       "writer_action": "contract",
       "approval": "SPECCHG-20261226-BACKGROUND-LIKE-CLAUDE"
     },
+    "docs/requirements/2026-12-24-tlruby-stage1.allium": {
+      "bytes": 11693,
+      "kind": "contract",
+      "sha256": "6e62c68a6ebb51fafa98b14e02fe83e268d9cab056d8a1503f1e4063b9a2eac7",
+      "updated_at": "2026-12-26T04:19:03Z",
+      "writer_action": "contract",
+      "approval": "SPECCHG-20261226-README-WITHOUT-PI"
+    },
     "docs/requirements/2026-12-24-tlruby-stage1.ledger.json": {
-      "bytes": 312377,
+      "bytes": 312529,
       "kind": "ledger",
-      "sha256": "4775c0a9f17c2523c0664e1c895b2c815c3839af8e1da8ee049b227c7073823c",
-      "updated_at": "2026-12-26T04:19:01Z",
-      "writer_action": "apply",
+      "sha256": "affcd0d7e3c8aa0fed3d2587d82892a390534d689f75b64ed970171e4691963b",
+      "updated_at": "2026-12-26T04:19:03Z",
+      "writer_action": "contract",
       "approval": "SPECCHG-20261226-README-WITHOUT-PI"
     },
     "docs/requirements/2026-12-25-tlruby-pi.allium": {

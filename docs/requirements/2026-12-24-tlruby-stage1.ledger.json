@@ -9677,6 +9677,12 @@
       "ids": [
         "REQ-DOC-1"
       ]
+    },
+    {
+      "approval": "SPECCHG-20261226-README-WITHOUT-PI",
+      "ids": [
+        "docs/requirements/2026-12-24-tlruby-stage1.allium"
+      ]
     }
   ]
 }

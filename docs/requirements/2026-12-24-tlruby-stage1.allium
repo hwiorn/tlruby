@@ -167,4 +167,4 @@ default acp-cancel: 프롬프트가 진행 중이다 AND session/cancel을 보�
 default acp-permission: 플러그인이 질문을 선택했다 AND 모델이 그 도구를 부른다 → 앱에 승인을 요청하고 답대로 실행하거나 거부한다
 
 # REQ-DOC-1
-default notice-and-readme: gem을 만들었다 AND 설치해서 문서를 본다 → NOTICE에 Pi, ruby_llm, acp-sdk 고지가 있고 README에 승인 없는 실행, pi 링크 만들기, ACP의 현재 한계가 적혀 있다
+default notice-and-readme: gem을 만들었다 AND 설치해서 문서를 본다 → NOTICE에 Pi, ruby_llm, acp-sdk 고지가 있고, README에 승인 없는 실행이, 안내 문서에 ACP의 현재 한계가 적혀 있다
