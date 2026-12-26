@@ -1586,6 +1586,91 @@
       ]
     },
     {
+      "id": "REQ-DIST-2",
+      "title": "태그를 올리면 GitHub 릴리스에 설치할 파일이 붙는다",
+      "level": "L2",
+      "origin": "user_confirmed",
+      "source_ref": "docs/interviews/2026-12-24-tlruby-design.md#github-배포",
+      "observation": {
+        "given": "저장소가 GitHub에 있다",
+        "when": "버전과 같은 이름의 태그를 올린다",
+        "then": "지원하는 Ruby와 운영체제에서 시험을 모두 통과한 뒤에만 릴리스가 생기고, gem과 npm 꾸러미, 확인용 해시가 붙으며, 그 주소로 npx와 gem install이 된다"
+      },
+      "rows": [
+        {
+          "lens": "input_classes",
+          "closure": {
+            "kind": "test",
+            "ref": "test/release_test.rb",
+            "cases": [
+              "버전과 같은 태그",
+              "버전과 다른 태그",
+              "main에 올린 커밋",
+              "풀 리퀘스트"
+            ]
+          }
+        },
+        {
+          "lens": "state_order",
+          "closure": {
+            "kind": "test",
+            "ref": "test/release_test.rb",
+            "cases": [
+              "같은 태그로 다시 실행"
+            ]
+          }
+        },
+        {
+          "lens": "dependency_failure",
+          "closure": {
+            "kind": "test",
+            "ref": "test/release_test.rb",
+            "cases": [
+              "시험이 하나라도 실패함"
+            ]
+          }
+        },
+        {
+          "lens": "trust_boundary",
+          "closure": {
+            "kind": "test",
+            "ref": "test/release_test.rb",
+            "cases": [
+              "풀 리퀘스트에서는 쓰기 권한이 없음",
+              "바깥 동작은 커밋 해시로 고정함",
+              "npm이나 RubyGems의 비밀 값을 쓰지 않음"
+            ]
+          }
+        },
+        {
+          "lens": "cost",
+          "closure": {
+            "kind": "out_of_scope",
+            "reason": "릴리스 때만 돌고 사용자 컴퓨터에서 드는 것이 없다"
+          }
+        },
+        {
+          "lens": "observability",
+          "closure": {
+            "kind": "test",
+            "ref": "test/release_test.rb",
+            "cases": [
+              "릴리스 글에 설치 명령이 있다"
+            ]
+          }
+        },
+        {
+          "lens": "reach",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/release_test.rb",
+            "depth": "e2e",
+            "environment": "만든 꾸러미를 로컬 HTTP 서버에 올려 실제 npx로 실행"
+          }
+        }
+      ]
+    },
+    {
       "id": "REQ-DOC-1",
       "title": "출처와 사용법을 문서로 제공한다",
       "level": "L1",
@@ -9342,7 +9427,8 @@
     "docs/requirements/2026-12-26-tlruby-command-names.allium",
     "docs/requirements/2026-12-26-tlruby-npm.allium",
     "docs/requirements/2026-12-26-tlruby-explanations.allium",
-    "docs/requirements/2026-12-26-tlruby-popups.allium"
+    "docs/requirements/2026-12-26-tlruby-popups.allium",
+    "docs/requirements/2026-12-26-tlruby-release.allium"
   ],
   "approvals": [
     {
