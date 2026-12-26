@@ -57,7 +57,7 @@ module TLRuby
       def call: (Session::record block) -> void
       def answered: (Session::record said) -> void
       def command: (Session::record said) -> void
-      def result: (Transcript::Tool tool, String text, bool failed) -> void
+      def result: (Transcript::Tool tool, String text, bool failed, ?untyped details) -> void # untyped: from the file
     end
 
     class SessionBrowser

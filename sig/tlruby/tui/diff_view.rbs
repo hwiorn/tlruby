@@ -1,0 +1,49 @@
+module TLRuby
+  module TUI
+    module DiffView
+      # A part of a line and the theme role it is drawn in.
+      type part = [String, Symbol]
+      # A line of a numbered diff: its sign and number first, then what it says.
+      type row = Array[part]
+      # The lines of the old and of the new text a hunk has still to show.
+      type left = [Integer, Integer]
+
+      NUMBERED: Regexp
+      WORD: Regexp
+      WORDS_UP_TO: Integer
+      SIGNS: Hash[String, Symbol]
+      HUNK: Regexp
+      EXTENDED: Regexp
+
+      def self.clean: (String line) -> String
+
+      def self.numbered: (String diff) -> Array[row]
+
+      def self.counts: (Array[row] rows) -> [Integer, Integer]
+
+      def self.unified: (Array[String] lines) -> Array[Symbol?]
+
+      def self.fenced: (String line, left? left) -> [Symbol?, left?]
+
+      private
+
+      def self.row: (String line) -> row
+
+      def self.lone_pairs: (Array[row] rows) -> Array[Integer]
+
+      def self.mark_words: (row removed, row added) -> [row, row]
+
+      def self.side: (Array[Tools::LineDiff::Line] tokens, Symbol role, Symbol word) -> Array[part]
+
+      def self.announced: (String line) -> left?
+
+      def self.inside: (String line, left left) -> [Symbol?, left]?
+
+      def self.hunk?: (Array[String] lines, Integer at) -> bool
+
+      def self.hunk: (Array[String] lines, Integer at, Array[Symbol?] roles) -> Integer?
+
+      def self.headers: (Array[String] lines, Integer at, Array[Symbol?] roles) -> Integer?
+    end
+  end
+end

@@ -157,6 +157,7 @@ module TLRuby
         @pointer = mouse
         @conversation = Conversation.new(@effects, mouse: mouse)
         @transcript = @conversation.transcript
+        @transcript.expand_hint = keys.expand_hint
         # The block that appears at an even pace, and its pace.
         @paced = nil #: [Transcript::Said, Pacing]?
         @transcript.before_next { flush }
@@ -1295,18 +1296,19 @@ module TLRuby
           execution = ShellLine::Execution.read(entry["message"]) if entry["type"] == "message"
           next show_shell(execution) if execution
 
-          Session::Entry.context([entry, *edits]).first.each { |message| replayed(message) }
+          # The context leaves out the details of a result, which the screen draws.
+          Session::Entry.context([entry, *edits]).first.each { |said| replayed(said, entry.dig("message", "details")) }
         end
         @busy.clear
         # How a run of the saved conversation ended is no news.
         @outcome = nil
       end
 
-      def replayed(message)
+      def replayed(message, details = nil)
         if message.is_a?(LLM::UserMessage) && Todo::Notice.notice?(message.content)
           todo_replayed(message.content.to_s)
         elsif message.is_a?(LLM::ToolResultMessage)
-          result = Tools::Result.new(message.content, is_error: message.is_error)
+          result = Tools::Result.new(message.content, is_error: message.is_error, details: details || {})
           called(message.tool_call_id, result, message.is_error)
         else
           ended(message)

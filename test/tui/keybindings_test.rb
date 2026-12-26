@@ -34,7 +34,7 @@ class KeybindingsTest < Minitest::Test
     "tui.select.pageUp" => %w[pageUp], "tui.select.pageDown" => %w[pageDown],
     "tui.select.confirm" => %w[enter], "tui.select.cancel" => %w[escape ctrl+c],
     "app.model.select" => %w[ctrl+l], "app.model.cycleForward" => %w[ctrl+p],
-    "app.model.cycleBackward" => %w[shift+ctrl+p]
+    "app.model.cycleBackward" => %w[shift+ctrl+p], "app.tools.expand" => %w[ctrl+o]
   }.freeze
 
   def test_keeps_pis_keys_and_adds_its_own
@@ -274,11 +274,11 @@ class KeybindingsTest < Minitest::Test
   end
 
   def test_the_question_mark_is_typed_once_the_view_has_another_key
-    box = InputBox.new(width: 100, height: 40, keys: keybindings("app.help.show" => "ctrl+o"))
+    box = InputBox.new(width: 100, height: 40, keys: keybindings("app.help.show" => "f1"))
     box.press("?")
     assert_equal "?", box.text
 
-    box.press(:backspace).press("o", :ctrl)
+    box.press(:backspace).press(:f1)
     assert_includes box.screen, "search history"
   end
 

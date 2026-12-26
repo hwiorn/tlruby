@@ -209,21 +209,25 @@ module TLRuby
       # for a conversation that is still short. The numbers of the blocks after
       # the first move by one less than there are +blocks+.
       def replace_first(*blocks)
-        rest = (1...(@starts.size + @pending.size)).map do |id|
-          first = first_line(id)
-          open = id >= @starts.size && @pending.fetch(id - @starts.size).open
-          [Array.new(lines_in(id)) { |offset| line(first + offset) }, open] #: [Array[Line], bool]
-        end
-        @store = Store.new
-        @starts.clear
-        @pending.clear
+        rest = (1...(@starts.size + @pending.size)).map { |id| kept(id) }
         @anchor = nil
         @unseen = false
-        @revision += 1
-        blocks.each { |lines| append(lines) }
-        rest.each do |lines, open|
-          append(lines, open: open) #: Integer
+        store_anew([*blocks.map { |lines| [lines, false] }, *rest])
+      end
+
+      # The lines of each block +changes+ names are these now, closed blocks
+      # too. All else stays, and so does the place that is read.
+      def replace(changes)
+        blocks = (0...(@starts.size + @pending.size)).map do |id|
+          lines, open = kept(id)
+          [changes[id] || lines, open] #: [Array[String | Line], bool]
         end
+        anchor = @anchor
+        unseen = @unseen
+        @anchor = nil
+        store_anew(blocks)
+        @anchor = anchor
+        @unseen = unseen
       end
 
       # The rows line +index+ takes at the width of the screen.
@@ -363,6 +367,24 @@ module TLRuby
           rest -= block.lines.size
         end
         raise IndexError, "no line #{index}"
+      end
+
+      # The lines of the block +id+ and whether more may come to it.
+      def kept(id)
+        first = first_line(id)
+        open = id >= @starts.size && @pending.fetch(id - @starts.size).open
+        [Array.new(lines_in(id)) { |offset| line(first + offset) }, open] #: [Array[Line], bool]
+      end
+
+      # Stores +blocks+, each [lines, open], in the place of everything.
+      def store_anew(blocks)
+        @store = Store.new
+        @starts.clear
+        @pending.clear
+        @revision += 1
+        blocks.each do |lines, open|
+          append(lines, open: open) #: Integer
+        end
       end
 
       def first_line(id)

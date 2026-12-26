@@ -47,6 +47,10 @@ Run a skill with `/skill:<name>`. `/skills` lists them. There Space switches a
 skill between on, name only, only by you, and off. Enter reads it, `d` deletes
 it. The `skills` setting adds more folders.
 
+The model is sent the whole text of a skill you call. The screen shows it as one
+line, `[skill] name`, with what you typed after the command below it. Ctrl+O
+opens and closes the text. A file of `/export` folds it too.
+
 ## Prompt templates
 
 A Markdown file in `<profile>/prompts/` or `.tlruby/prompts/` is a command named

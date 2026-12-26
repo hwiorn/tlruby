@@ -38,6 +38,7 @@ default keys are used and tlruby says why.
 | `app.model.select` | `ctrl+l` | Choose a model |
 | `app.model.cycleForward` | `ctrl+p` | Next model |
 | `app.model.cycleBackward` | `shift+ctrl+p` | Model before |
+| `app.tools.expand` | `ctrl+o` | Open or close every tool output |
 | `app.session.expand` | `ctrl+e` | Session details, in the list of sessions |
 | `app.session.transcript` | `ctrl+t` | Whole transcript, in the list of sessions |
 | `app.todo.toggle` | `alt+t` | Show or hide the to-do list |

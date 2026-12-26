@@ -39,6 +39,7 @@ module TLRuby
       def initialize: (?Hash[String, untyped] user, ?env: Config::_Env?, ?problems: Array[String],
                        ?platform: Symbol?) -> void
       def hint: () -> String
+      def expand_hint: () -> String?
       def keys: (String action) -> Array[String]
       def actions: (Symbol | String name, Array[Symbol] modifiers) -> Array[String]
       def submits_after_backslash?: (Symbol | String name, Array[Symbol] modifiers) -> bool

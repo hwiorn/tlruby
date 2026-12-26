@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 # Usage: ruby -Ilib -Itest support/frame_times.rb (long_answer | many_messages | effects | long_input | banner
-#          | banner_large | theme_change | status_area)
+#          | banner_large | theme_change | status_area | long_diff)
 # Times frames of the screen and prints what it saw as JSON. It is a process of
 # its own, so that no runtime type check is measured with the frames.
 
@@ -147,6 +147,29 @@ def theme_change(app)
   end
   { times: { switches: switches, frames: Array.new(200) { timed(FRAME_CLOCK) { app.draw(terminal) } } },
     shown: shown(terminal) }
+end
+
+# A diff of 10,000 lines, opened and scrolled through: what its rows cost at a
+# frame, and what the whole frame costs.
+def long_diff(app)
+  diff = (1..5000).flat_map { |number| ["-#{number} old #{number} 한글 value", "+#{number} new #{number} 한글 value"] }
+  result = TLRuby::Tools::Result.new([TLRuby::LLM::Text.new("Successfully wrote to big.txt")],
+                                     details: { diff: diff.join("\n") })
+  app.receive(TLRuby::Agent::Event.new(type: "tool_execution_start", tool_call_id: "d1", tool_name: "write",
+                                       args: { "path" => "big.txt" }))
+  app.receive(TLRuby::Agent::Event.new(type: "tool_execution_end", tool_call_id: "d1", result: result,
+                                       is_error: false))
+  app.receive(event("message_end", assistant("done")))
+  app.handle({ type: :key, key: "o", modifiers: [:ctrl], kind: :press })
+  terminal = Ratatui::Terminal.test(120, 40)
+  app.draw(terminal)
+  transcript = app.instance_variable_get(:@transcript)
+  rows = Array.new(Timing::ROUNDS * 100) do |number|
+    transcript.view.page_up if number % 2 == 0
+    timed(FRAME_CLOCK) { transcript.shown(120, 30) }
+  end
+  frames = Array.new(200) { timed(FRAME_CLOCK) { app.draw(terminal) } }
+  { times: { rows: rows, frames: frames }, shown: shown(terminal) }
 end
 
 # The same with a stone of the largest size.

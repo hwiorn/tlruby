@@ -116,6 +116,8 @@ module TLRuby
       def append: (Array[String | Line] lines, ?open: bool) -> Integer
       def update: (Integer id, Array[String | Line] lines, ?from: Integer) -> void
       def replace_first: (*Array[String | Line] blocks) -> void
+
+      def replace: (Hash[Integer, Array[String | Line]] changes) -> void
       def height_of: (Integer index) -> Integer
       def close: (Integer id, ?Array[String | Line]? lines) -> void
       def size: () -> Integer
@@ -143,6 +145,10 @@ module TLRuby
       def arrived: (Integer id) -> void
       def seal: () -> void
       def locate: (Integer index) -> [Integer, Integer]
+      def kept: (Integer id) -> [Array[Line], bool]
+
+      def store_anew: (Array[[Array[String | Line], bool]] blocks) -> void
+
       def first_line: (Integer id) -> Integer
       def lines_in: (Integer id) -> Integer
       def laid: (Integer index) -> Array[Shown]

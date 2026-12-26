@@ -24,6 +24,9 @@ module TLRuby
         def changed? = @kind != :same
       end
 
+      # @dynamic lines
+      attr_reader :lines
+
       def initialize(before, after)
         @width = ([before.count("\n"), after.count("\n")].max.to_i + 1).to_s.size
         @lines = diff(before.lines, after.lines)
@@ -128,7 +131,8 @@ module TLRuby
 
       # Myers' shortest edit script from +before+ to +after+.
       def changes(before, after)
-        trace = search(before, after)
+        # With one side empty there is nothing to search for.
+        trace = search(before, after) unless before.empty? || after.empty?
         unless trace
           return before.map { |line| Line.new(:removed, line) } + after.map { |line| Line.new(:added, line) }
         end

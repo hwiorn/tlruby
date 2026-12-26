@@ -43,6 +43,7 @@ module TLRuby
         "tui.editor.cursorRight" => %w[right ctrl+f], "tui.editor.cursorLeft" => %w[left ctrl+b],
         "tui.altScreen.pageUp" => %w[pageUp], "tui.altScreen.pageDown" => %w[pageDown],
         "tui.altScreen.top" => %w[ctrl+home], "tui.altScreen.bottom" => %w[ctrl+end], "app.message.copy" => %w[ctrl+x],
+        "app.tools.expand" => %w[ctrl+o],
         "tui.editor.pageUp" => %w[pageUp ctrl+pageUp], "tui.editor.pageDown" => %w[pageDown ctrl+pageDown],
         "tui.editor.jumpForward" => ["ctrl+]"], "tui.editor.jumpBackward" => ["ctrl+alt+]"],
         "tui.altScreen.search" => %w[ctrl+shift+f], "tui.altScreen.searchNext" => %w[enter ctrl+g],
@@ -82,7 +83,7 @@ module TLRuby
         tui.input.copy tui.altScreen.halfPageUp
         tui.altScreen.halfPageDown tui.altScreen.lineUp tui.altScreen.lineDown tui.altScreen.previousPrompt
         tui.altScreen.nextPrompt app.thinking.cycle app.thinking.save
-        app.tools.expand app.thinking.toggle
+        app.thinking.toggle
         app.session.toggleNamedFilter app.session.new app.session.tree
         app.session.fork app.session.resume app.tree.foldOrUp app.tree.unfoldOrDown app.tree.editLabel
         app.tree.toggleLabelTimestamp app.session.togglePath app.session.toggleSort app.session.rename
@@ -146,7 +147,8 @@ module TLRuby
                      "app.session.transcript" => "session transcript" },
         "Conversation" => { "tui.altScreen.pageUp" => "scroll up", "tui.altScreen.pageDown" => "scroll down",
                             "tui.altScreen.top" => "to the start", "tui.altScreen.bottom" => "to the end",
-                            "tui.altScreen.search" => "search", "app.message.copy" => "copy the last answer" },
+                            "tui.altScreen.search" => "search", "app.message.copy" => "copy the last answer",
+                            "app.tools.expand" => "open or close tool output" },
         "Run" => { "app.interrupt" => "stop the run", "app.clear" => "clear, twice quits",
                    "app.exit" => "quit when empty", "app.suspend" => "suspend",
                    "app.model.select" => "choose a model", "app.model.cycleForward" => "next model",
@@ -225,6 +227,9 @@ module TLRuby
         [hint_of("tui.input.submit", "send"), hint_of("tui.input.newLine", "new line"),
          hint_of("app.interrupt", "interrupt"), hint_of("app.clear", "twice quit", 1)].compact.join(" · ")
       end
+
+      # What a folded skill says of the key that opens it, nil without one.
+      def expand_hint = hint_of("app.tools.expand", "to expand", 1)
 
       # The keys of an action, as they are written.
       def keys(action) = @keys.fetch(action, NONE)
