@@ -69,7 +69,7 @@ module TLRuby
         agent_dir = @agent_dir or return
         require_relative "../skill_manager"
         SkillManager.new(home: @home, cwd: @cwd, trusted: @trusted, env: @env, agent_dir: agent_dir,
-                         project_settings: @config.project_skill_settings, taken: taken)
+                         project_settings: @config.project_skill_settings, taken: taken, builtin: Skills::BUILTIN)
       end
 
       # The skills as /skills left them.
@@ -93,7 +93,7 @@ module TLRuby
         @trusted = trusted
         unless @args.no_skills?
           @skills = Skills.load(home: @home, cwd: @cwd, trusted: trusted, agent_dir: @agent_dir,
-                                settings: @config.skill_settings)
+                                settings: @config.skill_settings, builtin: Skills::BUILTIN)
         end
         @templates = PromptTemplates.load(cwd: @cwd, trusted: trusted, agent_dir: @agent_dir) unless
           @args.no_prompt_templates?

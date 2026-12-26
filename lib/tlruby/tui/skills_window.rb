@@ -14,7 +14,7 @@ module TLRuby
     class SkillsWindow
       HINT = "Space: on, name-only, user-only, off · Enter: read · d: delete · /: search · Esc: close"
       LABELS = { tlruby: "tlruby", project: "project", agents: ".agents", claude: "Claude",
-                 listed: "listed" }.freeze
+                 listed: "listed", builtin: "built-in" }.freeze
       LEAD = 9
       NO_STATE = "left out"
 
@@ -96,13 +96,16 @@ module TLRuby
       end
 
       def header
-        @header ||= begin
-          total = "Skills: #{@manager.skills.skills.size}, " \
-                  "#{@manager.skills.prompt_chars} characters in every prompt"
-          [total, @message.empty? ? HINT : @message].flat_map do |line|
-            Cells.wrap([[TUI.clean(line), :note]], @width)
-          end
+        @header ||= [total, @message.empty? ? HINT : @message].flat_map do |line|
+          Cells.wrap([[TUI.clean(line), :note]], @width)
         end
+      end
+
+      # The skills that came with tlruby are counted apart from the others.
+      def total
+        shipped, others = @manager.skills.skills.partition { |skill| skill.origin == :builtin }
+        counted = shipped.empty? ? others.size.to_s : "#{others.size}, #{shipped.size} built-in"
+        "Skills: #{counted}, #{@manager.skills.prompt_chars} characters in every prompt"
       end
 
       def say(message)

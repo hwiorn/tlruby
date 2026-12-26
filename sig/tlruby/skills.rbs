@@ -5,6 +5,7 @@ module TLRuby
     DESCRIPTION_CHARS: Integer
     COMMAND: String
     FILE: String
+    BUILTIN: String
 
     # A SKILL.md that cannot be read when it is asked for.
     class Unreadable < StandardError
@@ -77,7 +78,7 @@ module TLRuby
     @by_name: Hash[String, Skill]
     @files: Hash[String, bool]
 
-    def self.load: (home: String?, cwd: String, trusted: bool, agent_dir: String?, ?settings: SkillSettings, ?user: Integer) -> Skills
+    def self.load: (home: String?, cwd: String, trusted: bool, agent_dir: String?, ?builtin: String?, ?settings: SkillSettings, ?user: Integer) -> Skills
 
     def initialize: (?SkillSettings settings) -> void
     def add: (String root, Symbol markdown, ?Symbol origin) -> void
