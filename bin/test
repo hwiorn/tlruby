@@ -1,14 +1,15 @@
 #!/usr/bin/env ruby
 # frozen_string_literal: true
 
-# Usage: bin/test [--rbs] [--exclude=NAME] [--only=NAME] [--spare=FILE] [files]
+# Usage: bin/test [--ruby=PATH] [--rbs] [--exclude=NAME] [--only=NAME] [--spare=FILE] [files]
 # Runs the given test files (default: test/**/*_test.rb), each in a process of
 # its own, in two lanes one after the other. First, WIDE_PROCESSES at a time,
 # the tests of the longest files that judge no time (bin/test_lanes.rb says
 # which, and shares them among processes). Then, MAX_PROCESSES at a time, all
 # the rest. --rbs turns on the RBS runtime type check for TLRuby. --exclude
 # leaves out the test of that name, and --only runs none but the test of that
-# name; with either, no file is shared out.
+# name; with either, no file is shared out. --ruby runs all of it, this runner
+# too, with that Ruby instead of the one that started it.
 #
 # test/typecheck_test.rb runs the whole suite again, under the runtime check: it
 # runs first, and no other file beside it. The file TLRUBY_TEST_FREED names to it
@@ -19,10 +20,14 @@ require "json"
 require "open3"
 require "rbconfig"
 require "tmpdir"
+require_relative "chosen_ruby"
 require_relative "rbs_libraries"
 require_relative "test_lanes"
 
 ROOT = File.dirname(__dir__)
+
+ChosenRuby.start(__FILE__, ARGV)
+
 MAX_PROCESSES = 3
 # With typecheck_test.rb twice and bin/typecheck beside them, 11 processes.
 WIDE_PROCESSES = 8

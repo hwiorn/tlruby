@@ -110,8 +110,8 @@ class ModelsTest < Minitest::Test
     assert_equal model("anthropic", "claude-opus-5-5").thinking_levels, newer.thinking_levels
     assert_nil newer.cost_of(spent(input: 10, output: 10))
     assert_equal "tlruby knows nothing of anthropic/claude-opus-9: it takes it to think and read images as " \
-                 "claude-opus-5-5 does, asks for at most 64000 tokens, does not know its context window and " \
-                 "counts no cost. ~/.tlruby/agent/models.json can describe it.", newer.note
+                 "claude-opus-5-5 does, asks for at most 64000 tokens, and does not know its context window or " \
+                 "its price. ~/.tlruby/agent/models.json can describe it.", newer.note
     assert_equal 128_000, model("openai", "gpt-9").max_tokens
   end
 

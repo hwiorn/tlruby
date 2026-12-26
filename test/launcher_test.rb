@@ -165,10 +165,23 @@ class LauncherTest < Minitest::Test
   def test_a_ruby_that_is_too_old_is_named_with_what_is_needed
     copy = bare_checkout
     gemspec = File.join(copy, "tlruby.gemspec")
-    File.write(gemspec, File.read(gemspec).sub(">= 4.0", ">= 99.0"))
+    File.write(gemspec, File.read(gemspec).sub(">= 3.3", ">= 99.0"))
 
     said = "tlruby: needs Ruby >= 99.0, but Ruby #{RUBY_VERSION} is running (#{RbConfig.ruby})\n"
     assert_equal ["", said, 1], refusal_of(copy)
+  end
+
+  # The gem's program has no gemspec at hand: an installer that does not ask
+  # the gemspec, such as a wrapper that runs the file, gets the same words.
+  def test_the_gem_entry_refuses_a_ruby_older_than_the_gemspec_asks_for
+    needed = Gem::Specification.load(File.join(ProjectCopy::ROOT, "tlruby.gemspec")).required_ruby_version
+    assert_equal ">= #{File.read(EXE)[/^oldest = "([^"]+)"$/, 1]}", needed.to_s
+    copy = bare_checkout
+    exe = File.join(copy, "exe/tlruby")
+    File.write(exe, File.read(exe).sub(/^oldest = .*$/, "oldest = \"99.0\""))
+
+    said = "tlruby: needs Ruby >= 99.0, but Ruby #{RUBY_VERSION} is running (#{RbConfig.ruby})\n"
+    assert_equal ["", said, 1], run_as_the_user(without_gems, exe, "--version")
   end
 
   def test_the_gem_entry_names_what_to_run_when_a_gem_is_missing

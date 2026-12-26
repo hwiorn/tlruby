@@ -305,6 +305,68 @@ class TestRunnerTest < Minitest::Test
     assert_equal 2, most
   end
 
+  # A `ruby` in a folder of its own beside +copy+: this Ruby, which marks what it
+  # starts. `env ruby` takes the first `ruby` of PATH.
+  def stand_in_ruby(copy)
+    folder = File.join(File.dirname(copy.dir), "chosen")
+    Dir.mkdir(folder)
+    File.join(folder, "ruby").tap do |path|
+      File.write(path, "#!/bin/sh\nTLRUBY_TEST_CHOSEN=yes exec '#{RbConfig.ruby}' \"$@\"\n")
+      File.chmod(0o755, path)
+    end
+  end
+
+  def test_the_ruby_named_with_ruby_runs_the_tests_and_stands_first_in_path
+    ProjectCopy.open do |copy|
+      stand_in = stand_in_ruby(copy)
+      copy.write("test/x_test.rb", <<~RUBY)
+        require "minitest/autorun"
+
+        class XTest < Minitest::Test
+          def test_the_chosen_ruby
+            found = ENV.fetch("PATH").split(File::PATH_SEPARATOR).find { |dir| File.executable?(File.join(dir, "ruby")) }
+            assert_equal ["yes", #{File.dirname(stand_in).dump}], [ENV["TLRUBY_TEST_CHOSEN"], found]
+          end
+
+          def test_left_out = flunk("--only was not passed on")
+        end
+      RUBY
+
+      output, status = copy.run("bin/test", "--ruby=#{stand_in}", "--only=test_the_chosen_ruby", "test/x_test.rb")
+
+      assert_predicate status, :success?, output
+      assert_includes output, "TOTAL 1 runs, 1 assertions, 0 failures, 0 errors, 0 skips"
+    end
+  end
+
+  def test_a_part_of_the_check_runs_with_the_ruby_named_with_ruby
+    parted_copy do |copy|
+      stand_in = stand_in_ruby(copy)
+      copy.write("bin/typecheck", "#!/bin/sh\necho \"typecheck $TLRUBY_TEST_CHOSEN\" >> test/log\n")
+      copy.write("test/other_test.rb", <<~RUBY)
+        require "minitest/autorun"
+
+        class OtherTest < Minitest::Test
+          def test_one
+            File.write(File.join(__dir__, "log"), "test \#{ENV["TLRUBY_TEST_CHOSEN"]}\\n", mode: "a")
+            pass
+          end
+        end
+      RUBY
+
+      assert_equal ["test yes"], checked(copy, "--ruby=#{stand_in}", "plain")
+      assert_equal ["test_gate rbs", "typecheck yes"], checked(copy, "types", "--ruby=#{stand_in}")
+    end
+  end
+
+  def test_a_ruby_that_is_not_there_is_named
+    ProjectCopy.open do |copy|
+      output, status = copy.run("bin/test", "--ruby=/nowhere/ruby", "test/x_test.rb")
+
+      assert_equal ["bin/test: no such Ruby: /nowhere/ruby\n", 1], [output, status.exitstatus]
+    end
+  end
+
   private
 
   # Runs bin/test on a stand-in test file of each name and returns test/log.

@@ -120,9 +120,10 @@ module TLRuby
         filled(from, api, url, entry.compat)
       end
 
+      # A model the file gives no cost has no known price.
       def filled(from, api, url, compat)
         { "name" => from["id"], "contextWindow" => CONTEXT_WINDOW, "maxTokens" => MAX_TOKENS, "input" => ["text"],
-          "reasoning" => false, "cost" => FREE }
+          "reasoning" => false }
           .merge(from.slice("id", "thinkingLevelMap", *REPLACED, "cost"))
           .merge("api" => api, "baseUrl" => url, "compat" => compat.merge(from.fetch("compat", NONE))).compact
       end
