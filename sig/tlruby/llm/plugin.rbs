@@ -12,8 +12,6 @@ module TLRuby
 
     # The built-in plugin that provides the "llm" and "llm_clients" services.
     class ClientPlugin
-      DEFAULT_APIS: Hash[String, String]
-
       @env: Anthropic::_Env
       @provider: String
       @images: bool
@@ -27,6 +25,7 @@ module TLRuby
       def check_api: () -> void
       def variable: (String name) -> String
       def api: () -> String
+      def default_api: () -> String
     end
   end
 end

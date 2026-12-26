@@ -3,7 +3,7 @@
 require_relative "../llm/effort"
 require_relative "../modes/print"
 require_relative "../session/branches"
-require_relative "../session/list"
+require_relative "../on_demand"
 require_relative "../session/store"
 require_relative "../tui/builtin_commands"
 require_relative "../tui/pickers"

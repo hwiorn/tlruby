@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 require_relative "app"
-require_relative "checklist"
+require_relative "../on_demand"
 require_relative "keybindings"
 require_relative "picker"
 require_relative "screen"
