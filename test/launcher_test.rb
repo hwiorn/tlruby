@@ -20,7 +20,7 @@ class LauncherTest < Minitest::Test
   WHAT_A_CHECKOUT_NEEDS = %w[Gemfile Gemfile.lock bin exe lib tlruby.gemspec].freeze
 
   def setup
-    @dir = File.realpath(Dir.mktmpdir("tlruby-launcher"))
+    @dir = ScreenFolder.make
     @home = File.join(@dir, "home")
     @project = File.join(@dir, "project")
     FileUtils.mkdir_p([@home, @project])

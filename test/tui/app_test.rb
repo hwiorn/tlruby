@@ -264,7 +264,7 @@ class AppTest < Minitest::Test
   end
 
   def test_a_continued_session_shows_what_was_said_before
-    Dir.mktmpdir("tlruby-resume") do |base|
+    ScreenFolder.make do |base|
       home, project = %w[home project].map { |name| File.join(base, name).tap { |path| Dir.mkdir(path) } }
       FakeLLM.run(text: "earlier answer") do |url, _server|
         FakeLLM.tlruby(url, "-p", "earlier question", home: home, chdir: project)
@@ -309,7 +309,7 @@ class AppTest < Minitest::Test
   # The bottom of the screen and the banner name the folder, which may hold the
   # letters of a short answer: a test must not take them for the answer.
   def test_a_short_answer_is_waited_for_although_the_folder_name_holds_its_letters
-    Dir.mktmpdir("tlruby-look") do |base|
+    ScreenFolder.make do |base|
       project = File.join(base, "look")
       with_screen(says("ok", pause: 0.3), project: project) do |screen, server|
         ready(screen)
@@ -403,7 +403,7 @@ class AppTest < Minitest::Test
   end
 
   def test_a_message_sent_during_a_run_steers_it
-    Dir.mktmpdir("tlruby-steer") do |home|
+    ScreenFolder.make do |home|
       with_screen(long_answer(200, pause: 0.01), says("steered"), home: home) do |screen, server|
         ready(screen)
         ask(screen, "count")
@@ -546,7 +546,7 @@ class AppTest < Minitest::Test
 
   def test_images_of_a_message_that_was_not_sent_come_back_with_it_to_the_input_box
     { 1 => "[image #1]look at this", 2 => "[image #1][image #2]look at this" }.each do |count, box|
-      Dir.mktmpdir("tlruby-unsent") do |base|
+      ScreenFolder.make do |base|
         project = File.join(base, "project")
         Dir.mkdir(project)
         files = Array.new(count) { |number| "photo#{number}.png" }
@@ -564,7 +564,7 @@ class AppTest < Minitest::Test
 
   # A clipboard whose picture takes long to come.
   def with_slow_clipboard
-    Dir.mktmpdir("tlruby-slow") do |dir|
+    ScreenFolder.make do |dir|
       script = "case \"$1\" in\n--list-types) echo image/png ;;\n*) exec sleep 30 ;;\nesac"
       yield clipboard_of(dir, "wl-paste" => script)
     end
@@ -613,7 +613,7 @@ class AppTest < Minitest::Test
   end
 
   def test_with_a_broken_settings_file_the_reason_is_shown_and_no_screen_opens
-    Dir.mktmpdir("tlruby-broken") do |home|
+    ScreenFolder.make do |home|
       FileUtils.mkdir_p(File.join(home, ".tlruby/agent"))
       File.write(File.join(home, ".tlruby/agent/settings.json"), "{")
       with_screen(home: home) do |screen, _server|

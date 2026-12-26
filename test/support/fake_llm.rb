@@ -35,7 +35,28 @@ class FakeLLM
         %w[messages input].each { |list| sent[list]&.reject! { |said| FakeLLM.facts?(said) } }
       end
     end
+
+    # The text of each message of the user's side, without the notes tlruby puts
+    # behind them: a message typed before a run had quite ended has one behind
+    # it, so the last message of a request need not be what was typed last.
+    def user_texts
+      json.fetch("messages").filter_map do |message|
+        next unless message["role"] == "user"
+
+        content = message.fetch("content")
+        blocks = content.is_a?(String) ? [content] : content.filter_map { |block| block["text"] }
+        words = blocks.reject { |text| FakeLLM.note?(text) }
+        words.join unless words.empty? && !blocks.empty?
+      end
+    end
+
+    # What the user said last.
+    def last_said = user_texts.reject(&:empty?).last
   end
+
+  NOTE_OPENINGS = ["<tlruby-note>\n", "<todo-list>\n"].freeze
+
+  def self.note?(text) = NOTE_OPENINGS.any? { |opening| text.start_with?(opening) }
 
   def self.facts?(said)
     content = said["content"]

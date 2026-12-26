@@ -81,7 +81,7 @@ class ArgsTest < Minitest::Test
 
   # Yields the screen of the command with a terminal on both sides.
   def at_a_terminal(url, *argv)
-    Dir.mktmpdir("tlruby-args") do |home|
+    ScreenFolder.make do |home|
       env = FakeLLM.environment(url, home, { "TERM" => "xterm-256color" })
       PTYScreen.run([FakeLLM::EXE, *argv], env: env, chdir: home) { |screen| yield screen }
     end
@@ -130,7 +130,7 @@ class ArgsTest < Minitest::Test
     FakeLLM.run(text: "ok") do |url, _server|
       terminal, keyboard = PTY.open
       reader, writer = IO.pipe
-      Dir.mktmpdir("tlruby-args") do |home|
+      ScreenFolder.make do |home|
         pid = Process.spawn(FakeLLM.environment(url, home), FakeLLM::EXE, "--no-session", "hi",
                             in: keyboard, out: writer, err: writer)
         writer.close
@@ -297,7 +297,7 @@ class ArgsTest < Minitest::Test
   end
 
   def test_a_file_that_is_not_there_stops_the_run
-    Dir.mktmpdir("tlruby-args") do |dir|
+    ScreenFolder.make do |dir|
       real = File.realpath(dir)
 
       assert_stops "-p", "@none.md", "read it", chdir: real, stderr: "Error: File not found: #{real}/none.md\n"
@@ -310,7 +310,7 @@ class ArgsTest < Minitest::Test
   end
 
   def test_a_link_named_pi_changes_nothing
-    Dir.mktmpdir("tlruby-args") do |dir|
+    ScreenFolder.make do |dir|
       link = File.join(dir, "pi")
       File.symlink(FakeLLM::EXE, link)
       [["--version"], ["--help"], ["--theme", "dark"], ["-p", "hi"]].each do |argv|
@@ -352,7 +352,7 @@ class ArgsTest < Minitest::Test
   end
 
   def loaded_by(option)
-    Dir.mktmpdir("tlruby-args") do |dir|
+    ScreenFolder.make do |dir|
       probe = File.join(dir, "probe.rb")
       list = File.join(dir, "loaded")
       File.write(probe, "at_exit { File.write(#{list.inspect}, $LOADED_FEATURES.join(\"\\n\")) }\n")

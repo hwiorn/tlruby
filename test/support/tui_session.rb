@@ -47,7 +47,7 @@ module TUISession
   # server it talks to and the folder.
   def with_screen(*replies, args: [], env: {}, command: FakeLLM::EXE, home: nil, project: nil, first_run: false,
                   **terminal)
-    Dir.mktmpdir("tlruby-tui") do |base|
+    ScreenFolder.make do |base|
       project ||= File.join(base, "project")
       own = home || File.join(base, "home")
       FileUtils.mkdir_p([project, own])
@@ -98,6 +98,13 @@ module TUISession
   def ask(screen, text)
     screen.type(text)
     screen.key(:enter)
+  end
+
+  # Waits until +count+ commands on the screen have ended. Their output shows
+  # while they run, and only one that has ended is told the model and lets the
+  # next start.
+  def commands_done(screen, count = 1)
+    screen.wait_until("the command never ended") { screen.text.scan("♦ done").size >= count }
   end
 
   # Waits for +text+ as words of their own, so that a short answer is not found

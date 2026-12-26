@@ -17,7 +17,7 @@ class DiffViewEndToEndTest < Minitest::Test
   ENV_DARK = { "COLORTERM" => "truecolor", "COLORFGBG" => "15;0" }.freeze
 
   def test_the_diffs_of_a_session_are_coloured_exported_and_shown_again
-    Dir.mktmpdir("tlruby-diff-e2e") do |base|
+    ScreenFolder.make do |base|
       home = File.join(base, "home")
       project = File.join(base, "project")
       FileUtils.mkdir_p([home, project])
@@ -60,6 +60,9 @@ class DiffViewEndToEndTest < Minitest::Test
   def shell(screen)
     ask(screen, "!diff -u old.txt new.txt")
     screen.wait_for("+right side", "the output of the command never came")
+    # The export holds what the command gave only once it has ended.
+    screen.wait_for(/diff -u old\.txt new\.txt.*♦/, "the command never ended")
+    screen.wait_gone("♦ running")
     assert_coloured(screen, "-left side" => REMOVED, "+right side" => ADDED)
     screen.type(CTRL_O)
     screen.wait_for("--- old.txt", "Ctrl+O did not open the output")

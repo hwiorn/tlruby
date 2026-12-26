@@ -412,7 +412,7 @@ class FuzzyHistoryTest < Minitest::Test
 
   # The real program, going on with a session in which +texts+ were sent.
   def with_earlier(*texts)
-    Dir.mktmpdir("tlruby-history") do |made|
+    ScreenFolder.make do |made|
       project = File.realpath(made)
       records = texts.each_with_index.flat_map do |text, at|
         [said("u#{at}", at.zero? ? nil : "a#{at - 1}", "user", text), said("a#{at}", "u#{at}", "assistant", "ok")]
