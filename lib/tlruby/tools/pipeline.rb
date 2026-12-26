@@ -7,7 +7,7 @@
 
 require "async"
 require "json"
-require_relative "../image"
+require_relative "../on_demand"
 require_relative "../llm/message"
 require_relative "../pi_hooks"
 require_relative "file_queue"

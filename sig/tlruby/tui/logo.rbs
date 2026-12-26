@@ -53,6 +53,8 @@ module TLRuby
       DEPTH: Float
       PLAIN_SHADES: Array[[Float, String]]
       LETTERS: Array[String]
+      KEPT_SPANS: Integer
+      self.@spans: Hash[[String, Array[Integer]?, Array[Integer]?, Integer], Ratatui::Span]
       BLOCKS: Hash[String, String]
       DIGITS: String
       TABLE: Array[String]
@@ -74,9 +76,11 @@ module TLRuby
       def self.centred: (Array[row] rows, Integer height, row blank) -> Array[row]
       def self.stone: (GemArt art, Float? into, bool truecolor) -> Array[row]
       def self.lit: (Array[Float?] values, Integer y, Integer columns, Integer height, Float? centre) -> Array[Float?]
-      def self.painted: (Array[Array[Integer]?] tops, Array[Array[Integer]?] bottoms) -> Array[[String, Array[Integer]?, Array[Integer]?]]
-      def self.carved: (Array[Float?] tops, Array[Float?] bottoms) -> Array[[String, Array[Integer]?, Array[Integer]?]]
-      def self.runs: (Array[[String, Array[Integer]?, Array[Integer]?]] cells, bool truecolor) -> row
+      def self.painted: (Array[Array[Integer]?] tops, Array[Array[Integer]?] bottoms) -> row
+      def self.half_blocks: (Array[Integer]? top, Array[Integer]? bottom, Integer count) -> Ratatui::Span
+      def self.carved: (Array[Float?] tops, Array[Float?] bottoms) -> Array[String]
+      def self.runs: (Array[String] glyphs) -> row
+      def self.span: (String glyph, Array[Integer]? front, Array[Integer]? back, Integer count) -> Ratatui::Span
       def self.wordmark: (GemArt art, bool truecolor, Symbol? background) -> Array[row]
       def self.rgb: (Array[Integer] parts) -> Ratatui::Color
       def self.cut: (row spans, Integer width) -> row

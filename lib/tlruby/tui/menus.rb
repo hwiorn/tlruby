@@ -4,8 +4,10 @@
 # (packages/coding-agent/src/modes/interactive/interactive-mode.ts at 9d2e941),
 # MIT License, Copyright (c) 2026 Earendil Inc. See NOTICE.
 
+require_relative "../note"
 require_relative "../session/branches"
 require_relative "completion"
+require_relative "escape"
 require_relative "picker"
 require_relative "pickers"
 require_relative "windows"
@@ -38,6 +40,9 @@ module TLRuby
       SUGGESTION_KEYS = %w[tui.input.tab tui.select.up tui.select.down tui.select.pageUp tui.select.pageDown
                            tui.select.confirm].freeze
       ENDS = %w[tui.altScreen.top tui.altScreen.bottom].freeze
+      # What stands for the message that has no record yet in the list of
+      # /rewind: no record has an empty id.
+      UNSAVED = ""
 
       # What the slash commands ask of the program.
 
@@ -164,13 +169,20 @@ module TLRuby
         choose(Pickers.branches(rows)) { |id| go_back_to(id, current) }
       end
 
-      # The user's messages the model is still told, the newest first. Choosing
+      # The user's messages the model is still told, the newest first, with the
+      # one just sent also while the session has no record of it yet. Choosing
       # one goes back to before it was sent, as choosing it in the tree does.
       def open_rewind
         kept = Session::Entry.context_entries(session.branch)
         current = session.leaf_id
-        choose(Pickers.rewind(Session::Branches.user_messages(kept).reverse)) do |id|
-          go_back_to(id, current, rewinding: true)
+        said = Session::Branches.user_messages(kept)
+        going = unsaved_message
+        typed = going && @waiting.typed(going)
+        said << [UNSAVED, Waiting.words(going)] if going
+        choose(Pickers.rewind(said.reverse)) do |id|
+          next go_back_to(id, current, rewinding: true) unless going && typed && id == UNSAVED
+
+          take_back(going, typed, current)
         end
       end
 
@@ -405,11 +417,31 @@ module TLRuby
       end
 
       def go_back_to(id, current, rewinding: false)
-        live = @live or return
         leaf, said = Session::Branches.target(session.entries, id)
         return notice("Already at this point") if id == current && !said
         return if tree_cancelled?(id, current)
 
+        move_back(leaf, current, said, rewinding: rewinding)
+      end
+
+      # The message on its way to the session, when it has words to be offered.
+      def unsaved_message
+        going = @waiting.going
+        going unless going.nil? || Note.note?(going) || Waiting.words(going).strip.empty?
+      end
+
+      # Goes back to +leaf+, after which +content+ was sent while it had no
+      # record: it is not sent, or its record is left behind.
+      def take_back(content, typed, leaf)
+        current = session.leaf_id
+        return if tree_cancelled?(leaf.to_s, current)
+
+        @waiting.withdraw(content)
+        move_back(leaf, current, Escape.restore([typed], "").text, rewinding: true)
+      end
+
+      def move_back(leaf, current, said, rewinding:)
+        live = @live or return
         leave_run
         draft = @editor.text
         session, _, agent = live.go_back(leaf)

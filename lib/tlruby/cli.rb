@@ -8,6 +8,7 @@
 
 require_relative "cli/args"
 require_relative "cli/errors"
+require_relative "on_demand"
 
 module TLRuby
   # The `tlruby` command. Returns the process exit code.
@@ -87,7 +88,6 @@ module TLRuby
         require_relative "cli/choice"
         require_relative "cli/onboarding"
         require_relative "cli/resources"
-        require_relative "session/list"
         @profile = Onboarding.profile(@args, home: @home, env: @env, input: @input, screen: !@notices.nil?,
                                              say: @err)
         # The profile may only have been made just now.

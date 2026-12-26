@@ -35,6 +35,7 @@ module TLRuby
       private
 
       def typed_below: (Symbol | String name, Array[Symbol] modifiers) -> void
+      def write_listed: (String? action, String? typed) -> bool
     end
   end
 end

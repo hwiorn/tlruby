@@ -1,0 +1,8 @@
+# tlruby 배너 끄기와 맨 아래로 requirements
+# 원장: docs/requirements/2026-12-24-tlruby-stage1.ledger.json
+
+# REQ-CLI-8
+default no-banner: 다른 도구가 tlruby의 전체 화면을 띄운다 AND --no-banner를 준다 → 새 대화에 루비 그림과 이름, 움직임이 없고 키 안내 한 줄만 있으며, 첫 화면을 그린 뒤 아무 일이 없으면 다시 그리지 않고, 옵션이 없으면 지금처럼 배너가 나온다
+
+# REQ-TUI-18
+default to-bottom: 대화가 화면보다 길고 위로 스크롤해 있다 AND 표시를 누르거나 Ctrl+End를 누른다 → 가장 새 줄로 가서 다시 따라가고 표시가 사라지며, 그 사이 새 내용이 왔으면 표시가 New messages로 바뀌어 있다

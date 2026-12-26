@@ -47,6 +47,10 @@ module TLRuby
         true
       end
 
+      # Whether a line is being written, which takes what is typed: in the list
+      # itself a letter is a command.
+      def takes_text? = !@input.nil?
+
       # A typed character.
       def type(text)
         @note = ""

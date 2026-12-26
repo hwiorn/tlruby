@@ -246,10 +246,12 @@ module TLRuby
     end
     private_class_method :load_yaml
 
+    # A read makes a buffer of all it is asked for, so no more than the file holds
+    # is asked: malloc keeps much of what a large buffer for each skill took.
     def self.binread(path, length = nil)
       raise Unreadable.new(path, "cannot be read: not a regular file") unless File.stat(path).file?
 
-      File.open(path, "rb") { |file| file.read(length) } || "".b
+      File.open(path, "rb") { |file| file.read(length && [length, file.size].min) } || "".b
     rescue SystemCallError, IOError => error
       raise Unreadable.new(path, "cannot be read (#{error.class})")
     end

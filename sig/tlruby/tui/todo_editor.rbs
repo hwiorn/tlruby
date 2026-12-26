@@ -24,6 +24,7 @@ module TLRuby
       def initialize: (TLRuby::Todo::Board board) -> void
       def resize: (Integer width, Integer height) -> void
       def back: () -> bool
+      def takes_text?: () -> bool
       def type: (String text) -> outcome
       def paste: (String text) -> outcome
       def perform: (String action) -> outcome?

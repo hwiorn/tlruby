@@ -52,6 +52,8 @@ module TLRuby
       end
 
       # The window has no search: what is typed changes nothing.
+      def takes_text? = false
+
       def type(_text) = :handled
 
       def resize(width, height)

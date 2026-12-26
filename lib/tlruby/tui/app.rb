@@ -45,7 +45,7 @@ require_relative "summaries"
 require_relative "theme_menu"
 require_relative "todo_command"
 require_relative "todos"
-require_relative "unwrap"
+require_relative "../on_demand"
 require_relative "waiting"
 
 module TLRuby
@@ -537,6 +537,7 @@ module TLRuby
           ready = input.wait_readable(KEY_WAIT_SECONDS)
           taken = 0
           while screen.open? && Ratatui::Events.poll(0)
+            @escape.queued = taken.positive?
             handle(Ratatui::Events.read)
             taken += 1
           end
@@ -709,11 +710,12 @@ module TLRuby
 
         over&.note_typing
         window = @window
-        if window
+        if window && !over
           picker = window.picker
           return picker.is_a?(TodoEditor) ? picker.paste(line) : picker.type(line)
         end
-        return if @conversation.paste(line)
+        # Under a question, a list that takes text comes first.
+        return if (over && write_listed(nil, line)) || @conversation.paste(line)
 
         # The files a drop names are read beside the screen.
         paths = Paste.image_paths(text)

@@ -90,8 +90,8 @@ searched as its name and what you typed after it, not as its text.
 - `/tree` moves to an earlier point. What you send then starts a new branch. The
   old one stays in the file.
 - Esc twice in an empty box opens the branches, when there are some.
-- `/rewind` goes back to before one of your messages, to send it again. Files
-  on disk are not changed back.
+- `/rewind` goes back to before one of your messages, to send it again, also
+  one you have only just sent. Files on disk are not changed back.
 - `/fork` makes a new session from one of your messages.
 - `/new` starts an empty one.
 

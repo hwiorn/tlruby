@@ -7,6 +7,8 @@ module TLRuby
     def self.safe: (String text) -> String
     def self.clean: (String text) -> String
     def self.prose: (String text) -> String
+    def self.numbered: (String text) -> String
+    def self.marked: (String text) -> String
 
     # Widths as ratatui counts them, and wrapping by them.
     module Cells
