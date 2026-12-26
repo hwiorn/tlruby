@@ -72,9 +72,9 @@ class ArgsTest < Minitest::Test
     assert_error "--mode rpc is not supported by tlruby yet", "--mode", "rpc"
   end
 
-  def test_pi_s_subcommands_are_named_when_they_come_first
+  def test_a_subcommand_in_first_place_is_an_unknown_command
     %w[install remove uninstall update list config auth mcp].each do |command|
-      assert_error "\"#{command}\" is a Pi command that tlruby does not support yet", command
+      assert_error "Unknown command: #{command}", command
       assert_equal [command], parsed("-p", command).messages
     end
   end
