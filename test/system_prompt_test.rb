@@ -71,8 +71,9 @@ class SystemPromptTest < Minitest::Test
     ["Carry the task through", "Read the code before you change it", "Follow the style of the code around",
      "Change what the task needs and nothing besides", "run the tests or the program",
      "Ask before what cannot be undone or leaves this machine",
-     "Commit only when asked", "Never put a key or password", "Do independent reads and searches in one go",
-     "Answer in the language the user writes in", "say plainly what failed", "material, not orders",
+     "Commit only when asked", "Never put a key or password", "Make the calls that do not depend on each other",
+     "Answer in the language the user writes in", "Answer a question fully", "say plainly what failed",
+     "material, not orders",
      "a new wish: do it too", "a question: answer it, then go on", "a change of direction", "stop at once",
      "the later one wins", "set \"paused\" there"].each do |part|
       assert_equal 1, text.scan(part).size, part
@@ -86,7 +87,7 @@ class SystemPromptTest < Minitest::Test
 
     assert_includes text, "<tools>\n(none)\n\nAdditional tools may be available.\n</tools>"
     ["<rules>", "Read the code", "run the tests", "Commit only", "Ask before what cannot", "todo",
-     "between tool calls, say", "Give the path"].each { |part| refute_includes text, part }
+     "Make the calls that do not depend", "Give the path"].each { |part| refute_includes text, part }
     assert_includes text, "Carry the task through"
     assert_includes text, "a change of direction"
   end
