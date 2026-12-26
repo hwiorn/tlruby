@@ -1,0 +1,14 @@
+# REQ-APPROVE-1
+default final-action-permission: When a model requests a command or mutation after all argument rewrites → safe rules run directly, permanent denials always win, and unresolved or unsafe actions show the final operation and reason before allowing once, for the session, always in user settings only, or refusing; no responder means refusal.
+
+# REQ-SANDBOX-1
+default confined-model-process: When a model command runs with default Linux or macOS isolation → outside writes are blocked visibly, only separate consent permits one exact unrestricted retry, and unavailable isolation warns and requires explicit permission for each command or refuses without a responder.
+
+# REQ-JUDGE-1
+default bounded-action-judgment: When rules leave a model action undecided → only the user-selected judge receives masked data, safe may proceed, confirm or risky require permission, absent, invalid or uncertain replies require permission, and the decision, reason and cost are visible.
+
+# REQ-ASK-1
+default model-question-round-trip: When the model sends a question and choices as a tool call → the user may choose one, several or free text, the answer resumes that call, Esc reports unanswered and no screen reports unable to ask immediately.
+
+# REQ-STEER-3
+default judged-command-steering: When the selected judge classifies a user message during a running model command → stop or redirect interrupts that command, shows why and delivers promptly; extra, uncertain or failed classifications wait, and no file change is interrupted.
