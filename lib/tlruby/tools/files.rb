@@ -6,6 +6,11 @@ module TLRuby
   module Tools
     # File work the built-in tools share.
     module Files
+      # Ruby gives a thread that computes 100 ms before the others have a turn,
+      # and the screen would stand that long again and again while a large diff
+      # is made. Lowered by this a thread is left 12 ms at a time.
+      YIELDING = -3
+
       # Runs the block in its own thread, so a large or slow file does not hold
       # the event loop. Reading in the reactor's thread would also make Ruby
       # warn about IO::Buffer on stderr. A caller that is stopped ends the
@@ -14,6 +19,7 @@ module TLRuby
       def self.apart
         worker = Thread.new do
           Thread.current.report_on_exception = false
+          Thread.current.priority = YIELDING
           yield
         end
         begin
@@ -33,6 +39,7 @@ module TLRuby
       def self.droppable(signal)
         worker = Thread.new do
           Thread.current.report_on_exception = false
+          Thread.current.priority = YIELDING
           yield
         end
         begin

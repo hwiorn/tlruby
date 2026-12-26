@@ -12,6 +12,8 @@ module TLRuby
   autoload :PromptTemplates, "#{__dir__}/tlruby/prompt_templates"
   autoload :ProjectTrust, "#{__dir__}/tlruby/project_trust"
   autoload :SkillManager, "#{__dir__}/tlruby/skill_manager"
+  # Only an import loads the importer.
+  autoload :FolderImport, "#{__dir__}/tlruby/folder_import"
 end
 
 require_relative "tlruby/io_buffer_warning"

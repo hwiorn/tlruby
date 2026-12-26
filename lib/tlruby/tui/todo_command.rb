@@ -2,8 +2,8 @@
 
 require_relative "../todo"
 require_relative "commands"
-require_relative "todo_editor"
 require_relative "todo_panel"
+require_relative "windows"
 
 module TLRuby
   module TUI

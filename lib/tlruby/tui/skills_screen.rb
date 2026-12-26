@@ -2,7 +2,7 @@
 
 require_relative "commands"
 require_relative "picker"
-require_relative "skills_window"
+require_relative "windows"
 
 module TLRuby
   module TUI

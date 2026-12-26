@@ -289,6 +289,29 @@ class ScrollbackTest < Minitest::Test
     refute_predicate view, :unseen?
   end
 
+  # A window keeps the rows it has wrapped: whatever changes the lines or the
+  # width, it has to show what a view that keeps nothing shows.
+  def test_a_view_that_keeps_its_rows_shows_what_one_that_does_not_shows
+    views = [scrollback(width: 30, height: 6), scrollback(width: 30, height: 6).keep_rows]
+    blocks = views.map { |view| view.append(lines(1, 40), open: true) }
+    same = lambda do |what|
+      plain, kept = views.map { |view| [view.shown, texts(view), view.height_of(view.size - 1)] }
+      assert_equal plain, kept, what
+    end
+
+    same.call("at the end")
+    views.each(&:page_up)
+    same.call("a page up")
+    views.zip(blocks) { |view, block| view.update(block, ["a much longer first line #{"word " * 20}", *lines(2, 40)]) }
+    same.call("after the lines changed")
+    views.each(&:top)
+    same.call("at the top")
+    views.each { |view| view.resize(12, 6) }
+    same.call("narrower")
+    views.zip(blocks) { |view, block| view.update(block, ["short"]) }
+    same.call("shrunk")
+  end
+
   def line(text) = TLRuby::TUI::Scrollback::Line.of(text)
 
   def replace(view, lines) = view.replace(lines) { |id| lines.fetch(id) }

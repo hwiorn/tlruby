@@ -8,6 +8,7 @@ require "tlruby/session/list"
 require "tlruby/tui/picker"
 require "tlruby/profile"
 require "tlruby/folder_import"
+require "tlruby/pi_folder"
 
 class PiImportTest < Minitest::Test
   include Homes
@@ -88,8 +89,8 @@ class PiImportTest < Minitest::Test
   end
 
   def test_without_a_pi_folder_there_is_nothing_to_offer
-    assert_nil TLRuby::FolderImport.pi_folder(@home, {}, @cwd)
-    refute TLRuby::FolderImport.ask?(source: nil, target: target, screen: true)
+    assert_nil TLRuby::PiFolder.find(@home, {}, @cwd)
+    refute TLRuby::PiFolder.ask?(source: nil, target: target, screen: true)
     assert_nil importer.offer
     refute_path_exists File.join(@home, ".tlruby")
   end
@@ -217,13 +218,13 @@ class PiImportTest < Minitest::Test
     put("moved/settings.json", { "defaultModel" => "there" })
     put(".pi/agent/settings.json", { "defaultModel" => "here" })
 
-    found = TLRuby::FolderImport.pi_folder(@home, { "PI_CODING_AGENT_DIR" => "~/moved" }, @cwd)
+    found = TLRuby::PiFolder.find(@home, { "PI_CODING_AGENT_DIR" => "~/moved" }, @cwd)
     TLRuby::FolderImport.new(source: found, target: target, kind: :pi, cwd: @cwd).import(%i[settings])
 
     assert_equal moved, found
     assert_equal "there", json(".tlruby/agent/settings.json")["defaultModel"]
-    assert_equal pi, TLRuby::FolderImport.pi_folder(@home, { "PI_CODING_AGENT_DIR" => "" }, @cwd)
-    assert_nil TLRuby::FolderImport.pi_folder("", {}, @cwd)
+    assert_equal pi, TLRuby::PiFolder.find(@home, { "PI_CODING_AGENT_DIR" => "" }, @cwd)
+    assert_nil TLRuby::PiFolder.find("", {}, @cwd)
   end
 
   def test_only_the_chosen_parts_are_copied
@@ -236,13 +237,13 @@ class PiImportTest < Minitest::Test
 
   def test_the_question_is_not_asked_again_after_an_answer
     a_full_pi_folder
-    assert TLRuby::FolderImport.ask?(source: pi, target: target, screen: true)
+    assert TLRuby::PiFolder.ask?(source: pi, target: target, screen: true)
 
-    TLRuby::FolderImport.answered(target)
+    TLRuby::PiFolder.answered(target)
 
-    refute TLRuby::FolderImport.ask?(source: pi, target: target, screen: true)
-    assert_equal [TLRuby::FolderImport::MARKER], Dir.children(target)
-    TLRuby::FolderImport.answered(target)
+    refute TLRuby::PiFolder.ask?(source: pi, target: target, screen: true)
+    assert_equal [TLRuby::PiFolder::ASKED], Dir.children(target)
+    TLRuby::PiFolder.answered(target)
   end
 
   def test_a_later_change_in_pi_does_not_reach_tlruby
@@ -454,7 +455,7 @@ class PiImportTest < Minitest::Test
   def test_a_mode_without_a_screen_is_not_asked
     a_full_pi_folder
 
-    refute TLRuby::FolderImport.ask?(source: pi, target: target, screen: false)
+    refute TLRuby::PiFolder.ask?(source: pi, target: target, screen: false)
     refute_path_exists File.join(@home, ".tlruby")
   end
 

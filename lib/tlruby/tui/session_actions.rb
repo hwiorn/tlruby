@@ -2,7 +2,7 @@
 
 require_relative "picker"
 require_relative "popup"
-require_relative "session_details"
+require_relative "windows"
 
 module TLRuby
   module TUI

@@ -152,26 +152,35 @@ module TLRuby
       end
 
       # For each distance, how far along +before+ each diagonal had got before
-      # that step, or nil when the distance passes the limit.
+      # that step, or nil when the distance passes the limit. Written with plain
+      # loops: it runs millions of times over a large file, and blocks and
+      # method calls would double what it takes.
       def search(before, after)
-        limit = [before.size + after.size, MAX_DISTANCE].min.to_i
+        across = before.size
+        down_to = after.size
+        limit = [across + down_to, MAX_DISTANCE].min.to_i
         reached = Array.new((2 * limit) + 3, 0)
         middle = limit + 1
         trace = [] #: Array[Array[Integer]]
-        (0..limit).each do |distance|
+        distance = 0
+        while distance <= limit
           trace << reached[middle - distance - 1, (2 * distance) + 3].to_a
-          (0..distance).each do |diagonal|
-            k = (2 * diagonal) - distance
-            down =k == -distance || (k != distance && reached.fetch(middle + k - 1) < reached.fetch(middle + k + 1))
-            x = down ? reached.fetch(middle + k + 1) : reached.fetch(middle + k - 1) + 1
+          k = -distance
+          while k <= distance
+            at = middle + k
+            down = k == -distance || (k != distance && reached.fetch(at - 1) < reached.fetch(at + 1))
+            x = down ? reached.fetch(at + 1) : reached.fetch(at - 1) + 1
             y = x - k
-            while x < before.size && y < after.size && before[x] == after[y]
+            while x < across && y < down_to && before[x] == after[y]
               x += 1
               y += 1
             end
-            reached[middle + k] = x
-            return trace if x >= before.size && y >= after.size
+            reached[at] = x
+            return trace if x >= across && y >= down_to
+
+            k += 2
           end
+          distance += 1
         end
         nil
       end
