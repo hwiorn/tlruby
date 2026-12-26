@@ -40,6 +40,7 @@ module TLRuby
 
       def fitted: (Picker picker, Integer height) -> Picker
       def header: () -> Array[row]
+      def total: () -> String
       def say: (String message) -> void
       def hush: () -> void
       def build: (Integer at) -> void

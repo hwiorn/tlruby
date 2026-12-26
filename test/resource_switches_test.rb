@@ -28,7 +28,7 @@ class ResourceSwitchesTest < Minitest::Test
       lay("#{folder}/#{name}/SKILL.md", "---\ndescription: Does #{name}.\n---\nSteps of #{name}.\n")
     end
     lay("home/.tlruby/agent/prompts/mine.md", "My template.\n")
-    lay("project/.tlruby/prompts/review.md", "Review the project.\n")
+    lay("project/.tlruby/prompts/recap.md", "Review the project.\n")
     lay("home/.tlruby/agent/settings.json", JSON.generate(skills: ["more"], claudeSkills: true))
   end
 
@@ -60,7 +60,7 @@ class ResourceSwitchesTest < Minitest::Test
   def test_without_the_switches_every_skill_and_template_is_there
     trust
 
-    _err, requests = run_with("-p", "/review", "/mine")
+    _err, requests = run_with("-p", "/recap", "/mine")
 
     assert_equal SKILLS.keys, offered(requests)
     assert_equal ["Review the project.\n", "My template.\n"], requests.map { sent(it) }
@@ -71,7 +71,7 @@ class ResourceSwitchesTest < Minitest::Test
     %w[--no-skills -ns].each do |switch|
       typed = ["/skill:own now", "/skill:theirs"]
 
-      err, requests = run_with("-p", switch, *typed, "/review")
+      err, requests = run_with("-p", switch, *typed, "/recap")
 
       assert_equal "", err, switch
       assert_empty offered(requests), switch
@@ -82,11 +82,11 @@ class ResourceSwitchesTest < Minitest::Test
   def test_no_prompt_templates_sends_a_templates_name_as_typed_and_keeps_the_skills
     trust
     %w[--no-prompt-templates -np].each do |switch|
-      err, requests = run_with("-p", switch, "/review", "/mine", "/skill:own now")
+      err, requests = run_with("-p", switch, "/recap", "/mine", "/skill:own now")
 
       assert_equal "", err, switch
       assert_equal SKILLS.keys, offered(requests), switch
-      assert_equal ["/review", "/mine"], requests.first(2).map { sent(it) }, switch
+      assert_equal ["/recap", "/mine"], requests.first(2).map { sent(it) }, switch
       assert_includes sent(requests.last), "Steps of own.", switch
     end
   end
@@ -94,10 +94,10 @@ class ResourceSwitchesTest < Minitest::Test
   def test_json_mode_takes_the_switches_too
     trust
 
-    _err, requests = run_with("--mode", "json", "-ns", "-np", "/skill:own", "/review")
+    _err, requests = run_with("--mode", "json", "-ns", "-np", "/skill:own", "/recap")
 
     assert_empty offered(requests)
-    assert_equal ["/skill:own", "/review"], requests.map { sent(it) }
+    assert_equal ["/skill:own", "/recap"], requests.map { sent(it) }
   end
 
   def test_an_editors_session_takes_the_switches_too
@@ -108,10 +108,10 @@ class ResourceSwitchesTest < Minitest::Test
         app.initialize!
         session = app.new_session(@cwd)
         app.response_to(app.prompt(session, "/skill:own"))
-        app.response_to(app.prompt(session, "/review"))
+        app.response_to(app.prompt(session, "/recap"))
 
         assert_empty offered(server.requests)
-        assert_equal ["/skill:own", "/review"], server.requests.map { sent(it) }
+        assert_equal ["/skill:own", "/recap"], server.requests.map { sent(it) }
       ensure
         app.close
         assert_empty app.violations
@@ -132,11 +132,11 @@ class ResourceSwitchesTest < Minitest::Test
 
   def test_a_project_with_something_of_the_other_kind_is_still_not_trusted_unasked
     %w[-ns -np].each do |switch|
-      err, requests = run_with("-p", switch, "/review")
+      err, requests = run_with("-p", switch, "/recap")
 
       assert_equal 1, err.scan(NOTICE).size, err
       refute_includes system_of(requests), "<name>theirs</name>"
-      assert_equal "/review", sent(requests.first)
+      assert_equal "/recap", sent(requests.first)
     end
   end
 end

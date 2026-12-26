@@ -507,7 +507,7 @@ class ProjectTrustModesTest < Minitest::Test
     @cwd = File.join(@dir, "project")
     FileUtils.mkdir_p([@home, File.join(@cwd, ".git")])
     lay(@cwd, ".tlruby/skills/deploy/SKILL.md", "---\ndescription: Deploys.\n---\nSteps of deploy.\n")
-    lay(@cwd, ".tlruby/prompts/review.md", "Review the project.\n")
+    lay(@cwd, ".tlruby/prompts/recap.md", "Review the project.\n")
   end
 
   def teardown = FileUtils.remove_entry(@dir)
@@ -534,11 +534,11 @@ class ProjectTrustModesTest < Minitest::Test
   def system_of(requests) = JSON.generate(requests.first.json.fetch("system"))
 
   def test_print_mode_uses_nothing_of_a_new_project_says_it_once_and_saves_nothing
-    err, requests = run_with("-p", "/review", "/deploy")
+    err, requests = run_with("-p", "/recap", "/deploy")
 
     assert_equal 1, err.scan(NOTICE).size, err
     refute_includes system_of(requests), "<name>deploy</name>"
-    assert_equal(["/review", "/deploy"], requests.map { |one| one.json["messages"].last["content"][0]["text"] })
+    assert_equal(["/recap", "/deploy"], requests.map { |one| one.json["messages"].last["content"][0]["text"] })
     refute_path_exists File.join(@home, ".tlruby/agent/trust.json")
   end
 
@@ -563,7 +563,7 @@ class ProjectTrustModesTest < Minitest::Test
   def test_print_mode_uses_the_skills_and_templates_of_a_trusted_project
     trust(true)
 
-    err, requests = run_with("-p", "/review")
+    err, requests = run_with("-p", "/recap")
 
     assert_equal "", err
     assert_includes system_of(requests), "<name>deploy</name>"
