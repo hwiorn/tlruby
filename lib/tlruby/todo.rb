@@ -344,15 +344,17 @@ module TLRuby
       end
 
       # The item an entry means: the one of its id, else one with its text,
-      # :removed when the user took it away, nil for a new one.
+      # :removed when the user took it away, nil for a new one. A model that
+      # numbers its new items itself names none that is there.
       def match(entry, claimed)
         id = entry["id"]
         if id.is_a?(Integer)
           item = find(id)
           return item if item
           return :removed if removed?(id)
-
-          raise Error, "There is no item ##{id}. The list is:\n#{Todo.lines(items).join("\n")}"
+          unless entry["text"].is_a?(String)
+            raise Error, "There is no item ##{id}. The list is:\n#{Todo.lines(items).join("\n")}"
+          end
         end
         given = entry["text"]
         return unless given.is_a?(String)

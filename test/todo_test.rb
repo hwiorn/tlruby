@@ -68,6 +68,17 @@ class TodoTest < Minitest::Test
     assert_equal %w[in_progress pending], @board.list.items.map(&:status)
   end
 
+  # A model that numbers its new items itself is not sent back to try again.
+  def test_an_item_with_a_text_and_a_number_no_item_has_is_a_new_item
+    first = write(item("a", "in_progress", id: 1), item("b", id: 2))
+    second = write(item("a", "completed", id: 1), item("b", id: 2), item("c", id: 7))
+
+    refute first.is_error, text(first)
+    refute second.is_error, text(second)
+    assert_includes text(second), "Ids in list order: 1, 2, 3."
+    assert_equal [%w[a completed], %w[b pending], %w[c pending]], states
+  end
+
   def test_a_write_that_names_a_missing_item_is_refused_with_the_list
     write(item("a"), item("b"))
     result = write(item("a", id: 1), { "id" => 9, "status" => "completed" })

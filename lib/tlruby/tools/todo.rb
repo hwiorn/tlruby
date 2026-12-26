@@ -12,7 +12,8 @@ module TLRuby
         Keep the to-do list of this task, which the user sees. Use it for work of three or more steps, not for a
         single edit, a question or other small work. Every call sends the whole list and replaces the old one. Keep
         an item's id to keep the item; a new item has none. Mark one item in_progress before you start it and
-        completed as soon as it is done, not all at the end. Mark an item you will not do as cancelled. If you
+        completed as soon as it is done, not all at the end. Send such an update in the same reply as your next
+        calls, not alone. Mark an item you will not do as cancelled. If you
         cannot go on without the user, ask and stop. When the user tells you to stop or wait, send the list with
         paused saying why; leave paused out once the user has you go on.
       TEXT
