@@ -2393,6 +2393,115 @@
           "expect_output": "PROOF OK"
         }
       }
+    },
+    {
+      "id": "45",
+      "title": "팝업",
+      "acceptance": [
+        "자세한 내용과 확인 질문이 가운데 팝업으로 열린다",
+        "팝업에서 스크롤과 검색이 되고 닫으면 보던 자리로 돌아간다"
+      ],
+      "depends_on": [
+        "43"
+      ],
+      "covers": [
+        "REQ-TUI-17"
+      ],
+      "layers": [
+        "user_contract",
+        "runtime_logic",
+        "wiring"
+      ],
+      "files": [
+        "lib/tlruby/tui/popup.rb",
+        "lib/tlruby/tui/app.rb",
+        "lib/tlruby/tui/session_details.rb",
+        "lib/tlruby/tui/skills_window.rb",
+        "lib/tlruby/tui/hooks_window.rb",
+        "lib/tlruby/tui/menus.rb",
+        "lib/tlruby/tui/builtin_commands.rb",
+        "lib/tlruby/tui/skills_screen.rb",
+        "sig/tlruby/tui/popup.rbs",
+        "docs/guide/screen.md",
+        "test/tui/popup_test.rb",
+        "test/e2e/popup_test.rb"
+      ],
+      "readiness": [
+        {
+          "command": "bin/test test/tui/popup_test.rb",
+          "expect_exit": 1,
+          "expect_output": "the popup is missing"
+        }
+      ],
+      "verification": {
+        "boundary": {
+          "command": "bin/test test/tui/popup_test.rb",
+          "expect_output": "0 failures, 0 errors"
+        },
+        "blast_radius": {
+          "command": "bin/check",
+          "expect_output": "CHECK OK"
+        },
+        "wiring": {
+          "command": "bin/test test/e2e/popup_test.rb",
+          "expect_output": "0 failures, 0 errors"
+        },
+        "direct_proof": {
+          "command": "script/proof 45",
+          "expect_output": "PROOF OK"
+        }
+      }
+    },
+    {
+      "id": "46",
+      "title": "세션 검색",
+      "acceptance": [
+        "대화 내용, 폴더, ID로 세션을 찾는다",
+        "따옴표로 묶은 구절을 그대로 찾는다"
+      ],
+      "depends_on": [],
+      "covers": [
+        "REQ-SESSION-6"
+      ],
+      "layers": [
+        "user_contract",
+        "runtime_logic",
+        "wiring"
+      ],
+      "files": [
+        "lib/tlruby/session/search.rb",
+        "lib/tlruby/session/list.rb",
+        "lib/tlruby/tui/session_details.rb",
+        "sig/tlruby/session/search.rbs",
+        "docs/guide/sessions.md",
+        "test/session_search_test.rb",
+        "test/e2e/session_search_test.rb"
+      ],
+      "readiness": [
+        {
+          "command": "bin/test test/session_search_test.rb",
+          "expect_exit": 1,
+          "expect_output": "the text of a session is not searched"
+        }
+      ],
+      "verification": {
+        "boundary": {
+          "command": "bin/test test/session_search_test.rb",
+          "expect_output": "0 failures, 0 errors"
+        },
+        "blast_radius": {
+          "command": "bin/check",
+          "expect_output": "CHECK OK"
+        },
+        "wiring": {
+          "command": "bin/test test/e2e/session_search_test.rb",
+          "expect_output": "0 failures, 0 errors"
+        },
+        "direct_proof": {
+          "command": "script/proof 46",
+          "expect_output": "PROOF OK"
+        }
+      }
     }
   ]
 }
