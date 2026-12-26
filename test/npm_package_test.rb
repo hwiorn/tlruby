@@ -1,0 +1,605 @@
+# frozen_string_literal: true
+
+require "test_helper"
+require "json"
+require "socket"
+require "support/fake_llm"
+require "support/npm_package"
+require "support/pty_screen"
+
+# The launcher of the npm package, run by node from the built package: where it
+# installs, what it says, and that the program it starts is as the gem's own.
+class NpmPackageTest < Minitest::Test
+  LAUNCHER_SOURCE = File.join(ProjectCopy::ROOT, "npm/bin/tlruby.js")
+  VERSION_SAID = /\Atlruby (\d+\.\d+\.\d+)\n\z/
+  VERSION = File.read(File.join(ProjectCopy::ROOT, "lib/tlruby.rb"))[/VERSION = "([^"]+)"/, 1]
+  # The places for a Ruby that no environment variable moves.
+  SYSTEM_RUBIES = "{/opt/rubies/*,{/opt/homebrew,/usr/local,/home/linuxbrew/.linuxbrew}/opt/ruby{,@*}}/bin/ruby"
+
+  def setup
+    assert_path_exists LAUNCHER_SOURCE, "the npm package is missing"
+    skip "node is not installed" unless NpmPackage.node
+    skip "the bundle keeps no .gem files to install from" unless NpmPackage.cached?
+
+    @dir = NpmPackage.temporary("test")
+    @home = NpmPackage.home(File.join(@dir, "home"))
+    @project = File.join(@dir, "project")
+    FileUtils.mkdir_p(@project)
+  end
+
+  def environment(own = {}) = NpmPackage.environment(@home, own)
+
+  # The launcher where the installation of the Ruby of the tests is at hand.
+  def ready(own = {}) = environment({ "XDG_DATA_HOME" => NpmPackage.installed }.merge(own))
+
+  def launch(env, *argv, stdin: "", package: NpmPackage.built)
+    NpmPackage.run(package, env, *argv, chdir: @project, stdin: stdin)
+  end
+
+  def data = NpmPackage.data(@home)
+
+  def installations(folder = data) = Dir.children(folder).grep_v(/\A\./).sort
+
+  def leftovers(folder = data) = Dir.exist?(folder) ? Dir.children(folder).grep(/\A\.installing-/) : []
+
+  def assert_version(out, err, status, version = VERSION)
+    assert_equal 0, status, err
+    assert_equal version, out[VERSION_SAID, 1], out + err
+  end
+
+  # The text of the last message of the first request of +server+.
+  def said(server)
+    content = server.requests.fetch(0).spoken.fetch("messages").last.fetch("content")
+    content.is_a?(String) ? content : content.map { |block| block["text"] }.join
+  end
+
+  def terminal(env, *argv, shell: PTYScreen::SHELL, &block)
+    PTYScreen.run(argv, env: ENV.keys.to_h { |name| [name, nil] }.merge(env), chdir: @project, shell: shell, &block)
+  end
+
+  def wait_until(what, within: 60)
+    deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + within
+    until yield
+      flunk "waited #{within}s for #{what}" if Process.clock_gettime(Process::CLOCK_MONOTONIC) > deadline
+      sleep 0.02
+    end
+  end
+
+  # A RubyGems source that takes a request and never answers it.
+  def silent_source
+    server = TCPServer.new("127.0.0.1", 0)
+    taken = []
+    listener = Thread.new { loop { taken << server.accept } }
+    yield "http://127.0.0.1:#{server.addr[1]}/", taken
+  ensure
+    listener&.kill&.join
+    taken&.each(&:close)
+    server&.close
+  end
+
+  # The installed gem itself, without the launcher: what it needs in the
+  # environment and the command.
+  def gem_itself
+    folder = Dir[File.join(NpmPackage.installed, "tlruby/npm/*")].fetch(0)
+    [{ "GEM_HOME" => folder, "GEM_PATH" => folder }, [RbConfig.ruby, File.join(folder, "bin/tlruby")]]
+  end
+
+  # Starts the launcher, in a process group of its own unless +command+ makes
+  # one itself.
+  def start(env, *argv, command: NpmPackage.command(NpmPackage.built), pgroup: true)
+    spawn(env, *command, *argv, pgroup: pgroup, unsetenv_others: true, chdir: @project,
+                                in: File::NULL, out: File::NULL, err: File::NULL)
+  end
+
+  def gone?(group)
+    Process.kill(0, -group)
+    false
+  rescue Errno::ESRCH
+    true
+  end
+
+  def child_of(parent)
+    listed, = Open3.capture2("ps", "-A", "-o", "pid=,ppid=")
+    listed.lines.map { |line| line.split.map(&:to_i) }.find { |_, of| of == parent }.fetch(0)
+  end
+
+  def alive?(pid)
+    Process.kill(0, pid)
+    true
+  rescue Errno::ESRCH
+    false
+  end
+
+  # A `ruby` in +folder+ that says it is Ruby +version+.
+  def ruby_saying(folder, version)
+    FileUtils.mkdir_p(folder)
+    preload = File.join(folder, "old.rb")
+    # RbConfig checks the version as it loads, so it is loaded first.
+    File.write(preload, "require \"rbconfig\"\nObject.send(:remove_const, :RUBY_VERSION)\nRUBY_VERSION = #{version.dump}\n")
+    script(File.join(folder, "ruby"), "exec '#{RbConfig.ruby}' -r'#{preload}' \"$@\"")
+  end
+
+  def script(path, body)
+    FileUtils.mkdir_p(File.dirname(path))
+    File.write(path, "#!/bin/sh\n#{body}\n")
+    File.chmod(0o755, path)
+    path
+  end
+
+  # A search path with node on it and no ruby.
+  def without_ruby
+    bin = File.join(@dir, "bin")
+    FileUtils.mkdir_p(bin)
+    File.symlink(NpmPackage.node, File.join(bin, "node"))
+    bin
+  end
+
+  def skip_where_a_system_ruby_is
+    found = Dir[SYSTEM_RUBIES].first
+    skip "this machine has a Ruby at #{found}, which no test can take away" if found
+  end
+
+  # A Ruby of another version than the tests run on, of those mise holds.
+  def another_ruby
+    folders = Dir[File.join(ENV.fetch(CleanEnvironment::PROGRAMS), "ruby", "*")]
+    releases = folders.select { |folder| File.basename(folder).match?(/\A\d+\.\d+\.\d+\z/) }
+    others = releases.reject { |folder| File.basename(folder).start_with?(RUBY_VERSION[/\A\d+\.\d+/]) }
+    newest = others.select { |folder| Gem::Version.new(File.basename(folder)) >= Gem::Version.new("3.4") }
+                   .max_by { |folder| Gem::Version.new(File.basename(folder)) }
+    newest ? File.join(newest, "bin/ruby") : skip("no other Ruby of 3.4 or newer is installed with mise")
+  end
+
+  # A copy of this checkout whose version is +version+, and its package.
+  def package_of_version(version)
+    copy = File.join(@dir, "checkout")
+    FileUtils.mkdir_p(copy)
+    %w[tlruby.gemspec LICENSE NOTICE README.md script npm lib exe sig docs].each do |name|
+      FileUtils.cp_r(File.join(ProjectCopy::ROOT, name), copy)
+    end
+    main = File.join(copy, "lib/tlruby.rb")
+    File.write(main, File.read(main).sub(/VERSION = "[^"]+"/, "VERSION = \"#{version}\""))
+    NpmPackage.build(copy, File.join(@dir, "next-package"))
+  end
+
+  # What is below +folder+, with the time each file last changed.
+  def snapshot(folder)
+    Dir.glob("**/*", File::FNM_DOTMATCH, base: folder).to_h { |name| [name, File.lstat(File.join(folder, name)).mtime] }
+  end
+
+  # -- what is typed and piped
+
+  def test_without_arguments_the_screen_starts
+    FakeLLM.run(text: "hello") do |url, _|
+      terminal(FakeLLM.environment(url, @home, ready), *NpmPackage.command(NpmPackage.built)) do |screen|
+        screen.wait_for("───", within: 20.0)
+        screen.key(:ctrl_c)
+        screen.key(:ctrl_d)
+        screen.wait_for("DONE")
+
+        assert_equal "0", screen.output[/EXIT (\d+)/, 1]
+        assert screen.restored?, screen.output
+      end
+    end
+  end
+
+  def test_arguments_with_blanks_and_hangul_reach_tlruby_unchanged
+    typed = "두 칸  띄운   글 'a b' \"c\" $HOME * ; %s"
+    FakeLLM.run(text: "answer") do |url, server|
+      out, err, status = launch(FakeLLM.environment(url, @home, ready), "-p", typed)
+
+      assert_equal ["answer\n", 0], [out, status], err
+      assert_equal typed, said(server)
+    end
+  end
+
+  def test_the_exit_code_and_errors_are_those_of_tlruby_itself
+    env, command = gem_itself
+    _, own_err, own = Open3.capture3(environment(env), *command, "--no-such-option",
+                                     chdir: @project, unsetenv_others: true)
+    _, err, status = launch(ready, "--no-such-option")
+
+    refute_equal 0, own.exitstatus
+    assert_equal [own.exitstatus, own_err], [status, err]
+  end
+
+  def test_folders_with_blanks_in_their_paths_install_and_run
+    spaced = File.join(@dir, "my folder 폴더")
+    package = File.join(spaced, "the package")
+    FileUtils.mkdir_p(spaced)
+    FileUtils.cp_r(NpmPackage.built, package)
+    @home = NpmPackage.home(File.join(spaced, "my home"))
+    @project = File.join(spaced, "my project")
+    FileUtils.mkdir_p(@project)
+
+    assert_version(*launch(environment, "--version", package: package))
+    assert_version(*launch(environment, "--version", package: package))
+    assert_equal 1, installations.size
+  end
+
+  def test_text_on_standard_input_reaches_tlruby
+    FakeLLM.run(text: "answer") do |url, server|
+      out, err, status = launch(FakeLLM.environment(url, @home, ready), "-p", stdin: "파이프로 넘긴 글\n")
+
+      assert_equal ["answer\n", 0], [out, status], err
+      assert_includes said(server), "파이프로 넘긴 글"
+    end
+  end
+
+  # -- one run after another
+
+  def test_the_first_run_installs_into_tlrubys_own_folder_and_runs
+    out, err, status = launch(environment, "--version")
+
+    assert_version(out, err, status)
+    key = "#{VERSION}-ruby#{RUBY_VERSION}-#{RbConfig::CONFIG.fetch("arch")}"
+    assert_equal [key], installations
+    assert_path_exists File.join(data, key, "gems/tlruby-#{VERSION}/exe/tlruby")
+    assert_empty leftovers
+  end
+
+  def test_the_second_run_installs_nothing
+    env = ready
+    NpmPackage.home(@home, "http://127.0.0.1:9/")
+    before = snapshot(NpmPackage.installed)
+
+    out, err, status = launch(env, "--version")
+
+    assert_version(out, err, status)
+    assert_equal "", err
+    assert_equal before, snapshot(NpmPackage.installed)
+  end
+
+  def test_a_newer_package_installs_beside_the_older_one
+    assert_version(*launch(environment, "--version"))
+    older = installations
+    package = package_of_version("9.8.7")
+
+    out, err, status = launch(environment, "--version", package: package)
+
+    assert_version(out, err, status, "9.8.7")
+    assert_includes err, "installing tlruby 9.8.7"
+    assert_equal older, installations & older
+    assert_equal 2, installations.size
+    assert_version(*launch(environment, "--version"))
+  end
+
+  def test_another_ruby_gets_an_installation_of_its_own
+    other = another_ruby
+    assert_version(*launch(environment, "--version"))
+
+    out, err, status = launch(environment("TLRUBY_RUBY" => other), "--version")
+
+    assert_version(out, err, status)
+    version = File.basename(File.dirname(other, 2))
+    assert_includes err, "(Ruby #{version})"
+    assert_equal 2, installations.size
+    assert_equal 1, installations.grep(/-ruby#{Regexp.escape(version)}-/).size
+    FakeLLM.run(text: "from the other") do |url, _|
+      out, err, status = launch(FakeLLM.environment(url, @home, environment("TLRUBY_RUBY" => other)), "-p", "hi")
+
+      assert_equal ["from the other\n", 0], [out, status], err
+    end
+  end
+
+  def test_two_first_runs_at_once_both_end_well
+    env = environment
+    runs = Array.new(2) { Thread.new { launch(env, "--version") } }.map(&:value)
+
+    runs.each { |run| assert_version(*run) }
+    assert_equal 1, installations.size
+    assert_empty leftovers
+  end
+
+  def test_a_first_run_killed_midway_installs_again
+    silent_source do |url, taken|
+      NpmPackage.home(@home, url)
+      pid = start(environment, "--version")
+      wait_until("the installation to ask for gems") { taken.any? && leftovers.any? }
+      Process.kill(:KILL, -pid)
+      Process.wait(pid)
+      wait_until("the installation to end") { gone?(pid) }
+    end
+    assert_equal 1, leftovers.size
+    assert_empty installations
+    NpmPackage.home(@home)
+
+    assert_version(*launch(environment, "--version"))
+    assert_empty leftovers
+    assert_equal 1, installations.size
+  end
+
+  def test_ctrl_c_while_installing_leaves_nothing_behind
+    silent_source do |url, taken|
+      NpmPackage.home(@home, url)
+      pid = start(environment, "--version")
+      wait_until("the installation to ask for gems") { taken.any? && leftovers.any? }
+      Process.kill(:INT, -pid)
+      _, status = Process.wait2(pid)
+
+      assert_equal Signal.list.fetch("INT"), status.termsig, status.inspect
+    end
+    assert_empty leftovers
+    assert_empty installations
+  end
+
+  # -- what can be missing
+
+  def test_without_any_ruby_it_says_what_is_needed_and_how_to_install_it
+    skip_where_a_system_ruby_is
+
+    out, err, status = launch(environment("PATH" => without_ruby), "--version")
+
+    assert_equal ["", 1], [out, status]
+    assert_includes err, "tlruby: needs Ruby 3.3 or newer"
+    assert_includes err, "no ruby in PATH"
+    assert_includes err, "mise use -g ruby@"
+    assert_includes err, "https://www.ruby-lang.org/en/documentation/installation/"
+    assert_includes err, "TLRUBY_RUBY"
+    refute_path_exists data
+  end
+
+  def test_an_older_ruby_is_named_and_refused
+    skip_where_a_system_ruby_is
+    old = ruby_saying(File.join(@dir, "old"), "3.2.6")
+
+    out, err, status = launch(environment("PATH" => "#{File.dirname(old)}:#{without_ruby}"), "--version")
+
+    assert_equal ["", 1], [out, status]
+    assert_includes err, "needs Ruby 3.3 or newer"
+    assert_includes err, "#{old} is Ruby 3.2.6"
+    refute_path_exists data
+  end
+
+  def test_the_ruby_that_tlruby_ruby_names_is_the_only_one_tried
+    old = ruby_saying(File.join(@dir, "old"), "3.2.6")
+    { old => "#{old}, which is Ruby 3.2.6", "/no/such/ruby" => "/no/such/ruby, which cannot be run",
+      "ruby" => "must be the full path" }.each do |named, saying|
+      _, err, status = launch(environment("TLRUBY_RUBY" => named), "--version")
+
+      assert_equal 1, status, err
+      assert_includes err, "TLRUBY_RUBY"
+      assert_includes err, saying
+    end
+    refute_path_exists data
+  end
+
+  def test_a_ruby_of_a_version_manager_is_found_where_path_has_none_that_will_do
+    old = ruby_saying(File.join(@dir, "old"), "3.2.6")
+    # The newest suitable one is used: the older one in rbenv would have to
+    # install, and no source answers.
+    ruby_saying(File.join(@home, ".rbenv/versions/3.3.0/bin"), "3.3.0")
+    script(File.join(@home, ".asdf/installs/ruby/#{RUBY_VERSION}/bin/ruby"), "exec '#{RbConfig.ruby}' \"$@\"")
+    env = ready("PATH" => "#{File.dirname(old)}:#{without_ruby}")
+    NpmPackage.home(@home, "http://127.0.0.1:9/")
+
+    assert_version(*launch(env, "--version"))
+  end
+
+  def test_without_the_network_it_shows_gems_error_and_leaves_nothing
+    NpmPackage.home(@home, "http://127.0.0.1:9/")
+
+    out, err, status = launch(environment, "--version")
+
+    assert_equal ["", 1], [out, status]
+    assert_match(/^ERROR: /, err)
+    assert_includes err, "tlruby: the installation failed and nothing was installed"
+    assert_includes err, "network"
+    assert_empty installations
+    assert_empty leftovers
+  end
+
+  def test_a_folder_that_cannot_be_written_is_named
+    skip "root writes everywhere" if Process.uid.zero?
+
+    locked = File.join(@dir, "locked")
+    FileUtils.mkdir_p(locked)
+    File.chmod(0o500, locked)
+    out, err, status = launch(environment("XDG_DATA_HOME" => locked), "--version")
+
+    assert_equal ["", 1], [out, status]
+    assert_includes err, "tlruby: cannot write to #{locked}/tlruby/npm"
+    assert_includes err, "XDG_DATA_HOME"
+    assert_empty Dir.children(locked)
+  end
+
+  # -- what is not to be trusted
+
+  def test_the_project_folder_and_its_ruby_settings_do_not_reach_the_install_or_the_start
+    marker = File.join(@dir, "ran")
+    lib = File.join(@project, "lib")
+    FileUtils.mkdir_p(lib)
+    hostile = "File.write(#{marker.dump}, __FILE__)\n"
+    %w[evil fileutils rbconfig].each { |name| File.write(File.join(lib, "#{name}.rb"), hostile) }
+    File.write(File.join(@project, "Gemfile"), "#{hostile}gem \"a-gem-tlruby-has-not\"\n")
+    File.write(File.join(@project, ".ruby-version"), "3.2.6\n")
+    File.write(File.join(@project, "async-99.0.0.gem"), "not a gem")
+    # As a shim of a version manager, which reads the folder it is run in.
+    old = ruby_saying(File.join(@dir, "old"), "3.2.6")
+    shims = File.join(@dir, "shims")
+    script(File.join(shims, "ruby"),
+           "if [ -f .ruby-version ]; then exec '#{old}' \"$@\"; fi\nexec '#{RbConfig.ruby}' \"$@\"")
+    env = environment("RUBYOPT" => "-I#{lib} -revil", "RUBYLIB" => lib,
+                      "BUNDLE_GEMFILE" => File.join(@project, "Gemfile"),
+                      "RUBYGEMS_GEMDEPS" => File.join(@project, "Gemfile"))
+    env["PATH"] = "#{shims}:#{env.fetch("PATH")}"
+
+    assert_version(*launch(env, "--version"))
+    assert_version(*launch(env, "--version"))
+    refute_path_exists marker
+  end
+
+  def test_a_command_tlruby_runs_sees_the_users_own_environment
+    call = FakeLLM.reply(FakeLLM.tool_events(["c1", "bash", { command: "env" }]))
+    lib = File.join(@dir, "own lib")
+    own = { "RUBYLIB" => lib, "RUBYOPT" => "-W0", "BUNDLE_GEMFILE" => File.join(@project, "Gemfile"),
+            "GEM_HOME" => File.join(@dir, "own gems"), "GEM_PATH" => File.join(@dir, "own gems") }
+    FakeLLM.run(call, FakeLLM.reply(FakeLLM.text_events("seen"))) do |url, server|
+      env = FakeLLM.environment(url, @home, ready(own))
+      _, err, status = launch(env, "-p", "show")
+
+      assert_equal 0, status, err
+      result = server.requests.fetch(1).json.fetch("messages").last.fetch("content").fetch(0).fetch("content")
+      dump = result.is_a?(String) ? result : result.map { |block| block["text"] }.join
+      seen = dump.scan(/^([A-Za-z_]\w*)=(.*)$/).to_h
+      added = /\A(BUNDLE|GEM_|RUBY|TLRUBY)/
+      assert_equal env.compact.select { |name, _| name.match?(added) }, seen.select { |name, _| name.match?(added) }
+      assert_equal env["PATH"], seen["PATH"]
+    end
+  end
+
+  def test_npm_runs_no_script_when_it_installs_the_package
+    package = JSON.parse(File.read(File.join(NpmPackage.built, "package.json")))
+
+    refute_includes package.keys, "scripts"
+    refute_includes package.keys, "dependencies"
+    # Without a binding.gyp npm makes up no install script.
+    assert_empty Dir.glob("**/binding.gyp", base: NpmPackage.built)
+  end
+
+  # A RubyGems source that serves the folder of NpmPackage.source and notes
+  # each path it is asked for.
+  def noting_source
+    root = NpmPackage.source.delete_prefix("file://")
+    server = TCPServer.new("127.0.0.1", 0)
+    asked = Queue.new
+    listener = Thread.new { loop { Thread.new(server.accept) { |socket| serve(socket, root, asked) } } }
+    yield "http://127.0.0.1:#{server.addr[1]}/", asked
+  ensure
+    listener&.kill&.join
+    server&.close
+  end
+
+  def serve(socket, root, asked)
+    while (line = socket.gets)
+      verb, path = line.split
+      nil while (header = socket.gets) && header != "\r\n"
+      asked << path
+      file = File.join(root, path.split("?").first)
+      body = File.file?(file) ? File.binread(file) : ""
+      socket.write("HTTP/1.1 #{File.file?(file) ? "200 OK" : "404 Not Found"}\r\nContent-Length: #{body.bytesize}\r\n\r\n")
+      socket.write(body) unless verb == "HEAD"
+    end
+  rescue Errno::ECONNRESET, Errno::EPIPE
+    # gem closed a connection it no longer needs.
+  ensure
+    socket.close
+  end
+
+  def test_tlruby_itself_comes_from_the_package_and_no_source_is_asked_for_it
+    noting_source do |url, asked|
+      NpmPackage.home(@home, url)
+
+      assert_version(*launch(environment, "--version"))
+      paths = Array.new(asked.size) { asked.pop }
+      assert(paths.any? { |path| path.include?("async") }, paths.join("\n"))
+      assert_empty paths.grep(/tlruby/)
+    end
+  end
+
+  def test_the_users_gem_folders_are_not_changed
+    own = File.join(@home, "own gems")
+    FileUtils.mkdir_p(File.join(own, "gems"))
+    File.write(File.join(own, "kept"), "")
+    File.write(File.join(@home, ".gemrc"), "---\n:sources:\n- #{NpmPackage.source}\ngem: --user-install\n")
+    of_ruby = Dir.children(File.join(Gem.default_dir, "specifications")).sort
+    before = snapshot(own)
+
+    assert_version(*launch(environment("GEM_HOME" => own, "GEM_PATH" => own), "--version"))
+
+    assert_equal before, snapshot(own)
+    assert_equal of_ruby, Dir.children(File.join(Gem.default_dir, "specifications")).sort
+    assert_equal %w[.gemrc .local own\ gems], Dir.children(@home).sort - [".tlruby"]
+    assert_equal ["tlruby"], Dir.children(File.join(@home, ".local/share"))
+  end
+
+  # -- what it costs
+
+  def test_a_second_run_costs_at_most_200_ms_more_than_the_gem_itself
+    env, command = gem_itself
+    median = lambda do |env, *command|
+      times = Array.new(9) do
+        began = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+        out, status = Open3.capture2e(env, *command, "--version", chdir: @project, unsetenv_others: true)
+        assert status.success?, out
+        Process.clock_gettime(Process::CLOCK_MONOTONIC) - began
+      end
+      times.sort.fetch(4)
+    end
+
+    direct = median.call(environment(env), *command)
+    launched = median.call(ready, *NpmPackage.command(NpmPackage.built))
+
+    assert_operator launched - direct, :<=, 0.2, "direct #{direct.round(3)}s, launched #{launched.round(3)}s"
+  end
+
+  # -- what is said
+
+  def test_one_line_says_what_is_installed_and_where_and_a_failure_shows_gems_error
+    out, err, status = launch(environment, "--version")
+
+    assert_version(out, err, status)
+    folder = File.join(data, installations.fetch(0))
+    assert_equal "tlruby: first run: installing tlruby #{VERSION} and the gems it needs into #{folder} " \
+                 "(Ruby #{RUBY_VERSION})\n", err
+    @home = NpmPackage.home(File.join(@dir, "another home"), "file://#{@dir}/nothing-here/")
+    _, err, status = launch(environment, "--version")
+
+    assert_equal 1, status
+    assert_match(/\Atlruby: first run: installing .*\nERROR: /, err)
+  end
+
+  # -- signals
+
+  def test_term_and_hup_sent_to_the_launcher_end_the_screen_as_they_end_tlruby
+    { TERM: 143, HUP: 129 }.each do |signal, status|
+      FakeLLM.run(text: "hello") do |url, _|
+        terminal(FakeLLM.environment(url, @home, ready), *NpmPackage.command(NpmPackage.built)) do |screen|
+          screen.wait_for("───", within: 20.0)
+          launcher = screen.command_pid
+          program = child_of(launcher)
+          Process.kill(signal, launcher)
+          screen.wait_for("DONE", within: 20.0)
+
+          assert_equal status, screen.output[/EXIT (\d+)/, 1].to_i, signal.to_s
+          assert screen.restored?, screen.output
+          wait_until("tlruby to end", within: 10) { !alive?(program) }
+        end
+      end
+    end
+  end
+
+  def test_int_sent_to_a_launcher_without_a_terminal_reaches_tlruby
+    setsid = NpmPackage.program("setsid") or skip("setsid is not installed")
+    env, command = gem_itself
+    ends = [[env, command], [ready, NpmPackage.command(NpmPackage.built)]].map do |own, started|
+      FakeLLM.run(FakeLLM.reply([FakeLLM.message_start], finish: :hang)) do |url, server|
+        pid = start(FakeLLM.environment(url, @home, environment(own)), "-p", "wait",
+                    command: [setsid, *started], pgroup: false)
+        wait_until("the request") { server.requests.any? }
+        Process.kill(:INT, pid)
+        ended = nil
+        wait_until("it to end", within: 10) { (ended = Process.wait2(pid, Process::WNOHANG)) }
+        wait_until("tlruby to end", within: 10) { gone?(pid) }
+        [ended.last.exitstatus, ended.last.termsig]
+      end
+    end
+
+    assert_equal ends.first, ends.last
+  end
+
+  def test_ctrl_c_in_print_mode_ends_as_it_ends_tlruby_itself
+    env, command = gem_itself
+    ends = [[env, command], [ready, NpmPackage.command(NpmPackage.built)]].map do |own, started|
+      FakeLLM.run(FakeLLM.reply([FakeLLM.message_start], finish: :hang)) do |url, server|
+        terminal(FakeLLM.environment(url, @home, environment(own)), *started, "-p", "wait") do |screen|
+          wait_until("the request") { server.requests.any? }
+          screen.key(:ctrl_c)
+          screen.wait_for("DONE", within: 20.0)
+          [screen.output[/EXIT (\d+)/, 1], screen.restored?]
+        end
+      end
+    end
+
+    assert_equal ends.first, ends.last
+  end
+end

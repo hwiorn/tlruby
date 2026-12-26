@@ -143,7 +143,10 @@ class DocsTest < Minitest::Test
     assert_equal TLRuby::TUI::Keybindings::DEFAULTS.to_h { |action, keys| [action, keys.to_a] }, written
   end
 
-  def program = @program ||= (Dir["lib/**/*.rb", base: ROOT] + ["bin/tlruby"]).map { self.class.source(it) }.join
+  def program
+    @program ||= (Dir["lib/**/*.rb", base: ROOT] + ["bin/tlruby", "npm/bin/tlruby.js"])
+                 .map { |name| self.class.source(name) }.join
+  end
 
   def test_every_environment_variable_in_the_documents_is_read_and_those_of_tlruby_are_documented
     named = all.scan(/(?<![$\w])[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+(?![\w.])/).uniq
