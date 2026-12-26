@@ -193,7 +193,9 @@ class PiHooksTest < Minitest::Test
     status = TLRuby::Modes::Print.run(%w[skip ask], model: "m", kernel: @kernel, out: out, err: StringIO.new)
 
     assert_equal [0, "ok\n"], [status, out.string]
-    assert_equal [["changed"]], model.requests.map { |r| r.messages.map { |m| said(m) } }
+    # The facts of the session come first and are the program's own.
+    asked = model.requests.map { |r| r.messages.grep_v(TLRuby::Note).map { |m| said(m) } }
+    assert_equal [["changed"]], asked
   end
 
   def test_tool_call_blocks_the_tool_or_changes_its_arguments

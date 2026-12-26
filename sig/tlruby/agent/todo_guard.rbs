@@ -27,13 +27,14 @@ module TLRuby
       @lists: Hash[Array[[Integer, String, String]], bool]
       @worked: bool
       @refused: bool
+      @midway: bool
 
       attr_reader board: TLRuby::Todo::Board
       # Whether the last decision ended the run as blocked.
       attr_reader blocked: bool
 
       def initialize: (TLRuby::Todo::Board board, ?on: bool) -> void
-      def prompted: () -> void
+      def prompted: (?midway: bool) -> void
       def resumed: () -> void
       def observe:(Array[Turn::Call] calls) -> void
       def news: () -> TLRuby::Todo::Notice?

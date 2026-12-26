@@ -13,7 +13,8 @@ module TLRuby
         single edit, a question or other small work. Every call sends the whole list and replaces the old one. Keep
         an item's id to keep the item; a new item has none. Mark one item in_progress before you start it and
         completed as soon as it is done, not all at the end. Mark an item you will not do as cancelled. If you
-        cannot go on without the user, ask and stop.
+        cannot go on without the user, ask and stop. When the user tells you to stop or wait, send the list with
+        paused saying why; leave paused out once the user has you go on.
       TEXT
 
       PARAMETERS = {
@@ -32,6 +33,10 @@ module TLRuby
               },
               "required" => ["status"]
             }
+          },
+          "paused" => {
+            "type" => "string",
+            "description" => "Why the work stands still, only while the user has you stop or wait"
           }
         },
         "required" => ["items"],
@@ -79,21 +84,33 @@ module TLRuby
         items = arguments.fetch("items") { other && arguments[other] }
         return arguments unless items.is_a?(Array)
 
-        arguments.except(*LIST_NAMES).merge("items" => items.map { |item| mended(item) })
+        asked = items.map { |item| mended(item) }
+        mend_paused(arguments.except(*LIST_NAMES).merge("items" => asked))
       end
 
       def execute(arguments, signal:)
         raise "Operation aborted" if signal&.aborted?
 
         entries = arguments["items"] #: Array[Hash[String, LLM::json]]
-        notes = @board.write(entries)
+        paused = arguments["paused"] #: String?
+        notes = @board.write(entries, paused: paused)
         list = @board.list
         said = [summary(list), *notes]
         said.push("It is now:", *TLRuby::Todo.lines(list.items)) unless notes.empty? || list.items.empty?
+        said << "The list is paused: do not go on until the user says so." if list.paused
         Result.text(said.join("\n"))
       end
 
       private
+
+      # Some models answer a field that asks why with yes or no.
+      def mend_paused(arguments)
+        paused = arguments["paused"]
+        return arguments.except("paused") unless paused
+        return arguments unless paused == true
+
+        arguments.merge("paused" => "the user asked to stop")
+      end
 
       def mended(item)
         return item unless item.is_a?(Hash)

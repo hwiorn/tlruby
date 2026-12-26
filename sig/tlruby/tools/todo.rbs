@@ -30,6 +30,7 @@ module TLRuby
 
       private
 
+      def mend_paused: (Hash[String, LLM::json] arguments) -> Hash[String, LLM::json]
       def mended: (LLM::json item) -> LLM::json
       def summary: (TLRuby::Todo::List list) -> String
     end

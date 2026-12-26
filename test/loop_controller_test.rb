@@ -345,12 +345,15 @@ class LoopControllerTest < Minitest::Test
   def test_a_waiting_message_is_kept_when_a_limit_stops_the_run
     with_loop(says("하나"), says("둘"), limits: limits(tokens: 10)) do |agent, server|
       agent.steer(user("first"))
-      agent.steer(user("second"))
-      agent.run([user("go")])
+      # Typed while the reply comes, so no request has carried it yet.
+      agent.run([user("go")]) do |event|
+        agent.steer(user("second")) if event.type == "turn_end"
+      end
 
       assert_equal 1, server.requests.size
       assert_equal :limit, agent.verdict.kind
       refute_includes agent.messages.grep(TLRuby::LLM::UserMessage).map(&:content), "second"
+      assert_equal ["second"], agent.unqueue.map(&:content)
     end
   end
 

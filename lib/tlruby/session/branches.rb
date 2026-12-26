@@ -105,7 +105,7 @@ module TLRuby
         said = nil #: untyped
         case entry["type"]
         when "message" then said = entry.dig("message", "content") if entry.dig("message", "role") == "user"
-        when "custom_message" then said = entry["content"] unless Todo::Notice.notice?(entry["content"])
+        when "custom_message" then said = entry["content"] unless Note.note?(entry["content"])
         end
         said ? [entry["parentId"], content_text(said, "")] : [id, nil]
       end
@@ -238,6 +238,7 @@ module TLRuby
         when "message" then message_text(entry["message"], calls, home)
         when "custom_message"
           return "[to-do notice]" if Todo::Notice.notice?(entry["content"])
+          return "[note to the model]" if Note.note?(entry["content"])
 
           "[#{entry["customType"]}]: #{one_line(content_text(entry["content"], ""))}"
         when "compaction" then "[compaction: #{(entry["tokensBefore"].to_i / 1000.0).round}k tokens]"

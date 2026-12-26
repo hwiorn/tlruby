@@ -224,23 +224,23 @@ class AgentLoopTest < Minitest::Test
     end
   end
 
-  def test_a_steering_message_sent_during_a_tool_is_taken_before_the_next_request
+  def test_steering_messages_sent_during_a_tool_are_taken_together_before_the_next_request
     agent_under_test = nil
     probe = Probe.new do |*|
       agent_under_test.steer(user("turn left"))
       agent_under_test.steer(user("then right"))
       text_result("ok")
     end
-    with_loop(calls(["t1", "probe", {}]), says("one"), says("two"), tools: [probe]) do |agent, server|
+    with_loop(calls(["t1", "probe", {}]), says("one"), tools: [probe]) do |agent, server|
       agent_under_test = agent
       events = run_loop(agent)
 
-      # The result goes first, then one steering message a turn.
-      second, third = server.requests.values_at(1, 2).map { |request| request.json["messages"] }
-      assert_equal "tool_result", second[-2]["content"].first["type"]
-      assert_equal "turn left", said(second)
-      assert_equal "then right", said(third)
-      assert_equal 3, events.count { |event| event.type == "turn_start" }
+      # The result goes first, then every steering message, in the order typed.
+      second = server.requests.fetch(1).json["messages"]
+      assert_equal "tool_result", second[-3]["content"].first["type"]
+      assert_equal ["turn left", "then right"], [said([second[-2]]), said(second)]
+      assert_equal 2, server.requests.size
+      assert_equal 2, events.count { |event| event.type == "turn_start" }
       assert_equal 1, events.count { |event| event.type == "agent_end" }
     end
   end

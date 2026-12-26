@@ -121,7 +121,7 @@ class ArgsTest < Minitest::Test
       assert_equal ["ok\n", ""], FakeLLM.tlruby(url, "and this", stdin: "piped text\n").take(2)
       assert_equal ["", ""], FakeLLM.tlruby(url).take(2)
 
-      asked = server.requests.map { |request| request.json.dig("messages", 0, "content", 0, "text") }
+      asked = server.requests.map { |request| request.spoken.dig("messages", 0, "content", 0, "text") }
       assert_equal ["piped text", "piped textand this"], asked
     end
   end

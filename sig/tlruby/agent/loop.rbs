@@ -52,6 +52,7 @@ module TLRuby
       @summary_stop: Verdict?
       @compactor: Compactor?
       @todo: TodoGuard?
+      @notes: Notes
       @first: Integer
       @replaced: Array[LLM::message]
       @events: PiHooks
@@ -79,7 +80,7 @@ module TLRuby
                        ?system_prompt: String?, ?thinking: String?, ?clock: ^() -> Float, ?retries: LLM::Retry,
                        ?context_window: Integer?, ?on_overflow: (^(LLM::AssistantMessage reply) -> void)?, ?spec: Models::Model?,
                        ?gate: LLM::Limit::Gate?, ?keep_pause: (^(LLM::Pause? pause) -> void)?,
-                       ?compactor: Compactor?, ?todo: TodoGuard?, ?events: PiHooks) -> void
+                       ?compactor: Compactor?, ?todo: TodoGuard?, ?events: PiHooks, ?notes: Notes?) -> void
 
       # What the last run added to the conversation.
       def run_messages: () -> Array[LLM::message]
@@ -88,7 +89,7 @@ module TLRuby
 
       # Gives up the wait for a usage limit.
       def decline: () -> void
-      # Taken before the next request, one message a turn.
+      # Taken before the next request, all that wait, in the order sent.
       def change: (client: _Client, model: String, thinking: String?, ?spec: Models::Model?, ?system_prompt: String?) -> void
       def steer: (LLM::UserMessage message) -> void
       # Taken when the loop would otherwise stop, one message at a time.
@@ -145,7 +146,7 @@ module TLRuby
       def overflow: (LLM::AssistantMessage reply, Tools::_Signal? signal, listener emit) -> (Verdict | Symbol)?
       def recover: (LLM::AssistantMessage reply, Tools::_Signal? signal, listener emit) -> (Verdict | Symbol)?
       def too_long: (LLM::AssistantMessage reply, String why) -> Verdict
-      def add: (LLM::message message, listener emit) -> LLM::message
+      def add: (LLM::message message, listener emit, ?midway: bool) -> LLM::message
       def answer: (Array[LLM::ToolCall] calls, Tools::_Signal? signal, listener emit) -> Array[Tools::Result]
       def refuse: (Array[LLM::ToolCall] calls, listener emit) -> Array[Tools::Result]
       def deliver: (Array[LLM::ToolCall] calls, Array[Tools::Result] results, String? warning,
@@ -170,7 +171,9 @@ module TLRuby
                    Thread::Queue reports) -> void
       def started: (LLM::ToolCall call, listener emit) -> void
       def ended: (LLM::ToolCall call, Tools::Result result, listener emit, ?Integer? duration) -> void
-      def result_message: (LLM::ToolCall call, Tools::Result result, String? warning) -> LLM::ToolResultMessage
+      def result_message: (LLM::ToolCall call, Tools::Result result, Array[String] said) -> LLM::ToolResultMessage
+      def typed?: (Tools::_Signal? signal) -> bool
+      def note_behind: (Array[LLM::UserMessage] messages, listener emit, midway: bool) -> void
     end
   end
 end

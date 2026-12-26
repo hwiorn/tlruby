@@ -52,9 +52,10 @@ class JsonModeTest < Minitest::Test
       header = events.shift
       assert_equal %w[type version id timestamp cwd], header.keys
       assert_equal ["session", 3, @project], header.values_at("type", "version", "cwd")
-      assert_equal %w[agent_start turn_start message_start message_end message_start message_update message_end
-                      tool_execution_start tool_execution_end message_start message_end turn_end turn_start
-                      message_start message_update message_end turn_end agent_end agent_settled], order(events)
+      assert_equal %w[agent_start turn_start message_start message_end message_start message_end message_start
+                      message_update message_end tool_execution_start tool_execution_end message_start message_end
+                      turn_end turn_start message_start message_update message_end turn_end agent_end agent_settled],
+                   order(events)
       assert_fields(events)
     end
   end
@@ -87,7 +88,8 @@ class JsonModeTest < Minitest::Test
     assert_equal %w[content details], ended["result"].keys
     assert_equal({ "path" => "a.txt" }, of(events, "tool_execution_start").first["args"])
     final = of(events, "agent_end").first
-    assert_equal %w[user assistant toolResult assistant], final["messages"].map { |message| message["role"] }
+    # The first of them is what tlruby says of the session.
+    assert_equal %w[user user assistant toolResult assistant], final["messages"].map { |message| message["role"] }
     assert_equal false, final["willRetry"]
     assert_equal false, events.last["aborted"]
   end
@@ -108,7 +110,8 @@ class JsonModeTest < Minitest::Test
       events, = json_run(url, "p\nq")
 
       assert_equal text, of(events, "message_end").last["message"]["content"][0]["text"]
-      assert_equal "p\nq", of(events, "message_end").first["message"]["content"][0]["text"]
+      # The first message of all is what tlruby says of the session.
+      assert_equal "p\nq", of(events, "message_end")[1]["message"]["content"][0]["text"]
     end
   end
 
@@ -174,9 +177,9 @@ class JsonModeTest < Minitest::Test
 
       assert_equal ["", 0], [err, status]
       assert_balanced(events)
-      assert_equal %w[session agent_start turn_start message_start message_end message_start message_end turn_end
-                      agent_end auto_retry_start agent_start turn_start message_start message_update message_end
-                      auto_retry_end turn_end agent_end agent_settled], order(events)
+      assert_equal %w[session agent_start turn_start message_start message_end message_start message_end message_start
+                      message_end turn_end agent_end auto_retry_start agent_start turn_start message_start
+                      message_update message_end auto_retry_end turn_end agent_end agent_settled], order(events)
       assert_retry_fields(events)
     end
   end
@@ -187,7 +190,7 @@ class JsonModeTest < Minitest::Test
     assert_equal [{ "type" => "auto_retry_end", "success" => true, "attempt" => 1 }], of(events, "auto_retry_end")
     ends = of(events, "agent_end")
     assert_equal [true, false], ends.map { |event| event["willRetry"] }
-    assert_equal [%w[user assistant], %w[assistant]], ends.map { |event| roles(event) }
+    assert_equal [%w[user user assistant], %w[assistant]], ends.map { |event| roles(event) }
     assert_equal "error", of(events, "turn_end").first["message"]["stopReason"]
     assert_equal false, events.last["aborted"]
   end
@@ -309,7 +312,7 @@ class JsonModeTest < Minitest::Test
 
       assert_equal [failed["id"], nil], edit.values_at("targetId", "replacement")
       FakeLLM.tlruby(url, "-p", "again", "-c", home: @home, chdir: @project)
-      assert_equal(%w[user assistant user], server.requests.last.json["messages"].map { |message| message["role"] })
+      assert_equal(%w[user assistant user], server.requests.last.spoken["messages"].map { |message| message["role"] })
     end
   end
 
@@ -413,7 +416,7 @@ class JsonModeTest < Minitest::Test
 
       saved = records(session_files(@home).fetch(0))
       assert_equal events.first["id"], saved.first["id"]
-      assert_equal %w[model_change thinking_level_change message message custom],
+      assert_equal %w[model_change thinking_level_change custom_message message message custom],
                    saved.drop(1).map { |record| record["type"] }
     end
   end

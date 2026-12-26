@@ -44,6 +44,12 @@ On a narrow screen the least important parts go first. The profile name stays.
 A screen with fewer than 16 rows gets one status row. Choose the parts with the
 `statusArea` setting.
 
+## The to-do panel
+
+Above the input box, the panel shows the open items, how many are left and how
+many are done. It says `paused` after you had the model stop or wait. See
+[To-do list](usage.md#to-do-list-todo).
+
 ## Small screens
 
 On a narrow or low screen the start picture gets smaller or goes away, and lists
