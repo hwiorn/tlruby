@@ -27,15 +27,17 @@ jobs:
       matrix:
         os: [ubuntu-24.04]
         ruby: ['3.3', '3.4', '4.0']
-        part: [plain, nested, types]
+        part: [plain, nested-units, nested-screens, types]
         include:
           - {os: macos-15, ruby: '4.0', part: plain}
-          - {os: macos-15, ruby: '4.0', part: nested}
+          - {os: macos-15, ruby: '4.0', part: nested-units}
+          - {os: macos-15, ruby: '4.0', part: nested-screens}
           - {os: macos-15, ruby: '4.0', part: types}
     env:
       # A shared runner cannot be held to how fast it is. The tests that judge
       # that are left out here, each by name in the log, and run everywhere else.
-      # The five minutes of the nested run are not judged either; it still runs.
+      # The five minutes of the unit tests under the check are not judged either;
+      # they still run.
       TLRUBY_TEST_LEAVE_OUT_TIMES: '1'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

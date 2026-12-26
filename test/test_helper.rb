@@ -13,12 +13,12 @@ require_relative "support/left_out"
 
 # bin/test runs some files in several processes, and names in TLRUBY_TEST_SHARE
 # the file that says which tests are this one's: those of its lane (judging no
-# time, or any other) that fall to its number. What the process was offered and
-# what it took are written beside it, for bin/test to check that every test ran
-# once. The programs a test starts must not take a share themselves.
+# time, or any other), dealt to the processes of the lane in turn, in the order
+# of their names. What the process was offered and what it took are written
+# beside it, for bin/test to check that every test ran once. The programs a test
+# starts must not take a share themselves.
 if (share_file = ENV.delete("TLRUBY_TEST_SHARE"))
   require "json"
-  require "zlib"
 
   module TestShare
     OFFERED = {}
@@ -27,18 +27,20 @@ if (share_file = ENV.delete("TLRUBY_TEST_SHARE"))
     class << self
       attr_accessor :share
 
-      def mine?(name)
-        lane = share.fetch("untimed").include?(name) ? "untimed" : "timed"
-        lane == share.fetch("lane") && Zlib.crc32(name) % share.fetch("of") == share.fetch("number")
+      # Those of +names+ that fall to this process.
+      def mine(names)
+        untimed = share.fetch("untimed")
+        of_the_lane = names.select { |name| (untimed.include?(name) ? "untimed" : "timed") == share.fetch("lane") }
+        of_the_lane.sort.each_slice(share.fetch("of")).filter_map { |turn| turn[share.fetch("number")] }
       end
     end
 
     def runnable_methods
       offered = super
-      OFFERED[self] = offered.map { |name| "#{self}##{name}" }
-      taken = offered.select { |name| TestShare.mine?("#{self}##{name}") }
-      TAKEN[self] = taken.map { |name| "#{self}##{name}" }
-      taken
+      names = offered.map { |name| "#{self}##{name}" }
+      OFFERED[self] = names
+      TAKEN[self] = TestShare.mine(names)
+      offered.select { |name| TAKEN[self].include?("#{self}##{name}") }
     end
   end
 
