@@ -2391,6 +2391,8 @@ class TUIEndToEndTest < Minitest::Test
         3.times { screen.type(" ") }
         screen.wait_for(/→.*\bnotes\b.*\boff\b/, "the skill was not switched off")
         screen.key(:esc)
+        # The open window says the same, and Esc and a "/" read at once are one key.
+        screen.wait_gone("Space: on, name-only")
         screen.wait_for("prompt cache is made anew once", "the change was not said")
         ask(screen, "/notes")
         screen.wait_for("skill notes is off", "an off skill was run")
