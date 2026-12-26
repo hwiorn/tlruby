@@ -1065,14 +1065,20 @@ class TUIEndToEndTest < Minitest::Test
     end
   end
 
+  # An answer shows while its run may still stream, where Esc stops the run.
+  def run_over(screen, answer)
+    answered(screen, answer)
+    screen.wait_until("the run of #{answer} never ended") { status_row(screen).include?("Done") }
+  end
+
   # ledger: REQ-TUI-12 reach
   def test_two_escs_in_an_empty_box_open_the_tree_and_the_chosen_point_is_gone_back_to
     with_screen(says("one-done"), says("two-done"), says("three-done")) do |screen, server|
       ready(screen)
       ask(screen, "first ask")
-      answered(screen, "one-done")
+      run_over(screen, "one-done")
       ask(screen, "second ask")
-      answered(screen, "two-done")
+      run_over(screen, "two-done")
       screen.key(:esc)
       screen.wait_for("open branches", "no hint for the second Esc")
       sleep 0.2
@@ -1083,7 +1089,7 @@ class TUIEndToEndTest < Minitest::Test
       screen.wait_until("the message did not come back") { screen.input_lines == ["second ask"] }
       screen.wait_gone("two-done")
       screen.key(:enter)
-      answered(screen, "three-done")
+      run_over(screen, "three-done")
 
       assert_equal 3, server.requests.last.spoken.fetch("messages").size
       ask(screen, "/tree")

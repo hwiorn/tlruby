@@ -1,0 +1,1 @@
+default quiet-after-search: Approval search accepts typed or pasted text → Enter cannot approve until 0.5 seconds of quiet after returning to the choices.

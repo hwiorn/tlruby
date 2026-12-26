@@ -1,0 +1,48 @@
+{
+  "design": "docs/plans/2026-12-26-approval-search-plan.md",
+  "contract": "docs/requirements/approval-search.allium",
+  "plan": "docs/plans/2026-12-26-approval-search-plan.md",
+  "ledger": "docs/requirements/approval-search.ledger.json",
+  "target_level": "L2",
+  "tasks": [
+    {
+      "id": "1",
+      "title": "Start the quiet period again when the approval search closes",
+      "acceptance": [
+        "Enter right after Esc closes a typed or pasted search does not approve, and Enter after 0.5 seconds of quiet does",
+        "The two-Esc branch test waits for the turn to finish before interpreting Esc as navigation"
+      ],
+      "depends_on": [],
+      "covers": ["REQ-SEARCHQUIET-1", "REQ-TUI-12"],
+      "layers": ["user_contract", "runtime_logic", "wiring"],
+      "files": ["lib/tlruby/tui/approval.rb", "test/tui/approval_test.rb", "test/tui/pickers_test.rb", "test/e2e/tui_test.rb", "docs/requirements/approval-search.ledger.json"],
+      "readiness": [
+        {
+          "command": "cat handoff/evidence/approval-search/red.txt",
+          "expect_exit": 0,
+          "expect_output": "Enter right after Esc accepted the call"
+        }
+      ],
+      "verification": {
+        "boundary": {
+          "command": "bin/test test/tui/approval_test.rb",
+          "expect_output": "0 failures, 0 errors"
+        },
+        "blast_radius": {
+          "command": "bin/check plain",
+          "expect_output": "CHECK OK",
+          "timeout_secs": 900
+        },
+        "wiring": {
+          "command": "bin/check types",
+          "expect_output": "CHECK OK",
+          "timeout_secs": 900
+        },
+        "direct_proof": {
+          "command": "bin/test --rbs test/tui/approval_test.rb && bin/test --rbs --only=test_two_escs_in_an_empty_box_open_the_tree_and_the_chosen_point_is_gone_back_to test/e2e/tui_test.rb",
+          "expect_output": "0 failures, 0 errors"
+        }
+      }
+    }
+  ]
+}

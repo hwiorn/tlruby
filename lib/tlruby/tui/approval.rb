@@ -60,7 +60,12 @@ module TLRuby
         def takes_paste? = @conversation.searching?
 
         def key(name, modifiers, typed)
-          return super if @conversation.searching?
+          if @conversation.searching?
+            taken = super
+            # Back at the choices, the quiet starts anew.
+            note_typing unless @conversation.searching?
+            return taken
+          end
 
           found = @keys.actions(name, modifiers, :list)
           if found.intersect?(ANSWERING)
