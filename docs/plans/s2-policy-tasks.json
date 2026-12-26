@@ -1,0 +1,121 @@
+{
+  "design": "docs/plans/s2-policy.md",
+  "contract": "docs/requirements/s2-policy.allium",
+  "plan": "docs/plans/s2-policy.md",
+  "ledger": "docs/requirements/s2-policy.ledger.json",
+  "target_level": "L2",
+  "tasks": [
+    {
+      "id": "1",
+      "title": "Enforce final-call permissions, confine model commands and ask or steer through the live session",
+      "acceptance": [
+        "When a model requests a command or mutation after all argument rewrites → safe rules run directly, permanent denials always win, and unresolved or unsafe actions show the final operation and reason before allowing once, for the session, always in user settings only, or refusing; no responder means refusal.",
+        "When a model command runs with default Linux or macOS isolation → outside writes are blocked visibly, only separate consent permits one exact unrestricted retry, and unavailable isolation warns and requires explicit permission for each command or refuses without a responder.",
+        "When rules leave a model action undecided → only the user-selected judge receives masked data, safe may proceed, confirm or risky require permission, absent, invalid or uncertain replies require permission, and the decision, reason and cost are visible.",
+        "When the model sends a question and choices as a tool call → the user may choose one, several or free text, the answer resumes that call, Esc reports unanswered and no screen reports unable to ask immediately.",
+        "When the selected judge classifies a user message during a running model command → stop or redirect interrupts that command, shows why and delivers promptly; extra, uncertain or failed classifications wait, and no file change is interrupted."
+      ],
+      "depends_on": [],
+      "covers": [
+        "REQ-APPROVE-1",
+        "REQ-SANDBOX-1",
+        "REQ-JUDGE-1",
+        "REQ-ASK-1",
+        "REQ-STEER-3"
+      ],
+      "layers": [
+        "user_contract",
+        "runtime_logic",
+        "wiring"
+      ],
+      "files": [
+        "lib/tlruby/tools/policy.rb",
+        "sig/tlruby/tools/policy.rbs",
+        "lib/tlruby/tools/pipeline.rb",
+        "sig/tlruby/tools/pipeline.rbs",
+        "lib/tlruby/cli.rb",
+        "sig/tlruby/cli.rbs",
+        "lib/tlruby/config.rb",
+        "sig/tlruby/config.rbs",
+        "lib/tlruby/settings_edit.rb",
+        "sig/tlruby/settings_edit.rbs",
+        "lib/tlruby/tui/approval.rb",
+        "sig/tlruby/tui/approval.rbs",
+        "lib/tlruby/cli/first_run.rb",
+        "lib/tlruby/acp/agent.rb",
+        "sig/tlruby/acp/agent.rbs",
+        "lib/tlruby/acp/messages.rb",
+        "sig/tlruby/acp/messages.rbs",
+        "test/support/tlruby_with_policy_hooks",
+        "test/e2e/approval_policy_test.rb",
+        "docs/guide/privacy.md",
+        "docs/guide/settings.md",
+        "lib/tlruby/tools/sandbox.rb",
+        "sig/tlruby/tools/sandbox.rbs",
+        "lib/tlruby/tools/bash.rb",
+        "sig/tlruby/tools/bash.rbs",
+        "test/e2e/sandbox_test.rb",
+        "lib/tlruby/agent/judge.rb",
+        "sig/tlruby/agent/judge.rbs",
+        "lib/tlruby/agent/loop.rb",
+        "sig/tlruby/agent/loop.rbs",
+        "lib/tlruby/usage.rb",
+        "sig/tlruby/usage.rbs",
+        "test/e2e/judge_test.rb",
+        "lib/tlruby/tools/ask.rb",
+        "sig/tlruby/tools/ask.rbs",
+        "lib/tlruby/tui/model_question.rb",
+        "sig/tlruby/tui/model_question.rbs",
+        "lib/tlruby/tui/app.rb",
+        "sig/tlruby/tui/app.rbs",
+        "test/e2e/model_question_test.rb",
+        "docs/guide/usage.md",
+        "lib/tlruby/tui/waiting.rb",
+        "sig/tlruby/tui/waiting.rbs",
+        "test/e2e/steering_test.rb",
+        "lib/tlruby/cli/choice.rb",
+        "sig/tlruby/cli/choice.rbs",
+        "test/cli_test.rb",
+        "test/acp_test.rb",
+        "test/steering_test.rb",
+        "test/tui/approval_test.rb",
+        "test/tool_pipeline_test.rb",
+        "test/tools/bash_test.rb",
+        "test/support/fake_llm.rb",
+        "lib/tlruby/agent/urgent.rb",
+        "sig/tlruby/agent/urgent.rbs",
+        "test/support/tui_session.rb",
+        "docs/requirements/s2-policy.ledger.json"
+      ],
+      "readiness": [
+        {
+          "command": "cat handoff/evidence/s2-policy/red.txt",
+          "expect_exit": 0,
+          "expect_output": "Failure:"
+        }
+      ],
+      "verification": {
+        "boundary": {
+          "command": "bin/test test/e2e/approval_policy_test.rb test/e2e/sandbox_test.rb test/e2e/judge_test.rb test/e2e/model_question_test.rb test/e2e/steering_test.rb",
+          "expect_output": "0 failures, 0 errors",
+          "timeout_secs": 1100
+        },
+        "blast_radius": {
+          "command": "bin/check plain",
+          "expect_output": "CHECK OK",
+          "timeout_secs": 1800
+        },
+        "wiring": {
+          "command": "bin/check types",
+          "expect_output": "CHECK OK",
+          "timeout_secs": 1200
+        },
+        "direct_proof": {
+          "command": "bin/test --rbs test/e2e/approval_policy_test.rb test/e2e/sandbox_test.rb test/e2e/judge_test.rb test/e2e/model_question_test.rb test/e2e/steering_test.rb",
+          "expect_output": "0 failures, 0 errors",
+          "timeout_secs": 1100
+        }
+      }
+    }
+  ]
+}
