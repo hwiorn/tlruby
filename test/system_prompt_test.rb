@@ -170,6 +170,10 @@ class SystemPromptTest < Minitest::Test
 
   def test_one_file_per_folder_is_read_in_pi_s_order_of_names
     names = ["AGENTS.override.md", "AGENTS.md", "AGENTS.MD", "CLAUDE.md", "CLAUDE.MD"]
+    # Where the file system takes no note of case (macOS), AGENTS.md and
+    # AGENTS.MD are one file, so only the first of each can be told.
+    write(File.join(@cwd, "case"), "")
+    names = names.uniq(&:downcase) if File.exist?(File.join(@cwd, "CASE"))
     names.each { |name| write(File.join(@cwd, name), name) }
     names.each do |name|
       assert_equal [File.join(@cwd, name)], build.files
@@ -188,6 +192,9 @@ class SystemPromptTest < Minitest::Test
     locked = write(File.join(@cwd, "AGENTS.md"), "secret")
     fallback = write(File.join(@cwd, "CLAUDE.md"), "fallback")
     File.chmod(0o000, locked)
+    # One file under two cases of its name, as every file is on macOS.
+    other = File.join(@cwd, "AGENTS.MD")
+    File.link(locked, other) unless File.exist?(other)
     prompt = build
 
     assert_equal [fallback], prompt.files

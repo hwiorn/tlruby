@@ -83,7 +83,9 @@ class KeybindingsTest < Minitest::Test
   end
 
   def test_undo_is_alt_z_under_windows_as_in_pi
-    keys = TLRuby::TUI::Keybindings.new(env: { "WSL_DISTRO_NAME" => "Ubuntu" })
+    env = { "WSL_DISTRO_NAME" => "Ubuntu" }
+    # Said to be on Linux, as WSL is: macOS does not look for it.
+    keys = TLRuby::TUI::Keybindings.new(env: env, platform: TLRuby::TUI::Keybindings.platform(env, host: "linux"))
 
     assert_equal %w[alt+z ctrl+7], keys.keys("tui.editor.undo")
   end

@@ -6,6 +6,7 @@ module TLRuby
       SKIP_VARIABLE: String
       UNANSWERED: String
       SIGNALS: Array[String]
+      SHOW_CURSOR: String
       REPORTS_ON: String
       REPORTS_OFF: String
 

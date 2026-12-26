@@ -72,7 +72,8 @@ measuring = Thread::SizedQueue.new(MEASURING_PROCESSES)
 # Runs one job, prints what it wrote and returns its counts.
 run = lambda do |job, variables|
   output, status = Open3.capture2e(variables, *command, job.file, *options, chdir: ROOT)
-  counts = output.scan(SUMMARY).last&.map(&:to_i)
+  # A failure may quote bytes that are no text, as the name of a file can hold.
+  counts = output.scrub.scan(SUMMARY).last&.map(&:to_i)
   # A process that fails without reporting a failure must still count as one.
   unless counts && (status.success? || counts[2] + counts[3] > 0)
     output << "bin/test: #{job.file} did not finish cleanly (#{status})\n"

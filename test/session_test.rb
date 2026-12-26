@@ -406,7 +406,10 @@ class SessionStoreTest < Minitest::Test
       Signal.trap("XFSZ", "IGNORE")
       store = conversation(Store.open(@path, cwd: @dir, warnings: StringIO.new), user("one"), answer(LLM::Text.new("1")))
       room = Process.getrlimit(:FSIZE).last
-      Process.setrlimit(:FSIZE, File.size(@path) + 40, room)
+      # The limit on a file's size is counted on Linux from the end an append
+      # goes to, and on macOS from where the file was opened: from nothing, as
+      # each record opens the file anew.
+      Process.setrlimit(:FSIZE, RUBY_PLATFORM.include?("darwin") ? 40 : File.size(@path) + 40, room)
       begin
         store.record(said)
         next "nothing was raised"

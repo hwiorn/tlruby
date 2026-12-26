@@ -14,6 +14,7 @@ module TLRuby
   autoload :SkillManager, "#{__dir__}/tlruby/skill_manager"
 end
 
+require_relative "tlruby/io_buffer_warning"
 require_relative "tlruby/error_log"
 require_relative "tlruby/hang_watch"
 require_relative "tlruby/reporter"
