@@ -82,6 +82,30 @@ class JudgeTest < Minitest::Test
   end
 
   # allium:bounded-action-judgment
+  def test_judgment_mixed_with_a_tool_call_is_not_permission_even_with_stop
+    with_judge(mixed_reply("safe")) do |judge, server, session, _notices|
+      assert_equal "confirm", judge.action(bash_call("sh ./mark.sh denied")).verdict
+      assert_equal 1, server.requests.size
+      assert_equal 1, session.entries.count { |entry| entry["customType"] == TLRuby::Usage::JUDGE_KIND }
+    end
+  end
+
+  # allium:judged-command-steering
+  def test_steering_mixed_with_a_tool_call_cannot_interrupt_a_command
+    with_judge(mixed_reply("stop")) do |judge, server|
+      assert_equal "add", judge.steering("add a check").verdict
+      assert_equal 1, server.requests.size
+    end
+  end
+
+  # allium:bounded-action-judgment
+  def test_a_duplicate_decision_field_does_not_authorize_a_call
+    with_judge(said('{"verdict":"risky","verdict":"safe","confidence":1,"reason":"fine"}')) do |judge|
+      assert_equal "confirm", judge.action(bash_call("sh ./mark.sh duplicate")).verdict
+    end
+  end
+
+  # allium:bounded-action-judgment
   def test_component_a_confident_safe_verdict_is_masked_shown_and_paid_once
     reason = "only a marker \e]0;pwned\a #{JUDGE_KEY}"
     with_judge(verdict("safe", reason: reason), { "cost" => PRICE }) do |judge, server, session, notices|
@@ -283,6 +307,12 @@ class JudgeTest < Minitest::Test
 
   def said(text, usage: USAGE)
     FakeLLM.completion([FakeLLM.chunk({ content: text }), FakeLLM.chunk(finish: "stop", usage: usage)])
+  end
+
+  def mixed_reply(word)
+    text = JSON.generate(verdict: word, confidence: 0.98, reason: "certain")
+    calls = FakeLLM.completion_calls(["j1", "bash", { command: "true" }])
+    FakeLLM.completion([FakeLLM.chunk({ content: text }), *calls[0...-1], FakeLLM.chunk(finish: "stop", usage: USAGE)])
   end
 
   def bad_replies

@@ -212,7 +212,11 @@ module TLRuby
           raise Unsure, reply.error_message || "the reply ended with #{reply.stop_reason}"
         end
 
-        said = JSON.parse(reply.content.filter_map { |part| part.text if part.is_a?(LLM::Text) }.join.strip)
+        # The transport's finish reason cannot turn an attempted tool call into a verdict.
+        raise Unsure, "the judge requested a tool" if reply.content.any? { |part| part.is_a?(LLM::ToolCall) }
+
+        text = reply.content.filter_map { |part| part.text if part.is_a?(LLM::Text) }.join.strip
+        said = JSON.parse(text, allow_duplicate_key: false)
         unless said.is_a?(Hash) && said.keys.sort == %w[confidence reason verdict]
           raise Unsure, "the reply is not the object asked for"
         end
