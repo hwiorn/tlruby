@@ -23,6 +23,14 @@ module TLRuby
         "type" => "object",
         "properties" => {
           "command" => { "type" => "string", "description" => "Shell command to execute" },
+          "timeout" => { "type" => "number", "description" => "Timeout in seconds (optional, no default timeout)" }
+        },
+        "required" => ["command"]
+      }.freeze
+      JOB_PARAMETERS = {
+        "type" => "object",
+        "properties" => {
+          "command" => { "type" => "string", "description" => "Shell command to execute" },
           "background" => { "type" => "boolean", "description" => "Start a supervised background task" },
           "timeout" => { "type" => "number", "description" => "Foreground seconds (default 120, maximum 600)" }
         },
@@ -118,7 +126,7 @@ module TLRuby
 
       def description = DESCRIPTION
 
-      def parameters = PARAMETERS
+      def parameters = @sandbox ? JOB_PARAMETERS : PARAMETERS
 
       # What a command changes cannot be known, so as in Pi it waits for no
       # file and runs beside edits and writes of the same turn.
@@ -126,7 +134,12 @@ module TLRuby
 
       # The schema coerces values for other tools. These settings authorize
       # a launch and must also be valid before a hook or a permission prompt.
-      def validate_job(arguments)
+      def validate_job(arguments, owner)
+        if !owner&.enabled && arguments.fetch("background", false) != false
+          raise Arguments::Invalid, "Background commands are disabled in this session."
+        end
+        return unless owner
+
         unless [true, false].include?(arguments.fetch("background", false))
           raise Arguments::Invalid, "Invalid background: expected true or false"
         end

@@ -298,14 +298,14 @@ module TLRuby
 
         tool = found #: _Runnable
         call = traced("tool.prepare", tool, tool_call.arguments) { prepared_call(tool, tool_call) }
-        tool.validate_job(call.arguments) if @tasks && defined?(Bash) && Bash === tool
+        tool.validate_job(call.arguments, @tasks) if defined?(Bash) && Bash === tool
         gated = gate(tool_call, @events.tool_arguments(tool_call, Arguments.validate(tool.parameters, call)))
         return refusal("Operation aborted") if signal&.aborted?
         return gated if gated.is_a?(Result)
 
         arguments, questions = gated
         arguments = snapshot(tool, arguments) if @policy
-        tool.validate_job(arguments) if @tasks && defined?(Bash) && Bash === tool
+        tool.validate_job(arguments, @tasks) if defined?(Bash) && Bash === tool
         path = traced("tool.prepare", tool, arguments) { tool.changed_path(arguments) }
         # What every layer from here on sees: the call as it is to run.
         final = LLM::ToolCall.new(id: tool_call.id, name: tool_call.name, arguments: arguments).freeze
