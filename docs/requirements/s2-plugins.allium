@@ -1,0 +1,26 @@
+# REQ-PLUGIN-1
+default ruby-plugins-at-boot: When the default profile starts with Ruby DSL and class plugins in ~/.tlruby/plugins → both register their tools and hooks for that session.
+
+# REQ-PLUGIN-2
+default scoped-executable-consent: When a project supplies Ruby plugins or command hooks → nothing executes before explicit trust and changed executable content requires new consent.
+
+# REQ-PLUGIN-3
+default missing-plugin-notice: When settings name an absent plugin at startup → a warning identifies it and a usable session still opens.
+
+# REQ-PLUGIN-4
+default command-hook-verdict: When an enabled command hook reaches its event → it receives JSON and returns only an event verdict; an error or timeout never counts as permission or completion.
+
+# REQ-PLUGIN-5
+default plugin-effect-and-still-fallback: When a plugin defines an effect and attaches it to a state → it appears in that state and an exception restores a still indicator.
+
+# REQ-PLUGIN-6
+default stable-plugin-command-names: When plugins share command names → /plugin:command always dispatches to that plugin regardless of load order, short names follow priority and a clash does not reject a plugin.
+
+# REQ-SKILL-1
+default skill-body-on-demand: When a user requests a related task or calls /skill:name → the model first receives only skill metadata and the body is read on demand.
+
+# REQ-SKILL-2
+default markdown-template-arguments: When a user calls a Markdown prompt template by slash name and arguments → the filled prompt is sent once with the existing placeholder semantics.
+
+# REQ-FOLLOW-19
+default scoped-skill-patterns: When settings combine admitted skill paths with inclusion and exclusion patterns → only eligible matches reach discovery, model offers and slash commands, without changing trust, precedence or explicit restrictions.
