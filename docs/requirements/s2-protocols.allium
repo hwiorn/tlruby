@@ -1,0 +1,23 @@
+# REQ-MCP-1
+default tlruby-mcp-stdio-tools: When an allowed local server advertises tools → tlruby offers them as mcp__server__tool and calls them through the selected, approved, hooked and size-limited tool pipeline.
+
+# REQ-MCP-2
+default tlruby-mcp-oauth: When the user logs in to an OAuth-protected streamable HTTP server → the browser flow enables its tools with owner-only, resource-scoped credentials and failed callbacks disclose or replace nothing.
+
+# REQ-MCP-3
+default tlruby-mcp-administration: When the user manages MCP servers with add, remove, list, logout or /mcp → the active profile and live status agree without corrupting unrelated definitions or exposing credentials.
+
+# REQ-MCP-4
+default tlruby-mcp-failure-isolation: When a server is invalid, late or disconnected → healthy tools and the conversation continue with bounded retries, one terminal warning and no automatic change to the first request's tool catalog.
+
+# REQ-MCP-5
+default tlruby-mcp-executable-trust: When a project supplies MCP configuration → no process or connection starts before the user trusts the exact launch inputs, and changed inputs cannot inherit approval.
+
+# REQ-MCP-6
+default tlruby-mcp-interactive-status: When /mcp or /mcp reconnect targets a server → the live, problem-first view shows safe details and actions without blocking other work, and changed tools become available only on the next user message with one cache notice.
+
+# REQ-ACP2-1
+default tlruby-acp-session-continuation: When an ACP client loads its saved session and selects an available model → the selected branch replays without re-execution, supported commands are advertised and only subsequent prompts of that session use the chosen model.
+
+# REQ-ACP2-2
+default tlruby-acp-ephemeral-stdio: When a client supplies stdio MCP servers to an ACP session → only that session can use the permitted tools, failed servers remain isolated and shutdown releases the owned connections.
