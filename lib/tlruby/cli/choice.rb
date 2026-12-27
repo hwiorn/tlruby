@@ -176,6 +176,18 @@ module TLRuby
         chosen.reject { |name| excluded.any? { |pattern| File.fnmatch(pattern, name) } }
       end
 
+      # Avoid starting a command just to discover a catalog the session
+      # cannot use. Final selection still runs against the actual names.
+      def mcp_selected?(server)
+        prefix = "mcp__#{server}__"
+        probes = ["#{prefix}probe"]
+        (@config.default_tools.to_a + @args.tools.to_a).each do |pattern|
+          candidate = pattern.delete_prefix("+").tr("*?", "xx")
+          probes << candidate if candidate.start_with?(prefix)
+        end
+        !(tools(probes) & probes).empty?
+      end
+
       # The level to ask for, and the one the user named on the command line.
       # +used+ and +asked_before+ are those of the session.
       #

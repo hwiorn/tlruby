@@ -72,6 +72,7 @@ module LeftOut
       test_a_command_that_cleans_up_after_sigterm_finishes_its_clean_up
     ],
     "ACPTest" => %w[
+      test_acp_cancel_and_eof_release_only_the_owned_mcp_work
       test_cancels_a_model_request_within_100ms
       test_cancels_a_running_command_within_100ms
       test_a_usage_limit_is_told_and_cancelling_the_wait_gives_it_up

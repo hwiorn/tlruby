@@ -48,6 +48,8 @@ module TLRuby
       @store: Session::Store
       @session_id: String
       @kernel: Kernel
+      @names: Array[String]
+      @mcp: MCP::Manager?
       @client: _Client
       @guard: LLM::PrefixGuard
       @model: String
@@ -66,7 +68,7 @@ module TLRuby
       @file_plugins: FilePlugins?
       @resources: CLI::Resources
 
-      def initialize: (String cwd, ?saved: String?, connection: Connection, log: Kernel::_Warnings, notices: bool, args: CLI::Args, env: LLM::Anthropic::_Env, tools: Array[String], limits: TLRuby::Agent::Limits?, retries: LLM::Retry::Settings?, plugins: Array[Plugin::_Plugin], ?reporter: Reporter?) -> void
+      def initialize: (String cwd, ?saved: String?, ?servers: MCP::Manager::entries, connection: Connection, log: Kernel::_Warnings, notices: bool, args: CLI::Args, env: LLM::Anthropic::_Env, tools: Array[String], limits: TLRuby::Agent::Limits?, retries: LLM::Retry::Settings?, plugins: Array[Plugin::_Plugin], ?reporter: Reporter?) -> void
       def id: () -> String
       def config: () -> Messages::payload
       def select_model: (LLM::json params) -> Messages::payload
@@ -77,7 +79,7 @@ module TLRuby
       def cancel: () -> void
       def finish: (Numeric seconds) -> void
       def close: () -> void
-      def unconnected: (Array[String] names) -> void
+      def report_servers: () -> void
 
       private
 
@@ -121,7 +123,7 @@ module TLRuby
       SHUTDOWN_SECONDS: Float
       SIGNALS: Array[String]
 
-      type opener = ^(String cwd, Connection connection, bool notices, String? saved) -> Conversation
+      type opener = ^(String cwd, Connection connection, bool notices, String? saved, MCP::Manager::entries servers) -> Conversation
 
       class Log
         @io: IO
@@ -139,7 +141,7 @@ module TLRuby
       @notices: bool
 
       def self.serve: (args: CLI::Args, env: LLM::Anthropic::_Env, tools: Array[String], limits: TLRuby::Agent::Limits?, retries: LLM::Retry::Settings?, plugins: Array[Plugin::_Plugin], reporter: Reporter) -> Integer
-      def initialize: (Stdio stdio, Log log, ?loadable: bool, ?reporter: Reporter?) { (String cwd, Connection connection, bool notices, String? saved) -> Conversation } -> void
+      def initialize: (Stdio stdio, Log log, ?loadable: bool, ?reporter: Reporter?) { (String cwd, Connection connection, bool notices, String? saved, MCP::Manager::entries servers) -> Conversation } -> void
       def run: () -> Integer
       def request: (String name, LLM::json params, LLM::json id) -> void
       def notification: (String name, LLM::json params) -> void

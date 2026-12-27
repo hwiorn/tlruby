@@ -16,8 +16,8 @@ module TLRuby
 
       def self.initialize_result: (LLM::json params) -> payload
       def self.notices?: (LLM::json params) -> bool
-      def self.new_session: (LLM::json params) -> [String, Array[String]]
-      def self.server_names: (LLM::json servers) -> Array[String]
+      def self.new_session: (LLM::json params) -> [String, MCP::Manager::entries]
+      def self.server_definitions: (LLM::json servers) -> MCP::Manager::entries
       def self.session_id: (LLM::json params) -> String
       def self.prompt: (LLM::json params) -> Array[LLM::Text]
       def self.prompt_text: (LLM::json block) -> String
