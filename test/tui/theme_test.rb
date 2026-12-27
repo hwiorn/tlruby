@@ -212,6 +212,8 @@ class ThemeColourTest < Minitest::Test
   end
 
   def test_the_readable_palette_and_rendered_effect_steps_pass_on_all_reference_grounds
+    assert_equal [parts("#000000"), parts("#1e1e1e")], PAGES.fetch(:dark)
+    assert_equal [parts("#ffffff"), parts("#fafafa")], PAGES.fetch(:light)
     effects = TLRuby::TUI::Effects
     motion = TLRuby::TUI::Motion.new({ "COLORTERM" => "truecolor" })
     live = effects.new(motion)
