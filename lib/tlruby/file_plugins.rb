@@ -30,15 +30,33 @@ module TLRuby
       @paths = paths
       @shared = shared
       @loaded = {} #: Hash[String, [String, String]]
+      @failed = {} #: Hash[String, [String, String?]]
       @warned = {} #: Hash[String, String]
       @existing = kernel.tools.map(&:name)
     end
 
     def refresh
+      before = @loaded.dup
       files = discover
+      (@failed.keys - files).each { |path| @failed.delete(path) }
       (@loaded.keys - files).reverse_each { |path| retire(path) }
       files.each { |path| update(path) }
+      offer
+      before != @loaded
+    end
+
+    def offer
       @names.replace(@choice.tools(@kernel.tools.map(&:name) - @existing))
+    end
+
+    # The caller already captured and approved this project source.
+    def project(path, source)
+      plugin = evaluate(path, source)
+      name = plugin.name
+      raise ArgumentError, "invalid plugin name" unless name.is_a?(String) && !name.strip.empty?
+
+      @kernel.load(plugin)
+      name
     end
 
     private
@@ -71,6 +89,10 @@ module TLRuby
       existing = @loaded[path]
       return true unless existing
 
+      @kernel.dependents(existing.first).reverse_each do |name|
+        dependent = @loaded.keys.find { |file| @loaded.fetch(file).first == name }
+        return false if dependent && !retire(dependent)
+      end
       @kernel.unload(existing.first)
       @loaded.delete(path)
       true
@@ -89,20 +111,26 @@ module TLRuby
       end
       digest = Digest::SHA256.hexdigest(source)
       return if @loaded[path]&.last == digest
+
+      failed = @failed[path]
+      if failed && failed.first == digest
+        service = failed.last
+        return unless service && @kernel.service?(service)
+      end
       return unless retire(path)
 
-      plugin = evaluate(path, source)
-      name = plugin.name
-      raise ArgumentError, "invalid plugin name" unless name.is_a?(String) && !name.strip.empty?
-
-      @kernel.load(plugin)
-      @loaded[path] = [name, digest]
+      @loaded[path] = [project(path, source), digest]
+      @failed.delete(path)
       @warned.delete(path)
     rescue Errno::ENOENT, Errno::EACCES => error
       retire(path)
       warn_once(path, error.is_a?(Errno::ENOENT) ? "file not found" : "permission denied")
     rescue StandardError, ScriptError => error
       retire(path)
+      # A service missing now can be available again without a consumer edit.
+      cause = error.cause
+      missing = cause.name if cause.is_a?(Plugin::MissingService)
+      @failed[path] = [digest, missing] if digest
       warn_once(path, error.message)
     end
 

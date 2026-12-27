@@ -37,12 +37,18 @@ module TLRuby
       @loaded[name] = context
     end
 
+    def dependents(name)
+      context = @loaded[name] or return []
+
+      @loaded.filter_map { |other, its| other if other != name && its.injects?(context.provided) }
+    end
+
     # Returns whether the plugin was loaded.
     def unload(name)
       context = @loaded[name]
       return false unless context
 
-      dependents = @loaded.filter_map { |other, its| other if other != name && its.injects?(context.provided) }
+      dependents = self.dependents(name)
       raise PluginError, "plugin #{name} is needed by #{dependents.join(", ")}" unless dependents.empty?
 
       @loaded.delete(name)
@@ -51,8 +57,10 @@ module TLRuby
       true
     end
 
+    def service?(name) = @services.key?(name)
+
     def service(name)
-      raise PluginError, "there is no service named #{name}" unless @services.key?(name)
+      raise PluginError, "there is no service named #{name}" unless service?(name)
 
       @services[name]
     end

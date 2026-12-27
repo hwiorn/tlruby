@@ -64,7 +64,8 @@ module TLRuby
           ["Exact command: #{written}"]
         end
 
-        def initialize(question, call, clock:, keys:, effects:, mouse: true, choices: CHOICES, &answered)
+        def initialize(question, call, clock:, keys:, effects:, mouse: true, choices: CHOICES, dismissible: false, &answered)
+          @dismissible = dismissible
           # The last choice of each list refuses, and is the one chosen at first.
           super("Approve this call?", Approval.text(question, call), choices, safe: choices.fetch(-1).value,
                 keys: keys, effects: effects, mouse: mouse, &answered)
@@ -97,6 +98,9 @@ module TLRuby
           end
 
           found = @keys.actions(name, modifiers, :list)
+          # Leaving executable consent grants nothing and saves no answer.
+          return :close if @dismissible && @drawn && found.include?("tui.select.cancel")
+
           if found.intersect?(ANSWERING)
             since = @since or return :handled
             return @clock.call - since < QUIET ? :handled : super

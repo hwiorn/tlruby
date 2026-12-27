@@ -138,6 +138,12 @@ module TLRuby
         @open = false
       end
 
+      # Called only between prompts, after a change in available tools.
+      def system_prompt=(text)
+        @system_prompt = text
+        @guard = LLM::PrefixGuard.new
+      end
+
       # Another model, from the next request on. What is being asked for now is
       # answered by the model it went to.
       def change(client:, model:, thinking:, spec: nil, system_prompt: @system_prompt)
@@ -224,6 +230,8 @@ module TLRuby
           @between = false
           @paused = nil
           @declined = false
+          @verification_attempts = 0
+          @verification = nil
           @stalls = 0
           metered do
             Sync do
@@ -321,6 +329,10 @@ module TLRuby
             tell(full)
           end
           pending = @follow_ups.shift(1)
+          if (reason = @verification)
+            @verification = nil
+            pending << LLM::UserMessage.new(content: reason)
+          end
           pending = go_on(signal) if pending.empty?
           break if pending.empty?
         end
@@ -526,7 +538,20 @@ module TLRuby
         turn = Turn.new(stop_reason: reply.stop_reason, error_message: reply.error_message, calls: said,
                         queued: queued, cancelled: signal&.aborted? == true, prompted: prompted, spent: @run_spent,
                         seconds: elapsed)
-        conclude(@controller.decide(turn))
+        verdict = @controller.decide(turn)
+        if verdict.kind == :done
+          begin
+            @events.command("agent_end", "Stop", signal: signal,
+                             fields: { stop_hook_active: @verification_attempts.positive? })
+          rescue Hooks::Refused => error
+            return conclude(Verdict.new(:blocked, error.message)) if @verification_attempts >= 2 || signal&.aborted?
+
+            @verification_attempts += 1
+            @verification = error.message
+            return conclude(Verdict.new(:continue, error.message))
+          end
+        end
+        conclude(verdict)
       end
 
       # A verdict that cannot be recorded never counts as done.

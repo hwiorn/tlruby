@@ -221,7 +221,11 @@ module TLRuby
         @instructions = SystemPrompt::Instructions.listing(prompt.files)
         @listing = @instructions unless @args.verbose?
         Modes::Print::Setup.new(system_prompt: prompt.text, thinking: level, asked: asked, images: images,
-                                spec: choice.spec(chosen), compaction: choice.compaction, todo: choice.todo)
+                                spec: choice.spec(chosen), compaction: choice.compaction, todo: choice.todo) do
+          if choice.file_plugins&.refresh
+            choice.system_prompt(chosen, pipeline.tools.map(&:name), custom: custom, append: append, tell: false).text
+          end
+        end
       end
 
       def converse(prompts, model, kernel, setup, limits:, retries:)

@@ -50,6 +50,8 @@ module TLRuby
       @model_changes: Integer
       @steered: Integer
       @declined: bool
+      @verification_attempts: Integer
+      @verification: String?
       @stalls: Integer
       @summary_stop: Verdict?
       @compactor: Compactor?
@@ -94,6 +96,7 @@ module TLRuby
       # Gives up the wait for a usage limit.
       def decline: () -> void
       # Taken before the next request, all that wait, in the order sent.
+      def system_prompt=: (String) -> void
       def change: (client: _Client, model: String, thinking: String?, ?spec: Models::Model?, ?system_prompt: String?) -> void
       def steer: (LLM::UserMessage message) -> void
       # Taken when the loop would otherwise stop, one message at a time.

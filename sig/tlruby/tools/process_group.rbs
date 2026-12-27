@@ -38,7 +38,8 @@ module TLRuby
 
       attr_reader exit_after: Float?
 
-      def initialize: (Array[String] argv, cwd: String, ?env: Hash[String, String?]?) -> void
+      @hook_io: [IO, IO]?
+      def initialize: (Array[String] argv, cwd: String, ?env: Hash[String, String?]?, ?hook_io: [IO, IO]?) -> void
 
       def follow: (Float? timeout, ^() -> bool stopped) { (String? chunk) -> void } -> (:exited | :timed_out | :aborted)
 

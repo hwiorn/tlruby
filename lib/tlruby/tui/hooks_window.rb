@@ -137,7 +137,7 @@ module TLRuby
       # run: the older hooks of an event before those under Pi's name.
       def by_event
         older, wrapping = @hooks.catalog.partition { |held| !held.point.start_with?("on:") }
-        (older + wrapping).group_by { |held| held.point.delete_prefix("on:") }
+        (older + wrapping).group_by { |held| held.point.delete_prefix("on:").delete_prefix("command:") }
       end
 
       def top
@@ -160,7 +160,12 @@ module TLRuby
         title = spec ? "#{name}: #{spec.fires}" : name
         items = by_event.fetch(name, []).map.with_index(1) do |held, number|
           what = [held.at, ("blocks" if held.guard)].compact.join(" · ")
-          item("#{number}. #{held.plugin}", what, [:hook, held.serial], marks: [held.off].compact)
+          label = held.plugin
+          if held.point.start_with?("command:")
+            command = label.delete_prefix("Hook: ")
+            label = File.basename(command.split.first.to_s)
+          end
+          item("#{number}. #{label}", what, [:hook, held.serial], marks: [held.off].compact)
         end
         empty = spec&.feature ? "Not available yet: it comes with #{spec.feature}." : NONE_HERE
         Screen.new(heading: heading(title), items: items, empty: empty)

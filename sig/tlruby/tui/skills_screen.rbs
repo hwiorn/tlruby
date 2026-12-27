@@ -10,6 +10,7 @@ module TLRuby
       @first_run: CLI::FirstRun?
       @unrecorded: Array[CLI::FirstRun]
 
+      def ask_executables: () { () -> void } -> void
       def open_skills: () -> void
       def clash_report: () -> String?
 
