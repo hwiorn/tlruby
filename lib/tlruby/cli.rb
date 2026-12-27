@@ -19,8 +19,8 @@ module TLRuby
     # names.
     MODEL_NAMES = { "anthropic" => /\Aclaude/, "openai" => /\A(?:gpt-|chatgpt-|o\d)/ }.freeze
     # The tools the model is offered unless another choice is made: Pi's four
-    # and the to-do list.
-    DEFAULT_TOOLS = %w[read bash edit write todo ask].freeze
+    # plus questions, to-do work and one-shot timers.
+    DEFAULT_TOOLS = %w[read bash edit write todo ask timer].freeze
     # Something wrong with what was asked for, found before anything is sent.
     class Refused < StandardError
     end
@@ -510,7 +510,7 @@ module TLRuby
                   images: true, reporter: nil, policy: nil, responder: nil)
       require_relative "tools/pipeline"
       # In the order the tools are registered and offered.
-      %w[read bash edit write grep find ls ask].each { |tool| require_relative "tools/#{tool}" }
+      %w[read bash edit write grep find ls ask timer].each { |tool| require_relative "tools/#{tool}" }
 
       kernel = Kernel.new(warnings: warnings, reporter: reporter)
       require_relative "llm/plugin"
@@ -522,7 +522,7 @@ module TLRuby
        Tools::Bash::Plugin.new(cwd: cwd, sandbox: guard&.sandbox, outside: outside),
        *[Tools::Edit::Plugin, Tools::Write::Plugin, Tools::Grep::Plugin, Tools::Find::Plugin,
          Tools::Ls::Plugin].map { |plugin| plugin.new(cwd: cwd) },
-       Tools::Ask::Plugin.new(responder: responder)].each { |plugin| kernel.load(plugin) }
+       Tools::Ask::Plugin.new(responder: responder), Tools::Timer::Plugin.new].each { |plugin| kernel.load(plugin) }
       kernel
     end
 

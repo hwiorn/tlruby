@@ -34,6 +34,7 @@ module TLRuby
       "grep" => "Search file contents for patterns (respects .gitignore)",
       "find" => "Find files by glob pattern (respects .gitignore)",
       "ls" => "List directory contents",
+      "timer" => "Set a one-shot timer with a delay in seconds and a task to resume",
       "todo" => Tools::Todo::SNIPPET
     }.freeze
     GUIDELINES = {
@@ -42,6 +43,7 @@ module TLRuby
                  "Each edits[].oldText must exactly and uniquely match the original file. Keep matches short and " \
                  "non-overlapping; merge nearby changes without including large unchanged regions."],
       "write" => ["Use write only for new files or complete rewrites."],
+      "timer" => ["After setting a timer, finish the turn instead of polling for the deadline."],
       "todo" => Tools::Todo::GUIDELINES
     }.freeze
     PROJECT_FILES = %w[SYSTEM.md APPEND_SYSTEM.md].freeze

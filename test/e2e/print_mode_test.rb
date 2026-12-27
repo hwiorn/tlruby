@@ -198,7 +198,7 @@ class PrintModeTest < Minitest::Test
       lists = server.requests.map { |request| JSON.generate(request.json.fetch("tools")) }
 
       # Pi's four and tlruby's to-do list.
-      assert_equal %w[read bash edit write ask todo], server.requests.first.json["tools"].map { |tool| tool["name"] }
+      assert_equal %w[read bash edit write ask timer todo], server.requests.first.json["tools"].map { |tool| tool["name"] }
       assert_equal 1, lists.uniq.size
       server.requests.each { |request| assert_includes request.body.b, lists.first.b }
       assert_equal ["ENOENT: No such file or directory, access '/nonexistent/file'", true],
@@ -1183,8 +1183,8 @@ class PrintModeTest < Minitest::Test
     runs(["-p", "a"], ["-p", "b", "--tools", "read,gr*"], ["-p", "c", "--tools", "+grep,-write"],
          ["-p", "d", "--exclude-tools", "bash,edit"], ["-p", "e", "--no-tools"],
          ["-p", "f", "--no-builtin-tools"], ["-p", "g", "-nt", "--tools", "+ls"]) do |requests, _home, _project|
-      assert_equal [%w[ask bash edit read todo write], %w[grep read], %w[ask bash edit grep read todo],
-                    %w[ask read todo write], [], [], %w[ls]],
+      assert_equal [%w[ask bash edit read timer todo write], %w[grep read], %w[ask bash edit grep read timer todo],
+                    %w[ask read timer todo write], [], [], %w[ls]],
                    requests.map { |request| offered(request) }
       assert_includes system_of(requests[4]), "<tools>\n(none)"
       assert_includes system_of(requests[2]), "- grep: "

@@ -1,0 +1,28 @@
+module TLRuby
+  module Tools
+    class Timer
+      PARAMETERS: Hash[String, LLM::json]
+
+      interface _Clock
+        def schedule: (Integer | Float seconds, String task) -> Integer
+      end
+      class Plugin
+        def name: () -> String
+        def apply: (TLRuby::Plugin::Context context) -> void
+      end
+
+      @tasks: _Clock
+      def initialize: (_Clock tasks) -> void
+      def name: () -> String
+      def description: () -> String
+      def parameters: () -> Hash[String, LLM::json]
+      def changed_path: (Hash[String, LLM::json] arguments) -> nil
+      def prepare_arguments: (Hash[String, LLM::json] arguments) -> Hash[String, LLM::json]
+      def execute: (Hash[String, LLM::json] arguments, signal: _Signal?) ?{ (Result partial) -> void } -> Result
+
+      private
+
+      def validate: (Hash[String, LLM::json] arguments) -> [Integer | Float, String]
+    end
+  end
+end
