@@ -20,6 +20,20 @@ class TaskOwnershipTest < Minitest::Test
     FileUtils.remove_entry(@dir)
   end
 
+  def test_a_real_message_restarts_the_deadline_wait_after_wakes_were_blocked
+    @tasks.schedule(300, "pending")
+    @tasks.wait # Drain the existing attach and arm notification.
+    @tasks.block_wakes
+    waiter = Thread.new { @tasks.wait }
+    @tasks.user_submitted
+    assert waiter.join(1), "a blocked reactor must recheck the future deadline on submission"
+    refute @tasks.pending?
+    assert @tasks.busy?
+  ensure
+    @tasks.changed
+    waiter&.join
+  end
+
   def test_shutdown_during_launch_returns_abort_only_to_the_caller
     job = @tasks.reserve("starting", "not run", @dir, @dir, true)
     output = TLRuby::Tools::OutputAccumulator.new(dir: @dir, prefix: "scratch")
