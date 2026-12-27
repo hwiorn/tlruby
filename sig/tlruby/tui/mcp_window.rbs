@@ -1,0 +1,67 @@
+module TLRuby
+  module TUI
+    class McpWindow
+      interface _Servers
+        def statuses: () -> Array[MCP::Status]
+        def question: () -> String?
+        def folder: () -> String?
+        def definition: (String name) -> MCP::definition?
+        def reconnect: (String name) -> bool
+        def enable: (String name) -> bool
+        def disable: (String name) -> bool
+        def logged_out: (String name) -> bool
+      end
+
+      class Panel < Popup
+        @window: McpWindow
+        def initialize: (McpWindow window, keys: Keybindings, effects: Effects, mouse: bool) -> void
+        def key: (Symbol | String name, Array[Symbol] modifiers, String? typed) -> (:close | :handled)
+        def paste: (String text) -> void
+        def closed: () -> void
+        def refresh: () -> bool
+
+        private
+
+        def wanted: () -> Integer
+        def below_rule: (Integer inner, Integer room) -> Array[Array[Cells::run]]
+        def hints: () -> Array[String]
+      end
+
+      @manager: _Servers
+      @confirm: ^() -> void
+      @statuses: Array[MCP::Status]
+      @list: Picker
+      @detail: Picker?
+      @tools: Picker?
+      @name: String?
+      @message: String?
+      @worker: Thread?
+      @width: Integer
+      @height: Integer
+
+      def initialize: (_Servers manager) { () -> void } -> void
+      def self.summary: (MCP::Status server) -> String
+      def selected: () -> Picker::Item?
+      def perform: (String action) -> Picker::outcome?
+      def takes_text?: () -> bool
+      def type: (String text) -> Picker::outcome
+      def resize: (Integer width, Integer height) -> void
+      def rows: () -> Array[Array[Picker::run]]
+      def refresh: () -> bool
+      def back: () -> bool
+      def close: () -> void
+
+      private
+
+      def picker: () -> Picker
+      def priority: (MCP::Status server) -> Integer
+      def current: () -> MCP::Status?
+      def show: (MCP::Status server) -> void
+      def tool_items: (MCP::Status server) -> Array[Picker::Item]
+      def actions: (MCP::Status server) -> Array[Picker::Item]
+      def act: (MCP::Status server, Symbol action) -> void
+      def authorize: (MCP::Status server, Symbol action) -> void
+      def finish: () -> bool
+    end
+  end
+end

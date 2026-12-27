@@ -109,6 +109,7 @@ module TLRuby
                                                                          setup: setup, notice: @notice,
                                                                          client: @client)
         @session = session
+        @mcp_requested = false
         @agent = agent
         agent.gate = @gate
         @reporter&.log&.session_id = session.id
