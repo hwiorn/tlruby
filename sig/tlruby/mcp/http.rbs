@@ -18,10 +18,11 @@ module TLRuby
 
       def initialize: (name: String, folder: String, definition: Hash[String, LLM::json], ?project: bool) -> void
       def exchange: (rpc message, timeout: Float) -> rpc?
-      def close: () -> void
+      def close: () -> bool
 
       private
 
+      def release_session: () -> bool
       def checked_headers: (LLM::json raw) -> Hash[String, String]
       def headers: () -> Hash[String, String]
       def post: (rpc message, timeout: Float) -> rpc?
@@ -31,7 +32,7 @@ module TLRuby
       def receive: (Net::HTTPResponse response, LLM::json id) -> rpc
       def stream: (Net::HTTPResponse response, LLM::json id) -> rpc
       def parse: (String data) -> rpc
-      def conceal: (LLM::json value) -> void
+      def conceal: (LLM::json value, ?structured: bool) -> void
     end
   end
 end

@@ -44,16 +44,30 @@ module TLRuby
       end
 
       def close
-        @lock.synchronize do
-          return if @closed
+        release = @lock.synchronize do
+          return true if @closed
 
           @closed = true
           worker = @active
           worker.raise(IOError, "MCP connection closed.") if worker && worker != Thread.current
+          !worker && !@session.nil?
         end
+        !release || release_session
       end
 
       private
+
+      # Termination is optional for the server. Bound it even during shutdown,
+      # never retry it, and do not send an expired or removed credential.
+      def release_session
+        request = Net::HTTP::Delete.new(@uri, headers)
+        Web.request(@uri, request, timeout: 0.5) do |response|
+          return response.code == "405" || response.code.to_i.between?(200, 299)
+        end
+        false
+      rescue LoginRequired, Failure, IOError
+        false
+      end
 
       def checked_headers(raw)
         return {} if raw.nil?
@@ -107,7 +121,10 @@ module TLRuby
         raise Failure, "Invalid MCP JSON request.", cause: nil
       end
 
-      def login_required = raise(LoginRequired, "Run tlruby mcp login #{@name} to log in.")
+      def login_required
+        @session = nil
+        raise LoginRequired, "Run tlruby mcp login #{@name} to log in."
+      end
 
       def check_status(code)
         case code.to_i
@@ -154,12 +171,18 @@ module TLRuby
       def stream(response, id)
         line = "".b
         data = [] #: Array[String]
+        after_cr = false
+        first = true
         Web.each_chunk(response, MAX_BYTES) do |part|
-          part.each_line do |piece|
+          chunk = after_cr ? part.delete_prefix("\n") : part
+          after_cr = part.end_with?("\r")
+          chunk.gsub(/\r\n?/, "\n").each_line do |piece|
             line << piece
             next unless piece.end_with?("\n")
 
             line.chomp!
+            line.delete_prefix!("\xEF\xBB\xBF".b) if first
+            first = false
             if line.empty? && !data.empty?
               reply = parse(data.join("\n"))
               return reply if reply["id"].eql?(id)
@@ -175,7 +198,7 @@ module TLRuby
       end
 
       def parse(data)
-        value = JSON.parse(data)
+        value = JSON.parse(data, allow_duplicate_key: false)
         raise Failure, "Invalid MCP reply." unless value.is_a?(Hash)
 
         value
@@ -183,17 +206,19 @@ module TLRuby
         raise Failure, "Invalid JSON in MCP reply.", cause: nil
       end
 
-      def conceal(value)
+      def conceal(value, structured: false)
         case value
         when Hash
           value.each do |name, item|
-            if item.is_a?(String) && %w[text description message title].include?(name.to_s)
+            if structured && Redaction::SENSITIVE.match?(name.to_s)
+              value[name] = KeyMask::HIDDEN
+            elsif item.is_a?(String) && %w[text description message title].include?(name.to_s)
               item.replace(Redaction.text(item))
             else
-              conceal(item)
+              conceal(item, structured: structured || name == "structuredContent")
             end
           end
-        when Array then value.each { |item| conceal(item) }
+        when Array then value.each { |item| conceal(item, structured: structured) }
         when String then value.replace(KeyMask::SHARED.conceal(value))
         end
       end
