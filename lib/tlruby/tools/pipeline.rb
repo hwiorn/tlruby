@@ -289,9 +289,14 @@ module TLRuby
         history = @history = FileHistory.new
         tools.each do |tool|
           case tool
-          when (Read if defined?(Read)), (Write if defined?(Write)), (Edit if defined?(Edit))
-            tool.history = history
-          end
+          when Read then tool.history = history
+          end if defined?(Read)
+          case tool
+          when Write then tool.history = history
+          end if defined?(Write)
+          case tool
+          when Edit then tool.history = history
+          end if defined?(Edit)
         end
       end
 
@@ -474,36 +479,38 @@ module TLRuby
         shown = nil #: String?
         accepted = false
         native = trusted?(prepared.tool)
-        @registry.hooks("tool_execute").each { |hook| hook.call(prepared.call) }
-        answer = @events.around_tool(prepared.call, prepared.arguments) do
-          actual = traced("tool.execute", prepared.tool, prepared.arguments) do
-            as_running(prepared.call, signal) do
-              prepared.tool.execute(prepared.arguments, signal: signal) do |partial|
-                # What a tool reports after it has answered is dropped.
-                yield partial if running && block_given?
+        begin
+          @registry.hooks("tool_execute").each { |hook| hook.call(prepared.call) }
+          answer = @events.around_tool(prepared.call, prepared.arguments) do
+            actual = traced("tool.execute", prepared.tool, prepared.arguments) do
+              as_running(prepared.call, signal) do
+                prepared.tool.execute(prepared.arguments, signal: signal) do |partial|
+                  # What a tool reports after it has answered is dropped.
+                  yield partial if running && block_given?
+                end
               end
             end
+            next actual unless native && actual.is_a?(Result)
+
+            shown = Spill.text(actual.content) if actual.spool
+            visible = actual.visible
           end
-          next actual unless native && actual.is_a?(Result)
+          # A plugin's tool may break its contract, which must not end the run.
+          return refusal("Tool #{prepared.call.name} returned no result") unless answer.is_a?(Result)
+          if actual && answer.equal?(visible) && (!shown || shown == Spill.text(answer.content))
+            accepted = true
+            return actual
+          end
 
-          shown = Spill.text(actual.content) if actual.spool
-          visible = actual.visible
+          clean = Result.new(answer.content, details: answer.details, is_error: answer.is_error)
+          clean.work = actual&.work if native
+          clean
+        rescue StandardError, ScriptError, SystemStackError => error
+          refusal(error.message)
+        ensure
+          running = false
+          actual.spool&.discard if native && actual.is_a?(Result) && !accepted
         end
-        # A plugin's tool may break its contract, which must not end the run.
-        return refusal("Tool #{prepared.call.name} returned no result") unless answer.is_a?(Result)
-        if actual && answer.equal?(visible) && (!shown || shown == Spill.text(answer.content))
-          accepted = true
-          return actual
-        end
-
-        clean = Result.new(answer.content, details: answer.details, is_error: answer.is_error)
-        clean.work = actual&.work if native
-        clean
-      rescue StandardError, ScriptError, SystemStackError => error
-        refusal(error.message)
-      ensure
-        running = false
-        actual.spool&.discard if native && actual.is_a?(Result) && !accepted
       end
 
       # Tells the policy which call a question from inside the tool belongs to.
