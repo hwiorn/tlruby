@@ -138,4 +138,9 @@ class ChildViewE2ETest < Minitest::Test
       refute children.steer(t1.id, "too late")
     end
   end
+def test_clean_text_strips_st_terminated_osc_and_apc_escape_sequences
+  assert_equal "hello", TLRuby::Agent::Children.clean_text("\e]0;title\e\\hello")
+  assert_equal "hello", TLRuby::Agent::Children.clean_text("\e_Gpayload\e\\hello")
+end
+
 end

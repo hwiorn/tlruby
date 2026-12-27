@@ -125,4 +125,18 @@ class PtcE2ETest < Minitest::Test
     refute res.success?
     assert_match(/timed out/i, res.error.to_s)
   end
+def test_ptc_strips_custom_provider_api_key_environment_variables
+  budget = TLRuby::Agent::Budget.new
+  runner = TLRuby::PTC::Runner.new(budget: budget, broker: ->(_n, _a) { "ok" })
+  prev = ENV["MY_CUSTOM_PROVIDER_API_KEY"]
+  ENV["MY_CUSTOM_PROVIDER_API_KEY"] = "sk-custom-secret-must-not-leak"
+  begin
+    res = runner.run("ENV[\"MY_CUSTOM_PROVIDER_API_KEY\"]")
+    assert res.success?, res.error
+    assert_nil res.value
+  ensure
+    prev ? ENV["MY_CUSTOM_PROVIDER_API_KEY"] = prev : ENV.delete("MY_CUSTOM_PROVIDER_API_KEY")
+  end
+end
+
 end

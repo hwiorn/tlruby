@@ -136,4 +136,39 @@ class GoalResumeE2ETest < Minitest::Test
       end
     end
   end
+  def test_resuming_goal_with_existing_budget_spend_adds_only_the_delta
+    Dir.mktmpdir do |dir|
+      cp = File.join(dir, "goal-delta.jsonl")
+      b1 = TLRuby::Agent::Budget.new(max_tokens: 500)
+      c1 = TLRuby::Agent::Children.new(budget: b1, root_dir: dir)
+      g1 = TLRuby::Agent::Goal.new(
+        id: "g-delta",
+        objective: "delta check",
+        checkpoint_path: cp,
+        budget: b1,
+        children: c1,
+        max_iterations: 1,
+        worker: ->(_i, _fb) { TLRuby::Agent::Goal::StepResult.new(summary: "step1", tokens: 100) },
+        verifier: ->(_i, _s) { TLRuby::Agent::Goal::Verification.new(passed: false, reason: "retry", tokens: 0) }
+      )
+      assert_equal :limit, g1.run.state
+
+      b2 = TLRuby::Agent::Budget.new(max_tokens: 500)
+      b2.add_spent_tokens(40)
+      c2 = TLRuby::Agent::Children.new(budget: b2, root_dir: dir)
+      g2 = TLRuby::Agent::Goal.new(
+        id: "g-delta",
+        objective: "delta check",
+        checkpoint_path: cp,
+        budget: b2,
+        children: c2,
+        max_iterations: 2,
+        worker: ->(_i, _fb) { TLRuby::Agent::Goal::StepResult.new(summary: "step2", tokens: 20) },
+        verifier: ->(_i, _s) { TLRuby::Agent::Goal::Verification.new(passed: true, reason: "done", tokens: 0) }
+      )
+      out = g2.resume(confirmed: true)
+      assert_equal :done, out.state
+      assert_equal 120, b2.spent_tokens
+    end
+  end
 end

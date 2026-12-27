@@ -127,4 +127,46 @@ class ChildUsageE2ETest < Minitest::Test
       assert_includes line, "unavailable"
     end
   end
+def test_of_entries_counts_distinct_entry_ids_for_the_same_child_session_and_deduplicates_duplicates
+  entries = [
+    {
+      "type" => "custom",
+      "customType" => TLRuby::Usage::CHILD_KIND,
+      "data" => {
+        "childSessionId" => "child-same",
+        "entryId" => "e1",
+        "provider" => "anthropic",
+        "model" => "claude-sonnet-4-6",
+        "usage" => { "input" => 100, "output" => 50, "cacheRead" => 0, "cacheWrite" => 0, "cost" => { "total" => 0.01 } }
+      }
+    },
+    {
+      "type" => "custom",
+      "customType" => TLRuby::Usage::CHILD_KIND,
+      "data" => {
+        "childSessionId" => "child-same",
+        "entryId" => "e1",
+        "provider" => "anthropic",
+        "model" => "claude-sonnet-4-6",
+        "usage" => { "input" => 100, "output" => 50, "cacheRead" => 0, "cacheWrite" => 0, "cost" => { "total" => 0.01 } }
+      }
+    },
+    {
+      "type" => "custom",
+      "customType" => TLRuby::Usage::CHILD_KIND,
+      "data" => {
+        "childSessionId" => "child-same",
+        "entryId" => "e2",
+        "provider" => "anthropic",
+        "model" => "claude-sonnet-4-6",
+        "usage" => { "input" => 200, "output" => 80, "cacheRead" => 0, "cacheWrite" => 0, "cost" => { "total" => 0.02 } }
+      }
+    }
+  ]
+  tally = TLRuby::Usage.of_entries(entries)
+  assert_equal 300, tally.input
+  assert_equal 130, tally.output
+  assert_in_delta 0.03, tally.cost, 1e-6
+end
+
 end

@@ -171,7 +171,7 @@ module TLRuby
                              spent_tokens: summary.spent_tokens)
         end
 
-        @budget.add_spent_tokens(summary.spent_tokens) if @budget.spent_tokens < summary.spent_tokens
+        @budget.add_spent_tokens(summary.spent_tokens - @budget.spent_tokens) if @budget.spent_tokens < summary.spent_tokens
         run(signal: signal, start_iteration: summary.completed_iterations, initial_feedback: summary.last_reason)
       end
 

@@ -15,7 +15,7 @@ module TLRuby
       VALID_ID = /\A[A-Za-z0-9._-]+\z/
       SECRET_PATTERN = /\b(?:sk-[A-Za-z0-9_-]{12,}|ghp_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16})\b/
       MAX_ASSIGNMENT_BYTES = 32_768
-      CONTROL_BYTES = /\e(?:\[[0-9;?]*[ -\/]*[@-~]|_.*?(\e\|\x07)|\].*?(\e\|\x07)|[PX^_].*?\e\|.)|[\x00-\x1f\x7f]/m
+      CONTROL_BYTES = /\e(?:\[[0-9;?]*[ -\/]*[@-~]|_.*?(\e\\|\x07)|\].*?(\e\\|\x07)|[PX^_].*?\e\\|.)|[\x00-\x1f\x7f]/m
 
       class Outcome
         # @dynamic ticket_id, state, text, reason, changed_paths, tokens

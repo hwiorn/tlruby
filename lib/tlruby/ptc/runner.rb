@@ -32,7 +32,8 @@ module TLRuby
         child_r, parent_w = IO.pipe
         pid = nil #: Integer?
         begin
-          clean_env = STRIPPED_ENV.to_h { |k| [k, nil] } #: Hash[String, String?]
+          stripped_keys = (STRIPPED_ENV + ENV.keys.select { |k| k.end_with?("_API_KEY") }).uniq
+          clean_env = stripped_keys.to_h { |k| [k, nil] } #: Hash[String, String?]
           pid = ::Kernel.spawn(
             clean_env,
             RbConfig.ruby, WORKER_PATH,

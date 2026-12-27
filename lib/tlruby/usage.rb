@@ -84,7 +84,7 @@ module TLRuby
         message = paid(entry)
         next unless message && message["usage"].is_a?(Hash)
         if entry["customType"] == CHILD_KIND && message["childSessionId"] && message["entryId"]
-          key = "#{message["childSessionId"]}          key = "#{message["childSessionId"]}          key = "#{message["childSessionId"]}:#{message["entryId"]}"#{message["entryId"]}"#{message["entryId"]}"
+          key = "#{message["childSessionId"]}:#{message["entryId"]}"
           next if seen_children[key]
 
           seen_children[key] = true

@@ -600,7 +600,7 @@ function namedAmong(commands, folders) {
   };
 
   for (const line of commands.split('\n')) {
-    const [, pid, listed] = line.match(/^ *(?:(\d+) )?(.*)$/s);
+    const [, pid, listed] = line.match(/^[ \t]*(?:(\d+)[ \t]+)?(.*)$/s);
     if (clipped(listed, within, [...wanted.keys()])) return new Set(folders);
     if (listed.search(mention) < 0) continue;
 
