@@ -1,0 +1,16 @@
+module TLRuby
+  module TUI
+    class App
+      @mcp_window: McpWindow::Panel?
+      @mcp_reconnects: Hash[String, Session::Store?]
+
+      def open_mcp: (String argument) -> void
+
+      private
+
+      def watch_mcp: (MCP::Manager manager) -> void
+      def report_reconnects: (MCP::Manager manager, Array[MCP::Status] servers, Array[String] warnings) -> void
+      def close_mcp: () -> void
+    end
+  end
+end

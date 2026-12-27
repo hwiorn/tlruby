@@ -1,0 +1,329 @@
+# frozen_string_literal: true
+
+require_relative "../test_helper"
+require_relative "../support/fake_llm"
+require_relative "../support/mcp_server"
+require_relative "../support/mcp_http"
+require "support/tui_session"
+require "fileutils"
+require "rbconfig"
+require "socket"
+require "tmpdir"
+
+# /mcp in a real terminal: what it shows of each server, what can be done there,
+# and what the next model request then carries.
+class McpWindowTest < Minitest::Test
+  include TUISession
+
+  SECRETS = %w[env-SECRET-1111 header-SECRET-2222 url-SECRET-3333 query-SECRET-4444 err-SECRET-5555].freeze
+  CONTROLS = ["\e]52;c;ZXZpbA==\a", "\e]0;pwned-title\a"].freeze
+
+  def setup
+    @dir = File.realpath(Dir.mktmpdir("tlruby-mcp-window"))
+    @home, @project, @scratch = %w[home project scratch].map do |name|
+      File.join(@dir, name).tap { |path| Dir.mkdir(path) }
+    end
+    @agent = File.join(@home, ".tlruby", "agent")
+    @logs = {}
+  end
+
+  def teardown
+    McpServer.reap(@logs.values)
+    FileUtils.rm_rf(@dir)
+  end
+
+  # allium:tlruby-mcp-interactive-status
+  def test_mcp_lists_problems_first_and_redacts_the_selected_details
+    closed = TCPServer.open("127.0.0.1", 0) { |socket| socket.addr[1] }
+    failing = "$stderr.puts(#{"token=err-SECRET-5555 #{CONTROLS.join}".inspect}); exit 1"
+    McpHTTP.run do |locked|
+      configure(
+        { "healthy" => { "tools" => [McpServer.tool("echo")] },
+          "off" => { "tools" => [McpServer.tool("echo")] },
+          "slow" => { "tools" => [McpServer.tool("echo")], "delays" => { "initialize" => 120 } } },
+        "broken" => { "command" => RbConfig.ruby, "args" => ["-e", failing],
+                      "env" => { "TOKEN" => "env-SECRET-1111" } },
+        "leaky" => { "url" => "http://someone:url-SECRET-3333@127.0.0.1:#{closed}/mcp?token=query-SECRET-4444",
+                     "headers" => { "Authorization" => "Bearer header-SECRET-2222" } },
+        "locked" => { "url" => locked.url }
+      )
+      with_screen(home: @home, project: @project) do |screen|
+        open_mcp(screen)
+        wait_row(screen, "healthy", /\bconnected\b/i)
+        choose(screen, /\boff\b/)
+        screen.key(:enter)
+        choose(screen, /disable|turn off/i)
+        screen.key(:enter)
+        screen.wait_for(/disabled/i, "the server was not shown as disabled")
+        back_to_servers(screen)
+
+        { "healthy" => /\bconnected\b/i, "slow" => /connecting/i, "broken" => /failed/i,
+          "locked" => /needs login/i, "off" => /disabled/i }.each do |name, status|
+          wait_row(screen, name, status)
+          assert_match(/\b\d+ tools?\b/, row(screen, name), "#{name} has no tool count")
+          assert_match(/profile|mcp\.json/i, row(screen, name), "#{name} has no origin")
+        end
+        assert_match(/\b1 tool\b/, row(screen, "healthy"))
+        healthy = screen.lines.index(row(screen, "healthy"))
+        %w[broken locked].each do |name|
+          assert_operator screen.lines.index(row(screen, name)), :<, healthy, "#{name} is not above a healthy server"
+        end
+
+        %w[broken leaky].each do |name|
+          choose(screen, /\b#{name}\b/)
+          screen.key(:enter)
+          screen.wait_for(/error/i, "no last error for #{name}")
+          back_to_servers(screen)
+          screen.wait_for("healthy", "Escape did not return to the list")
+        end
+        SECRETS.each { |secret| refute_includes screen.output, secret, "the screen showed a secret" }
+        CONTROLS.each { |control| refute_includes screen.output, control, "a control sequence reached the terminal" }
+      end
+    end
+  end
+
+  # allium:tlruby-mcp-interactive-status
+  def test_mcp_actions_refresh_only_the_selected_server
+    McpHTTP.run do |locked|
+      configure(
+        { "alpha" => { "tools" => [McpServer.tool("echo")] }, "beta" => { "tools" => [McpServer.tool("ping_beta")] } },
+        "broken" => { "command" => File.join(@scratch, "no-such-program") },
+        "locked" => { "url" => locked.url }
+      )
+      browser = McpHTTP::Browser.new(File.join(@scratch, "browser"))
+      browser.act("grant")
+      stale = calls(["c1", "mcp__alpha__echo", { say: "stale" }])
+      with_screen(stale, says("after-stale"), home: @home, project: @project, env: browser.environment) do |screen, llm|
+        open_mcp(screen)
+        wait_row(screen, "alpha", /\bconnected\b/i)
+        wait_row(screen, "beta", /\bconnected\b/i)
+
+        choose(screen, /\bbroken\b/)
+        screen.key(:enter)
+        screen.wait_for(/error/i, "the error of a failed server is not shown")
+        back_to_servers(screen)
+
+        choose(screen, /\balpha\b/)
+        screen.key(:enter)
+        screen.wait_for(/\becho\b/, "the tools of the server are not listed")
+        choose(screen, /disable|turn off/i)
+        screen.key(:enter)
+        screen.wait_for(/disabled/i, "the server was not shown as disabled in place")
+        back_to_servers(screen)
+        wait_row(screen, "alpha", /disabled/i)
+
+        choose(screen, /\bbeta\b/)
+        screen.key(:enter)
+        choose(screen, /reconnect/i)
+        screen.key(:enter)
+        screen.wait_until("beta was not started again") { starts("beta") == 2 }
+        wait_row(screen, "beta", /\bconnected\b/i)
+        back_to_servers(screen)
+        assert_equal 1, starts("alpha"), "the reconnect of one server restarted another"
+
+        choose(screen, /\blocked\b/)
+        screen.key(:enter)
+        screen.wait_for(/│ +Log in +│/i, "the login action was not offered")
+        choose(screen, /→ +(log ?in|authenticate)/i)
+        screen.key(:enter)
+        wait_row(screen, "locked", /\bconnected\b/i, within: 30)
+        back_to_servers(screen)
+        wait_row(screen, "locked", /\bconnected\b/i)
+        close_window(screen)
+
+        ask(screen, "call it")
+        answered(screen, "after-stale")
+
+        assert_empty McpServer.messages(@logs.fetch("alpha"), "tools/call"), "a disabled server was still called"
+        refute_includes llm.requests.first.json.fetch("tools").map { |tool| tool["name"] }, "mcp__alpha__echo"
+        assert_match(/"is_error":true/, llm.requests.last.body)
+      end
+    end
+  end
+
+  # allium:tlruby-mcp-interactive-status
+  def test_manual_reconnect_changes_only_the_next_user_message
+    configure({ "alpha" => { "tools" => [McpServer.tool("echo")] } })
+    with_screen(says("first-answer"), says("second-answer"), says("third-answer"),
+                home: @home, project: @project) do |screen, llm|
+      open_mcp(screen)
+      wait_row(screen, "alpha", /\bconnected\b/i)
+      close_window(screen)
+      ask(screen, "one")
+      answered(screen, "first-answer")
+
+      change_tools("alpha") { |tools| tools + [McpServer.tool("shout")] }
+      ask(screen, "/mcp reconnect alpha")
+      screen.wait_until("alpha was not asked for its tools again") do
+        McpServer.messages(@logs.fetch("alpha"), "tools/list").size == 2
+      end
+      screen.wait_for(/connected|2 tools/i, "the reconnect reported nothing")
+      assert_equal 1, llm.requests.size, "the reconnect made a model request of its own"
+      assert_equal 0, cache_notices(screen), "the cache notice came before the next message"
+
+      ask(screen, "two")
+      answered(screen, "second-answer")
+      ask(screen, "three")
+      answered(screen, "third-answer")
+
+      names = llm.requests.map { |request| request.json.fetch("tools").map { |tool| tool["name"] } }
+      refute_includes names[0], "mcp__alpha__shout"
+      assert_includes names[1], "mcp__alpha__shout"
+      assert_equal names[1], names[2]
+      assert_equal 1, cache_notices(screen), "there is not exactly one cache notice"
+    end
+  end
+
+  # allium:tlruby-mcp-interactive-status
+  def test_equivalent_tools_keep_the_cache_and_selection
+    two = [McpServer.tool("echo"), McpServer.tool("add")]
+    configure({ "alpha" => { "tools" => two } })
+    with_screen(says("first-answer"), says("second-answer"), home: @home, project: @project) do |screen, llm|
+      open_mcp(screen)
+      wait_row(screen, "alpha", /\bconnected\b/i)
+      close_window(screen)
+      ask(screen, "one")
+      answered(screen, "first-answer")
+
+      change_tools("alpha") { |tools| tools.reverse.map { |tool| reordered(tool) } }
+      ask(screen, "/mcp reconnect alpha")
+      screen.wait_until("alpha was not asked for its tools again") do
+        McpServer.messages(@logs.fetch("alpha"), "tools/list").size == 2
+      end
+      screen.wait_for(/connected|2 tools/i, "the reconnect reported nothing")
+      ask(screen, "two")
+      answered(screen, "second-answer")
+
+      sent = llm.requests.map { |request| JSON.generate(request.json.fetch("tools")) }
+      assert_includes sent[0], "mcp__alpha__echo"
+      assert_equal sent[0], sent[1], "equivalent definitions changed the request"
+      assert_equal 0, cache_notices(screen), "equivalent definitions were reported as a change"
+    end
+
+    configure({ "alpha" => { "tools" => two }, "slow" => { "tools" => two, "delays" => { "initialize" => 6 } },
+                "zeta" => { "tools" => two } })
+    with_screen(home: @home, project: @project) do |screen|
+      open_mcp(screen)
+      wait_row(screen, "slow", /connecting/i)
+      choose(screen, /\bzeta\b/)
+      assert_operator screen.lines.index(row(screen, "slow")), :<, screen.lines.index(row(screen, "alpha"))
+
+      wait_row(screen, "slow", /\bconnected\b/i, within: 30)
+
+      assert_operator screen.lines.index(row(screen, "alpha")), :<, screen.lines.index(row(screen, "slow")),
+                      "the rows did not reorder once no server was a problem"
+      assert_includes chosen(screen).to_s, "zeta", "the choice moved to another server"
+    end
+  end
+
+  # allium:tlruby-mcp-interactive-status
+  def test_failed_reconnect_keeps_the_conversation_and_other_servers_live
+    configure({ "alpha" => { "tools" => [McpServer.tool("echo")] },
+                "beta" => { "tools" => [McpServer.tool("ping_beta")] },
+                "gamma" => { "tools" => [McpServer.tool("echo")] } })
+    McpServer.grant(@project, @agent, "mcp__beta__ping_beta", { "say" => "sibling" })
+    sibling = calls(["c1", "mcp__beta__ping_beta", { say: "sibling" }])
+    with_screen(says("first-answer"), sibling, says("second-answer"), long_answer(200, pause: 0.2),
+                home: @home, project: @project) do |screen, llm|
+      open_mcp(screen)
+      %w[alpha beta gamma].each { |name| wait_row(screen, name, /\bconnected\b/i) }
+      close_window(screen)
+      ask(screen, "one")
+      answered(screen, "first-answer")
+
+      File.write(spec("alpha"), "not a spec")
+      ask(screen, "/mcp reconnect alpha")
+      screen.wait_for(/fail/i, "the failed reconnect was not reported")
+      ask(screen, "/mcp reconnect nobody")
+      screen.wait_for(/(unknown|no).*nobody|nobody.*(unknown|not)/i, "an unknown server was not reported")
+
+      held = JSON.parse(File.read(spec("gamma"))).merge("delays" => { "initialize" => 120 })
+      File.write(spec("gamma"), JSON.generate(held))
+      ask(screen, "/mcp reconnect gamma")
+      screen.wait_until("gamma was not started again") { starts("gamma") == 2 }
+
+      ask(screen, "two")
+      answered(screen, "second-answer")
+      assert_equal 1, McpServer.messages(@logs.fetch("beta"), "tools/call").size, "the sibling tool did not run"
+      assert_includes llm.requests.last.body, "tool=ping_beta"
+
+      ask(screen, "three")
+      screen.wait_for("word1", "the answer did not stream while a reconnect was held")
+      screen.key(:esc)
+      screen.wait_for("Operation aborted", "the stream could not be cancelled")
+      refute_includes screen.text, "the-end"
+
+      open_mcp(screen)
+      wait_row(screen, "beta", /\bconnected\b/i)
+      wait_row(screen, "alpha", /failed/i)
+    end
+  end
+
+  private
+
+  # Writes the mcp.json of the profile: +servers+ are fake stdio servers, as
+  # McpServer takes them, and +others+ are entries written as they are.
+  def configure(servers, others = {})
+    McpServer.reap(@logs.values)
+    FileUtils.rm_f(@logs.values)
+    @logs = McpServer.configure(@agent, servers)
+    file = File.join(@agent, "mcp.json")
+    entries = JSON.parse(File.read(file)).fetch("mcpServers").merge(others)
+    File.write(file, JSON.generate("mcpServers" => entries))
+  end
+
+  def spec(name) = File.join(@agent, "mcp-#{name}.spec.json")
+
+  def change_tools(name)
+    held = JSON.parse(File.read(spec(name)))
+    held["tools"] = yield held.fetch("tools")
+    File.write(spec(name), JSON.generate(held))
+  end
+
+  # The same definition with the keys of every object the other way round.
+  def reordered(value)
+    case value
+    when Hash then value.to_a.reverse.to_h { |key, held| [key, reordered(held)] }
+    when Array then value.map { |held| reordered(held) }
+    else value
+    end
+  end
+
+  def starts(name) = McpServer.events(@logs.fetch(name)).count { |event| event["event"] == "start" }
+
+  def open_mcp(screen)
+    ready(screen)
+    ask(screen, "/mcp")
+    screen.wait_for("╰", "/mcp opened no window")
+  end
+
+  def back_to_servers(screen)
+    screen.key(:esc)
+    screen.wait_for(/│ > /, "Escape did not return to the MCP server picker")
+  end
+
+  # Look inside the actual popup, never in a warning in the conversation behind it.
+  def row(screen, name) = screen.lines.find { |line| line.match?(/│ .*\b#{name}\b.*│/) }
+
+  def wait_row(screen, name, status, within: PTYScreen::WITHIN)
+    screen.wait_until("#{name} never showed #{status.source}", within: within) { row(screen, name)&.match?(status) }
+  end
+
+  def chosen(screen) = screen.lines.find { |line| line.match?(/│ .*→ .*│/) }
+
+  # Moves the choice down until the chosen line matches +wanted+.
+  def choose(screen, wanted)
+    20.times do
+      line = chosen(screen)
+      return if line&.match?(wanted)
+
+      screen.type("\e[B")
+      screen.wait_until("the choice did not move past #{line.inspect} towards #{wanted.source}") do
+        chosen(screen) != line
+      end
+    end
+    flunk "no row matched #{wanted.source}:\n#{screen.text}"
+  end
+
+  def cache_notices(screen) = screen.lines.map(&:strip).join(" ").squeeze(" ").scan(/prompt cache/i).size
+end

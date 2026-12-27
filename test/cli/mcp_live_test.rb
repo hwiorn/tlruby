@@ -24,4 +24,46 @@ class McpLiveTest < Minitest::Test
     live.answer_mcp(true)
     assert_equal true, manager.answer_given
   end
+
+  class Changes
+    attr_accessor :pending
+    attr_reader :checks
+
+    def initialize
+      @checks = 0
+      @pending = false
+    end
+
+    def apply_pending
+      @checks += 1
+      changed = @pending
+      @pending = false
+      changed
+    end
+  end
+
+  def test_only_user_input_applies_new_tools_and_notices_once_after_the_first_request
+    manager = Changes.new
+    live = TLRuby::CLI::Live.allocate
+    notices = []
+    changes = []
+    live.instance_variable_set(:@mcp, manager)
+    live.instance_variable_set(:@notice, ->(line) { notices << line })
+    live.define_singleton_method(:refresh_prompt) { @stale = true }
+    live.define_singleton_method(:change) { changes << true }
+
+    manager.pending = true
+    live.apply_prompt
+    assert_equal 1, changes.size
+    assert_empty notices, "the initial tool catalog has no cache to invalidate"
+
+    manager.pending = true
+    live.apply_prompt(user_message: false)
+    assert_equal 1, manager.checks, "resuming a reply published the changed catalog"
+    assert_empty notices
+    live.apply_prompt
+    live.apply_prompt
+    assert_equal 2, changes.size
+    assert_equal 1, notices.grep(/prompt cache/i).size
+  end
 end

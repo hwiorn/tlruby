@@ -7,6 +7,7 @@ module TLRuby
       def profile: () -> String?
       def notice: (String text, ?Symbol kind) -> void
       def open_hooks: () -> void
+      def open_mcp: (String argument) -> void
       def open_popup: (String title, String text) -> void
       def open_theme: (String name) -> void
       def theme_report: () -> String
