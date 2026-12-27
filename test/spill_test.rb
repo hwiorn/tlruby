@@ -83,6 +83,7 @@ class SpillTest < Minitest::Test
     assert_equal 0o600, File.stat(path).mode & 0o777
     assert_equal Process.euid, File.stat(path).uid
     assert_includes text(result), path
+    assert_equal path, text(result)[%r{#{Regexp.escape(@tmp)}/[^\s\]"]+}]
     assert_operator text(result).bytesize, :<=, MAX
     assert_predicate text(result), :valid_encoding?
     File.read(path)

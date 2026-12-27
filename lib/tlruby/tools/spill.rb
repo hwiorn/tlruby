@@ -19,12 +19,16 @@ module TLRuby
           return yield(nil) unless @capture_output
 
           output = Spill.capture
-          result = yield(output)
-          output.finish
-          result.spool = output if output.path || output.error
-          result
-        ensure
-          output&.discard if !result || signal&.aborted?
+          finished = false
+          begin
+            result = yield(output)
+            output.finish
+            result.spool = output if output.path || output.error
+            finished = true
+            result
+          ensure
+            output.discard if !finished || signal&.aborted?
+          end
         end
       end
 
@@ -71,7 +75,7 @@ module TLRuby
       def self.preview(clean, output, status, details)
         if output && output.available? && (path = output.path)
           details[:fullOutputPath] = path
-          notice = "Full output: #{path}. Use read with byteOffset=0 to begin."
+          notice = "Full output: #{path}\nUse read with byteOffset=0 to begin."
         else
           reason = output ? output.error || "file unavailable" : "operation aborted"
           details[:fullOutputError] = reason
@@ -79,7 +83,7 @@ module TLRuby
         end
         suffix = "\n\n[12 KiB preview limit. #{notice}]"
         suffix += "\n\n#{status}" if status
-        clipped(clean, [LIMIT - suffix.bytesize, PAGE].min) + clipped(suffix, LIMIT)
+        clipped(clean, [LIMIT - suffix.bytesize, PAGE].min.to_i) + clipped(suffix, LIMIT)
       end
 
       def self.clipped(text, size)

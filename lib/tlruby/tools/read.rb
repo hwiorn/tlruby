@@ -285,7 +285,7 @@ module TLRuby
           raw = file.read(Spill::PAGE + 1).to_s
           raw = raw.lines.take(limit.clamp(0, Spill::PAGE)).join if limit
           raw.force_encoding(Encoding::UTF_8)
-          size = [raw.bytesize, Spill::PAGE].min
+          size = [raw.bytesize, Spill::PAGE].min.to_i
           size -= 1 while size.positive? && raw.getbyte(size).to_i & 0xc0 == 0x80
           text = raw.byteslice(0, size).to_s.scrub
           while text.bytesize > Spill::PAGE
