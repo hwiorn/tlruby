@@ -377,7 +377,15 @@ class McpWindowTest < Minitest::Test
   # allium:tlruby-mcp-interactive-status
   def test_reconnect_while_streaming_does_not_interrupt_or_send_a_new_request
     configure({ "alpha" => { "tools" => [McpServer.tool("echo")] } })
-    with_screen(long_answer(30, pause: 0.07), says("next-answer"), home: @home, project: @project, rows: 40) do |screen, llm|
+    # Keep this turn open until the next input is visibly queued, even on
+    # a busy machine. Reconnecting may not end the turn or apply pending tools.
+    release = Thread::Queue.new
+    reply = says("word1 ", "the-end")
+    reply.chunks = reply.chunks.lazy.map do |chunk|
+      release.pop if chunk.include?("the-end")
+      chunk
+    end
+    with_screen(reply, says("next-answer"), home: @home, project: @project, rows: 40) do |screen, llm|
       open_mcp(screen)
       wait_row(screen, "alpha", /\bconnected\b/i)
       close_window(screen)
@@ -391,10 +399,14 @@ class McpWindowTest < Minitest::Test
       assert_equal 0, cache_notices(screen)
       ask(screen, "two")
       screen.wait_for("Steering: two", "the input did not steer the streaming reply")
+      assert_equal 0, cache_notices(screen), "queueing a message published the new catalog early"
+      release << true
       answered(screen, "the-end")
       answered(screen, "next-answer")
       assert_includes llm.requests.last.json.fetch("tools").map { |item| item["name"] }, "mcp__alpha__shout"
       assert_equal 1, cache_notices(screen)
+    ensure
+      release.close
     end
   end
 
