@@ -4,6 +4,7 @@ module TLRuby
       type rpc = Hash[String, LLM::json]
 
       MAX_BYTES: Integer
+      MAX_HEADER_BYTES: Integer
       RESERVED: Array[String]
       @name: String
       @uri: URI::HTTP

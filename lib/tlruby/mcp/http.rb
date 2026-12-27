@@ -10,6 +10,7 @@ module TLRuby
     # JSON document or a stream; there is no persistent legacy SSE connection.
     class HTTP
       MAX_BYTES = 2 * 1024 * 1024
+      MAX_HEADER_BYTES = 16 * 1024
       RESERVED = %w[host connection content-length transfer-encoding content-type
                     accept accept-encoding proxy-authorization proxy-connection
                     te trailer upgrade expect mcp-session-id mcp-protocol-version].freeze
@@ -75,16 +76,23 @@ module TLRuby
         raise Failure, "Invalid MCP HTTP headers." unless raw.is_a?(Hash) && raw.size <= 64
 
         headers = {} #: Hash[String, String]
+        seen = RESERVED.dup
+        available = MAX_HEADER_BYTES
         raw.each do |key, value|
           name = key.to_s.downcase
-          unless name.match?(/\A[a-z0-9_-]{1,128}\z/) && !RESERVED.include?(name) && !headers.key?(name) &&
+          canonical = name.tr("_", "-")
+          unless name.match?(/\A[a-z0-9_-]{1,128}\z/) && !seen.include?(canonical) &&
                  value.is_a?(String) && value.match?(/\A[\x20-\x7e]{1,4096}\z/)
             raise Failure, "Invalid or reserved MCP HTTP header."
           end
 
+          available -= name.bytesize + value.bytesize + 4
+          raise Failure, "MCP HTTP headers are too large." if available.negative?
+
+          seen << canonical
           headers[name] = value.dup.freeze
-          KeyMask::SHARED.add(value.sub(/\A(?:Bearer|Basic)\s+/i, ""))
         end
+        KeyMask::SHARED.add(*headers.values.map { |value| value.sub(/\A(?:Bearer|Basic)\s+/i, "") })
         headers
       end
 
@@ -159,7 +167,8 @@ module TLRuby
                 when "text/event-stream" then stream(response, id)
                 else raise Failure, "Expected a JSON or event-stream MCP reply."
                 end
-        unless reply["jsonrpc"] == "2.0" && reply["id"].eql?(id) && reply.key?("result") != reply.key?("error")
+        unless reply["jsonrpc"] == "2.0" && reply["id"].eql?(id) && !reply.key?("method") &&
+               reply.key?("result") != reply.key?("error")
           raise Failure, "Unexpected MCP reply."
         end
 
