@@ -276,7 +276,8 @@ module TLRuby
         history = @history = FileHistory.new
         tools.each do |tool|
           case tool
-          when Read, Write, Edit then tool.history = history
+          when (Read if defined?(Read)), (Write if defined?(Write)), (Edit if defined?(Edit))
+            tool.history = history
           end
         end
       end
