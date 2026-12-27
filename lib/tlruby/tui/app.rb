@@ -482,12 +482,15 @@ module TLRuby
             beating = watch_for_hangs(task)
             tasks << beating if beating
             go_on(prompts) unless ask_trust(prompts)
+            owner = @live&.tasks
+            tasks << task.async { watched { await_tasks(owner) } } if owner
             changed
             @quit.pop
           ensure
             @watch&.stop
             @reading&.abort!
             stop_run(task)
+            @live&.tasks&.close
             finish_shell(task)
             @shell&.close
             tasks.each(&:stop)
@@ -499,6 +502,23 @@ module TLRuby
 
       # An error anywhere ends the screen, and is raised once the terminal is
       # restored.
+      def await_tasks(owner)
+        loop do
+          owner.wait
+          while owner.wake?
+            if @running || @window || popup || @shell_cancel || @reading
+              sleep(0.05)
+            elsif owner.timers&.capped?
+              owner.block_wakes
+              notice("20 unattended wakes reached. Send a message to continue.", :error)
+            else
+              start([[]])
+              sleep(0)
+            end
+          end
+        end
+      end
+
       def watched
         yield
       rescue StandardError => error
@@ -629,6 +649,7 @@ module TLRuby
         return window_key(name, modifiers, typed) if @window && !PRESSED_TWICE.include?(action)
         return if suggestion_key?(name, modifiers) || conversed(name, modifiers, typed)
         return if key_taken?(name, modifiers)
+        return if name == "b" && modifiers == [:ctrl] && @live&.tasks&.promote
         # A jump waits for a character, whatever that key does otherwise.
         return @editor.type(typed) if typed && @editor.jumping?
 
@@ -1103,6 +1124,7 @@ module TLRuby
         keep_unsent
         raise
       ensure
+        @live&.tasks&.block_wakes if @halted || cancel.aborted? || @mend
         @running = @taking = false
         @limit_until = nil
         # A summary that raised ends without saying so, and so does a wait.

@@ -71,12 +71,16 @@ module TLRuby
       end
 
       # The session, what was said in it and the loop that goes on with it.
+      def tasks
+        @kernel.service("tasks") if @kernel.plugins.include?("timer")
+      end
+
       def start
         setup = Modes::Print::Setup.new(system_prompt: @prompt, thinking: @thinking, asked: @asked, images: [],
                                         spec: @spec, compaction: @config.compaction, todo: @config.todo)
         session, history, agent = Modes::Print.start(@model.id, @kernel, limits: @limits, retries: @retries,
                                                                          setup: setup, notice: @notice,
-                                                                         client: @client)
+                                                                         client: @client, mode: :screen)
         @session = session
         @agent = agent
         agent.gate = @gate
@@ -218,7 +222,9 @@ module TLRuby
 
       # Goes on from the entry +id+ of the session in use.
       def go_back(id)
+        moved = id != @session.leaf_id
         @session.move_to(id)
+        tasks&.close if moved
         Fiber.blocking { start }
       end
 
@@ -328,6 +334,7 @@ module TLRuby
         # Writes what the last run of it was cut off in, while the one in use is
         # still held.
         store.resume
+        tasks&.close
         @kernel.unload("session")
         @kernel.load(Session::Plugin.new(store, warnings: @warnings))
         restored

@@ -276,7 +276,9 @@ module TLRuby
         opening = true
         loop do
           # A run that goes on after a finished answer has nothing to ask.
-          more = !(opening && prompts.empty? && answered?)
+          tasks = @pipeline.tasks
+          automatic = opening && prompts.empty? && answered?
+          more = !automatic || tasks&.wake?
           while more || !pending.empty? || typed?(signal)
             emit.call(Event.new(type: "turn_start")) unless opening
             @open = true
@@ -291,6 +293,11 @@ module TLRuby
             tell_news(emit)
             note_behind([*begun, *taken], emit, midway: !typed.empty?)
             begun = []
+            if tasks && !signal&.aborted?
+              facts = tasks.claim(automatic: automatic && taken.empty?) { |notice| tell(notice) }
+              facts.each { |fact| add(Note.about(fact), emit) }
+              automatic = false
+            end
             reply, stopped = settle_within_window(signal, emit)
             if stopped || %w[error aborted].include?(reply.stop_reason)
               emit.call(Event.new(type: "turn_end", message: reply, tool_results: []))
@@ -890,6 +897,7 @@ module TLRuby
         message = @events.message_end(message)
         @messages << message
         emit.call(Event.new(type: "message_end", message: message))
+        @pipeline.tasks&.user_submitted if message.is_a?(LLM::UserMessage) && !message.is_a?(Note)
         message
       end
 

@@ -204,6 +204,9 @@ module TLRuby
     # tool_result hook returns a Result to answer with instead, or anything else
     # to leave it.
     class Pipeline
+      # @dynamic tasks, tasks=
+      attr_accessor :tasks
+
       BLOCKED = "Tool execution was blocked"
 
       class Prepared
@@ -427,7 +430,13 @@ module TLRuby
         answer = @events.around_tool(prepared.call, prepared.arguments) do
           traced("tool.execute", prepared.tool, prepared.arguments) do
             as_running(prepared.call, signal) do
-              prepared.tool.execute(prepared.arguments, signal: signal) do |partial|
+              tool = prepared.tool
+              if @tasks && defined?(Bash) && tool.instance_of?(Bash)
+                next tool.execute(prepared.arguments, signal: signal, tasks: @tasks, call_id: prepared.call.id) do |partial|
+                  yield partial if running && block_given?
+                end
+              end
+              tool.execute(prepared.arguments, signal: signal) do |partial|
                 # What a tool reports after it has answered is dropped.
                 yield partial if running && block_given?
               end

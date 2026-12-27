@@ -153,6 +153,8 @@ module TLRuby
       # How the to-do list works, as the settings say.
       def todo = @config.todo
 
+      def background = @config.background
+
       def load_files(kernel, names, profile, env)
         return if @args.no_mods? || !profile.folder
 

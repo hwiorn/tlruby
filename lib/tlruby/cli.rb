@@ -159,6 +159,10 @@ module TLRuby
                                                                      reporter: @reporter, policy: policy,
                                                                      responder: responder)
         begin
+          if kernel.plugins.include?("timer")
+            tasks = kernel.service("tasks") #: Tasks
+            tasks.enabled = config.background
+          end
           if config.disable_all_hooks
             kernel.registry.disable_plugin_hooks
             choice.say("Warning: #{Hooks::DISABLED}")
