@@ -151,6 +151,7 @@ module TLRuby
         @warning = "Task dispatch was interrupted. Its outcome is uncertain; it will not be retried." if uncertain
       rescue ArgumentError, KeyError
         @rows.clear
+        @count = 0
         @invalid = true
         @warning = "Damaged or duplicate timer journal ignored; automatic starts disabled."
       end

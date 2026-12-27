@@ -58,9 +58,46 @@ class TasksWindowTest < Minitest::Test
     assert_equal @first, @source.cancelled
   end
 
+  def test_static_output_does_not_reread_the_same_page_on_each_tick
+    draw(@window)
+    @source.text = "abcd" * 40_000 + "\nfirst tail"
+    @window.key(:enter, [], nil)
+    assert_includes draw(@detail), "first tail"
+    @source.reads.clear
+    10.times { |tick| @detail.tick(tick.to_f) }
+    assert_operator @source.reads.sum, :<=, 10
+    @source.text += "\nnext tail"
+    @detail.tick(20.0)
+    assert_includes draw(@detail), "next tail"
+    @detail.key("/", [], "/")
+    @detail.paste("not here")
+    20.times { |tick| @detail.tick(30.0 + tick) }
+    assert_includes draw(@detail), "No match"
+    @source.reads.clear
+    10.times { |tick| @detail.tick(80.0 + tick) }
+    assert_operator @source.reads.sum, :<=, 10
+  end
+
+  def test_mouse_scroll_retains_the_reading_position_as_new_output_arrives
+    draw(@window)
+    @source.text = (1..80).map { |n| "line #{n}" }.join("\n")
+    @window.key(:enter, [], nil)
+    assert_includes draw(@detail), "line 80"
+    wheel = { type: :mouse, action: :scroll_up, button: nil, column: 50, row: 18, modifiers: [] }
+    @detail.mouse(wheel, 0.0)
+    @detail.tick(0.1)
+    refute_includes draw(@detail), "line 80"
+    @source.text += "\nline 81"
+    @detail.tick(1.0)
+    refute_includes draw(@detail), "line 81"
+  end
+
   def test_log_search_spans_pages_and_disappears_on_a_replaced_log
     draw(@window)
-    @source.text = "needle-한 across\n" + "row\n" * 45_000 + "end of file\n"
+    # Split the UTF-8 character inside the query at the start of the last page.
+    suffix = " across\n" + "row\n" * 8000 + "end of file\n"
+    padding = TLRuby::TUI::TasksWindow::Detail::PAGE - suffix.bytesize - 2
+    @source.text = "row\n" * 45_000 + "needle-한" + suffix.sub("row", " " * padding + "row")
     @window.key(:enter, [], nil)
     assert_includes draw(@detail), "end of file"
     @detail.key("/", [], "/")
