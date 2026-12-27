@@ -376,6 +376,8 @@ module TLRuby
         changed
       end
 
+      def send_prompt(text) = send_prompts([[text]])
+
       def quit(status = 0) = @quit << status
 
       # Whether the screen was left with no session chosen for --resume.

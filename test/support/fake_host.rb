@@ -100,4 +100,5 @@ class FakeHost
   %i[new_session open_sessions open_thinking open_forks open_branches open_rewind open_skills quit].each do |name|
     define_method(name) { @calls << [name] }
   end
+  def send_prompt(text) = @calls << [:send_prompt, text]
 end

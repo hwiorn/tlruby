@@ -1,0 +1,179 @@
+# frozen_string_literal: true
+
+require "fileutils"
+require "json"
+require "tmpdir"
+require_relative "../agent/goal"
+
+module TLRuby
+  module TUI
+    # /goal <objective> | status | resume | stop: tracks a durable goal
+    # checkpoint (Agent::Goal JSONL format) and drives autonomous execution.
+    module GoalCommand
+      DESCRIPTION = "Run, inspect, resume, or stop a durable goal"
+      DEFAULT_MAX_ITERATIONS = 20
+      MAX_ITERATIONS_CAP = 100
+
+      def self.run(argument, host)
+        trimmed = argument.to_s.strip
+        return show_status(host) if trimmed.empty? || trimmed == "status"
+        return stop_goal(host) if trimmed == "stop"
+        return resume_goal(host) if trimmed == "resume"
+
+        start_goal(trimmed, host)
+      end
+
+      def self.checkpoint_path(host)
+        session = host.session
+        id = session ? session.id : "default"
+        path = session&.path
+        return File.join(File.dirname(path), "#{id}.goal.jsonl") if path
+
+        File.join(Dir.tmpdir, "tlruby-goal-#{id}.jsonl")
+      end
+
+      def self.parse_options(text)
+        max_iter = DEFAULT_MAX_ITERATIONS
+        verify_cmd = nil #: String?
+        rest = text.dup
+        if (m = rest.match(/--max-iterations(?:=|\s+)(\d+)/))
+          max_iter = m[1].to_i.clamp(1, MAX_ITERATIONS_CAP)
+          rest = rest.sub(m[0].to_s, "")
+        end
+        if (m = rest.match(/--verify(?:=|\s+)(?:"([^"]+)"|'([^']+)'|(\S+))/))
+          verify_cmd = (m[1] || m[2] || m[3]).to_s
+          rest = rest.sub(m[0].to_s, "")
+        end
+        [rest.strip, max_iter, verify_cmd]
+      end
+
+      def self.start_goal(text, host)
+        objective, max_iter, verify_cmd = parse_options(text)
+        if objective.empty?
+          host.notice("Usage: /goal <objective> [--max-iterations N] [--verify \"cmd\"] | status | resume | stop", :error)
+          return
+        end
+
+        path = checkpoint_path(host)
+        goal_id = "goal-#{Time.now.utc.strftime("%Y%m%d%H%M%S")}"
+        append_record(path, {
+                        "id" => goal_id,
+                        "objective" => objective,
+                        "state" => "running",
+                        "iteration" => 0,
+                        "spent_tokens" => 0,
+                        "reason" => "started",
+                        "max_iterations" => max_iter,
+                        "verify" => verify_cmd,
+                        "at" => Time.now.utc.iso8601
+                      })
+
+        prompt = build_prompt(objective, max_iter: max_iter, verify_cmd: verify_cmd)
+        host.send_prompt(prompt)
+        host.notice("Goal started (max #{max_iter} iterations): #{objective}")
+      end
+
+      def self.show_status(host)
+        path = checkpoint_path(host)
+        unless File.exist?(path)
+          host.notice("No active goal in this session.")
+          return
+        end
+
+        summary = Agent::Goal.inspect_checkpoint(path)
+        objective = last_objective(path)
+        lines = [
+          "Goal ID: #{summary.id}",
+          "Objective: #{objective}",
+          "State: #{summary.state}",
+          "Completed iterations: #{summary.completed_iterations}",
+          "Spent tokens: #{summary.spent_tokens}"
+        ]
+        lines << "Last reason: #{summary.last_reason}" if summary.last_reason && !summary.last_reason.empty?
+        lines << "Checkpoint: #{path}"
+        host.open_popup("Goal", lines.join("\n"))
+      rescue Agent::Goal::CorruptCheckpoint => error
+        host.notice("Goal checkpoint error: #{error.message}", :error)
+      end
+
+      def self.resume_goal(host)
+        path = checkpoint_path(host)
+        unless File.exist?(path)
+          host.notice("No goal checkpoint to resume.", :error)
+          return
+        end
+
+        summary = Agent::Goal.inspect_checkpoint(path)
+        objective = last_objective(path)
+        if summary.state == :done
+          host.notice("Goal #{summary.id} is already completed.")
+          return
+        end
+
+        append_record(path, {
+                        "id" => summary.id,
+                        "objective" => objective,
+                        "state" => "running",
+                        "iteration" => summary.completed_iterations,
+                        "spent_tokens" => summary.spent_tokens,
+                        "reason" => "resumed by user",
+                        "at" => Time.now.utc.iso8601
+                      })
+        prompt = "Resume goal (#{summary.id}, completed #{summary.completed_iterations} iterations, last reason: #{summary.last_reason}): #{objective}. Continue from current workspace state and verify before finishing."
+        host.send_prompt(prompt)
+        host.notice("Goal resumed: #{objective}")
+      rescue Agent::Goal::CorruptCheckpoint => error
+        host.notice("Goal checkpoint error: #{error.message}", :error)
+      end
+
+      def self.stop_goal(host)
+        path = checkpoint_path(host)
+        unless File.exist?(path)
+          host.notice("No active goal to stop.")
+          return
+        end
+
+        summary = Agent::Goal.inspect_checkpoint(path)
+        objective = last_objective(path)
+        append_record(path, {
+                        "id" => summary.id,
+                        "objective" => objective,
+                        "state" => "paused",
+                        "iteration" => summary.completed_iterations,
+                        "spent_tokens" => summary.spent_tokens,
+                        "reason" => "paused by user",
+                        "at" => Time.now.utc.iso8601
+                      })
+        host.notice("Goal paused: #{summary.id}")
+      rescue Agent::Goal::CorruptCheckpoint => error
+        host.notice("Goal checkpoint error: #{error.message}", :error)
+      end
+
+      def self.build_prompt(objective, max_iter:, verify_cmd:)
+        parts = [
+          "Execute this goal autonomously until verified (max #{max_iter} iterations): #{objective}",
+          "Maintain a todo list for all steps and do not stop until verification passes or you are genuinely blocked."
+        ]
+        parts << "Run independent verification command before completion: #{verify_cmd}" if verify_cmd
+        parts.join("\n")
+      end
+
+      def self.last_objective(path)
+        raw = File.readlines(path, chomp: true).reject(&:empty?).last
+        return "" unless raw
+
+        parsed = JSON.parse(raw)
+        parsed.is_a?(Hash) ? parsed["objective"].to_s : ""
+      rescue JSON::ParserError, SystemCallError
+        ""
+      end
+
+      def self.append_record(path, record)
+        FileUtils.mkdir_p(File.dirname(path))
+        File.open(path, "a") { |f| f.puts(JSON.generate(record)) }
+      end
+
+      private_class_method :start_goal, :show_status, :resume_goal, :stop_goal, :build_prompt, :last_objective, :append_record
+    end
+  end
+end

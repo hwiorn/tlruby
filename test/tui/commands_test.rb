@@ -50,7 +50,7 @@ class CommandListTest < Minitest::Test
     type("/")
 
     assert_equal %w[model tree thinking export copy name usage status skills hooks mcp theme fork rewind new compact resume
-                    tasks bug quit],
+                    tasks bug goal loop quit],
                  listed, "the command list did not open"
     assert_includes @completion.picker.rows.first.map(&:first).join, "<provider/model> — Choose the model"
   end
@@ -162,11 +162,11 @@ class CommandListTest < Minitest::Test
     rows = @completion.picker.rows.map { |row| row.map(&:first).join }
 
     assert_equal 6, rows.size
-    assert_equal "  (1/20)", rows.last
+    assert_equal "  (1/22)", rows.last
     assert_equal :handled, key("tui.select.up")
     assert_includes @completion.picker.rows.map { |row| row.map(&:first).join }.join("\n"), "→ quit"
     assert_equal :handled, key("tui.select.pageUp")
-    assert_equal "new", @completion.picker.selected.value
+    assert_equal "resume", @completion.picker.selected.value
   end
 
   def test_no_window_is_taller_than_pi_shows_it

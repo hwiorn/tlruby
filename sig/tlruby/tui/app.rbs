@@ -132,6 +132,7 @@ module TLRuby
                 ?context: String?, ?live: CLI::Live?, ?pick_session: bool) -> Integer
       def receive: (Agent::Event event) -> void
       def handle: (Hash[Symbol, untyped] event) -> void # untyped: the events of ratatui-rb differ by their type
+      def send_prompt: (String text) -> void
       def notice: (String text, ?Symbol kind) -> void
       def quit: (?Integer status) -> void
       def unpicked?: () -> bool

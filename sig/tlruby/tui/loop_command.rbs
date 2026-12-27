@@ -1,0 +1,20 @@
+module TLRuby
+  module TUI
+    module LoopCommand
+      DESCRIPTION: String
+      MIN_SECONDS: Integer
+      MAX_SECONDS: Integer
+      MAX_COUNT: Integer
+
+      def self.run: (String argument, _GoalHost host) -> void
+      def self.parse: (String text) -> [Symbol, Integer, String, String]?
+      def self.state_path: (_GoalHost host) -> String
+
+      private
+
+      def self.show_status: (_GoalHost host) -> void
+      def self.stop_loop: (_GoalHost host) -> void
+      def self.write_state: (String path, Hash[String, untyped] data) -> void # JSON state record
+    end
+  end
+end
