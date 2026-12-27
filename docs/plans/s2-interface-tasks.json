@@ -1,0 +1,98 @@
+{
+  "design": "docs/plans/s2-interface.md",
+  "contract": "docs/requirements/s2-interface.allium",
+  "plan": "docs/plans/s2-interface.md",
+  "ledger": "docs/requirements/s2-interface.ledger.json",
+  "target_level": "L2",
+  "tasks": [
+    {
+      "id": "1",
+      "title": "Make terminal text readable, join supported line breaks and preserve active search",
+      "acceptance": [
+        "When built-in text is drawn or changes theme on a known light or dark reference ground → readable text reaches 4.5:1 contrast, including animation frames, with terminal defaults retained where colors are unknown.",
+        "When Korean terminal prose is pasted → join only evidenced screen cuts with correct spacing, preserve ambiguous and structural breaks, and let one undo restore the unjoined paste.",
+        "When a large multilingual diff is expanded and scrolled → avoid unnecessary wrapping while preserving visible cells and the existing one-millisecond screen budget.",
+        "When a thousand-session browser is populated and dismissed → avoid repeated work on unchanged rows and release browser-owned data without disturbing the running conversation.",
+        "When a question appears over a conversation search → typing and paste edit the same active query without answering the question or changing the draft."
+      ],
+      "depends_on": [],
+      "covers": [
+        "REQ-FOLLOW-8",
+        "REQ-FOLLOW-9",
+        "REQ-FOLLOW-33",
+        "REQ-FOLLOW-34",
+        "REQ-FOLLOW-35"
+      ],
+      "layers": [
+        "user_contract",
+        "runtime_logic",
+        "wiring"
+      ],
+      "files": [
+        "lib/tlruby/tui/theme.rb",
+        "sig/tlruby/tui/theme.rbs",
+        "lib/tlruby/tui/effects.rb",
+        "sig/tlruby/tui/effects.rbs",
+        "lib/tlruby/tui/logo.rb",
+        "sig/tlruby/tui/logo.rbs",
+        "test/tui/theme_test.rb",
+        "lib/tlruby/tui/unwrap.rb",
+        "sig/tlruby/tui/unwrap.rbs",
+        "test/support/unwrap_dev.rb",
+        "test/support/unwrap_heldback.rb",
+        "test/tui/unwrap_test.rb",
+        "lib/tlruby/tui/transcript.rb",
+        "sig/tlruby/tui/transcript.rbs",
+        "test/tui/diff_view_test.rb",
+        "test/support/frame_times.rb",
+        "lib/tlruby/tui/picker.rb",
+        "sig/tlruby/tui/picker.rbs",
+        "lib/tlruby/tui/menus.rb",
+        "lib/tlruby/tui/session_details.rb",
+        "test/tui/session_details_test.rb",
+        "lib/tlruby/tui/approval.rb",
+        "sig/tlruby/tui/approval.rbs",
+        "lib/tlruby/tui/app.rb",
+        "lib/tlruby/tui/conversation.rb",
+        "test/tui/approval_test.rb",
+        "sig/tlruby/tui/session_details.rbs",
+        "sig/tlruby/tui/menus.rbs",
+        "sig/tlruby/tui/app.rbs",
+        "sig/tlruby/tui/conversation.rbs",
+        "test/tui/session_list_test.rb",
+        "test/tui/pickers_test.rb",
+        "test/tui/approval_display_test.rb",
+        "docs/requirements/s2-interface.ledger.json"
+      ],
+      "readiness": [
+        {
+          "command": "cat handoff/evidence/s2-interface/red.txt",
+          "expect_exit": 0,
+          "expect_output": "Failure:"
+        }
+      ],
+      "verification": {
+        "boundary": {
+          "command": "bin/test test/tui/theme_test.rb test/tui/unwrap_test.rb test/tui/diff_view_test.rb test/tui/session_details_test.rb test/tui/approval_test.rb",
+          "expect_output": "0 failures, 0 errors",
+          "timeout_secs": 1100
+        },
+        "blast_radius": {
+          "command": "bin/check plain",
+          "expect_output": "CHECK OK",
+          "timeout_secs": 1800
+        },
+        "wiring": {
+          "command": "bin/check types",
+          "expect_output": "CHECK OK",
+          "timeout_secs": 1200
+        },
+        "direct_proof": {
+          "command": "bin/test --rbs test/tui/theme_test.rb test/tui/unwrap_test.rb test/tui/diff_view_test.rb test/tui/session_details_test.rb test/tui/approval_test.rb",
+          "expect_output": "0 failures, 0 errors",
+          "timeout_secs": 1100
+        }
+      }
+    }
+  ]
+}
