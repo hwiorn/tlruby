@@ -162,7 +162,8 @@ module TLRuby
       # A line of a diff: what follows its sign and number, the first run, is
       # wrapped so that it goes on under its own start.
       def self.hanging(runs, wide)
-        return [runs] if runs.sum { |text, _| text.ascii_only? ? text.length : wide + 1 } <= wide
+        # Clean UTF-8 takes at most one cell per byte. Measure uncertain fits below.
+        return [runs] if runs.sum { |text, _| text.bytesize } <= wide
 
         sign, style = runs.fetch(0)
         across = sum(sign.grapheme_clusters)

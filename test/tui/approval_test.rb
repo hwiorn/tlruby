@@ -197,6 +197,65 @@ class ApprovalTest < Minitest::Test
     end
   end
 
+  def open_main_search
+    type("d")
+    press("f", :ctrl, :shift)
+    type("x")
+    assert_includes screen, "Find: x▏"
+  end
+
+  def assert_search_after_refusal(query)
+    settle
+    press(:esc)
+    result = answer
+    @clocked.draw
+    conversation = @clocked.app.instance_variable_get(:@conversation)
+    assert_equal query, conversation.instance_variable_get(:@query)
+    # The trailing cell of a wide symbol may still hold the old frame.
+    x = @clocked.lines.first.index("Find: ") or flunk "the search is hidden"
+    "Find: #{query}▏".each_grapheme_cluster do |symbol|
+      assert_equal symbol, @clocked.cell(x, 0).first
+      x += Ratatui::Span.raw(symbol).width
+    end
+    assert_equal ["d"], box
+    result
+  end
+
+  def test_an_approval_keeps_typing_and_paste_in_the_open_conversation_search
+    open_main_search
+    ask
+    settle
+    press(:up)
+    type("가")
+    press(:enter)
+    assert_open
+
+    @clocked.app.handle({ type: :paste, text: "나e\u0301" })
+    press(:backspace)
+    refute_equal true, assert_search_after_refusal("x가나")
+  end
+
+  def test_popup_search_temporarily_owns_text_over_a_conversation_search
+    open_main_search
+    ask
+    settle
+    press(:up)
+    press("f", :ctrl, :shift)
+    type("ba")
+    @clocked.app.handle({ type: :paste, text: "sh" })
+    @clocked.draw
+    assert_includes screen, "Find: bash▏"
+
+    settle
+    press(:esc)
+    refute_predicate self, :searching?
+    assert_includes screen, "→ Yes"
+    press(:enter)
+    assert_open
+    type("z")
+    refute_equal true, assert_search_after_refusal("xz")
+  end
+
   def test_backspace_edits_the_draft_under_the_window
     type("ab")
     ask

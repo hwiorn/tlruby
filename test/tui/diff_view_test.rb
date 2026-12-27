@@ -577,6 +577,17 @@ end
 class DiffViewWordsTest < Minitest::Test
   MARKS = %i[added_word removed_word].freeze
 
+  # ledger: REQ-FOLLOW-33
+  def test_short_multilingual_diff_rows_reuse_their_runs_and_narrow_rows_still_wrap
+    cells = TLRuby::TUI::Cells
+    runs = [["+1 ", :added], ["한Ae\u0301", :added], ["🙂", :added_word]]
+
+    assert_equal 9, cells.line(runs).width
+    assert_equal [runs], cells.hanging(runs, 9)
+    assert_equal [runs.take(2), [["   ", :text], ["🙂", :added_word]]], cells.hanging(runs, 8)
+    assert_same runs, cells.hanging(runs, 120).fetch(0)
+  end
+
   # Whether any part of the rows of +diff+ is marked, row by row.
   def marked(diff)
     TLRuby::TUI::DiffView.numbered(diff).map { |row| row.any? { |_, role| MARKS.include?(role) } }

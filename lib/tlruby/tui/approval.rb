@@ -119,13 +119,14 @@ module TLRuby
 
       # A key that a question leaves to what is under it. What is typed goes
       # where it went before the question came: into the search or the line of an
-      # open list, else into the input box.
+      # open list, the conversation search, or the input box.
       def typed_below(name, modifiers)
         action = bound(name, modifiers, :box)
         return paste_clipboard if action == "app.clipboard.pasteImage"
 
         typed = typed_text(name, modifiers)
         return if write_listed(action, typed)
+        return @conversation.key(@keys.actions(name, modifiers, :search), typed) if @conversation.searching?
 
         if action && Editor::ACTIONS.key?(action) then @editor.perform(action)
         elsif typed then @editor.type(typed)

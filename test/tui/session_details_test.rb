@@ -8,7 +8,9 @@ require "tlruby/tui/effects"
 require "tlruby/tui/keybindings"
 require "tlruby/tui/motion"
 require "tlruby/tui/session_details"
+require "support/clocked_app"
 require "support/session_files"
+require "weakref"
 require "support/timing"
 require "support/tui_session"
 require "tlruby/key_mask"
@@ -658,6 +660,95 @@ class SessionDetailsTest < Minitest::Test
     before = File.read("/proc/self/io")[/^rchar: (\d+)/, 1].to_i
     yield
     File.read("/proc/self/io")[/^rchar: (\d+)/, 1].to_i - before
+  end
+
+  def test_blank_session_batches_extend_matches_without_rebuilding_earlier_rows
+    picker = TLRuby::TUI::Picker.new
+    items = Array.new(1000) do |i|
+      title = i == 999 ? "the longest session name" : "entry #{i}"
+      TLRuby::TUI::Picker::Item.new(value: i, title: title, description: "details")
+    end
+    picker.add(items.first(50))
+    picker.select(2)
+    pair = picker.instance_variable_get(:@matches).first
+    column = lambda do
+      picker.rows.map { |row| row.map(&:first).join }.find { |line| line.include?("details") }.index("details")
+    end
+    initial = column.call
+    items.drop(50).each_slice(50) do |batch|
+      picker.add(batch)
+      assert_same pair, picker.instance_variable_get(:@matches).first
+      assert_same items[2], picker.selected
+    end
+    assert_operator column.call, :>, initial
+    assert_equal items, picker.items
+
+    picker.type("z")
+    assert_empty picker.items
+    extra = TLRuby::TUI::Picker::Item.new(value: 1000, title: "z")
+    picker.add([extra])
+    assert_equal [extra], picker.items
+    picker.perform("tui.editor.deleteCharBackward")
+    assert_equal items + [extra], picker.items
+    picker.replace(items.reverse)
+    assert_equal items.reverse, picker.items
+    assert_same items.first, picker.selected
+
+    queries = []
+    matcher = Object.new
+    matcher.define_singleton_method(:filter) do |rows, query|
+      queries << [rows.size, query.dup]
+      []
+    end
+    list = TLRuby::TUI::Picker.new(finder: matcher)
+    list.type(" ")
+    list.add(items)
+    assert_equal [1000, " "], queries.last
+    assert_equal items, list.items
+  end
+
+  def test_resume_releases_the_closed_browser_and_its_sessions
+    1000.times { |i| session("saved-#{i}", *talk("question #{i}", "answer")) }
+    clocked = ClockedApp.new(cols: 100, rows: 40)
+    app = clocked.app
+    app.handle({ type: :paste, text: "unsent draft" })
+    clocked.finish_answer("active conversation")
+    folder = @folder
+    live = Object.new
+    live.define_singleton_method(:todo_panel?) { false }
+    live.define_singleton_method(:saved) { |order:, everywhere:| TLRuby::Session::List.new(folder, order: order) }
+    app.instance_variable_set(:@live, live)
+    [true, false, false].each_with_index do |early, i|
+      session("fresh-#{i}", *talk("fresh #{i}", "answer"), ago: i)
+      refs = close_browser(clocked, early, 1001 + i)
+      2.times { GC.start(full_mark: true, immediate_sweep: true) }
+      refs.each { |ref| refute ref.weakref_alive? }
+      assert_includes clocked.lines.join, "unsent draft"
+      assert_includes clocked.lines.join, "active conversation"
+    end
+  end
+
+  def close_browser(clocked, early, total)
+    app = clocked.app
+    Sync do |task|
+      app.instance_variable_set(:@task, task)
+      app.send(:open_sessions)
+      list = app.instance_variable_get(:@window).picker
+      clocked.draw
+      assert_equal 50, list.picker.items.size
+      assert_same list, app.instance_variable_get(:@browsing)
+      task.with_timeout(10) do
+        task.yield while !early && list.busy?
+        assert_equal total, list.picker.items.size unless early
+        app.handle({ type: :key, key: :esc, modifiers: [], kind: :press })
+        assert_nil app.instance_variable_get(:@window)
+        task.yield while app.instance_variable_get(:@browsing)
+      end
+      clocked.draw
+      [WeakRef.new(list), WeakRef.new(list.instance_variable_get(:@known).each_value.first)]
+    ensure
+      app.instance_variable_set(:@task, nil)
+    end
   end
 
   def test_a_list_of_1000_sessions_reads_only_what_it_shows
