@@ -40,15 +40,46 @@ module TLRuby
         events = [] #: Array[Event]
         return events if chunk.empty?
 
-        scanner = StringScanner.new(@buffer << chunk.b)
-        scanner.skip(/\n/) if @skip_lf
-        @skip_lf = false
-        while (line = scanner.scan_until(LINE_END))
-          ending = scanner.matched.to_s
-          @skip_lf = ending == "\r" && scanner.eos?
-          line(line.byteslice(0, line.bytesize - ending.bytesize).to_s, events)
+        buf = @buffer
+        buf << chunk.b
+        len = buf.bytesize
+        pos = 0
+        if @skip_lf
+          pos = 1 if buf.getbyte(0) == 10
+          @skip_lf = false
         end
-        @buffer = scanner.rest
+
+        if buf.byteindex("\r", pos).nil?
+          while (nl = buf.byteindex("\n", pos))
+            line(buf.byteslice(pos, nl - pos).to_s, events)
+            pos = nl + 1
+          end
+        else
+          while pos < len
+            nl = buf.byteindex("\n", pos)
+            cr = buf.byteindex("\r", pos)
+            break unless nl || cr
+
+            if cr && (!nl || cr < nl)
+              line(buf.byteslice(pos, cr - pos).to_s, events)
+              if cr + 1 < len
+                pos = buf.getbyte(cr + 1) == 10 ? cr + 2 : cr + 1
+              else
+                @skip_lf = true
+                pos = len
+              end
+            elsif nl
+              line(buf.byteslice(pos, nl - pos).to_s, events)
+              pos = nl + 1
+            end
+          end
+        end
+
+        if pos >= len
+          buf.clear
+        elsif pos.positive?
+          @buffer = buf.byteslice(pos, len - pos).to_s
+        end
         events
       end
 
@@ -66,16 +97,26 @@ module TLRuby
       private
 
       def line(bytes, events)
-        text = bytes.force_encoding(Encoding::UTF_8).scrub
+        text = bytes.force_encoding(Encoding::UTF_8)
+        text = text.scrub unless text.valid_encoding?
         return flush(events) if text.empty?
 
         @raw << text
-        return if text.start_with?(":")
+        return if text.getbyte(0) == 58 # ":"
 
-        field, _, value = text.partition(":")
-        case field
-        when "event" then @name = value.delete_prefix(" ")
-        when "data" then @data << value.delete_prefix(" ")
+        colon = text.byteindex(":")
+        unless colon
+          @data << "" if text == "data"
+          @name = "" if text == "event"
+          return
+        end
+
+        val_start = colon + 1
+        val_start += 1 if text.getbyte(val_start) == 32 # " "
+        if colon == 4 && text.start_with?("data")
+          @data << text.byteslice(val_start, text.bytesize - val_start).to_s
+        elsif colon == 5 && text.start_with?("event")
+          @name = text.byteslice(val_start, text.bytesize - val_start).to_s
         end
       end
 

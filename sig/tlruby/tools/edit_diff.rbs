@@ -3,6 +3,7 @@ module TLRuby
     # Pi's edit matching: all the edits of a call, or none.
     module EditDiff
       TRAILING_SPACE: Regexp
+      ASCII_TRAILING_SPACE: Regexp
       CONTEXT_LINES: Integer
 
       class Replacement
@@ -35,6 +36,7 @@ module TLRuby
       def self.line_ending: (String content, Integer offset) -> String
       def self.locate: (String content, String old) -> [Integer, Integer]?
       def self.match: (String base, Array[[String, String]] pairs, String path) -> Array[Replacement]
+      def self.count_occurrences: (String text, String needle) -> Integer
       def self.widen_to_lines: (String content, String base, Array[Replacement] matched) -> Array[Replacement]
       def self.whole_lines: (Array[[Integer, Integer]] lines, String base, Array[[Integer, Integer]] base_lines,
                              Range[Integer] range, Array[Replacement] replacements) -> Replacement

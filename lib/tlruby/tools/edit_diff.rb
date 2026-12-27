@@ -13,6 +13,7 @@ module TLRuby
     module EditDiff
       # Whitespace JavaScript trims from the end of a line.
       TRAILING_SPACE = /[\t\v\f\r \u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000\uFEFF]+\z/
+      ASCII_TRAILING_SPACE = /[ \t\v\f\r]+(?=\n|\z)/
       CONTEXT_LINES = 4
 
       # One part of a text to be replaced.
@@ -30,11 +31,17 @@ module TLRuby
         def stop = @index + @length
       end
 
-      def self.normalize_to_lf(text) = text.gsub("\r\n", "\n").tr("\r", "\n")
+      def self.normalize_to_lf(text) = text.include?("\r") ? text.gsub("\r\n", "\n").tr("\r", "\n") : text
 
       # Text with the differences a model does not see taken away: compatibility
       # forms, trailing space, curly quotes, dashes and odd spaces.
       def self.normalize_for_fuzzy_match(text)
+        if text.ascii_only?
+          return text unless text.match?(ASCII_TRAILING_SPACE)
+
+          return text.gsub(ASCII_TRAILING_SPACE, "")
+        end
+
         text.unicode_normalize(:nfkc).split("\n", -1).map { |line| line.sub(TRAILING_SPACE, "") }.join("\n")
             .tr("\u2018\u2019\u201A\u201B", "'")
             .tr("\u201C\u201D\u201E\u201F", '"')
@@ -121,10 +128,16 @@ module TLRuby
       def self.match(base, pairs, path)
         searched = normalize_for_fuzzy_match(base)
         matched = pairs.each_with_index.map do |(old, new), number|
-          index, length = locate(base, old)
+          index = base.byteindex(old)
+          length = old.bytesize if index
+          unless index && length
+            wanted = normalize_for_fuzzy_match(old)
+            index = searched.byteindex(wanted)
+            length = wanted.bytesize if index
+          end
           raise not_found(path, number, pairs.size) unless index && length
 
-          occurrences = searched.scan(normalize_for_fuzzy_match(old)).size
+          occurrences = count_occurrences(searched, normalize_for_fuzzy_match(old))
           raise duplicate(path, number, pairs.size, occurrences) if occurrences > 1
 
           Replacement.new(index: index, length: length, text: new, edit: number)
@@ -138,6 +151,19 @@ module TLRuby
                 "Merge them into one edit or target disjoint regions."
         end
         matched
+      end
+
+      def self.count_occurrences(text, needle)
+        step = needle.bytesize
+        return 0 if step.zero?
+
+        count = 0
+        pos = 0
+        while (found = text.byteindex(needle, pos))
+          count += 1
+          pos = found + step
+        end
+        count
       end
 
       # Rewrites matches in the normalized +base+ as replacements of whole lines
@@ -225,7 +251,7 @@ module TLRuby
           "special characters or the text not existing as expected."
       end
 
-      private_class_method :splice, :join, :line_ending, :locate, :match, :widen_to_lines, :whole_lines, :spans,
+      private_class_method :splice, :join, :line_ending, :locate, :match, :count_occurrences, :widen_to_lines, :whole_lines, :spans,
                            :replace, :edit_name, :not_found, :duplicate, :unchanged
     end
   end

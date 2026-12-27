@@ -412,7 +412,17 @@ module TLRuby
             matched ||= (@finder ||= Fuzzy::Search.new(@all) { |item| item.searched }).filter(@query)
             matched.map { |found| [found.item, found] }
           end #: Array[[Item, Fuzzy::Found[Item]?]]
-        @widest = @matches.map { |item, _| label_width(item) }.max || 0
+        widest = 0
+        limit = COLUMN.end
+        @matches.each do |item, _|
+          w = label_width(item)
+          if w >= limit
+            widest = limit
+            break
+          end
+          widest = w if w > widest
+        end
+        @widest = widest
       end
 
       def label_width(item)
@@ -422,7 +432,11 @@ module TLRuby
       # The cells of as much of +text+ as can widen the column, which has at
       # most COLUMN.end of them: a long mark costs a key no more than a short one.
       # Every item is asked on every key, so each text is measured once.
-      def widest_start(text) = @starts[text] ||= Cells.of(text[0, COLUMN.end].to_s)
+      def widest_start(text)
+        return text.length > COLUMN.end ? COLUMN.end : text.length if text.ascii_only?
+
+        @starts[text] ||= Cells.of(text[0, COLUMN.end].to_s)
+      end
 
       def step(by)
         @selected = (@selected + by) % @matches.size unless @matches.empty?

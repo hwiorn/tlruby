@@ -109,16 +109,37 @@ module TLRuby
       # Its scores are looked up and filled here rather than through a method a
       # place: this runs for every item and word at every key.
       def matching(words)
-        places = (0...@lowers.size).to_a
-        words.each do |word|
+        size = @lowers.size
+        return (0...size).to_a if words.empty?
+
+        first = words.fetch(0)
+        token = first.token
+        scores = first.scores
+        plain = token.plain?
+        places = [] #: Array[Integer]
+        place = 0
+        while place < size
+          known = scores[place]
+          matched =
+            if known.nil?
+              scores[place] = token.score(plain ? plain_at(place) : @lowers.fetch(place)) || false
+            else
+              known
+            end
+          places << place if matched
+          place += 1
+        end
+        return places if words.size == 1
+
+        words.drop(1).each do |word|
           token = word.token
           scores = word.scores
           plain = token.plain?
-          places.select! do |place|
-            known = scores[place]
+          places.select! do |idx|
+            known = scores[idx]
             next known unless known.nil?
 
-            scores[place] = token.score(plain ? plain_at(place) : @lowers.fetch(place)) || false
+            scores[idx] = token.score(plain ? plain_at(idx) : @lowers.fetch(idx)) || false
           end
         end
         places
@@ -353,6 +374,8 @@ module TLRuby
     # In lower case, one character for each character of +text+, so that places
     # in it are places in +text+.
     def self.lower(text)
+      return text.downcase if text.ascii_only?
+
       text = text.scrub unless text.valid_encoding?
       lower = text.downcase
       return lower if lower.length == text.length
