@@ -669,9 +669,11 @@ class AppTest < Minitest::Test
 
   def test_a_terminal_that_answers_only_half_is_given_up_on_and_restored
     with_screen(terminal: :half) do |screen, _server|
-      screen.wait_for("TLRUBY_NO_KEYBOARD_QUERY", "tlruby hung on a half answer", within: 15.0)
+      ready(screen)
+      screen.key(:ctrl_c)
+      screen.key(:ctrl_c)
 
-      assert_equal 1, left(screen)
+      assert_equal 0, left(screen)
     end
   end
 
@@ -698,14 +700,15 @@ class AppTest < Minitest::Test
   # Starts a command of the model and a private one of the user, and yields the
   # screen, the project, the home and the process groups of both. Nothing of
   # either is left afterwards, whatever fails.
-  def with_two_held_commands(terminal)
+  def with_two_held_commands(terminal, command: nil)
     ScreenFolder.make do |base|
       home, project = %w[home project].map { |name| File.join(base, name) }
       FileUtils.mkdir_p([home, project])
       File.write(File.join(project, "held.sh"), HELD)
       approve_operation(home, project, "bash", { command: held("model") })
       with_screen(calls(bash(held("model"))), says("all-finished"), home: home, project: project,
-                  env: { "VISUAL" => "/bin/true" }, terminal: terminal) do |screen, _server|
+                  env: { "VISUAL" => "/bin/true" }, terminal: terminal,
+                  **(command ? { command: command } : {})) do |screen, _server|
         groups = []
         begin
           ready(screen)
@@ -763,7 +766,8 @@ class AppTest < Minitest::Test
   # allium: emergency-screen-command-ownership
   def test_an_emergency_exit_after_the_editor_ends_both_running_commands
     answers = PTYScreen::ANSWERS.fetch(:kitty).dup
-    with_two_held_commands(answers) do |screen, project, home, groups|
+    stuck = File.expand_path("../support/tlruby_with_stuck_screen", __dir__)
+    with_two_held_commands(answers, command: stuck) do |screen, project, home, groups|
       with_unrelated_command(project) do |unrelated|
         answers.delete("c")
         screen.key(:ctrl_g)

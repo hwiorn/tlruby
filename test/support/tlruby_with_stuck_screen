@@ -1,0 +1,27 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# exe/tlruby whose screen query hangs when reopening after suspend (returning
+# from an external editor), so REQ-FOLLOW-31 emergency exit cleanup is exercised
+# even with ratatui-rb 0.5.0's protocol recovery.
+
+require_relative "../../lib/tlruby"
+require_relative "../../lib/tlruby/tui/screen"
+
+module StuckScreen
+  def close
+    @stuck_on_reopen = true
+    super
+  end
+
+  def watched(cooked)
+    if @stuck_on_reopen
+      super { sleep(TLRuby::TUI::Screen::WATCHDOG_SECONDS + 5) }
+    else
+      super
+    end
+  end
+end
+
+TLRuby::TUI::Screen.prepend(StuckScreen)
+exit TLRuby::CLI.run(ARGV)
