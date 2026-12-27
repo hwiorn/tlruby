@@ -115,9 +115,19 @@ module TLRuby
 
       # Takes in more items, keeping the one that is chosen.
       def add(items)
-        kept = selected
         @all.concat(items)
         @finder = nil
+        # With no ranking the old rows, including the selection, stay in place.
+        if @query.strip.empty?
+          @matcher&.filter(@all, @query)
+          items.each do |item|
+            @matches << [item, nil]
+            @widest = [@widest, label_width(item)].max
+          end
+          return
+        end
+
+        kept = selected
         refilter
         @selected = @matches.index { |item, _| item.equal?(kept) } || 0
       end
