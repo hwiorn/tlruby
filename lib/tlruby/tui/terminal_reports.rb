@@ -133,15 +133,24 @@ module TLRuby
 
       def initialize
         @buffer = +"".b
-        @paste = @overflow = @invalid = false
+        @paste = @overflow = @invalid = @draining = false
         @depth = 0
         @report = +"".b
         @since = now
       end
 
+      # @dynamic draining
+      attr_reader :draining
+
       def wait = @depth.zero? && !@paste && !@buffer.empty? ? 0.025 : 0.5
 
       def feed(bytes, &out)
+        # Expiration rejects a report but is not a packet boundary.
+        if @depth.positive? && !@draining && now - @since > 2
+          @draining = @invalid = true
+          @report.clear
+          yield :invalid, ""
+        end
         @buffer << bytes.b
         until @buffer.empty?
           if @paste
@@ -169,13 +178,6 @@ module TLRuby
           else
             yield :keys, @buffer.slice!(0, @buffer.index("\e", 1) || @buffer.bytesize).to_s
           end
-        end
-        if @depth.positive? && now - @since > 2
-          @depth = 0
-          @report.clear
-          @buffer.clear
-          @invalid = false
-          yield :invalid, ""
         end
       end
 
@@ -208,16 +210,27 @@ module TLRuby
         @buffer.slice!(0, at)
         return false if @buffer.empty? || @buffer == "\e"
 
+        # The reply to the recovery query fences an abandoned string.
+        if @draining && @buffer.start_with?("\e[")
+          return false if @buffer.bytesize < 64 && /\A\e\[\??[0-9;]*\z/n.match?(@buffer)
+          if (fence = /\A\e\[\?\d+[0-9;]*c/n.match(@buffer))
+            @buffer.slice!(0, fence[0].to_s.bytesize)
+            @depth = 0
+            @draining = @invalid = false
+            return true
+          end
+        end
+
         if @buffer.start_with?("\a", "\e\\")
           @buffer.slice!(0, @buffer.start_with?("\a") ? 1 : 2)
           @depth -= 1
           if @depth.zero?
-            if @invalid then yield :invalid, ""
+            if @invalid then yield :invalid, "" unless @draining
             elsif @report.start_with?("5522;") then yield :clipboard, @report.delete_prefix("5522;")
             elsif @report.start_with?("11;") then yield :background, @report
             end
             @report = +"".b
-            @invalid = false
+            @draining = @invalid = false
           end
         else
           @invalid = true

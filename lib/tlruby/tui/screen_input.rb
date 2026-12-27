@@ -35,6 +35,9 @@ module TLRuby
               yield event
               break unless decoder.equal?(@decoder)
             end
+          when :invalid
+            write("\e[c") if framer.draining
+            yield({ type: :terminal_report, kind: kind, body: body })
           when :paste then yield({ type: :paste, text: body })
           when :attributes then @graphics.attributes(body)
           when :scheme

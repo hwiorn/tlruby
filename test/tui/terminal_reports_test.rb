@@ -96,4 +96,23 @@ class TerminalReportsTest < Minitest::Test
     assert_equal [[:invalid, ""], [:keys, "z"]], frames(["\e]5522;#{'a' * 8192}", "abc\e\\z"])
     assert_equal [[:invalid, ""], [:keys, "z"]], frames(["\e]5522;\e]5522;abc\aTEXT\az"])
   end
+
+  def test_expired_reports_drain_through_the_real_end_not_into_keys
+    ["\a", "\e\\"].each do |ending|
+      reports = TLRuby::TUI::TerminalReports.new
+      clock = 1.0
+      reports.define_singleton_method(:now) { clock }
+      events = []
+      push = ->(part) { reports.feed(part) { |kind, body| events << [kind, body] } }
+      push.call("\e]5522;type=read:id=X:status=DATA;m")
+      clock = 4.0
+      push.call("")
+      clock = 8.0
+      push.call("")
+      push.call("YQ==")
+      ending.bytes.each { |byte| push.call(byte.chr) }
+      push.call("ok")
+      assert_equal [[:invalid, ""], [:keys, "ok"]], events
+    end
+  end
 end
