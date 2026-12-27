@@ -111,7 +111,10 @@ module TLRuby
     end
 
     def pending? = jobs.any?(&:ready?) || !@timers&.due.to_a.empty?
-    def busy? = jobs.any?(&:active?) || !next_wait.nil?
+    # A command can finish between the print host checking wake? and
+    # deciding whether to wait. It remains work until claimed.
+    def busy? = !@blocked && (jobs.any? { |job| job.active? || job.ready? } || !next_wait.nil?)
+
     def wake? = !@blocked && pending?
     def block_wakes = @blocked = true
     def next_wait = @timers&.next_wait

@@ -41,15 +41,18 @@ class TaskOwnershipTest < Minitest::Test
 
   def test_promotion_keeps_one_private_copy_of_a_large_prefix
     tool = TLRuby::Tools::Bash.new(cwd: @dir, tmp_dir: @dir, sandbox: TLRuby::Tools::Sandbox.new(cwd: @dir))
-    command = "head -c 98304 /dev/zero | tr '\\0' a; sleep 1"
+    command = "echo started >> launches; head -c 98304 /dev/zero | tr '\\0' a; sleep 1"
     result = tool.execute({ "command" => command, "timeout" => 0.5 }, signal: nil, tasks: @tasks, call_id: "big")
     assert_match(/Task #1/, result.content.first.text)
     @tasks.wait until @tasks.pending?
     row = @tasks.snapshot.fetch(0)
     assert_equal "a" * 98_304, File.binread(row.path)
-    assert_equal [File.basename(row.path)], Dir.children(@dir)
+    assert_equal ["started"], File.readlines(File.join(@dir, "launches"), chomp: true)
+    assert_equal ["launches", File.basename(row.path)], Dir.children(@dir).sort
+    assert @tasks.busy?, "a completion racing the print host’s idle check must keep it alive"
     assert_equal 1, @tasks.claim(automatic: true) { |_| }.size
     assert_empty @tasks.claim(automatic: true) { |_| }
+    refute @tasks.busy?
   ensure
     tool&.close
   end

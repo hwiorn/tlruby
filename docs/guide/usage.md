@@ -102,6 +102,22 @@ for details, x to stop the selected task, or Esc to go back. For a command,
 PgUp and PgDn scroll the output, / searches it, and c shows the whole command.
 A finished task stays in the list with its outcome.
 
+After approval, the model can start a sandboxed command in the background.
+While a model command runs in front, press Ctrl+B to move it to the
+background without starting it again. This also happens after 120 seconds
+unless the model sets another positive deadline of up to 600 seconds.
+The command keeps its sandbox and the output it has already written.
+
+When a background command finishes, the model gets its exit status and the
+last part of the output. This can start another turn even if you have not
+sent a message. In print mode, tlruby waits for background commands and
+stops each after 600 seconds in the background. Leaving a session stops
+its commands. Reopening a session does not restart them.
+
+Set `"background": false` in your own settings to refuse background starts
+and stop commands at their foreground deadline. Unsandboxed commands cannot
+move to the background. These settings do not apply to your `!` or `!!` lines.
+
 A timer wakes the conversation once. It does not run a command on its own.
 An overdue timer can wake the model when your computer resumes. After you
 quit, no timer runs in the background. When you reopen that session, choose
@@ -149,9 +165,10 @@ and in `--acp`, the model is told that it cannot ask.
 
 `edit` refuses a file that is not valid UTF-8, and leaves it as it was.
 
-A long output of a command is cut to its last 2000 lines or 50 KB. The model is
-told where the whole output is. A command has no time limit unless the model
-sets one. Esc stops it.
+When text from a tool exceeds 12 KiB, tlruby saves it in a private temporary
+file and gives the model a preview. If `read` is enabled, the model can ask
+for a page starting at `byteOffset`. If the file cannot be saved, the tool
+reports the problem instead of giving a path. Images are handled separately.
 
 ## Your own commands: ! and !!
 
