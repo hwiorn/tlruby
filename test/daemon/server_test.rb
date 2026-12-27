@@ -47,6 +47,14 @@ class DaemonServerTest < Minitest::Test
       begin
         assert server.running?
         assert server.idle_exceeded?(now: Process.clock_gettime(Process::CLOCK_MONOTONIC) + 1.0)
+
+        # Non-object JSON returns clean error without crashing client thread
+        raw_sock = UNIXSocket.new(sock)
+        raw_sock.puts("[]")
+        resp = JSON.parse(raw_sock.gets)
+        refute resp["ok"]
+        assert_includes resp["error"], "JSON object"
+        raw_sock.close
       ensure
         server.stop
       end

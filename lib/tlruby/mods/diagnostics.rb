@@ -56,8 +56,9 @@ module TLRuby
         return nil unless cmd.is_a?(Array) && !cmd.empty?
 
         @last_diagnostics = nil
-        out, err, status = Timeout.timeout(@timeout) { Open3.capture3(*cmd, path) }
-        return nil if status.success?
+        target = File.expand_path(path)
+        out, err, status = run_bounded(cmd, target)
+        return nil if status&.success?
 
         combined = [err, out].map(&:strip).reject(&:empty?).join("\n")
         lines = combined.lines.first(@max_lines).map(&:chomp)
@@ -66,6 +67,30 @@ module TLRuby
         @last_diagnostics = "diagnostics timed out after #{@timeout}s for #{path}"
       rescue SystemCallError => error
         @last_diagnostics = "diagnostics unavailable for #{path}: #{error.message}"
+      end
+
+      private
+
+      def run_bounded(cmd, target)
+        Open3.popen3(*cmd, target) do |stdin, stdout, stderr, wait_thr|
+          stdin.close
+          out_thr = Thread.new { stdout.read.to_s }
+          err_thr = Thread.new { stderr.read.to_s }
+          unless wait_thr.join(@timeout)
+            terminate_process(wait_thr.pid)
+            wait_thr.join(0.5)
+            raise Timeout::Error
+          end
+          [out_thr.value, err_thr.value, wait_thr.value]
+        end
+      end
+
+      def terminate_process(pid)
+        Process.kill("TERM", pid)
+        sleep(0.05)
+        Process.kill("KILL", pid)
+      rescue Errno::ESRCH, Errno::EPERM
+        nil
       end
     end
   end

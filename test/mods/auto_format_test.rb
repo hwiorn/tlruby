@@ -46,6 +46,18 @@ class AutoFormatModTest < Minitest::Test
     msg = mod.format_file("foo.rb")
     assert_includes msg, "skipped"
     refute_nil mod.last_warning
+
+    Dir.mktmpdir do |dir|
+      file = File.join(dir, "slow.txt")
+      File.write(file, "x")
+      slow = TLRuby::Mods::AutoFormat.new(
+        enabled: true,
+        timeout: 0.1,
+        formatters: { ".txt" => [RbConfig.ruby, "-e", "sleep 5"] }
+      )
+      tmsg = slow.format_file(file)
+      assert_includes tmsg, "timed out"
+    end
   end
 
   def test_no_shell_injection_on_filename

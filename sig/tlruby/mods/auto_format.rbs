@@ -19,6 +19,11 @@ module TLRuby
       # untyped: tool_result hook payload
       def observe_tool_result: (untyped payload) -> String?
       def format_file: (String path) -> String?
+
+      private
+
+      def run_bounded: (Array[String] cmd, String target) -> [String, String, Process::Status?]
+      def terminate_process: (Integer pid) -> void
     end
   end
 end

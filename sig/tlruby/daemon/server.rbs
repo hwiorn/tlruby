@@ -6,6 +6,7 @@ module TLRuby
       @socket_path: String
       @idle_timeout: Float
       @sessions: Hash[String, Array[String]]
+      @clients: Array[UNIXSocket]
       @mutex: Mutex
       @server: UNIXServer?
       @thread: Thread?
@@ -27,6 +28,8 @@ module TLRuby
       def clean_stale_socket: () -> void
       def accept_loop: (UNIXServer srv) -> void
       def handle_client: (UNIXSocket sock) -> void
+      # untyped: JSON RPC response maps hold heterogeneous scalar/array values
+      def safe_write: (UNIXSocket sock, Hash[String, untyped] payload) -> void
       # untyped: JSON RPC request/response maps hold heterogeneous scalar/array values
       def dispatch: (Hash[String, untyped] req) -> Hash[String, untyped]
     end

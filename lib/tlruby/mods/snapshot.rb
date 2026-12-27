@@ -78,12 +78,17 @@ module TLRuby
         target = @undo_stack.pop
         return "Nothing to undo." unless target
 
+        ok = restore_tree(target.tree)
+        unless ok
+          @undo_stack << target
+          return "Failed to restore snapshot #{target.id}."
+        end
+
         if current_tree
           @seq += 1
           @redo_stack << Point.new(id: "snap-#{@seq}", tree: current_tree, label: "redo")
         end
-        ok = restore_tree(target.tree)
-        ok ? "Restored snapshot #{target.id} (#{target.label})." : "Failed to restore snapshot #{target.id}."
+        "Restored snapshot #{target.id} (#{target.label})."
       end
 
       def redo_last
@@ -94,12 +99,17 @@ module TLRuby
         target = @redo_stack.pop
         return "Nothing to redo." unless target
 
+        ok = restore_tree(target.tree)
+        unless ok
+          @redo_stack << target
+          return "Failed to reapply snapshot #{target.id}."
+        end
+
         if current_tree
           @seq += 1
           @undo_stack << Point.new(id: "snap-#{@seq}", tree: current_tree, label: "undo")
         end
-        ok = restore_tree(target.tree)
-        ok ? "Reapplied snapshot #{target.id}." : "Failed to reapply snapshot #{target.id}."
+        "Reapplied snapshot #{target.id}."
       end
 
       def cleanup!
@@ -139,7 +149,7 @@ module TLRuby
         target_files = tracked_files(env)
         (current_files - target_files).each do |rel|
           full = File.expand_path(rel, @cwd)
-          File.delete(full) if full.start_with?("#{@cwd}/") && File.file?(full)
+          File.delete(full) if full.start_with?("#{@cwd}/") && (File.file?(full) || File.symlink?(full))
         end
 
         _o2, _e2, st2 = Open3.capture3(env, "git", "-C", @cwd, "checkout-index", "-a", "-f")

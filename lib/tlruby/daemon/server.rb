@@ -18,6 +18,7 @@ module TLRuby
         @socket_path = File.expand_path(socket_path)
         @idle_timeout = idle_timeout.to_f
         @sessions = {} #: Hash[String, Array[String]]
+        @clients = [] #: Array[UNIXSocket]
         @mutex = Mutex.new
         @server = nil #: UNIXServer?
         @thread = nil #: Thread?
@@ -52,9 +53,23 @@ module TLRuby
         rescue IOError
           nil
         end
+        sockets = @mutex.synchronize do
+          list = @clients.dup
+          @clients.clear
+          list
+        end
+        sockets.each do |sock|
+          sock.close unless sock.closed?
+        rescue IOError, SystemCallError
+          nil
+        end
         @thread&.join(1.0)
         @thread = nil
-        File.delete(@socket_path) if File.exist?(@socket_path)
+        begin
+          File.delete(@socket_path)
+        rescue Errno::ENOENT
+          nil
+        end
         true
       end
 
@@ -83,6 +98,7 @@ module TLRuby
           rescue IOError, Errno::EBADF
             break
           end
+          @mutex.synchronize { @clients << client }
           Thread.new(client) { |sock| handle_client(sock) }
         end
       end
@@ -91,15 +107,20 @@ module TLRuby
         while (line = sock.gets)
           @last_activity = Process.clock_gettime(Process::CLOCK_MONOTONIC)
           req = JSON.parse(line)
+          unless req.is_a?(Hash)
+            safe_write(sock, { "ok" => false, "error" => "request must be a JSON object" })
+            next
+          end
           resp = dispatch(req)
-          sock.puts(JSON.generate(resp))
+          safe_write(sock, resp)
           break if req["op"] == "shutdown"
         end
       rescue JSON::ParserError
-        sock.puts(JSON.generate({ "ok" => false, "error" => "invalid json" }))
+        safe_write(sock, { "ok" => false, "error" => "invalid json" })
       rescue IOError, SystemCallError
         nil
       ensure
+        @mutex.synchronize { @clients.delete(sock) }
         begin
           sock.close unless sock.closed?
         rescue IOError
@@ -107,13 +128,22 @@ module TLRuby
         end
       end
 
+      def safe_write(sock, payload)
+        sock.puts(JSON.generate(payload))
+      rescue IOError, SystemCallError
+        nil
+      end
+
       def dispatch(req)
         op = req["op"].to_s
         sid = req["session_id"].to_s
         case op
         when "attach"
-          @mutex.synchronize { @sessions[sid] ||= [] }
-          { "ok" => true, "session_id" => sid, "count" => @mutex.synchronize { @sessions.fetch(sid).size } }
+          count = @mutex.synchronize do
+            list = (@sessions[sid] ||= [])
+            list.size
+          end
+          { "ok" => true, "session_id" => sid, "count" => count }
         when "append"
           entry = req["entry"].to_s
           count = @mutex.synchronize do

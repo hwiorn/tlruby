@@ -24,6 +24,7 @@ module TLRuby
       @enabled: bool
       @max_body_bytes: Integer
       @max_mailbox: Integer
+      @mutex: Mutex
       @workspaces: Hash[String, String]
       @inboxes: Hash[String, Array[Message]]
       @seq: Integer
