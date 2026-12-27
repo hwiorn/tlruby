@@ -81,6 +81,20 @@ class BashTest < Minitest::Test
     assert_equal "still-here", text_of(result).chomp
   end
 
+  def test_a_sandbox_alone_cannot_authorize_or_coerce_background_requests
+    sandbox = TLRuby::Tools::Sandbox.new(cwd: @dir)
+    tool = TLRuby::Tools::Bash.new(cwd: @dir, tmp_dir: @dir, sandbox: sandbox)
+    pipeline = TLRuby::Tools::Pipeline.new(Registry.new([tool]))
+    [nil, "false", 0, true].each do |value|
+      result = call_tool(pipeline, "bash", { "command" => "echo ran > marker", "background" => value })
+      assert result.is_error, value.inspect
+      assert_match(/background commands are disabled/i, text_of(result))
+      refute_path_exists File.join(@dir, "marker")
+    end
+  ensure
+    tool&.close
+  end
+
   def test_runs_a_command_and_returns_its_output
     result = run_command("echo 'test output'")
 
