@@ -1,0 +1,44 @@
+module TLRuby
+  module Daemon
+    class Server
+      DEFAULT_IDLE_TIMEOUT: Float
+
+      @socket_path: String
+      @idle_timeout: Float
+      @sessions: Hash[String, Array[String]]
+      @mutex: Mutex
+      @server: UNIXServer?
+      @thread: Thread?
+      @running: bool
+      @started_at: Float
+      @last_activity: Float
+
+      attr_reader socket_path: String
+      attr_reader idle_timeout: Float
+
+      def initialize: (socket_path: String, ?idle_timeout: Float) -> void
+      def running?: () -> bool
+      def start: () -> self
+      def stop: () -> bool
+      def idle_exceeded?: (?now: Float) -> bool
+
+      private
+
+      def clean_stale_socket: () -> void
+      def accept_loop: (UNIXServer srv) -> void
+      def handle_client: (UNIXSocket sock) -> void
+      # untyped: JSON RPC request/response maps hold heterogeneous scalar/array values
+      def dispatch: (Hash[String, untyped] req) -> Hash[String, untyped]
+    end
+
+    class Client
+      @socket_path: String
+      @socket: UNIXSocket
+
+      def initialize: (socket_path: String) -> void
+      # untyped: JSON RPC response maps hold heterogeneous scalar/array values
+      def request: (String | Symbol op, ?session_id: String?, ?entry: String?) -> Hash[String, untyped]
+      def close: () -> void
+    end
+  end
+end

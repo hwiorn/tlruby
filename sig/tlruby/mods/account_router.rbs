@@ -1,0 +1,41 @@
+module TLRuby
+  module Mods
+    class AccountRouter
+      NAME: String
+
+      class Account
+        @label: String
+        @provider: String
+        @env_key: String
+        @budget_usd: Float?
+        @spent_usd: Float
+
+        attr_reader label: String
+        attr_reader provider: String
+        attr_reader env_key: String
+        attr_reader budget_usd: Float?
+        attr_accessor spent_usd: Float
+
+        def initialize: (label: String, provider: String, env_key: String, ?budget_usd: Float?, ?spent_usd: Float) -> void
+        def summary: () -> String
+      end
+
+      @enabled: bool
+      @accounts: Hash[String, Account]
+      @active_label: String?
+
+      attr_reader active_label: String?
+
+      def initialize: (?accounts: Array[Account], ?enabled: bool, ?active: String?) -> void
+      def name: () -> String
+      def enabled?: () -> bool
+      def active: () -> Account?
+      def accounts: () -> Array[Account]
+      def apply: (Plugin::Context context) -> void
+      def switch: (String label, ?env: Hash[String, String?]) -> String
+      def record_spend: (Float | Integer usd) -> Float
+      def status_badge: () -> String
+      def handle_command: (String args, ?env: Hash[String, String?]) -> String
+    end
+  end
+end

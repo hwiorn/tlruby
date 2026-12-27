@@ -1,0 +1,45 @@
+module TLRuby
+  module Mods
+    class AgentMesh
+      NAME: String
+      MAX_BODY_BYTES: Integer
+      MAX_MAILBOX: Integer
+
+      class Message
+        @from: String
+        @to: String
+        @body: String
+        @kind: Symbol
+        @seq: Integer
+
+        attr_reader from: String
+        attr_reader to: String
+        attr_reader body: String
+        attr_reader kind: Symbol
+        attr_reader seq: Integer
+
+        def initialize: (from: String, to: String, body: String, kind: Symbol, seq: Integer) -> void
+      end
+
+      @enabled: bool
+      @max_body_bytes: Integer
+      @max_mailbox: Integer
+      @workspaces: Hash[String, String]
+      @inboxes: Hash[String, Array[Message]]
+      @seq: Integer
+      @sent_count: Integer
+
+      def initialize: (?enabled: bool, ?max_body_bytes: Integer, ?max_mailbox: Integer) -> void
+      def name: () -> String
+      def enabled?: () -> bool
+      def apply: (Plugin::Context context) -> void
+      def register: (String agent_id, workspace: String) -> bool
+      def unregister: (String agent_id) -> bool
+      def send_dm: (from: String, to: String, body: String, workspace: String) -> Hash[Symbol, bool | Integer | String]
+      def broadcast: (from: String, body: String, workspace: String) -> Hash[Symbol, bool | Integer | String]
+      def drain: (String agent_id) -> Array[Message]
+      def stats: () -> Hash[Symbol, Integer]
+      def clear!: () -> void
+    end
+  end
+end
