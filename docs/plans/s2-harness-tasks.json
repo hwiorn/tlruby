@@ -1,0 +1,142 @@
+{
+  "design": "docs/plans/s2-harness.md",
+  "contract": "docs/requirements/s2-harness.allium",
+  "plan": "docs/plans/s2-harness.md",
+  "ledger": "docs/requirements/s2-harness.ledger.json",
+  "target_level": "L2",
+  "tasks": [
+    {
+      "id": "1",
+      "title": "Preserve approved file changes, large results and live work across summary boundaries",
+      "acceptance": [
+        "When a model would replace an unseen or externally changed file → leave it intact and ask for a reread; a unique exact partial edit may preserve unrelated changes with a warning.",
+        "When a trusted project file is first read or changed under a child folder → append its applicable instructions after the result once, refreshing only on content change or committed compaction.",
+        "When a run would end after untested edits or reaches eighty percent of a configured budget → remind it once to verify or disclose the gap and wrap up, without bypassing any stop.",
+        "When the final text of a tool result exceeds twelve KiB → retain the full sanitized selected output privately and return a bounded preview with a retrievable location, or explain a save failure.",
+        "When a turn crosses the window-relative compaction threshold → reuse the running prefix when possible and preserve the entire unfinished task list independently of the generated summary.",
+        "When compaction succeeds in a session without a persistent goal → continue once for ready queued messages or open unpaused tasks, and otherwise wait without polling.",
+        "When a summary fails or is cancelled → preserve the conversation and pending state, report the cause and allow the session to reopen without replaying work.",
+        "When a large unchanged result has already been journaled in the active assistant turn → normal recording and native crash recovery reuse its payload once, preserving ordered output, final metadata and idempotent reopen."
+      ],
+      "depends_on": [],
+      "covers": [
+        "REQ-HARNESS-1",
+        "REQ-HARNESS-2",
+        "REQ-HARNESS-3",
+        "REQ-SPILL-1",
+        "REQ-COMPACT-1",
+        "REQ-COMPACT-2",
+        "REQ-COMPACT-3",
+        "REQ-FOLLOW-32"
+      ],
+      "layers": [
+        "user_contract",
+        "runtime_logic",
+        "wiring"
+      ],
+      "files": [
+        "lib/tlruby/tools/file_history.rb",
+        "sig/tlruby/tools/file_history.rbs",
+        "lib/tlruby/tools/files.rb",
+        "sig/tlruby/tools/files.rbs",
+        "lib/tlruby/tools/file_queue.rb",
+        "sig/tlruby/tools/file_queue.rbs",
+        "lib/tlruby/tools/read.rb",
+        "sig/tlruby/tools/read.rbs",
+        "lib/tlruby/tools/write.rb",
+        "sig/tlruby/tools/write.rbs",
+        "lib/tlruby/tools/edit.rb",
+        "sig/tlruby/tools/edit.rbs",
+        "lib/tlruby/tools/edit_diff.rb",
+        "sig/tlruby/tools/edit_diff.rbs",
+        "lib/tlruby/tools/pipeline.rb",
+        "sig/tlruby/tools/pipeline.rbs",
+        "lib/tlruby/agent/loop.rb",
+        "sig/tlruby/agent/loop.rbs",
+        "lib/tlruby/modes/print.rb",
+        "lib/tlruby/acp/agent.rb",
+        "test/harness_files_test.rb",
+        "lib/tlruby/instructions.rb",
+        "sig/tlruby/instructions.rbs",
+        "lib/tlruby/cli/resources.rb",
+        "sig/tlruby/cli/resources.rbs",
+        "lib/tlruby/cli.rb",
+        "sig/tlruby/cli.rbs",
+        "sig/tlruby/acp/agent.rbs",
+        "lib/tlruby/agent/notes.rb",
+        "sig/tlruby/agent/notes.rbs",
+        "test/child_instructions_test.rb",
+        "lib/tlruby/agent/controller.rb",
+        "sig/tlruby/agent/controller.rbs",
+        "lib/tlruby/tools/bash.rb",
+        "sig/tlruby/tools/bash.rbs",
+        "test/steering_test.rb",
+        "lib/tlruby/tools/spill.rb",
+        "sig/tlruby/tools/spill.rbs",
+        "lib/tlruby/output_files.rb",
+        "sig/tlruby/output_files.rbs",
+        "lib/tlruby/tools/output_accumulator.rb",
+        "sig/tlruby/tools/output_accumulator.rbs",
+        "lib/tlruby/tools/search.rb",
+        "sig/tlruby/tools/search.rbs",
+        "lib/tlruby/tools/grep.rb",
+        "sig/tlruby/tools/grep.rbs",
+        "test/spill_test.rb",
+        "lib/tlruby/todo.rb",
+        "sig/tlruby/todo.rbs",
+        "lib/tlruby/agent/compactor.rb",
+        "sig/tlruby/agent/compactor.rbs",
+        "lib/tlruby/compaction.rb",
+        "sig/tlruby/compaction.rbs",
+        "lib/tlruby/compaction/prompts.rb",
+        "sig/tlruby/compaction/prompts.rbs",
+        "lib/tlruby/compaction/run.rb",
+        "sig/tlruby/compaction/run.rbs",
+        "test/compaction_test.rb",
+        "lib/tlruby/agent/todo_guard.rb",
+        "sig/tlruby/agent/todo_guard.rbs",
+        "lib/tlruby/session/store.rb",
+        "sig/tlruby/session/store.rbs",
+        "lib/tlruby/session/entry.rb",
+        "sig/tlruby/session/entry.rbs",
+        "lib/tlruby/session/export.rb",
+        "sig/tlruby/session/export.rbs",
+        "test/durability_test.rb",
+        "test/approval_scope_test.rb",
+        "test/approval_connection_test.rb",
+        "test/e2e/approval_policy_test.rb",
+        "test/key_mask_test.rb",
+        "docs/requirements/s2-harness.ledger.json"
+      ],
+      "readiness": [
+        {
+          "command": "cat handoff/evidence/s2-harness/red.txt",
+          "expect_exit": 0,
+          "expect_output": "Failure:"
+        }
+      ],
+      "verification": {
+        "boundary": {
+          "command": "bin/test test/harness_files_test.rb test/child_instructions_test.rb test/steering_test.rb test/spill_test.rb test/compaction_test.rb test/durability_test.rb",
+          "expect_output": "0 failures, 0 errors",
+          "timeout_secs": 1100
+        },
+        "blast_radius": {
+          "command": "bin/check plain",
+          "expect_output": "CHECK OK",
+          "timeout_secs": 1800
+        },
+        "wiring": {
+          "command": "bin/check types",
+          "expect_output": "CHECK OK",
+          "timeout_secs": 1200
+        },
+        "direct_proof": {
+          "command": "bin/test --rbs test/harness_files_test.rb test/child_instructions_test.rb test/steering_test.rb test/spill_test.rb test/compaction_test.rb test/durability_test.rb",
+          "expect_output": "0 failures, 0 errors",
+          "timeout_secs": 1100
+        }
+      }
+    }
+  ]
+}
