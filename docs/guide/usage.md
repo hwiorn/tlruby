@@ -169,7 +169,8 @@ Over SSH, Ctrl+V first uses a forwarded display's clipboard if available.
 Otherwise on Unix it checks whether your terminal supports OSC 5522 and
 requests **only an image**. Your terminal may ask for permission. Esc cancels
 the request. For text, or if the terminal does not support image reads, use
-your terminal's paste key.
+your terminal's paste key. If a reply stops mid-transfer, tlruby discards
+input until the reply ends. Press **Ctrl+G** when prompted to resume typing.
 
 An attached picture appears as `[image #1]` in the editor. A small preview
 appears above the editor when there is room on supported kitty, iTerm2 and

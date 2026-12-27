@@ -98,7 +98,7 @@ class TerminalReportsTest < Minitest::Test
   end
 
   def test_expired_reports_drain_through_the_real_end_not_into_keys
-    ["\a", "\e\\"].each do |ending|
+    ["\a", "\e\\", "\e[103;5u", "\e[103;5:1u"].each do |ending|
       reports = TLRuby::TUI::TerminalReports.new
       clock = 1.0
       reports.define_singleton_method(:now) { clock }

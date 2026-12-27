@@ -9,6 +9,7 @@ module TLRuby
 
       def use_remote_input: () -> void
       def remote?: () -> bool
+      def recovering?: () -> bool
       def remote_events: () { (Hash[Symbol, untyped]) -> void } -> void # untyped: event fields vary by terminal event type
       def read_picture: (Agent::Cancel cancel) -> Clipboard::content?
       def terminal_report: (Symbol kind, String body) -> void
