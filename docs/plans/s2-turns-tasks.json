@@ -1,0 +1,61 @@
+{
+  "design": "docs/plans/s2-turns.md",
+  "contract": "docs/requirements/s2-turns.allium",
+  "plan": "docs/plans/s2-turns.md",
+  "ledger": "docs/requirements/s2-turns.ledger.json",
+  "target_level": "L2",
+  "tasks": [
+    {
+      "id": "1",
+      "title": "Pair to-do progress with independent work without skipping results",
+      "acceptance": [
+        "When matched small-model trials exercise independent work and todo updates → the candidate uses fewer requests while retaining the baseline live pass count and respecting dependent actions, pauses and refusals."
+      ],
+      "depends_on": [],
+      "covers": [
+        "REQ-FOLLOW-10"
+      ],
+      "layers": [
+        "user_contract",
+        "runtime_logic",
+        "wiring"
+      ],
+      "files": [
+        "lib/tlruby/tools/todo.rb",
+        "sig/tlruby/tools/todo.rbs",
+        "test/system_prompt_test.rb",
+        "test/todo_test.rb",
+        "docs/requirements/s2-turns.ledger.json"
+      ],
+      "readiness": [
+        {
+          "command": "cat handoff/evidence/s2-turns/red.txt",
+          "expect_exit": 0,
+          "expect_output": "Failure:"
+        }
+      ],
+      "verification": {
+        "boundary": {
+          "command": "bin/test test/todo_test.rb",
+          "expect_output": "0 failures, 0 errors",
+          "timeout_secs": 1100
+        },
+        "blast_radius": {
+          "command": "bin/check plain",
+          "expect_output": "CHECK OK",
+          "timeout_secs": 1800
+        },
+        "wiring": {
+          "command": "bin/check types",
+          "expect_output": "CHECK OK",
+          "timeout_secs": 1200
+        },
+        "direct_proof": {
+          "command": "bin/test --rbs test/todo_test.rb",
+          "expect_output": "0 failures, 0 errors",
+          "timeout_secs": 1100
+        }
+      }
+    }
+  ]
+}

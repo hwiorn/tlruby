@@ -136,6 +136,38 @@
       "updated_at": "2026-12-27T01:17:20Z",
       "writer_action": "apply",
       "approval": null
+    },
+    "docs/requirements/s2-terminal.ledger.json": {
+      "bytes": 7929,
+      "kind": "ledger",
+      "sha256": "c9a3e79ba6f9f733bf2551fca78cbffdd2d0bd2966db164c4bc71992e388f187",
+      "updated_at": "2026-12-27T02:06:44Z",
+      "writer_action": "apply",
+      "approval": null
+    },
+    "docs/requirements/s2-turns.ledger.json": {
+      "bytes": 4730,
+      "kind": "ledger",
+      "sha256": "c90d1cca6bc39431bcb8269536e9a282dcf537d01e4917096bc876f6b5645021",
+      "updated_at": "2026-12-27T01:47:03Z",
+      "writer_action": "apply",
+      "approval": null
+    },
+    "docs/requirements/s3-children.ledger.json": {
+      "bytes": 27879,
+      "kind": "ledger",
+      "sha256": "69be8ea77be9cc07d738e0aaaa501c52f8c2da73d92a402d1ba437478fb1f47e",
+      "updated_at": "2026-12-27T02:52:29Z",
+      "writer_action": "apply",
+      "approval": null
+    },
+    "docs/requirements/s3-orchestration.ledger.json": {
+      "bytes": 34660,
+      "kind": "ledger",
+      "sha256": "384c4bec2ed46474aabe58c4057cc798bbb4869496e4ae2c4a42c032f8d3c7e9",
+      "updated_at": "2026-12-27T02:56:45Z",
+      "writer_action": "apply",
+      "approval": null
     }
   }
 }

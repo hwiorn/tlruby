@@ -1,0 +1,668 @@
+{
+  "schema_version": 2,
+  "topic": "Bounded subagents, shared usage and task detail",
+  "source": "docs/requirements/s3-children.allium",
+  "requirements": [
+    {
+      "id": "REQ-SUB-1",
+      "title": "서브에이전트에 일을 맡긴다",
+      "level": "L2",
+      "origin": "user_confirmed",
+      "source_ref": "docs/interviews/2026-12-24-tlruby-design.md#Q20",
+      "observation": {
+        "given": "모델이 조사를 나누려 한다",
+        "when": "서브에이전트를 여섯 개 부른다",
+        "then": "네 개까지 동시에 실행되고 나머지는 기다리며 결과가 부모에게 돌아온다"
+      },
+      "rows": [
+        {
+          "lens": "input_classes",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/children_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Six uniquely named research assignments in one turn -> test_six_children_run_four_at_a_time_and_return_in_call_order",
+              "Missing, blank, oversized or non-text assignment or invalid model field -> test_bad_assignments_do_not_create_children"
+            ]
+          }
+        },
+        {
+          "lens": "state_order",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/children_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Six accepted rows, four running and two pending, completions out of order -> test_six_children_run_four_at_a_time_and_return_in_call_order",
+              "Repeated provider call id in a later turn does not alias an earlier child -> test_child_results_belong_to_one_parent_turn"
+            ]
+          }
+        },
+        {
+          "lens": "dependency_failure",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/children_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "A failed child releases its slot and siblings finish -> test_a_failed_child_frees_a_slot_and_returns_its_reason"
+            ]
+          }
+        },
+        {
+          "lens": "trust_boundary",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/children_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "A disabled tool cannot be forced by the server; siblings have separate transcripts -> test_child_results_belong_to_one_parent_turn"
+            ]
+          }
+        },
+        {
+          "lens": "cost",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/children_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "At most four active child requests before a held response is released -> test_six_children_run_four_at_a_time_and_return_in_call_order"
+            ]
+          }
+        },
+        {
+          "lens": "observability",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/children_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "One error result with its cause, not a successful answer for a failed child -> test_a_failed_child_frees_a_slot_and_returns_its_reason"
+            ]
+          }
+        },
+        {
+          "lens": "reach",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/children_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Real print command sends the child tool and returns all six final results to the parent model -> test_six_children_run_four_at_a_time_and_return_in_call_order"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "REQ-SUB-2",
+      "title": "서브에이전트 제한을 한 곳에서 강제한다",
+      "level": "L2",
+      "origin": "user_confirmed",
+      "source_ref": "docs/interviews/2026-12-24-tlruby-design.md#추가 반영",
+      "observation": {
+        "given": "도구, PTC, 그래프 루프가 모두 자식을 만들 수 있다",
+        "when": "자식이 다시 자식을 만들려 한다",
+        "then": "어느 경로로든 깊이, 개수, 모델, 토큰 상한이 똑같이 적용된다"
+      },
+      "rows": [
+        {
+          "lens": "input_classes",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/child_limits_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Default depth one, configured depth two and width one, invalid zero, negative or non-integer caps -> test_child_settings_tighten_limits_and_nested_waiters_do_not_deadlock",
+              "Allowed and denied models and tools after argument rewriting -> test_every_child_producer_uses_the_same_admission_rules"
+            ]
+          }
+        },
+        {
+          "lens": "state_order",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/child_limits_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "A child submits another at full width, then the deadline passes -> test_child_settings_tighten_limits_and_nested_waiters_do_not_deadlock",
+              "Two producers race for the remaining total count and token allowance -> test_concurrent_children_share_one_count_deadline_and_token_budget"
+            ]
+          }
+        },
+        {
+          "lens": "dependency_failure",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/child_limits_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "A retry or summary with missing usage uses an estimate and cannot reset the shared ceiling -> test_concurrent_children_share_one_count_deadline_and_token_budget"
+            ]
+          }
+        },
+        {
+          "lens": "trust_boundary",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/child_limits_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Direct tool, PTC bridge, graph node and read-only verifier cannot widen parent permissions, forge depth or choose a forbidden model -> test_every_child_producer_uses_the_same_admission_rules",
+              "Concurrent writers in different directories, read-only verifier attempts to write -> test_child_mutations_share_the_graph_writer_and_verifiers_cannot_write"
+            ]
+          }
+        },
+        {
+          "lens": "cost",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/child_limits_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "No extra provider request or token allowance from a new child, retry, compaction or a repeated no-progress branch -> test_concurrent_children_share_one_count_deadline_and_token_budget"
+            ]
+          }
+        },
+        {
+          "lens": "observability",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/child_limits_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Each producer reports the same precise denial without starting a restricted task -> test_every_child_producer_uses_the_same_admission_rules"
+            ]
+          }
+        },
+        {
+          "lens": "reach",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/child_limits_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Drive actual tool, PTC subprocess, graph execution and completion check from their public run paths -> test_every_child_producer_uses_the_same_admission_rules"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "REQ-SUB-3",
+      "title": "부모를 취소하면 자식도 멈춘다",
+      "level": "L2",
+      "origin": "user_confirmed",
+      "source_ref": "docs/interviews/2026-12-24-tlruby-design.md#세부 규칙",
+      "observation": {
+        "given": "자식 네 개가 실행 중이다",
+        "when": "부모를 취소한다",
+        "then": "모두 멈추고 각 대화는 별도 세션으로 남는다"
+      },
+      "rows": [
+        {
+          "lens": "input_classes",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/child_cancel_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Abort before admission, in a stream, in a policy prompt and during a command -> test_parent_abort_cancels_waiters_streams_and_child_process_groups",
+              "Repeated cancel and delayed completion after a session switch -> test_stale_child_events_never_reopen_or_report_to_another_run"
+            ]
+          }
+        },
+        {
+          "lens": "state_order",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/child_cancel_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "With four active and two queued, stop admission first, signal active children, drain, close and unlock -> test_cancel_keeps_four_separate_histories_without_starting_queued_work"
+            ]
+          }
+        },
+        {
+          "lens": "dependency_failure",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/child_cancel_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "An unresponsive provider and an already backgrounded descendant command are both released -> test_parent_abort_cancels_waiters_streams_and_child_process_groups",
+              "Child command hands off at three minutes when enabled and is still owned until reaped -> test_child_command_handoff_preserves_cancellation_ownership"
+            ]
+          }
+        },
+        {
+          "lens": "trust_boundary",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/child_cancel_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Only processes and requests in this parent's child tree are stopped -> test_parent_abort_cancels_waiters_streams_and_child_process_groups",
+              "A stale completion cannot be injected into the new branch -> test_stale_child_events_never_reopen_or_report_to_another_run"
+            ]
+          }
+        },
+        {
+          "lens": "cost",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/child_cancel_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "No queued requests after stop and no child lock, task or process left behind -> test_cancel_keeps_four_separate_histories_without_starting_queued_work"
+            ]
+          }
+        },
+        {
+          "lens": "observability",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/child_cancel_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Reopen all four histories and distinguish their interrupted runs from success -> test_cancel_keeps_four_separate_histories_without_starting_queued_work"
+            ]
+          }
+        },
+        {
+          "lens": "reach",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/child_cancel_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Real parent cancellation via interactive interrupt and ACP session cancellation -> test_parent_abort_cancels_waiters_streams_and_child_process_groups"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "REQ-SUB-4",
+      "title": "서브에이전트를 화면에서 확인한다",
+      "level": "L2",
+      "origin": "user_confirmed",
+      "source_ref": "docs/interviews/2026-12-24-tlruby-design.md#서브에이전트 화면",
+      "observation": {
+        "given": "자식이 실행 중이거나 끝났다",
+        "when": "Alt+A로 목록을 열고 Enter를 누른다",
+        "then": "전체 대화를 보고 지시하거나 중단할 수 있으며 Esc로 돌아와도 작업은 계속된다"
+      },
+      "rows": [
+        {
+          "lens": "input_classes",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/child_view_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "No children, concurrent children alongside commands and timers, completed row with reason -> test_alt_a_filters_the_same_tasks_view_and_keeps_finished_children",
+              "Long, wide and multiline output with terminal control bytes -> test_child_history_scroll_search_and_resize_keep_the_reading_position",
+              "Stage 3: an active or completed child shows actual model, effort, assignment, conversation and cost -> test_alt_a_filters_the_same_child_rows_and_opens_their_conversations"
+            ]
+          }
+        },
+        {
+          "lens": "state_order",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/child_view_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Enter opens the transcript, arrows change siblings, Esc closes search then returns to the parent while the child runs -> test_leaving_child_detail_preserves_parent_draft_and_running_work"
+            ]
+          }
+        },
+        {
+          "lens": "dependency_failure",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/child_view_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Selected child finishes or fails while an instruction is typed -> test_steer_and_stop_apply_only_to_the_selected_live_child"
+            ]
+          }
+        },
+        {
+          "lens": "trust_boundary",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/child_view_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Steering or stopping with stale selection cannot target a sibling or parent -> test_steer_and_stop_apply_only_to_the_selected_live_child",
+              "Transcript text cannot control the terminal -> test_child_history_scroll_search_and_resize_keep_the_reading_position"
+            ]
+          }
+        },
+        {
+          "lens": "cost",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/child_view_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Stream past several compressed chunks while scrolled up; only visible history expands -> test_child_history_scroll_search_and_resize_keep_the_reading_position"
+            ]
+          }
+        },
+        {
+          "lens": "observability",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/child_view_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "List and detail retain state, elapsed time, task, transcript, cost and terminal reason -> test_alt_a_filters_the_same_tasks_view_and_keeps_finished_children"
+            ]
+          }
+        },
+        {
+          "lens": "reach",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/child_view_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Use Alt+A, Enter, arrows, instruction and targeted stop in the live terminal program -> test_steer_and_stop_apply_only_to_the_selected_live_child",
+              "Stage 3: Alt+A opens the child-only projection of /tasks; Enter opens live detail and Esc preserves execution -> test_alt_a_filters_the_same_child_rows_and_opens_their_conversations"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "REQ-SUB-5",
+      "title": "중단된 서브에이전트의 남은 일을 이어 간다",
+      "level": "L2",
+      "origin": "user_confirmed",
+      "source_ref": "docs/interviews/2026-12-24-tlruby-design.md#docs/interviews/2026-12-24-tlruby-design.md#Q46",
+      "observation": {
+        "given": "서브에이전트가 끝나기 전에 취소, 한도, 오류, 종료로 멈췄다",
+        "when": "세션을 다시 열고 이어 가기를 확인한다",
+        "then": "맡긴 일과 진행 상태와 바꾼 파일을 보여 주고 각자 하던 대화에서 이어 가며, 끝난 결과는 다시 돌리지 않고 실행 중이던 명령은 되풀이하지 않은 채 결과를 모른다고 모델에 알린다"
+      },
+      "rows": [
+        {
+          "lens": "input_classes",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/child_resume_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Cancelled, limited, failed, queued, killed and completed child sessions -> test_confirm_resume_continues_only_the_unfinished_child_dialogues",
+              "Missing, corrupt, locked, cross-parent or out-of-folder child reference -> test_untrusted_or_unavailable_child_sessions_are_not_opened_for_execution"
+            ]
+          }
+        },
+        {
+          "lens": "state_order",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/child_resume_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Kill after a command starts but before result persistence, then reopen twice -> test_interrupted_child_command_is_reported_unknown_and_never_replayed",
+              "Kill between durable child completion and parent delivery -> test_reopening_reuses_the_committed_child_result_once"
+            ]
+          }
+        },
+        {
+          "lens": "dependency_failure",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/child_resume_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Retry and provider-limit waits span siblings and parent and end with a single shared reset -> test_child_retry_and_limit_waits_gate_the_whole_family",
+              "Partial lines and missing child files produce actionable recovery errors, not a new conversation -> test_untrusted_or_unavailable_child_sessions_are_not_opened_for_execution"
+            ]
+          }
+        },
+        {
+          "lens": "trust_boundary",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/child_resume_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Opening or declining a resume prompt cannot send a model request or rerun a command -> test_confirm_resume_continues_only_the_unfinished_child_dialogues",
+              "Reject tampered ids, symlinks and entries from other generations -> test_untrusted_or_unavailable_child_sessions_are_not_opened_for_execution"
+            ]
+          }
+        },
+        {
+          "lens": "cost",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/child_resume_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Completed work and previous spend survive the crash without a second call or charge -> test_reopening_reuses_the_committed_child_result_once",
+              "No request while the shared provider is waiting -> test_child_retry_and_limit_waits_gate_the_whole_family"
+            ]
+          }
+        },
+        {
+          "lens": "observability",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/child_resume_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Show assignment, progress, changed files, reason and spend before confirmation -> test_confirm_resume_continues_only_the_unfinished_child_dialogues",
+              "The resumed model receives an explicit uncertain outcome, not success -> test_interrupted_child_command_is_reported_unknown_and_never_replayed"
+            ]
+          }
+        },
+        {
+          "lens": "reach",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/child_resume_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Use the real executable with --resume and both decline and confirm after a killed run -> test_confirm_resume_continues_only_the_unfinished_child_dialogues"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "REQ-SUB-6",
+      "title": "서브에이전트가 어떤 모델로 도는지 보여 준다",
+      "level": "L2",
+      "origin": "user_confirmed",
+      "source_ref": "docs/interviews/2026-12-24-tlruby-design.md#docs/interviews/2026-12-24-tlruby-design.md#서브에이전트-화면",
+      "observation": {
+        "given": "모델이 서브에이전트를 부르거나 이미 돌고 있다",
+        "when": "대화 화면, 하단 상태, 서브에이전트 목록을 본다",
+        "then": "부르는 순간부터 이름과 함께 실제로 쓰는 모델과 생각 수준이 보이고, 왜 그 모델인지와 도중에 바뀐 모델도 알 수 있으며, /usage가 서브에이전트의 비용을 모델별로 나눠 보여 준다"
+      },
+      "rows": [
+        {
+          "lens": "input_classes",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/child_usage_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Inherited model, explicit allowed model, clamped thinking and policy fallback -> test_child_call_status_and_list_show_the_effective_model_before_the_first_reply",
+              "Provider-reported, estimated, free and unknown prices for multiple child models -> test_usage_groups_children_by_provider_and_model_without_double_charging"
+            ]
+          }
+        },
+        {
+          "lens": "state_order",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/child_usage_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Actual model changes after a limit, then reopen and inspect history -> test_child_model_change_keeps_the_reason_and_prior_charges"
+            ]
+          }
+        },
+        {
+          "lens": "dependency_failure",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/child_usage_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Selected model becomes unavailable and no allowed alternative remains -> test_unavailable_child_model_is_visible_and_not_billed_as_a_reply"
+            ]
+          }
+        },
+        {
+          "lens": "trust_boundary",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/child_usage_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Untrusted name, model and failure text are masked and never become terminal instructions -> test_unavailable_child_model_is_visible_and_not_billed_as_a_reply"
+            ]
+          }
+        },
+        {
+          "lens": "cost",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/child_usage_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Multiple summaries and duplicate deliveries are billed once by child session and entry -> test_usage_groups_children_by_provider_and_model_without_double_charging"
+            ]
+          }
+        },
+        {
+          "lens": "observability",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/child_usage_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Name, model, thinking, task, elapsed time and tokens appear below input and in the list; tool row shows the choice immediately -> test_child_call_status_and_list_show_the_effective_model_before_the_first_reply",
+              "Show requested versus effective model and why a later choice changed -> test_child_model_change_keeps_the_reason_and_prior_charges"
+            ]
+          }
+        },
+        {
+          "lens": "reach",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/child_usage_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "In a real terminal inspect the tool row, child list and /usage before and after reopening -> test_usage_groups_children_by_provider_and_model_without_double_charging"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "REQ-SUB-7",
+      "title": "서브에이전트 앞에 루비 보석을 표시한다",
+      "level": "L2",
+      "origin": "user_confirmed",
+      "source_ref": "docs/interviews/2026-12-24-tlruby-design.md#docs/interviews/2026-12-24-tlruby-design.md#루비-표시",
+      "observation": {
+        "given": "서브에이전트가 돌고 있다",
+        "when": "하단 상태와 서브에이전트 목록을 본다",
+        "then": "이미지를 지원하는 터미널에서는 고해상도 와인색 루비가 돌고, 지원하지 않으면 보석 글자가 깜빡이며, 끝나면 결과 색으로 멈추고, 효과를 끄면 움직이지 않으며, 끝내거나 멈출 때 화면에 그림이 남지 않는다"
+      },
+      "rows": [
+        {
+          "lens": "input_classes",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/child_ruby_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Kitty, iTerm2 and sixel graphics, unknown terminal, tmux and monochrome -> test_child_ruby_uses_graphics_or_a_safe_glyph_in_both_views",
+              "Full effects, off, reduced motion and terminal child state -> test_child_ruby_stops_on_result_and_never_moves_with_effects_off"
+            ]
+          }
+        },
+        {
+          "lens": "state_order",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/child_ruby_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Suspend, resume, clear, resize, remove rows and close the program -> test_child_ruby_releases_placements_on_every_terminal_transition"
+            ]
+          }
+        },
+        {
+          "lens": "dependency_failure",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/child_ruby_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Rejected graphics placement or a failing mod falls back to a still safe mark -> test_child_ruby_mod_and_graphics_failure_do_not_break_the_screen"
+            ]
+          }
+        },
+        {
+          "lens": "trust_boundary",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/child_ruby_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Untrusted terminal and invalid mod output cannot inject graphics control bytes -> test_child_ruby_mod_and_graphics_failure_do_not_break_the_screen"
+            ]
+          }
+        },
+        {
+          "lens": "cost",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/child_ruby_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Multiple children and frames reuse one bounded set per terminal, with no animation redraws at rest -> test_child_ruby_frames_are_shared_and_idle_updates_stop"
+            ]
+          }
+        },
+        {
+          "lens": "observability",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/child_ruby_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "The running wine gem rotates or pulses as text, and completion or error is labeled and static -> test_child_ruby_stops_on_result_and_never_moves_with_effects_off"
+            ]
+          }
+        },
+        {
+          "lens": "reach",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/child_ruby_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Capture the child indicator in both the real status mod and Alt+A list through a scripted PTY -> test_child_ruby_uses_graphics_or_a_safe_glyph_in_both_views"
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "contracts": [
+    "docs/requirements/s3-children.allium"
+  ]
+}

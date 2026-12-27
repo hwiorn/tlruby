@@ -1,0 +1,197 @@
+{
+  "schema_version": 2,
+  "topic": "Inline conversation history and explicit remote clipboard image previews",
+  "source": "docs/requirements/s2-terminal.allium",
+  "requirements": [
+    {
+      "id": "REQ-IMAGE-1",
+      "title": "이미지를 미리 보고 SSH에서도 붙여넣는다",
+      "level": "L2",
+      "origin": "user_confirmed",
+      "source_ref": "docs/interviews/2026-12-24-tlruby-design.md#Q31",
+      "observation": {
+        "given": "지원하는 터미널이고 SSH로 접속했다",
+        "when": "내 컴퓨터의 이미지를 붙여넣는다",
+        "then": "OSC 5522로 받아 첨부하고 미리보기를 보여 준다"
+      },
+      "rows": [
+        {
+          "lens": "input_classes",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/image_preview_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Local image, file and text priority; SSH image with and without graphics support -> test_preview_support_does_not_change_clipboard_priority_or_attachment",
+              "An SSH Ctrl+V receives negotiated image data split across OSC 5522 replies -> test_ssh_paste_previews_and_sends_the_prepared_image_once"
+            ]
+          }
+        },
+        {
+          "lens": "state_order",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/image_preview_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Delete, undo, submit and resize while a preview is visible -> test_preview_tracks_the_editor_marker_and_clears_on_leave",
+              "Cancel, suspend or time out with a partial reply, then receive late data and type normally -> test_cancelled_or_failed_reads_never_consume_the_next_key_or_attach_late_data"
+            ]
+          }
+        },
+        {
+          "lens": "dependency_failure",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/image_preview_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Silent terminal, permission denial or unsupported OSC 5522 gives a safe notice without damaging the draft -> test_cancelled_or_failed_reads_never_consume_the_next_key_or_attach_late_data"
+            ]
+          }
+        },
+        {
+          "lens": "trust_boundary",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/image_preview_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Unsolicited, mismatched, malformed, non-image or oversized replies neither reach the editor as keys nor trigger file reads -> test_untrusted_clipboard_reports_cannot_change_the_draft_or_send_data"
+            ]
+          }
+        },
+        {
+          "lens": "cost",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/image_preview_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Enforce cumulative decoded and encoded bounds across many small packets before image decoding -> test_untrusted_clipboard_reports_cannot_change_the_draft_or_send_data",
+              "Unchanged frames do not retransmit the image or query the clipboard -> test_preview_tracks_the_editor_marker_and_clears_on_leave"
+            ]
+          }
+        },
+        {
+          "lens": "observability",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/image_preview_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Check [image #1], preview cells, saved image and outgoing FakeLLM bytes; no terminal protocol in stored text -> test_ssh_paste_previews_and_sends_the_prepared_image_once"
+            ]
+          }
+        },
+        {
+          "lens": "reach",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/image_preview_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Real CLI in an SSH-shaped PTY, Ctrl+V through Ratatui::Events to the editor and model request -> test_ssh_paste_previews_and_sends_the_prepared_image_once"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "REQ-INLINE-1",
+      "title": "inline 모드로 쓴다",
+      "level": "L2",
+      "origin": "user_confirmed",
+      "source_ref": "docs/interviews/2026-12-24-tlruby-design.md#Q33",
+      "observation": {
+        "given": "--tui-mode regular로 실행한다",
+        "when": "대화하다가 PageUp을 누른다",
+        "then": "대화는 터미널 스크롤에 남고 PageUp은 압축 기록을 전체 화면으로 열며 Esc로 돌아온다"
+      },
+      "rows": [
+        {
+          "lens": "input_classes",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/inline_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "No option, regular, missing value and unknown value -> test_only_regular_selects_inline_and_bad_values_fail_before_open",
+              "Empty, short and multi-chunk conversations with PageUp and PageDown -> test_regular_opens_the_same_compressed_history_and_esc_returns"
+            ]
+          }
+        },
+        {
+          "lens": "state_order",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/inline_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "A new reply arrives during paging; Esc closes the active search before the viewer and preserves the draft and running turn -> test_viewer_esc_respects_the_active_dialog_and_keeps_the_live_turn",
+              "Resize, suspend, continue and leave the viewer -> test_reopening_does_not_repeat_committed_rows_or_leave_terminal_modes"
+            ]
+          }
+        },
+        {
+          "lens": "dependency_failure",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/inline_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Missing inline capability or a failed screen switch restores the terminal and names the problem -> test_an_unavailable_inline_screen_reports_the_failure_and_restores_the_shell"
+            ]
+          }
+        },
+        {
+          "lens": "trust_boundary",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/inline_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "An answer containing control sequences cannot switch screens, and PageUp or Esc cannot accept an approval -> test_viewer_esc_respects_the_active_dialog_and_keeps_the_live_turn"
+            ]
+          }
+        },
+        {
+          "lens": "cost",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/inline_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Repeated resize and reopen after many sealed rows produce no duplicate output or full-history redraw -> test_reopening_does_not_repeat_committed_rows_or_leave_terminal_modes"
+            ]
+          }
+        },
+        {
+          "lens": "observability",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/inline_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Compare primary history and alternate viewer contents, anchor and exit hint before returning to the live editor -> test_regular_opens_the_same_compressed_history_and_esc_returns"
+            ]
+          }
+        },
+        {
+          "lens": "reach",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/inline_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Launch the real CLI with --tui-mode regular under PTYScreen and a FakeLLM conversation -> test_regular_opens_the_same_compressed_history_and_esc_returns"
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "contracts": [
+    "docs/requirements/s2-terminal.allium"
+  ]
+}

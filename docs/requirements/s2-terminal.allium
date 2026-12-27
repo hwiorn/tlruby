@@ -1,0 +1,5 @@
+# REQ-INLINE-1
+default terminal-regular-history: When the user runs --tui-mode regular and presses PageUp during a conversation → prior text stays in terminal history, the shared compressed scrollback opens full screen and Esc returns to the inline editor.
+
+# REQ-IMAGE-1
+default terminal-ssh-image-paste: When an SSH user explicitly pastes a local clipboard image on a supporting terminal → OSC 5522 supplies one attachment and a preview; without graphics the numbered attachment marker remains.

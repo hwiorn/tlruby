@@ -1,0 +1,2 @@
+# REQ-FOLLOW-10
+default todo-request-efficiency: When matched small-model trials exercise independent work and todo updates → the candidate uses fewer requests while retaining the baseline live pass count and respecting dependent actions, pauses and refusals.

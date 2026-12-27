@@ -1,0 +1,20 @@
+# REQ-SUB-1
+default child-dispatch: When a parent delegates six investigations → four children run concurrently by default, two wait, and each final result returns to the correct parent call in call order.
+
+# REQ-SUB-2
+default child-admission: When any tool, PTC program, graph or verifier requests a child → a single admission point enforces parent authority, depth, count, allowed models and the shared token, time and progress limits before execution.
+
+# REQ-SUB-3
+default child-cancellation: When a parent is interrupted with four children running → all descendants and their owned commands stop, queued calls never start, and each started child leaves an independent recoverable conversation.
+
+# REQ-SUB-4
+default child-view: When the user presses Alt+A and opens a row with Enter → the tasks view shows only children, supports searching, navigation, steering and stopping one child, and Esc returns to the parent without cancelling it.
+
+# REQ-SUB-5
+default child-recovery: When a stopped family is reopened → show unfinished assignments, progress, changed files and spend, then resume only after confirmation in the original child sessions, reusing finished results and reporting interrupted commands as uncertain without replay.
+
+# REQ-SUB-6
+default child-model-usage: When a child is dispatched or changes models → show the effective model, thinking level and selection reason in the call and live views, and itemize child cost by provider and model in /usage.
+
+# REQ-SUB-7
+default child-ruby: When a child appears below input or in its list → show an original rotating high-resolution wine ruby on graphics terminals or a pulsing glyph otherwise, keep results and effects-off states still, and remove every placement on clear, suspension or exit.

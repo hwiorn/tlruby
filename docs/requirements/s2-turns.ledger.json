@@ -1,0 +1,104 @@
+{
+  "schema_version": 2,
+  "topic": "Reduce unnecessary standalone to-do turns while preserving independent work, pauses and result fidelity",
+  "source": "docs/requirements/s2-turns.allium",
+  "requirements": [
+    {
+      "id": "REQ-FOLLOW-10",
+      "title": "Reduce unnecessary standalone todo turns without losing small-model passes",
+      "level": "L2",
+      "origin": "agent_assumed",
+      "source_ref": "docs/plans/2026-12-26-tlruby-followups.md#L14",
+      "observation": {
+        "given": "A small model handling multistep work may send a todo update alone despite an independent eligible action being ready.",
+        "when": "An approved baseline and candidate run the same live model scenarios under matched settings.",
+        "then": "The candidate uses fewer requests without reducing the real-model pass count or weakening task ordering, stop, pause, refusal or continuation rules. Deterministic replay alone is not a live verdict."
+      },
+      "confirmed_by": "TLRUBY-F10 in docs/plans/2026-12-26-tlruby-followups.md, line 14. The default todo guidelines only state when to use the tool. Keep real small-model comparison separate from scripted offline fixtures.",
+      "rows": [
+        {
+          "lens": "input_classes",
+          "closure": {
+            "kind": "test",
+            "ref": "test/todo_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Default prompt with todo and a work tool distinguishes initial and progress updates from one-step work, disabled todo and a replacement system prompt -> test_the_default_prompt_pairs_a_todo_update_only_with_independent_work"
+            ]
+          }
+        },
+        {
+          "lens": "state_order",
+          "closure": {
+            "kind": "test",
+            "ref": "test/todo_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Deliver each call ID once and preserve the same list, read result, final answer and stable system/tools prefix in each trace -> test_paired_and_separate_todo_traces_preserve_results_and_count_transport_requests",
+              "Repeated ordinary stops with open items still reach the existing blocked verdict -> test_open_items_keep_the_run_going_until_it_stands_still"
+            ]
+          }
+        },
+        {
+          "lens": "dependency_failure",
+          "closure": {
+            "kind": "test",
+            "ref": "test/todo_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "A missing-file read paired with a valid list update still returns an error and never fabricates completion -> test_a_failed_companion_result_is_not_hidden_by_a_todo_update"
+            ]
+          }
+        },
+        {
+          "lens": "trust_boundary",
+          "closure": {
+            "kind": "test",
+            "ref": "test/todo_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "A user pause, question or refused action is not overridden by advice to group independent work -> test_a_pause_question_or_refusal_does_not_trigger_an_extra_todo_turn"
+            ]
+          }
+        },
+        {
+          "lens": "cost",
+          "closure": {
+            "kind": "test",
+            "ref": "test/todo_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Count four versus three local requests for fixed split and paired traces with the same final update; this measures transport mechanics, not changed model behavior -> test_paired_and_separate_todo_traces_preserve_results_and_count_transport_requests"
+            ]
+          }
+        },
+        {
+          "lens": "observability",
+          "closure": {
+            "kind": "test",
+            "ref": "test/todo_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Record request counts, item states and todo-only response counts separately for both traces -> test_paired_and_separate_todo_traces_preserve_results_and_count_transport_requests",
+              "The existing stuck-run warning and request bound remain visible -> test_open_items_keep_the_run_going_until_it_stands_still"
+            ]
+          }
+        },
+        {
+          "lens": "reach",
+          "closure": {
+            "kind": "test",
+            "ref": "test/todo_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Run the real tlruby -p through TodoWiringTest and FakeLLM with a temporary project, inspect server requests and persisted tlruby.todo records -> test_paired_and_separate_todo_traces_preserve_results_and_count_transport_requests"
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "contracts": [
+    "docs/requirements/s2-turns.allium"
+  ]
+}
