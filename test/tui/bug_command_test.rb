@@ -97,7 +97,7 @@ class BugCommandTest < Minitest::Test
 
     params = URI.decode_www_form(URI.parse(opened).query.to_s).to_h
     body = params["body"]
-    assert_includes body, "## AI Analysis"
+    assert_includes body, "## Analysis"
     assert_includes body, "Root cause for scrollback error"
     assert_includes body, "## Context Analysis"
     assert_includes body, "prior summary: Migrating TUI scrollback cache"

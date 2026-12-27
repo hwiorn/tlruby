@@ -59,7 +59,7 @@ module TLRuby
         ai_text = sanitize(analysis.to_s).strip
         unless ai_text.empty?
           lines << ""
-          lines << "## AI Analysis"
+          lines << "## Analysis"
           lines << ai_text
         end
 
