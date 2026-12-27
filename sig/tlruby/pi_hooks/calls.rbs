@@ -48,6 +48,8 @@ module TLRuby
 
       def cancelled?: (String name) { () -> fields } -> bool
 
+      def mcp_servers_change: (Array[MCP::Status] servers) -> nil
+
       def model_select: (Models::Model model, Models::Model? previous, String source) -> nil
 
       def thinking_level_select: (String level, String previous) -> nil

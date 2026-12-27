@@ -81,8 +81,26 @@ class ArgsTest < Minitest::Test
     refute_match(/\byet\b|\bPi\b/i, args.errors.first)
   end
 
-  def test_a_subcommand_in_first_place_is_an_unknown_command
-    %w[install remove uninstall update list config auth mcp].each do |command|
+  def test_mcp_receives_literal_arguments_and_uses_the_selected_profile
+    literal = %w[add name -- my-program @foo --profile literal --help --no-mcp]
+    [%w[--profile work mcp], %w[mcp --profile work]].each do |prefix|
+      args = parsed(*prefix, *literal)
+      assert_equal literal, args.mcp_args
+      assert_equal "work", args.profile
+      assert_empty args.messages
+      assert_empty args.file_args
+      refute args.help?
+    end
+    assert_equal ["list"], parsed("mcp", "list", "--profile", "other").mcp_args
+    assert_equal ["mcp"], parsed("-p", "mcp").messages
+    assert_nil parsed("--", "mcp").mcp_args
+    assert_error "--profile requires a value", "mcp", "list", "--profile"
+    assert_error "Specify --profile only once.", "--profile", "work", "mcp", "--profile", "other", "list"
+    assert_includes TLRuby::CLI::Args::HELP, "tlruby mcp"
+  end
+
+  def test_an_unsupported_subcommand_in_first_place_is_an_unknown_command
+    %w[install remove uninstall update list config auth].each do |command|
       assert_error "Unknown command: #{command}", command
       assert_equal [command], parsed("-p", command).messages
     end
