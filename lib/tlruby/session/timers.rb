@@ -141,7 +141,8 @@ module TLRuby
           verify(entry["type"] == "custom" && data.is_a?(Hash))
           next if data["store"] != @store.id && @store.header["parentSession"]
 
-          verify(data["store"] == @store.id && data["version"] == 1 && data["sequence"] == @sequence + 1)
+          verify(data["store"] == @store.id && 1.eql?(data["version"]))
+          verify((@sequence + 1).eql?(data["sequence"]))
           replay(data)
           inactive << data["number"] if data["action"] == "arm" && !active[entry["id"]]
           uncertain = true if data["action"] == "claim" && active[entry["id"]]
@@ -186,10 +187,11 @@ module TLRuby
 
       def read_arm(data)
         task = data.fetch("task")
-        verify(task.is_a?(String) && !task.strip.empty?)
+        verify(task.is_a?(String) && task.match?(/[^[:space:]]/))
         start = Time.iso8601(data.fetch("start").to_s)
         deadline = Time.iso8601(data.fetch("deadline").to_s)
         verify(start.utc? && deadline.utc? && deadline > start && deadline.year <= 9999)
+        verify(start.iso8601(9) == data["start"] && deadline.iso8601(9) == data["deadline"])
         Row.new(data.fetch("number"), KeyMask::SHARED.conceal(task).dup.freeze, start.freeze, deadline.freeze, :paused, nil)
       end
 
