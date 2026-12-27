@@ -523,21 +523,20 @@ module TLRuby
       # A hook or a wait can redirect an approved name. Give only the built-in
       # writers a check they can repeat on their own thread at publication.
       def execute_tool(prepared, signal, &update)
-        tool = prepared.tool #: Object
+        tool = prepared.tool
         if @tasks && defined?(Bash) && Bash === tool
           return tool.execute(prepared.arguments, signal: signal, tasks: @tasks, call_id: prepared.call.id, &update)
         end
 
         permit = prepared.permit
-        if permit && permit.path &&
-           ((defined?(Write) && tool.is_a?(Write)) || (defined?(Edit) && tool.is_a?(Edit)))
+        if permit && permit.path
           recheck = lambda do |path|
             raise Policy::CHANGED unless path == permit.path && held?(prepared)
           end
-          tool.execute(prepared.arguments, signal: signal, recheck: recheck)
-        else
-          prepared.tool.execute(prepared.arguments, signal: signal, &update)
+          return tool.execute(prepared.arguments, signal: signal, recheck: recheck) if defined?(Write) && Write === tool
+          return tool.execute(prepared.arguments, signal: signal, recheck: recheck) if defined?(Edit) && Edit === tool
         end
+        tool.execute(prepared.arguments, signal: signal, &update)
       end
 
       # Tells the policy which call a question from inside the tool belongs to.
