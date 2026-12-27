@@ -37,6 +37,24 @@ class McpManagerTest < Minitest::Test
     assert_nil @manager.definition("web")
   end
 
+  def test_project_connection_uses_its_own_login_and_not_the_profile
+    require "tlruby/mcp/oauth"
+    McpHTTP.run do |issuer|
+      browser = McpHTTP::Browser.new(File.join(@home, "browser"))
+      write(@local, issuer.url)
+      settings = { name: "web", definition: { "url" => issuer.url }, folder: @folder, browser: browser.path }
+      assert TLRuby::MCP::OAuth.new(**settings).login(timeout: 5.0)
+      assert TLRuby::MCP::OAuth.new(**settings, project: @root).login(timeout: 5.0)
+      start
+      @manager.answer(true)
+      Timeout.timeout(5) { sleep 0.01 while @manager.statuses.first.state == :connecting }
+      assert_equal :connected, @manager.statuses.first.state
+      assert_equal issuer.issued_tokens.last, issuer.rpc_requests("initialize").first.bearer
+    ensure
+      @manager&.close
+    end
+  end
+
   def test_changed_project_cannot_use_an_already_connected_tool
     write(@local, @server.url)
     start

@@ -50,7 +50,7 @@ module TLRuby
         return Stdio.new(@argv, cwd: @cwd, env: @env) unless http?
 
         require_relative "http"
-        HTTP.new(name: @name, definition: @definition, folder: folder, project: @source == "project")
+        HTTP.new(name: @name, definition: @definition, folder: folder, project: @source == "project" ? @cwd : false)
       end
 
       private

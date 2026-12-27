@@ -86,7 +86,7 @@ module TLRuby
           refresh_executables if before != code.revision
           return @project_question if @project_question
         end
-        public_send(:mcp_question) if respond_to?(:mcp_question)
+        mcp_question
       end
 
       def answer_executable(yes)
@@ -96,8 +96,8 @@ module TLRuby
           before = code.revision
           code.answer(yes)
           refresh_executables if code.revision != before
-        elsif respond_to?(:answer_mcp)
-          public_send(:answer_mcp, yes)
+        else
+          answer_mcp(yes)
         end
       end
 

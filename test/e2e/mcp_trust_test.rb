@@ -128,6 +128,7 @@ class McpTrustTest < Minitest::Test
       screen.wait_for("→ No", "a replaced executable was not asked about")
 
       assert_equal 2, started(log), "the replaced executable ran before the answer"
+      sleep QUIET
       screen.key(:enter)
       screen.wait_gone("→ No")
       stays(1) { started(log) == 2 }
@@ -177,6 +178,7 @@ class McpTrustTest < Minitest::Test
 
     with_screen(says("kept"), home: @home, project: @project, rows: 50) do |screen, server|
       screen.wait_for("→ No", "a grant for skills or from the project stood for the answer")
+      sleep QUIET
       screen.key(:enter)
       screen.wait_gone("→ No")
       ask(screen, "hi")
@@ -266,6 +268,7 @@ class McpTrustTest < Minitest::Test
       while screen.text.include?("→ No")
         shown << plain(screen)
         before = plain(screen)
+        sleep QUIET if key == :enter
         screen.key(key)
         screen.wait_until("the question stayed") { plain(screen) != before }
         screen.wait_until("the screen did not settle") { screen.text.include?("───") }
