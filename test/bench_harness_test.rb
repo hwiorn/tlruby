@@ -51,8 +51,8 @@ class BenchHarnessTest < Minitest::Test
     )
     assert status.success?, "bin/bench --list failed: #{err}"
     lines = out.lines.map(&:strip).reject(&:empty?)
-    assert_operator lines.size, :>=, 25
-    %w[startup/ tui/ llm/ compaction/ session/ tools/].each do |prefix|
+    assert_operator lines.size, :>=, 50
+    %w[startup/ tui/ llm/ compaction/ session/ tools/ mods/ large_data/ large_session/ rendering/].each do |prefix|
       assert lines.any? { |l| l.start_with?(prefix) }, "missing suite #{prefix}"
     end
   end

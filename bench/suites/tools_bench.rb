@@ -72,6 +72,10 @@ module TLRubyBench
       register_compaction(runner)
       register_session(runner)
       register_tools(runner)
+      register_mods(runner)
+      register_large_data(runner)
+      register_large_session(runner)
+      register_rendering(runner)
     end
   end
 end
