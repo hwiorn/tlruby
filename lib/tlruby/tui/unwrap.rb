@@ -277,14 +277,11 @@ module TLRuby
         end
 
         def choices(run, lines)
-          column = run.any? do |at|
-            @rows.fetch(at).body.match?(BOUND) && !space_carried?(at) && @rows.fetch(at - 1).trailing.zero? &&
-              @wide - width_of(at - 1) <= 1
-          end
+          mode = korean_mode(run)
           words = examples(lines)
           run.map do |at|
             row = @rows.fetch(at)
-            next " " unless row.body.match?(HANGUL) && @wide - width_of(at - 1) <= 1
+            next " " unless row.body.match?(HANGUL)
 
             before = @rows.fetch(at - 1)
             next " " if before.trailing.positive? || space_carried?(at) || !before.body.match?(/[가-힣]\z/)
@@ -299,10 +296,43 @@ module TLRuby
             next " " if apart
             next "" if row.body.match?(BOUND)
             next " " if before.body.end_with?(*WORD_ENDS)
-            next "" if column || run.size >= COLUMN_BREAKS
+            next "" if mode == :column && @wide - width_of(at - 1) <= 1
 
-            " " if run.size > 1
+            " " if mode == :words
           end
+        end
+
+        # Equal lengths alone do not tell us where a word ends. A cut at
+        # both the last and penultimate cells is typical of a terminal that
+        # cannot put a wide syllable in one remaining cell.
+        def korean_mode(run)
+          full = short = gap = ending = bound = false
+          run.each do |at|
+            row = @rows.fetch(at)
+            before = @rows.fetch(at - 1)
+            next unless row.body.match?(HANGUL) && before.body.match?(/[가-힣]\z/)
+
+            ending = true if before.body.end_with?(*WORD_ENDS) || row.body.start_with?("있", "없")
+            slack = @wide - width_of(at - 1)
+            if before.trailing.positive? || space_carried?(at)
+              gap = true
+              next
+            end
+            if slack > 1
+              # A stranded syllable is not evidence of a whole word.
+              gap = true if before.last_word.size > 1
+              next
+            end
+            full = true if slack.zero?
+            short = true if slack == 1
+            bound = true if row.body.match?(BOUND)
+          end
+          return :column if bound
+          return :words if gap
+          return :column if full && short && run.size >= COLUMN_BREAKS
+          return :words if ending
+
+          :unknown
         end
 
         def examples(lines)
