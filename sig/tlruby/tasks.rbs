@@ -1,0 +1,127 @@
+module TLRuby
+  class Tasks
+    LOG_BYTES: Integer
+    type mode = :screen | :print | :acp
+    type cancellation = :stopping | :cancelled | :already_ended | :stale
+    class Key < Data
+      attr_reader generation: Object
+      attr_reader kind: (:command | :timer)
+      attr_reader number: Integer
+      def self.new: (Object, :command | :timer, Integer) -> Key
+    end
+    class Row < Data
+      attr_reader key: Key
+      attr_reader state: Symbol
+      attr_reader label: String
+      attr_reader started_at: Time
+      attr_reader elapsed: Float
+      attr_reader reason: String?
+      attr_reader cwd: String?
+      attr_reader code: Integer?
+      attr_reader deadline: Time?
+      attr_reader path: String?
+      def self.new: (Key, Symbol, String, Time, Float, String?, String?, Integer?, Time?, String?) -> Row
+    end
+    @store: Session::Store?
+    @generation: Object
+    @mode: mode
+    @jobs: Array[Command]
+    @sequence: Integer
+    @lock: Thread::Mutex
+    @blocked: bool
+    @changed: Thread::Queue[bool]
+    attr_accessor enabled: bool
+    attr_reader timers: Session::Timers?
+    def initialize: () -> void
+    def attach: (Session::Store, mode: mode) -> void
+    def close: () -> void
+    def reserve: (String, String, String, String, bool) -> Command
+    def publish: (Command) -> Key
+    def forget: (Command) -> void
+    def schedule: (Integer | Float seconds, String task) -> Integer
+    def snapshot: () -> Array[Row]
+    def page: (Key, Integer, Integer) -> [String, Integer]?
+    def cancel: (Key) -> cancellation
+    def promote: () -> bool
+    def pending?: () -> bool
+    def busy?: () -> bool
+    def changed: () -> void
+    def wait: () -> void
+    def next_wait: () -> Float?
+    def claim: (automatic: bool) { (String) -> void } -> Array[String]
+    def user_submitted: () -> void
+    def block_wakes: () -> void
+    def wake?: () -> bool
+    private
+    def jobs: () -> Array[Command]
+    def next_number: () -> Integer
+
+    class Log
+      @dir: String
+      @file: File?
+      @identity: [Integer, Integer]?
+      @bytes: Integer
+      @prefix: String
+      @mask: KeyMask::Stream
+      attr_reader path: String?
+      def initialize: (String) -> void
+      def open: () -> void
+      def append: (String) -> void
+      def finish: () -> void
+      def close: () -> void
+      def discard: () -> void
+      def page: (Integer, Integer) -> [String, Integer]?
+      def tail: () -> String
+      private
+      def write: (String) -> void
+    end
+
+    class Command
+      @owner: Tasks
+      @generation: Object
+      @answer: Tools::Result?
+      @reserved: Key?
+      @directory: String
+      @call_id: String
+      @label: String
+      @cwd: String
+      @log: Log
+      @requested: Symbol?
+      @reason: String?
+      @code: Integer?
+      @printed: bool
+      @started_at: Time
+      @started: Float
+      @promoted: Float?
+      @finished: Float?
+      @stop: bool
+      @delivered: bool
+      @state: Symbol
+      @thread: Thread?
+      @updates: Thread::Queue[Tools::Result]
+      @key: Key?
+      attr_reader key: Key?
+      attr_reader generation: Object
+      attr_reader log: Log
+      attr_reader call_id: String
+      def initialize: (Tasks, Object, String, String, String, String, Key?, bool) -> void
+      def follow: (Array[String], Hash[String, String?]?, Float, Tools::OutputAccumulator, Tools::_Signal?) { (Tools::Result) -> void } -> (Tools::Bash::Run | Tools::Result)
+      def snapshot: () -> Row?
+      def ready?: () -> bool
+      def delivered: () -> void
+      def active?: () -> bool
+      def promote: () -> bool
+      def cancel: () -> cancellation
+      def join: () -> void
+      def notice: () -> String
+      def fact: () -> String
+      private
+      def run: (Array[String], Hash[String, String?]?, Float, Tools::OutputAccumulator, Tools::_Signal?) -> Tools::Bash::Run?
+      def watch: (Tools::ProcessGroup, Float, Tools::OutputAccumulator, Tools::_Signal?) -> Tools::Bash::Run?
+      def transfer: (Symbol) -> void
+      def receive: (String, Tools::OutputAccumulator) -> void
+      def complete: (Tools::ProcessGroup, String?) -> void
+      def now: () -> Float
+    end
+  end
+end

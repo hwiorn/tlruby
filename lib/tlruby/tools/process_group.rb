@@ -115,9 +115,9 @@ module TLRuby
       # Reads until the command ends, +timeout+ seconds pass or +stopped+
       # answers true, and says which. Yields what was read, in a buffer that the
       # next read overwrites, and nil each time nothing was.
-      def follow(timeout, stopped)
+      def follow(timeout, stopped, owned: -> { false })
         deadline = timeout && (@started + timeout)
-        until finished?
+        until owned.call ? (ended? && @eof) : finished?
           if stopped.call
             drain { |chunk| yield chunk }
             return :aborted
@@ -127,7 +127,9 @@ module TLRuby
           yield read(@eof ? 0.005 : POLL_SECONDS)
           reap
         end
-        # What still runs is a quiet child, which is left to itself.
+        # A task owns even a child that closed all descriptors. Once the
+        # leader was reaped only its guard can still signal the group.
+        order("kill") if owned.call
         release
         @ended = true
         :exited

@@ -40,7 +40,7 @@ module TLRuby
 
       def initialize: (Array[String] argv, cwd: String, ?env: Hash[String, String?]?) -> void
 
-      def follow: (Float? timeout, ^() -> bool stopped) { (String? chunk) -> void } -> (:exited | :timed_out | :aborted)
+      def follow: (Float? timeout, ^() -> bool stopped, ?owned: ^() -> bool) { (String? chunk) -> void } -> (:exited | :timed_out | :aborted)
 
       def stop: () -> void
 
