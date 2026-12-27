@@ -1,0 +1,50 @@
+module TLRuby
+  module Mods
+    class Snapshot
+      NAME: String
+      DEFAULT_MAX: Integer
+
+      class Point
+        @id: String
+        @tree: String
+        @label: String
+
+        attr_reader id: String
+        attr_reader tree: String
+        attr_reader label: String
+
+        def initialize: (id: String, tree: String, label: String) -> void
+      end
+
+      @cwd: String
+      @enabled: bool
+      @max_snapshots: Integer
+      @undo_stack: Array[Point]
+      @redo_stack: Array[Point]
+      @seq: Integer
+      @index_dir: String?
+      @git_workspace: bool?
+
+      attr_reader cwd: String
+      attr_reader undo_stack: Array[Point]
+      attr_reader redo_stack: Array[Point]
+
+      def initialize: (?cwd: String, ?enabled: bool, ?max_snapshots: Integer) -> void
+      def name: () -> String
+      def enabled?: () -> bool
+      def git_workspace?: () -> bool
+      def apply: (Plugin::Context context) -> void
+      def capture: (?label: String) -> Point?
+      def undo: () -> String
+      def redo_last: () -> String
+      def cleanup!: () -> void
+
+      private
+
+      def isolated_env: () -> Hash[String, String]
+      def write_tree: () -> String?
+      def restore_tree: (String tree_hash) -> bool
+      def tracked_files: (Hash[String, String] env) -> Array[String]
+    end
+  end
+end

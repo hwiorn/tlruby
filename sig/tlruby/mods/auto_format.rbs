@@ -1,0 +1,24 @@
+module TLRuby
+  module Mods
+    class AutoFormat
+      NAME: String
+      DEFAULT_TIMEOUT: Float
+      EDIT_TOOLS: Array[String]
+
+      @formatters: Hash[String, Array[String]]
+      @enabled: bool
+      @timeout: Float
+      @last_warning: String?
+
+      attr_reader last_warning: String?
+
+      def initialize: (?formatters: Hash[String, Array[String]], ?enabled: bool, ?timeout: Float) -> void
+      def name: () -> String
+      def enabled?: () -> bool
+      def apply: (Plugin::Context context) -> void
+      # untyped: tool_result hook payload
+      def observe_tool_result: (untyped payload) -> String?
+      def format_file: (String path) -> String?
+    end
+  end
+end

@@ -1,0 +1,28 @@
+module TLRuby
+  module Mods
+    class AutoPoke
+      NAME: String
+      DEFAULT_MAX_POKES: Integer
+      STOP_ERRORS: Array[String]
+
+      @enabled: bool
+      @active: bool
+      @max_pokes: Integer
+      @poke_count: Integer
+
+      attr_reader poke_count: Integer
+      attr_reader max_pokes: Integer
+
+      def initialize: (?enabled: bool, ?max_pokes: Integer) -> void
+      def name: () -> String
+      def enabled?: () -> bool
+      def active?: () -> bool
+      def apply: (Plugin::Context context) -> void
+      def handle_command: (String args) -> String
+      def status_badge: () -> String
+      def cancel!: () -> void
+      def reset!: () -> void
+      def next_poke: (stop_reason: String | Symbol, pending_todos: Integer, ?budget_exceeded: bool) -> String?
+    end
+  end
+end

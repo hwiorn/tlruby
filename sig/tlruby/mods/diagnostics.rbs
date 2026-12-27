@@ -1,0 +1,27 @@
+module TLRuby
+  module Mods
+    class Diagnostics
+      NAME: String
+      DEFAULT_TIMEOUT: Float
+      DEFAULT_MAX_LINES: Integer
+      EDIT_TOOLS: Array[String]
+      DEFAULT_CHECKERS: Hash[String, Array[String]]
+
+      @checkers: Hash[String, Array[String]]
+      @enabled: bool
+      @timeout: Float
+      @max_lines: Integer
+      @last_diagnostics: String?
+
+      attr_reader last_diagnostics: String?
+
+      def initialize: (?checkers: Hash[String, Array[String]], ?enabled: bool, ?timeout: Float, ?max_lines: Integer) -> void
+      def name: () -> String
+      def enabled?: () -> bool
+      def apply: (Plugin::Context context) -> void
+      # untyped: tool_result hook payload
+      def observe_tool_result: (untyped payload) -> String?
+      def check_file: (String path) -> String?
+    end
+  end
+end

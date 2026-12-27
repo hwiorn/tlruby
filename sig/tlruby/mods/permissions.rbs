@@ -1,0 +1,48 @@
+module TLRuby
+  module Mods
+    class Permissions
+      NAME: String
+      VALID_EFFECTS: Array[Symbol]
+
+      class DeniedError < StandardError
+        @rule_pattern: String?
+        attr_reader rule_pattern: String?
+
+        def initialize: (String message, ?rule_pattern: String?) -> void
+      end
+
+      class Rule
+        @action: String
+        @resource: String
+        @effect: Symbol
+
+        attr_reader action: String
+        attr_reader resource: String
+        attr_reader effect: Symbol
+
+        def initialize: (action: String | Symbol, resource: String, effect: Symbol) -> void
+        def matches?: (String tool_name, String target) -> bool
+      end
+
+      @enabled: bool
+      @default_effect: Symbol
+      @on_ask: (^(String, String) -> bool)?
+      @rules: Array[Rule]
+
+      # untyped: rules config entries may be mixed string/symbol hashes
+      def initialize: (?rules: untyped, ?enabled: bool, ?default_effect: Symbol, ?on_ask: (^(String, String) -> bool)?) -> void
+      def name: () -> String
+      def enabled?: () -> bool
+      def apply: (Plugin::Context context) -> void
+      def evaluate: (String | Symbol action, String resource) -> [Symbol, String?]
+      def check!: (String | Symbol action, String resource) -> bool
+
+      private
+
+      # untyped: raw rules from JSON/YAML config
+      def compile_rules: (untyped raw_rules) -> Array[Rule]
+      # untyped: around hook request payload
+      def enforce_request: (untyped request) -> void
+    end
+  end
+end
