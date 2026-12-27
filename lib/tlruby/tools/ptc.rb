@@ -17,6 +17,19 @@ module TLRuby
         "required" => %w[code]
       }.freeze
 
+      class Plugin
+        def initialize(runner:, enabled: true)
+          @runner = runner
+          @enabled = enabled
+        end
+
+        def name = "ptc"
+
+        def apply(context)
+          context.tool(Ptc.new(runner: @runner, enabled: @enabled))
+        end
+      end
+
       def initialize(runner:, enabled: true)
         @runner = runner
         @enabled = enabled

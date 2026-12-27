@@ -4,6 +4,21 @@ module TLRuby
       DESCRIPTION: String
       PARAMETERS: Hash[String, LLM::json]
 
+      class Plugin
+        @children: Agent::Children
+        @cwd: String
+        @parent_session_id: String
+        @generation: Integer
+        @runner: ^(Agent::Children::Ticket) -> Agent::Children::Outcome
+        @read_only: bool
+
+        def initialize: (children: Agent::Children, cwd: String, parent_session_id: String,
+                         generation: Integer, runner: ^(Agent::Children::Ticket) -> Agent::Children::Outcome,
+                         ?read_only: bool) -> void
+        def name: () -> String
+        def apply: (TLRuby::Plugin::Context context) -> void
+      end
+
       @children: Agent::Children
       @cwd: String
       @parent_session_id: String

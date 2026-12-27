@@ -14,6 +14,7 @@ module TLRuby
   # What the user changes is remembered as news until the model has been told,
   # so that a write made without knowing of it cannot undo it.
   module Todo
+    autoload :Graph, "#{__dir__}/todo/graph"
     KIND = "tlruby.todo"
     STATUSES = %w[pending in_progress completed cancelled].freeze
     MAX_ITEMS = 100

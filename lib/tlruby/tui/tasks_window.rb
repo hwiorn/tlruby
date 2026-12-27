@@ -6,10 +6,11 @@ module TLRuby
   module TUI
     # Keep the identity of the last drawn selection across a change of order.
     class TasksWindow < Popup::Live
-      def initialize(owner, keys:, effects:, mouse: true, &open_detail)
+      def initialize(owner, keys:, effects:, mouse: true, filter: nil, &open_detail)
         @owner = owner
         @effects = effects
         @mouse = mouse
+        @filter = filter
         @open_detail = open_detail
         @entries = [] #: Array[Tasks::Row]
         @selection = nil
@@ -17,7 +18,8 @@ module TLRuby
         @columns = MAX_WIDTH - 2
         @room = 10
         @refresh = 0.0
-        super("Tasks", -> { listing }, keys: keys, effects: effects, mouse: mouse, &nil)
+        title = filter == :children ? "Subagents" : "Tasks"
+        super(title, -> { listing }, keys: keys, effects: effects, mouse: mouse, &nil)
       end
 
       def draw(frame, height)
@@ -80,7 +82,9 @@ module TLRuby
       end
 
       def listing
-        grouped = @owner.snapshot.group_by { |row| group(row) }
+        rows = @owner.snapshot
+        rows = rows.select { |row| row.key.kind == :child } if @filter == :children
+        grouped = rows.group_by { |row| group(row) }
         @entries = %w[Running Waiting Completed].flat_map { |name| grouped.fetch(name, []) }
         @selection = @entries.first&.key unless @entries.any? { |row| row.key == @selection }
         return "No tasks" if @entries.empty?

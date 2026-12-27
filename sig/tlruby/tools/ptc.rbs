@@ -4,6 +4,15 @@ module TLRuby
       DESCRIPTION: String
       PARAMETERS: Hash[String, LLM::json]
 
+      class Plugin
+        @runner: PTC::Runner
+        @enabled: bool
+
+        def initialize: (runner: PTC::Runner, ?enabled: bool) -> void
+        def name: () -> String
+        def apply: (TLRuby::Plugin::Context context) -> void
+      end
+
       @runner: PTC::Runner
       @enabled: bool
 

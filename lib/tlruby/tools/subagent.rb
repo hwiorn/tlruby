@@ -21,6 +21,24 @@ module TLRuby
         "required" => %w[assignment]
       }.freeze
 
+      class Plugin
+        def initialize(children:, cwd:, parent_session_id:, generation:, runner:, read_only: false)
+          @children = children
+          @cwd = cwd
+          @parent_session_id = parent_session_id
+          @generation = generation
+          @runner = runner
+          @read_only = read_only
+        end
+
+        def name = "subagent"
+
+        def apply(context)
+          context.tool(Subagent.new(children: @children, cwd: @cwd, parent_session_id: @parent_session_id,
+                                    generation: @generation, runner: @runner, read_only: @read_only))
+        end
+      end
+
       def initialize(children:, cwd:, parent_session_id:, generation:, runner:, read_only: false)
         @children = children
         @cwd = cwd

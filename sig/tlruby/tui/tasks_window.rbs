@@ -7,6 +7,7 @@ module TLRuby
         def page: (Tasks::Key, Integer, Integer) -> [String, Integer]?
       end
       @owner: _Source
+      @filter: Symbol?
       @open_detail: ^(Detail) -> void
       @entries: Array[Tasks::Row]
       @selection: Tasks::Key?
@@ -16,7 +17,7 @@ module TLRuby
       @refresh: Float
       @effects: Effects
       @mouse: bool
-      def initialize: (_Source owner, keys: Keybindings, effects: Effects, ?mouse: bool) { (Detail) -> void } -> void
+      def initialize: (_Source owner, keys: Keybindings, effects: Effects, ?mouse: bool, ?filter: Symbol?) { (Detail) -> void } -> void
       def key: (Symbol | String, Array[Symbol], String?) -> (:close | :handled | :quit | :box)
       def draw: (Ratatui::Frame frame, Integer height) -> void
       def due: (Float now) -> Float?

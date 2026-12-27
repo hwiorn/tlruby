@@ -9,11 +9,22 @@ module TLRuby
   autoload :SettingsEdit, "#{__dir__}/settings_edit"
   autoload :Trash, "#{__dir__}/trash"
 
+  module Agent
+    autoload :Budget, "#{__dir__}/agent/budget"
+    autoload :Children, "#{__dir__}/agent/children"
+    autoload :Goal, "#{__dir__}/agent/goal"
+  end
+
   module LLM
     autoload :OpenAIClient, "#{__dir__}/llm/openai_completions"
     autoload :OpenAICompletions, "#{__dir__}/llm/openai_completions"
     autoload :OpenAIModels, "#{__dir__}/llm/openai_completions"
     autoload :OpenAIResponses, "#{__dir__}/llm/openai_responses"
+  end
+
+  module PTC
+    autoload :Runner, "#{__dir__}/ptc/runner"
+    autoload :Worker, "#{__dir__}/ptc/worker"
   end
 
   module Session
@@ -23,8 +34,11 @@ module TLRuby
     autoload :Migrate, "#{__dir__}/session/migrate"
   end
 
+
   module TUI
     autoload :Checklist, "#{__dir__}/tui/checklist"
+    autoload :ChildRuby, "#{__dir__}/tui/child_ruby"
+    autoload :GraphView, "#{__dir__}/tui/graph_view"
     autoload :Unwrap, "#{__dir__}/tui/unwrap"
   end
 end
