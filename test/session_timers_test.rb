@@ -79,6 +79,17 @@ class SessionTimersTest < Minitest::Test
     assert_raises(Error) { damaged.arm(2, 1, "too late") }
   end
 
+  def test_bad_tail_does_not_prevent_a_real_user_submission
+    @timers.claim([], automatic: true)
+    @timers.arm(1, 10, "do not restore")
+    @store.entries.last.fetch("data")["sequence"] += 1
+    damaged = restore
+    assert_empty damaged.pending
+    damaged.submitted
+    assert_equal 0, damaged.count
+    assert_raises(Error) { damaged.claim([], automatic: true) }
+  end
+
   def test_equal_deadlines_keep_creation_order_independent_of_task_numbers
     @timers.arm(4, 10, "first")
     @timers.arm(2, 10, "second")
