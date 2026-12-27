@@ -82,14 +82,21 @@ module TLRuby
       # Where a removed line that stands alone is followed by an added one that
       # stands alone.
       def self.lone_pairs(rows)
-        roles = rows.map { |row| row.fetch(0).fetch(1) }
-        runs = (0...roles.size).chunk_while { |one, two| roles[one] == roles[two] }.to_a
-        runs.each_cons(2).filter_map do |one, two|
-          first = one.to_a.fetch(0)
-          next unless one.to_a.size == 1 && two.to_a.size == 1
-
-          first if roles[first] == :removed && roles[two.to_a.fetch(0)] == :added
+        pairs = [] #: Array[Integer]
+        n = rows.size
+        i = 0
+        while i + 1 < n
+          if rows.fetch(i).fetch(0).fetch(1) == :removed &&
+             rows.fetch(i + 1).fetch(0).fetch(1) == :added &&
+             (i == 0 || rows.fetch(i - 1).fetch(0).fetch(1) != :removed) &&
+             (i + 2 >= n || rows.fetch(i + 2).fetch(0).fetch(1) != :added)
+            pairs << i
+            i += 2
+          else
+            i += 1
+          end
         end
+        pairs
       end
 
       # Marks the changed words of the pair of lines at +at+ of +rows+ where the
@@ -97,18 +104,63 @@ module TLRuby
       def self.mark_words(rows, at, left)
         removed = rows.fetch(at)
         added = rows.fetch(at + 1)
-        texts = [removed, added].map { |row| row.fetch(1).fetch(0) }
-        return left if texts.any? { |text| text.bytesize > BYTES_UP_TO }
+        removed_text = removed.fetch(1).fetch(0)
+        added_text = added.fetch(1).fetch(0)
+        return left if removed_text.bytesize > BYTES_UP_TO || added_text.bytesize > BYTES_UP_TO
 
-        before, after = texts.map { |text| text.scan(WORD).map { |token| "#{token}\n" } }
-        left -= before.to_a.size + after.to_a.size
-        apart = apart(before.to_a, after.to_a)
+        before = removed_text.scan(WORD) #: Array[String]
+        after = added_text.scan(WORD) #: Array[String]
+        left -= before.size + after.size
+        limit = before.size < after.size ? before.size : after.size
+        head = 0
+        head += 1 while head < limit && before[head] == after[head]
+        tail = 0
+        tail += 1 while tail < limit - head && before[-1 - tail] == after[-1 - tail]
+        apart = before.size + after.size - (2 * (head + tail))
         return left if apart > APART_UP_TO || apart * apart > left
 
-        tokens = Tools::LineDiff.new(before.to_a.join, after.to_a.join).lines
-        rows[at] = [removed.fetch(0), *side(tokens.reject { |token| token.kind == :added }, :removed, :removed_word)]
-        rows[at + 1] = [added.fetch(0), *side(tokens.reject { |token| token.kind == :removed }, :added, :added_word)]
+        mid_before = before[head, before.size - head - tail] || []
+        mid_after = after[head, after.size - head - tail] || []
+        before_str = mid_before.empty? ? "" : "#{mid_before.join("\n")}\n"
+        after_str = mid_after.empty? ? "" : "#{mid_after.join("\n")}\n"
+        tokens = Tools::LineDiff.new(before_str, after_str).lines
+        prefix = head > 0 ? before[0, head].to_a.join : ""
+        suffix = tail > 0 ? before[before.size - tail, tail].to_a.join : ""
+
+        rem_tokens = [] #: Array[Tools::LineDiff::Line]
+        add_tokens = [] #: Array[Tools::LineDiff::Line]
+        tokens.each do |token|
+          rem_tokens << token unless token.kind == :added
+          add_tokens << token unless token.kind == :removed
+        end
+        rows[at] = [removed.fetch(0), *wrap_ends(side(rem_tokens, :removed, :removed_word), prefix, suffix, :removed)]
+        rows[at + 1] = [added.fetch(0), *wrap_ends(side(add_tokens, :added, :added_word), prefix, suffix, :added)]
         left - (apart * apart)
+      end
+
+      def self.wrap_ends(parts, prefix, suffix, role)
+        out = [] #: Array[part]
+        if !prefix.empty?
+          first = parts.first
+          if first && first.fetch(1) == role
+            out << ["#{prefix}#{first.fetch(0)}", role]
+            out.concat(parts[1..].to_a)
+          else
+            out << [prefix, role]
+            out.concat(parts)
+          end
+        else
+          out.concat(parts)
+        end
+        if !suffix.empty?
+          last = out.last
+          if last && last.fetch(1) == role
+            out[-1] = ["#{last.fetch(0)}#{suffix}", role]
+          else
+            out << [suffix, role]
+          end
+        end
+        out
       end
 
       # How many words of both lines are left once the ends they share are put
@@ -126,15 +178,24 @@ module TLRuby
       # changed word, such as a new indentation, is not marked.
       def self.side(tokens, role, word)
         marked = false
-        parts = tokens.map do |token|
+        out = [] #: Array[part]
+        cur_text = +""
+        cur_role = nil #: Symbol?
+        tokens.each do |token|
           text = token.text.chomp
           changed = token.changed? && (marked || !text.strip.empty?)
           marked ||= changed
-          [text, changed ? word : role] #: part
+          r = changed ? word : role
+          if cur_role == r
+            cur_text << text
+          else
+            out << [cur_text, cur_role] if cur_role
+            cur_text = +text
+            cur_role = r
+          end
         end
-        parts.chunk_while { |one, two| one.last == two.last }.map do |run|
-          [run.map(&:first).join, run.fetch(0).last] #: part
-        end
+        out << [cur_text, cur_role] if cur_role
+        out
       end
 
       def self.announced(line)
@@ -192,7 +253,7 @@ module TLRuby
         after
       end
 
-      private_class_method :row, :lone_pairs, :mark_words, :apart, :side, :announced, :inside, :hunk?, :hunk, :headers
+      private_class_method :row, :lone_pairs, :mark_words, :wrap_ends, :apart, :side, :announced, :inside, :hunk?, :hunk, :headers
     end
   end
 end

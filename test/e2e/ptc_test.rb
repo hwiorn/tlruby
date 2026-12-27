@@ -4,6 +4,7 @@ require_relative "../test_helper"
 require "tmpdir"
 require "tlruby/agent/budget"
 require "tlruby/ptc/runner"
+require "tlruby/config"
 require "tlruby/tools/ptc"
 require_relative "../support/fake_llm"
 require_relative "../support/approved_operations"
@@ -138,5 +139,21 @@ def test_ptc_strips_custom_provider_api_key_environment_variables
     prev ? ENV["MY_CUSTOM_PROVIDER_API_KEY"] = prev : ENV.delete("MY_CUSTOM_PROVIDER_API_KEY")
   end
 end
+
+
+  def test_ptc_refuses_to_run_when_budget_is_exhausted
+    budget = TLRuby::Agent::Budget.new(max_tokens: 10)
+    budget.add_spent_tokens(10)
+    runner = TLRuby::PTC::Runner.new(budget: budget, broker: ->(_n, _a) { "ok" })
+    res = runner.run("1 + 1")
+    refute res.success?
+    assert_match(/budget exhausted/i, res.error.to_s)
+  end
+
+  def test_config_choose_tools_excludes_ptc_when_bash_is_omitted
+    selected = TLRuby::Config.choose_tools(["-bash"], TLRuby::Config::DEFAULT_TOOLS)
+    refute_includes selected, "bash"
+    refute_includes selected, "ptc"
+  end
 
 end

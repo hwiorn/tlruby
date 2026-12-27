@@ -35,6 +35,7 @@ module TLRuby
 
       def self.mark_words: (Array[row] rows, Integer at, Integer left) -> Integer
 
+      def self.wrap_ends: (Array[part] parts, String prefix, String suffix, Symbol role) -> Array[part]
       def self.apart: (Array[String] before, Array[String] after) -> Integer
 
       def self.side: (Array[Tools::LineDiff::Line] tokens, Symbol role, Symbol word) -> Array[part]

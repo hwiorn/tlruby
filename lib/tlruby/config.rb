@@ -211,16 +211,18 @@ module TLRuby
     TERMINAL_SWITCHES = %w[showTerminalTitle showTerminalProgress].freeze
 
     def self.choose_tools(list, base, available = TOOLS)
-      return base unless list
-
-      unless !list.empty? && list.all? { |entry| entry.start_with?("+", "-") }
-        return available.select { |name| list.any? { |pattern| File.fnmatch(pattern, name) } }
-      end
-
-      list.reduce(base) do |names, entry|
-        name = entry[1..].to_s
-        entry.start_with?("+") ? names | [name] : names - [name]
-      end
+      selected =
+        if !list
+          base
+        elsif !list.empty? && list.all? { |entry| entry.start_with?("+", "-") }
+          list.reduce(base) do |names, entry|
+            name = entry[1..].to_s
+            entry.start_with?("+") ? names | [name] : names - [name]
+          end
+        else
+          available.select { |name| list.any? { |pattern| File.fnmatch(pattern, name) } }
+        end
+      selected.include?("bash") ? selected : selected - ["ptc"]
     end
 
     # +folder+ is the profile's, nil when there is none; only the user chooses
