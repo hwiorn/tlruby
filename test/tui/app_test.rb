@@ -523,19 +523,39 @@ class AppTest < Minitest::Test
     end
   end
 
+  def page_until(screen, message)
+    # A frame may arrive in several reads. Send at most one key per
+    # finished update so the next page cannot skip over the wanted row.
+    previous = nil
+    screen.wait_until(message) do
+      frame = screen.output.rindex("\e[?2026l")
+      next false if frame == previous
+
+      previous = frame
+      found = yield screen.text
+      screen.type("\e[6~") unless found
+      found
+    end
+  end
+
   def test_a_long_call_is_whole_in_the_question_and_scrolls
-    asking("touch allowed # #{"x" * 4000}\e]52;c;UVVFUw==\a END") do |screen, _server, _marker|
+    asking("touch allowed # #{"x" * 4000}\e]52;c;UVVFUw==\a END") do |screen, _server, marker|
       # The last row of the window: with it the whole of it is drawn.
       screen.wait_for("PgUp/PgDn scroll")
       refute_includes screen.text, "END"
-      # The plugin's question repeats the command, so it is there twice.
-      screen.type("\e[6~" * 30)
-      screen.wait_for("END", "the end of the command never showed")
+      # The question and the arguments show numbered controls. A third
+      # copy at the bottom shows the exact, JSON-escaped command.
+      page_until(screen, "the end of the command never showed") do |text|
+        text.include?("END") && text.include?("<U+001B>]52")
+      end
       assert_includes screen.text, "<U+001B>]52"
+      page_until(screen, "the exact command never ended") { |text| text.include?('END"') && !text.include?("↓ more") }
+      assert_includes screen.text, 'END"'
       refute_includes screen.output, "\e]52"
       settled
       screen.key(:enter)
       answered(screen, "over")
+      refute File.exist?(marker)
     end
   end
 
@@ -679,10 +699,13 @@ class AppTest < Minitest::Test
   # screen, the project, the home and the process groups of both. Nothing of
   # either is left afterwards, whatever fails.
   def with_two_held_commands(terminal)
-    Dir.mktmpdir("tlruby-reap-home") do |home|
-      with_screen(calls(bash(held("model"))), says("all-finished"),
-                  home: home, env: { "VISUAL" => "/bin/true" }, terminal: terminal) do |screen, _server, project|
-        File.write(File.join(project, "held.sh"), HELD)
+    ScreenFolder.make do |base|
+      home, project = %w[home project].map { |name| File.join(base, name) }
+      FileUtils.mkdir_p([home, project])
+      File.write(File.join(project, "held.sh"), HELD)
+      approve_operation(home, project, "bash", { command: held("model") })
+      with_screen(calls(bash(held("model"))), says("all-finished"), home: home, project: project,
+                  env: { "VISUAL" => "/bin/true" }, terminal: terminal) do |screen, _server|
         groups = []
         begin
           ready(screen)
