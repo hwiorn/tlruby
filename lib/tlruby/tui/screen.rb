@@ -9,6 +9,9 @@ require "ratatui"
 require "tmpdir"
 require_relative "../tools/process_group"
 require_relative "background_query"
+require_relative "screen_input"
+require_relative "graphics"
+require_relative "inline"
 
 module TLRuby
   module TUI
@@ -30,8 +33,10 @@ module TLRuby
 
       # +mouse+ is whether the pointer is asked for, as the settings say, and
       # +log+ the error log, told when the terminal does not answer.
-      def initialize(env, mouse: false, log: nil)
+      def initialize(env, mouse: false, log: nil, regular: false)
+        @inline = regular ? Inline.new : nil
         @env = env
+        @graphics = Graphics.new(env) { |bytes| write(bytes) }
         @mouse = mouse
         @log = log
         @terminal = nil #: Ratatui::Terminal?
@@ -40,6 +45,10 @@ module TLRuby
         @how = :asked
         @typed = ""
         @returns = 0
+        @remote = @query = false
+        @decoder = nil #: KeyDecoder?
+        @framer = nil #: TerminalReports?
+        @transfer = nil #: TerminalClipboard?
         @farewell = -> { "" } #: ^() -> String
       end
 
@@ -48,11 +57,24 @@ module TLRuby
       # @dynamic farewell=
       attr_writer :farewell
 
-      def open? = !@terminal.nil?
+      # @dynamic inline
+      attr_reader :inline
+
+      def primary?
+        inline = @inline
+        !inline.nil? && !inline.viewer?
+      end
+
+      def viewer=(enabled)
+        @graphics.clear
+        @inline&.viewer = enabled
+      end
+
+      def open? = !@terminal.nil? || @inline&.open? == true
 
       # How often the terminal came back from another program or a stop.
-      # @dynamic returns
-      attr_reader :returns
+      # @dynamic returns, graphics
+      attr_reader :returns, :graphics
 
       # :dark or :light as the terminal said when it was last asked, else nil,
       # and whether that was its colour (:asked) or its setting (:reported).
@@ -105,12 +127,22 @@ module TLRuby
 
       def open
         cooked = IO.console&.console_mode
-        ask_background(cooked) unless @asked || !@env[SKIP_VARIABLE].to_s.empty?
+        ask_background(cooked) unless @remote || @asked || !@env[SKIP_VARIABLE].to_s.empty?
+        if (inline = @inline)
+          inline.open
+          start_input if @remote
+          write(REPORTS_ON) if @follow && @reports
+          return
+        end
         terminal = @terminal = Ratatui::Terminal.new
         opened = false
         begin
           # Before anything else reads or draws.
-          ask_keyboard(terminal, cooked) if @env[SKIP_VARIABLE].to_s.empty?
+          if @remote
+            start_input
+          elsif @env[SKIP_VARIABLE].to_s.empty?
+            ask_keyboard(terminal, cooked)
+          end
           terminal.enable_bracketed_paste
           write(REPORTS_ON) if @follow && @reports
           # Not every ratatui-rb can ask; closing the terminal undoes it.
@@ -122,17 +154,40 @@ module TLRuby
       end
 
       def close
+        if (inline = @inline)
+          return unless inline.open?
+
+          @graphics.clear
+          discard_output if gone?
+          begin
+            write("#{REPORTS_OFF if @follow && @reports}#{@farewell.call}")
+          ensure
+            begin
+              stop_input if @remote
+            ensure
+              inline.close
+            end
+          end
+          return
+        end
         terminal = @terminal or return
+        @graphics.clear
         # With the fiber blocking, as Ruby warns about IO::Buffer otherwise.
         Fiber.blocking { write("#{REPORTS_OFF if @follow && @reports}#{@farewell.call}") }
         @terminal = nil
         discard_output if gone?
         begin
           # What the pointer sent and was not read would reach the shell.
-          Ratatui::Events.read while @mouse && !@lost && Ratatui::Events.poll(0)
+          if @remote
+            stop_input
+          else
+            Ratatui::Events.read while @mouse && !@lost && Ratatui::Events.poll(0)
+          end
         ensure
           terminal.close
         end
+      rescue Inline::Failure
+        raise unless @lost
       rescue RuntimeError, IOError, SystemCallError
         # The terminal is gone, as after a hang-up: nothing is left to restore.
       end
@@ -150,8 +205,20 @@ module TLRuby
       end
 
       # One synchronized frame, or nothing while the terminal is lent.
-      def draw(synchronized: true, &block)
-        @terminal&.draw(synchronized: synchronized, &block)
+      def draw(synchronized: true)
+        return unless open?
+
+        @graphics.start
+        paint = lambda do |frame|
+          yield frame
+          @graphics.remove_stale
+        end #: ^(Ratatui::Frame) -> void
+        if (inline = @inline)
+          inline.draw(&paint)
+        else
+          @terminal&.draw(synchronized: synchronized, &paint)
+        end
+        @graphics.present unless primary?
       end
 
       # Gives a stopped and continued terminal its modes again, and asks for
@@ -255,7 +322,9 @@ module TLRuby
         @asked = true
         tty = IO.console or return
         # A read on the reactor warns about IO::Buffer.
-        answer = watched(cooked) { Fiber.blocking { BackgroundQuery.ask(tty) } }
+        answer = watched(cooked) do
+          Fiber.blocking { BackgroundQuery.ask(tty) { |response| @graphics.attributes(response) } }
+        end
         return unless answer
 
         @typed += answer.typed
@@ -297,7 +366,7 @@ module TLRuby
         # commands alive. exit! runs none of their cleanup.
         Tools::ProcessGroup.end_owned
         console = IO.console
-        console&.write("#{REPORTS_OFF if @follow && @reports}\e[?2004l\e[?1049l\e[?25h")
+        console&.write("#{REPORTS_OFF if @follow && @reports}\e[?2004l#{"\e[?1049l" unless @inline}\e[?25h")
         console.console_mode = cooked if console && cooked
         $stderr.puts(UNANSWERED)
         @log&.note("screen", "the terminal did not answer; tlruby ended")

@@ -26,6 +26,7 @@ module TLRuby
         @pictures: Hash[Array[Integer | Symbol | bool | nil], Array[Ratatui::Line]]
 
         def initialize: (motion: Motion, version: String, model: String, folder: String, at: Float) -> void
+        def sent?: () -> bool
         def sent: () -> void
         def key: (Float at) -> void
         def due: (Float at) -> Float?

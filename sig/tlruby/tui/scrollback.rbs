@@ -146,6 +146,7 @@ module TLRuby
       def height_of: (Integer index) -> Integer
       def close: (Integer id, ?Array[String | Line]? lines) -> void
       def size: () -> Integer
+      def sealed_blocks: () -> Integer
       def sealed: () -> Integer
       def line: (Integer index) -> Line
       def texts: (Integer first, Integer count) -> Array[String]
@@ -168,7 +169,6 @@ module TLRuby
 
       def page: () -> Integer
       def empty: () -> void
-      def sealed_blocks: () -> Integer
       def holder: (Integer index) -> Integer
       def filling: () -> Segment
       def pending: (Integer id) -> Block

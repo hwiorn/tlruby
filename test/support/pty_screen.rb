@@ -46,17 +46,21 @@ class PTYScreen
   class Grid
     attr_reader :cols, :rows, :x, :y, :cursor_visible, :alternate, :paste, :keyboard_pushes, :osc, :clears
 
+    def placements = @placements.values
+
     def initialize(cols, rows)
       @cols = cols
       @rows = rows
       @x = @y = 0
       @cells = blank
       @saved = nil
+      @history = []
       @alternate = false
       @cursor_visible = true
       @paste = false
       @keyboard_pushes = 0
       @osc = []
+      @placements = {}
       @clears = 0
       @pending = +"".b
       @pen = PLAIN
@@ -64,10 +68,17 @@ class PTYScreen
 
     def resize(cols, rows)
       @cells = Array.new(rows) { |row| Array.new(cols) { |col| @cells.dig(row, col) || [" ", PLAIN] } }
+      if (saved = @saved)
+        @saved = Array.new(rows) { |row| Array.new(cols) { |col| saved.dig(row, col) || [" ", PLAIN] } }
+      end
       @cols = cols
       @rows = rows
       @x = [@x, cols - 1].min
       @y = [@y, rows - 1].min
+    end
+
+    def primary
+      @history + (@saved || @cells).map { |row| row.map(&:first).join.rstrip }
     end
 
     def line(row) = @cells.fetch(row).map(&:first).join
@@ -107,8 +118,25 @@ class PTYScreen
         control(scanner[1], scanner[2], scanner[4], &asked)
       elsif scanner.scan(/\e\](.*?)(?:\a|\e\\)/m)
         @osc << scanner[1]
+        @placements[[@x, @y]] = [:iterm, @x, @y] if scanner[1].start_with?("1337;File=inline=1;")
         asked.call("11?") if scanner[1] == "11;?"
-      elsif scanner.scan(/\eP.*?\e\\/m) || scanner.scan(/\e[ -\/]*[0-OQ-Z\\^-~]/)
+      elsif scanner.scan(/\e7/)
+        @saved_cursor = [@x, @y]
+      elsif scanner.scan(/\e8/)
+        @x, @y = @saved_cursor if @saved_cursor
+        true
+      elsif scanner.scan(/\e_G([^;]+);.*?\e\\/m)
+        attrs = scanner[1].split(",").map { _1.split("=", 2) }.to_h
+        id = attrs["i"]
+        @placements[id] = [:kitty, @x, @y] if attrs["a"] == "T"
+        @placements.delete(id) if attrs["d"] == "I"
+        true
+      elsif scanner.scan(/\eP(.*?)\e\\/m)
+        @placements[[@x, @y]] = [:sixel, @x, @y] if scanner[1].start_with?("0;1;0q")
+        true
+      elsif scanner.check(/\e(?:P|_|\]1337;)/) && scanner.rest_size < 131_072
+        return false
+      elsif scanner.scan(/\e[ -\/]*[0-OQ-Z\\^-~]/)
         true
       elsif scanner.check(/\e/)
         return false if scanner.rest_size < 4096
@@ -134,6 +162,7 @@ class PTYScreen
     def down
       return @y += 1 if @y < @rows - 1
 
+      @history << @cells.first.map(&:first).join.rstrip unless @alternate
       @cells.shift
       @cells << blank_row
     end
@@ -177,6 +206,7 @@ class PTYScreen
       in ["", "G"] then place(@y, first - 1)
       in ["", "d"] then place(first - 1, @x)
       in ["", "J"] then erase_screen(numbers[0].to_i)
+      in ["", "X"] then @placements.delete([@x, @y])
       in ["", "K"] then erase_line(numbers[0].to_i)
       in ["?", "h" | "l"] then numbers.each { |mode| private_mode(mode, final == "h") }
       in [">", "u"] then @keyboard_pushes += 1
@@ -246,7 +276,15 @@ class PTYScreen
       when 1047, 1049
         return if on == @alternate
 
-        @saved, @cells = on ? [@cells, blank] : [nil, @saved || blank]
+        if on
+          @origin = [@x, @y]
+          @saved, @cells = @cells, blank
+          @x = @y = 0
+        else
+          @cells, @saved = @saved, nil
+          @x, @y = @origin
+          resize(@cols, @rows)
+        end
         @alternate = on
       end
     end
@@ -301,6 +339,8 @@ class PTYScreen
     @reader.winsize = [rows, cols]
   end
 
+  def primary = @lock.synchronize { @grid.primary.join("\n") }
+
   def lines = @lock.synchronize { @grid.lines }
 
   def text = lines.join("\n")
@@ -326,6 +366,8 @@ class PTYScreen
   def paste? = @lock.synchronize { @grid.paste }
 
   def keyboard_pushes = @lock.synchronize { @grid.keyboard_pushes }
+
+  def placements = @lock.synchronize { @grid.placements }
 
   def osc = @lock.synchronize { @grid.osc.dup }
 

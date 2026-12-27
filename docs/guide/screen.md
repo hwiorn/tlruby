@@ -1,8 +1,19 @@
 # The full screen
 
-tlruby draws on the terminal's alternate screen. When you leave, the
+By default, tlruby draws on the terminal's alternate screen. When you leave, the
 conversation is not in the terminal's own scrollback. It is in the session: run
 the `tlruby --resume <id>` line that tlruby prints on leaving.
+
+## Regular terminal mode
+
+Use `tlruby --tui-mode regular` to keep completed conversation lines in the
+terminal's own scrollback. The editor and unfinished replies stay live below
+them. The terminal handles text selection on the main screen.
+
+PageUp or PageDown opens the same conversation in a full-screen history viewer.
+You can search it with Ctrl+Shift+F. Esc closes an open search or dialog first;
+another Esc returns to the live editor without clearing your draft or stopping
+the reply. Lines received while reading appear in scrollback on return.
 
 ## Scrolling and search
 

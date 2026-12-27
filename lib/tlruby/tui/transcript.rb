@@ -704,6 +704,8 @@ module TLRuby
       # With +whole+, the output of every tool call is shown in full, as for a
       # saved session that is read.
       def initialize(effects, whole: false)
+        @printed = @offset = 0
+        @primary = false
         @whole = whole
         @expanded = false
         @expand_hint = nil #: String?
@@ -742,6 +744,39 @@ module TLRuby
       # Where the conversation stands, for #since.
       def mark = @kinds.size
 
+      # Yield a bounded batch of closed lines, returning true if another
+      # frame is needed. Commit the position only after a successful write.
+      # A resize may change wrapping; an earlier fold may move global line
+      # numbers. Neither changes this block and logical line offset.
+      def inline(width, primary, final: false)
+        @primary = primary
+        return false unless primary
+
+        banner = @banner
+        # Keep the animated greeting in place while typing. On exit the
+        # commands before a first message are still part of the history.
+        return false if banner && !banner.sent? && !final
+
+        left = Scrollback::CHUNK
+        while @printed < @view.sealed_blocks
+          @view.renew(@printed)
+          first = @view.line_of(@printed, 0)
+          if first && @kinds[@printed] != :banner
+            count = @view.lines_of(@printed)
+            while @offset < count
+              return true if left.zero?
+
+              yield layout(@view.line(first + @offset), width)
+              @offset += 1
+              left -= 1
+            end
+          end
+          @printed += 1
+          @offset = 0
+        end
+        false
+      end
+
       # What was added after +mark+, as [kind, text].
       def since(mark) = (mark...@kinds.size).filter_map { |block| read(block) }
 
@@ -752,6 +787,7 @@ module TLRuby
 
       # Starts over, for another conversation.
       def clear
+        @printed = @offset = 0
         @view.clear
         @open.clear
         @moving.clear
@@ -766,6 +802,7 @@ module TLRuby
       # named the program for a conversation that goes on. Without a banner the
       # line stands there alone.
       def open_with(banner, hint)
+        @printed = @offset = 0
         @banner = banner
         keys = Scrollback::Line.new(runs: [[TUI.clean(hint), :dim]])
         opening = banner ? [[Scrollback::Line.new(kind: :banner)], [Scrollback::Line.new(kind: :blank), keys]] : [[keys]]
@@ -861,6 +898,9 @@ module TLRuby
         @height = height
         @view.resize(width, height)
         @shown = @view.shown
+        if @primary && (@printed.positive? || @offset.positive?)
+          @shown = @shown.drop_while { |row| row.line < @view.sealed }
+        end
         animate(width, at) if at
         @banner&.forget unless @shown.any? { |row| row.line.zero? }
         @shown

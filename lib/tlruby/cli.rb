@@ -283,7 +283,7 @@ module TLRuby
         # untyped: at a terminal the input is an IO, which can be waited for.
         keys = @input #: untyped
         notices = @notices #: TUI::Notices
-        screen = TUI::Screen.new(@env, mouse: mouse, log: @reporter.log)
+        screen = TUI::Screen.new(@env, mouse: mouse, log: @reporter.log, regular: @args.regular?)
         marker = ErrorLog::RunMarker.new(@reporter.log)
         status = marker.guard do
           last = marker.sweep

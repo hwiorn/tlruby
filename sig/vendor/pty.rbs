@@ -1,0 +1,4 @@
+# PTY.spawn accepts the same environment and fd mappings as Process.spawn.
+module PTY
+  def self.spawn: (Hash[String, String], String, String, String, String, String, String, Hash[Integer | Symbol, IO | bool | String]) -> [IO, IO, Integer]
+end

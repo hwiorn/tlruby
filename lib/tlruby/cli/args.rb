@@ -32,7 +32,7 @@ module TLRuby
                 "--no-mods" => :no_mods, "--no-banner" => :no_banner }.freeze
       # They turn off what tlruby does not load anyway.
       IGNORED = %w[--no-extensions -ne --no-themes --no-mcp].freeze
-      LATER_WITH_VALUE = %w[--models -e --extension --skill --prompt-template --theme --tui-mode].freeze
+      LATER_WITH_VALUE = %w[--models -e --extension --skill --prompt-template --theme].freeze
       LATER = %w[-a --approve --list-models].freeze
       SESSION_ID = /\A[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?\z/
 
@@ -65,6 +65,7 @@ module TLRuby
           --thinking <level>              #{THINKING_LEVELS.join(", ")}
           --use-theme <name>              system, light or dark, for this run
           --no-mods                       Skip file plugins for this run
+          --tui-mode regular              Keep conversation history in terminal scrollback
           --no-banner                     No banner on a new conversation; for a program that starts tlruby
           --system-prompt <text>          Replace the system prompt with a text or a file
           --append-system-prompt <text>   Add a text or a file to the system prompt (repeatable)
@@ -153,6 +154,7 @@ module TLRuby
       def no_mods? = flag?(:no_mods)
       def no_tools? = flag?(:no_tools)
       def no_builtin_tools? = flag?(:no_builtin_tools)
+      def regular? = flag?(:regular)
       def no_banner? = flag?(:no_banner)
 
       private
@@ -194,6 +196,9 @@ module TLRuby
         when "-n", "--name" then name_option(argument)
         when "--thinking" then thinking_option
         when "--use-theme" then theme_option
+        when "--tui-mode"
+          mode = value(argument) or return
+          mode == "regular" ? @flags[:regular] = true : @errors << "--tui-mode expects regular"
         when "--append-system-prompt"
           given = value(argument)
           (@lists[:append_system_prompt] ||= []) << given if given

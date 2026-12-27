@@ -1,0 +1,55 @@
+module TLRuby
+  module TUI
+    class Inline
+      class Failure < StandardError
+      end
+
+      COLORS: Array[String]
+      MODIFIERS: Hash[Symbol, Integer]
+      RESET: String
+      ERASE: String
+      MAX_CELLS: Integer
+      @console: IO?
+      @mode: IO::Console::Mode?
+      @terminal: Ratatui::Terminal?
+      @height: Integer
+      @width: Integer
+      @viewer: bool
+      @alternate: bool
+      @lines: Array[String]
+      @at: Integer
+      @placed: [Integer, Integer]?
+      @more: bool
+      @cursor: [Integer, Integer]?
+      @gap: Range[Integer]?
+      @pens: Hash[Ratatui::Style, String]
+      @transcript: Transcript?
+
+      def self.cursor: (Ratatui::Frame frame, Integer x, Integer y) -> void
+      attr_writer cursor: [Integer, Integer]?
+      attr_writer transcript: Transcript?
+      def initialize: () -> void
+      def open?: () -> bool
+      def more?: () -> bool
+      def viewer?: () -> bool
+      def open: () -> void
+      def finish: () -> void
+      def close: () -> void
+      def viewer=: (bool enabled) -> void
+      def gap: (Integer first, Integer limit) -> void
+      def draw: () { (Ratatui::Frame frame) -> void } -> void
+
+      private
+      def surface: () -> Ratatui::Terminal
+      def switch: (bool enabled) -> void
+      def blank: () -> String
+      def commit: (Array[Array[Cells::run]] rows) -> void
+      def snapshot: (Ratatui::Buffer buffer) -> Array[String]
+      def paint: (Array[String] lines) -> void
+      def movement: (Integer distance) -> String
+      def pen: (Ratatui::Style style) -> String
+      def color: (Ratatui::Color? value, Integer code) -> String?
+      def emit: (String bytes) -> void
+    end
+  end
+end

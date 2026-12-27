@@ -13,6 +13,7 @@ module TLRuby
       @env: LLM::Anthropic::_Env
       @mouse: bool
       @log: ErrorLog?
+      @inline: Inline?
       @terminal: Ratatui::Terminal?
       @lost: bool
       @enhanced: bool
@@ -27,9 +28,13 @@ module TLRuby
       @returns: Integer
       @farewell: ^() -> String
 
+      attr_reader graphics: Graphics
       attr_reader returns: Integer
 
-      def initialize: (LLM::Anthropic::_Env env, ?mouse: bool, ?log: ErrorLog?) -> void
+      def initialize: (LLM::Anthropic::_Env env, ?mouse: bool, ?log: ErrorLog?, ?regular: bool) -> void
+      attr_reader inline: Inline?
+      def primary?: () -> bool
+      def viewer=: (bool enabled) -> void
       def open?: () -> bool
       attr_writer farewell: ^() -> String
       def enhanced?: () -> bool

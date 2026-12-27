@@ -270,7 +270,7 @@ module TLRuby
           frame.render_widget(line, Ratatui::Rect.new(0, top + row, width, 1))
         end
         cursor = drawn.cursor
-        frame.set_cursor_position(cursor[0], top + cursor[1]) if cursor && !drawn.rows.empty? && !popup
+        Inline.cursor(frame, cursor[0], top + cursor[1]) if cursor && !drawn.rows.empty? && !popup
         Cells.at_least(top, 0)
       end
 

@@ -1,0 +1,52 @@
+module TLRuby
+  module TUI
+    class TerminalClipboard
+      QUERY: String
+      TYPES: Array[String]
+      CHUNK: Integer
+      MAX_PACKETS: Integer
+      INVALID: String
+      @id: String
+      @step: Symbol
+      @limit: Integer
+      @packets: Integer
+      @decoded: Integer
+      @encoded: Integer
+      @types: Array[String]
+      @data: String
+      @deadline: Float
+      attr_reader result: (Clipboard::Picture | Clipboard::Failed)?
+      def initialize: (?limit: Integer) -> void
+      def receive: (Symbol kind, String body) -> String?
+      def expire: () -> void
+
+      private
+      def now: () -> Float
+      def fail_read: (?String reason) -> void
+      def packet: (String body) -> void
+      def append: (String? mime, String payload) -> void
+      def finish: () -> void
+    end
+
+    class TerminalReports
+      MAX_PACKET: Integer
+      MAX_PASTE: Integer
+      END_PASTE: String
+      @buffer: String
+      @paste: bool
+      @overflow: bool
+      @depth: Integer
+      @invalid: bool
+      @report: String
+      @since: Float
+      def initialize: () -> void
+      def wait: () -> Float
+      def feed: (String bytes) { (Symbol, String) -> void } -> void
+
+      private
+      def now: () -> Float
+      def take_paste: () { (Symbol, String) -> void } -> bool
+      def take_report: () { (Symbol, String) -> void } -> bool
+    end
+  end
+end

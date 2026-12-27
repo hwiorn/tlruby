@@ -64,6 +64,7 @@ module TLRuby
       def no_mods?: () -> bool
       def no_tools?: () -> bool
       def no_builtin_tools?: () -> bool
+      def regular?: () -> bool
       def no_banner?: () -> bool
 
       private

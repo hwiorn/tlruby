@@ -155,6 +155,9 @@ module TLRuby
       @at: Float?
       @banner: Logo::Banner?
       @newest: (Said | Tool)?
+      @offset: Integer
+      @printed: Integer
+      @primary: bool
       @kinds: Array[Symbol]
       @entries: Array[entry?]
       @attach: (^(Integer, Symbol, ^() -> String) -> void)?
@@ -170,6 +173,7 @@ module TLRuby
       def on_source: () { (Integer block, Symbol kind, ^() -> String source) -> void } -> void
       def before_next: () { () -> void } -> void
       def newest: () -> (Said | Tool)?
+      def inline: (Integer width, bool primary, ?final: bool) { (Array[Array[Cells::run]] rows) -> void } -> bool
       def mark: () -> Integer
       def since: (Integer mark) -> Array[entry]
       def add: (Array[entry] entries) -> void

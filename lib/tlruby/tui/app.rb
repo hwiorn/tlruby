@@ -258,6 +258,7 @@ module TLRuby
       def run(screen, input, agent:, session:, history:, prompts:, notices:, first_run:, context: nil, live: nil,
               pick_session: false)
         @screen = screen
+        screen.inline&.transcript = @transcript
         @agent = agent
         @session = session
         @live = live
@@ -334,6 +335,11 @@ module TLRuby
           @escape.admit(nil)
           @escape.forget
           paste(event[:text])
+        when :terminal_report
+          @screen&.terminal_report(event.fetch(:kind), event.fetch(:body))
+          @escape.plain_repeats = false if @screen&.enhanced?
+          return
+        when :background then return answered(event[:ground])
         when :mouse then return point(event)
         when :color_scheme_changed then return scheme_told(event[:scheme])
         end
@@ -389,6 +395,7 @@ module TLRuby
           holding_notices { render(frame, began) }
           draw_popups(frame)
         end
+        changed if @screen&.inline&.more?
         record_clashes
         tell_terminal(began)
         @shown = began
@@ -473,8 +480,10 @@ module TLRuby
       def drive(screen, input, signals, prompts, notices, first_run)
         Sync do |task|
           tasks = [] #: Array[Async::Task]
+          status = 1
           begin
             screen.farewell = -> { @progress.leave }
+            screen.use_remote_input
             screen.open
             take_up(screen)
             notices.show_in(self)
@@ -488,7 +497,7 @@ module TLRuby
             owner = @live&.tasks
             tasks << task.async { watched { await_tasks(owner) } } if owner
             changed
-            @quit.pop
+            status = @quit.pop
           ensure
             @watch&.stop
             @reading&.abort!
@@ -498,7 +507,12 @@ module TLRuby
             @shell&.close
             tasks.each(&:stop)
             stop_copying
-            screen.close
+            begin
+              screen.graphics.clear if screen.inline
+              screen.inline&.finish if status == 0 && !@failure
+            ensure
+              screen.close
+            end
           end
         end
       end
@@ -555,6 +569,17 @@ module TLRuby
       def read(input)
         screen = @screen or return
         loop do
+          if screen.remote?
+            queued = false
+            screen.remote_events do |event|
+              @escape.queued = queued
+              handle(event)
+              queued = true
+            end
+            breathe
+            next
+          end
+
           # A resize makes nothing readable. Its signal draws the new size at
           # once, and the wait has a limit for what else the terminal holds.
           ready = input.wait_readable(KEY_WAIT_SECONDS)
@@ -630,13 +655,13 @@ module TLRuby
         end
 
         act_on_waiting(now: true)
-        attempt { key(name, modifiers) }
+        attempt(passing: Inline::Failure) { key(name, modifiers) }
       end
 
       # Acts on the press that waits, once its wait is over, or at once for
       # +now+: what waits was pressed before what comes.
       def act_on_waiting(now: false)
-        @escape.release(now: now) { attempt { key(@held[0], @held[1]) } }
+        @escape.release(now: now) { attempt(passing: Inline::Failure) { key(@held[0], @held[1]) } }
       end
 
       def key(name, modifiers)
@@ -669,7 +694,13 @@ module TLRuby
       # Whether the key was for the conversation: scrolling, its search,
       # copying.
       def conversed(name, modifiers, typed)
-        request = @conversation.key(@keys.actions(name, modifiers, key_place), typed) or return false
+        actions = @keys.actions(name, modifiers, key_place)
+        screen = @screen
+        if screen && screen.primary? && !typed && actions.intersect?(Conversation::SCROLLING.keys + ["tui.altScreen.search"])
+          screen.viewer = true
+          draw(screen)
+        end
+        request = @conversation.key(actions, typed) or return false
         take(request, COPIED)
         true
       end
@@ -766,13 +797,25 @@ module TLRuby
 
       # Puts what the clipboard holds into the input box.
       def paste_clipboard
-        attach("Reading the clipboard") { |cancel| Paste.take(@clipboard.read(signal: cancel), signal: cancel) }
+        screen = @screen
+        attach("Reading the clipboard") do |cancel|
+          source = if screen&.remote? && @clipboard.terminal_reader?
+                     screen.read_picture(cancel)
+                   else
+                     @clipboard.read(signal: cancel)
+                   end
+          Paste.take(source, signal: cancel)
+        end
       end
 
       # Puts what the block reads into the input box, and says +says+ meanwhile.
       def attach(says)
         reading(says) do |cancel|
+          session = @session
+          generation = @screen&.returns
           taken = yield cancel
+          next if cancel.aborted? || !@session.equal?(session) || generation != @screen&.returns
+
           text = taken.pieces.first if taken.pieces.size == 1
           text.is_a?(String) ? insert_paste(text) : Paste.put(@editor, taken)
           taken.notices.each { |said, kind| notice(said, kind) }
@@ -785,7 +828,7 @@ module TLRuby
       # keys, with what cancels it on Esc. One reading at a time.
       def reading(says)
         task = @task or return
-        return notice(HELD) if @reading
+        return notice(HELD) if (active = @reading) && !active.aborted?
 
         cancel = @reading = Agent::Cancel.new
         @reading_says = says
@@ -793,7 +836,7 @@ module TLRuby
         task.async do
           attempt { yield cancel }
         ensure
-          @reading = nil
+          @reading = nil if @reading.equal?(cancel)
           changed
         end
       end
@@ -884,6 +927,13 @@ module TLRuby
 
       # Does the one thing an Esc does now.
       def interrupt
+        screen = @screen
+        if screen && screen.inline&.viewer? && !menu_open? && !@conversation.open?
+          screen.viewer = false
+          @transcript.view.bottom
+          @escape.forget
+          return
+        end
         # With nothing to stop, Esc leaves the shell by clearing the box, as Pi.
         return Escape.clear_draft(@editor, @history) if idle_shell_draft?
 
@@ -1371,6 +1421,10 @@ module TLRuby
 
         @size = [width, height]
         foot_rows = foot(width, at).last(height)
+        if @screen&.inline&.viewer?
+          hint = Cells.line([[" History · Esc to return", :dim]])
+          foot_rows = [hint, *foot_rows].first(height)
+        end
         under = height - foot_rows.size
         foot_rows.each_with_index { |row, y| frame.render_widget(row, Ratatui::Rect.new(0, under + y, width, 1)) }
         bottom = @box_top = box(frame, width, under)
@@ -1387,6 +1441,7 @@ module TLRuby
         said = replaced || @conversation.rows(width, room, at: (at unless @question))
         rows = said.map { |runs| Cells.line(runs) } + queued
         shown = rows.last(bottom)
+        @screen&.inline&.gap(shown.size, bottom) unless popup || replaced || width != area.width
         shown.each_with_index { |row, y| frame.render_widget(row, Ratatui::Rect.new(0, y, width, 1)) }
         freshen(frame, width, shown.size - queued.size, at) unless replaced
       end
@@ -1473,8 +1528,23 @@ module TLRuby
         below.each_with_index do |line, row|
           frame.render_widget(line, Ratatui::Rect.new(0, under - below.size + row, width, 1))
         end
-        frame.set_cursor_position(cursor[0], first + cursor[1]) if cursor && !lines.empty? && !popup
-        Cells.at_least(top, 0)
+        Inline.cursor(frame, cursor[0], first + cursor[1]) if cursor && !lines.empty? && !popup
+        previews(width, Cells.at_least(top, 0))
+      end
+
+      # Reserve one strip above the editor, not part of scrollback.
+      def previews(width, top)
+        return top if top < 6 || width < 14 || @window || popup || @editor.pictures.empty?
+
+        return top if @screen&.primary?
+
+        graphics = @screen&.graphics
+        return top unless graphics&.supported?
+
+        @editor.pictures.first((width / 14).clamp(1, 6)).each_with_index do |picture, i|
+          graphics.show(:editor, i, picture.image, 1 + i * 14, top - 4, 12, 4)
+        end
+        top - 4
       end
 
       # What stands between the rules, and where the cursor is in it.

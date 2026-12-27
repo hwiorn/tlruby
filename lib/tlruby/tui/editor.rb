@@ -97,6 +97,7 @@ module TLRuby
         # What each mark stands for. A mark is never given out twice, so undo,
         # the kill ring and the history bring the same content back.
         @held = {} #: Hash[String, held]
+        @pictures = [] #: Array[Paste::Picture]
         @undo = [] #: Array[[Array[String], Integer, Integer]]
         @kills = [] #: Array[String]
         # What the last edit was, for what is undone and killed together.
@@ -271,6 +272,10 @@ module TLRuby
         @page = Cells.at_least((rows * 0.3).floor, 5)
       end
 
+      # The actual pictures in the current window, never typed lookalikes.
+      # @dynamic pictures
+      attr_reader :pictures
+
       # At most +most+ rows that end at the cursor's, or start the text, and the
       # cursor's cell and row in them.
       def window(most)
@@ -282,12 +287,20 @@ module TLRuby
           above += 1
         end
         rows = [] #: Array[String]
+        @pictures.clear
         # Without a paste there is no mark to name, and the text is not joined.
         names = @held.empty? ? {} : labels(text) #: Hash[String, String]
         # @type var at: place?
         at = first
         while at && rows.size < most
-          rows << drawn(@lines.fetch(at[0])[wrap(@lines.fetch(at[0])).fetch(at[1])].to_s, names)
+          raw = @lines.fetch(at[0])[wrap(@lines.fetch(at[0])).fetch(at[1])].to_s
+          unless names.empty?
+            raw.scan(MARKS).each do |mark|
+              picture = @held[mark.to_s]
+              @pictures << picture if picture.is_a?(Paste::Picture)
+            end
+          end
+          rows << drawn(raw, names)
           at = step(at, 1)
         end
         start = wrap(line).fetch(cursor[1]).begin

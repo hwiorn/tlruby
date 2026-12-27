@@ -197,7 +197,17 @@ cover them.
   image file attaches it too.
 - A model that cannot read images gets a warning first.
 
-Over SSH, tlruby cannot read your clipboard. Use your terminal's paste key.
+Over SSH, Ctrl+V first uses a forwarded display's clipboard if available.
+Otherwise on Unix it checks whether your terminal supports OSC 5522 and
+requests **only an image**. Your terminal may ask for permission. Esc cancels
+the request. For text, or if the terminal does not support image reads, use
+your terminal's paste key.
+
+An attached picture appears as `[image #1]` in the editor. A small preview
+appears above the editor when there is room on supported kitty, iTerm2 and
+sixel terminals. Without graphics, including inside tmux and screen, the
+marker still represents the same attachment. Removing the marker removes
+the picture; undo brings it back.
 
 ## Long conversations: /compact
 
