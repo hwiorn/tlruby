@@ -110,6 +110,7 @@ not leave a run without one.
 | `TLRUBY_PROFILE` | The profile to use |
 | `TLRUBY_CODING_AGENT_DIR` | Another folder for the default profile |
 | `TLRUBY_NO_KEYBOARD_QUERY` | Do not ask the terminal about keys and colours |
+| `TLRUBY_DISABLE_MODS` | Comma-separated built-in mod names to disable (e.g. `cache-watch,code-shift`) |
 | `PI_CODING_AGENT_DIR` | Where Pi's folder is, for the import |
 | `PI_CODING_AGENT_SESSION_DIR` | Pi keeps its sessions elsewhere, so they are not imported from its folder |
 | `CLAUDE_CONFIG_DIR` | Where Claude Code's folder is, for `claudeSkills` |

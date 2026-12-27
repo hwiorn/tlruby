@@ -408,7 +408,7 @@ class LogoTest < Minitest::Test
     clocked.draw
 
     refute stone?(clocked.lines)
-    assert(clocked.lines.any? { |line| line.include?("tlruby 0.1.0 · claude-opus-5-5") })
+    assert(clocked.lines.any? { |line| line.include?("tlruby #{TLRuby::VERSION} · claude-opus-5-5") })
     4.times { |number| assert clocked.row_of("warning #{number}"), "warning #{number} is gone" }
   end
 
@@ -454,7 +454,7 @@ class LogoTest < Minitest::Test
     clocked.draw
 
     refute stone?(clocked.lines)
-    refute clocked.row_of("tlruby 0.1.0"), "a banner off the screen is drawn"
+    refute clocked.row_of("tlruby #{TLRuby::VERSION}"), "a banner off the screen is drawn"
   end
 
   def test_the_app_keeps_the_banner_still_when_motion_is_off
