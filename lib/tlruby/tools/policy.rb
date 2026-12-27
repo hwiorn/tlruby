@@ -18,7 +18,7 @@ module TLRuby
       # +path+ is what the call writes, +real+ where that leads; +fresh+ says
       # the call passed only because nothing stood there. +launch+ is what a
       # command was to start when it was permitted.
-      Permit = Data.define(:path, :real, :fresh, :launch)
+      Permit = Data.define(:path, :real, :identity, :fresh, :launch)
 
       # The call a tool is running, which Policy#outside is asked about.
       Running = Data.define(:policy, :call, :signal)
@@ -43,7 +43,7 @@ module TLRuby
       DENIED = "Not run: permission was refused."
       ABORTED = "Operation aborted"
       UNREADABLE = "Not run: the shell or the work folder cannot be read."
-      CHANGED = "Not run: the file changed after permission was given."
+      CHANGED = "Not run: the file changed after permission was given. Read it again before continuing."
       # Where the running call is kept, for each fiber.
       RUNNING = :tlruby_running_call
 
@@ -70,7 +70,7 @@ module TLRuby
         real = real_of(path)
         return FORBIDDEN if real && own?(real)
 
-        permit = Permit.new(path: path, real: real, fresh: false, launch: nil)
+        permit = Permit.new(path: path, real: real, identity: identity_of(real), fresh: false, launch: nil)
         return permit if READ_ONLY.include?(call.name)
 
         isolated = isolated?(call)
@@ -95,7 +95,10 @@ module TLRuby
         return false if launch && launch != Bash.launch(launch.argv.fetch(2), @cwd)
 
         real = real_of(permit.path) or return true
-        real == permit.real && !own?(real) && !(permit.fresh && File.exist?(real))
+        real == permit.real && !own?(real) && !(permit.fresh && File.exist?(real)) &&
+          identity_of(real) == permit.identity
+      rescue SystemCallError
+        false
       end
 
       # Runs the block as +call+, the only one #outside then answers for.
@@ -127,6 +130,17 @@ module TLRuby
       end
 
       private
+
+      # The path can stay the same while somebody replaces it with another
+      # file, including a hard link to one the model has already read.
+      def identity_of(real)
+        return unless real
+
+        stat = File.stat(real)
+        [stat.dev, stat.ino]
+      rescue Errno::ENOENT
+        nil
+      end
 
       def real_of(path) = path && resolve(File.expand_path(path, @cwd))
 

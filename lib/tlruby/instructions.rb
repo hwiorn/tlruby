@@ -8,6 +8,7 @@
 
 require "strscan"
 require_relative "modes/print"
+require_relative "tools/files"
 
 module TLRuby
   module SystemPrompt
@@ -193,7 +194,9 @@ module TLRuby
       # the digest of the instruction that brought them into this conversation.
       def descendants(cwd, path, shown)
         root = File.realpath(cwd)
-        folder = File.realpath(path)
+        # The tool captured the real path while it had the file open. A link
+        # under the name it was given may lead somewhere else by delivery.
+        folder = File.absolute_path(path)
         folder = File.dirname(folder) unless File.directory?(folder)
         return unless within?(folder, root) && folder != root
 
@@ -211,15 +214,16 @@ module TLRuby
         entries.flat_map { |entry| flat(entry) }.sort_by(&:size).each { |entry| charge(entry) }
         files = [] #: Array[[String, String, String]]
         entries.each do |entry|
-          group = flat(entry).filter_map do |item|
-            text = item.included
-            [item.path, text, item.shown] if text
-          end #: Array[[String, String, String]]
-          digest = Digest::SHA256.hexdigest(JSON.generate(group))
+          group = flat(entry).select { |item| item.included }
+          fingerprint = group.map { |item| [item.real, item.included] }
+          digest = Digest::SHA256.hexdigest(JSON.generate(fingerprint))
           next if shown[entry.real] == digest
 
           shown[entry.real] = digest
-          files.concat(group)
+          group.each do |item|
+            text = item.included
+            files << [item.path, text, item.shown] if text
+          end
         end
         section(files)
       end
@@ -359,23 +363,10 @@ module TLRuby
 
         File.open(path, File::RDONLY | File::NONBLOCK | File::NOCTTY) do |file|
           file.binmode
-          yield file, location(file, path) if file.stat.file?
+          yield file, Tools::Files.location(file, path, OPEN_FILES) if file.stat.file?
         end
       rescue SystemCallError => error
         notify("Warning: Could not read #{path}: #{error.message}")
-      end
-
-      def location(file, path)
-        File.readlink(File.join(OPEN_FILES, file.fileno.to_s))
-      rescue SystemCallError
-        # There is no such list (macOS): the resolved path counts only while it
-        # names the very file that is open.
-        target = File.realpath(path)
-        named = File.stat(target)
-        held = file.stat
-        raise Errno::ESTALE, path unless named.dev == held.dev && named.ino == held.ino
-
-        target
       end
 
       def text_of(file, bytes)

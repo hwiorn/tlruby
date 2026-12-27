@@ -6,11 +6,12 @@ module TLRuby
       class Permit
         attr_reader path: String?
         attr_reader real: String?
+        attr_reader identity: [Integer, Integer]?
         attr_reader fresh: bool
         attr_reader launch: Bash::Launch?
 
-        def initialize: (path: String?, real: String?, fresh: bool, launch: Bash::Launch?) -> void
-        def with: (?path: String?, ?real: String?, ?fresh: bool, ?launch: Bash::Launch?) -> Permit
+        def initialize: (path: String?, real: String?, identity: [Integer, Integer]?, fresh: bool, launch: Bash::Launch?) -> void
+        def with: (?path: String?, ?real: String?, ?identity: [Integer, Integer]?, ?fresh: bool, ?launch: Bash::Launch?) -> Permit
       end
 
       class Running
@@ -58,6 +59,7 @@ module TLRuby
 
       private
 
+      def identity_of: (String? real) -> [Integer, Integer]?
       def real_of: (String? path) -> String?
       def runs?: (LLM::ToolCall call, String command) -> bool
       def isolated?: (LLM::ToolCall call) -> bool

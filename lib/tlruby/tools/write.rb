@@ -54,13 +54,10 @@ module TLRuby
 
       def changed_path(arguments) = Path.resolve(arguments["path"].to_s, @cwd)
 
-      def execute(arguments, signal:)
+      def execute(arguments, signal:, recheck: nil)
         path = arguments["path"].to_s
         content = arguments["content"].to_s
-        change = Files.apart { put(path, Path.resolve(path, @cwd), content, signal) }
-        result = Result.text("Successfully wrote to #{path}", details: { bytesWritten: content.bytesize, **change })
-        result.touched = Path.resolve(path, @cwd)
-        result
+        Files.apart { put(path, Path.resolve(path, @cwd), content, signal, recheck) }
       end
 
       private
@@ -70,18 +67,23 @@ module TLRuby
       end
 
       # Writes +content+ and returns what the screen is to show of the change.
-      def put(path, file, content, signal)
+      def put(path, file, content, signal, recheck)
         check(signal)
+        recheck&.call(file)
         make_folder(File.dirname(file))
         check(signal)
         history = @history
         guard = history.writing(file, FileHistory.current(file)) if history
         change = change_to(path, file, content)
         check(signal)
-        Files.write(file, content, guard)
-        history&.wrote(file, content)
+        published = Files.write(file, content, guard, recheck: recheck, signal: signal)
         check(signal)
-        change
+        message = "Successfully wrote to #{path}"
+        result = Result.text(message, details: { bytesWritten: content.bytesize, **change })
+        result.touched = published&.path
+        result.page = history.written(file, content, published, message) if history && published
+        check(signal)
+        result
       end
 
       # The diff of what +file+ holds and +content+, as edit gives it, or why

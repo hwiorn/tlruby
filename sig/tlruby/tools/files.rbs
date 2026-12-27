@@ -2,6 +2,12 @@ module TLRuby
   module Tools
     # File work the built-in tools share.
     module Files
+      class Publication < Data
+        attr_reader path: String
+        attr_reader stat: File::Stat
+        def self.new: (String, File::Stat) -> Publication
+      end
+
       DROP_POLL_SECONDS: Float
       YIELDING: Integer
 
@@ -9,17 +15,20 @@ module TLRuby
 
       def self.droppable: [T] (_Signal? signal) { () -> T } -> T
 
+      def self.location: (File, String, ?String) -> String
       def self.code: (SystemCallError error) -> String
 
       def self.failure: (SystemCallError error, String operation, String path) -> String
 
       # Raises RuntimeError when the file cannot be written.
-      def self.write: (String path, String content, ?FileHistory::guard? guard) -> void
+      def self.write: (String path, String content, ?FileHistory::guard? guard,
+                       ?recheck: FileHistory::recheck?, ?signal: _Signal?) -> Publication?
 
       private
 
-      def self.replace: (String target, String content, File::Stat? stat, FileHistory::guard? guard) { () -> void } -> bool
-      def self.overwrite: (String target, String content, FileHistory::guard? guard) { () -> void } -> void
+      def self.checked: (String, String, FileHistory::guard?, FileHistory::recheck?, _Signal?) -> FileHistory::guard
+      def self.replace: (String target, String content, File::Stat? stat, FileHistory::guard? guard) { () -> void } -> File::Stat?
+      def self.overwrite: (String target, String content, FileHistory::guard? guard) { () -> void } -> File::Stat
       def self.fill: (File file, String content, Integer size) -> void
     end
   end

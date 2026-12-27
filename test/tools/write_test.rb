@@ -240,6 +240,12 @@ class WriteTest < Minitest::Test
     end
   end
 
+  def test_calls_on_two_hard_links_take_one_turn_at_a_time
+    File.write("first", "text")
+    File.link("first", "second")
+    assert_equal one_at_a_time, run_together(%w[first second])
+  end
+
   def test_calls_on_different_files_run_together
     assert_equal [[:start, 0], [:start, 1]], run_together(%w[a.txt b.txt]).first(2)
   end
@@ -273,6 +279,133 @@ class WriteTest < Minitest::Test
     File.write(name, content)
     File.link(name, "other-#{name}")
     name
+  end
+
+  def test_a_concurrent_creator_wins_even_after_the_last_check
+    @pipeline.start_files
+    link = File.method(:link)
+    File.define_singleton_method(:link) do |from, to|
+      File.write(to, "somebody else")
+      link.call(from, to)
+    end
+    result = write_file("target", "ours")
+
+    assert_equal "somebody else", File.read("target")
+    assert_equal ["target"], Dir.children(@dir)
+    assert result.is_error
+    assert_match(/\bread\b/i, text_of(result))
+  ensure
+    File.define_singleton_method(:link, link) if link
+  end
+
+  def test_the_revision_is_rechecked_after_the_diff_before_a_rename_or_an_in_place_write
+    @pipeline.start_files
+    File.write("single", "old")
+    linked_twice("linked", "old")
+    describe = TLRuby::Tools::EditDiff.method(:describe)
+    TLRuby::Tools::EditDiff.define_singleton_method(:describe) do |path, *contents|
+      mtime = File.mtime(path)
+      File.write(path, "new")
+      File.utime(mtime, mtime, path)
+      describe.call(path, *contents)
+    end
+
+    %w[single linked].each do |path|
+      read = call_tool(@pipeline, "read", { "path" => path })
+      @pipeline.history.record(read.page)
+      result = write_file(path, "ours")
+      assert result.is_error, text_of(result)
+      assert_match(/\bread\b/i, text_of(result))
+      assert_equal "new", File.read(path)
+    end
+    assert_equal "new", File.read("other-linked")
+    assert_equal %w[linked other-linked single], Dir.children(@dir).sort
+  ensure
+    TLRuby::Tools::EditDiff.define_singleton_method(:describe, describe) if describe
+  end
+
+  def test_a_new_hard_link_during_staging_is_not_split_by_a_rename
+    @pipeline.start_files
+    File.write("first", "original")
+    @pipeline.history.record(call_tool(@pipeline, "read", { "path" => "first" }).page)
+    history = TLRuby::Tools::FileHistory
+    current = history.method(:current)
+    history.define_singleton_method(:current) do |path|
+      File.link(path, "second") if Dir.glob(".tlruby-*.tmp").any? && !File.exist?("second")
+      current.call(path)
+    end
+    result = write_file("first", "changed")
+
+    assert result.is_error, text_of(result)
+    assert_match(/\bread\b/i, text_of(result))
+    assert File.identical?("first", "second")
+    assert_equal "original", File.read("first")
+    assert_equal %w[first second], Dir.children(@dir).sort
+  ensure
+    history.define_singleton_method(:current, current) if current
+  end
+
+  def test_cancelling_at_the_last_digest_cannot_publish_a_receipt
+    @pipeline.start_files
+    File.write("read", "cancel")
+    File.write("edit", "before")
+    @pipeline.history.record(call_tool(@pipeline, "read", { "path" => "edit" }).page)
+    signal = Flag.new(false)
+    history = TLRuby::Tools::FileHistory
+    revision = history.method(:revision)
+    history.define_singleton_method(:revision) do |file, digest|
+      signal.aborted = true if digest == Digest::SHA256.hexdigest("cancel")
+      revision.call(file, digest)
+    end
+
+    operations = { "read" => {}, "write" => { "content" => "cancel" },
+                   "edit" => { "edits" => [{ "oldText" => "before", "newText" => "cancel" }] } }
+    answers = operations.map do |name, arguments|
+      signal.aborted = false
+      result = call_tool(@pipeline, name, arguments.merge("path" => name), signal: signal)
+      [result.is_error, text_of(result), result.page.nil?]
+    end
+    assert_equal [[true, "Operation aborted", true]] * 3, answers
+  ensure
+    history.define_singleton_method(:revision, revision) if revision
+  end
+
+  def test_a_receipt_does_not_follow_a_replacement_with_the_same_bytes
+    @pipeline.start_files
+    File.write("replacement", "ours")
+    after_publish(-> { File.rename("replacement", "target") }) do
+      result = write_file("target", "ours")
+      assert_written "target", result
+      assert_nil result.page
+    end
+
+    retrying = write_file("target", "another write")
+    assert retrying.is_error, text_of(retrying)
+    assert_equal "ours", File.read("target")
+  end
+
+  def test_cancellation_during_publication_does_not_grant_a_receipt
+    @pipeline.start_files
+    signal = Flag.new(false)
+    after_publish(-> { signal.aborted = true }) do
+      result = write_file("target", "published", signal: signal)
+      assert_equal ["Operation aborted", true], [text_of(result), result.is_error]
+    end
+
+    retrying = write_file("target", "another write")
+    assert retrying.is_error, text_of(retrying)
+    assert_equal "published", File.read("target")
+  end
+
+  # Place an outside action between publication and receipt of the result.
+  def after_publish(action)
+    writer = TLRuby::Tools::Files.method(:write)
+    TLRuby::Tools::Files.define_singleton_method(:write) do |*given, **options|
+      writer.call(*given, **options).tap { action.call }
+    end
+    yield
+  ensure
+    TLRuby::Tools::Files.define_singleton_method(:write, writer)
   end
 
   def test_a_file_with_one_name_is_replaced_by_a_finished_copy

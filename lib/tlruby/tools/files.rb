@@ -6,6 +6,8 @@ module TLRuby
   module Tools
     # File work the built-in tools share.
     module Files
+      Publication = Data.define(:path, :stat)
+
       # Ruby gives a thread that computes 100 ms before the others have a turn,
       # and the screen would stand that long again and again while a large diff
       # is made. Lowered by this a thread is left 12 ms at a time.
@@ -52,6 +54,20 @@ module TLRuby
         end
       end
 
+      # Where the descriptor points, not where a link might point later.
+      def self.location(file, path, listing = "/proc/self/fd")
+        File.readlink(File.join(listing, file.fileno.to_s))
+      rescue SystemCallError
+        # There is no such list (macOS): the resolved path counts only while it
+        # names the very file that is open.
+        target = File.realpath(path)
+        named = File.stat(target)
+        held = file.stat
+        raise Errno::ESTALE, path unless named.dev == held.dev && named.ino == held.ino
+
+        target
+      end
+
       # The name of a failed system call, like "ENOENT".
       def self.code(error) = error.class.name.to_s.split("::").last.to_s
 
@@ -70,10 +86,11 @@ module TLRuby
       #
       # Not kept by a rename: extended attributes and access control lists.
       # Ruby's standard library cannot tell whether a file has any.
-      def self.write(path, content, guard = nil)
+      def self.write(path, content, guard = nil, recheck: nil, signal: nil)
         operation = "open"
         begin
           target = File.realdirpath(path)
+          guard = checked(path, target, guard, recheck, signal) if guard || recheck
           stat = File.exist?(target) ? File.stat(target) : nil
           raise Errno::EISDIR if stat&.directory?
           # Renaming would get past a file that was made read-only.
@@ -83,33 +100,46 @@ module TLRuby
             operation = "write"
             guard&.call(nil)
             File.binwrite(target, content)
-          elsif !replace(target, content, stat, guard) { operation = "write" }
-            overwrite(target, content, guard) { operation = "write" }
+            nil
+          else
+            made = replace(target, content, stat, guard) { operation = "write" }
+            made ||= overwrite(target, content, guard) { operation = "write" }
+            Publication.new(target, made)
           end
         rescue SystemCallError => error
           raise failure(error, operation, path)
         end
       end
 
-      # Renames a finished copy over +target+, or returns false and changes
+      def self.checked(path, target, guard, recheck, signal)
+        lambda do |held|
+          guard&.call(held)
+          raise FileHistory::REFUSED unless File.realdirpath(path) == target
+
+          recheck&.call(path)
+          raise "Operation aborted" if signal&.aborted?
+        end
+      end
+
+      # Renames a finished copy over +target+, or returns nil and changes
       # nothing when that would not do: the file has other names, a new file
       # would have another owner or group, or its folder takes no new file.
       # +stat+ is nil for a file that is not there. Yields before writing.
       def self.replace(target, content, stat, guard)
-        return false if stat && stat.nlink > 1
+        return if stat && stat.nlink > 1
 
         mode = stat && (stat.mode & 0o7777)
         copy = File.join(File.dirname(target), ".tlruby-#{SecureRandom.hex(8)}.tmp")
         begin
           file = File.open(copy, File::WRONLY | File::CREAT | File::EXCL, mode || 0o666)
         rescue Errno::EACCES, Errno::EPERM, Errno::EROFS
-          return false if stat
+          return if stat
 
           raise
         end
         begin
           made = file.stat
-          return false if stat && (made.uid != stat.uid || made.gid != stat.gid)
+          return if stat && (made.uid != stat.uid || made.gid != stat.gid)
 
           yield
           file.binmode
@@ -117,12 +147,19 @@ module TLRuby
           file.chmod(mode) if mode
           file.close
           guard&.call(nil)
+          # An alias added while staging now needs an in-place write.
+          raise FileHistory::REFUSED if guard && stat && File.stat(target).nlink > 1
+
           if guard && !stat
             File.link(copy, target)
           else
             File.rename(copy, target)
           end
-          true
+          made
+        rescue Errno::EEXIST
+          raise FileHistory::REFUSED if guard && !stat
+
+          raise
         ensure
           file.close
           # Still there unless the rename happened.
@@ -146,6 +183,7 @@ module TLRuby
           yield
           guard&.call(file)
           Thread.handle_interrupt(Object => :never) { fill(file, content, file.size) }
+          file.stat
         end
       end
 
@@ -167,7 +205,7 @@ module TLRuby
         file.write(content.byteslice(0, size))
       end
 
-      private_class_method :replace, :overwrite, :fill
+      private_class_method :checked, :replace, :overwrite, :fill
     end
   end
 end

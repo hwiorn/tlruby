@@ -146,6 +146,7 @@ module TLRuby
       def ask: (Array[String] questions, LLM::ToolCall call, _Signal? signal) -> Result?
       def gate: (LLM::ToolCall call, Hash[String, LLM::json] arguments) -> ([Hash[String, LLM::json], Array[String]] | Result)
       def run: (Prepared prepared, _Signal? signal) ?{ (Result partial) -> void } -> Result
+      def execute_tool: (Prepared, _Signal?) { (Result partial) -> void } -> Result
       def as_running: [T] (LLM::ToolCall call, _Signal? signal) { () -> T } -> T
       def review: (Prepared prepared, Result result) -> Result
       def sendable: (Prepared prepared, Result result, _Signal? signal) -> Result

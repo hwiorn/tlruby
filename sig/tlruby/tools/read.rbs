@@ -19,6 +19,7 @@ module TLRuby
         attr_reader bytes: Integer
         attr_reader first_bytes: Integer
         attr_reader last_empty: bool
+        attr_reader lossy: bool
 
         @start: Integer
         @stop: Integer?
@@ -66,7 +67,7 @@ module TLRuby
       def read: (String path, Integer? offset, Integer? limit, _Signal? signal) -> Result
       def image: (String path, String spelling, String type, _Signal? signal) -> Result
       def page: (String path, String spelling, Integer? offset, Integer? limit, _Signal? signal) -> Result
-      def scan: (String path, Lines lines, _Signal? signal) -> FileHistory::Revision?
+      def scan: (String path, Lines lines, _Signal? signal) -> [FileHistory::Revision?, String?]
       def note: (String spelling, Integer start, Integer? limit, Lines lines, Truncate::Truncation cut) -> String
     end
   end

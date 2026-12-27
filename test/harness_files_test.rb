@@ -107,6 +107,108 @@ class HarnessFilesTest < Minitest::Test
   end
 
   # allium:protect-model-overwrites
+  def test_a_read_receipt_belongs_to_the_file_not_its_spelling
+    put("README", "first\nsecond\nthird")
+    File.link(File.join(@cwd, "README"), File.join(@cwd, "other"))
+    File.symlink("README", File.join(@cwd, "alias"))
+    put("copy", bytes("README"))
+    spelling = File.directory?("/proc/self/cwd") ? "/proc/self/cwd/README" : "alias"
+    history = TLRuby::Tools::FileHistory
+    Dir.chdir(@cwd) do
+      seen = history.new
+      revision = history.current("README")
+      seen.record(history::Page.new("README", revision, 0, 3, 3, ""))
+      assert seen.known?(spelling, history.current(spelling))
+      refute seen.known?("copy", history.current("copy"))
+    end
+
+    requests = converse(
+      call("last", "read", path: "other", offset: 3),
+      call("first", "read", path: spelling, limit: 1),
+      call("gap", "write", path: "README", content: "too soon"),
+      call("middle", "read", path: "alias", offset: 2, limit: 1),
+      call("copy", "write", path: "copy", content: "another inode"),
+      call("joined", "write", path: "other", content: "one\ntwo\nthree"),
+      call("again", "read", path: "other", limit: 1),
+      call("own", "write", path: "README", content: "kept"),
+      says("done")
+    )
+    results = results_of(requests)
+    %w[gap copy].each { |id| assert_refused results.fetch(id) }
+    %w[last first middle joined again own].each { |id| assert_accepted results.fetch(id) }
+    assert_equal "kept", bytes("other")
+    assert File.identical?(File.join(@cwd, "README"), File.join(@cwd, "other"))
+    assert_equal "first\nsecond\nthird", bytes("copy")
+  end
+
+  # allium:protect-model-overwrites
+  def test_fresh_pages_do_not_mix_with_old_ones_through_aliases
+    %w[partial exact fuzzy].each do |name|
+      put(name, "left\nright = 'old'\n")
+      File.link(File.join(@cwd, name), File.join(@cwd, "#{name}-link"))
+    end
+    requests = converse(
+      call("first", "read", path: "partial", limit: 1),
+      call("seen_exact", "read", path: "exact"),
+      call("seen_fuzzy", "read", path: "fuzzy"),
+      lambda do |_|
+        %w[partial exact fuzzy].each { |name| put(name, "LEFT\nright = 'old'\n") }
+        call("last", "read", path: "partial-link", offset: 2)
+      end,
+      call("mixed", "write", path: "partial", content: "mixed"),
+      call("exact", "edit", path: "exact-link", edits: [{ oldText: "right", newText: "changed" }]),
+      call("fuzzy", "edit", path: "fuzzy-link", edits: [{ oldText: "right = ‘old’", newText: "wrong" }]),
+      call("fresh", "read", path: "partial", limit: 1),
+      call("complete", "write", path: "partial-link", content: "new"),
+      says("done")
+    )
+    results = results_of(requests)
+    assert_refused results.fetch("mixed")
+    assert_accepted results.fetch("exact")
+    assert_match(/changed since/i, text_of(results.fetch("exact")))
+    assert_equal "LEFT\nchanged = 'old'\n", bytes("exact")
+    assert_refused results.fetch("fuzzy")
+    assert_equal "LEFT\nright = 'old'\n", bytes("fuzzy")
+    assert_accepted results.fetch("complete")
+    assert_equal "new", bytes("partial")
+  end
+
+  # allium:protect-model-overwrites
+  def test_only_a_lossless_read_counts_as_seeing_the_file
+    put("invalid", "a\n\xffb\nc".b)
+    put("valid", "a\n\uFFFDb\nc")
+    requests = converse(
+      call("bad", "read", path: "invalid", limit: 2),
+      call("last", "read", path: "invalid", offset: 3),
+      call("whole", "write", path: "invalid", content: "lost bytes"),
+      call("seen", "read", path: "valid"),
+      call("allowed", "write", path: "valid", content: "new text"),
+      says("done")
+    )
+    results = results_of(requests)
+    assert_includes text_of(results.fetch("bad")), "\uFFFDb"
+    assert_refused results.fetch("whole")
+    assert_equal "a\n\xffb\nc".b, bytes("invalid").b
+    assert_accepted results.fetch("allowed")
+    assert_equal "new text", bytes("valid")
+  end
+
+  # allium:protect-model-overwrites
+  def test_selected_file_tools_do_not_depend_on_excluded_tools
+    put("file", "first second")
+    edits = [{ oldText: "second", newText: "third" }]
+    requests = converse(call("change", "edit", path: "file", edits: edits), says("done"),
+                        args: %w[--tools edit])
+
+    assert_accepted results_of(requests).fetch("change")
+    assert_equal "first third", bytes("file")
+    writing = converse(call("write", "write", path: "file", content: "unseen"), says("done"),
+                       args: %w[--tools write])
+    assert_refused results_of(writing).fetch("write")
+    assert_equal "first third", bytes("file")
+  end
+
+  # allium:protect-model-overwrites
   def test_stale_exact_edits_warn_and_fuzzy_edits_fail
     text = "alpha = 1\nbeta = 'two'\ntwin\nmiddle\ntwin\ntail = 3\n"
     changed = text.sub("tail = 3", "tail = 4")
@@ -138,6 +240,45 @@ class HarnessFilesTest < Minitest::Test
     assert_accepted results.fetch("e_exact")
     assert_match(/changed|stale/i, text_of(results.fetch("e_exact")), "no staleness warning")
     assert_refused results.fetch("whole")
+  end
+
+  # allium:protect-model-overwrites
+  def test_replacing_a_symlink_target_is_stale_across_both_spellings
+    %w[direct via].each do |name|
+      put(name, "left\nright\n")
+      File.symlink(name, File.join(@cwd, "#{name}-alias"))
+    end
+    change = [{ oldText: "left", newText: "new" }]
+    requests = converse(
+      call("direct", "read", path: "direct"),
+      call("via", "read", path: "via-alias"),
+      lambda do |_|
+        %w[direct via].each do |name|
+          put("other", "left\nexternal\n")
+          File.rename(File.join(@cwd, "other"), File.join(@cwd, name))
+        end
+        call("first", "edit", path: "direct-alias", edits: change)
+      end,
+      call("second", "edit", path: "via", edits: change),
+      says("done")
+    )
+    %w[first second].each { |id| assert_match(/changed since/i, text_of(results_of(requests).fetch(id))) }
+    %w[direct via].each { |name| assert_equal "new\nexternal\n", bytes(name) }
+  end
+
+  # allium:protect-model-overwrites
+  def test_a_self_overlapping_match_is_not_unique_in_a_stale_file
+    put("repeated", "aaaa\nbefore")
+    requests = converse(
+      call("look", "read", path: "repeated"),
+      lambda do |_|
+        put("repeated", "aaaa\nafter")
+        call("replace", "edit", path: "repeated", edits: [{ oldText: "aaa", newText: "x" }])
+      end,
+      says("done")
+    )
+    assert results_of(requests).fetch("replace").fetch("is_error")
+    assert_equal "aaaa\nafter", bytes("repeated")
   end
 
   # allium:protect-model-overwrites
@@ -192,6 +333,96 @@ class HarnessFilesTest < Minitest::Test
         .to_h { |name| [name, bytes(name)] }
     )
     %w[w_same w_swap w_created w_rewritten w_linked].each { |id| assert_refused results.fetch(id) }
+  end
+
+  # allium:protect-model-overwrites
+  def test_a_grant_does_not_move_to_another_already_read_file
+    %w[first second third fourth].each { |name| put(name, "same bytes\n") }
+    File.symlink("first", File.join(@cwd, "alias"))
+    requests = converse(
+      calls(*%w[first second third fourth].map { |name| ["r_#{name}", "read", { "path" => name }] }),
+      call("swap", "write", path: "alias", content: "not approved for second"),
+      call("link", "edit", path: "third", edits: [{ oldText: "same", newText: "different" }]),
+      says("done"),
+      command: plugin_program(<<~RUBY)
+        context.hook("tool_execute") do |call|
+          case call.name
+          when "write"
+            File.unlink("alias")
+            File.symlink("second", "alias")
+          when "edit"
+            File.unlink("third")
+            File.link("fourth", "third")
+          end
+        end
+      RUBY
+    )
+
+    assert_equal ["same bytes\n"] * 4, %w[first second third fourth].map { |name| bytes(name) }
+    %w[swap link].each { |name| assert_refused results_of(requests).fetch(name) }
+  end
+
+  # allium:protect-model-overwrites
+  def test_a_grant_is_rechecked_after_the_diff_even_if_two_names_open_the_same_file
+    put("one", "untouched\n")
+    File.link(File.join(@cwd, "one"), File.join(@cwd, "two"))
+    File.symlink("one", File.join(@cwd, "alias"))
+    requests = converse(
+      call("seen", "read", path: "alias"),
+      call("late", "write", path: "alias", content: "changed"),
+      says("done"),
+      command: plugin_program(<<~RUBY)
+        require "tlruby/tools/edit_diff"
+        describe = TLRuby::Tools::EditDiff.method(:describe)
+        TLRuby::Tools::EditDiff.define_singleton_method(:describe) do |*arguments|
+          File.unlink("alias")
+          File.symlink("two", "alias")
+          describe.call(*arguments)
+        end
+      RUBY
+    )
+
+    assert_equal "untouched\n", bytes("one")
+    assert_refused results_of(requests).fetch("late")
+  end
+
+  # allium:protect-model-overwrites
+  def test_a_failed_result_cannot_promote_a_write_or_edit_receipt
+    put("original", "first line")
+    requests = converse(
+      call("look", "read", path: "original"),
+      call("edit", "edit", path: "original", edits: [{ oldText: "first", newText: "changed" }]),
+      call("check_edit", "write", path: "original", content: "overwritten"),
+      call("create", "write", path: "new", content: "published"),
+      ->(_) { call("check_write", "write", path: "new", content: "overwritten") },
+      says("done"),
+      command: plugin_program(<<~RUBY)
+        context.hook("tool_result") do |outcome|
+          next unless %w[create edit].include?(outcome.call.id)
+
+          TLRuby::Tools::Result.text("The hook reported failure", is_error: true)
+        end
+      RUBY
+    )
+
+    results = results_of(requests)
+    %w[edit create].each { |id| assert results.fetch(id).fetch("is_error") }
+    %w[check_edit check_write].each { |id| assert_refused results.fetch(id) }
+    assert_equal "changed line", bytes("original")
+    assert_equal "published", bytes("new")
+  end
+
+  # allium:protect-model-overwrites
+  def test_a_delivered_edit_keeps_a_whole_read_current
+    put("original", "first line")
+    requests = converse(
+      call("look", "read", path: "original"),
+      call("edit", "edit", path: "original", edits: [{ oldText: "first", newText: "changed" }]),
+      call("after", "write", path: "original", content: "rewritten"),
+      says("done")
+    )
+    %w[look edit after].each { |id| assert_accepted results_of(requests).fetch(id) }
+    assert_equal "rewritten", bytes("original")
   end
 
   # allium:protect-model-overwrites
