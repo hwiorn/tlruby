@@ -137,6 +137,14 @@
       "writer_action": "apply",
       "approval": null
     },
+    "docs/requirements/s2-terminal.ledger.json": {
+      "bytes": 7929,
+      "kind": "ledger",
+      "sha256": "c9a3e79ba6f9f733bf2551fca78cbffdd2d0bd2966db164c4bc71992e388f187",
+      "updated_at": "2026-12-27T02:06:44Z",
+      "writer_action": "apply",
+      "approval": null
+    },
     "docs/requirements/s2-turns.ledger.json": {
       "bytes": 4730,
       "kind": "ledger",
