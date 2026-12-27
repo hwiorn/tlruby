@@ -58,6 +58,26 @@ class TasksWindowTest < Minitest::Test
     assert_equal @first, @source.cancelled
   end
 
+  def test_static_output_does_not_reread_the_same_page_on_each_tick
+    draw(@window)
+    @source.text = "abcd" * 40_000 + "\nfirst tail"
+    @window.key(:enter, [], nil)
+    assert_includes draw(@detail), "first tail"
+    @source.reads.clear
+    10.times { |tick| @detail.tick(tick.to_f) }
+    assert_operator @source.reads.sum, :<=, 10
+    @source.text += "\nnext tail"
+    @detail.tick(20.0)
+    assert_includes draw(@detail), "next tail"
+    @detail.key("/", [], "/")
+    @detail.paste("not here")
+    20.times { |tick| @detail.tick(30.0 + tick) }
+    assert_includes draw(@detail), "No match"
+    @source.reads.clear
+    10.times { |tick| @detail.tick(80.0 + tick) }
+    assert_operator @source.reads.sum, :<=, 10
+  end
+
   def test_log_search_spans_pages_and_disappears_on_a_replaced_log
     draw(@window)
     @source.text = "needle-한 across\n" + "row\n" * 45_000 + "end of file\n"

@@ -153,7 +153,10 @@ module TLRuby
             move(1)
           else
             result = super
-            @tail = @view.following? unless @command
+            unless @command
+              @tail = @view.following? && (@offset || @total) + PAGE >= @total
+              @offset = Cells.at_least(@total - PAGE, 0) unless @tail || @offset
+            end
             return result
           end
           :handled
@@ -166,7 +169,7 @@ module TLRuby
 
         def tick(now)
           if @refresh <= now
-            read
+            read(refresh: true)
             @refresh = now + (@scan ? 0.01 : 0.25)
           end
           super
@@ -238,15 +241,23 @@ module TLRuby
           @view.top
         end
 
-        def read
+        def read(refresh: false)
           row = @row = @owner.snapshot.find { |entry| entry.key == @key }
           return @body_text = "Task unavailable" unless row
           return @body_text = details(row) if @command || row.deadline
+
+          # Logs are append-only. Revalidate identity and length before
+          # spending a full page on a live refresh or starting another scan.
+          if refresh && !@scan
+            seen = @owner.page(@key, 0, 1)
+            return if seen && seen.last == @total
+          end
 
           query = @query
           offset = query ? (@scan || -PAGE) : (@tail ? -PAGE : (@offset || -PAGE))
           page = @owner.page(@key, offset, PAGE)
           unless page
+            @total = -1
             @scan = @found = nil
             return @body_text = "Output unavailable"
           end
