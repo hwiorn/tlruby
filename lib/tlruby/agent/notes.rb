@@ -97,7 +97,7 @@ module TLRuby
         seconds = limits.seconds
         near = [] #: Array[String]
         near << "token" if tokens && spent.total * 5 >= tokens * 4
-        near << "time" if seconds && elapsed >= Float(seconds) * 0.8
+        near << "time" if seconds && elapsed * 1.25 >= seconds
         fresh = near - @warned
         return if fresh.empty?
 
