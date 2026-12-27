@@ -2,6 +2,7 @@
 
 require "test_helper"
 require "support/tui_session"
+require "support/approved_operations"
 
 # REQ-HARNESS-2: the instruction files of a folder below the working folder
 # reach the model after the first successful call that touches it, in a trusted
@@ -9,6 +10,7 @@ require "support/tui_session"
 # and judges the requests it sends.
 class ChildInstructionsTest < Minitest::Test
   include TUISession
+  include ApprovedOperations
 
   LIB = File.expand_path("../lib", __dir__)
   KEEP_LITTLE = { "compaction" => { "keepRecentTokens" => 5 } }.freeze
@@ -57,6 +59,7 @@ class ChildInstructionsTest < Minitest::Test
       "grep" => { pattern: "BODY", path: "pkg/named/deep" }
     }
     seen = touches.to_h do |tool, arguments|
+      approve_operation(@home, @project, tool, arguments) if tool == "edit"
       args = tool == "grep" ? ["--tools", "+grep"] : []
       sent = converse(call("t", tool, **arguments), says("done"), args: args)
       [tool, attached(sent.last, "t").include?("PKG-RULE")]

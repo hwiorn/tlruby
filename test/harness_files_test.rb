@@ -2,12 +2,14 @@
 
 require "test_helper"
 require "support/tui_session"
+require "support/approved_operations"
 
 # REQ-HARNESS-1: a change reaches a file only with proof of what that file
 # holds now. Every case runs the real program against the fake model server and
 # judges the bytes on disk and the next request.
 class HarnessFilesTest < Minitest::Test
   include TUISession
+  include ApprovedOperations
 
   LIB = File.expand_path("../lib", __dir__)
 
@@ -32,7 +34,7 @@ class HarnessFilesTest < Minitest::Test
         after_refusal = bytes("old.txt")
         call("create", "write", path: "new.txt", content: "one\n")
       end,
-      call("own", "write", path: "new.txt", content: "two\n"),
+      ->(_) { call("own", "write", path: "new.txt", content: "two\n") },
       call("look", "read", path: "old.txt"),
       call("read_then_write", "write", path: "old.txt", content: "replaced\n"),
       call("own_again", "write", path: "old.txt", content: "again\n"),
@@ -203,7 +205,7 @@ class HarnessFilesTest < Minitest::Test
       end,
       call("second", "write", path: "twice.txt", content: "model\n"),
       call("broken", "write", path: "broken.txt", content: "model\n"),
-      call("retry", "write", path: "broken.txt", content: "model\n"),
+      ->(_) { call("retry", "write", path: "broken.txt", content: "model\n") },
       says("done"),
       command: plugin_program(<<~RUBY)
         failed = false
@@ -276,6 +278,18 @@ class HarnessFilesTest < Minitest::Test
   def put(name, content) = File.binwrite(File.join(@cwd, name), content)
 
   def bytes(name) = File.binread(File.join(@cwd, name)).force_encoding(Encoding::UTF_8)
+
+  # Authorize only the exact mutation so file receipts, not the absence
+  # of an approval screen, decide whether the model can replace a file.
+  def calls(*operations, pause: nil)
+    operations.each do |id, tool, arguments|
+      next unless %w[write edit].include?(tool)
+
+      final = id == "w_rewritten" ? arguments.merge("path" => "unseen_b.txt") : arguments
+      approve_operation(@home, @cwd, tool, final)
+    end
+    super
+  end
 
   def call(id, tool, **arguments) = calls([id, tool, arguments.transform_keys(&:to_s)])
 
