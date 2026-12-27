@@ -1,0 +1,48 @@
+module TLRuby
+  module Mods
+    class CodeShift
+      NAME: String
+      MAX_TRACKED: Integer
+
+      class Entry
+        @mtime: Time
+        @size: Integer
+        @digest: String
+
+        attr_reader mtime: Time
+        attr_reader size: Integer
+        attr_reader digest: String
+
+        def initialize: (Time mtime, Integer size, String digest) -> void
+      end
+
+      @cwd: String
+      @enabled: bool
+      @max_tracked: Integer
+      @tracked: Hash[String, Entry]
+
+      attr_reader cwd: String
+
+      def initialize: (?cwd: String, ?enabled: bool, ?max_tracked: Integer) -> void
+      def name: () -> String
+      def enabled?: () -> bool
+      def tracked_count: () -> Integer
+      def clear!: () -> void
+      def apply: (Plugin::Context context) -> void
+      # untyped: plugin tool_result payloads arrive as heterogeneous hashes
+      def observe_tool_result: (untyped payload) -> void
+      def record: (String path) -> bool
+      def refresh: (String path) -> bool
+      def drain_shifts: () -> Array[[String, Symbol]]
+      def pending_notice: () -> String?
+
+      private
+
+      def resolve_in_workspace: (String path) -> String?
+      def relative_path: (String full) -> String
+      def fingerprint: (String full) -> Entry?
+      def safe_stat: (String full) -> File::Stat?
+      def safe_digest: (String full) -> String?
+    end
+  end
+end

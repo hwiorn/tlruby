@@ -178,6 +178,15 @@ module TLRuby
             kernel.load(Mods::StatusArea.new(cwd: Dir.pwd, motion: motion, profile: @profile.label,
                                              options: config.status_area, env: @env))
           end
+          disabled_mods = @env["TLRUBY_DISABLE_MODS"].to_s.split(",").map(&:strip)
+          unless disabled_mods.include?("cache-watch")
+            require_relative "mods/cache_watch"
+            kernel.load(Mods::CacheWatch.new)
+          end
+          unless disabled_mods.include?("code-shift")
+            require_relative "mods/code_shift"
+            kernel.load(Mods::CodeShift.new(cwd: Dir.pwd))
+          end
           @plugins.each { |plugin| kernel.load(plugin) }
           choice.load_files(kernel, names, @profile, @env)
           kernel.registry.pi.fire("session_start") { { reason: "startup" } }

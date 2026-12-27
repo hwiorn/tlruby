@@ -1,0 +1,37 @@
+module TLRuby
+  module Mods
+    class CacheWatch
+      NAME: String
+      DEFAULT_DROP_RATIO: Float
+      MIN_WARM_TOKENS: Integer
+
+      @enabled: bool
+      @drop_ratio: Float
+      @min_warm: Integer
+      @on_cold: (^(String) -> void)?
+      @last_cache_read: Integer?
+      @last_model: String?
+      @last_alert: String?
+      @cold_count: Integer
+
+      attr_reader cold_count: Integer
+      attr_reader last_alert: String?
+      attr_reader last_cache_read: Integer?
+
+      def initialize: (?enabled: bool, ?drop_ratio: Float, ?min_warm: Integer, ?on_cold: (^(String) -> void)?) -> void
+      def name: () -> String
+      def enabled?: () -> bool
+      def reset!: () -> void
+      def apply: (Plugin::Context context) -> void
+      # untyped: plugin hook payloads arrive as heterogeneous hashes from providers
+      def observe_response: (untyped payload) -> String?
+
+      private
+
+      # untyped: provider response payload values vary by adapter
+      def extract_cache_read: (Hash[untyped, untyped] payload) -> Integer?
+      # untyped: provider response payload values vary by adapter
+      def extract_reason: (Hash[untyped, untyped] payload, Integer read_tokens) -> String
+    end
+  end
+end
