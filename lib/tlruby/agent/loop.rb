@@ -94,6 +94,7 @@ module TLRuby
         @replaced = [] #: Array[LLM::message]
         @client = client
         @pipeline = pipeline
+        pipeline.start_outputs if pipeline.is_a?(Tools::Pipeline)
         @model = model
         @system_prompt = system_prompt
         @thinking = thinking
@@ -979,7 +980,8 @@ module TLRuby
           said = [@notes.advice(call, result, @messages), (warning if index == calls.size - 1)].compact
           child = @pipeline.child_notes(result)
           said << child if child
-          delivered = add(result_message(call, result, said), emit, spool: result.spool) #: LLM::ToolResultMessage
+          sent = Tools::Spill.attach(result, said)
+          delivered = add(result_message(call, sent, []), emit, spool: sent.spool) #: LLM::ToolResultMessage
           page = result.page
           block = delivered.content.first
           if page && !delivered.is_error && block.is_a?(LLM::Text) && Digest::SHA256.hexdigest(block.text) == page.text

@@ -137,6 +137,7 @@ module TLRuby
 
       def search(arguments, signal, capture)
         path, stat = Search.locate(arguments["path"], @cwd)
+        path = File.realpath(path)
         directory = stat.directory?
         context = Search.whole(arguments["context"], 0, at_least: 0)
         matches = Matches.new(Search.limit(arguments["limit"], DEFAULT_LIMIT), context, capture) do |file|

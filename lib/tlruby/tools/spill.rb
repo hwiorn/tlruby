@@ -40,10 +40,25 @@ module TLRuby
         content.filter_map { |part| part.text if part.is_a?(LLM::Text) }.join
       end
 
-      def self.bound(result, signal = nil)
+      def self.attach(result, notes)
+        return result if notes.empty?
+
+        content = [*result.content, *notes.map { |note| LLM::Text.new(note) }]
+        joined = Result.new(content, details: result.details, is_error: result.is_error)
+        joined.spool = result.spool
+        joined.status = result.status
+        return joined if text(content).bytesize <= LIMIT
+
+        result.spool&.append_notes("\n\n" + KeyMask::SHARED.conceal(notes.join("\n\n")))
+        bound(joined, edges: true)
+      end
+
+      def self.bound(result, signal = nil, edges: false)
         original = text(result.content)
         clean = KeyMask::SHARED.conceal(original)
         output = result.spool
+        return result if output && output.available? && output.path == result.details[:fullOutputPath] && clean.bytesize <= LIMIT
+
         details = result.details.reject { |key, _| %w[fullOutputPath fullOutputError].include?(key.to_s) }
         if output || clean.bytesize > LIMIT
           if signal&.aborted?
@@ -55,7 +70,7 @@ module TLRuby
             output.finish
           end
           details.delete(:truncation)
-          clean = preview(clean, output, result.status, details)
+          clean = preview(clean, output, result.status, details, edges)
         end
         return result if original == clean && result.details == details
 
@@ -67,12 +82,13 @@ module TLRuby
         end
         answer = Result.new(parts, details: details, is_error: result.is_error)
         answer.spool = output
+        answer.status = result.status
         answer.touched = result.touched
         answer.work = result.work
         answer
       end
 
-      def self.preview(clean, output, status, details)
+      def self.preview(clean, output, status, details, edges)
         if output && output.available? && (path = output.path)
           details[:fullOutputPath] = path
           notice = "Full output: #{path}\nUse read with byteOffset=0 to begin."
@@ -83,7 +99,15 @@ module TLRuby
         end
         suffix = "\n\n[12 KiB preview limit. #{notice}]"
         suffix += "\n\n#{status}" if status
-        clipped(clean, [LIMIT - suffix.bytesize, PAGE].min.to_i) + clipped(suffix, LIMIT)
+        room = [LIMIT - suffix.bytesize, PAGE].min.to_i
+        if edges && room > 20
+          side = room / 2 - 5
+          last = clean.byteslice(-side, side).to_s.scrub("")
+          clean = clipped(clean, side) + "\n...\n" + last
+        elsif (head = output&.head)
+          clean = head.dup.force_encoding(Encoding::UTF_8).scrub
+        end
+        clipped(clean, room) + clipped(suffix, LIMIT)
       end
 
       def self.clipped(text, size)

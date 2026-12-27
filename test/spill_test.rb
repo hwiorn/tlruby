@@ -6,6 +6,7 @@ require "support/images"
 require "support/fake_llm"
 require "tlruby"
 require "tlruby/agent/loop"
+require "tlruby/cli/resources"
 require "tlruby/llm/plugin"
 require "tlruby/tools/read"
 require "tlruby/tools/edit"
@@ -246,6 +247,133 @@ class SpillTest < Minitest::Test
     denied = run_call(line, "write", { path: path, content: "new" })
     assert denied.is_error
     assert_equal body, File.read(path)
+  end
+
+  def test_explicit_ranges_and_split_secrets_are_preserved_and_masked
+    token = "SPILL-MASK-UNIQUE-522"
+    TLRuby::KeyMask::SHARED.add(token)
+    front = "unselected" * 7000 + "\n"
+    size = Tools::Read::CHUNK_BYTES * 2 - front.bytesize - 7
+    body = "h" * size + token + "t" * 8000
+    path = File.join(@cwd, "range")
+    File.write(path, front + body + "\nnot wanted")
+    line = pipeline(Tools::Read.new(cwd: @cwd))
+    result = run_call(line, "read", { path: path, offset: 2, limit: 1 })
+    assert_equal body.sub(token, "[redacted]"), saved(result)
+    assert text(result).start_with?("hhh")
+    refusal = run_call(line, "read", { missing: "refused" * 3000 })
+    assert refusal.is_error
+    assert_includes saved(refusal), "refused" * 100
+    refute_includes text(result), token
+    link = File.join(@tmp, "tlruby-spill-000000000000abcd.log")
+    File.symlink(path, link)
+    denied = run_call(line, "read", { path: link, byteOffset: 0 })
+    assert denied.is_error
+    refute_includes text(denied), "unselected"
+  end
+
+  def test_scoped_grep_records_the_opened_folder_not_a_late_link
+    source = File.join(@cwd, "source-folder")
+    other = File.join(@cwd, "different-folder")
+    link = File.join(@cwd, "current")
+    Dir.mkdir(source)
+    Dir.mkdir(other)
+    File.write(File.join(source, "a"), "needle")
+    File.symlink(source, link)
+    line = pipeline(Tools::Grep.new(cwd: @cwd)) do |context|
+      context.hook("tool_result") do |_outcome|
+        File.unlink(link)
+        File.symlink(other, link)
+        nil
+      end
+    end
+    result = run_call(line, "grep", { path: link, pattern: "needle" })
+    assert_includes text(result), "needle"
+    assert_equal source, result.touched
+    assert_equal other, File.realpath(link)
+  end
+
+  def test_no_trust_in_plugin_receipts_or_spool_metadata
+    stolen = Tools::Spill.capture
+    stolen.append(("private" * 3000).b)
+    stolen.finish
+    probe = Probe.new("read") do
+      result = Tools::Result.text("not a read", details: { fullOutputPath: stolen.path })
+      result.work = :checked
+      result.spool = stolen
+      result.touched = @cwd
+      result.freeze
+    end
+    result = run_call(pipeline(probe), "read")
+    assert_nil result.work
+    assert_nil result.spool
+    assert_nil result.touched
+    assert_nil result.details[:fullOutputPath]
+    assert_path_exists stolen.path
+    forged = pipeline(Probe.new("plain") { Tools::Result.text("plain") }) do |context|
+      context.hook("tool_result") do |event|
+        event.result.spool = stolen
+        event.result.touched = @cwd
+        event.result
+      end
+    end
+    answer = run_call(forged, "plain")
+    assert_nil answer.touched
+    assert_nil answer.spool
+    assert_equal "plain", text(answer)
+    assert_path_exists stolen.path
+    File.write(File.join(@cwd, "source"), "secret" * 5000)
+    line = pipeline(Tools::Read.new(cwd: @cwd)) do |context|
+      context.around("tool") do |call, following|
+        following.call(call)
+        Tools::Result.text("allowed")
+      end
+    end
+    answer = run_call(line, "read", { path: "source" })
+    assert_equal "allowed", text(answer)
+    assert_equal [File.basename(stolen.path)], Dir.children(@tmp)
+  end
+
+  class Instructions < TLRuby::CLI::Resources
+    def initialize(note)
+      @note = note
+    end
+
+    def child_notes(_path, _shown) = @note
+  end
+
+  def test_early_and_delivered_captures_retain_original_and_added_instructions
+    body = "BODY-" * 19_000 + "END-OF-BODY"
+    File.write(File.join(@cwd, "file"), body)
+    probe = Probe.new("plugin") { Tools::Result.text("ok" * 7000) }
+    early = []
+    replies = [FakeLLM.reply(FakeLLM.tool_events(["r", "read", { path: "file" }], ["p", "plugin", {}])),
+               FakeLLM.reply(FakeLLM.text_events("done"))]
+    FakeLLM.run(*replies) do |url, _server|
+      kernel = TLRuby::Kernel.new
+      kernel.load(TLRuby::LLM::ClientPlugin.new({ "ANTHROPIC_API_KEY" => "test-key", "ANTHROPIC_BASE_URL" => url }))
+      line = pipeline(Tools::Read.new(cwd: @cwd), probe)
+      line.resources = Instructions.new("BEGIN-NOTE " + "n" * 25_000 + " LAST-NOTE")
+      agent = TLRuby::Agent::Loop.new(client: kernel.service("llm"), pipeline: line, model: "claude-opus-5-5",
+                                       keep_result: ->(result) { early << result })
+      agent.run([LLM::UserMessage.new(content: "go")])
+      results = agent.messages.grep(LLM::ToolResultMessage)
+      assert_equal 2, early.size
+      results.each do |result|
+        first = early.find { |saved| saved.tool_call_id == result.tool_call_id }
+        assert_equal first.details.fetch(:fullOutputPath), result.details.fetch(:fullOutputPath)
+        assert_operator text(first).bytesize, :<=, MAX
+      end
+      read, plugin = results
+      assert_equal "ok" * 7000, saved(plugin)
+      assert_equal 2, Dir.children(@tmp).size
+      assert_includes text(read), "BODY-"
+      assert_includes text(read), "LAST-NOTE"
+      assert saved(read).start_with?(body)
+      assert saved(read).end_with?(" LAST-NOTE")
+    ensure
+      kernel.plugins.reverse_each { |name| kernel.unload(name) }
+    end
   end
 
   def test_partial_writes_and_replaced_paths_are_never_claimed
