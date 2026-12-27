@@ -58,7 +58,8 @@ module TLRuby
       def description: () -> String
       def parameters: () -> Hash[String, LLM::json]
       def changed_path: (Hash[String, LLM::json] arguments) -> nil
-      def execute: (Hash[String, LLM::json] arguments, signal: _Signal?) ?{ (Result partial) -> void } -> Result
+      def validate_job: (Hash[String, LLM::json]) -> void
+      def execute: (Hash[String, LLM::json] arguments, signal: _Signal?, ?tasks: Tasks?, ?call_id: String) ?{ (Result partial) -> void } -> Result
 
       private
 

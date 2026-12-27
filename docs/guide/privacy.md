@@ -53,6 +53,9 @@ not that of commands.
 
 - Sessions, with everything in the conversation.
 - The to-do list, inside the session.
+- Timer purposes, deadlines, outcomes and the count of automatic starts, in
+  the session. With `--no-session`, timers live only until you quit. A timer
+  wake sends its purpose to the model, without granting any tool permission.
 - The full output of a long command, in a temporary file.
 - The error log.
 - What you delete. A deleted session or skill is moved whole to `trash/` in
@@ -68,6 +71,14 @@ A session you continue keeps the files it names for 7 more days. The system may
 remove them sooner: where the temporary folder is kept in memory, they take
 memory and are gone after a restart of the computer. The model is told so when
 it reads a file that is gone.
+
+Long text from other tools uses `tlruby-spill-<16 characters>.log` files
+in the same folder, with the same seven-day cleanup. Background commands
+write private `tlruby-job-<16 characters>.log` files there, or keep using the
+same `tlruby-bash` file when moved from the foreground. A command stops
+if its log cannot be written or would exceed 5 GiB. The model gets the file
+name and, on completion, the exit status and up to the last 8 KiB of output.
+A command can print secrets that tlruby does not know about.
 
 ## API keys in output
 

@@ -23,7 +23,8 @@ module TLRuby
         "type" => "object",
         "properties" => {
           "command" => { "type" => "string", "description" => "Shell command to execute" },
-          "timeout" => { "type" => "number", "description" => "Timeout in seconds (optional, no default timeout)" }
+          "background" => { "type" => "boolean", "description" => "Start a supervised background task" },
+          "timeout" => { "type" => "number", "description" => "Foreground seconds (default 120, maximum 600)" }
         },
         "required" => ["command"]
       }.freeze
@@ -123,14 +124,28 @@ module TLRuby
       # file and runs beside edits and writes of the same turn.
       def changed_path(_arguments) = nil
 
-      def execute(arguments, signal:, &on_partial)
+      # The schema coerces values for other tools. These settings authorize
+      # a launch and must also be valid before a hook or a permission prompt.
+      def validate_job(arguments)
+        unless [true, false].include?(arguments.fetch("background", false))
+          raise Arguments::Invalid, "Invalid background: expected true or false"
+        end
+        return unless arguments.key?("timeout")
+
+        seconds = arguments["timeout"]
+        unless seconds.is_a?(Numeric) && seconds.to_f.finite? && seconds.positive? && seconds <= 600
+          raise Arguments::Invalid, "Invalid timeout: expected a positive number up to 600 seconds"
+        end
+      end
+
+      def execute(arguments, signal:, tasks: nil, call_id: "", &on_partial)
         timeout = timeout_of(arguments["timeout"])
         raise "Command aborted" if signal&.aborted?
-        # Extra tool arguments survive validation. Never silently run a job
-        # in the foreground when there is no session owner to supervise it.
-        unless arguments.fetch("background", false) == false
+        explicit = arguments.fetch("background", false)
+        unless explicit == false || (explicit == true && tasks&.enabled)
           raise "Background commands are disabled in this session."
         end
+        timeout ||= 120.0 if tasks
         unless File.directory?(@cwd)
           raise "Working directory does not exist: #{@cwd}\nCannot execute bash commands."
         end
@@ -138,7 +153,19 @@ module TLRuby
         output = OutputAccumulator.new(dir: @tmp_dir, prefix: OutputFiles::PREFIX)
         command = arguments["command"].to_s
         confined = @sandbox&.available? == true
-        run = follow(command, timeout, output, signal, confined: confined, &on_partial)
+        sandbox = @sandbox
+        if tasks&.enabled && sandbox && confined
+          argv = sandbox.wrap([SHELL, "-c", command])
+          job = tasks.reserve(call_id, command, @cwd, @tmp_dir, explicit == true)
+          run = job.follow(argv, command_environment, timeout || 120.0, output, signal) do |partial|
+            on_partial&.call(partial)
+          end
+          return run if run.is_a?(Result)
+        else
+          raise "Background commands require a sandbox." if explicit
+
+          run = follow(command, timeout, output, signal, confined: confined, &on_partial)
+        end
         result = answer(run, timeout, output)
         # What a command prints only decides whether to ask, never to run again.
         return result unless confined && result.is_error && output.snapshot.content.match?(DENIED)

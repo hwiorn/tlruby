@@ -240,7 +240,7 @@ class KernelTest < Minitest::Test
     assert_equal [1, 2], @seen
   end
 
-  BUILT_IN_TOOLS = %w[read bash edit write grep find ls ask].freeze
+  BUILT_IN_TOOLS = %w[read bash edit write grep find ls ask timer].freeze
 
   def test_every_built_in_is_in_the_kernel_plugin_list
     kernel = TLRuby::CLI.boot({ "ANTHROPIC_API_KEY" => "test-key" }, warnings: @warnings)
@@ -248,8 +248,8 @@ class KernelTest < Minitest::Test
     assert_equal ["anthropic", "tools", *BUILT_IN_TOOLS], kernel.plugins
     assert_equal BUILT_IN_TOOLS, kernel.tools.map(&:name)
     assert kernel.service("llm")
-    # Every built-in tool is registered; the model is offered Pi's four and ask.
-    assert_equal %w[read bash edit write ask], kernel.service("tools").tools.map(&:name)
+    # Every built-in tool is registered; the model is offered Pi's four, ask and timer.
+    assert_equal %w[read bash edit write ask timer], kernel.service("tools").tools.map(&:name)
     assert_empty @warnings.string
   end
 

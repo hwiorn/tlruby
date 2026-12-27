@@ -33,6 +33,7 @@ module TLRuby
       @gate: LLM::Limit::Gate
       @reporter: Reporter?
 
+      def tasks: () -> Tasks?
       attr_reader model: TUI::Pickers::Model
       attr_reader thinking: String?
       attr_reader spec: Models::Model?

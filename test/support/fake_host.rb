@@ -61,6 +61,8 @@ class FakeHost
     @calls << [:resume_session, named]
   end
 
+  def open_tasks = @calls << [:open_tasks]
+
   def open_hooks
     @calls << [:open_hooks]
   end

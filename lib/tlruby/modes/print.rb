@@ -49,11 +49,16 @@ module TLRuby
 
       # The session, the conversation it goes on with and the loop that takes it
       # further, in every mode. +notice+ is told what the loop has to say.
-      def self.start(model, kernel, limits:, retries:, setup:, notice:, client: kernel.service("llm"))
+      def self.start(model, kernel, limits:, retries:, setup:, notice:, client: kernel.service("llm"), mode: :print)
         session = kernel.service("session") #: Session::Store
         history = session.resume
         session.start(provider: client.provider, model: model, thinking: setup.thinking, asked: setup.asked)
         pipeline = kernel.service("tools") #: Tools::Pipeline
+        if kernel.plugins.include?("timer")
+          owner = kernel.service("tasks") #: Tasks
+          owner.attach(session, mode: mode)
+          pipeline.tasks = owner
+        end
         pipeline.start_files
         compaction = setup.compaction
         todo = todo_guard(kernel, session, pipeline, setup.todo)
@@ -109,6 +114,20 @@ module TLRuby
             events.fire("agent_settled") { { aborted: false } }
             # A limit ends the run, not only this prompt.
             break if agent.verdict&.kind == :limit || agent.paused&.limit?
+          end
+          if kernel.plugins.include?("timer")
+            tasks = kernel.service("tasks") #: Tasks
+            until agent.verdict&.stops? || agent.paused&.limit?
+              if tasks.wake?
+                ask(agent, session, nil, &listener)
+                said.concat(agent.run_messages)
+                events.fire("agent_settled") { { aborted: false } }
+              elsif tasks.busy?
+                tasks.wait
+              else
+                break
+              end
+            end
           end
         end
         [said, agent]

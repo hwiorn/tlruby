@@ -1,0 +1,63 @@
+module TLRuby
+  module TUI
+    class TasksWindow < Popup::Live
+      interface _Source
+        def snapshot: () -> Array[Tasks::Row]
+        def cancel: (Tasks::Key) -> Tasks::cancellation
+        def page: (Tasks::Key, Integer, Integer) -> [String, Integer]?
+      end
+      @owner: _Source
+      @open_detail: ^(Detail) -> void
+      @entries: Array[Tasks::Row]
+      @selection: Tasks::Key?
+      @problem: String?
+      @columns: Integer
+      @room: Integer
+      @refresh: Float
+      @effects: Effects
+      @mouse: bool
+      def initialize: (_Source owner, keys: Keybindings, effects: Effects, ?mouse: bool) { (Detail) -> void } -> void
+      def key: (Symbol | String, Array[Symbol], String?) -> (:close | :handled | :quit | :box)
+      def draw: (Ratatui::Frame frame, Integer height) -> void
+      def due: (Float now) -> Float?
+      def tick: (Float now) -> bool
+      def self.status: (Tasks::Row row) -> String
+      private
+      def group: (Tasks::Row) -> String
+      def listing: () -> String
+      def hints: () -> Array[String]
+      def wanted: () -> Integer
+
+      class Detail < Popup::Live
+        PAGE: Integer
+        STEP: Integer
+        @owner: _Source
+        @key: Tasks::Key
+        @row: Tasks::Row?
+        @query: String?
+        @found: String?
+        @offset: Integer?
+        @scan: Integer?
+        @total: Integer
+        @refresh: Float
+        @tail: bool
+        @body_text: String
+        @command: bool
+        def initialize: (_Source, Tasks::Key, keys: Keybindings, effects: Effects, mouse: bool) -> void
+        def key: (Symbol | String, Array[Symbol], String?) -> (:close | :handled | :quit | :box)
+        def paste: (String) -> void
+        def tick: (Float now) -> bool
+        def due: (Float now) -> Float?
+        private
+        def fit: (Integer width, Integer height) -> void
+        def wanted: () -> Integer
+        def hints: () -> Array[String]
+        def below_rule: (Integer inner, Integer room) -> Array[Array[Cells::run]]
+        def read: () -> void
+        def search: (String) -> void
+        def move: (Integer) -> void
+        def details: (Tasks::Row) -> String
+      end
+    end
+  end
+end

@@ -52,6 +52,7 @@ A dot means a key inside an object: `retry.enabled` is
 | `defaultTools` | A list of tool names | `read, bash, edit, write, todo, ask` | yes, within the limit above |
 | `judgeModel` | `provider/model` that judges actions the rules do not clear | none: nothing is judged, you are asked | no |
 | `sandbox` | Confine the commands of the model to the project folder | `true` | no |
+| `background` | Let sandboxed model commands run in the background | `true` | no |
 | `sessionDir` | A folder for sessions | in the profile | no |
 | `motion` | `off`, `subtle`, `full` | `subtle` | yes |
 | `mouse` | `true` or `false` | `true` | yes |

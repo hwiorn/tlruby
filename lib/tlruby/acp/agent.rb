@@ -246,6 +246,8 @@ module TLRuby
       end
 
       def close
+        owner = @kernel.service("tasks") #: Tasks
+        owner.close
         @kernel.registry.pi.fire("session_shutdown") { { reason: "quit" } }
         @kernel.plugins.reverse_each { |name| @kernel.unload(name) }
       end
@@ -370,6 +372,10 @@ module TLRuby
         @system_prompt = prompt.text
         @compactor = TLRuby::Agent::Compactor.new(session: @store, settings: choice.compaction, reporter: @reporter,
                                                   events: @kernel.registry.pi)
+        owner = @kernel.service("tasks") #: Tasks
+        owner.enabled = choice.background
+        owner.attach(@store, mode: :acp)
+        pipeline.tasks = owner
         pipeline.resources = @resources
         pipeline.start_files
         @todo = keep_todo(choice.todo, pipeline)

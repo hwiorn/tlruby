@@ -1,0 +1,48 @@
+module TLRuby
+  module Session
+    class Timers
+      TYPE: String
+      LIMIT: Integer
+      type state = :waiting | :paused | :cancelled | :completed
+      class Row < Data
+        attr_reader number: Integer
+        attr_reader task: String
+        attr_reader started_at: Time
+        attr_reader deadline: Time
+        attr_reader state: state
+        attr_reader reason: String?
+        def self.new: (Integer, String, Time, Time, state, String?) -> Row
+        def with: (state: state, ?reason: String?) -> Row
+      end
+      @store: Store
+      @clock: ^() -> Time
+      @rows: Hash[Integer, Row]
+      @invalid: bool
+      @sequence: Integer
+      @mutex: Thread::Mutex
+      attr_reader last_number: Integer
+      attr_reader count: Integer
+      attr_reader warning: String?
+      def initialize: (Store store, ?clock: ^() -> Time) -> void
+      def rows: () -> Array[Row]
+      def pending: () -> Array[Row]
+      def resume: () -> void
+      def capped?: () -> bool
+      def arm: (Integer number, Integer | Float seconds, String task) -> Row
+      def cancel: (Integer number) -> (:cancelled | :already_ended | :stale)
+      def due: () -> Array[Row]
+      def next_wait: () -> Float?
+      def claim: (Array[Row] ready, automatic: bool) -> void
+      def submitted: () -> void
+
+      private
+
+      def save: (String action, record fields) -> void
+      def finish: (Integer number, state state, String reason) -> void
+      def restore: () -> void
+      def replay: (record data) -> void
+      def read_arm: (record data) -> Row
+      def verify: (boolish condition) -> void
+    end
+  end
+end

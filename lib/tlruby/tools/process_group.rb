@@ -115,9 +115,9 @@ module TLRuby
       # Reads until the command ends, +timeout+ seconds pass or +stopped+
       # answers true, and says which. Yields what was read, in a buffer that the
       # next read overwrites, and nil each time nothing was.
-      def follow(timeout, stopped)
+      def follow(timeout, stopped, owned: -> { false })
         deadline = timeout && (@started + timeout)
-        until finished?
+        until owned.call ? (ended? && @eof) : finished?
           if stopped.call
             drain { |chunk| yield chunk }
             return :aborted
@@ -127,7 +127,9 @@ module TLRuby
           yield read(@eof ? 0.005 : POLL_SECONDS)
           reap
         end
-        # What still runs is a quiet child, which is left to itself.
+        # A task owns even a child that closed all descriptors. Once the
+        # leader was reaped only its guard can still signal the group.
+        order("kill") if owned.call
         release
         @ended = true
         :exited
@@ -202,7 +204,13 @@ module TLRuby
           OWNED[self] = @guarded.dup
           raise Errno::ECANCELED, argv.first if SEAL.closed?
 
+          # A Linux sandbox is another exec before the requested shell.
+          # Its private channel closes on successful shell exec, not when
+          # the sandbox helper starts. Neither command output nor status
+          # 126 can stand in for the acknowledgement.
+          wrapped = defined?(Sandbox) && argv[2] == Sandbox::LAUNCHER && argv.first == RbConfig.ruby
           @pid = fork do
+            @launch_pipe = failed if wrapped
             lead(argv, cwd, env, writer, orders, guarded, alive, named, allowed, allow)
           rescue SystemCallError => error
             failed.write(error.errno.to_s)
@@ -219,6 +227,11 @@ module TLRuby
           id = ids.gets
           order("go") unless SEAL.closed?
           errno = started.read.to_s
+          if wrapped
+            raise Errno::EIO, "sandbox launch" if errno.empty?
+
+            errno = errno.delete_prefix("ready:")
+          end
           raise SystemCallError.new(argv.first, Integer(errno)) unless errno.empty?
           # Ended before the guard could say it.
           raise Errno::ECANCELED, argv.first unless id
@@ -251,6 +264,10 @@ module TLRuby
         options = { alive => alive, chdir: cwd, in: File::NULL, out: writer, err: writer, close_others: true,
                     # untyped: exec's type knows no descriptor past the third.
                     unsetenv_others: true } #: untyped
+        if (channel = @launch_pipe)
+          options[channel] = channel
+          argv = argv.dup.insert(3, "--ack", channel.fileno.to_s)
+        end
         exec(env || ENV.to_h, *argv, options)
       end
 

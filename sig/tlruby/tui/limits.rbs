@@ -20,6 +20,7 @@ module TLRuby
                          -> [Array[Ratatui::Line], Array[Ratatui::Span]]
       def wait_words: (String phrase) -> Array[String]
       def offer_to_go_on: (?Array[Array[String | Paste::found]] prompts) -> void
+      def offer_pause: (Array[Array[String | Paste::found]] prompts) -> void
       def found_pause: () -> LLM::Pause?
       def send_first: (Array[Array[String | Paste::found]] prompts) -> void
       def give_up: () -> void

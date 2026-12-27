@@ -45,6 +45,7 @@ module TLRuby
     # commands out with +without+, and is asked for neither.
     interface _WholeHost
       include _CommandHost
+      def open_tasks: () -> void
       def compact: (String? instructions) -> void
       # Puts +text+ on the clipboard and says how it went, when it has.
       def copy: (String text) -> void

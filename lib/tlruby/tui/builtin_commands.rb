@@ -61,6 +61,7 @@ module TLRuby
                                                                   completions: ->(typed) { sessions(typed) }) do |named|
           named.empty? ? @host.open_sessions : @host.resume_session(named)
         end
+        plain("tasks", "Inspect and stop commands and timers") { whole_host.open_tasks }
         plain("quit", "Quit tlruby") { @host.quit }
         taken = @taken_back
         -> { taken.each(&:call) }

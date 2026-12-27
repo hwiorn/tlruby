@@ -32,6 +32,7 @@ module TLRuby
       def new_session: () -> void
       def resume_session: (String named) -> void
       def sessions: () -> Array[Session::List::Info]
+      def open_tasks: () -> void
       def open_sessions: () -> void
       def open_forks: () -> void
       def open_branches: () -> void

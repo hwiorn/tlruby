@@ -637,7 +637,7 @@ class TodoWiringTest < Minitest::Test
   def test_the_setting_todo_tool_off_takes_the_tool_away
     in_home({ "todo" => { "tool" => false } }) do |home, project|
       print_run([says("hello")], "-p", "work", home: home, project: project) do |_out, err, status, server|
-        assert_equal [%w[read bash edit write ask], 0], [offered(server.requests.first), status], err
+        assert_equal [%w[read bash edit write ask timer], 0], [offered(server.requests.first), status], err
       end
     end
   end

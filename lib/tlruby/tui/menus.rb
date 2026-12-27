@@ -145,6 +145,12 @@ module TLRuby
         end
       end
 
+      def open_tasks
+        owner = @live&.tasks or return notice("No tasks")
+        require_relative "tasks_window"
+        push_popup(TasksWindow.new(owner, **popup_parts) { |detail| push_popup(detail) })
+      end
+
       def open_sessions
         source = ->(everywhere, order) { @live&.saved(everywhere: everywhere, order: order) }
         free = ->(provider, id, usage) { @live&.free_reply?(provider, id, usage) }

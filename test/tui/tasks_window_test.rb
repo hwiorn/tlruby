@@ -1,0 +1,79 @@
+# frozen_string_literal: true
+
+require "test_helper"
+require "support/clocked_app"
+require "tlruby/tasks"
+require "tlruby/tui/tasks_window"
+
+class TasksWindowTest < Minitest::Test
+  class Source
+    attr_accessor :rows, :text
+    attr_reader :cancelled, :reads
+
+    def initialize
+      @reads = []
+      @text = ""
+      @rows = []
+    end
+
+    def snapshot = rows
+
+    def cancel(key)
+      @cancelled = key
+      :stopping
+    end
+
+    def page(key, offset, bytes)
+      return unless text && rows.any? { |row| row.key == key }
+
+      @reads << bytes
+      from = offset.negative? ? [text.bytesize + offset, 0].max : offset
+      [text.byteslice(from, bytes).to_s.scrub, text.bytesize]
+    end
+  end
+
+  def setup
+    @source = Source.new
+    keys = TLRuby::TUI::Keybindings.new
+    effects = TLRuby::TUI::Effects.new(TLRuby::TUI::Motion.new({}))
+    @terminal = Ratatui::Terminal.test(100, 40)
+    @window = TLRuby::TUI::TasksWindow.new(@source, keys: keys, effects: effects) { |detail| @detail = detail }
+    @first = TLRuby::Tasks::Key.new(Object.new, :command, 1)
+    @source.rows = [row(@first)]
+  end
+
+  def row(key)
+    TLRuby::Tasks::Row.new(key, :running, "check", Time.now, 1.0, nil, "/tmp", nil, nil, nil)
+  end
+
+  def draw(window)
+    @terminal.draw { |frame| window.draw(frame, 40) }
+    @terminal.lines.join("\n")
+  end
+
+  def test_a_stale_view_never_cancels_a_new_job_with_the_same_number
+    assert_includes draw(@window), "check"
+    @source.rows = [row(TLRuby::Tasks::Key.new(Object.new, :command, 1))]
+    @window.key("x", [], "x")
+    assert_equal @first, @source.cancelled
+  end
+
+  def test_log_search_spans_pages_and_disappears_on_a_replaced_log
+    draw(@window)
+    @source.text = "needle-한 across\n" + "row\n" * 45_000 + "end of file\n"
+    @window.key(:enter, [], nil)
+    assert_includes draw(@detail), "end of file"
+    @detail.key("/", [], "/")
+    @detail.paste("needle-한")
+    20.times do |n|
+      @detail.tick(n.to_f)
+      break if draw(@detail).include?("needle-한  across")
+    end
+    assert_includes draw(@detail), "needle-한  across"
+    assert_operator @source.reads.max, :<=, 65_536
+    @source.text = nil
+    @detail.tick(100.0)
+    assert_includes draw(@detail), "unavailable"
+    refute_includes draw(@detail), "needle-한  across"
+  end
+end

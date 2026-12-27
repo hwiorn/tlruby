@@ -8,7 +8,7 @@ module TLRuby
   module CommandNames
     # The commands of the screen. Their names are theirs without a screen too.
     BUILTIN = %w[model tree thinking export copy name usage status skills hooks theme fork rewind new compact resume
-                 quit todo].freeze
+                 quit todo tasks].freeze
     # Those of them that a template or a skill may replace. Every other one, and
     # a new one until it is named here, is core: nothing takes its name.
     REPLACEABLE = %w[tree thinking export copy name usage theme fork todo].freeze
