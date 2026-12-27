@@ -1,0 +1,23 @@
+# REQ-HARNESS-1
+default protect-model-overwrites: When a model would replace an unseen or externally changed file → leave it intact and ask for a reread; a unique exact partial edit may preserve unrelated changes with a warning.
+
+# REQ-HARNESS-2
+default scoped-child-instructions: When a trusted project file is first read or changed under a child folder → append its applicable instructions after the result once, refreshing only on content change or committed compaction.
+
+# REQ-HARNESS-3
+default bounded-work-reminders: When a run would end after untested edits or reaches eighty percent of a configured budget → remind it once to verify or disclose the gap and wrap up, without bypassing any stop.
+
+# REQ-SPILL-1
+default bounded-tool-output: When the final text of a tool result exceeds twelve KiB → retain the full sanitized selected output privately and return a bounded preview with a retrievable location, or explain a save failure.
+
+# REQ-COMPACT-1
+default keep-live-work-in-summary: When a turn crosses the window-relative compaction threshold → reuse the running prefix when possible and preserve the entire unfinished task list independently of the generated summary.
+
+# REQ-COMPACT-2
+default continue-only-runnable-work: When compaction succeeds in a session without a persistent goal → continue once for ready queued messages or open unpaused tasks, and otherwise wait without polling.
+
+# REQ-COMPACT-3
+default preserve-session-on-summary-failure: When a summary fails or is cancelled → preserve the conversation and pending state, report the cause and allow the session to reopen without replaying work.
+
+# REQ-FOLLOW-32
+default native-single-copy-tool-journal: When a large unchanged result has already been journaled in the active assistant turn → normal recording and native crash recovery reuse its payload once, preserving ordered output, final metadata and idempotent reopen.
