@@ -1503,7 +1503,9 @@ class ACPTest < Minitest::Test
     with_app(*replies) do |app, server, work, home|
       app.initialize!
       session = app.new_session(work)
-      app.response_to(app.prompt(session, "first question"))
+      pending = app.prompt(session, "first question")
+      app.consent([session, "r1", { "command" => command }])
+      app.response_to(pending)
       app.close
       saved = records(session_files(home).fetch(0))
       sent = server.requests.size
@@ -1622,11 +1624,14 @@ class ACPTest < Minitest::Test
 
   # allium:tlruby-acp-session-continuation
   def test_load_rejects_foreign_paths_prefixes_and_busy_sessions
-    call = tool_reply(["r1", "bash", { "command" => "echo ran >> ran.txt" }])
+    arguments = { "command" => "echo ran >> ran.txt" }
+    call = tool_reply(["r1", "bash", arguments])
     with_app(call, text_reply("done")) do |app, server, work, home|
       app.initialize!
       session = app.new_session(work)
-      app.response_to(app.prompt(session, "go"))
+      pending = app.prompt(session, "go")
+      app.consent([session, "r1", arguments])
+      app.response_to(pending)
       file = session_files(home).fetch(0)
       elsewhere = File.join(File.dirname(work), "elsewhere")
       Dir.mkdir(elsewhere)
