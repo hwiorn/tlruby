@@ -415,6 +415,6 @@ class ArgsTest < Minitest::Test
   def test_version_is_one_line
     out, err, status = FakeLLM.tlruby("http://127.0.0.1:1", "-v")
 
-    assert_equal ["tlruby 0.1.0\n", "", 0], [out, err, status.exitstatus]
+    assert_equal ["tlruby #{TLRuby::VERSION}\n", "", 0], [out, err, status.exitstatus]
   end
 end

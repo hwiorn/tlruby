@@ -513,7 +513,7 @@ class CLITest < Minitest::Test
   end
 
   def test_version_prints_the_name_and_version
-    assert_equal [0, "tlruby 0.1.0\n", ""], run_cli("--version")
+    assert_equal [0, "tlruby #{TLRuby::VERSION}\n", ""], run_cli("--version")
   end
 
   def test_an_argument_error_is_named_and_fails
@@ -524,7 +524,7 @@ class CLITest < Minitest::Test
   def test_the_executable_answers_version
     output, status = Open3.capture2e(File.join(ProjectCopy::ROOT, "exe/tlruby"), "--version")
     assert_predicate status, :success?, output
-    assert_equal "tlruby 0.1.0\n", output
+    assert_equal "tlruby #{TLRuby::VERSION}\n", output
   end
 end
 

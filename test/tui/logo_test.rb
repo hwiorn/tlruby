@@ -631,7 +631,7 @@ class LogoScreenTest < Minitest::Test
       assert stone?(screen.lines), "banner is missing"
       assert screen.lines.any? { |line| line.include?("claude-opus-5-5") }
       assert screen.lines.any? { |line| line.include?("enter send") }, "the keys are not said"
-      refute_includes screen.text, "tlruby 0.1.0 · enter", "the program is named twice"
+      refute_includes screen.text, "tlruby #{TLRuby::VERSION} · enter", "the program is named twice"
       leave(screen)
     end
   end
@@ -647,7 +647,7 @@ class LogoScreenTest < Minitest::Test
         answered(screen, "earlier answer")
 
         refute stone?(screen.lines), "a conversation that goes on shows the banner"
-        assert_includes screen.text, "tlruby 0.1.0 · enter send"
+        assert_includes screen.text, "tlruby #{TLRuby::VERSION} · enter send"
         leave(screen)
       end
     end
@@ -691,7 +691,7 @@ class LogoScreenTest < Minitest::Test
       assert stone?(screen.lines), "banner is missing"
       screen.resize(50, 15)
       screen.wait_until("the one line never came", within: 1.0) do
-        !stone?(screen.lines) && screen.lines.any? { |line| line.start_with?("▀▀▀▀▀ tlruby 0.1.0 ·") }
+        !stone?(screen.lines) && screen.lines.any? { |line| line.start_with?("▀▀▀▀▀ tlruby #{TLRuby::VERSION} ·") }
       end
       screen.resize(80, 24)
       screen.wait_until("the stone never came back", within: 1.0) { stone?(screen.lines) }
@@ -724,7 +724,7 @@ class LogoScreenTest < Minitest::Test
     # the length of the temporary folder in the one that names a file.
     warned({ "motion" => "wild" }, { "tui.editor.fly" => "ctrl+t", "tui.editor.swim" => "ctrl+y" }) do |screen|
       screen.wait_for("using subtle")
-      rows = [screen.row_of("tlruby 0.1.0 ·"), screen.row_of("enter send"), screen.row_of("tui.editor.fly"),
+      rows = [screen.row_of("tlruby #{TLRuby::VERSION} ·"), screen.row_of("enter send"), screen.row_of("tui.editor.fly"),
               screen.row_of("tui.editor.swim"), screen.row_of("using subtle")]
 
       assert rows.all?, "a warning, the keys or the banner left the screen:\n#{screen.text}"

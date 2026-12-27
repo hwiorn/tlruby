@@ -203,7 +203,7 @@ class LauncherTest < Minitest::Test
   end
 
   def test_help_and_version_of_the_gem_entry_need_no_gem
-    assert_equal ["tlruby 0.1.0\n", "", 0], run_as_the_user(without_gems, EXE, "--version")
+    assert_equal ["tlruby 0.2.0\n", "", 0], run_as_the_user(without_gems, EXE, "--version")
     out, err, status = run_as_the_user(without_gems, EXE, "--help")
 
     assert_equal ["", 0], [err, status]
