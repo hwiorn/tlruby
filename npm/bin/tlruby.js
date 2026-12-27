@@ -44,9 +44,8 @@ const AS_GIVEN = { unclear: /\uFFFD/, stood: /(\uFFFD)/ };
 const AS_LISTED = { unclear: LOSSY, stood: /(\\[0-7]{3}|\\[tnr]|[ ?\uFFFD])/ };
 // What a path in a command line can start after.
 const BOUNDARY = /(?:^|[\s=:'"]|-I)$/;
-// Lines of a process list that name no command: a PID alone, and the heading.
-const BARE_PID = /^\s*\d+\s*$/;
-const HEADING = /^\s*PID\s+(?:COMMAND|ARGS)\s*$/;
+// ps axww -o pid= -o args= prints a process number and a nonempty command.
+const PROCESS = /^[ \t]*(\d+)[ \t]+\S/;
 // The longest path that is looked up, and how many paths, and how many texts
 // that may hold one, a cleanup looks into at most.
 const PATH_LIMIT = 4096;
@@ -401,18 +400,25 @@ function commandLines() {
   const listed = spawnSync(ps, ['axww', '-o', 'pid=', '-o', 'args='], {
     env: { ...process.env, LC_ALL: locale }, encoding: 'utf8', timeout: 5000, maxBuffer: 64 * 1024 * 1024,
   });
-  if (listed.error || listed.status !== 0) return null;
+  if (listed.error || listed.status !== 0 || listed.stderr) return null;
   return wholeList(listed.stdout) ? listed.stdout : null;
 }
 
-// A list without an ended last line, with a NUL, with a program whose command is
-// missing or with no command at all has lost programs.
+// A diagnostic on stdout is not a list, even when ps succeeded or reported
+// some processes. Never use a partial observation to retire an installation.
 function wholeList(list) {
   if (!list.endsWith('\n') || list.includes('\0')) return false;
 
-  const lines = list.split('\n');
-  return !lines.some((line) => BARE_PID.test(line))
-    && lines.some((line) => /\S/.test(line) && !HEADING.test(line));
+  const lines = list.slice(0, -1).split('\n');
+  if (lines.every((line) => PROCESS.test(line))) {
+    // The launcher itself cannot have ended before this snapshot.
+    return lines.some((line) => line.match(PROCESS)[1] === String(process.pid));
+  }
+
+  // An arguments-only listing can identify the Rubies of installations by
+  // absolute path. Do not mix it with numbered records or other output.
+  return lines.every((line) => line.startsWith('ruby /') && line.includes('/tlruby/npm/')
+    && INSTALLATION.test(path.basename(line)));
 }
 
 // The mark goes last, so that what an interrupted removal leaves is still known
@@ -619,6 +625,8 @@ function retire(ruby, root, folders) {
     if (running === null) return retired;
 
     const used = namedAmong(running, [...locks.keys()]);
+    if (!PROCESS.test(running) && used.size === 0) return retired;
+
     for (const folder of locks.keys()) {
       if (used.has(folder)) continue;
 

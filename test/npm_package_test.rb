@@ -369,6 +369,36 @@ class NpmPackageTest < Minitest::Test
   end
 
   # allium:runtime-ownership
+  def test_a_diagnostic_instead_of_processes_never_authorizes_removal
+    assert_unusable_process_list_removes_nothing { "process listing unavailable\n" }
+  end
+
+  # allium:runtime-ownership
+  def test_a_diagnostic_mixed_with_valid_processes_never_authorizes_removal
+    assert_unusable_process_list_removes_nothing { "  452 /usr/bin/editor\ntruncated\n  903 /usr/bin/env\n" }
+  end
+
+  # allium:runtime-ownership
+  def test_an_unrecognized_program_under_the_install_root_never_authorizes_removal
+    assert_unusable_process_list_removes_nothing { "ruby /tmp/tlruby/npm/unknown.rb\n" }
+  end
+
+  # allium:runtime-ownership
+  def test_a_well_formed_listing_missing_the_launcher_never_authorizes_removal
+    assert_unusable_process_list_removes_nothing { "  1 /usr/bin/init\n" }
+  end
+
+  # allium:runtime-ownership
+  def test_a_diagnostic_on_the_error_stream_never_authorizes_removal
+    assert_unusable_process_list_removes_nothing(warning: true) { "  1 /usr/bin/init\n" }
+  end
+
+  # allium:runtime-ownership
+  def test_an_incomplete_command_among_processes_never_authorizes_removal
+    assert_unusable_process_list_removes_nothing { "  452 /usr/bin/editor\n   903 \n" }
+  end
+
+  # allium:runtime-ownership
   def test_an_empty_process_list_removes_nothing_while_a_ruby_holds_an_installation
     assert_unusable_process_list_removes_nothing { "\n" }
   end
@@ -585,7 +615,7 @@ class NpmPackageTest < Minitest::Test
 
   # The launcher asks a ps of the test's own, which prints what the block makes
   # of the path of an installation a Ruby holds a file of, and ends with +status+.
-  def assert_unusable_process_list_removes_nothing(status: 0, javascript: "")
+  def assert_unusable_process_list_removes_nothing(status: 0, javascript: "", warning: false)
     env, root, = upgraded
     used, = %w[0.0.1 0.0.2 0.0.9].map { |version| plant(root, installation(version)) }
     before = installations(root)
@@ -593,7 +623,8 @@ class NpmPackageTest < Minitest::Test
     File.binwrite(listing, yield(used))
     asked = File.join(@dir, "asked")
     tools = File.join(@dir, "tools")
-    script(File.join(tools, "ps"), ": > '#{asked}'\ncat '#{listing}'\nexit #{status}")
+    diagnostic = warning ? "echo 'incomplete list' >&2\necho \"  $PPID node\"" : ""
+    script(File.join(tools, "ps"), ": > '#{asked}'\ncat '#{listing}'\n#{diagnostic}\nexit #{status}")
     package = package_with_barrier(NpmPackage.built, "unusable-list", javascript)
     program = <<~RUBY
       file = File.join(ARGV[0], "gems/file")
