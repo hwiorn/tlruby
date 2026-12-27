@@ -3,6 +3,7 @@ module TLRuby
     module Redaction
       USERINFO: Regexp
       QUERY: Regexp
+      SENSITIVE: Regexp
       FIELD: Regexp
       AUTHORIZATION: Regexp
 
