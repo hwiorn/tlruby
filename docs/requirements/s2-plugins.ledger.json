@@ -1,0 +1,857 @@
+{
+  "schema_version": 2,
+  "topic": "Native Ruby plugins, scoped trust and skill selection",
+  "source": "docs/requirements/s2-plugins.allium",
+  "requirements": [
+    {
+      "id": "REQ-FOLLOW-19",
+      "title": "Filter eligible skills with !, +, -, * and ? patterns",
+      "level": "L2",
+      "origin": "agent_assumed",
+      "source_ref": "docs/plans/2026-12-26-tlruby-followups.md#L13",
+      "observation": {
+        "given": "The skills setting lists files or folders and includes skill filters containing !, +, -, * or ?.",
+        "when": "tlruby discovers skills for a profile, applies project trust and loads or refreshes the skill list.",
+        "then": "Valid filters select eligible skills consistently for the list, model metadata and slash invocation. They do not add search roots, bypass trust or enable a disabled skill; ordinary paths still work."
+      },
+      "confirmed_by": "TLRUBY-F09, second requirement in docs/plans/2026-12-26-tlruby-followups.md line 13; existing settings reject all patterns, see SkillSettings::PATTERN. Restrict selectors to already eligible skill sources.",
+      "rows": [
+        {
+          "lens": "input_classes",
+          "closure": {
+            "kind": "test",
+            "ref": "test/skills_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Mix literal roots, a bare wildcard, !old/**, +old/keep, -draft and a single-character ? including a non-ASCII character -> test_skill_patterns_filter_eligible_names_and_relative_paths_in_order"
+            ]
+          }
+        },
+        {
+          "lens": "state_order",
+          "closure": {
+            "kind": "test",
+            "ref": "test/skills_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Later matching rules resolve within their own source; filtering precedes same-name selection and never changes the order of literal roots -> test_skill_patterns_filter_eligible_names_and_relative_paths_in_order",
+              "Refresh the skills window and check the next request and both slash aliases use the refreshed set -> test_the_program_lists_offers_and_runs_only_the_filtered_skills"
+            ]
+          }
+        },
+        {
+          "lens": "dependency_failure",
+          "closure": {
+            "kind": "test",
+            "ref": "test/skills_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Replace the obsolete blanket pattern rejection with invalid-pattern diagnostics while retaining missing file, wrong type, missing description and invalid YAML cases -> test_what_is_left_out_is_named_with_the_reason"
+            ]
+          }
+        },
+        {
+          "lens": "trust_boundary",
+          "closure": {
+            "kind": "test",
+            "ref": "test/skills_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "A refused project, ignored folder, escaped root, off override or hidden skill cannot be force-enabled; no project filter hides a user skill -> test_a_skill_filter_never_admits_an_untrusted_disabled_or_ignored_source"
+            ]
+          }
+        },
+        {
+          "lens": "cost",
+          "closure": {
+            "kind": "test",
+            "ref": "test/skills_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Many overlapping matches over 200 skills yield one entry per real file with metadata only; invocation sees a later body edit -> test_overlapping_skill_filters_do_not_duplicate_files_or_reread_bodies"
+            ]
+          }
+        },
+        {
+          "lens": "observability",
+          "closure": {
+            "kind": "test",
+            "ref": "test/skills_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Name invalid selectors and their reason safely without warning that valid wildcard rules are unsupported -> test_what_is_left_out_is_named_with_the_reason"
+            ]
+          }
+        },
+        {
+          "lens": "reach",
+          "closure": {
+            "kind": "test",
+            "ref": "test/skills_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Start tlruby with profile settings, inspect /skills and the actual model request, then exercise short and qualified invocation in the TUI -> test_the_program_lists_offers_and_runs_only_the_filtered_skills"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "REQ-PLUGIN-1",
+      "title": "Ruby 파일로 만든 플러그인을 적재한다",
+      "level": "L2",
+      "origin": "user_confirmed",
+      "source_ref": "docs/interviews/2026-12-24-tlruby-design.md#Q18",
+      "observation": {
+        "given": "~/.tlruby/plugins에 DSL과 클래스 플러그인이 있다",
+        "when": "tlruby를 시작한다",
+        "then": "두 방식 모두 도구와 훅을 등록한다"
+      },
+      "rows": [
+        {
+          "lens": "input_classes",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/plugins_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "DSL and class files each add a callable tool and a hook -> test_both_ruby_forms_register_tools_and_hooks_on_the_first_request",
+              "A profile mod uses the same context as a plugin -> test_reloading_a_mod_replaces_one_set_of_registrations_at_the_turn_boundary"
+            ]
+          }
+        },
+        {
+          "lens": "state_order",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/plugins_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Only the old hook runs during a turn and only the new hook runs after it -> test_reloading_a_mod_replaces_one_set_of_registrations_at_the_turn_boundary"
+            ]
+          }
+        },
+        {
+          "lens": "dependency_failure",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/plugins_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "A missing service or incompatible contract rolls back registrations without losing the next plugin -> test_a_failed_plugin_leaves_no_tool_or_hook_and_its_neighbour_runs"
+            ]
+          }
+        },
+        {
+          "lens": "trust_boundary",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/plugins_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "A named profile ignores the default home; --no-mods evaluates no external Ruby -> test_the_active_profile_and_no_mods_limit_what_loads",
+              "An excluded tool cannot be advertised or run -> test_acp_and_print_mode_respect_the_chosen_tools_for_plugins"
+            ]
+          }
+        },
+        {
+          "lens": "cost",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/plugins_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Repeated reloads keep one registration and one callback per event -> test_reloading_a_mod_replaces_one_set_of_registrations_at_the_turn_boundary"
+            ]
+          }
+        },
+        {
+          "lens": "observability",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/plugins_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "A failed load names its plugin and source while the other tool answers -> test_a_failed_plugin_leaves_no_tool_or_hook_and_its_neighbour_runs"
+            ]
+          }
+        },
+        {
+          "lens": "reach",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/plugins_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "A real tlruby invocation sends both schemas and returns both tool results -> test_both_ruby_forms_register_tools_and_hooks_on_the_first_request",
+              "The native ACP session and tlruby -p use the same tool selection -> test_acp_and_print_mode_respect_the_chosen_tools_for_plugins"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "REQ-PLUGIN-2",
+      "title": "프로젝트의 플러그인과 훅은 신뢰를 확인한 뒤 실행한다",
+      "level": "L2",
+      "origin": "user_confirmed",
+      "source_ref": "docs/interviews/2026-12-24-tlruby-design.md#훅 작성 방법",
+      "observation": {
+        "given": "남이 만든 프로젝트에 플러그인과 훅이 있다",
+        "when": "그 폴더에서 처음 실행한다",
+        "then": "신뢰를 확인하기 전에는 하나도 실행되지 않고, 내용이 바뀌면 다시 묻는다"
+      },
+      "rows": [
+        {
+          "lens": "input_classes",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/plugins_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "A project Ruby file and a configured shell hook cannot write their load markers before consent -> test_project_code_waits_for_its_own_negative_default_question"
+            ]
+          }
+        },
+        {
+          "lens": "state_order",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/plugins_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Changing a helper, entry or hook during a session retires the previous registration before another call -> test_a_changed_project_file_or_hook_retires_the_old_grant_before_use",
+              "Replacing a file after the prompt opens invalidates the pending answer -> test_a_path_swap_or_a_broken_trust_file_never_executes_the_candidate"
+            ]
+          }
+        },
+        {
+          "lens": "dependency_failure",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/plugins_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "An unreadable or malformed grant file, symlink escape or non-regular input leaves the session usable but no candidate runs -> test_a_path_swap_or_a_broken_trust_file_never_executes_the_candidate"
+            ]
+          }
+        },
+        {
+          "lens": "trust_boundary",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/plugins_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Existing skill trust, parent trust and a different profile or executable kind grant nothing -> test_a_saved_grant_applies_only_to_the_same_profile_root_kind_and_digest",
+              "Fast Enter, Esc and No cannot accept -> test_project_code_waits_for_its_own_negative_default_question",
+              "Missing UI or --no-approve gives no new grant -> test_unapproved_project_code_stays_idle_without_a_question_owner"
+            ]
+          }
+        },
+        {
+          "lens": "cost",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/plugins_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "An unchanged snapshot authorizes only one load without another prompt on restart -> test_a_saved_grant_applies_only_to_the_same_profile_root_kind_and_digest"
+            ]
+          }
+        },
+        {
+          "lens": "observability",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/plugins_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "The new question identifies the altered origin and scope before any new marker appears -> test_a_changed_project_file_or_hook_retires_the_old_grant_before_use"
+            ]
+          }
+        },
+        {
+          "lens": "reach",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/plugins_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Start the real TUI inside a project with a held first request and inspect markers before and after Yes -> test_project_code_waits_for_its_own_negative_default_question",
+              "Start print and native ACP sessions with unresolved inputs and verify no execution -> test_unapproved_project_code_stays_idle_without_a_question_owner"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "REQ-PLUGIN-3",
+      "title": "없어진 플러그인이 있어도 세션이 열린다",
+      "level": "L2",
+      "origin": "user_confirmed",
+      "source_ref": "docs/interviews/2026-12-24-tlruby-design.md#추가 반영",
+      "observation": {
+        "given": "설정이 없는 플러그인을 가리킨다",
+        "when": "tlruby를 시작한다",
+        "then": "경고만 나오고 세션이 열린다"
+      },
+      "rows": [
+        {
+          "lens": "input_classes",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/plugins_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "A configured path that never existed and a removed file give a notice -> test_a_missing_configured_plugin_warns_once_and_the_session_answers",
+              "An unreadable or invalid path gives a distinct reason -> test_an_unreadable_plugin_path_is_reported_without_terminal_controls"
+            ]
+          }
+        },
+        {
+          "lens": "state_order",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/plugins_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Removal at the next reload takes down that plugin's registrations but not its neighbours -> test_a_disappearing_plugin_is_unregistered_while_the_others_stay_live"
+            ]
+          }
+        },
+        {
+          "lens": "dependency_failure",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/plugins_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "A missing optional file does not prevent the first response -> test_a_missing_configured_plugin_warns_once_and_the_session_answers"
+            ]
+          }
+        },
+        {
+          "lens": "trust_boundary",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/plugins_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "A project file with the missing user's basename cannot satisfy the reference -> test_a_missing_user_plugin_is_not_filled_by_a_project_file",
+              "Control bytes in a path never reach the terminal as escapes -> test_an_unreadable_plugin_path_is_reported_without_terminal_controls"
+            ]
+          }
+        },
+        {
+          "lens": "cost",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/plugins_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Duplicate references and subsequent turns produce one warning per missing origin -> test_a_missing_configured_plugin_warns_once_and_the_session_answers"
+            ]
+          }
+        },
+        {
+          "lens": "observability",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/plugins_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "A safe path and the reason are visible without leaking terminal sequences -> test_an_unreadable_plugin_path_is_reported_without_terminal_controls"
+            ]
+          }
+        },
+        {
+          "lens": "reach",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/plugins_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Launch tlruby with real profile settings and send two normal TUI messages despite the warning -> test_a_missing_configured_plugin_warns_once_and_the_session_answers"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "REQ-PLUGIN-4",
+      "title": "외부 명령으로 훅을 쓴다",
+      "level": "L2",
+      "origin": "user_confirmed",
+      "source_ref": "docs/interviews/2026-12-24-tlruby-design.md#Q27",
+      "observation": {
+        "given": "설정에 셸 명령 훅이 있다",
+        "when": "훅 시점이 된다",
+        "then": "JSON 입력을 받아 판정을 돌려주고, 오류와 시간 초과는 통과로 보지 않는다"
+      },
+      "rows": [
+        {
+          "lens": "input_classes",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/command_hooks_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Allow, ask and deny reach the right event with quoted and multiline tool arguments on stdin -> test_the_command_reads_one_json_event_and_returns_only_a_verdict",
+              "Empty, malformed, multiple, oversized and non-verdict replies do not authorize -> test_a_bad_hook_answer_or_exit_cannot_allow_the_tool"
+            ]
+          }
+        },
+        {
+          "lens": "state_order",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/command_hooks_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "A later allow cannot override a denial, a changed argument check or a failed verification -> test_a_hook_cannot_undo_a_denial_or_a_failed_verification"
+            ]
+          }
+        },
+        {
+          "lens": "dependency_failure",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/command_hooks_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Missing executable and nonzero exit even with valid allow output deny the guarded action -> test_a_bad_hook_answer_or_exit_cannot_allow_the_tool",
+              "Timeout and cancellation produce no successful verdict or leftover child -> test_a_timed_out_or_cancelled_command_is_reaped_and_never_allows_the_tool"
+            ]
+          }
+        },
+        {
+          "lens": "trust_boundary",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/command_hooks_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Input remains data, never shell source; a hook cannot register tools or replace arguments -> test_the_command_reads_one_json_event_and_returns_only_a_verdict",
+              "Project settings cannot disable the user's guards -> test_only_the_users_disable_all_hooks_switch_stops_external_hooks"
+            ]
+          }
+        },
+        {
+          "lens": "cost",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/command_hooks_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Time and process-group lifetime are bounded even with an inherited output pipe -> test_a_timed_out_or_cancelled_command_is_reaped_and_never_allows_the_tool",
+              "Bound output before decoding the verdict -> test_a_bad_hook_answer_or_exit_cannot_allow_the_tool"
+            ]
+          }
+        },
+        {
+          "lens": "observability",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/command_hooks_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Startup and /hooks show disabled status; enabled entries give command, source and order -> test_only_the_users_disable_all_hooks_switch_stops_external_hooks",
+              "The failure reason is visible without credentials -> test_a_bad_hook_answer_or_exit_cannot_allow_the_tool"
+            ]
+          }
+        },
+        {
+          "lens": "reach",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/command_hooks_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "A tool call in a real session invokes the configured local process and the side effect follows the verdict -> test_the_command_reads_one_json_event_and_returns_only_a_verdict",
+              "The completion event keeps a failed verifier failed -> test_a_hook_cannot_undo_a_denial_or_a_failed_verification"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "REQ-PLUGIN-5",
+      "title": "플러그인이 새 효과를 추가한다",
+      "level": "L2",
+      "origin": "user_confirmed",
+      "source_ref": "docs/interviews/2026-12-24-tlruby-design.md#Q28",
+      "observation": {
+        "given": "플러그인이 effect를 정의했다",
+        "when": "연결한 상태가 된다",
+        "then": "새 효과가 보이고, 효과가 예외를 내면 정지 표시로 바뀐다"
+      },
+      "rows": [
+        {
+          "lens": "input_classes",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/plugin_effects_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "A named effect and its attachment render in the selected state but not in a neighbour -> test_a_ruby_effect_appears_only_at_its_attached_point_and_state"
+            ]
+          }
+        },
+        {
+          "lens": "state_order",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/plugin_effects_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Unload removes the drawing and restores the previous registration -> test_motion_limits_and_unload_still_belong_to_the_screen",
+              "After the first exception the failed state remains still across redraws -> test_a_raising_effect_leaves_a_still_indicator_and_the_session_running"
+            ]
+          }
+        },
+        {
+          "lens": "dependency_failure",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/plugin_effects_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "A plugin exception leaves an independent effect and keyboard input working -> test_a_raising_effect_leaves_a_still_indicator_and_the_session_running",
+              "Invalid shape and changing cell width trigger a local fallback -> test_invalid_or_slow_drawings_fall_back_without_moving_the_rest_of_the_row"
+            ]
+          }
+        },
+        {
+          "lens": "trust_boundary",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/plugin_effects_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Control sequences and invalid-width graphemes do not overwrite adjacent cells -> test_invalid_or_slow_drawings_fall_back_without_moving_the_rest_of_the_row",
+              "A plugin cannot re-enable animation with motion off -> test_motion_limits_and_unload_still_belong_to_the_screen"
+            ]
+          }
+        },
+        {
+          "lens": "cost",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/plugin_effects_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Over-budget draws lose only their own slot -> test_invalid_or_slow_drawings_fall_back_without_moving_the_rest_of_the_row",
+              "Reduced motion, off and the SSH frame ceiling remain in force -> test_motion_limits_and_unload_still_belong_to_the_screen"
+            ]
+          }
+        },
+        {
+          "lens": "observability",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/plugin_effects_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "The visible indicator stops moving and the error identifies the plugin and point -> test_a_raising_effect_leaves_a_still_indicator_and_the_session_running"
+            ]
+          }
+        },
+        {
+          "lens": "reach",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/plugin_effects_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Boot a temporary Ruby mod in the actual TUI and observe a known marker during its target state -> test_a_ruby_effect_appears_only_at_its_attached_point_and_state"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "REQ-PLUGIN-6",
+      "title": "플러그인의 명령은 플러그인 이름을 붙여 늘 부를 수 있다",
+      "level": "L2",
+      "origin": "user_confirmed",
+      "source_ref": "docs/interviews/2026-12-24-tlruby-design.md#명령-이름",
+      "observation": {
+        "given": "플러그인의 명령이 다른 명령과 이름이 같다",
+        "when": "/플러그인이름:명령을 부른다",
+        "then": "읽은 순서와 관계없이 그 플러그인의 명령이 실행되고, 짧은 이름은 먼저인 쪽이 가지며, 겹쳐도 플러그인을 읽는 데 실패하지 않는다"
+      },
+      "rows": [
+        {
+          "lens": "input_classes",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/command_names_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Two plugins sharing a command both retain their long names, other commands and tools -> test_each_qualified_plugin_name_calls_its_owner_in_either_load_order",
+              "Core, templates, user skills, plugins, replaceable built-ins and shipped skills retain the agreed order -> test_plugin_commands_fit_between_user_skills_and_replaceable_built_ins"
+            ]
+          }
+        },
+        {
+          "lens": "state_order",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/command_names_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Reversing insertion changes only the first same-tier short owner, never a qualified target -> test_each_qualified_plugin_name_calls_its_owner_in_either_load_order",
+              "Reload or unload recomputes the short owner and removes the stale completion -> test_unloading_a_winner_restores_the_previous_command_and_its_completion"
+            ]
+          }
+        },
+        {
+          "lens": "dependency_failure",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/command_names_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "A failed replacement leaves no dangling command or callback -> test_unloading_a_winner_restores_the_previous_command_and_its_completion"
+            ]
+          }
+        },
+        {
+          "lens": "trust_boundary",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/command_names_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Reserved namespace, embedded colon, duplicate identity and control bytes cannot spoof a protected command -> test_a_reserved_or_invalid_plugin_name_never_takes_a_protected_command",
+              "Core names still win directly and in follow-ups -> test_plugin_commands_fit_between_user_skills_and_replaceable_built_ins"
+            ]
+          }
+        },
+        {
+          "lens": "cost",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/command_names_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Repeated reload and completion keep one candidate per live identity without executing its handler -> test_unloading_a_winner_restores_the_previous_command_and_its_completion"
+            ]
+          }
+        },
+        {
+          "lens": "observability",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/command_names_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "The picker shows the displaced long name and source and reports the replacement once -> test_plugin_commands_fit_between_user_skills_and_replaceable_built_ins",
+              "Existing qualified names still agree with their picker entries -> test_every_name_is_listed_and_calls_what_it_says"
+            ]
+          }
+        },
+        {
+          "lens": "reach",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/command_names_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Choose a TUI completion and invoke both qualified commands from the editor in each load order -> test_each_qualified_plugin_name_calls_its_owner_in_either_load_order"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "REQ-SKILL-1",
+      "title": "스킬을 Pi와 같은 형식으로 쓴다",
+      "level": "L2",
+      "origin": "user_confirmed",
+      "source_ref": "docs/interviews/2026-12-24-tlruby-design.md#Q2",
+      "observation": {
+        "given": "SKILL.md가 있다",
+        "when": "관련 작업을 부탁하거나 /skill로 부른다",
+        "then": "설명만 문맥에 있다가 필요할 때 본문을 읽는다"
+      },
+      "rows": [
+        {
+          "lens": "input_classes",
+          "closure": {
+            "kind": "test",
+            "ref": "test/skills_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "A related task offers name, description and location without bodies; a selected read returns only its body -> test_a_related_request_offers_metadata_then_reads_only_the_chosen_skill",
+              "The explicit /skill:late command expands the selected body -> test_the_body_is_read_only_when_the_skill_is_used"
+            ]
+          }
+        },
+        {
+          "lens": "state_order",
+          "closure": {
+            "kind": "test",
+            "ref": "test/skills_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Changing a body after indexing yields the current body at expansion, not the old text -> test_the_body_is_read_only_when_the_skill_is_used"
+            ]
+          }
+        },
+        {
+          "lens": "dependency_failure",
+          "closure": {
+            "kind": "test",
+            "ref": "test/skills_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "A skill unavailable at invocation reports the failing file -> test_a_skill_that_cannot_be_read_when_used_is_an_error_naming_the_file"
+            ]
+          }
+        },
+        {
+          "lens": "trust_boundary",
+          "closure": {
+            "kind": "test",
+            "ref": "test/skills_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "A project without resource trust cannot contribute skills -> test_an_untrusted_projects_skills_are_not_read"
+            ]
+          }
+        },
+        {
+          "lens": "cost",
+          "closure": {
+            "kind": "test",
+            "ref": "test/skills_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Indexing 200 skills stays within the existing 200 ms budget -> test_two_hundred_skills_load_within_200_milliseconds"
+            ]
+          }
+        },
+        {
+          "lens": "observability",
+          "closure": {
+            "kind": "test",
+            "ref": "test/skills_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "A read failure names the selected source rather than silently replacing it -> test_a_skill_that_cannot_be_read_when_used_is_an_error_naming_the_file"
+            ]
+          }
+        },
+        {
+          "lens": "reach",
+          "closure": {
+            "kind": "test",
+            "ref": "test/skills_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Drive tlruby -p with a local model fixture that requests the read tool and inspect successive requests -> test_a_related_request_offers_metadata_then_reads_only_the_chosen_skill"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "REQ-SKILL-2",
+      "title": "프롬프트 템플릿을 명령으로 쓴다",
+      "level": "L2",
+      "origin": "user_confirmed",
+      "source_ref": "docs/interviews/2026-12-24-tlruby-design.md#Q2",
+      "observation": {
+        "given": "Pi 형식의 템플릿이 있다",
+        "when": "/이름과 인자를 입력한다",
+        "then": "인자가 채워진 프롬프트가 전송된다"
+      },
+      "rows": [
+        {
+          "lens": "input_classes",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/tui_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "A Markdown template fills a positional argument -> test_a_prompt_template_is_filled_in_with_its_arguments",
+              "A follow-up expands the right template without replacing a core command -> test_templates_and_skills_are_filled_in_in_a_follow_up_and_built_in_names_win"
+            ]
+          }
+        },
+        {
+          "lens": "state_order",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/tui_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "A queued template is filled only after the interrupted request resumes -> test_a_template_queued_during_a_wait_is_filled_in_once_after_the_resumed_request"
+            ]
+          }
+        },
+        {
+          "lens": "dependency_failure",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/tui_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "A template removed after listing produces a warning and sends only the original quoted line -> test_a_missing_template_warns_and_sends_the_literal_line_only_once"
+            ]
+          }
+        },
+        {
+          "lens": "trust_boundary",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/tui_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Refusing project resource trust preserves the user's template even with a colliding plugin command -> test_an_untrusted_project_template_cannot_shadow_a_user_template"
+            ]
+          }
+        },
+        {
+          "lens": "cost",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/tui_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "The resumed request causes exactly one expansion and no duplicate model send -> test_a_template_queued_during_a_wait_is_filled_in_once_after_the_resumed_request"
+            ]
+          }
+        },
+        {
+          "lens": "observability",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/tui_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "The visible warning identifies the removed source, not a silent replacement -> test_a_missing_template_warns_and_sends_the_literal_line_only_once"
+            ]
+          }
+        },
+        {
+          "lens": "reach",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/tui_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Enter /review main.rb in the TUI and check the actual model request -> test_a_prompt_template_is_filled_in_with_its_arguments",
+              "Use the long form with quoted arguments and a refused project shadow -> test_an_untrusted_project_template_cannot_shadow_a_user_template"
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "contracts": [
+    "docs/requirements/s2-plugins.allium"
+  ]
+}
