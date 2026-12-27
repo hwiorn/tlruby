@@ -85,7 +85,27 @@ module TLRuby
         raise CorruptCheckpoint, "corrupt checkpoint JSON: #{error.message}"
       end
 
+      def self.evaluate_completion(command_passed: nil, hooks: [], verifier: nil)
+        return Verification.new(passed: false, reason: "verification command failed") if command_passed == false
+        hook_results = [] #: Array[Symbol]
+        hooks.each do |hook|
+          begin
+            verdict = hook.call
+            return Verification.new(passed: false, reason: "completion hook vetoed (#{verdict})") if verdict == :fail || verdict == :block
+            return Verification.new(passed: false, reason: "malformed completion hook verdict: #{verdict}") unless verdict == :pass || verdict == :abstain
+            hook_results << verdict
+          rescue StandardError => error
+            return Verification.new(passed: false, reason: "completion hook error: #{error.message}")
+          end
+        end
+        return Verification.new(passed: true, reason: "verification command passed") if command_passed == true
+        return Verification.new(passed: true, reason: "completion hooks passed") if hook_results.include?(:pass)
+        return verifier.call if verifier
+        Verification.new(passed: false, reason: "no independent verification evidence available")
+      end
+
       def initialize(id:, objective:, budget:, children:, checkpoint_path:, worker:, verifier:, max_iterations: 20)
+        raise ArgumentError, "max_iterations must be positive" unless max_iterations.is_a?(Integer) && max_iterations.positive?
         @id = id
         @objective = objective
         @budget = budget
