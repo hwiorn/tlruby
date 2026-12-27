@@ -2,6 +2,8 @@ module TLRuby
   module Tools
     # Pi's find tool.
     class Find
+      include Spill::Source
+
       DEFAULT_LIMIT: Integer
       DESCRIPTION: String
       PARAMETERS: Hash[String, LLM::json]
@@ -26,7 +28,7 @@ module TLRuby
 
       private
 
-      def search: (Hash[String, LLM::json] arguments, _Signal? signal) -> Result
+      def search: (Hash[String, LLM::json] arguments, _Signal? signal, OutputAccumulator? capture) -> Result
       def ignore_case?: (String pattern) -> bool
       def run_fd: (String fd, String root, String pattern, Integer limit, _Signal? signal)
                   { (String path) -> bool } -> void

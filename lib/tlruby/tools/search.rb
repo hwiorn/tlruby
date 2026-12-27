@@ -14,12 +14,17 @@ module TLRuby
         # @dynamic count
         attr_reader :count
 
-        def initialize
+        def initialize(capture = nil)
+          @capture = capture
           @lines = [] #: Array[String]
           @bytes = @count = 0
         end
 
-        def <<(line)
+        def <<(line) = add(line, line)
+
+        def add(line, original)
+          @capture&.append("\n".b) unless @count.zero?
+          @capture&.append(original.b)
           @lines << line if @bytes - 1 <= Truncate::MAX_BYTES
           @bytes += line.bytesize + 1
           @count += 1
@@ -38,7 +43,9 @@ module TLRuby
           end
           notices.concat(after)
           text = notices.empty? ? cut.content : "#{cut.content}\n\n[#{notices.join(". ")}]"
-          Result.text(text, details: details)
+          result = Result.text(text, details: details)
+          result.status = before.join(". ") unless before.empty?
+          result
         end
       end
 

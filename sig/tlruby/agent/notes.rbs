@@ -2,6 +2,16 @@ module TLRuby
   module Agent
     # The one place that decides what tlruby itself says to the model.
     class Notes
+      SOURCE: Regexp
+      @unchecked: bool
+      @reminded: bool
+      @refused: bool
+      @warned: Array[String]
+      def start_run: () -> void
+      def refused: () -> void
+      def observe: (Array[Tools::Result]) -> void
+      def verification: (LLM::AssistantMessage) -> TLRuby::Note?
+      def budget: (Limits, Usage::Tally, Float) -> TLRuby::Note?
       FACTS: String
       WORK: String
       SORT: Array[String]

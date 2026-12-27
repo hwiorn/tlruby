@@ -2,6 +2,8 @@ module TLRuby
   module Tools
     # Pi's bash tool.
     class Bash
+      include Spill::Source
+
       DESCRIPTION: String
       PARAMETERS: Hash[String, LLM::json]
       MAX_TIMEOUT_SECONDS: Float

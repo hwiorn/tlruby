@@ -2,6 +2,8 @@ module TLRuby
   module Tools
     # Pi's read tool: text by lines, and images as attachments.
     class Read
+      include Spill::Source
+
       DESCRIPTION: String
       PARAMETERS: Hash[String, LLM::json]
       CHUNK_BYTES: Integer
@@ -26,12 +28,14 @@ module TLRuby
         @line: String
         @size: Integer
 
-        def initialize: (Integer start, Integer? stop) -> void
+        @capture: OutputAccumulator?
+        def initialize: (Integer start, Integer? stop, ?OutputAccumulator? capture) -> void
         def feed: (String chunk) -> void
         def finish: () -> void
 
         private
 
+        def capture: (OutputAccumulator, String, Integer) -> void
         def chosen?: () -> bool
         def full?: () -> bool
         def count_rest: (String chunk, Integer position) -> Integer
@@ -63,9 +67,10 @@ module TLRuby
 
       private
 
-      def read: (String path, Integer? offset, Integer? limit, _Signal? signal) -> Result
+      def read: (String path, Integer? offset, Integer? limit, _Signal? signal, Integer? byte) -> Result
+      def saved: (String path, Integer? offset, Integer? limit, _Signal? signal, Integer? byte) -> Result
       def image: (String path, String spelling, String type, _Signal? signal) -> Result
-      def page: (String path, String spelling, Integer? offset, Integer? limit, _Signal? signal) -> Result
+      def page: (String path, String spelling, Integer? offset, Integer? limit, _Signal? signal, OutputAccumulator? capture) -> Result
       def scan: (String path, Lines lines, _Signal? signal) -> FileHistory::Revision?
       def note: (String spelling, Integer start, Integer? limit, Lines lines, Truncate::Truncation cut) -> String
     end

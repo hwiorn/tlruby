@@ -119,6 +119,7 @@ module TLRuby
       def stop_at_summary: (listener emit) -> Array[LLM::message]
       def summary_wait: (Tools::_Signal? signal, listener emit) -> (^(Compaction::Result result) -> (Compactor::Context | Symbol))
       def tell_news: (listener emit) -> void
+      def verification: (Tools::_Signal? signal) -> Array[LLM::UserMessage]
       def go_on: (Tools::_Signal? signal) -> Array[LLM::UserMessage]
       def halt_with: (String reason) -> String
       def context: () -> Compactor::Context
@@ -153,7 +154,7 @@ module TLRuby
       def overflow: (LLM::AssistantMessage reply, Tools::_Signal? signal, listener emit) -> (Verdict | Symbol)?
       def recover: (LLM::AssistantMessage reply, Tools::_Signal? signal, listener emit) -> (Verdict | Symbol)?
       def too_long: (LLM::AssistantMessage reply, String why) -> Verdict
-      def add: (LLM::message message, listener emit, ?midway: bool) -> LLM::message
+      def add: (LLM::message message, listener emit, ?midway: bool, ?spool: Tools::OutputAccumulator?) -> LLM::message
       def answer: (Array[LLM::ToolCall] calls, Tools::_Signal? signal, listener emit) -> Array[Tools::Result]
       def save_early: (Array[LLM::ToolCall] calls, Integer index,
                        Array[(Tools::Pipeline::Prepared | Tools::Result)?] finished) -> void

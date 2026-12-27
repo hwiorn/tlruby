@@ -8,7 +8,9 @@ module TLRuby
 
         attr_reader count: Integer
 
-        def initialize: () -> void
+        @capture: OutputAccumulator?
+        def initialize: (?OutputAccumulator? capture) -> void
+        def add: (String line, String original) -> self
         def <<: (String line) -> self
         def result: (Hash[Symbol, untyped] details, ?before: Array[String], ?after: Array[String]) -> Result # untyped: see Result
       end

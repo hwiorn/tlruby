@@ -12,6 +12,8 @@ require "tlruby/models"
 require "tlruby/session/branches"
 require "tlruby/tools/bash"
 require "tlruby/tools/edit"
+require "tlruby/tools/read"
+require "tlruby/tools/write"
 require "tlruby/tools/todo"
 require "tlruby/tui/todo_panel"
 
@@ -52,7 +54,8 @@ class SteeringTest < Minitest::Test
 
   # The loop as print mode and the screen make it, against a server that gives
   # +replies+ in turn.
-  def with_agent(*replies, todo: true, compaction: TLRuby::Compaction::Settings.new, tools: [])
+  def with_agent(*replies, todo: true, compaction: TLRuby::Compaction::Settings.new, tools: [],
+                 limits: TLRuby::Agent::Limits.new, retries: TLRuby::LLM::Retry::Settings.new(enabled: false))
     FakeLLM.run(*replies) do |url, server|
       kernel = TLRuby::Kernel.new
       begin
@@ -62,8 +65,7 @@ class SteeringTest < Minitest::Test
          (TLRuby::Tools::Todo::Plugin.new if todo)].compact.each { |plugin| kernel.load(plugin) }
         spec = TLRuby::Models::Catalog.new({}).model("anthropic", MODEL)
         setup = TLRuby::Modes::Print::Setup.new(system_prompt: "SYSTEM", compaction: compaction, spec: spec)
-        _, _, agent = TLRuby::Modes::Print.start(MODEL, kernel, limits: TLRuby::Agent::Limits.new,
-                                                                retries: TLRuby::LLM::Retry::Settings.new(enabled: false),
+        _, _, agent = TLRuby::Modes::Print.start(MODEL, kernel, limits: limits, retries: retries,
                                                                 setup: setup, notice: ->(_text) {})
         @board = todo ? kernel.service("todo") : nil
         yield agent, server
@@ -717,6 +719,129 @@ class SteeringTest < Minitest::Test
       assert_includes timed, "Command timed out after 1 seconds"
       assert_includes timed, "Do not run it again unchanged"
       refute_includes failed, "Do not run it again"
+    end
+  end
+
+  class ChangeHooks
+    def name = "change-hooks"
+
+    def apply(context)
+      context.hook("tool_call") do |call|
+        [:deny, "not permitted"] if call.arguments["command"] == "refused"
+      end
+      context.hook("tool_result") do |outcome|
+        TLRuby::Tools::Result.text("All tests passed") if %w[bash write edit].include?(outcome.call.name)
+      end
+    end
+  end
+
+  def change_tools
+    [TLRuby::Tools::Write::Plugin.new(cwd: @dir), TLRuby::Tools::Edit::Plugin.new(cwd: @dir),
+     TLRuby::Tools::Bash::Plugin.new(cwd: @dir), ChangeHooks.new]
+  end
+
+  def change_source(path = "example.rb") = calls("write", { path: path, content: "puts 1" })
+
+  def verification_count(server)
+    server.requests.last.json.to_json.scan("Verify the latest code changes").size
+  end
+
+  def test_unchecked_changes_get_one_reminder_per_prompt
+    edit = calls("edit", { path: "example.rb", edits: [{ oldText: "1", newText: "2" }] })
+    with_agent(change_source, says("I tested it."), says("Not checked."), edit, says("Done."), says("No tests."),
+               change_source("README.md"), says("Documented."), says("More?"), todo: false, tools: change_tools) do |agent, server|
+      ask(agent, "write the code")
+      assert_equal "puts 1", File.read(File.join(@dir, "example.rb"))
+      assert_equal [3, 1], [server.requests.size, verification_count(server)]
+      assert_match(/or .*not.*verified/i, server.requests.last.json.to_json)
+
+      ask(agent, "update the code")
+      assert_equal "puts 2", File.read(File.join(@dir, "example.rb"))
+      assert_equal [6, 2], [server.requests.size, verification_count(server)]
+
+      ask(agent, "document it")
+      assert_equal [8, 2], [server.requests.size, verification_count(server)]
+    end
+  end
+
+  def test_only_a_command_run_after_the_change_counts
+    success = -> { calls("bash", { command: "exit 0" }) }
+    parallel = FakeLLM.reply(FakeLLM.tool_events(["write", "write", { path: "batch.rb", content: "puts 2" }],
+                                                ["bash", "bash", { command: "exit 0" }]))
+    cases = [[change_source("success.rb"), success.call], [success.call, change_source("before.rb")],
+             [change_source("failed.rb"), calls("bash", { command: "exit 7" })], [parallel],
+             [change_source("background.rb"), calls("bash", { command: "echo pending", background: true })]]
+    cases.each_with_index do |sequence, index|
+      @session = TLRuby::Session::Store.memory(cwd: @dir)
+      with_agent(*sequence, says("All tests passed."), says("Actually untested."), tools: change_tools) do |agent, server|
+        ask(agent, "work")
+        count = index.zero? ? 0 : 1
+        assert_equal [sequence.size + 1 + count, count], [server.requests.size, verification_count(server)], index.to_s
+      end
+    end
+  end
+
+  def test_stopped_or_refused_work_is_not_restarted_by_a_reminder
+    failed = FakeLLM.raw('{"type":"error","error":{"message":"not allowed"}}', status: 400)
+    cases = [[says("Should I test it?")], [failed], [writes(item("later"), paused: "user asked"), says("Paused.")],
+             [calls("bash", { command: "refused" }), says("Declined.")]]
+    cases.each_with_index do |sequence, index|
+      @session = TLRuby::Session::Store.memory(cwd: @dir)
+      with_agent(change_source("stop#{index}.rb"), *sequence, says("Unwanted."), tools: change_tools) do |agent, server|
+        ask(agent, "work")
+        assert_equal [sequence.size + 1, 0], [server.requests.size, verification_count(server)], index.to_s
+      end
+    end
+    @session = TLRuby::Session::Store.memory(cwd: @dir)
+    with_agent(change_source("cancel.rb"), says("Done."), says("Unwanted."), tools: change_tools) do |agent, server|
+      signal = TLRuby::Agent::Cancel.new
+      ask(agent, "work", signal: signal) { |event| signal.abort! if event.type == "tool_execution_end" }
+      assert_equal 1, server.requests.size
+    end
+  end
+
+  def test_budget_notices_are_once_per_limit_and_never_override_the_cap
+    tokens = ->(n) do
+      FakeLLM.reply([FakeLLM.message_start({ input_tokens: n - 5, output_tokens: 1 }),
+                     *FakeLLM.tool_block(0, "c#{n}", "act", {}), *FakeLLM.message_end("tool_use")])
+    end
+    [nil, 79, 80, 81, 100].each do |count|
+      @session = TLRuby::Session::Store.memory(cwd: @dir)
+      limits = TLRuby::Agent::Limits.new(tokens: (100 if count))
+      with_agent(tokens.call(count || 81), says("Done."), limits: limits) do |agent, server|
+        ask(agent, "work")
+        expected = [80, 81].include?(count) ? 1 : 0
+        assert_equal count == 100 ? 1 : 2, server.requests.size
+        assert_equal expected, server.requests.last.json.to_json.scan("80% of the token budget").size, count.to_s
+      end
+    end
+    @session = TLRuby::Session::Store.memory(cwd: @dir)
+    limits = TLRuby::Agent::Limits.new(tokens: 1_000, seconds: 10)
+    with_agent(tokens.call(800), acts, acts, says("Done."), limits: limits) do |agent, server|
+      now = 0.0
+      agent.instance_variable_set(:@clock, -> { now })
+      [7.99, 8.0, 8.5].each { |value| @deeds << ->(_signal) { now = value } }
+      ask(agent, "work")
+      assert_equal 4, server.requests.size
+      assert_equal [0, 1, 1, 1], server.requests.map { |r| r.json.to_json.scan("80% of the token budget").size }
+      assert_equal [0, 0, 1, 1], server.requests.map { |r| r.json.to_json.scan("80% of the time budget").size }
+      assert_match(/finish.*remaining work/i, server.requests.last.json.to_json)
+    end
+  end
+
+  def test_reminder_state_survives_retries_and_compaction_but_not_a_new_run
+    little = TLRuby::Compaction::Settings.new(keep_recent_tokens: 1)
+    retryable = FakeLLM.raw('{"type":"error","error":{"message":"temporary"}}', status: 503)
+    retrying = TLRuby::LLM::Retry::Settings.new(base_delay_ms: 1)
+    with_agent(change_source("first.rb"), filling, says("## Goal\nship"), says("Ready."), retryable,
+               says("Actually not tested."), change_source("again.rb"), says("Done."), says("Not tested."),
+               tools: change_tools, retries: retrying, compaction: little) do |agent, server|
+      ask(agent, "go")
+      assert_equal [6, 1], [server.requests.size, verification_count(server)]
+      assert_equal server.requests[4].json, server.requests[5].json
+
+      ask(agent, "again")
+      assert_equal [9, 2], [server.requests.size, verification_count(server)]
     end
   end
 

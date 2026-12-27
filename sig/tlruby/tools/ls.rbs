@@ -2,6 +2,8 @@ module TLRuby
   module Tools
     # Pi's ls tool.
     class Ls
+      include Spill::Source
+
       DEFAULT_LIMIT: Integer
       DESCRIPTION: String
       PARAMETERS: Hash[String, LLM::json]
@@ -25,7 +27,7 @@ module TLRuby
 
       private
 
-      def list: (Hash[String, LLM::json] arguments, _Signal? signal) -> Result
+      def list: (Hash[String, LLM::json] arguments, _Signal? signal, OutputAccumulator? capture) -> Result
       def names: (String folder) -> Array[String]
       def entry: (String folder, String name) -> String?
     end

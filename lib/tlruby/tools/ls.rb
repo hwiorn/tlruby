@@ -8,6 +8,8 @@ require_relative "search"
 module TLRuby
   module Tools
     class Ls
+      include Spill::Source
+
       DEFAULT_LIMIT = 500
       DESCRIPTION = "List directory contents. Returns entries sorted alphabetically, with '/' suffix for " \
                     "directories. Includes dotfiles. Output is truncated to #{DEFAULT_LIMIT} entries or " \
@@ -48,17 +50,17 @@ module TLRuby
       def execute(arguments, signal:)
         raise "Operation aborted" if signal&.aborted?
 
-        Files.apart { list(arguments, signal) }
+        Files.apart { capturing(signal) { |capture| list(arguments, signal, capture) } }
       end
 
       private
 
-      def list(arguments, signal)
+      def list(arguments, signal, capture)
         folder, stat = Search.locate(arguments["path"], @cwd)
         raise "Not a directory: #{folder}" unless stat.directory?
 
         limit = Search.limit(arguments["limit"], DEFAULT_LIMIT)
-        found = Search::Listing.new
+        found = Search::Listing.new(capture)
         more = false
         names(folder).each do |name|
           raise "Operation aborted" if signal&.aborted?
