@@ -33,6 +33,25 @@ class McpWindowTest < Minitest::Test
   end
 
   # allium:tlruby-mcp-interactive-status
+  def test_empty_profiles_and_disabled_sessions_do_not_try_to_connect
+    with_screen(home: @home, project: @project) do |screen, llm|
+      open_mcp(screen)
+      screen.wait_for("No MCP servers. Use tlruby mcp add.", "the empty list gave no setup help")
+      close_window(screen)
+      assert_empty llm.requests
+    end
+
+    configure({ "alpha" => { "tools" => [McpServer.tool("echo")] } })
+    with_screen(home: @home, project: @project, args: ["--no-mcp"]) do |screen, llm|
+      ready(screen)
+      ask(screen, "/mcp reconnect alpha")
+      screen.wait_for("MCP is not enabled for this session.", "reconnect ignored --no-mcp")
+      assert_equal 0, starts("alpha")
+      assert_empty llm.requests
+    end
+  end
+
+  # allium:tlruby-mcp-interactive-status
   def test_mcp_lists_problems_first_and_redacts_the_selected_details
     closed = TCPServer.open("127.0.0.1", 0) { |socket| socket.addr[1] }
     failing = "$stderr.puts(#{"token=err-SECRET-5555 #{CONTROLS.join}".inspect}); exit 1"
@@ -278,6 +297,7 @@ class McpWindowTest < Minitest::Test
         screen.wait_gone("→ Yes")
         open_mcp(screen)
         wait_row(screen, "locked", /needs login.*project/i)
+        assert_includes row(screen, "locked"), ".tlruby/mcp.json"
         start_login(screen, "locked")
         screen.wait_until("login did not save a grant") { project.revision || profile.revision }
         refute profile.revision, "project browser login overwrote a profile login"
@@ -345,6 +365,49 @@ class McpWindowTest < Minitest::Test
       answered(screen, "next-answer")
       assert_includes llm.requests.last.json.fetch("tools").map { |item| item["name"] }, "mcp__alpha__shout"
       assert_equal 1, cache_notices(screen)
+    end
+  end
+
+  # allium:tlruby-mcp-interactive-status
+  def test_switches_are_for_this_session_and_do_not_rewrite_profile_defaults
+    configure({ "alpha" => { "tools" => [McpServer.tool("echo")] } })
+    config = File.join(@agent, "mcp.json")
+    doc = JSON.parse(File.read(config))
+    doc.fetch("mcpServers").fetch("alpha")["disabled"] = true
+    original = JSON.generate(doc)
+    File.write(config, original)
+
+    with_screen(says("first-answer"), says("second-answer"), home: @home, project: @project, rows: 40) do |screen, llm|
+      open_mcp(screen)
+      wait_row(screen, "alpha", /disabled/i)
+      assert_includes row(screen, "alpha"), "profile mcp.json"
+      assert_equal 0, starts("alpha")
+      screen.key(:enter)
+      screen.wait_for(/Enable.*session/i, "the scope of the switch is unclear")
+      screen.key(:enter)
+      wait_row(screen, "alpha", /\bconnected\b/i)
+      assert_equal 1, starts("alpha")
+      back_to_servers(screen)
+      close_window(screen)
+      ask(screen, "one")
+      answered(screen, "first-answer")
+      assert_includes llm.requests.first.json.fetch("tools").map { |item| item["name"] }, "mcp__alpha__echo"
+      assert_equal 0, cache_notices(screen)
+
+      open_mcp(screen)
+      wait_row(screen, "alpha", /\bconnected\b/i)
+      screen.key(:enter)
+      screen.wait_for(/Disable.*session/i, "the scope of the switch is unclear")
+      choose(screen, /→ +Disable/i)
+      screen.key(:enter)
+      wait_row(screen, "alpha", /disabled/i)
+      back_to_servers(screen)
+      close_window(screen)
+      ask(screen, "two")
+      answered(screen, "second-answer")
+      refute_includes llm.requests.last.json.fetch("tools").map { |item| item["name"] }, "mcp__alpha__echo"
+      assert_equal 1, cache_notices(screen)
+      assert_equal original, File.read(config)
     end
   end
 

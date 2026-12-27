@@ -53,6 +53,22 @@ class McpCommandsTest < Minitest::Test
   end
 
   # allium:tlruby-mcp-administration
+  def test_help_explains_saved_and_live_changes_without_reading_configuration
+    config = File.join(@agent, "mcp.json")
+    File.write(config, "not valid json")
+    %w[--help -h].each do |flag|
+      out, err, status = tlruby({}, "http://127.0.0.1:9", "mcp", flag)
+      assert status.success?, err
+      assert_includes out, "add <server> -- <program>"
+      assert_includes out, "--url"
+      assert_includes out, "mcp.json"
+      assert_match(/login.*browser/i, out)
+      assert_includes out, "/mcp reconnect <server>"
+    end
+    assert_equal "not valid json", File.read(config)
+  end
+
+  # allium:tlruby-mcp-administration
   def test_add_list_and_remove_change_only_the_chosen_profile
     write_config(@agent, "other" => { "command" => "other-program", "env" => { "TOKEN" => "other-SECRET-5555" } })
     write_config(@work, "keep" => secret_entry)
