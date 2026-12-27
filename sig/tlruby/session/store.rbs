@@ -10,7 +10,8 @@ module TLRuby
       @warnings: Kernel::_Warnings
       @header: record
       @entries: Array[record]
-      @ids: Hash[String, bool]
+      @ids: Hash[String, Integer?]
+      @journal: Journal
       @lock: Lock?
       @written: bool
       @owed: String

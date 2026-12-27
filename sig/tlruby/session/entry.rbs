@@ -21,7 +21,7 @@ module TLRuby
       COMPACTION_SUMMARY: String
 
       def self.timestamp: () -> String
-      def self.new_id: (Hash[String, bool] used) -> String
+      def self.new_id: [A] (Hash[String, A] used) -> String
       def self.line: (record entry) -> String
       def self.parse: (String line) -> record?
       def self.message: (LLM::message said) -> record
@@ -32,7 +32,6 @@ module TLRuby
       def self.context: (Array[record] branch) -> [Array[LLM::message], Integer]
       def self.answered: (Array[LLM::message] messages, Array[record] branch) -> Array[LLM::message]
       def self.unfinished: (Array[LLM::message] messages) -> Array[LLM::ToolCall]
-      def self.saved_results: (Array[record] branch) -> Hash[String, record]
       def self.interrupted:(LLM::ToolCall call, Array[record] branch) -> LLM::ToolResultMessage
       def self.context_entries: (Array[record] branch) -> Array[record]
 

@@ -2,7 +2,9 @@
 
 require "test_helper"
 require "support/approved_operations"
+require "support/images"
 require "support/session_files"
+require "tlruby/session/store"
 
 # The real exe/tlruby is ended at chosen and at random moments, or its disk is
 # made to run out, and then asked to go on.
@@ -335,6 +337,288 @@ class DurabilityTest < Minitest::Test
 
   # What the model was sent of each call, without the mark for the cache.
   def sent_results(server) = tool_results(server.requests.last).map { |block| block.except("cache_control") }
+
+  # REQ-FOLLOW-32. Count the payload itself, not just the number of logical results.
+  def read_image(path, paired: true)
+    image = TestImages.png(512, 512, noise: true)
+    File.binwrite(File.join(@project, "noise.png"), image)
+    File.write(@written, "tiny")
+    calls = [["photo", "read", { path: "noise.png" }]]
+    calls << ["words", "read", { path: "a.txt" }] if paired
+    FakeLLM.run(FakeLLM.reply(FakeLLM.tool_events(*calls)), FakeLLM.reply(FakeLLM.text_events("done"))) do |url, server|
+      out, err, status = run_in_project(url, "-p", "read", "--session", path)
+      assert_equal ["done\n", "", 0], [out, err, status.exitstatus]
+      sent = sent_results(server)
+      assert_equal calls.map(&:first), sent.map { |result| result["tool_use_id"] }
+      picture = sent.first.fetch("content").find { |block| block["type"] == "image" }
+      assert picture.dig("source", "data").unpack1("m0") == image
+    end
+    File.unlink(File.join(@project, "noise.png"), @written)
+    [image].pack("m0")
+  end
+
+  def with_store(path, warnings = StringIO.new)
+    store = TLRuby::Session::Store.open(path, cwd: @project, warnings: warnings)
+    yield store
+  ensure
+    store&.close
+  end
+
+  def assert_read_back(path, payload)
+    warnings = StringIO.new
+    with_store(path, warnings) do |store|
+      results = store.resume.grep(TLRuby::LLM::ToolResultMessage)
+      assert_equal %w[photo words], results.map(&:tool_call_id)
+      assert_equal [false, false], results.map(&:is_error)
+      assert results.first.content.grep(TLRuby::LLM::Image).fetch(0).data == payload
+      assert_includes texts(results).last, "tiny"
+      # Both replay and compaction consume individual entries.
+      result = store.branch.find { |entry| entry.dig("message", "toolCallId") == "photo" }
+      one = TLRuby::Session::Entry.context([result]).first.fetch(0)
+      assert one.content.grep(TLRuby::LLM::Image).fetch(0).data == payload
+      assert_equal result.dig("message", "timestamp"), one.timestamp
+      yield store if block_given?
+    end
+    assert_empty warnings.string
+  end
+
+  def test_a_paired_read_stores_the_image_once_and_reopens_in_call_order
+    single, pair, legacy, copy, page = %w[single.jsonl pair.jsonl legacy.jsonl copy.jsonl page.html].map do |name|
+      File.join(@root, name)
+    end
+    payload = read_image(single, paired: false)
+    assert_equal 1, File.binread(single).split(payload, -1).size - 1
+    assert_empty records(single).select { |entry| entry["customType"] == "tlruby.tool_result" }
+    assert read_image(pair) == payload
+    early = records(pair).select { |entry| entry["customType"] == "tlruby.tool_result" }
+    assert_equal %w[photo words], early.map { |entry| entry.dig("data", "message", "toolCallId") }.sort
+    assert early.any? { |entry| entry.dig("data", "message", "content").any? { |block| block["data"] == payload } }
+    puts "journal: #{payload.bytesize} payload bytes, #{File.size(single)} single, #{File.size(pair)} paired"
+    assert_equal 1, File.binread(pair).split(payload, -1).size - 1
+    assert_operator File.size(pair) - File.size(single), :<, payload.bytesize
+
+    before = File.binread(pair)
+    assert_read_back(pair, payload) do |store|
+      write_session(legacy, store.header, *store.entries)
+      TLRuby::Session::Export.write(TLRuby::Session::Export.snapshot(store), copy)
+    end
+    assert File.binread(pair) == before
+    assert_equal 2, File.binread(legacy).split(payload, -1).size - 1
+    old = File.binread(legacy)
+    assert_read_back(legacy, payload)
+    assert File.binread(legacy) == old
+    source = TLRuby::Session::Export.read(pair, warnings: StringIO.new)
+    TLRuby::Session::Export.write(source, page)
+    assert_equal 1, File.binread(page).split(payload, -1).size - 1
+    forked = TLRuby::Session::Store.fork(pair, cwd: @project, warnings: StringIO.new, folder: @root)
+    begin
+      forked.rename("independent")
+    ensure
+      forked.close
+    end
+    File.unlink(single, pair, legacy)
+    [forked.path, copy].each do |path|
+      assert_equal 1, File.binread(path).split(payload, -1).size - 1
+      assert_read_back(path, payload)
+    end
+  end
+
+  def test_recovering_journaled_results_does_not_copy_the_image_again
+    path = File.join(@root, "stopped.jsonl")
+    payload = read_image(path)
+    entries = records(path)
+    last = entries.rindex { |entry| entry["customType"] == "tlruby.tool_result" }
+    [0, 1].each do |ordered|
+      write_session(path, *entries.take(last + 1 + ordered))
+      before = File.size(path)
+      assert_equal ordered, records(path).count { |entry| entry.dig("message", "role") == "toolResult" }
+      with_store(path) { |store| store.resume }
+      recovered = File.binread(path)
+      assert_operator recovered.bytesize - before, :<, payload.bytesize
+      assert_equal 1, recovered.split(payload, -1).size - 1
+      assert_read_back(path, payload)
+      assert File.binread(path) == recovered
+    end
+  end
+
+  def journal_turn(store, *blocks)
+    calls = %w[same small].map { |id| TLRuby::LLM::ToolCall.new(id: id, name: "read") }
+    store.record(TLRuby::LLM::AssistantMessage.new(model: "m", content: calls, stop_reason: "toolUse"))
+    calls.each { |call| store.tool_started(call) }
+    result = TLRuby::LLM::ToolResultMessage.new(tool_call_id: "same", tool_name: "read", content: blocks, timestamp: 8)
+    small = TLRuby::LLM::ToolResultMessage.new(tool_call_id: "small", tool_name: "read",
+                                               content: [TLRuby::LLM::Text.new("ok")])
+    store.keep_result(small)
+    store.keep_result(result)
+    store.record(block_given? ? yield(result) : result)
+    store.record(small)
+  end
+
+  def test_journal_reuses_only_unchanged_blocks_and_retains_final_metadata_and_masking
+    path, copy = %w[mixed.jsonl masked.jsonl].map { |name| File.join(@root, name) }
+    secret = "fake-value-for-export"
+    text = TLRuby::LLM::Text.new("long text " * 130 + secret)
+    picture = TLRuby::LLM::Image.new(data: "A" * 1500, mime_type: "image/png")
+    old = TLRuby::LLM::Text.new("old " * 330)
+    changed = TLRuby::LLM::Text.new("new " * 330)
+    final = TLRuby::LLM::ToolResultMessage.new(tool_call_id: "same", tool_name: "read", content: [text, picture, changed],
+                                              timestamp: 19, details: { status: "final" }, is_error: true)
+    with_store(path) do |store|
+      journal_turn(store, text, picture, old) { final }
+      assert_equal final.content.map(&:to_h), store.messages[-2].content.map(&:to_h)
+    end
+    raw = File.read(path)
+    [text.text, picture.data, old.text, changed.text].each { |bytes| assert_equal 1, raw.split(bytes, -1).size - 1 }
+    assert_equal "ok", records(path).last.dig("message", "content", 0, "text")
+    with_store(path) do |store|
+      assert_equal final.to_h, store.resume[-2].to_h
+    end
+    details = TLRuby::Session::Details.new(path)
+    details.step until details.done?
+    page, = details.records(details.chain.size - 2, 1)
+    blocks = page.first.dig("message", "content")
+    assert_equal [text.text, "image", changed.text], [blocks[0]["text"], blocks[1]["type"], blocks[2]["text"]]
+    TLRuby::KeyMask::SHARED.add(secret)
+    source = TLRuby::Session::Export.read(path, warnings: StringIO.new)
+    TLRuby::Session::Export.write(source, copy)
+    refute_includes File.read(copy), secret
+    masked = text.text.sub(secret, "[redacted]")
+    assert_equal 1, File.read(copy).split(masked, -1).size - 1
+    with_store(copy) { |store| assert_equal masked, store.resume[-2].content.first.text }
+  end
+
+  def same_id_turns
+    path = File.join(@root, "reused.jsonl")
+    with_store(path) do |store|
+      %w[A B].each do |char|
+        journal_turn(store, TLRuby::LLM::Image.new(data: char * 1500, mime_type: "image/png"))
+      end
+    end
+    path
+  end
+
+  def test_journal_export_keeps_images_with_their_turn_when_call_ids_repeat
+    page = File.join(@root, "reused.html")
+    source = TLRuby::Session::Export.read(same_id_turns, warnings: StringIO.new)
+    TLRuby::Session::Export.write(source, page)
+    assert_equal ["A" * 1500, "B" * 1500], File.read(page).scan(/base64,([AB]+)/).flatten
+  end
+
+  def test_damaged_result_references_cannot_reuse_another_turns_image
+    path = same_id_turns
+    clean = File.binread(path)
+    changes = {
+      missing: ->(ref, *) { ref["entryId"] = "missing" },
+      former_turn: lambda do |ref, _, rows|
+        first = rows.find { |row| row.dig("message", "toolCallId") == "same" }
+        ref.replace(first.dig("message", "content", 0, "tlrubyResult"))
+      end,
+      wrong_call: ->(_, early, *) { early["data"]["message"]["toolCallId"] = "small" },
+      wrong_type: ->(_, early, *) { early["data"]["message"]["content"][0]["type"] = "text" },
+      wrong_index: ->(ref, *) { ref["block"] = -1 },
+      wrong_turn: ->(ref, *) { ref["turnId"] = "other" },
+      non_integer: ->(ref, *) { ref["block"] = 0.0 },
+      wrong_version: ->(ref, *) { ref["version"] = 2 },
+      changed_bytes: ->(_, early, *) { early["data"]["message"]["content"][0]["data"] = "C" * 1500 },
+      chained: ->(_, early, rows) { early["data"]["message"]["content"] = rows[-2]["message"]["content"] },
+      duplicate: ->(_, early, rows) { rows.insert(-2, early.dup) },
+      foreign_branch: ->(_, early, rows) { rows[-2]["parentId"] = early["parentId"] },
+      forward: ->(_, _, rows) { rows[-3], rows[-2] = rows[-2], rows[-3] }
+    }
+    changes.each do |damage, corrupt|
+      rows = clean.lines.map { |line| JSON.parse(line) }
+      ref = rows[-2].dig("message", "content", 0, "tlrubyResult")
+      refute_nil ref, "missing native link"
+      corrupt.call(ref, rows[-3], rows)
+      write_session(path, *rows)
+      before = File.binread(path)
+      warnings = StringIO.new
+      with_store(path, warnings) do |store|
+        results = store.resume.grep(TLRuby::LLM::ToolResultMessage)
+        assert_equal %w[same small same small], results.map(&:tool_call_id), damage.to_s
+        assert_equal "A" * 1500, results.first.content.first.data
+        assert results[-2].is_error, damage.to_s
+        assert_empty results[-2].content.grep(TLRuby::LLM::Image)
+        assert_match(/unavailable/i, texts(results)[-2])
+      end
+      assert_match(/unavailable/i, warnings.string, damage.to_s)
+      assert File.binread(path) == before, damage.to_s
+    end
+  end
+
+  def test_journal_rejects_ambiguous_or_chained_early_results_on_recovery
+    path = same_id_turns
+    clean = File.binread(path)
+    %i[duplicate chained].each do |damage|
+      rows = clean.lines.map { |line| JSON.parse(line) }
+      answer, = rows.pop(2)
+      early = rows.last
+      if damage == :duplicate
+        rows << early.merge("id" => "extra", "parentId" => early["id"])
+      else
+        early["data"]["message"]["content"] = answer["message"]["content"]
+      end
+      write_session(path, *rows)
+      warnings = StringIO.new
+      with_store(path, warnings) do |store|
+        result = store.resume[-2]
+        assert result.is_error, damage.to_s
+        assert_empty result.content.grep(TLRuby::LLM::Image)
+      end
+      assert_match(/not run again/, warnings.string)
+    end
+  end
+
+  def test_journal_keeps_a_result_inline_after_rewind_or_an_early_save_failure
+    path = same_id_turns
+    # The same payload is already on a sibling branch of the same turn.
+    with_store(path) do |store|
+      same = store.messages[-2]
+      store.move_to(store.branch[-3]["parentId"])
+      store.record(same)
+    end
+    assert_equal "B" * 1500, records(path).last.dig("message", "content", 0, "data")
+
+    path = File.join(@root, "full.jsonl")
+    outcome = apart do
+      Signal.trap("XFSZ", "IGNORE")
+      warnings = StringIO.new
+      with_store(path, warnings) do |store|
+        call = TLRuby::LLM::ToolCall.new(id: "a", name: "read")
+        store.record(TLRuby::LLM::AssistantMessage.new(model: "m", content: [call], stop_reason: "toolUse"))
+        result = TLRuby::LLM::ToolResultMessage.new(tool_call_id: "a", tool_name: "read",
+                                                   content: [TLRuby::LLM::Text.new("x" * 1500)])
+        room = Process.getrlimit(:FSIZE).last
+        Process.setrlimit(:FSIZE, RUBY_PLATFORM.include?("darwin") ? 40 : File.size(path) + 40, room)
+        store.keep_result(result)
+        Process.setrlimit(:FSIZE, room, room)
+        store.record(result)
+      end
+      warnings.string
+    end
+    assert_match(/not saved early/, outcome)
+    assert_equal "x" * 1500, records(path).last.dig("message", "content", 0, "text")
+  end
+
+  def test_journal_checks_the_saved_block_not_the_order_of_the_final_json_keys
+    path = same_id_turns
+    entries = records(path)
+    ordered, small = entries.pop(2)
+    original = entries.last.dig("data", "message", "content", 0)
+    ordered["message"]["content"] = [original.to_a.reverse.to_h]
+    write_session(path, *entries)
+    with_store(path) do |store|
+      [ordered, small].each { |entry| store.append(entry.slice("type", "message")) }
+    end
+    assert_equal 1, File.read(path).split(original["data"], -1).size - 1
+    with_store(path) do |store|
+      result = store.resume[-2]
+      refute result.is_error
+      assert_equal original["data"], result.content.first.data
+      result.content.first.data.replace("changed in memory")
+      assert_equal original["data"], store.branch[-3].dig("data", "message", "content", 0, "data")
+    end
+  end
 
   def unkilled_results
     home = File.join(@root, "unkilled")

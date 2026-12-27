@@ -62,8 +62,10 @@ module TLRuby
           @pause = pause
           @parts = [] #: Array[String]
           @edits = {} #: Hash[String, value]
-          @results = {} #: Hash[String, record]
-          @calls = {} #: Hash[String, bool]
+          @results = {} #: Hash[record, record]
+          @results.compare_by_identity
+          @paired = {} #: Hash[record, bool]
+          @paired.compare_by_identity
         end
 
         def render
@@ -117,16 +119,23 @@ module TLRuby
           message.is_a?(Hash) ? entry.merge("message" => message.merge("content" => content)) : entry
         end
 
-        # The results of the calls, to show each under its call.
+        # Providers can reuse call ids. Pair the actual blocks and messages
+        # within a turn, not every occurrence of that id in the conversation.
         def answers(entries)
+          pending = {} #: Hash[String, record]
           entries.each do |one|
             message = one["message"]
             next unless one["type"] == "message" && message.is_a?(Hash)
 
             case message["role"]
-            when "toolResult" then @results[message["toolCallId"]] = message
+            when "toolResult"
+              call = pending.delete(message["toolCallId"]) or next
+              @results[call] = message
+              @paired[message] = true
             when "assistant"
-              blocks(message["content"]).each { |block| @calls[block["id"]] = true if block["type"] == "toolCall" }
+              pending.clear
+              blocks(message["content"]).each { |block| pending[block["id"]] = block if block["type"] == "toolCall" }
+            when "user" then pending.clear
             end
           end
         end
@@ -148,7 +157,7 @@ module TLRuby
           when "user" then user(message["content"])
           when "assistant" then assistant(message)
           when "toolResult"
-            tool(message["toolName"].to_s, nil, message) unless @calls[message["toolCallId"]]
+            tool(message["toolName"].to_s, nil, message) unless @paired[message]
           when "bashExecution" then shell(message)
           when "custom" then custom(message["content"], message["customType"]) unless message["display"] == false
           when "branchSummary", "compactionSummary" then summary("Summary", message["summary"])
@@ -187,7 +196,7 @@ module TLRuby
           when "thinking"
             section("thinking", prose(block["thinking"])) unless block["thinking"].to_s.strip.empty?
           when "text" then section("answer", prose(block["text"])) unless block["text"].to_s.strip.empty?
-          when "toolCall" then tool(block["name"].to_s, block["arguments"], @results[block["id"]])
+          when "toolCall" then tool(block["name"].to_s, block["arguments"], @results[block])
           end
         end
 

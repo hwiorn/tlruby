@@ -24,9 +24,9 @@ module TLRuby
 
         @edits: Hash[String, value]
 
-        @results: Hash[String, record]
+        @results: Hash[record, record]
 
-        @calls: Hash[String, bool]
+        @paired: Hash[record, bool]
 
         def self.render: (record header, String? name, Array[record] entries, pause: ^() -> void) -> String
 

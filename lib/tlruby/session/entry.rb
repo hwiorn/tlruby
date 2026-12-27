@@ -206,8 +206,11 @@ module TLRuby
         content = inputs(said["content"] || [])
         return unless id.is_a?(String) && content
 
+        timestamp, details = said.values_at("timestamp", "details")
         [LLM::ToolResultMessage.new(tool_call_id: id, tool_name: said["toolName"].to_s, content: content,
-                                    is_error: said["isError"] == true)]
+                                    is_error: said["isError"] == true,
+                                    timestamp: timestamp.is_a?(Integer) ? timestamp : LLM.now_ms,
+                                    details: details.is_a?(Hash) ? details.transform_keys(&:to_sym) : {})]
       end
 
       # A command the user ran in Pi with `!`, told as Pi tells it.
@@ -316,18 +319,6 @@ module TLRuby
 
       def self.calls_of(content)
         content.is_a?(Array) ? content.grep(LLM::ToolCall).to_h { |call| [call.id, call] } : {}
-      end
-
-      # The results saved as their calls ended, by call, as the records to write
-      # for them. Only those after the last reply: a provider may use an id again.
-      def self.saved_results(branch)
-        from = branch.rindex do |entry|
-          said = entry["message"]
-          entry["type"] == "message" && said.is_a?(Hash) && said["role"] == "assistant"
-        end
-        saved = marked(branch.drop(from.to_i + 1), TOOL_RESULT, "message")
-        saved.select { |said| said.is_a?(Hash) && said["role"] == "toolResult" && tool_result(said) }
-             .to_h { |said| [said["toolCallId"], { "type" => "message", "message" => said }] }
       end
 
       # The answer for a call that was cut off, saying as much as the file knows.
