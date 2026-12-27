@@ -1,0 +1,29 @@
+module TLRuby
+  module TUI
+    class GraphView
+      SPIN: Array[String]
+
+      class Item < Data
+        attr_reader id: String
+        attr_reader title: String
+        attr_reader state: Symbol
+        attr_reader depends_on: Array[String]
+        def self.new: (id: String, title: String, state: Symbol, depends_on: Array[String]) -> instance
+      end
+
+      class Snapshot < Data
+        attr_reader nodes: Array[Item]
+        attr_reader visible: bool
+        attr_reader paused: bool
+        def self.new: (nodes: Array[Item], visible: bool, paused: bool) -> instance
+      end
+
+      @effects_enabled: bool
+      @period: Float
+
+      def initialize: (?effects_enabled: bool, ?period: Float) -> void
+      def needs_redraw?: (Snapshot snapshot) -> bool
+      def render: (Snapshot snapshot, width: Integer, ?elapsed: Float) -> Array[String]
+    end
+  end
+end

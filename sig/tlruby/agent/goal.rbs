@@ -1,0 +1,71 @@
+module TLRuby
+  module Agent
+    class Goal
+      class CorruptCheckpoint < StandardError
+      end
+
+      class StepResult
+        @summary: String
+        @tokens: Integer
+        attr_reader summary: String
+        attr_reader tokens: Integer
+        def initialize: (summary: String, ?tokens: Integer) -> void
+      end
+
+      class Verification
+        @passed: bool
+        @reason: String
+        @tokens: Integer
+        attr_reader passed: bool
+        attr_reader reason: String
+        attr_reader tokens: Integer
+        def initialize: (passed: bool, reason: String, ?tokens: Integer) -> void
+      end
+
+      class Outcome < Data
+        attr_reader state: Symbol
+        attr_reader iterations: Integer
+        attr_reader reason: String
+        attr_reader spent_tokens: Integer
+        def self.new: (state: Symbol, iterations: Integer, reason: String, spent_tokens: Integer) -> instance
+      end
+
+      class CheckpointSummary < Data
+        attr_reader id: String
+        attr_reader state: Symbol
+        attr_reader completed_iterations: Integer
+        attr_reader spent_tokens: Integer
+        attr_reader last_reason: String?
+        def self.new: (id: String, state: Symbol, completed_iterations: Integer,
+                       spent_tokens: Integer, last_reason: String?) -> instance
+      end
+
+      @id: String
+      @objective: String
+      @budget: Budget
+      @children: Children
+      @checkpoint_path: String
+      @max_iterations: Integer
+      @worker: ^(Integer, String?) -> StepResult
+      @verifier: ^(Integer, StepResult) -> Verification
+
+      attr_reader id: String
+      attr_reader objective: String
+      attr_reader budget: Budget
+
+      def self.child_verifier: (children: Children, parent_session_id: String, generation: Integer,
+                                model: String, runner: ^(Children::Ticket) -> Children::Outcome) -> ^(Integer, StepResult) -> Verification
+      def self.inspect_checkpoint: (String path) -> CheckpointSummary
+
+      def initialize: (id: String, objective: String, budget: Budget, children: Children,
+                       checkpoint_path: String, worker: ^(Integer, String?) -> StepResult,
+                       verifier: ^(Integer, StepResult) -> Verification, ?max_iterations: Integer) -> void
+      def run: (?signal: (^() -> bool)?, ?start_iteration: Integer, ?initial_feedback: String?) -> Outcome
+      def resume: (?confirmed: bool, ?unattended: bool, ?signal: (^() -> bool)?) -> Outcome
+
+      private
+
+      def write_checkpoint: (state: Symbol, iteration: Integer, reason: String) -> void
+    end
+  end
+end

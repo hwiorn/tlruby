@@ -1,0 +1,53 @@
+module TLRuby
+  module Todo
+    class Graph
+      class InvalidGraph < StandardError
+      end
+
+      class Node
+        @id: String
+        @title: String
+        @depends_on: Array[String]
+        @verify: String?
+        attr_reader id: String
+        attr_reader title: String
+        attr_reader depends_on: Array[String]
+        attr_reader verify: String?
+        def initialize: (id: String, title: String, ?depends_on: Array[String], ?verify: String?) -> void
+      end
+
+      class RunResult < Data
+        attr_reader state: Symbol
+        attr_reader statuses: Hash[String, Symbol]
+        def self.new: (state: Symbol, statuses: Hash[String, Symbol]) -> instance
+      end
+
+      @budget: Agent::Budget
+      @children: Agent::Children
+      @parent_session_id: String
+      @generation: Integer
+      @lock: Thread::Mutex
+      @nodes: Hash[String, Node]
+      @order: Array[String]
+      @statuses: Hash[String, Symbol]
+      @incarnations: Hash[String, Integer]
+      @turn: Integer
+
+      def self.validate: (Array[Node] nodes) -> void
+      def self.visit_node: (String id, Hash[String, Node] by_id, Hash[String, Integer] color) -> void
+
+      def initialize: (budget: Agent::Budget, children: Agent::Children, parent_session_id: String,
+                       generation: Integer, nodes: Array[Node]) -> void
+      def status_of: (String id) -> Symbol?
+      def incarnation_of: (String id) -> Integer
+      def replan: (Array[Node] candidate_nodes) -> Array[String]
+      def run: (worker: ^(Node, Agent::Children::Ticket) -> Agent::Children::Outcome,
+                verifier: ^(Node, Agent::Children::Outcome) -> bool) -> RunResult
+
+      private
+
+      def ready_nodes: () -> Array[Node]
+      def transitive_dependents: (Array[String] seeds, Hash[String, Node] old_map, Hash[String, Node] new_map) -> Array[String]
+    end
+  end
+end

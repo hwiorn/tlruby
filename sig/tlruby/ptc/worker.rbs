@@ -1,0 +1,17 @@
+module TLRuby
+  module PTC
+    module Worker
+      class Sandbox
+        @read_io: IO
+        @write_io: IO
+        @seq: Integer
+
+        def initialize: (IO read_io, IO write_io) -> void
+        def call_tool: (String name, ?Hash[String, LLM::json] arguments) -> LLM::json
+        def run_code: (String code) -> LLM::json
+      end
+
+      def self.main: () -> void
+    end
+  end
+end

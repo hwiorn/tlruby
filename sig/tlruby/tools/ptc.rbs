@@ -1,0 +1,17 @@
+module TLRuby
+  module Tools
+    class Ptc
+      DESCRIPTION: String
+      PARAMETERS: Hash[String, LLM::json]
+
+      @runner: PTC::Runner
+      @enabled: bool
+
+      def initialize: (runner: PTC::Runner, ?enabled: bool) -> void
+      def name: () -> String
+      def description: () -> String
+      def parameters: () -> Hash[String, LLM::json]
+      def execute: (Hash[String, LLM::json] arguments, signal: _Signal?) -> Result
+    end
+  end
+end

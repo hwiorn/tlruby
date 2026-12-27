@@ -1,0 +1,28 @@
+module TLRuby
+  module PTC
+    class Runner
+      WORKER_PATH: String
+      FORBIDDEN_TOOLS: Array[String]
+
+      class Result < Data
+        attr_reader success: bool
+        attr_reader value: LLM::json
+        attr_reader error: String?
+        def self.new: (success: bool, value: LLM::json, error: String?) -> instance
+        def success?: () -> bool
+      end
+
+      @budget: Agent::Budget
+      @broker: ^(String, Hash[String, LLM::json]) -> LLM::json
+      @timeout: Float
+
+      def initialize: (budget: Agent::Budget, broker: ^(String, Hash[String, LLM::json]) -> LLM::json,
+                       ?timeout: Float) -> void
+      def run: (String code, ?signal: Tools::_Signal?) -> Result
+
+      private
+
+      def reap: (Integer? pid) -> void
+    end
+  end
+end
