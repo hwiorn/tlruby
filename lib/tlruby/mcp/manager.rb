@@ -140,9 +140,10 @@ module TLRuby
         end
         return false if next_catalog == @offered
 
+        previous = visible_tools
         @offered = next_catalog
         publish
-        true
+        previous != visible_tools
       end
 
       def call(owner, short, spec, args, signal)
@@ -254,6 +255,17 @@ module TLRuby
         @idle[server] = Status.new(server, previous.source, state, [], nil, previous.http)
         stage(server)
         true
+      end
+
+      # Only a change to what reaches the model invalidates its prompt cache.
+      # Registration handles name collisions; the active selection handles flags.
+      def visible_tools
+        selected = @names.to_h { |item| [item, true] }
+        @kernel.tools.grep(Tool).filter_map do |tool|
+          next unless selected.key?(tool.name)
+
+          [tool.name, tool.description, tool.parameters] #: [String, String, definition]
+        end
       end
 
       def publish
