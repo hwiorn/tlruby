@@ -11,8 +11,9 @@ module TLRuby
 
       def self.capture: () -> OutputAccumulator
       def self.text: (Array[LLM::input]) -> String
-      def self.bound: (Result, ?_Signal?) -> Result
-      def self.preview: (String, OutputAccumulator?, String?, Hash[Symbol, untyped]) -> String # untyped: Result details
+      def self.attach: (Result, Array[String]) -> Result
+      def self.bound: (Result, ?_Signal?, ?edges: bool) -> Result
+      def self.preview: (String, OutputAccumulator?, String?, Hash[Symbol, untyped], bool) -> String # untyped: Result details
       def self.clipped: (String, Integer) -> String
       def self.transformed: (LLM::ToolResultMessage, LLM::ToolResultMessage, OutputAccumulator?) -> LLM::ToolResultMessage
     end

@@ -29,6 +29,9 @@ module TLRuby
       # @dynamic content, details, is_error
       attr_reader :content, :details, :is_error
 
+      # Hooks see the public payload, never proof of a read or capture.
+      def visible = Result.new(content, details: details, is_error: is_error)
+
       def self.text(text, details: {}, is_error: false)
         new([LLM::Text.new(text)], details: details, is_error: is_error)
       end
@@ -258,6 +261,7 @@ module TLRuby
         @asker = asker
         @reporter = reporter
         @events = events
+        @model_outputs = false
         @files = FileQueue.new
         @policy = policy
       end
@@ -277,15 +281,20 @@ module TLRuby
         @shown&.clear
       end
 
+      # Standalone shell and search clients retain their interactive displays.
+      def start_outputs
+        @model_outputs = true
+      end
+
       def start_files
+        start_outputs
         @shown = {} #: Hash[String, String]
         history = @history = FileHistory.new
-        tools.each do |entry|
-          tool = entry #: Object
-          tool.capture_output = true if tool.is_a?(Spill::Source)
-          tool.history = history if defined?(Read) && tool.is_a?(Read)
-          tool.history = history if defined?(Write) && tool.is_a?(Write)
-          tool.history = history if defined?(Edit) && tool.is_a?(Edit)
+        tools.each do |tool|
+          case tool
+          when (Read if defined?(Read)), (Write if defined?(Write)), (Edit if defined?(Edit))
+            tool.history = history
+          end
         end
       end
 
@@ -341,6 +350,9 @@ module TLRuby
           next refusal("Operation aborted") if signal&.aborted?
           next refusal(Policy::CHANGED) unless held?(prepared)
 
+          case (tool = prepared.tool)
+          when Spill::Source then tool.capture_output = true if @model_outputs
+          end
           original = run(prepared, signal, &on_update)
           work = original.work
           output = original.spool
@@ -359,6 +371,8 @@ module TLRuby
           result.spool&.discard
           sent.work = result.work
         end
+        return sent if !@model_outputs && trusted?(prepared.tool)
+
         Spill.bound(sent, signal)
       end
 
@@ -452,11 +466,24 @@ module TLRuby
         [arguments, questions]
       end
 
+      # A plugin may use a built-in name. Only the native implementation can
+      # issue a receipt, and wrappers cannot forward a discarded capture.
+      def trusted?(tool)
+        native = [(Read if defined?(Read)), (Write if defined?(Write)), (Edit if defined?(Edit)),
+                  (Bash if defined?(Bash)), (Grep if defined?(Grep)), (Find if defined?(Find)), (Ls if defined?(Ls))]
+        native.compact.any? { |kind| kind === tool }
+      end
+
       def run(prepared, signal)
         running = true
+        actual = nil #: Result?
+        visible = nil #: Result?
+        shown = nil #: String?
+        accepted = false
+        native = trusted?(prepared.tool)
         @registry.hooks("tool_execute").each { |hook| hook.call(prepared.call) }
         answer = @events.around_tool(prepared.call, prepared.arguments) do
-          traced("tool.execute", prepared.tool, prepared.arguments) do
+          actual = traced("tool.execute", prepared.tool, prepared.arguments) do
             as_running(prepared.call, signal) do
               tool = prepared.tool
               if @tasks && defined?(Bash) && Bash === tool
@@ -470,13 +497,26 @@ module TLRuby
               end
             end
           end
+          next actual unless native && actual.is_a?(Result)
+
+          shown = Spill.text(actual.content) if actual.spool
+          visible = actual.visible
         end
         # A plugin's tool may break its contract, which must not end the run.
-        answer.respond_to?(:is_error) ? answer : refusal("Tool #{prepared.call.name} returned no result")
+        return refusal("Tool #{prepared.call.name} returned no result") unless answer.is_a?(Result)
+        if actual && answer.equal?(visible) && (!shown || shown == Spill.text(answer.content))
+          accepted = true
+          return actual
+        end
+
+        clean = Result.new(answer.content, details: answer.details, is_error: answer.is_error)
+        clean.work = actual&.work if native
+        clean
       rescue StandardError, ScriptError, SystemStackError => error
         refusal(error.message)
       ensure
         running = false
+        actual.spool&.discard if native && actual.is_a?(Result) && !accepted
       end
 
       # Tells the policy which call a question from inside the tool belongs to.
@@ -488,12 +528,13 @@ module TLRuby
       # What the hooks changed is rid of keys, as the output of a command is.
       def review(prepared, result)
         call = prepared.call
-        reviewed = @registry.hooks("tool_result").reduce(result) do |current, hook|
+        public_result = result.visible
+        reviewed = @registry.hooks("tool_result").reduce(public_result) do |current, hook|
           replacement = hook.call(Outcome.new(call: call, result: current))
           replacement.is_a?(Result) ? replacement : current
         end
         final = @events.tool_result(call, prepared.arguments, reviewed)
-        return final if final.equal?(result)
+        return result if final.equal?(public_result)
 
         Result.new(PiHooks::Values.masked(final.content), details: final.details, is_error: final.is_error)
       rescue StandardError, ScriptError, SystemStackError => error
@@ -518,7 +559,8 @@ module TLRuby
       end
 
       def refusal(text)
-        Spill.bound(Result.text(text.empty? ? BLOCKED : Hooks.masked(text), is_error: true))
+        result = Result.text(text.empty? ? BLOCKED : Hooks.masked(text), is_error: true)
+        @model_outputs ? Spill.bound(result) : result
       end
     end
   end

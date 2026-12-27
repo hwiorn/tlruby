@@ -17,11 +17,15 @@ module TLRuby
       # How much of the end is kept: enough to cut the shown part from.
       ROLLING_BYTES = Truncate::MAX_BYTES * 2
 
+      # @dynamic head
+      attr_reader :head
+
       # @dynamic path, error, last_line_bytes
       attr_reader :path, :error, :last_line_bytes
 
       def initialize(dir:, prefix:, mask: KeyMask::SHARED, threshold: nil)
         @threshold = threshold
+        @head = "".b if threshold
         @dir = dir
         @prefix = prefix
         @mask = mask.stream
@@ -55,6 +59,26 @@ module TLRuby
 
         open_file
         close
+      end
+
+      # A late child instruction can share the capture already journaled for
+      # this call. Recheck the opened file, not merely the name in metadata.
+      def append_notes(text)
+        path = @path
+        return unless path && available?
+
+        File.open(path, File::WRONLY | File::APPEND | File::NOFOLLOW | File::NONBLOCK) do |file|
+          stat = file.stat
+          return unless [stat.dev, stat.ino] == @identity && available?
+
+          @file = file
+          append(text.b)
+          finish
+        end
+      rescue SystemCallError => error
+        give_up(error, "append")
+      ensure
+        @file = nil
       end
 
       def available?
@@ -110,6 +134,10 @@ module TLRuby
       end
 
       def take(bytes)
+        head = @head
+        if head && head.bytesize < @threshold.to_i
+          head << bytes.byteslice(0, @threshold.to_i - head.bytesize).to_s
+        end
         @raw_bytes += bytes.bytesize
         read = @pending.empty? ? bytes : @pending + bytes
         cut = whole_length(read)

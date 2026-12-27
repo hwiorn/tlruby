@@ -15,6 +15,7 @@ module TLRuby
 
       # +details+ is untyped for the reason given at its reader.
       def initialize: (Array[LLM::input] content, ?details: Hash[Symbol, untyped], ?is_error: bool) -> void
+      def visible: () -> Result
       def self.text: (String text, ?details: Hash[Symbol, untyped], ?is_error: bool) -> Result # untyped: see details
     end
 
@@ -131,6 +132,8 @@ module TLRuby
       @shown: Hash[String, String]
       attr_reader history: FileHistory?
       attr_writer resources: CLI::Resources
+      @model_outputs: bool
+      def start_outputs: () -> void
       def start_files: () -> void
       def child_notes: (Result) -> String?
       def forget_notes: () -> void
@@ -150,6 +153,7 @@ module TLRuby
       def prepared_call: (_Runnable tool, LLM::ToolCall call) -> LLM::ToolCall
       def ask: (Array[String] questions, LLM::ToolCall call, _Signal? signal) -> Result?
       def gate: (LLM::ToolCall call, Hash[String, LLM::json] arguments) -> ([Hash[String, LLM::json], Array[String]] | Result)
+      def trusted?: (_Runnable tool) -> bool
       def run: (Prepared prepared, _Signal? signal) ?{ (Result partial) -> void } -> Result
       def as_running: [T] (LLM::ToolCall call, _Signal? signal) { () -> T } -> T
       def review: (Prepared prepared, Result result) -> Result
