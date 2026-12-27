@@ -2,6 +2,7 @@
 
 require "test_helper"
 require "support/acp_app"
+require "support/approved_operations"
 require "support/homes"
 require "support/tui_session"
 
@@ -9,6 +10,7 @@ require "support/tui_session"
 # Plugin files take two forms: a block given to TLRuby.plugin, and a class named
 # after its file that has `name` and `apply(context)`.
 class PluginsTest < Minitest::Test
+  include ApprovedOperations
   include Homes
   include TUISession
 
@@ -21,6 +23,8 @@ class PluginsTest < Minitest::Test
 
   # allium:ruby-plugins-at-boot
   def test_both_ruby_forms_register_tools_and_hooks_on_the_first_request
+    approve_operation(@home, @cwd, "block_tool", {})
+    approve_operation(@home, @cwd, "class_tool", {})
     put(".tlruby/plugins/from_block.rb", block_plugin("from_block", tool("block_tool") + hook("block")))
     put(".tlruby/plugins/from_class.rb", class_plugin("FromClass", "from_class", tool("class_tool") + hook("class")))
 
@@ -38,6 +42,7 @@ class PluginsTest < Minitest::Test
 
   # allium:ruby-plugins-at-boot
   def test_reloading_a_mod_replaces_one_set_of_registrations_at_the_turn_boundary
+    approve_operation(@home, @cwd, "stamp", {})
     mod = ".tlruby/agent/mods/stamp/mod.rb"
     version = ->(tag) { class_plugin("Stamp", "stamp", tool("stamp", says: "stamp #{tag}") + hook(tag)) }
     put(mod, version.call("old"))
@@ -62,6 +67,7 @@ class PluginsTest < Minitest::Test
 
   # allium:ruby-plugins-at-boot
   def test_a_failed_plugin_leaves_no_tool_or_hook_and_its_neighbour_runs
+    approve_operation(@home, @cwd, "good_tool", {})
     missing = "#{tool("ghost_tool")}#{hook("ghost")}    context.inject(\"no such service\")\n"
     incompatible = "#{tool("stale_tool")}#{hook("stale")}" \
                    "    context.screen.replace(:input_box, version: 99, with: Object.new)\n"
@@ -105,6 +111,7 @@ class PluginsTest < Minitest::Test
 
   # allium:ruby-plugins-at-boot
   def test_acp_and_print_mode_respect_the_chosen_tools_for_plugins
+    approve_operation(@home, @cwd, "kept_tool", {})
     put(".tlruby/plugins/pair.rb",
         class_plugin("Pair", "pair", tool("kept_tool", mark: "kept") + tool("barred_tool", mark: "barred")))
     replies = [calls(["a", "kept_tool", {}], ["b", "barred_tool", {}]), says("done")]
@@ -200,6 +207,7 @@ class PluginsTest < Minitest::Test
 
   # allium:missing-plugin-notice
   def test_a_disappearing_plugin_is_unregistered_while_the_others_stay_live
+    approve_operation(@home, @cwd, "staying_tool", {})
     leaving = put(".tlruby/plugins/leaving.rb",
                   class_plugin("Leaving", "leaving", tool("leaving_tool") + hook("leaving")))
     put(".tlruby/plugins/staying.rb", class_plugin("Staying", "staying", tool("staying_tool") + hook("staying")))
@@ -234,6 +242,14 @@ class PluginsTest < Minitest::Test
   end
 
   private
+
+  # These fixture tools receive empty arguments unchanged and report no changed path.
+  def final_operation(project, name, arguments)
+    fixtures = %w[block_tool class_tool stamp good_tool kept_tool staying_tool]
+    return [arguments, nil] if fixtures.include?(name) && arguments == {}
+
+    super
+  end
 
   def marker(name = "loaded") = File.join(@home, name)
 
