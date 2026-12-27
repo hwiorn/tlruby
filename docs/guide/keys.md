@@ -71,6 +71,7 @@ presses of Esc can arrive as one, and Esc and the next key as Alt with that key.
 | `app.session.delete` | `ctrl+d` | Delete a session, in the list of sessions |
 | `app.session.deleteNoninvasive` | `ctrl+backspace` | The same, while nothing is searched |
 | `app.todo.toggle` | `alt+t` | Show or hide the to-do list |
+| `app.children.list` | `alt+a` | Open the subagents list (filtered /tasks) |
 | `tui.input.submit` | `enter` | Send |
 | `tui.input.newLine` | `shift+enter` `ctrl+j` | New line |
 | `tui.input.tab` | `tab` | Complete a command |

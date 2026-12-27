@@ -1088,7 +1088,8 @@ module TLRuby
           result = execute(prepared, signal) { |partial| reports << [index, nil, partial] }
           [result, Process.clock_gettime(Process::CLOCK_MONOTONIC, :millisecond) - started]
         end
-        result, duration = prepared.changed_path ? work.call : readers.acquire(&work)
+        direct = prepared.changed_path || prepared.call.name == "subagent"
+        result, duration = direct ? work.call : readers.acquire(&work)
         reports << [index, result, nil, duration]
       end
 

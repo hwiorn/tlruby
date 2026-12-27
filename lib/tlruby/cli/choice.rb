@@ -186,7 +186,8 @@ module TLRuby
         chosen = Config.choose_tools(@args.tools, chosen, available)
         excluded = @args.exclude_tools.to_a
         excluded += ["todo"] unless todo.tool
-        chosen.reject { |name| excluded.any? { |pattern| File.fnmatch(pattern, name) } }
+        selected = chosen.reject { |name| excluded.any? { |pattern| File.fnmatch(pattern, name) } }
+        selected.include?("bash") ? selected : selected - ["ptc"]
       end
 
       # Avoid starting a command just to discover a catalog the session

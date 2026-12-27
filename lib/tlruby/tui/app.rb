@@ -920,6 +920,7 @@ module TLRuby
         when "app.history.search" then open_history
         when "app.clipboard.pasteImage" then paste_clipboard
         when "app.todo.toggle" then toggle_todo
+        when "app.children.list" then open_tasks(filter: :children)
         when "app.help.show" then show_hotkeys
         when "app.model.select" then attempt { open_models("") }
         when "app.model.cycleForward" then cycle_model(1)

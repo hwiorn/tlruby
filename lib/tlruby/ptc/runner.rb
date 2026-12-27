@@ -12,6 +12,7 @@ module TLRuby
     class Runner
       WORKER_PATH = File.expand_path("worker.rb", __dir__)
       FORBIDDEN_TOOLS = %w[ptc].freeze
+      STRIPPED_ENV = %w[ANTHROPIC_API_KEY OPENAI_API_KEY GEMINI_API_KEY OPENROUTER_API_KEY DEEPSEEK_API_KEY MISTRAL_API_KEY XAI_API_KEY TLRUBY_API_KEY].freeze
 
       Result = Data.define(:success, :value, :error) do
         # @implements Result
@@ -31,7 +32,9 @@ module TLRuby
         child_r, parent_w = IO.pipe
         pid = nil #: Integer?
         begin
+          clean_env = STRIPPED_ENV.to_h { |k| [k, nil] } #: Hash[String, String?]
           pid = ::Kernel.spawn(
+            clean_env,
             RbConfig.ruby, WORKER_PATH,
             pgroup: true,
             in: child_r,

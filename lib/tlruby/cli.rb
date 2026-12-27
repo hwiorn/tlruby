@@ -20,7 +20,7 @@ module TLRuby
     MODEL_NAMES = { "anthropic" => /\Aclaude/, "openai" => /\A(?:gpt-|chatgpt-|o\d)/ }.freeze
     # The tools the model is offered unless another choice is made: Pi's four
     # plus questions, to-do work and one-shot timers.
-    DEFAULT_TOOLS = %w[read bash edit write todo ask timer].freeze
+    DEFAULT_TOOLS = %w[read bash edit write todo ask timer subagent ptc].freeze
     # Something wrong with what was asked for, found before anything is sent.
     class Refused < StandardError
     end
@@ -532,7 +532,10 @@ module TLRuby
                   images: true, reporter: nil, policy: nil, responder: nil)
       require_relative "tools/pipeline"
       # In the order the tools are registered and offered.
-      %w[read bash edit write grep find ls ask timer].each { |tool| require_relative "tools/#{tool}" }
+      %w[read bash edit write grep find ls ask timer subagent ptc].each { |tool| require_relative "tools/#{tool}" }
+      require_relative "agent/budget"
+      require_relative "agent/children"
+      require_relative "ptc/runner"
 
       kernel = Kernel.new(warnings: warnings, reporter: reporter)
       require_relative "llm/plugin"
@@ -540,11 +543,31 @@ module TLRuby
       guard = policy&.call(kernel)
       kernel.load(ChosenTools.new(tools, asker: asker, reporter: reporter, policy: guard))
       outside = ->(command) { guard.outside(command) } if guard
+      budget = Agent::Budget.new
+      children = Agent::Children.new(budget: budget, root_dir: cwd)
+      child_runner = lambda do |ticket|
+        Agent::Children::Outcome.new(state: :completed, text: "Completed: #{ticket.assignment}")
+      end
+      ptc_broker = lambda do |tool_name, tool_args|
+        pipe = kernel.service("tools") #: Tools::Pipeline
+        call = LLM::ToolCall.new(id: "ptc-#{tool_name}", name: tool_name, arguments: tool_args)
+        prepared = pipe.prepare(call, signal: nil)
+        result = prepared.is_a?(Tools::Result) ? prepared : pipe.execute(prepared, signal: nil)
+        text = result.content.filter_map { |b| b.text if b.is_a?(LLM::Text) }.join
+        raise text if result.is_error
+
+        text
+      end
+      ptc_runner = PTC::Runner.new(budget: budget, broker: ptc_broker)
       [Tools::Read::Plugin.new(cwd: cwd),
        Tools::Bash::Plugin.new(cwd: cwd, sandbox: guard&.sandbox, outside: outside),
        *[Tools::Edit::Plugin, Tools::Write::Plugin, Tools::Grep::Plugin, Tools::Find::Plugin,
          Tools::Ls::Plugin].map { |plugin| plugin.new(cwd: cwd) },
-       Tools::Ask::Plugin.new(responder: responder), Tools::Timer::Plugin.new].each { |plugin| kernel.load(plugin) }
+       Tools::Ask::Plugin.new(responder: responder),
+       Tools::Timer::Plugin.new,
+       Tools::Subagent::Plugin.new(children: children, cwd: cwd, parent_session_id: "root",
+                                   generation: 1, runner: child_runner),
+       Tools::Ptc::Plugin.new(runner: ptc_runner)].each { |plugin| kernel.load(plugin) }
       kernel
     end
 

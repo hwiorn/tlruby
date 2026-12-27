@@ -3,6 +3,7 @@ module TLRuby
     class Runner
       WORKER_PATH: String
       FORBIDDEN_TOOLS: Array[String]
+      STRIPPED_ENV: Array[String]
 
       class Result < Data
         attr_reader success: bool

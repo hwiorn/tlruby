@@ -145,10 +145,10 @@ module TLRuby
         end
       end
 
-      def open_tasks
+      def open_tasks(filter: nil)
         owner = @live&.tasks or return notice("No tasks")
         require_relative "tasks_window"
-        push_popup(TasksWindow.new(owner, **popup_parts) { |detail| push_popup(detail) })
+        push_popup(TasksWindow.new(owner, filter: filter, **popup_parts) { |detail| push_popup(detail) })
       end
 
       def open_sessions

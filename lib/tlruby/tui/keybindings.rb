@@ -63,7 +63,7 @@ module TLRuby
         "app.session.rename" => %w[ctrl+r], "app.session.delete" => %w[ctrl+d],
         "app.session.deleteNoninvasive" => %w[ctrl+backspace],
         # tlruby's own, over the input box.
-        "app.todo.toggle" => %w[alt+t]
+        "app.todo.toggle" => %w[alt+t], "app.children.list" => %w[alt+a]
       }.freeze
 
       # Where Pi's keys on Windows and under WSL differ, as its

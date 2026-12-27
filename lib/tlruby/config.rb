@@ -182,9 +182,9 @@ module TLRuby
     SKILL_KEYS = [SkillSettings::PATHS, SkillSettings::CLAUDE, SkillSettings::OVERRIDES].freeze
     KEY_VARIABLES = { "anthropic" => "ANTHROPIC_API_KEY", "openai" => "OPENAI_API_KEY" }.freeze
     URL_VARIABLES = { "anthropic" => "ANTHROPIC_BASE_URL", "openai" => "OPENAI_BASE_URL" }.freeze
-    TOOLS = %w[read bash edit write grep find ls todo ask timer].freeze
-    DEFAULT_TOOLS = %w[read bash edit write todo ask timer].freeze
-    CHANGING_TOOLS = %w[bash edit write timer].freeze
+    TOOLS = %w[read bash edit write grep find ls todo ask timer subagent ptc].freeze
+    DEFAULT_TOOLS = %w[read bash edit write todo ask timer subagent ptc].freeze
+    CHANGING_TOOLS = %w[bash edit write timer ptc].freeze
     THINKING_LEVELS = %w[off minimal low medium high xhigh max].freeze
     # Settings that say where requests go, which key they carry, what is run or
     # where files are written.
