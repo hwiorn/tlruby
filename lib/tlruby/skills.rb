@@ -182,12 +182,17 @@ module TLRuby
       project = ResourceFiles.project_skill_folders(cwd, home, user: user, notes: others, claude: claude)
       others.each { |note| found.leave(note, note.path.include?("/.claude/") ? :claude : :agents) }
       if trusted
-        settings.project_paths.each { |path| found.add_listed(path) }
-        project.each { |root, markdown| found.add(root, markdown, markdown == :top ? :project : FOLDERS.fetch(markdown)) }
+        settings.project_paths.each { |path| found.add_listed(path, filter: settings.project_filter) }
+        project.each do |root, markdown|
+          origin = markdown == :top ? :project : FOLDERS.fetch(markdown)
+          found.add(root, markdown, origin, filter: settings.project_filter)
+        end
       end
-      settings.user_paths.each { |path| found.add_listed(path) }
-      ResourceFiles.user_skill_folders(home, agent_dir).each { |root, markdown| found.add(root, markdown) }
-      found.add(claude, :none) if claude && settings.claude?
+      settings.user_paths.each { |path| found.add_listed(path, filter: settings.user_filter) }
+      ResourceFiles.user_skill_folders(home, agent_dir).each do |root, markdown|
+        found.add(root, markdown, filter: settings.user_filter)
+      end
+      found.add(claude, :none, filter: settings.user_filter) if claude && settings.claude?
       # Last, so that a skill of the same name from anywhere above stands in its place.
       found.add(builtin, :none, :builtin) if builtin
       found
@@ -207,12 +212,12 @@ module TLRuby
       @origin = :listed
     end
 
-    def add(root, markdown, origin = FOLDERS.fetch(markdown))
+    def add(root, markdown, origin = FOLDERS.fetch(markdown), filter: nil)
       notes = [] #: Array[ResourceFiles::Note]
       files = Walk.new(root, markdown, notes).files
       notes.each { |note| leave(note, origin) }
       @origin = origin
-      files.each { |path| load_file(path) }
+      files.each { |path| load_file(path, root, filter) }
     end
 
     # Takes down a note about what is not offered.
@@ -233,15 +238,15 @@ module TLRuby
     end
 
     # A folder is searched as tlruby's own is, and a file is taken as a skill.
-    def add_listed(path)
+    def add_listed(path, filter: nil)
       @origin = :listed
       return skip(path, "path has control characters") unless ResourceFiles.printable?(path)
 
       stat = File.stat(path)
-      return add(path, :top, :listed) if stat.directory?
+      return add(path, :top, :listed, filter: filter) if stat.directory?
       return skip(path, "is not a markdown file") unless stat.file? && path.end_with?(".md")
 
-      load_file(path, listed: true)
+      load_file(path, File.dirname(path), filter, listed: true)
     rescue Errno::ENOENT, Errno::ENOTDIR
       skip(path, "is listed in the #{SkillSettings::PATHS} setting but not found")
     rescue SystemCallError => error
@@ -337,7 +342,7 @@ module TLRuby
     # A lone markdown file that is no skill is passed over without a word, as Pi
     # does; a SKILL.md, and a file the settings list, always say why they were
     # left out.
-    def load_file(path, listed: false)
+    def load_file(path, root, filter, listed: false)
       # The walk checks the entries it passes; a SKILL.md at its very top is
       # under a folder it was given.
       return skip(path, "path has control characters") unless ResourceFiles.printable?(path)
@@ -346,7 +351,15 @@ module TLRuby
       return if @files[real]
 
       @files[real] = true
-      build(path, front_matter(path), listed)
+      skill = build(path, front_matter(path), listed)
+      return unless skill
+
+      # An excluded candidate may still be eligible under another scope.
+      if filter && !filter.accepts?(skill.name, path, root)
+        @files.delete(real)
+      else
+        keep(skill)
+      end
     rescue ResourceFiles::Unreadable => error
       skip(path, error.reason)
     rescue ResourceFiles::Invalid => error
@@ -379,8 +392,8 @@ module TLRuby
 
       name = name_of(data, path)
       hidden = data["disable-model-invocation"] == true
-      keep(Skill.new(name: name, description: description, path: path, origin: @origin, hidden: hidden,
-                     state: @settings.state(name, hidden: hidden)))
+      Skill.new(name: name, description: description, path: path, origin: @origin, hidden: hidden,
+                state: @settings.state(name, hidden: hidden))
     end
 
     def keep(skill)

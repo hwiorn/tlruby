@@ -22,6 +22,43 @@ module TLRuby
     # What Pi takes for a pattern that filters, not for a path.
     PATTERN = /\A[!+-]|[*?]/
 
+    # Rules match only metadata from a root already opened for this scope.
+    # They are never paths to traverse, even when they contain ".." or "**".
+    class Filter
+      def initialize
+        @rules = [] #: Array[[String, bool]]
+        @default = true
+      end
+
+      def add(entry, notes)
+        pattern = entry.sub(/\A[!+-]/, "")
+        if pattern.empty?
+          notes << ResourceFiles::Note.new(entry, "a skill selector needs a pattern")
+          return
+        end
+
+        @default = false if entry == pattern
+        # Only * and ? are wildcards. File.fnmatch treats **/ as recursive.
+        pattern = pattern.gsub(/[\\\[]/) { |char| "\\#{char}" }
+        pattern += "/*" if pattern.end_with?("/**")
+        @rules << [pattern, !entry.start_with?("!", "-")]
+      end
+
+      def accepts?(name, path, root)
+        return true if @rules.empty?
+
+        relative = path.delete_prefix(File.join(root, "")).delete_suffix("/SKILL.md")
+        @rules.reverse_each do |pattern, include_skill|
+          target = pattern.include?("/") ? relative : name
+          return include_skill if File.fnmatch?(pattern, target, File::FNM_PATHNAME)
+        end
+        @default
+      end
+    end
+
+    # @dynamic user_filter, project_filter
+    attr_reader :user_filter, :project_filter
+
     # @dynamic user_paths, project_paths, claude_folder, notes, overrides, project_overrides
     attr_reader :user_paths, :project_paths, :claude_folder, :notes, :overrides, :project_overrides
 
@@ -47,8 +84,10 @@ module TLRuby
       home = ResourceFiles.home(home)
       agent = ResourceFiles.home(agent_dir)
       project = File.join(cwd, ".tlruby")
-      user_paths = listed(mine[PATHS], agent, home, notes)
-      project_paths = listed(theirs[PATHS], project, home, notes)
+      user_filter = Filter.new
+      project_filter = Filter.new
+      user_paths = listed(mine[PATHS], agent, home, user_filter, notes)
+      project_paths = listed(theirs[PATHS], project, home, project_filter, notes)
       unless theirs[CLAUDE].nil?
         notes << ResourceFiles::Note.new(File.join(project, "settings.json"),
                                          "#{CLAUDE} cannot be set by a project; it is ignored")
@@ -60,7 +99,8 @@ module TLRuby
         notes << ResourceFiles::Note.new(moved, "CLAUDE_CONFIG_DIR is not an absolute path: " \
                                                 "Claude's skills are not read")
       end
-      new(user_paths: user_paths, project_paths: project_paths, claude_folder: folder, claude: claude, notes: notes,
+      new(user_filter: user_filter, project_filter: project_filter,
+          user_paths: user_paths, project_paths: project_paths, claude_folder: folder, claude: claude, notes: notes,
           overrides: states(mine, agent ? File.join(agent, "settings.json") : OVERRIDES, notes),
           project_overrides: states(theirs, File.join(project, "settings.json"), notes))
     end
@@ -76,11 +116,11 @@ module TLRuby
     end
     private_class_method :states
 
-    def self.listed(entries, base, home, notes)
+    def self.listed(entries, base, home, filter, notes)
       (entries || []).filter_map do |entry|
         entry = entry.strip
         if entry.match?(PATTERN)
-          notes << ResourceFiles::Note.new(entry, "patterns in the #{PATHS} setting are not supported")
+          filter.add(entry, notes)
           next
         end
         path = expand(entry, base, home)
@@ -108,7 +148,9 @@ module TLRuby
     private_class_method :claudes
 
     def initialize(user_paths: [], project_paths: [], claude_folder: nil, claude: false, notes: [], overrides: {},
-                   project_overrides: {})
+                   project_overrides: {}, user_filter: Filter.new, project_filter: Filter.new)
+      @user_filter = user_filter
+      @project_filter = project_filter
       @user_paths = user_paths
       @project_paths = project_paths
       @claude_folder = claude_folder
