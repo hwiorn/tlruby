@@ -89,6 +89,14 @@
       "writer_action": "apply",
       "approval": null
     },
+    "docs/requirements/s2-harness.ledger.json": {
+      "bytes": 31562,
+      "kind": "ledger",
+      "sha256": "0d884b421afb7dbb634ce933d8713454fa89023bc5cbb37f46ae636b834cd693",
+      "updated_at": "2026-12-27T01:25:13Z",
+      "writer_action": "apply",
+      "approval": null
+    },
     "docs/requirements/s2-jobs.ledger.json": {
       "bytes": 33959,
       "kind": "ledger",
