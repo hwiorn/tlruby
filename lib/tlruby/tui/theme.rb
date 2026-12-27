@@ -31,7 +31,7 @@ module TLRuby
 
       # The colours below are by ground: :dark, :light, or nil for one that is
       # not known, where they read on black as on white.
-      SUCCESS = { nil => [18, 150, 102], dark: [18, 150, 102], light: [0, 110, 75] }.freeze
+      SUCCESS = { nil => [18, 150, 102], dark: [18, 152, 102], light: [0, 110, 75] }.freeze
       WARNING = { nil => [196, 122, 10], dark: [196, 122, 10], light: [142, 86, 0] }.freeze
       # What a stone is whitened towards while the word beside it flashes.
       FLASH_WHITE = [255, 255, 255].freeze
@@ -42,16 +42,16 @@ module TLRuby
                light: [[176, 32, 72], [133, 61, 81]] }.freeze
       # The colours that run through the words of the work.
       WAVE = { nil => [[230, 90, 158], [255, 36, 134], [230, 30, 50], [190, 102, 110]].freeze,
-               dark: [[255, 222, 230], [240, 100, 140], [214, 58, 96]].freeze,
+               dark: [[255, 222, 230], [240, 100, 140], [252, 58, 96]].freeze,
                light: [[218, 18, 106], [196, 16, 20], [96, 6, 34]].freeze }.freeze
       # The small stone of a tool call while it runs: dim to bright, its flare
       # and at rest.
       STONE = { nil => { dim: [150, 28, 58], bright: [214, 92, 114], flare: [240, 112, 140], still: [176, 48, 78] },
-                dark: { dim: [150, 28, 58], bright: [214, 92, 114], flare: [240, 112, 140], still: [176, 48, 78] },
+                dark: { dim: [150, 28, 58], bright: [214, 92, 114], flare: [240, 112, 140], still: [190, 52, 84] },
                 light: { dim: [120, 16, 42], bright: [176, 48, 78], flare: [200, 60, 90], still: [146, 18, 48] } }
               .freeze #: Hash[Symbol?, { dim: Array[Integer], bright: Array[Integer], flare: Array[Integer], still: Array[Integer] }]
       # The levels of the art's colours its name is drawn in, from top to bottom.
-      NAME_LEVELS = { dark: [0.95, 0.93, 0.91, 0.89, 0.87].freeze, light: [0.72, 0.68, 0.64, 0.6, 0.56].freeze,
+      NAME_LEVELS = { dark: [0.95, 0.94, 0.93, 0.92, 0.91].freeze, light: [0.72, 0.68, 0.64, 0.6, 0.56].freeze,
                       nil => [0.91, 0.9, 0.89, 0.88, 0.87].freeze }.freeze
       # The colour of the logo's name without 24 bit colour.
       LETTERS = :red
@@ -61,7 +61,7 @@ module TLRuby
       STONE_PLAIN = { running: :red, done: :green, failed: :yellow }.freeze
       # The input box while it holds a shell line, the one the model is told and
       # the private one: in 24 bits and out of 256.
-      SHELL = { dark: { shell: [[86, 194, 236], 81], private_shell: [[112, 146, 166], 67] },
+      SHELL = { dark: { shell: [[86, 194, 236], 81], private_shell: [[112, 146, 166], 68] },
                 light: { shell: [[0, 102, 153], 24], private_shell: [[82, 118, 138], 60] },
                 nil => { shell: [[18, 136, 196], 32], private_shell: [[104, 128, 144], 66] } }
               .freeze #: Hash[Symbol?, Hash[Symbol, [Array[Integer], Integer]]]

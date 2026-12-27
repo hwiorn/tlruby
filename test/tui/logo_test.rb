@@ -274,9 +274,9 @@ class LogoTest < Minitest::Test
 
   # The frames of one pass, and the still one, of three gems: the ruby, one of
   # the largest size, and one with holes and an odd number of half rows. With 24
-  # bit colour on each background and without it. The digest was taken from the
-  # drawing before it was made cheaper; a change of the picture changes it.
-  DRAWN = "6b72e881ba7ffe71f074aac61bba78a8fc7e1548b60d385fefff7def13501a87"
+  # bit colour on each background and without it. The reference includes the
+  # readable dark wordmark; restoring its previous levels reproduces the old frames.
+  DRAWN = "62134af61031aed127219b9f51e0923ca6858efc719df8511c59a9c04c0b798f"
 
   def test_every_frame_is_drawn_cell_for_cell_as_before
     large = art_of(Array.new(24) { |y| Array.new(32) { |x| ((x + y) % 7) / 7.0 } })

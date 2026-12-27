@@ -154,10 +154,6 @@ class ThemeColourTest < Minitest::Test
   # The grounds each theme is judged on: black or white, and the grey of a
   # common terminal.
   PAGES = { dark: [BLACK, [0x1E, 0x1E, 0x1E]], light: [WHITE, [0xFA, 0xFA, 0xFA]] }.freeze
-  # What the dark theme keeps as it was, which reads under 4.5 to 1 on the grey:
-  # these are judged on black alone.
-  ROLES_UNDER_ON_GREY = %i[mark_running mark_done word_done private_shell].freeze
-  PARTS_UNDER_ON_GREY = %i[wave marks name stone].freeze
   # The part of a bar that is not filled is drawn, not read.
   DRAWN = %i[track].freeze
 
@@ -176,11 +172,11 @@ class ThemeColourTest < Minitest::Test
     PAGES.each_key do |ground|
       TLRuby::TUI::Theme.text_colours(ground).merge(name: logo_name(ground)).each do |name, colours|
         refute_empty colours, name.to_s
-        colours.product(pages(ground, PARTS_UNDER_ON_GREY.include?(name))).each do |colour, page|
+        colours.product(PAGES.fetch(ground)).each do |colour, page|
           assert_operator contrast(colour, page), :>=, 4.5, "#{ground} #{name} #{colour} on #{page}"
         end
       end
-      TLRuby::TUI::Theme.mark_colours(ground).product(pages(ground, true)).each do |colour, page|
+      TLRuby::TUI::Theme.mark_colours(ground).product(PAGES.fetch(ground)).each do |colour, page|
         assert_operator contrast(colour, page), :>=, 3.0, "#{ground} stone #{colour} on #{page}"
       end
     end
@@ -212,6 +208,49 @@ class ThemeColourTest < Minitest::Test
       [theme::SUCCESS.fetch(ground), theme::WARNING.fetch(ground)].each do |colour|
         assert_operator contrast(theme::INK.fetch(ground), colour), :>=, 4.5, "#{ground} #{colour}"
       end
+    end
+  end
+
+  def test_the_readable_palette_and_rendered_effect_steps_pass_on_all_reference_grounds
+    effects = TLRuby::TUI::Effects
+    motion = TLRuby::TUI::Motion.new({ "COLORTERM" => "truecolor" })
+    live = effects.new(motion)
+    PAGES.each_key do |ground|
+      motion.background = ground
+      %i[done failed].each do |state|
+        [0.0, effects::FLASH_SECONDS / 2].each do |age|
+          word = live.marker(state, at: age, began: nil, ended: 0.0).last
+          assert_reads(ground, state, word.style)
+        end
+      end
+      [0.0, effects::GLOW_SECONDS / 2].each do |age|
+        assert_reads(ground, :glow, live.glow([[0.0, 1]], at: age).fetch(0).last)
+      end
+      wheel = live.instance_variable_get(:@wheel)
+      assert_equal effects::WAVE.steps, wheel.size
+      wheel.each { |style| assert_reads(ground, :wave, style) }
+    end
+  end
+
+  def test_dark_status_words_shell_and_logo_keep_contrast_after_a_theme_switch
+    screen = themed(fgbg: "0;15", rows: 45)
+    screen.app.greet
+    screen.start_tool
+    screen.end_tool
+    screen.settle
+    screen.start_tool("2")
+    screen.app.handle(type: :paste, text: "!!echo")
+    %i[light dark light].each do |ground|
+      screen.app.background(ground)
+      screen.draw
+      ["done", "running", "Shell, not sent to the model"].each do |word|
+        ink = screen.cells_of(word).first[1]
+        next if word == "running" && ink == "DarkGray"
+
+        PAGES.fetch(ground).each { |page| assert_operator contrast(parts(ink), page), :>=, 4.5, word }
+      end
+      colours = screen.picture.flatten(1).map { parts(_1[1]) }.uniq
+      logo_name(ground).each { |ink| assert_includes colours, ink }
     end
   end
 
@@ -252,9 +291,6 @@ class ThemeColourTest < Minitest::Test
     TLRuby::TUI::Theme::NAME_LEVELS.fetch(ground).map { TLRuby::TUI::Logo::RUBY.color(_1) }
   end
 
-  # The grounds +of+ a theme: black or white alone for what keeps to it.
-  def pages(of, under) = of == :dark && under ? PAGES[of].take(1) : PAGES[of]
-
   def assert_reads(ground, role, style)
     front = style.fg&.to_s
     back = style.bg&.to_s
@@ -266,7 +302,7 @@ class ThemeColourTest < Minitest::Test
     refute front && !parts(front), "#{ground} #{role} names one of the terminal's sixteen: #{front}"
     # A mark of a call is a drawn sign, which 3 to 1 is asked of.
     least = role.start_with?("mark_") ? 3.0 : 4.5
-    pages(ground, ROLES_UNDER_ON_GREY.include?(role)).each do |page|
+    PAGES.fetch(ground).each do |page|
       # A role with a ground of its own carries its words there.
       shade = back ? parts(back) : page
       words = front ? parts(front) : [WHITE, BLACK].max_by { contrast(_1, shade) }
@@ -387,7 +423,7 @@ class ThemeAppTest < Minitest::Test
     assert_equal "#010203", mark.(own)
     assert_equal "#006e4b", mark.(default)
     motion.background = :dark
-    assert_equal ["#010203", "#129666"], [mark.(own), mark.(default)]
+    assert_equal ["#010203", "#129866"], [mark.(own), mark.(default)]
   end
 
   # The status area, a plugin, is coloured by the roles it names: it changes
