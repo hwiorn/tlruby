@@ -10,6 +10,7 @@ require_relative "../session/store"
 require_relative "../usage"
 require_relative "commands"
 require_relative "export_command"
+require_relative "bug_command"
 require_relative "pickers"
 
 module TLRuby
@@ -63,6 +64,7 @@ module TLRuby
           named.empty? ? @host.open_sessions : @host.resume_session(named)
         end
         plain("tasks", "Inspect and stop commands and timers") { whole_host.open_tasks }
+        add("bug", BugCommand::DESCRIPTION, hint: "[summary]", arguments: true) { |argument| BugCommand.run(argument, @host) }
         plain("quit", "Quit tlruby") { @host.quit }
         taken = @taken_back
         -> { taken.each(&:call) }

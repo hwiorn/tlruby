@@ -1,0 +1,43 @@
+module TLRuby
+  module TUI
+    interface _BugSession
+      def branch: () -> Array[Session::record]
+    end
+
+    interface _BugHost
+      def about: () -> BuiltinCommands::About?
+      def session: () -> _BugSession?
+      def notice: (String text, ?Symbol kind) -> void
+      def open_popup: (String title, String text) -> void
+    end
+
+    module BugCommand
+      DESCRIPTION: String
+      ISSUES_URL: String
+      MAX_URL_BYTES: Integer
+      MAX_TITLE_CHARS: Integer
+      MAX_EXCERPT_CHARS: Integer
+      SECRET_PATTERN: Regexp
+      BEARER_PATTERN: Regexp
+      CONTROL_BYTES: Regexp
+
+      def self.run: (String argument, _BugHost host, ?opener: (^(String) -> boolish)?,
+                     ?analyzer: (^(String, String, BuiltinCommands::About?) -> String?)?) -> void
+      def self.issue_url: (?String argument, ?about: BuiltinCommands::About?, ?session: _BugSession?, ?analysis: String?) -> String
+      def self.report_body: (?String argument, ?about: BuiltinCommands::About?, ?session: _BugSession?, ?analysis: String?) -> String
+      def self.context_lines: (_BugSession? session) -> Array[String]
+      def self.open_browser: (String url) -> bool
+
+      private
+
+      def self.run_analyzer: ((^(String, String, BuiltinCommands::About?) -> String?)? analyzer, String argument,
+                              session: _BugSession?, about: BuiltinCommands::About?) -> String?
+      def self.encode_url: (String title, String body) -> String
+      def self.clean_title: (String argument) -> String
+      def self.excerpt: (String text) -> String
+      def self.extract_text: (untyped content) -> String # as read from a session file
+      def self.sanitize: (String text) -> String
+      def self.ratatui_version: () -> String
+    end
+  end
+end
