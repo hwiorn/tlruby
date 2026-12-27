@@ -152,6 +152,14 @@
       "updated_at": "2026-12-27T01:47:03Z",
       "writer_action": "apply",
       "approval": null
+    },
+    "docs/requirements/s3-children.ledger.json": {
+      "bytes": 27879,
+      "kind": "ledger",
+      "sha256": "69be8ea77be9cc07d738e0aaaa501c52f8c2da73d92a402d1ba437478fb1f47e",
+      "updated_at": "2026-12-27T02:52:29Z",
+      "writer_action": "apply",
+      "approval": null
     }
   }
 }
