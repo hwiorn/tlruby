@@ -57,7 +57,9 @@ module TLRuby
         end
       end
 
-      def logout = update { |saved| saved.delete(@key) }
+      # An empty slot would look just like the start of a first login still
+      # in flight. Keep a fresh, non-secret version in place of the token.
+      def logout = update { |saved| saved[@key] = { "revoked" => SecureRandom.hex(16) } }
 
       private
 
@@ -92,7 +94,9 @@ module TLRuby
         raise Failure, invalid unless saved.is_a?(Hash)
 
         saved.each_value do |record|
-          raise Failure, invalid unless record.is_a?(Hash) && record.keys.sort == %w[access_token expires_at resource]
+          raise Failure, invalid unless record.is_a?(Hash)
+          next if record.keys == ["revoked"] && record["revoked"].is_a?(String) && record["revoked"].match?(/\A\h{32}\z/)
+          raise Failure, invalid unless record.keys.sort == %w[access_token expires_at resource]
 
           value, expiry, scope = record.values_at("access_token", "expires_at", "resource")
           unless value.is_a?(String) && valid?(value) && (expiry.nil? || expiry.is_a?(Integer)) &&
