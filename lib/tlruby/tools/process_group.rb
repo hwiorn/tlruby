@@ -102,12 +102,14 @@ module TLRuby
           @alive, alive = pipe(opened)
           @buffer = "".b
           @ended = @eof = @asked = false
+          # The child can run while its launch is being acknowledged.
+          @started = now
           start(argv, cwd, env, writer, orders, guarded, alive, opened)
           kept = [@reader, @orders, @guarded, @alive]
         ensure
           (opened - kept).each(&:close)
         end
-        @started = @heard = now
+        @heard = now
       end
 
       # Reads until the command ends, +timeout+ seconds pass or +stopped+

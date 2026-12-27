@@ -64,6 +64,23 @@ class BashTest < Minitest::Test
     assert_raises(Errno::ECHILD) { Process.wait2(-1, Process::WNOHANG) }
   end
 
+  def test_a_tool_without_a_job_owner_does_not_run_background_requests_in_the_foreground
+    pipeline = TLRuby::Tools::Pipeline.new(Registry.new([bash]))
+    [true, "true", 1, nil].each do |value|
+      arguments = { "command" => "echo ran > marker", "background" => value }
+      result = call_tool(pipeline, "bash", arguments)
+
+      refute_path_exists File.join(@dir, "marker"), value.inspect
+      assert result.is_error, value.inspect
+      assert_match(/background commands are disabled/i, text_of(result))
+    end
+    assert_empty Dir.children(@dir)
+
+    result = call_tool(pipeline, "bash", { "command" => "echo still-here", "background" => false })
+    refute result.is_error
+    assert_equal "still-here", text_of(result).chomp
+  end
+
   def test_runs_a_command_and_returns_its_output
     result = run_command("echo 'test output'")
 
@@ -101,6 +118,25 @@ class BashTest < Minitest::Test
 
       assert_equal ["before-kill\n\n\nCommand exited with code #{code}", true], [text_of(result), result.is_error]
     end
+  end
+
+  def test_the_deadline_includes_time_running_before_the_launcher_returns
+    delayed = Class.new(TLRuby::Tools::ProcessGroup) do
+      private
+
+      def start(...)
+        super.tap { @elapsed = 31 }
+      end
+
+      def now = super + (@elapsed || 0)
+    end
+    group = delayed.new(["sleep", "3"], cwd: @dir)
+    reads = 0
+    ending = group.follow(30.0, -> { reads.positive? }) { reads += 1 }
+
+    assert_equal :timed_out, ending
+  ensure
+    group&.close
   end
 
   def test_a_command_over_a_one_second_timeout_is_killed

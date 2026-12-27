@@ -126,6 +126,11 @@ module TLRuby
       def execute(arguments, signal:, &on_partial)
         timeout = timeout_of(arguments["timeout"])
         raise "Command aborted" if signal&.aborted?
+        # Extra tool arguments survive validation. Never silently run a job
+        # in the foreground when there is no session owner to supervise it.
+        unless arguments.fetch("background", false) == false
+          raise "Background commands are disabled in this session."
+        end
         unless File.directory?(@cwd)
           raise "Working directory does not exist: #{@cwd}\nCannot execute bash commands."
         end
