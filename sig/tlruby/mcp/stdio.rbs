@@ -1,3 +1,11 @@
+module Kernel
+  # Core RBS omits the shell-free [path, argv0] form when there is no argument.
+  def self?.spawn: (Hash[String, String] env, [String, String] command, *String args,
+                    in: IO, out: IO, err: String, unsetenv_others: bool, chdir: String,
+                    pgroup: true, close_others: bool) -> Integer
+                 | ...
+end
+
 module TLRuby
   module MCP
     class Stdio
