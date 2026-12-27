@@ -180,6 +180,14 @@ module TLRuby
           resources = resources_of(config, choice)
           pipeline = kernel.service("tools") #: Tools::Pipeline
           pipeline.resources = resources
+          if needed && !@args.no_mcp? && !@args.no_tools? && !@args.offline?
+            require_relative "mcp/manager"
+            mcp = @mcp = MCP::Manager.new(@args, choice, kernel, names, cwd: Dir.pwd, home: @home,
+                                                                     folder: @profile.folder, screen: !motion.nil?)
+            mcp.start
+            mcp.drain_warnings.each { |line| choice.say(line) }
+            kernel.registry.pi.mcp_servers_change(mcp.statuses) unless motion || mcp.statuses.empty?
+          end
           setup = setup(choice, session, kernel, connection, chosen, custom, append, images)
           limits = @limits || config.limits
           retries = @retries || config.retry
@@ -189,13 +197,15 @@ module TLRuby
                               folder: @folder, custom: custom, append: append, limits: limits, retries: retries,
                               home: @home, agent: @profile.folder, warnings: @err, notice: notice,
                               key_source: connection.key_source, instructions: @instructions, reporter: @reporter,
-                              resources: resources)
+                              resources: resources, mcp: @mcp)
             end
           else
             sent = prompts.map { |parts| resources.expand(parts.join) { |text| choice.say(text) } }
             sent.include?(nil) ? 1 : converse(sent.compact, chosen[1], kernel, setup, limits: limits, retries: retries)
           end
         ensure
+          @mcp&.drain_warnings&.each { |line| choice.say(line) }
+          @mcp&.close
           kernel.registry.pi.fire("session_shutdown") { { reason: "quit" } }
           kernel.plugins.reverse_each { |plugin| kernel.unload(plugin) }
         end
@@ -434,7 +444,7 @@ module TLRuby
     end
 
     def self.run(argv, out: $stdout, err: $stderr, input: $stdin, env: ENV, tools: DEFAULT_TOOLS, limits: nil,
-                 retries: nil, plugins: [])
+                 retries: nil, plugins: [], mcp_login_seconds: 120.0)
       # @type var reporter: Reporter?
       reporter = nil
       args = Args.parse(argv.map { |argument| text(argument) })
@@ -444,6 +454,10 @@ module TLRuby
         return 1
       end
       return about(args, out) if args.version? || args.help?
+      if (command = args.mcp_args)
+        require_relative "cli/mcp_command"
+        return McpCommand.run(command, profile: args.profile, env: env, out: out, timeout: mcp_login_seconds)
+      end
 
       reporter = made = CLI.reporter(env, err)
       CLI.place_log(made, env, args.profile)

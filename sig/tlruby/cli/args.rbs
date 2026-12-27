@@ -18,6 +18,7 @@ module TLRuby
       @lists: Hash[Symbol, Array[String]]
       @flags: Hash[Symbol, bool]
 
+      attr_reader mcp_args: Array[String]?
       attr_reader messages: Array[String]
       attr_reader file_args: Array[String]
       attr_reader errors: Array[String]
@@ -63,11 +64,13 @@ module TLRuby
       def no_approve?: () -> bool
       def no_mods?: () -> bool
       def no_tools?: () -> bool
+      def no_mcp?: () -> bool
       def no_builtin_tools?: () -> bool
       def no_banner?: () -> bool
 
       private
 
+      def read_mcp: () -> void
       def flag?: (Symbol name) -> bool
       def one: (String argument) -> void
       def text: (String argument) -> void

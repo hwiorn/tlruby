@@ -1,0 +1,29 @@
+module TLRuby
+  module MCP
+    class Server
+      attr_reader launch: Launch
+      @client: Client?
+      @folder: String
+      @state: Symbol
+      @catalog: Hash[String, definition]
+      @error: String?
+      @lock: Thread::Mutex
+      @worker: Thread?
+      @valid: ^() -> bool
+      @warnings: Thread::Queue[String]
+      def initialize: (Launch launch, String folder, Thread::Queue[String] warnings) { () -> bool } -> void
+      def start: () -> void
+      def wait: (Float seconds) -> void
+      def status: () -> Status
+      def catalog: () -> Hash[String, definition]
+      def close: () -> void
+      def call: (String name, definition spec, definition arguments, Tools::_Signal? signal) -> Tools::Result
+      private
+      def open: (bool retrying) -> void
+      def connect: () -> void
+      def fail_with: (Symbol state, String reason) -> void
+      def recover: (Client client, bool login) -> void
+      def request: (Client client, String name, definition args, Tools::_Signal? signal) -> Tools::Result
+    end
+  end
+end

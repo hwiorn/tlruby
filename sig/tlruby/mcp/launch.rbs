@@ -1,0 +1,27 @@
+module TLRuby
+  module MCP
+    class Launch
+      MAX_BYTES: Integer
+      @cwd: String
+      @env: Hash[String, String]
+      @argv: Array[String]
+      @labels: Array[String]
+      attr_reader name: String
+      attr_reader source: String
+      attr_reader definition: definition
+      attr_reader digest: String
+      def initialize: (String name, String source, definition entry, String cwd) -> void
+      def http?: () -> bool
+      def shown: () -> String
+      def connect: (String folder) -> _Transport
+      private
+      def executable: (String command) -> String
+      def stamps: () -> Array[Array[String]]
+    end
+
+    interface _Transport
+      def exchange: (definition message, timeout: Float) -> definition?
+      def close: () -> void
+    end
+  end
+end

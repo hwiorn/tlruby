@@ -1,0 +1,13 @@
+module TLRuby
+  module MCP
+    class Status < Data
+      attr_reader name: String
+      attr_reader source: String
+      attr_reader state: Symbol
+      attr_reader tools: Array[String]
+      attr_reader error: String?
+      attr_reader http: bool
+      def self.new: (String, String, Symbol, Array[String], String?, bool) -> Status
+    end
+  end
+end

@@ -136,6 +136,20 @@ module TLRuby
         true
       end
 
+      # Do not serialize a server or a diagnostic: neither a definition nor
+      # a reply from an untrusted server belongs in an observer event.
+      def mcp_servers_change(servers)
+        fire("mcp_servers_change") do
+          visible = servers.map do |server|
+            name = server.name.match?(/\A[A-Za-z0-9_-]{1,48}\z/) ? Hooks.masked(server.name) : "[invalid name]"
+            source = %w[profile project editor].include?(server.source) ? server.source : "unknown"
+            { name: name, source: source, state: server.state.to_s, tool_count: server.tools.size }
+          end
+          { servers: visible }
+        end
+        nil
+      end
+
       def model_select(model, previous, source)
         fire("model_select") do
           { model: Values.model(model), previous_model: previous && Values.model(previous), source: source }.compact

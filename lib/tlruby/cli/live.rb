@@ -18,8 +18,8 @@ module TLRuby
     # Files are read with the fiber blocking: in the reactor's way of reading,
     # Ruby warns about IO::Buffer on the screen.
     class Live
-      # @dynamic model, thinking
-      attr_reader :model, :thinking
+      # @dynamic model, thinking, mcp
+      attr_reader :model, :thinking, :mcp
       # What the catalog knows of the model asked, nil when nothing.
       # @dynamic spec
       attr_reader :spec
@@ -30,7 +30,8 @@ module TLRuby
       # +instructions+ lists the instruction files that were read, for /status.
       # +resources+ are the skills and prompt templates.
       def initialize(args, config:, choice:, kernel:, chosen:, setup:, folder:, custom:, append:, limits:, retries:,
-                     home:, warnings:, notice:, key_source:, instructions:, resources:, agent: nil, reporter: nil)
+                     home:, warnings:, notice:, key_source:, instructions:, resources:, agent: nil, reporter: nil, mcp: nil)
+        @mcp = mcp
         @reporter = reporter
         @args = args
         @config = config
@@ -83,6 +84,11 @@ module TLRuby
         @reporter&.log&.session_id = session.id
         [session, history, agent]
       end
+
+      # Project server consent is independent of the answer about skills.
+      def mcp_question = @mcp&.question
+
+      def answer_mcp(yes) = @mcp&.answer(yes)
 
       # Whether the model in use was given a key.
       def keyed? = !@key_source.nil?

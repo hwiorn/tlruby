@@ -13,7 +13,7 @@ module TLRuby
     class Args
       THINKING_LEVELS = %w[off minimal low medium high xhigh max].freeze
       # Pi's subcommands, which it takes only as the first argument.
-      COMMANDS = %w[install remove uninstall update list config auth mcp].freeze
+      COMMANDS = %w[install remove uninstall update list config auth].freeze
       # Options that take the next argument.
       VALUES = { "--provider" => :provider, "--model" => :model, "--api-key" => :api_key,
                  "--system-prompt" => :system_prompt, "--session" => :session, "--session-id" => :session_id,
@@ -29,15 +29,16 @@ module TLRuby
                 "--no-tools" => :no_tools, "-nt" => :no_tools, "--no-builtin-tools" => :no_builtin_tools,
                 "-nbt" => :no_builtin_tools, "--no-skills" => :no_skills, "-ns" => :no_skills,
                 "--no-prompt-templates" => :no_prompt_templates, "-np" => :no_prompt_templates,
-                "--no-mods" => :no_mods, "--no-banner" => :no_banner }.freeze
+                "--no-mcp" => :no_mcp, "--no-mods" => :no_mods, "--no-banner" => :no_banner }.freeze
       # They turn off what tlruby does not load anyway.
-      IGNORED = %w[--no-extensions -ne --no-themes --no-mcp].freeze
+      IGNORED = %w[--no-extensions -ne --no-themes].freeze
       LATER_WITH_VALUE = %w[--models -e --extension --skill --prompt-template --theme --tui-mode].freeze
       LATER = %w[-a --approve --list-models].freeze
       SESSION_ID = /\A[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?\z/
 
       HELP = <<~TEXT
         Usage: tlruby [options] [--] [@files...] [messages...]
+               tlruby mcp [--profile <name>] add|remove|list|login|logout  (see tlruby mcp --help)
 
           -p, --print                     Answer and exit; also when input or output is not a terminal
           --mode <text|json>              Output as text (default) or as one JSON event per line
@@ -75,6 +76,7 @@ module TLRuby
           -xt, --exclude-tools <names>    Do not offer these tools (* matches)
           -nt, --no-tools                 Offer no tools
           -nbt, --no-builtin-tools        Offer no built-in tools
+          --no-mcp                        Do not start or connect to MCP servers
           -na, --no-approve               Ignore the project's .tlruby/settings.json
           --offline                       Do nothing on the network besides asking the model
           --verbose                       Say which model, key source and instruction files are used
@@ -87,8 +89,8 @@ module TLRuby
           --                              Take everything after it as messages and @files
       TEXT
 
-      # @dynamic messages, file_args, errors, warnings
-      attr_reader :messages, :file_args, :errors, :warnings
+      # @dynamic messages, file_args, errors, warnings, mcp_args
+      attr_reader :messages, :file_args, :errors, :warnings, :mcp_args
 
       def self.parse(argv) = new(argv).read
 
@@ -104,7 +106,9 @@ module TLRuby
       end
 
       def read
-        if COMMANDS.include?(@argv.first)
+        if @argv.first == "mcp" || (@argv.first == "--profile" && @argv[2] == "mcp")
+          read_mcp
+        elsif COMMANDS.include?(@argv.first)
           @errors << "Unknown command: #{@argv.first}"
         else
           while (argument = @argv.shift)
@@ -152,10 +156,35 @@ module TLRuby
       def no_approve? = flag?(:no_approve)
       def no_mods? = flag?(:no_mods)
       def no_tools? = flag?(:no_tools)
+      def no_mcp? = flag?(:no_mcp)
       def no_builtin_tools? = flag?(:no_builtin_tools)
       def no_banner? = flag?(:no_banner)
 
       private
+
+      # Only the profile is shared with chat. After -- even @files and flags
+      # belong to the program the user is registering.
+      def read_mcp
+        if @argv.first == "--profile"
+          @argv.shift
+          @values[:profile] = @argv.shift.to_s
+        end
+        @argv.shift
+        arguments = [] #: Array[String]
+        while (arg = @argv.shift)
+          if arg == "--"
+            arguments << arg
+            arguments.concat(@argv)
+            break
+          elsif arg == "--profile"
+            @errors << "Specify --profile only once." if profile
+            option(arg)
+          else
+            arguments << arg
+          end
+        end
+        @mcp_args = arguments
+      end
 
       def flag?(name) = @flags.key?(name)
 

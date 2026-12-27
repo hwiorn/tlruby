@@ -30,7 +30,7 @@ module TLRuby
       WRITERS = %w[edit write].freeze
       # Commands that change nothing, in the one form each is taken in.
       PLAIN_COMMAND = %r{\A(?:pwd|true|ls(?: -[alh1]+)?|echo(?: [A-Za-z0-9_.,:=/-]+)*)\z}
-      OWN_FILES = %w[settings.json permissions.json auth.json models.json trust.json].flat_map do |name|
+      OWN_FILES = %w[settings.json permissions.json auth.json models.json trust.json executable-trust.json].flat_map do |name|
         [name, "#{name}.lock"]
       end.freeze
       GRANTS = "permissions.json"
