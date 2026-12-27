@@ -1,0 +1,16 @@
+module TLRuby
+  module TUI
+    class KeyDecoder
+      CHILD: String
+      @reader: IO
+      @writer: IO
+      @fence: IO
+      @pid: Integer
+      def initialize: () -> void
+      def close: () -> void
+      def decode: (String bytes) { (Hash[Symbol, untyped]) -> void } -> void # untyped: event fields depend on Ratatui::Events type
+      private
+      def line: () -> String
+    end
+  end
+end

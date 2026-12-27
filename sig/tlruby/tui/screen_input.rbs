@@ -1,0 +1,21 @@
+module TLRuby
+  module TUI
+    class Screen
+      @remote: bool
+      @decoder: KeyDecoder?
+      @framer: TerminalReports?
+      @transfer: TerminalClipboard?
+      @query: bool
+
+      def use_remote_input: () -> void
+      def remote?: () -> bool
+      def remote_events: () { (Hash[Symbol, untyped]) -> void } -> void # untyped: event fields vary by terminal event type
+      def read_picture: (Agent::Cancel cancel) -> Clipboard::content?
+      def terminal_report: (Symbol kind, String body) -> void
+
+      private
+      def start_input: () -> void
+      def stop_input: () -> void
+    end
+  end
+end

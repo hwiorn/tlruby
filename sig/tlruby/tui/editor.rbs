@@ -64,6 +64,7 @@ module TLRuby
       def replace: (String text) -> void
       def submit: () -> String?
       def resize: (Integer width, ?Integer rows) -> void
+      attr_reader pictures: Array[Paste::Picture]
       def window: (Integer most) -> [Array[String], [Integer, Integer]]
 
       private

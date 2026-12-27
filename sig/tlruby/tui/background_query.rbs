@@ -29,7 +29,7 @@ module TLRuby
       EVEN_LUMINANCE: Float
       GROUP_QUESTION: Integer
 
-      def self.ask: (IO tty, ?seconds: Float) -> Answer?
+      def self.ask: (IO tty, ?seconds: Float) ?{ (String) -> void } -> Answer?
       def self.foreground?: (IO tty) -> bool
       def self.exchange: (IO tty, Float seconds) -> Array[String]
       def self.read: (IO tty, Float until_time) -> String?

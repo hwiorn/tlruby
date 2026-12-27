@@ -1,0 +1,47 @@
+module TLRuby
+  module TUI
+    class Graphics
+      class Slot < Data
+        attr_reader image: LLM::Image
+        attr_reader x: Integer
+        attr_reader y: Integer
+        attr_reader cols: Integer
+        attr_reader rows: Integer
+        attr_reader id: Integer
+        def self.new: (LLM::Image, Integer, Integer, Integer, Integer, Integer) -> instance
+      end
+      type placements = Hash[[Symbol, Integer], Slot]
+      @mode: Symbol?
+      @write: ^(String) -> void
+      @active: placements
+      @wanted: placements
+      @serial: Integer
+      def initialize: (LLM::Anthropic::_Env env) { (String) -> void } -> void
+      def attributes: (String response) -> void
+      def supported?: () -> bool
+      def start: () -> void
+      def show: (Symbol surface, Integer key, LLM::Image image, Integer x, Integer y, Integer cols, Integer rows) -> void
+      def remove_stale: () -> void
+      def present: () -> void
+      def clear: () -> void
+      private
+      def protocol: (LLM::Anthropic::_Env env) -> Symbol?
+      def erase: (Slot slot) -> String
+      def raster: (Slot slot) -> String?
+      def kitty: (Slot slot, String payload) -> String
+    end
+    class Sixel
+      @width: Integer
+      @height: Integer
+      @channels: Integer
+      @png: String
+      def initialize: (Ratatui::ImageData image) -> void
+      def encode: () -> String?
+      private
+      def pixels: () -> String?
+      def unpack_row: (String row, String prior, Integer filter) -> void
+      def predict: (Integer a, Integer b, Integer c) -> Integer
+      def band: (Array[String] lines) -> String
+    end
+  end
+end

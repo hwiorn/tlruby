@@ -332,6 +332,11 @@ module TLRuby
           @escape.admit(nil)
           @escape.forget
           paste(event[:text])
+        when :terminal_report
+          @screen&.terminal_report(event.fetch(:kind), event.fetch(:body))
+          @escape.plain_repeats = false if @screen&.enhanced?
+          return
+        when :background then return answered(event[:ground])
         when :mouse then return point(event)
         when :color_scheme_changed then return scheme_told(event[:scheme])
         end
@@ -472,6 +477,7 @@ module TLRuby
           tasks = [] #: Array[Async::Task]
           begin
             screen.farewell = -> { @progress.leave }
+            screen.use_remote_input
             screen.open
             take_up(screen)
             notices.show_in(self)
@@ -532,6 +538,17 @@ module TLRuby
       def read(input)
         screen = @screen or return
         loop do
+          if screen.remote?
+            queued = false
+            screen.remote_events do |event|
+              @escape.queued = queued
+              handle(event)
+              queued = true
+            end
+            breathe
+            next
+          end
+
           # A resize makes nothing readable. Its signal draws the new size at
           # once, and the wait has a limit for what else the terminal holds.
           ready = input.wait_readable(KEY_WAIT_SECONDS)
@@ -738,13 +755,25 @@ module TLRuby
 
       # Puts what the clipboard holds into the input box.
       def paste_clipboard
-        attach("Reading the clipboard") { |cancel| Paste.take(@clipboard.read(signal: cancel), signal: cancel) }
+        screen = @screen
+        attach("Reading the clipboard") do |cancel|
+          source = if screen&.remote? && @clipboard.terminal_reader?
+                     screen.read_picture(cancel)
+                   else
+                     @clipboard.read(signal: cancel)
+                   end
+          Paste.take(source, signal: cancel)
+        end
       end
 
       # Puts what the block reads into the input box, and says +says+ meanwhile.
       def attach(says)
         reading(says) do |cancel|
+          session = @session
+          generation = @screen&.returns
           taken = yield cancel
+          next if cancel.aborted? || !@session.equal?(session) || generation != @screen&.returns
+
           text = taken.pieces.first if taken.pieces.size == 1
           text.is_a?(String) ? insert_paste(text) : Paste.put(@editor, taken)
           taken.notices.each { |said, kind| notice(said, kind) }
@@ -757,7 +786,7 @@ module TLRuby
       # keys, with what cancels it on Esc. One reading at a time.
       def reading(says)
         task = @task or return
-        return notice(HELD) if @reading
+        return notice(HELD) if (active = @reading) && !active.aborted?
 
         cancel = @reading = Agent::Cancel.new
         @reading_says = says
@@ -765,7 +794,7 @@ module TLRuby
         task.async do
           attempt { yield cancel }
         ensure
-          @reading = nil
+          @reading = nil if @reading.equal?(cancel)
           changed
         end
       end
@@ -1445,7 +1474,20 @@ module TLRuby
           frame.render_widget(line, Ratatui::Rect.new(0, under - below.size + row, width, 1))
         end
         frame.set_cursor_position(cursor[0], first + cursor[1]) if cursor && !lines.empty? && !popup
-        Cells.at_least(top, 0)
+        previews(width, Cells.at_least(top, 0))
+      end
+
+      # Reserve one strip above the editor, not part of scrollback.
+      def previews(width, top)
+        return top if top < 6 || width < 14 || @window || popup || @editor.pictures.empty?
+
+        graphics = @screen&.graphics
+        return top unless graphics&.supported?
+
+        @editor.pictures.first((width / 14).clamp(1, 6)).each_with_index do |picture, i|
+          graphics.show(:editor, i, picture.image, 1 + i * 14, top - 4, 12, 4)
+        end
+        top - 4
       end
 
       # What stands between the rules, and where the cursor is in it.

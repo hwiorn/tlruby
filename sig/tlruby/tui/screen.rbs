@@ -27,6 +27,7 @@ module TLRuby
       @returns: Integer
       @farewell: ^() -> String
 
+      attr_reader graphics: Graphics
       attr_reader returns: Integer
 
       def initialize: (LLM::Anthropic::_Env env, ?mouse: bool, ?log: ErrorLog?) -> void

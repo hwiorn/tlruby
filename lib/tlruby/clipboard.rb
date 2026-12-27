@@ -300,6 +300,9 @@ module TLRuby
       @bytes = bytes
     end
 
+    # A forwarded display still has priority over terminal requests.
+    def terminal_reader? = remote? && readers.empty?
+
     # What the clipboard holds: an image, else files, else text. Answers nil
     # when +signal+ was aborted.
     def read(signal: nil)

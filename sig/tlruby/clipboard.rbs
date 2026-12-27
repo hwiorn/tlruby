@@ -107,6 +107,7 @@ module TLRuby
     @readers: Array[Symbol]?
 
     def initialize: (?env: Hash[String, String], ?platform: String, ?which: _Which?, ?list_seconds: Numeric, ?seconds: Numeric, ?bytes: Integer) -> void
+    def terminal_reader?: () -> bool
     def read: (?signal: Tools::_Signal?) -> content?
     def write: (String text, ?signal: Tools::_Signal?) -> Written?
 

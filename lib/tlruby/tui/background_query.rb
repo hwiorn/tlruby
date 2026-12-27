@@ -61,7 +61,11 @@ module TLRuby
       def self.ask(tty, seconds: SECONDS)
         return unless foreground?(tty)
 
-        understood(tty.raw { exchange(tty, seconds) })
+        heard = tty.raw { exchange(tty, seconds) }
+        if block_given? && (attributes = ATTRIBUTES.match(heard.first.to_s))
+          yield attributes[0].to_s
+        end
+        understood(heard)
       end
 
       def self.foreground?(tty)
