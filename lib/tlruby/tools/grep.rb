@@ -43,6 +43,7 @@ module TLRuby
           @limit = limit
           @context = context
           @label = label
+          @model = !capture.nil?
           @listing = Search::Listing.new(capture)
           @count = @window_end = 0
           @last_file = nil
@@ -94,8 +95,12 @@ module TLRuby
           @last_file = file
           # Only the line ending goes: a lone CR inside a line is text.
           raw = text.delete_suffix("\n").delete_suffix("\r")
-          line, cut = Truncate.line(raw)
-          @cut_lines ||= cut
+          if @model && raw.bytesize <= Spill::LIMIT
+            line = raw
+          else
+            line, cut = Truncate.line(raw)
+            @cut_lines ||= cut
+          end
           separator = match ? ":" : "-"
           prefix = "#{@label.call(file)}#{separator}#{number}#{separator} "
           @listing.add(prefix + line, prefix + raw)

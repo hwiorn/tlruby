@@ -53,6 +53,10 @@ module TLRuby
         close
       end
 
+      def inline(limit)
+        retained if @raw_bytes <= limit && @bytes <= limit && limit <= ROLLING_BYTES
+      end
+
       # A model result has a smaller budget than the interactive shell.
       def spill(threshold)
         return if @path || @error || (@raw_bytes <= threshold && @bytes <= threshold)

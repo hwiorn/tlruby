@@ -102,7 +102,7 @@ module TLRuby
         end
 
         # Whether nothing more is kept, only counted.
-        def full? = @kept.size > Truncate::MAX_LINES + 1 || @kept_bytes > Truncate::MAX_BYTES
+        def full? = @kept.size > (@capture ? Spill::LIMIT : Truncate::MAX_LINES) + 1 || @kept_bytes > Truncate::MAX_BYTES
 
         # Counts at once the lines of +chunk+ that are whole from +position+ on,
         # and returns where the rest starts. Lines that have to be looked at one
@@ -307,7 +307,8 @@ module TLRuby
         raise "Offset #{offset} is beyond end of file (#{lines.index} lines total)" if start >= lines.index
 
         total = lines.bytes.zero? ? 0 : lines.count - (lines.last_empty ? 1 : 0)
-        cut = Truncate.head(lines.kept.join("\n"), total_lines: total, total_bytes: lines.bytes)
+        max_lines = capture ? Spill::LIMIT : Truncate::MAX_LINES
+        cut = Truncate.head(lines.kept.join("\n"), max_lines: max_lines, total_lines: total, total_bytes: lines.bytes)
         details = {} #: Hash[Symbol, untyped] # untyped: see Result#details
         details[:truncation] = cut.to_h if cut.truncated
         text = note(spelling, start, limit, lines, cut)

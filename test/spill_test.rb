@@ -7,6 +7,7 @@ require "support/fake_llm"
 require "tlruby"
 require "tlruby/agent/loop"
 require "tlruby/cli/resources"
+require "tlruby/session/store"
 require "tlruby/llm/plugin"
 require "tlruby/tools/read"
 require "tlruby/tools/edit"
@@ -109,6 +110,22 @@ class SpillTest < Minitest::Test
         assert_equal 1, Dir.children(@tmp).size
       end
     end
+  end
+
+  def test_model_budget_preserves_short_results_with_many_lines_and_wide_matches
+    line = pipeline(Tools::Read.new(cwd: @cwd), Tools::Grep.new(cwd: @cwd), @bash)
+    body = (1..2300).map { |number| "#{number}\n" }.join
+    File.write(File.join(@cwd, "short"), body)
+    wide = "needle " + "x" * 11_000
+    File.write(File.join(@cwd, "wide"), wide)
+    read = run_call(line, "read", { path: "short" })
+    grep = run_call(line, "grep", { path: "wide", pattern: "needle" })
+    bash = run_call(line, "bash", { command: "seq 1 2300" })
+    expected = [body, "wide:1: #{wide}", body]
+    shown = [read, grep, bash].map { |result| text(result) }
+    assert_equal expected.map(&:bytesize), shown.map(&:bytesize)
+    assert_equal expected, shown
+    assert_empty Dir.children(@tmp)
   end
 
   def test_builtins_preserve_full_selected_output_before_display_cuts
@@ -371,7 +388,21 @@ class SpillTest < Minitest::Test
       assert_includes text(read), "LAST-NOTE"
       assert saved(read).start_with?(body)
       assert saved(read).end_with?(" LAST-NOTE")
+
+      session_path = File.join(@cwd, "session.jsonl")
+      store = TLRuby::Session::Store.open(session_path, cwd: @cwd, warnings: StringIO.new)
+      store.append(*agent.messages.map { |message| TLRuby::Session::Entry.message(message) })
+      store.close
+      again = TLRuby::Session::Store.open(session_path, cwd: @cwd, warnings: StringIO.new)
+      replayed = again.messages.grep(LLM::ToolResultMessage)
+      assert_equal results.map { |result| text(result) }, replayed.map { |result| text(result) }
+      stored = again.entries.filter_map { |entry| entry.dig("message", "details", "fullOutputPath") }
+      assert_equal results.map { |result| result.details.fetch(:fullOutputPath) }, stored
+      stored.zip(replayed).each { |path, result| assert_includes text(result), path }
+      assert_equal 2, Dir.children(@tmp).size
     ensure
+      again&.close
+      store&.close
       kernel.plugins.reverse_each { |name| kernel.unload(name) }
     end
   end

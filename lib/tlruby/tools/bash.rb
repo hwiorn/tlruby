@@ -341,9 +341,11 @@ module TLRuby
                      elsif run.exit_code != 0
                        "Command exited with code #{run.exit_code}"
                      end
-            text = output.snapshot.content
+            inline = output.inline(Spill::LIMIT)
+            output.discard if inline
+            text = inline || output.snapshot.content
             result = Result.text(status ? append(text, status) : text, is_error: !status.nil?)
-            result.spool = output
+            result.spool = output unless inline
             result.status = status
             result.work = :checked unless status
             return result
