@@ -312,6 +312,28 @@ class TimerLimitsEndToEndTest < Minitest::Test
     end
   end
 
+  # allium:bounded-unattended-task-wakes
+  def test_a_headless_timer_grant_does_not_authorize_a_command_on_wake
+    ScreenFolder.make do |project|
+      ScreenFolder.make do |home|
+        args = { seconds: 1, task: "PRINT-MARK" }
+        approve_operation(home, project, "timer", args)
+        replies = [calls(["one", "timer", args]), says("armed"),
+                   calls(["b1", "bash", { command: "touch marker" }]), says("refused")]
+        FakeLLM.run(*replies) do |url, server|
+          _, err, status = FakeLLM.tlruby(url, "-p", "set it", home: home, chdir: project)
+          assert status.success?, err
+          assert_equal 4, server.requests.size
+          assert_armed(server, 1)
+          assert_equal ["PRINT-MARK"], delivered(server.requests.fetch(2))
+          blocks = server.requests.last.json.fetch("messages").last.fetch("content")
+          assert blocks.any? { |b| b["tool_use_id"] == "b1" && b["is_error"] }, blocks.inspect
+          refute_path_exists File.join(project, "marker")
+        end
+      end
+    end
+  end
+
   private
 
   def with_clock

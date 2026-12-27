@@ -49,11 +49,12 @@ module TLRuby
         def tick: (Float now) -> bool
         def due: (Float now) -> Float?
         private
+        def track_position: () -> void
         def fit: (Integer width, Integer height) -> void
         def wanted: () -> Integer
         def hints: () -> Array[String]
         def below_rule: (Integer inner, Integer room) -> Array[Array[Cells::run]]
-        def read: () -> void
+        def read: (?refresh: bool) -> void
         def search: (String) -> void
         def move: (Integer) -> void
         def details: (Tasks::Row) -> String

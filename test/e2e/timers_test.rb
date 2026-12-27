@@ -207,7 +207,9 @@ class TimersTest < Minitest::Test
       assert_match(/\btimer\b/i, JSON.generate(server.requests.first.json["system"]))
       quit(screen)
     end
-    [["--no-tools"], ["--exclude-tools", "timer"], ["--tools", "read,bash"]].each { |args| assert_no_timer(args) }
+    [["--no-tools"], ["--no-builtin-tools"], ["--exclude-tools", "timer"], ["--tools", "read,bash"]].each do |args|
+      assert_no_timer(args)
+    end
   end
 
   private
