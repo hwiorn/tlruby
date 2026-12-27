@@ -265,7 +265,11 @@ module TLRuby
 
       def emit(bytes)
         io = @console or raise Failure, "The regular terminal is closed."
-        deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + 1.0
+        Inline.transmit(io, bytes, Process.clock_gettime(Process::CLOCK_MONOTONIC) + 1.0)
+      end
+
+      # Control sequences and frames share the same short-write loop.
+      def self.transmit(io, bytes, deadline)
         offset = 0
         Fiber.blocking do
           while offset < bytes.bytesize

@@ -37,6 +37,7 @@ module TLRuby
       @overflow: bool
       @depth: Integer
       @invalid: bool
+      attr_reader draining: bool
       @report: String
       @since: Float
       def initialize: () -> void
