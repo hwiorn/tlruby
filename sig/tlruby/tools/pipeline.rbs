@@ -4,6 +4,8 @@ module TLRuby
     # not for the model, and each tool gives it its own shape.
     class Result
       type work = :checked | String
+      attr_accessor spool: OutputAccumulator?
+      attr_accessor status: String?
       attr_accessor work: work?
       attr_accessor page: FileHistory::Page?
       attr_accessor touched: String?

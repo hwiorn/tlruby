@@ -25,6 +25,7 @@ module TLRuby
       attr_reader last_line_bytes: Integer
 
       def initialize: (dir: String, prefix: String, ?mask: KeyMask, ?threshold: Integer?) -> void
+      def spill: (Integer threshold) -> void
       def available?: () -> bool
       def discard: () -> void
       def append: (String bytes) -> void

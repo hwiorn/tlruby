@@ -900,13 +900,17 @@ module TLRuby
         tell(@guard.answered(reply.usage)) if reported
       end
 
-      def add(message, emit, midway: false)
+      def add(message, emit, midway: false, spool: nil)
         if message.is_a?(LLM::UserMessage) && !message.is_a?(Note)
           @compactor&.prompted
           @todo&.prompted(midway: midway)
         end
         emit.call(Event.new(type: "message_start", message: message))
+        before = message
         message = @events.message_end(message)
+        if before.is_a?(LLM::ToolResultMessage) && message.is_a?(LLM::ToolResultMessage)
+          message = Tools::Spill.transformed(before, message, spool)
+        end
         @messages << message
         emit.call(Event.new(type: "message_end", message: message))
         message
@@ -975,7 +979,7 @@ module TLRuby
           said = [@notes.advice(call, result, @messages), (warning if index == calls.size - 1)].compact
           child = @pipeline.child_notes(result)
           said << child if child
-          delivered = add(result_message(call, result, said), emit) #: LLM::ToolResultMessage
+          delivered = add(result_message(call, result, said), emit, spool: result.spool) #: LLM::ToolResultMessage
           page = result.page
           block = delivered.content.first
           if page && !delivered.is_error && block.is_a?(LLM::Text) && Digest::SHA256.hexdigest(block.text) == page.text

@@ -49,6 +49,14 @@ module TLRuby
         close
       end
 
+      # A model result has a smaller budget than the interactive shell.
+      def spill(threshold)
+        return if @path || @error || (@raw_bytes <= threshold && @bytes <= threshold)
+
+        open_file
+        close
+      end
+
       def available?
         stat = owned
         !!(stat && stat.size == @raw_bytes && (stat.mode & 0o777) == 0o600)

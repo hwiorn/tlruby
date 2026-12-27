@@ -1,0 +1,20 @@
+module TLRuby
+  module Tools
+    module Spill
+      LIMIT: Integer
+      PAGE: Integer
+
+      module Source
+        attr_writer capture_output: bool
+        def capturing: (_Signal? signal) { (OutputAccumulator?) -> Result } -> Result
+      end
+
+      def self.capture: () -> OutputAccumulator
+      def self.text: (Array[LLM::input]) -> String
+      def self.bound: (Result, ?_Signal?) -> Result
+      def self.preview: (String, OutputAccumulator?, String?, Hash[Symbol, untyped]) -> String # untyped: Result details
+      def self.clipped: (String, Integer) -> String
+      def self.transformed: (LLM::ToolResultMessage, LLM::ToolResultMessage, OutputAccumulator?) -> LLM::ToolResultMessage
+    end
+  end
+end

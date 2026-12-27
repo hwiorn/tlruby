@@ -12,11 +12,14 @@ require_relative "../on_demand"
 require_relative "../llm/message"
 require_relative "../pi_hooks"
 require_relative "file_queue"
+require_relative "spill"
 
 module TLRuby
   module Tools
     class Result
       # Execution evidence inside this process, never taken from result text or details.
+      # @dynamic spool, spool=, status, status=
+      attr_accessor :spool, :status
       # @dynamic work, work=
       attr_accessor :work
       # @dynamic page, page=
@@ -275,6 +278,7 @@ module TLRuby
         @shown = {} #: Hash[String, String]
         history = @history = FileHistory.new
         tools.each do |tool|
+          tool.capture_output = true if tool.is_a?(Spill::Source)
           tool.history = history if defined?(Read) && tool.is_a?(Read)
           tool.history = history if defined?(Write) && tool.is_a?(Write)
           tool.history = history if defined?(Edit) && tool.is_a?(Edit)
@@ -331,14 +335,23 @@ module TLRuby
 
           original = run(prepared, signal, &on_update)
           work = original.work
+          output = original.spool
+          shown = Spill.text(original.content) if output
           reviewed = review(prepared, original)
+          if output && (!reviewed.equal?(original) || shown != Spill.text(reviewed.content))
+            output.discard
+            reviewed = Result.new(reviewed.content, details: reviewed.details, is_error: reviewed.is_error)
+          end
           reviewed = reviewed.dup if reviewed.frozen? && reviewed.work != work
           reviewed.work = work unless reviewed.work == work
           reviewed
         end
         sent = sendable(prepared, result, signal)
-        sent.work = result.work unless sent.equal?(result)
-        sent
+        unless sent.equal?(result)
+          result.spool&.discard
+          sent.work = result.work
+        end
+        Spill.bound(sent, signal)
       end
 
       private
@@ -490,7 +503,9 @@ module TLRuby
         path ? @files.hold(path, &block) : block.call
       end
 
-      def refusal(text) = Result.text(text.empty? ? BLOCKED : Hooks.masked(text), is_error: true)
+      def refusal(text)
+        Spill.bound(Result.text(text.empty? ? BLOCKED : Hooks.masked(text), is_error: true))
+      end
     end
   end
 end

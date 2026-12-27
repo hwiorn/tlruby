@@ -14,6 +14,8 @@ require_relative "truncate"
 module TLRuby
   module Tools
     class Read
+      include Spill::Source
+
       DESCRIPTION = "Read the contents of a file. Supports text files and images (jpg, png, gif, webp, bmp). " \
                     "Images are sent as attachments. For text files, output is truncated to " \
                     "#{Truncate::MAX_LINES} lines or #{Truncate::MAX_BYTES / 1024}KB (whichever is hit first). " \
@@ -24,6 +26,7 @@ module TLRuby
         "properties" => {
           "path" => { "type" => "string", "description" => "Path to the file to read (relative or absolute)" },
           "offset" => { "type" => "number", "description" => "Line number to start reading from (1-indexed)" },
+          "byteOffset" => { "type" => "integer", "description" => "Byte continuation from a saved output" },
           "limit" => { "type" => "number", "description" => "Maximum number of lines to read" }
         },
         "required" => ["path"]
@@ -37,7 +40,8 @@ module TLRuby
         attr_reader :kept, :index, :count, :bytes, :first_bytes, :last_empty
 
         # Chooses lines +start+ up to but not including +stop+, counted from 0.
-        def initialize(start, stop)
+        def initialize(start, stop, capture = nil)
+          @capture = capture
           @start = start
           @stop = stop
           @kept = []
@@ -53,6 +57,8 @@ module TLRuby
           # A chunk with nothing to choose is only counted.
           return @index += newlines if (stop && @index >= stop) || @index + newlines < @start
 
+          held = @capture
+          capture(held, chunk, newlines) if held
           position = 0
           while (newline = chunk.byteindex("\n", position))
             take(chunk, position, newline - position)
@@ -72,6 +78,23 @@ module TLRuby
         end
 
         private
+
+        # The two boundary chunks may include lines outside the request.
+        # Interior chunks go straight to the streaming mask before display cuts.
+        def capture(output, chunk, newlines)
+          stop = @stop
+          return if stop && stop <= @start
+
+          first = 0
+          (@start - @index).times { first = chunk.byteindex("\n", first).to_i + 1 }
+          last = chunk.bytesize
+          if stop && @index + newlines >= stop
+            last = 0
+            (stop - @index).times { last = chunk.byteindex("\n", last).to_i + 1 }
+            last -= 1
+          end
+          output.append(chunk.byteslice(first, last - first).to_s)
+        end
 
         def chosen?
           stop = @stop
@@ -162,7 +185,8 @@ module TLRuby
         # A fraction is cut off; the schema has already made both of them numbers.
         first = offset.to_int if offset.is_a?(Numeric)
         most = limit.to_int if limit.is_a?(Numeric)
-        Files.droppable(signal) { read(path, first, most, signal) }
+        byte = arguments["byteOffset"]
+        Files.droppable(signal) { read(path, first, most, signal, byte.is_a?(Integer) ? byte : nil) }
       end
 
       # The image type a file's first bytes show, whatever its name says.
@@ -211,10 +235,17 @@ module TLRuby
 
       private
 
-      def read(path, offset, limit, signal)
+      def read(path, offset, limit, signal, byte)
         spelling, found = Path.find(path, @cwd)
+        if File.basename(found).match?(OutputFiles::NAME) && File.realpath(File.dirname(found)) == File.realpath(Dir.tmpdir)
+          return saved(found, offset, limit, signal, byte)
+        end
+        raise "byteOffset is only for saved output" if byte
+
         type = Read.image_type(File.binread(found, SNIFF_BYTES).to_s)
-        type ? image(found, spelling, type, signal) : page(found, spelling, offset, limit, signal)
+        return image(found, spelling, type, signal) if type
+
+        capturing(signal) { |capture| page(found, spelling, offset, limit, signal, capture) }
       rescue SystemCallError => error
         missing = Path.resolve(path, @cwd)
         said = Files.failure(error, "access", missing)
@@ -229,10 +260,49 @@ module TLRuby
         Result.new([LLM::Text.new(note), picture].compact)
       end
 
-      def page(path, spelling, offset, limit, signal)
+      # Page the original private file, never another spool of its contents.
+      def saved(path, offset, limit, signal, byte)
+        raise "Invalid byteOffset" if byte && (byte.negative? || offset)
+
+        File.open(path, File::RDONLY | File::NOFOLLOW | File::NONBLOCK) do |file|
+          stat = file.stat
+          raise "Not a private output file" unless stat.file? && stat.uid == Process.euid && (stat.mode & 0o777) == 0o600
+
+          file.binmode
+          file.seek(byte) if byte
+          skip = offset.to_i - 1
+          while skip.positive?
+            raise "Operation aborted" if signal&.aborted?
+
+            part = file.gets("\n", Spill::PAGE)
+            raise "Offset beyond end of output" unless part
+
+            skip -= 1 if part.end_with?("\n")
+          end
+          start = file.pos
+          raise "Offset beyond end of output" if start > stat.size
+
+          raw = file.read(Spill::PAGE + 1).to_s
+          raw = raw.lines.take(limit.clamp(0, Spill::PAGE)).join if limit
+          raw.force_encoding(Encoding::UTF_8)
+          size = [raw.bytesize, Spill::PAGE].min
+          size -= 1 while size.positive? && raw.getbyte(size).to_i & 0xc0 == 0x80
+          text = raw.byteslice(0, size).to_s.scrub
+          while text.bytesize > Spill::PAGE
+            size /= 2
+            text = raw.byteslice(0, size).to_s.scrub
+          end
+          if size.positive? && start + size < stat.size
+            text += "\n\n[Use read with byteOffset=#{start + size} to continue.]"
+          end
+          Result.text(text)
+        end
+      end
+
+      def page(path, spelling, offset, limit, signal, capture)
         start = offset && offset > 1 ? offset - 1 : 0
         limit = 0 if limit && limit.negative?
-        lines = Lines.new(start, limit && start + limit)
+        lines = Lines.new(start, limit && start + limit, capture)
         revision = scan(path, lines, signal)
         raise "Offset #{offset} is beyond end of file (#{lines.index} lines total)" if start >= lines.index
 

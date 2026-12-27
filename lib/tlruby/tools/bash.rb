@@ -15,6 +15,8 @@ require_relative "truncate"
 module TLRuby
   module Tools
     class Bash
+      include Spill::Source
+
       DESCRIPTION = "Execute a bash command in the current working directory. Returns stdout and stderr. Output is " \
                     "truncated to last #{Truncate::MAX_LINES} lines or #{Truncate::MAX_BYTES / 1024}KB (whichever " \
                     "is hit first). If truncated, full output is saved to a temp file. Optionally provide a " \
@@ -151,6 +153,7 @@ module TLRuby
         run = follow(command, timeout, again, signal, launch: launch, &on_partial)
         return noted(result, MOVED) if run.ending == :moved
 
+        result.spool&.discard
         noted(answer(run, timeout, again), RAN_OUTSIDE)
       end
 
@@ -286,6 +289,26 @@ module TLRuby
       end
 
       def answer(run, timeout, output)
+        if @capture_output
+          output.spill(Spill::LIMIT)
+          if run.ending == :aborted
+            output.discard
+            return Result.text("Command aborted", is_error: true)
+          end
+          if output.path || output.error
+            status = if run.ending == :timed_out
+                       timed_out(run, timeout.to_f)
+                     elsif run.exit_code != 0
+                       "Command exited with code #{run.exit_code}"
+                     end
+            text = output.snapshot.content
+            result = Result.text(status ? append(text, status) : text, is_error: !status.nil?)
+            result.spool = output
+            result.status = status
+            result.work = :checked unless status
+            return result
+          end
+        end
         case run.ending
         when :aborted then raise append(report(output, empty: "").first, "Command aborted")
         when :timed_out then raise append(report(output, empty: "").first, timed_out(run, timeout.to_f))
@@ -316,6 +339,8 @@ module TLRuby
       def noted(result, note)
         text = result.content.filter_map { |part| part.text if part.is_a?(LLM::Text) }.join
         annotated = Result.text("#{text}\n\n#{note}", details: result.details, is_error: result.is_error)
+        annotated.spool = result.spool
+        annotated.status = [result.status, note].compact.join("\n\n")
         annotated.work = result.work
         annotated
       end
