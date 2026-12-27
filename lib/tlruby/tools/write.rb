@@ -59,7 +59,7 @@ module TLRuby
         content = arguments["content"].to_s
         change = Files.apart { put(path, Path.resolve(path, @cwd), content, signal) }
         result = Result.text("Successfully wrote to #{path}", details: { bytesWritten: content.bytesize, **change })
-        result.touched = Path.resolve(path, @cwd)
+        result.work = result.touched = Path.resolve(path, @cwd)
         result
       end
 

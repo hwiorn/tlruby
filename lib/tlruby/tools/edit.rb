@@ -148,6 +148,7 @@ module TLRuby
         check(signal)
         warning = stale ? " Warning: the file changed since it was read. Read it again before replacing it." : ""
         result = Result.text("Successfully replaced #{edits.size} block(s) in #{shown}.#{warning}", details: details)
+        result.work = file
         result.touched = file
         result
       end

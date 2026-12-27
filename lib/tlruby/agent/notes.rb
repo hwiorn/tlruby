@@ -60,6 +60,50 @@ module TLRuby
         @todo = todo
         @session = session
         @clock = clock
+        start_run
+      end
+
+      SOURCE = %r{(?:\.(?:rb|rbs|ru|rake|py|go|rs|js|jsx|mjs|cjs|ts|tsx|java|kt|swift|c|cc|cpp|h|hpp|cs|
+                       php|pl|sh|bash|zsh|lua|ex|exs|scala|vue|svelte|html|css|scss|sql)|
+                  (?:^|/)(?:Rakefile|Gemfile|Makefile|Dockerfile))\z}ix
+
+      def start_run
+        @unchecked = @refused = @reminded = false
+        @warned = [] #: Array[String]
+      end
+
+      def refused
+        @refused = true
+      end
+
+      # A command in the same batch as an edit may have seen the previous file.
+      def observe(results)
+        changed = results.any? { |r| r.work.to_s.match?(SOURCE) }
+        @unchecked = false if results.any? { |r| r.work == :checked }
+        @unchecked = true if changed
+      end
+
+      def verification(reply)
+        return unless @unchecked && !@reminded && !@refused
+        return if @todo&.board&.list&.paused || reply.stop_reason != "stop" || TodoGuard.asked?(reply)
+
+        @reminded = true
+        Note.about("Verify the latest code changes with a suitable check, or report explicitly what you have not verified.")
+      end
+
+      # Only attach to a request that was already going to be made.
+      def budget(limits, spent, elapsed)
+        tokens = limits.tokens
+        seconds = limits.seconds
+        near = [] #: Array[String]
+        near << "token" if tokens && spent.total * 5 >= tokens * 4
+        near << "time" if seconds && elapsed >= Float(seconds) * 0.8
+        fresh = near - @warned
+        return if fresh.empty?
+
+        @warned.concat(fresh)
+        Note.about(*fresh.map { |kind| "You have used at least 80% of the #{kind} budget." },
+                   "Finish the current step and report remaining work. Do not start more work.")
       end
 
       # What goes before the messages +prompts+ that a run begins with, after

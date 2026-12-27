@@ -292,7 +292,11 @@ module TLRuby
         end
 
         text, details = report(output, empty: "(no output)")
-        return Result.text(text, details: details) if run.exit_code == 0
+        if run.exit_code == 0
+          result = Result.text(text, details: details)
+          result.work = :checked
+          return result
+        end
 
         Result.text(append(text, "Command exited with code #{run.exit_code}"), details: details, is_error: true)
       end
@@ -311,7 +315,9 @@ module TLRuby
 
       def noted(result, note)
         text = result.content.filter_map { |part| part.text if part.is_a?(LLM::Text) }.join
-        Result.text("#{text}\n\n#{note}", details: result.details, is_error: result.is_error)
+        annotated = Result.text("#{text}\n\n#{note}", details: result.details, is_error: result.is_error)
+        annotated.work = result.work
+        annotated
       end
 
       def append(text, status) = text.empty? ? status : "#{text}\n\n#{status}"

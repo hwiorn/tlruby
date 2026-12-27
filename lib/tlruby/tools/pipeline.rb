@@ -16,6 +16,9 @@ require_relative "file_queue"
 module TLRuby
   module Tools
     class Result
+      # Execution evidence inside this process, never taken from result text or details.
+      # @dynamic work, work=
+      attr_accessor :work
       # @dynamic page, page=
       attr_accessor :page
       # @dynamic touched, touched=
@@ -326,9 +329,16 @@ module TLRuby
           next refusal("Operation aborted") if signal&.aborted?
           next refusal(Policy::CHANGED) unless held?(prepared)
 
-          review(prepared, run(prepared, signal, &on_update))
+          original = run(prepared, signal, &on_update)
+          work = original.work
+          reviewed = review(prepared, original)
+          reviewed = reviewed.dup if reviewed.frozen? && reviewed.work != work
+          reviewed.work = work unless reviewed.work == work
+          reviewed
         end
-        sendable(prepared, result, signal)
+        sent = sendable(prepared, result, signal)
+        sent.work = result.work unless sent.equal?(result)
+        sent
       end
 
       private
