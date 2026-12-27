@@ -131,6 +131,7 @@ module TLRuby
       VALID_ID: Regexp
       SECRET_PATTERN: Regexp
       MAX_ASSIGNMENT_BYTES: Integer
+      CONTROL_BYTES: Regexp
 
       @budget: Budget
       @root_dir: String
@@ -143,6 +144,7 @@ module TLRuby
       @closed_generations: Hash[Integer, String]
       @queued: Integer
 
+      def self.clean_text: (String text) -> String
       def self.open_child_journal: (root_dir: String, ticket_id: String) -> Array[Hash[String, LLM::json]]
       def self.inspect_recovery: (root_dir: String, parent_session_id: String, generation: Integer) -> RecoveryReport
 

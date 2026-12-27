@@ -3,7 +3,6 @@
 require "fileutils"
 require "json"
 require_relative "budget"
-require_relative "../tui/child_ruby"
 
 module TLRuby
   module Agent
@@ -16,6 +15,7 @@ module TLRuby
       VALID_ID = /\A[A-Za-z0-9._-]+\z/
       SECRET_PATTERN = /\b(?:sk-[A-Za-z0-9_-]{12,}|ghp_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16})\b/
       MAX_ASSIGNMENT_BYTES = 32_768
+      CONTROL_BYTES = /\e(?:\[[0-9;?]*[ -\/]*[@-~]|_.*?(\e\|\x07)|\].*?(\e\|\x07)|[PX^_].*?\e\|.)|[\x00-\x1f\x7f]/m
 
       class Outcome
         # @dynamic ticket_id, state, text, reason, changed_paths, tokens
@@ -41,10 +41,10 @@ module TLRuby
       Row = Data.define(:ticket_id, :state, :assignment, :effective_model, :thinking, :elapsed, :tokens, :reason) do
         # @implements Row
         def summary_line
-          label = TUI::ChildRuby.sanitize(assignment)
-          model = TUI::ChildRuby.sanitize(effective_model)
+          label = Children.clean_text(assignment)
+          model = Children.clean_text(effective_model)
           parts = [label, model, thinking, state.to_s, "#{elapsed.round(1)}s", "#{tokens}t"]
-          parts << TUI::ChildRuby.sanitize(reason.to_s) if reason
+          parts << Children.clean_text(reason.to_s) if reason
           parts.compact.join(" · ")
         end
       end
@@ -167,6 +167,8 @@ module TLRuby
           @lock.synchronize { @tokens = value }
         end
       end
+
+      def self.clean_text(text) = text.to_s.gsub(CONTROL_BYTES, " ").gsub(/\s+/, " ").strip
 
       def self.open_child_journal(root_dir:, ticket_id:)
         raise UntrustedSession, "invalid ticket id: #{ticket_id}" unless ticket_id.is_a?(String) && ticket_id.match?(VALID_ID)

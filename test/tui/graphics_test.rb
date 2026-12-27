@@ -2,6 +2,7 @@
 
 require "test_helper"
 require "support/images"
+require "tlruby/image"
 require "tlruby/tui/graphics"
 
 class GraphicsTest < Minitest::Test

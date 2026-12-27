@@ -46,7 +46,7 @@ class KeybindingsTest < Minitest::Test
 
     assert_equal DEFAULTS, DEFAULTS.keys.to_h { |action| [action, keys.keys(action)] }
     assert_empty keys.problems
-    assert_empty keys.actions("a", %i[alt]), "Alt+A belongs to stage 3"
+    assert_equal ["app.children.list"], keys.actions("a", %i[alt]), "Alt+A opens stage 3 subagents"
   end
 
   def test_names_each_key_of_the_terminal_as_pi_does
