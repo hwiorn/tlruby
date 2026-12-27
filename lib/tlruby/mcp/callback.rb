@@ -26,18 +26,20 @@ module TLRuby
       def redirect = "http://#{@authority}/callback"
 
       def authorize(address, state:, issuer:)
-        # @type var client: Socket?
         # @type var code: String?
         @pid = spawn(@browser, address, in: File::NULL, out: File::NULL, err: File::NULL)
         client = await
-        @listener.close
-        code = code_from(client, state, issuer)
-        respond(client, !code.nil?)
+        begin
+          @listener.close
+          code = code_from(client, state, issuer)
+          respond(client, !code.nil?)
+        ensure
+          client.close
+        end
         raise Failure, "Browser authorization was refused or the callback was invalid." unless code
 
         code
       ensure
-        client&.close
         finish(!code.nil?)
       end
 
