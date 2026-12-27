@@ -162,7 +162,7 @@ class CommandListTest < Minitest::Test
     rows = @completion.picker.rows.map { |row| row.map(&:first).join }
 
     assert_equal 6, rows.size
-    assert_equal "  (1/18)", rows.last
+    assert_equal "  (1/19)", rows.last
     assert_equal :handled, key("tui.select.up")
     assert_includes @completion.picker.rows.map { |row| row.map(&:first).join }.join("\n"), "→ quit"
     assert_equal :handled, key("tui.select.pageUp")

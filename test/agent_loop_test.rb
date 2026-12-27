@@ -55,7 +55,7 @@ class AgentLoopTest < Minitest::Test
     def stream(request)
       @turn += 1
       done = @turn == @turns
-      content = done ? TLRuby::LLM::Text.new("done") : TLRuby::LLM::ToolCall.new(id: "c#{@turn}", name: "probe")
+      content = done ? TLRuby::LLM::Text.new("done") : TLRuby::LLM::ToolCall.new(id: "c#{@turn}", name: "probe", arguments: { "turn" => @turn })
       TLRuby::LLM::AssistantMessage.new(model: request.model, content: [content], stop_reason: done ? "stop" : "toolUse")
     end
   end

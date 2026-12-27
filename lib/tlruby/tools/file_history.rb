@@ -27,6 +27,8 @@ module TLRuby
       end
 
       def self.current(path)
+        return nil if File.pipe?(path)
+
         File.open(path, File::RDONLY | File::NONBLOCK) do |file|
           raise REFUSED unless file.stat.file?
 

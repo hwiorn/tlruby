@@ -11,6 +11,7 @@ require "tlruby/modes/print"
 require "tlruby/models"
 require "tlruby/session/branches"
 require "tlruby/tools/bash"
+require "tlruby/tools/timer"
 require "tlruby/tools/edit"
 require "tlruby/tools/read"
 require "tlruby/tools/write"
@@ -737,7 +738,7 @@ class SteeringTest < Minitest::Test
 
   def change_tools
     [TLRuby::Tools::Write::Plugin.new(cwd: @dir), TLRuby::Tools::Edit::Plugin.new(cwd: @dir),
-     TLRuby::Tools::Bash::Plugin.new(cwd: @dir), ChangeHooks.new]
+     TLRuby::Tools::Bash::Plugin.new(cwd: @dir), TLRuby::Tools::Timer::Plugin.new, ChangeHooks.new]
   end
 
   def change_source(path = "example.rb") = calls("write", { path: path, content: "puts 1" })

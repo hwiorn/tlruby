@@ -392,7 +392,7 @@ class CommandNamesTest < Minitest::Test
     names = TLRuby::CommandNames
 
     assert_empty names::REPLACEABLE - names::BUILTIN
-    assert_equal %w[compact hooks mcp model new quit resume rewind skills status], (names::BUILTIN - names::REPLACEABLE).sort
+    assert_equal %w[compact hooks mcp model new quit resume rewind skills status tasks], (names::BUILTIN - names::REPLACEABLE).sort
   end
 
   # ledger: REQ-SKILL-8 core commands "protected"

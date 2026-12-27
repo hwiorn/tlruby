@@ -332,8 +332,9 @@ module TLRuby
         if @capture_output
           output.spill(Spill::LIMIT)
           if run.ending == :aborted
+            text, details = report(output, empty: "")
             output.discard
-            return Result.text("Command aborted", is_error: true)
+            return Result.text(append(text, "Command aborted"), details: details, is_error: true)
           end
           if output.path || output.error
             status = if run.ending == :timed_out

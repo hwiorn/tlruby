@@ -222,7 +222,7 @@ class PrintModeTest < Minitest::Test
   def results_of_calls(*calls, **options)
     FakeLLM.run(FakeLLM.reply(FakeLLM.tool_events(*calls)), FakeLLM.reply(FakeLLM.text_events("done"))) do |url, server|
       assert_equal "done\n", prints(url, "-p", "go", **options)
-      results_of(server.requests.last).map { |result| result.values_at("content", "is_error") }
+      results_of(server.requests.fetch(1)).map { |result| result.values_at("content", "is_error") }
     end
   end
 
@@ -240,16 +240,20 @@ class PrintModeTest < Minitest::Test
 
   def test_an_edit_call_changes_the_file_even_when_its_edits_are_a_string
     in_a_project do |home, project|
-      path = File.join(project, "a.rb")
-      File.write(path, "one\ntwo\n")
+      first = File.join(project, "a.rb")
+      second = File.join(project, "b.rb")
+      File.write(first, "one\ntwo\n")
+      File.write(second, "one\ntwo\n")
       edits = JSON.generate([{ oldText: "two", newText: "2" }])
-      calls = [["t1", "edit", { path: path, edits: edits }],
-               ["t2", "edit", { path: path, oldText: "one", newText: "1" }]]
+      calls = [["t1", "edit", { path: first, edits: edits }],
+               ["t2", "edit", { path: second, oldText: "one", newText: "1" }]]
       calls.each { |_id, name, arguments| approve_operation(home, project, name, arguments) }
       results = results_of_calls(*calls, home: home, chdir: project)
 
-      assert_equal [["Successfully replaced 1 block(s) in #{path}.", false]] * 2, results
-      assert_equal "1\n2\n", File.read(path)
+      assert_equal [["Successfully replaced 1 block(s) in #{first}.", false],
+                    ["Successfully replaced 1 block(s) in #{second}.", false]], results
+      assert_equal "one\n2\n", File.read(first)
+      assert_equal "1\ntwo\n", File.read(second)
     end
   end
 

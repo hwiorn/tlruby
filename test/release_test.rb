@@ -292,9 +292,9 @@ class ReleaseWorkflowTest < Minitest::Test
     linux = runs.select { |os, _, _| os.start_with?("ubuntu") }
     macos = runs.select { |os, _, _| os.start_with?("macos") }
 
-    assert_equal ["3.3", "3.4", "4.0"].product(PARTS).sort, linux.map { |run| run.drop(1) }.sort
+    assert_equal ["3.3", "3.4", "4.0", "4.1"].product(PARTS).sort, linux.map { |run| run.drop(1) }.sort
     assert_equal oldest.to_s, linux.map { |run| run[1] }.min
-    assert_equal ["4.0"].product(PARTS).sort, macos.map { |run| run.drop(1) }.sort
+    assert_equal ["4.1"].product(PARTS).sort, macos.map { |run| run.drop(1) }.sort
     declared = File.read(File.join(ROOT, "bin/check")).scan(/^  "([\w-]+)" => ->/).flatten
     assert_equal (PARTS + ["nested"]).sort, declared.sort
     assert_equal ['bin/check "$PART"'], job.fetch("steps").filter_map { |step| step["run"] }.grep(/bin\/check/)

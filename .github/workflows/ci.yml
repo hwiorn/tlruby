@@ -26,13 +26,13 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04]
-        ruby: ['3.3', '3.4', '4.0']
+        ruby: ['3.3', '3.4', '4.0', '4.1']
         part: [plain, nested-units, nested-screens, types]
         include:
-          - {os: macos-15, ruby: '4.0', part: plain}
-          - {os: macos-15, ruby: '4.0', part: nested-units}
-          - {os: macos-15, ruby: '4.0', part: nested-screens}
-          - {os: macos-15, ruby: '4.0', part: types}
+          - {os: macos-15, ruby: '4.1', part: plain}
+          - {os: macos-15, ruby: '4.1', part: nested-units}
+          - {os: macos-15, ruby: '4.1', part: nested-screens}
+          - {os: macos-15, ruby: '4.1', part: types}
     env:
       # A shared runner cannot be held to how fast it is. The tests that judge
       # that are left out here, each by name in the log, and run everywhere else.
@@ -78,7 +78,7 @@ jobs:
           persist-credentials: false
       - uses: ruby/setup-ruby@c04864c8440636611d91260c6d4f607989d5d39e # v1.351.0
         with:
-          ruby-version: '4.0'
+          ruby-version: '4.1'
           bundler-cache: true
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:

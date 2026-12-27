@@ -2,7 +2,6 @@
 
 require "ratatui"
 require "securerandom"
-require_relative "../image"
 require_relative "sixel"
 
 module TLRuby
