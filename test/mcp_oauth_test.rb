@@ -3,6 +3,7 @@
 require "test_helper"
 require "support/mcp_http"
 require "tlruby/mcp/oauth"
+require "tlruby/mcp/http"
 
 class McpOAuthTest < Minitest::Test
   Failure = TLRuby::MCP::Failure
@@ -64,6 +65,35 @@ class McpOAuthTest < Minitest::Test
     assert @oauth.logout
     refute @oauth.logged_in?
     assert_empty @issuer.requests.filter_map(&:bearer)
+  end
+
+  def test_a_trusted_project_login_does_not_share_grants_with_a_profile_or_sibling
+    root = File.join(@scratch, "workspace")
+    peer = File.join(@scratch, "sibling")
+    [root, peer].each { |path| Dir.mkdir(path) }
+    settings = { name: "remote", folder: @profile, definition: { "url" => @issuer.url } }
+    assert @oauth.login(timeout: 5.0)
+    project = TLRuby::MCP::OAuth.new(**settings, browser: @browser.path, project: root)
+    refute project.logged_in?
+    assert project.login(timeout: 5.0)
+    profile_token, project_token = @issuer.issued_tokens
+    refute_equal profile_token, project_token
+
+    ping = lambda do |scope|
+      http = TLRuby::MCP::HTTP.new(**settings, project: scope)
+      http.exchange({ "id" => 1, "jsonrpc" => "2.0", "method" => "ping" }, timeout: 3.0)
+      @issuer.requests.last.bearer
+    ensure
+      http&.close
+    end
+    assert_equal profile_token, ping.call(false)
+    assert_equal project_token, ping.call(File.join(root, "."))
+    assert_raises(TLRuby::MCP::LoginRequired) { ping.call(peer) }
+    assert_nil @issuer.requests.last.bearer
+    project.logout
+    refute project.logged_in?
+    assert_equal profile_token, ping.call(false)
+    refute_includes File.binread(File.join(@profile, "mcp-auth.json")), project_token
   end
 
   def test_issuer_resource_and_scope_are_validated_before_browser_or_token
@@ -134,6 +164,29 @@ class McpOAuthTest < Minitest::Test
     assert_raises(Failure) { oauth.login(timeout: 5.0) }
     assert_empty @issuer.requests
     assert_empty @browser.opened
+  end
+
+  def test_interrupt_reaps_a_stalled_browser_opener
+    opener = File.join(@scratch, "stalled browser")
+    marker = File.join(@scratch, "opener.pid")
+    File.write(opener, "#!#{RbConfig.ruby}\ntrap('TERM', 'IGNORE')\nFile.write(#{marker.dump}, Process.pid)\nsleep\n",
+               perm: 0o700)
+    oauth = TLRuby::MCP::OAuth.new(name: "remote", folder: @profile, definition: { "url" => @issuer.url },
+                                    browser: opener)
+    worker = Thread.new do
+      oauth.login(timeout: 10.0)
+    rescue Interrupt
+      :interrupted
+    end
+    Timeout.timeout(5) { sleep 0.02 until File.exist?(marker) && !File.empty?(marker) }
+    pid = Integer(File.read(marker))
+    worker.raise(Interrupt)
+    assert worker.join(3)
+    assert_equal :interrupted, worker.value
+    assert_raises(Errno::ESRCH) { Process.kill(0, pid) }
+    assert_empty @issuer.token_requests
+  ensure
+    worker&.kill&.join
   end
 
   def test_interrupt_during_callback_closes_the_listener
