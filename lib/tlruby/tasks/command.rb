@@ -31,12 +31,22 @@ module TLRuby
         @thread = worker = Thread.new do
           Thread.current.report_on_exception = false
           run(argv, env, timeout, output, signal)
+        rescue StandardError => error
+          raise if @key
+
+          # A caller and session teardown may both join a failed launch.
+          # Only the caller should receive the failure; close must keep reaping.
+          @launch_error = error
+          nil
         ensure
           @updates.close
         end
         while (partial = @updates.pop)
           yield partial
         end
+        error = @launch_error
+        raise error if error
+
         @answer || worker.value || raise("Command stopped before launch")
       ensure
         unless @key
@@ -85,7 +95,7 @@ module TLRuby
 
       def run(argv, env, timeout, output, signal)
         @log.open if @reserved
-        raise "Command aborted" if @stop || signal&.aborted?
+        raise "Command aborted" if signal&.aborted? || @stop
 
         Thread.handle_interrupt(Object => :never) do
           group = Tools::ProcessGroup.new(argv, cwd: @directory, env: env)

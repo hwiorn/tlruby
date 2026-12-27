@@ -80,6 +80,7 @@ module TLRuby
       @owner: Tasks
       @generation: Object
       @answer: Tools::Result?
+      @launch_error: StandardError?
       @reserved: Key?
       @directory: String
       @call_id: String

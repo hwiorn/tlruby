@@ -20,6 +20,35 @@ class TaskOwnershipTest < Minitest::Test
     FileUtils.remove_entry(@dir)
   end
 
+  def test_shutdown_during_launch_returns_abort_only_to_the_caller
+    job = @tasks.reserve("starting", "not run", @dir, @dir, true)
+    output = TLRuby::Tools::OutputAccumulator.new(dir: @dir, prefix: "scratch")
+    waiting = Thread::Queue.new
+    abort_launch = Thread::Queue.new
+    signal = Object.new
+    signal.define_singleton_method(:aborted?) do
+      waiting.push(true)
+      abort_launch.pop(timeout: 5)
+      true
+    end
+    job.define_singleton_method(:cancel) do
+      super().tap { abort_launch.push(true) }
+    end
+    caller_thread = Thread.new do
+      job.follow(["/bin/false"], {}, 10.0, output, signal) { |_| }
+    rescue RuntimeError => error
+      error.message
+    end
+    assert waiting.pop(timeout: 5)
+    @tasks.close
+    assert_equal "Command aborted", caller_thread.value
+    assert_empty @tasks.snapshot
+    assert_empty Dir.children(@dir)
+  ensure
+    abort_launch&.push(true)
+    caller_thread&.join
+  end
+
   def test_setup_failure_after_wrapper_exec_cannot_publish_a_task
     return unless RUBY_PLATFORM.include?("linux")
 
