@@ -47,6 +47,7 @@ module TLRuby
         plain("status", "Show version, model, session and context files") { show("Status", status_report) }
         plain("skills", "List the skills, switch them on or off, or delete them") { @host.open_skills }
         plain("hooks", "Show the hooks and where they come from") { @host.open_hooks }
+        add("mcp", "Show MCP servers and their tools", hint: "reconnect <server>") { |args| @host.open_mcp(args) }
         add("theme", "Choose the colours of the screen", hint: "<theme>",
                                                          completions: ->(typed) { themes(typed) }) do |name|
           @host.open_theme(name)

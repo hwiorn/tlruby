@@ -40,7 +40,10 @@ session/set_config_option between prompts. Other sessions keep their models.
   "Always" and "No", or only "Once" and "No" where no longer answer is allowed.
   See [Privacy and security](privacy.md).
 - Over ACP the model cannot ask you a question with `ask`.
-- No MCP servers. A client that names some gets a note.
+- No HTTP or SSE servers from the editor. It can supply stdio MCP servers
+  with an absolute command, argument list and environment list. They run
+  only for that conversation. Calls still require tool permission. If a
+  server fails, the editor gets a warning and the others stay available.
 - A prompt holds text and resource links. No images, audio or embedded files.
 - No choice of thinking level over the protocol.
 - The commands of the full screen, such as `/model` and `/compact`, are not

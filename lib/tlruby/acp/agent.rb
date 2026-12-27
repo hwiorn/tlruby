@@ -6,6 +6,7 @@ require_relative "../agent/loop"
 require_relative "../cli/choice"
 require_relative "../cli/first_run"
 require_relative "../cli/resources"
+require_relative "../mcp/manager"
 require_relative "../profile"
 require_relative "../session/paused"
 require_relative "../session/store"
@@ -88,7 +89,7 @@ module TLRuby
       # The settings, the instructions and the keys are those of +cwd+, the
       # session's folder, never the folder tlruby was started in. What is wrong
       # with them raises here and is the error of session/new.
-      def initialize(cwd, saved: nil, connection:, log:, notices:, args:, env:, tools:, limits:, retries:, plugins:, reporter: nil)
+      def initialize(cwd, saved: nil, servers: {}, connection:, log:, notices:, args:, env:, tools:, limits:, retries:, plugins:, reporter: nil)
         @reporter = reporter
         @cwd = cwd
         @connection = connection
@@ -126,10 +127,15 @@ module TLRuby
           @log.puts("warning: #{Hooks::DISABLED}")
         end
         @kernel.registry.pi.fire("session_start") { { reason: "startup" } }
+        mcp = @mcp = MCP::Manager.new(args, choice, @kernel, @names, cwd: @cwd, home: env["HOME"].to_s,
+                                      folder: @profile.folder, editor: servers)
+        Tools::Files.apart { mcp.start }
+        @kernel.registry.pi.mcp_servers_change(mcp.statuses) unless mcp.statuses.empty?
         @client = @kernel.service("llm") #: Conversation::_Client
         start_session(args, choice, chosen, link, saved)
         @guard = LLM::PrefixGuard.new(@store.last_prefix)
       rescue StandardError
+        @mcp&.close
         @store&.close
         raise
       end
@@ -238,15 +244,14 @@ module TLRuby
 
       def close
         @kernel.registry.pi.fire("session_shutdown") { { reason: "quit" } }
+        @mcp&.close
         @kernel.plugins.reverse_each { |name| @kernel.unload(name) }
       end
 
-      # Says that the MCP servers of session/new are left alone.
-      def unconnected(names)
-        names.each do |name|
-          title = "MCP server #{name} is not connected"
-          @log.puts("warning: #{title}: tlruby cannot connect to MCP servers yet")
-          @warnings << [title, "tlruby cannot connect to MCP servers yet; the model has none of their tools"]
+      def report_servers
+        @mcp&.drain_warnings&.each do |title|
+          @log.puts("warning: #{title}")
+          @warnings << [title, "The model cannot use tools from this server."]
         end
         warn_client if @notices
       end
@@ -324,7 +329,7 @@ module TLRuby
 
       def boot(choice, provider, link, plugins, env)
         asker = ->(question, call) { ask(question, call) }
-        names = choice.tools
+        names = @names = choice.tools
         notice = ->(text) { tell("Judge", text) }
         confirm = ->(reason, call, once_only) { confirm(reason, call, once_only) }
         policy = ->(made) { choice.policy(made, session: @store, notice: notice, confirm: confirm) }
@@ -670,8 +675,8 @@ module TLRuby
         stdio = Stdio.new(input, output)
         log = Log.new($stderr)
         reporter.say = ->(line) { log.puts(line) }
-        agent = new(stdio, log, loadable: !args.no_session?, reporter: reporter) do |cwd, connection, notices, saved|
-          Conversation.new(cwd, saved: saved, connection: connection, log: log, notices: notices, args: args, env: env, tools: tools,
+        agent = new(stdio, log, loadable: !args.no_session?, reporter: reporter) do |cwd, connection, notices, saved, servers|
+          Conversation.new(cwd, saved: saved, servers: servers, connection: connection, log: log, notices: notices, args: args, env: env, tools: tools,
                                 limits: limits, retries: retries, plugins: plugins, reporter: reporter)
         end
         begin
@@ -743,13 +748,13 @@ module TLRuby
         cwd, servers = Messages.new_session(params)
         raise RequestError.invalid_request("session already open") if saved && @conversations.key?(saved)
 
-        conversation = @open.call(cwd, @connection, @notices, saved)
+        conversation = @open.call(cwd, @connection, @notices, saved, servers)
         @conversations[conversation.id] = conversation
         conversation.replay if saved
         result = conversation.config
         result[:sessionId] = conversation.id unless saved
         @connection.respond(id, result)
-        conversation.unconnected(servers)
+        conversation.report_servers
         conversation.commands
       end
 

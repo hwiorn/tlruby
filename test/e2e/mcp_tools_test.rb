@@ -189,7 +189,8 @@ class McpToolsTest < Minitest::Test
     assert_includes offered_tools(server.requests.first).map { |tool| tool["name"] }, ECHO
     assert_equal 1, McpServer.messages(log, "tools/call").size
 
-    [["--no-mcp"], ["--no-tools"], ["--tools", "read,grep,find,ls"]].each do |restriction|
+    [["--no-mcp"], ["--no-tools"], ["--offline"], ["--exclude-tools", "mcp__alpha__*"],
+     ["--tools", "read,grep,find,ls"]].each do |restriction|
       FileUtils.rm_f(log)
       _, err, status, server = converse([["c2", ECHO, { say: "refused" }]], *restriction, "-p", "go")
 
@@ -199,6 +200,18 @@ class McpToolsTest < Minitest::Test
       refused = tool_result(server.requests.fetch(1))
       assert_equal true, refused["is_error"], "#{restriction}: #{refused.inspect}"
       assert_empty McpServer.events(log), "#{restriction} launched the server"
+    end
+  end
+
+  def test_patterns_select_real_tools_independently_of_builtin_tools
+    configure("alpha" => { "tools" => [McpServer.tool("echo"), McpServer.tool("other")] })
+    grant(ECHO, "allowed")
+    [["--no-builtin-tools", "--exclude-tools", "mcp__alpha__other"],
+     ["--tools", ECHO], ["--tools", "mcp__*__echo"]].each do |selection|
+      _, err, status, server = converse([["c1", ECHO, { say: "allowed" }]], *selection, "-p", "go")
+      assert_equal 0, status.exitstatus, err
+      assert_equal [ECHO], offered_tools(server.requests.first).map { |tool| tool["name"] }, selection.inspect
+      assert_includes tool_result(server.requests.last)["content"].to_s, "tool=echo"
     end
   end
 

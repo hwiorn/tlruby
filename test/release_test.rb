@@ -138,7 +138,7 @@ class ReleaseTest < Minitest::Test
     assert_includes page, "session/set_config_option"
     said = limits.split.join(" ")
     ["Permission questions go to the client", "cannot ask you a question",
-     "No MCP servers", "No images", "thinking level"].each do |limit|
+     "No HTTP or SSE", "No images", "thinking level"].each do |limit|
       assert_includes said, limit, "the guide does not say this limit of ACP: #{limit}"
     end
   end

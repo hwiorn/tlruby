@@ -1,0 +1,63 @@
+# frozen_string_literal: true
+
+require "test_helper"
+require "support/mcp_http"
+require "tmpdir"
+require "tlruby"
+require "tlruby/cli/choice"
+require "tlruby/mcp/manager"
+
+class McpManagerTest < Minitest::Test
+  def setup
+    @home = Dir.mktmpdir
+    @folder = File.join(@home, "agent")
+    @root = File.join(@home, "project")
+    @local = File.join(@root, ".tlruby")
+    [@folder, @root, @local].each { |path| Dir.mkdir(path) }
+    @server = McpHTTP::Server.new(auth: false)
+  end
+
+  def teardown
+    @manager&.close
+    @server.close
+    FileUtils.remove_entry(@home)
+  end
+
+  def test_logout_keeps_the_approved_address_but_never_follows_new_project_input
+    write(@local, @server.url)
+    start
+    assert_nil @manager.definition("web")
+    assert_includes @manager.question, "web"
+    @manager.answer(true)
+    assert_equal({ "url" => @server.url }, @manager.definition("web"))
+    assert @manager.logged_out("web")
+    assert_equal :needs_login, @manager.statuses.first.state
+    assert_equal({ "url" => @server.url }, @manager.definition("web"))
+    write(@local, "#{@server.url}/new")
+    assert_nil @manager.definition("web")
+  end
+
+  def test_user_can_select_a_specific_tool_in_profile_settings
+    write(@folder, @server.url)
+    File.write(File.join(@folder, "settings.json"), JSON.generate(defaultTools: ["mcp__web__echo"]))
+    start
+    assert_equal ["mcp__web__echo"], @names
+    assert_equal :connected, @manager.statuses.first.state
+  end
+
+  private
+
+  def write(folder, url)
+    File.write(File.join(folder, "mcp.json"), JSON.generate(mcpServers: { web: { url: url } }))
+  end
+
+  def start
+    args = TLRuby::CLI::Args.parse([])
+    config = TLRuby::Config.load(home: @home, cwd: @root, env: {}, folder: @folder)
+    choice = TLRuby::CLI::Choice.new(args, config: config, cwd: @root, tools: [], warnings: $stderr)
+    kernel = TLRuby::Kernel.new(warnings: $stderr)
+    @names = choice.tools
+    @manager = TLRuby::MCP::Manager.new(args, choice, kernel, @names, cwd: @root, home: @home, folder: @folder, screen: true)
+    @manager.start
+  end
+end

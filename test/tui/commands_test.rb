@@ -49,10 +49,17 @@ class CommandListTest < Minitest::Test
   def test_a_slash_in_an_empty_box_opens_the_list_of_all_commands
     type("/")
 
-    assert_equal %w[model tree thinking export copy name usage status skills hooks theme fork rewind new compact resume
+    assert_equal %w[model tree thinking export copy name usage status skills hooks mcp theme fork rewind new compact resume
                     quit],
                  listed, "the command list did not open"
     assert_includes @completion.picker.rows.first.map(&:first).join, "<provider/model> — Choose the model"
+  end
+
+  def test_mcp_is_protected_and_handles_both_forms_during_a_run
+    assert run_line("/mcp")
+    assert run_line("/mcp reconnect alpha", running: true)
+    assert_equal [[:open_mcp, ""], [:open_mcp, "reconnect alpha"]], @host.calls
+    refute @commands.open?("mcp", replaces: true)
   end
 
   def test_commands_of_skills_templates_and_mods_are_in_the_same_list

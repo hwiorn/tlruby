@@ -26,6 +26,7 @@ module TLRuby
         @warnings = Thread::Queue.new #: Thread::Queue[String]
         @servers = {} #: Hash[String, Server]
         @idle = {} #: Hash[String, Status]
+        @logged_out = {} #: Hash[String, Launch]
         @pending = {} #: Hash[String, Launch]
         @staged = [] #: Array[String]
         @offered = {} #: Hash[String, Hash[String, definition]]
@@ -71,7 +72,10 @@ module TLRuby
         Array.new(@warnings.size) { @warnings.pop }
       end
 
-      def definition(name) = @servers[name]&.launch&.definition
+      def definition(name)
+        launch = @servers[name]&.launch || @logged_out[name]
+        launch.definition if launch && valid?(launch)
+      end
 
       def question
         launch = @pending.values.first or return
@@ -145,6 +149,7 @@ module TLRuby
         @servers.each_key.to_a.each { |server| retire(server) }
         @retired.each(&:join)
         @retired.clear
+        @logged_out.clear
         @pending.clear
         @kernel.unload(name) if @loaded
         @loaded = false
@@ -163,21 +168,11 @@ module TLRuby
             @warnings << "Invalid MCP server name"
             next
           end
-          next if @servers.key?(server) || @idle.key?(server) || !eligible?(server)
+          next if @servers.key?(server) || @idle.key?(server) || !@choice.mcp_selected?(server)
           break if @servers.size + @idle.size >= MAX_SERVERS
 
           prepare(server, source, entry, false)
         end
-      end
-
-      def eligible?(server)
-        prefix = "mcp__#{server}__"
-        probes = ["#{prefix}probe"]
-        @args.tools.to_a.each do |pattern|
-          candidate = pattern.delete_prefix("+").tr("*?", "xx")
-          probes << candidate if candidate.start_with?(prefix)
-        end
-        !(@choice.tools(probes) & probes).empty?
       end
 
       def prepare(server, source, entry, explicit)
@@ -216,12 +211,14 @@ module TLRuby
         false
       end
 
+      def valid?(launch)
+        current?(launch) && (launch.source != "project" ||
+          @trust.resolve(@cwd, kind: :mcp, identity: launch.name, digest: launch.digest).trusted?)
+      end
+
       def connect(launch)
         @idle.delete(launch.name)
-        server = Server.new(launch, @folder.to_s, @warnings) do
-          current?(launch) && (launch.source != "project" ||
-            @trust.resolve(@cwd, kind: :mcp, identity: launch.name, digest: launch.digest).trusted?)
-        end
+        server = Server.new(launch, @folder.to_s, @warnings) { valid?(launch) }
         @servers[launch.name] = server
         server.start
       end
@@ -231,6 +228,7 @@ module TLRuby
       end
 
       def retire(server)
+        @logged_out.delete(server)
         @pending.delete(server)
         old = @servers.delete(server) or return
         @retired.reject! { |thread| !thread.alive? }
@@ -239,7 +237,9 @@ module TLRuby
 
       def deactivate(server, state)
         previous = statuses.find { |item| item.name == server } or return false
+        old = @servers[server]&.launch || @logged_out[server]
         retire(server)
+        @logged_out[server] = old if old && old.http? && state == :needs_login
         @idle[server] = Status.new(server, previous.source, state, [], nil, previous.http)
         stage(server)
         true
