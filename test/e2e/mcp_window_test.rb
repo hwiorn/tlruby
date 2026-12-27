@@ -121,11 +121,7 @@ class McpWindowTest < Minitest::Test
         back_to_servers(screen)
         assert_equal 1, starts("alpha"), "the reconnect of one server restarted another"
 
-        choose(screen, /\blocked\b/)
-        screen.key(:enter)
-        screen.wait_for(/│ +Log in +│/i, "the login action was not offered")
-        choose(screen, /→ +(log ?in|authenticate)/i)
-        screen.key(:enter)
+        start_login(screen, "locked")
         wait_row(screen, "locked", /\bconnected\b/i, within: 30)
         back_to_servers(screen)
         wait_row(screen, "locked", /\bconnected\b/i)
@@ -259,7 +255,108 @@ class McpWindowTest < Minitest::Test
     end
   end
 
+  # allium:tlruby-mcp-interactive-status
+  def test_explicit_project_login_is_separate_from_profile_and_can_be_revoked
+    require "tlruby/mcp/credentials"
+    config = File.join(@project, ".tlruby")
+    FileUtils.mkdir_p([@agent, config, File.join(@project, ".git")])
+    browser = McpHTTP::Browser.new(File.join(@scratch, "browser"))
+    McpHTTP.run do |remote|
+      McpHTTP.configure(config, "locked" => remote.url)
+      options = { folder: @agent, name: "locked", definition: { "url" => remote.url } }
+      profile = TLRuby::MCP::Credentials.new(**options)
+      project = TLRuby::MCP::Credentials.new(**options, project: @project)
+
+      with_screen(home: @home, project: @project, env: browser.environment, rows: 40) do |screen, llm|
+        screen.wait_for("→ No", "no consent before contacting a project HTTP server")
+        assert_empty remote.requests
+        sleep QUIET_PASSED
+        screen.type("\e[B")
+        screen.wait_for("→ Yes")
+        sleep QUIET_PASSED
+        screen.key(:enter)
+        screen.wait_gone("→ Yes")
+        open_mcp(screen)
+        wait_row(screen, "locked", /needs login.*project/i)
+        start_login(screen, "locked")
+        screen.wait_until("login did not save a grant") { project.revision || profile.revision }
+        refute profile.revision, "project browser login overwrote a profile login"
+        assert project.revision, "the grant was not saved for this project"
+        wait_row(screen, "locked", /\bconnected\b/i)
+        assert remote.rpc_requests("tools/list").any? { |request| request.bearer == remote.issued_tokens.first }
+        screen.wait_for(/│ +Log out +│/i, "no logout action after login")
+        choose(screen, /→ +Log out/i)
+        screen.key(:enter)
+        wait_row(screen, "locked", /needs login/i)
+        refute project.token, "logout did not remove the project grant"
+        refute_path_exists File.join(config, "mcp-auth.json")
+        refute_includes screen.output, remote.issued_tokens.fetch(0)
+        assert_empty llm.requests
+      end
+    end
+  end
+
+  # allium:tlruby-mcp-interactive-status
+  def test_cancelling_a_browser_login_closes_its_listener_and_does_not_reconnect
+    browser = McpHTTP::Browser.new(File.join(@scratch, "browser"))
+    browser.act("idle")
+    McpHTTP.run do |remote|
+      configure({}, "locked" => { "url" => remote.url })
+      with_screen(home: @home, project: @project, env: browser.environment) do |screen, llm|
+        open_mcp(screen)
+        wait_row(screen, "locked", /needs login/i)
+        before = remote.rpc_requests("initialize").size
+        start_login(screen, "locked")
+        screen.wait_until("the browser never opened") { !browser.opened.empty? }
+        screen.wait_for("Waiting for browser login", "no feedback during browser login")
+        back_to_servers(screen)
+        wait_row(screen, "locked", /needs login/i)
+        callback = URI(URI.decode_www_form(URI(browser.opened.first).query).to_h.fetch("redirect_uri"))
+        assert_raises(Errno::ECONNREFUSED) { TCPSocket.new(callback.hostname, callback.port).close }
+        assert_empty remote.token_requests
+        assert_equal before, remote.rpc_requests("initialize").size
+        refute_path_exists File.join(@agent, "mcp-auth.json")
+        close_window(screen)
+        ask(screen, "/mcp reconnect")
+        screen.wait_for("Usage: /mcp", "malformed reconnect was silently sent to the model")
+        assert_empty llm.requests
+      end
+    end
+  end
+
+  # allium:tlruby-mcp-interactive-status
+  def test_reconnect_while_streaming_does_not_interrupt_or_send_a_new_request
+    configure({ "alpha" => { "tools" => [McpServer.tool("echo")] } })
+    with_screen(long_answer(30, pause: 0.07), says("next-answer"), home: @home, project: @project, rows: 40) do |screen, llm|
+      open_mcp(screen)
+      wait_row(screen, "alpha", /\bconnected\b/i)
+      close_window(screen)
+      ask(screen, "one")
+      screen.wait_for("word1", "the model did not start streaming")
+      change_tools("alpha") { |tools| tools + [McpServer.tool("shout")] }
+      ask(screen, "/mcp reconnect alpha")
+      screen.wait_for(/alpha.*connected.*2 tools/i, "no reconnect result while streaming")
+      assert_equal 1, llm.requests.size
+      refute_includes llm.requests.first.json.fetch("tools").map { |item| item["name"] }, "mcp__alpha__shout"
+      assert_equal 0, cache_notices(screen)
+      ask(screen, "two")
+      screen.wait_for("Steering: two", "the input did not steer the streaming reply")
+      answered(screen, "the-end")
+      answered(screen, "next-answer")
+      assert_includes llm.requests.last.json.fetch("tools").map { |item| item["name"] }, "mcp__alpha__shout"
+      assert_equal 1, cache_notices(screen)
+    end
+  end
+
   private
+
+  def start_login(screen, name)
+    choose(screen, /\b#{name}\b/)
+    screen.key(:enter)
+    screen.wait_for(/│ +Log in +│/i, "the login action was not offered")
+    choose(screen, /→ +(log ?in|authenticate)/i)
+    screen.key(:enter)
+  end
 
   # Writes the mcp.json of the profile: +servers+ are fake stdio servers, as
   # McpServer takes them, and +others+ are entries written as they are.

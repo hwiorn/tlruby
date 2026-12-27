@@ -28,6 +28,7 @@ module TLRuby
       end
 
       @manager: _Servers
+      @cwd: String
       @confirm: ^() -> void
       @statuses: Array[MCP::Status]
       @list: Picker
@@ -39,7 +40,7 @@ module TLRuby
       @width: Integer
       @height: Integer
 
-      def initialize: (_Servers manager) { () -> void } -> void
+      def initialize: (_Servers manager, ?cwd: String) { () -> void } -> void
       def self.summary: (MCP::Status server) -> String
       def selected: () -> Picker::Item?
       def perform: (String action) -> Picker::outcome?

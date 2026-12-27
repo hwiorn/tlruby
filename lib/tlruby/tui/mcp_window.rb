@@ -57,8 +57,9 @@ module TLRuby
         end
       end
 
-      def initialize(manager, &confirm)
+      def initialize(manager, cwd: Dir.pwd, &confirm)
         @manager = manager
+        @cwd = cwd
         @confirm = confirm
         @statuses = [] #: Array[MCP::Status]
         @list = Picker.new(empty: "No MCP servers. Use tlruby mcp add.")
@@ -225,9 +226,10 @@ module TLRuby
         end
 
         require_relative "../mcp/oauth"
-        auth = MCP::OAuth.new(name: server.name, folder: folder, definition: definition)
         @message = action == :login ? "Waiting for browser login…" : "Logging out…"
         @worker = Thread.new do
+          project = File.realpath(@cwd) if server.source == "project"
+          auth = MCP::OAuth.new(name: server.name, folder: folder, definition: definition, project: project)
           if action == :login
             auth.login
             :reconnect

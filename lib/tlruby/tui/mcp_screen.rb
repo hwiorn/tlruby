@@ -10,7 +10,7 @@ module TLRuby
         return notice("MCP is not enabled for this session.", :error) unless manager
 
         if argument.empty?
-          window = McpWindow.new(manager) { ask_executables { changed } }
+          window = McpWindow.new(manager, cwd: @cwd) { ask_executables { changed } }
           panel = @mcp_window = McpWindow::Panel.new(window, **popup_parts)
           return push_popup(panel)
         end
