@@ -1053,7 +1053,7 @@ class ThemeTerminalTest < Minitest::Test
     on(terminal(nil)) do |screen, _|
       screen.type("draft ")
       input_shows(screen, "draft")
-      screen.type("\e]11;rgb:fd\r\x15fd\x03/\x04f6/e3\a")
+      screen.type("\e]11;rgb:fdfd/f6f6/e3e3\a\e]10;rgb:1e1e/1e1e/2e2e\e\\")
       screen.type("kept")
 
       input_shows(screen, "kept")

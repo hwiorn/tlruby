@@ -83,6 +83,9 @@ second Enter sends it. A value you typed in full is sent by the first Enter.
 | `/compact [instructions]` | Summarize the older part of the conversation now |
 | `/todo [text]` | Add a to-do item, or edit the list |
 | `/tasks` | Inspect running and finished commands and timers, or stop one |
+| `/bug [summary]` | Open a pre-filled GitHub issue with session context and environment details |
+| `/goal [objective]` | Start, inspect, resume, or stop a durable autonomous goal |
+| `/loop [schedule]` | Run a recurring interval or bounded-count loop |
 | `/skills` | Show your skills, switch or delete them |
 | `/hooks` | Inspect registered hooks |
 | `/mcp` | Inspect servers, connections and tools. See [MCP servers](#mcp-servers) |

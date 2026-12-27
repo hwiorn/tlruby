@@ -342,6 +342,10 @@ module TLRuby
           @escape.plain_repeats = false if @screen&.enhanced?
           return
         when :background then return answered(event[:ground])
+        when :background_color
+          ground = BackgroundQuery.shade(format("11;rgb:%02x/%02x/%02x", event[:r].to_i, event[:g].to_i, event[:b].to_i))
+          return answered(ground) if ground
+          return
         when :mouse then return point(event)
         when :color_scheme_changed then return scheme_told(event[:scheme])
         end
