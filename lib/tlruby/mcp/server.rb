@@ -62,25 +62,29 @@ module TLRuby
       def request(client, name, args, signal)
         task = Thread.new do
           Thread.current.report_on_exception = false
-          client.call(name, args)
-        end
-        until task.join(0.01)
-          if signal&.aborted?
-            recover(client, false)
-            return Tools::Result.text("Operation aborted", is_error: true)
+          client.call(name, args) do
+            @valid.call && !signal&.aborted? && @lock.synchronize { @state == :connected && @client.equal?(client) }
           end
         end
-        task.value
-      rescue LoginRequired
-        recover(client, true)
-        Tools::Result.text("Run tlruby mcp login #{@launch.name} to log in.", is_error: true)
-      rescue IOError, SystemCallError
-        recover(client, false)
-        Tools::Result.text("MCP connection lost; the call was not retried", is_error: true)
-      rescue Failure
-        Tools::Result.text("MCP tool request failed", is_error: true)
-      ensure
-        task&.kill if task&.alive?
+        begin
+          until task.join(0.01)
+            if signal&.aborted?
+              recover(client, false)
+              return Tools::Result.text("Operation aborted", is_error: true)
+            end
+          end
+          task.value
+        rescue LoginRequired
+          recover(client, true)
+          Tools::Result.text("Run tlruby mcp login #{@launch.name} to log in.", is_error: true)
+        rescue IOError, SystemCallError
+          recover(client, false)
+          Tools::Result.text("MCP connection lost; the call was not retried", is_error: true)
+        rescue Failure
+          Tools::Result.text("MCP tool request failed", is_error: true)
+        ensure
+          task.kill if task.alive?
+        end
       end
 
       def recover(client, login)
@@ -123,21 +127,24 @@ module TLRuby
         raise Failure, "Launch inputs changed" unless @valid.call
 
         client = Client.new(@launch.connect(@folder))
-        @lock.synchronize do
-          return if @state == :closed
+        keep = false
+        begin
+          @lock.synchronize do
+            return if @state == :closed
 
-          @client = client
-        end
-        catalog = client.discover
-        @lock.synchronize do
-          return if @state == :closed
+            @client = client
+          end
+          catalog = client.discover
+          @lock.synchronize do
+            return if @state == :closed
 
-          @catalog = catalog
-          @state = :connected
+            @catalog = catalog
+            @state = :connected
+          end
+          keep = true
+        ensure
+          client.close unless keep
         end
-        keep = true
-      ensure
-        client&.close unless keep
       end
 
       def fail_with(state, reason)

@@ -69,7 +69,7 @@ module TLRuby
       def statuses = @idle.values + @servers.values.map(&:status)
 
       def drain_warnings
-        Array.new(@warnings.size) { @warnings.pop }
+        Array.new(@warnings.size) { @warnings.pop }.compact
       end
 
       def definition(name)
@@ -176,14 +176,14 @@ module TLRuby
       end
 
       def prepare(server, source, entry, explicit)
-        http = entry.is_a?(Hash) && entry.key?("url")
+        http = entry.is_a?(Hash) ? entry.key?("url") : false
         raise Failure, "Invalid MCP entry" unless entry.is_a?(Hash)
 
         if entry["disabled"] == true && !explicit
           @idle[server] = Status.new(server, source, :disabled, [], nil, http)
           return
         end
-        launch = Launch.new(server, source, entry, @cwd)
+        launch = Launch.new(server, source, entry.transform_keys(&:to_s), @cwd)
         return connect(launch) if source != "project" || approved?(launch)
 
         @idle[server] = Status.new(server, source, :untrusted, [], "Approval required", http)
@@ -206,7 +206,7 @@ module TLRuby
         return true unless launch.source == "project"
 
         entry = Settings.read(path("project"))[launch.name]
-        entry.is_a?(Hash) && Launch.new(launch.name, "project", entry, @cwd).digest == launch.digest
+        entry.is_a?(Hash) && Launch.new(launch.name, "project", entry.transform_keys(&:to_s), @cwd).digest == launch.digest
       rescue Failure
         false
       end

@@ -37,6 +37,20 @@ class McpManagerTest < Minitest::Test
     assert_nil @manager.definition("web")
   end
 
+  def test_changed_project_cannot_use_an_already_connected_tool
+    write(@local, @server.url)
+    start
+    @manager.answer(true)
+    Timeout.timeout(5) { sleep 0.01 until @manager.apply_pending }
+    tool = @kernel.tools.find { |item| item.name == "mcp__web__echo" }
+    refute_nil tool
+    refute tool.execute({ "text" => "before" }).is_error
+    write(@local, "#{@server.url}/new")
+    assert tool.execute({ "text" => "after" }).is_error
+    assert_equal 1, @server.rpc_requests("tools/call").size
+    assert_nil @manager.definition("web")
+  end
+
   def test_user_can_select_a_specific_tool_in_profile_settings
     write(@folder, @server.url)
     File.write(File.join(@folder, "settings.json"), JSON.generate(defaultTools: ["mcp__web__echo"]))
@@ -55,7 +69,7 @@ class McpManagerTest < Minitest::Test
     args = TLRuby::CLI::Args.parse([])
     config = TLRuby::Config.load(home: @home, cwd: @root, env: {}, folder: @folder)
     choice = TLRuby::CLI::Choice.new(args, config: config, cwd: @root, tools: [], warnings: $stderr)
-    kernel = TLRuby::Kernel.new(warnings: $stderr)
+    kernel = @kernel = TLRuby::Kernel.new(warnings: $stderr)
     @names = choice.tools
     @manager = TLRuby::MCP::Manager.new(args, choice, kernel, @names, cwd: @root, home: @home, folder: @folder, screen: true)
     @manager.start

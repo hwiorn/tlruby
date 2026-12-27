@@ -15,7 +15,7 @@ module TLRuby
         servers = document(path).fetch("mcpServers")
         raise Failure, "Expected mcpServers in mcp.json" unless servers.is_a?(Hash)
 
-        servers
+        servers.transform_keys(&:to_s)
       end
 
       def self.document(path)
@@ -61,7 +61,8 @@ module TLRuby
                (uri.scheme == "https" || %w[127.0.0.1 localhost ::1].include?(uri.hostname.to_s))
           raise Failure, "Unsupported MCP URL: use HTTPS or loopback HTTP"
         end
-        headers = entry.fetch("headers", {})
+        empty = {} #: definition
+        headers = entry.fetch("headers", empty)
         unless headers.is_a?(Hash) && headers.all? do |key, value|
                  key.is_a?(String) && key.match?(/\A[A-Za-z0-9_-]+\z/) &&
                    value.is_a?(String) && !value.match?(/[[:cntrl:]]/)
@@ -75,7 +76,8 @@ module TLRuby
       def self.stdio(entry)
         command = entry["command"]
         args = entry.fetch("args", [])
-        env = entry.fetch("env", {})
+        empty = {} #: definition
+        env = entry.fetch("env", empty)
         unless command.is_a?(String) && !command.strip.empty? && !command.include?("\0") &&
                args.is_a?(Array) && args.all? { |arg| arg.is_a?(String) && !arg.include?("\0") }
           raise Failure, "Invalid MCP command or arguments"

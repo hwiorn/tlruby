@@ -16,17 +16,20 @@ module TLRuby
         @closed = false
         @buffer = String.new(encoding: Encoding::BINARY)
         input, @writer = IO.pipe
-        @reader, output = IO.pipe
-        program, *args = argv
-        @pid = Process.spawn(env, [program.to_s, program.to_s], *args, in: input, out: output, err: File::NULL,
-                             unsetenv_others: true, chdir: cwd, pgroup: true, close_others: true)
-      rescue SystemCallError, ArgumentError
-        @reader&.close
-        @writer&.close
-        raise Failure, "Could not start the command"
-      ensure
-        input&.close
-        output&.close
+        output = nil #: IO?
+        begin
+          @reader, output = IO.pipe
+          program, *args = argv
+          @pid = spawn(env, [program.to_s, program.to_s], *args, in: input, out: output, err: File::NULL,
+                       unsetenv_others: true, chdir: cwd, pgroup: true, close_others: true)
+        rescue SystemCallError, ArgumentError
+          @reader&.close
+          @writer.close
+          raise Failure, "Could not start the command"
+        ensure
+          input.close
+          output&.close
+        end
       end
 
       def exchange(message, timeout:)
@@ -78,8 +81,8 @@ module TLRuby
           written = @writer.write_nonblock(payload, exception: false)
           if written.is_a?(Integer)
             payload = payload.byteslice(written..).to_s
-          elsif !@writer.wait_writable(remaining(deadline))
-            raise IOError, "MCP write timed out"
+          else
+            raise IOError, "MCP write timed out" unless @writer.wait_writable(remaining(deadline))
           end
         end
       end

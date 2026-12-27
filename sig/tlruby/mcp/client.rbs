@@ -8,7 +8,7 @@ module TLRuby
       def initialize: (_Transport transport) -> void
       def close: () -> void
       def discover: () -> Hash[String, definition]
-      def call: (String name, definition arguments) -> Tools::Result
+      def call: (String name, definition arguments) { () -> bool } -> Tools::Result
       private
       def request: (String method, definition params, Float timeout) -> definition
       def collect: (Hash[String, definition] catalog, definition page) -> void

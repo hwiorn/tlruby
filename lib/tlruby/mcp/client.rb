@@ -40,6 +40,9 @@ module TLRuby
 
       def call(name, arguments)
         @gate.synchronize do
+          # A queued request may outlive consent or a connection generation.
+          return Tools::Result.text("MCP tool unavailable or changed", is_error: true) unless yield
+
           result = request("tools/call", { "name" => name, "arguments" => arguments }, 60.0)
           blocks = result["content"]
           raise Failure, "Invalid MCP tool result" unless blocks.is_a?(Array)
@@ -67,7 +70,7 @@ module TLRuby
         result = reply["result"]
         raise Failure, "Invalid MCP response" unless result.is_a?(Hash)
 
-        result
+        result.transform_keys(&:to_s)
       end
 
       def collect(catalog, page)
@@ -82,7 +85,8 @@ module TLRuby
           description = item["description"]
           next unless name.is_a?(String) && name.match?(/\A[A-Za-z0-9_-]{1,64}\z/) && !name.include?("__")
           next unless schema.is_a?(Hash) && schema["type"] == "object"
-          next unless schema.fetch("properties", {}).is_a?(Hash) && schema.fetch("required", []).is_a?(Array)
+          next if schema.key?("properties") && !schema["properties"].is_a?(Hash)
+          next if schema.key?("required") && !schema["required"].is_a?(Array)
           next unless description.nil? || description.is_a?(String)
 
           catalog[name] ||= { "description" => description.to_s, "inputSchema" => schema }
