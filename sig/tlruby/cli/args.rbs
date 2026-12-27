@@ -63,6 +63,7 @@ module TLRuby
       def no_approve?: () -> bool
       def no_mods?: () -> bool
       def no_tools?: () -> bool
+      def no_mcp?: () -> bool
       def no_builtin_tools?: () -> bool
       def no_banner?: () -> bool
 

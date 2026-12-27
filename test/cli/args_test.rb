@@ -193,7 +193,7 @@ class ArgsTest < Minitest::Test
   end
 
   def test_options_that_turn_off_what_tlruby_never_loads_are_accepted
-    parsed("-ne", "--no-extensions", "--no-themes", "--no-mcp", "-p", "hi")
+    assert_predicate parsed("-ne", "--no-extensions", "--no-themes", "--no-mcp", "-p", "hi"), :no_mcp?
   end
 
   def test_skills_and_prompt_templates_are_turned_off_in_both_spellings

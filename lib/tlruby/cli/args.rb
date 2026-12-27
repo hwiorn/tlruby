@@ -29,9 +29,9 @@ module TLRuby
                 "--no-tools" => :no_tools, "-nt" => :no_tools, "--no-builtin-tools" => :no_builtin_tools,
                 "-nbt" => :no_builtin_tools, "--no-skills" => :no_skills, "-ns" => :no_skills,
                 "--no-prompt-templates" => :no_prompt_templates, "-np" => :no_prompt_templates,
-                "--no-mods" => :no_mods, "--no-banner" => :no_banner }.freeze
+                "--no-mcp" => :no_mcp, "--no-mods" => :no_mods, "--no-banner" => :no_banner }.freeze
       # They turn off what tlruby does not load anyway.
-      IGNORED = %w[--no-extensions -ne --no-themes --no-mcp].freeze
+      IGNORED = %w[--no-extensions -ne --no-themes].freeze
       LATER_WITH_VALUE = %w[--models -e --extension --skill --prompt-template --theme --tui-mode].freeze
       LATER = %w[-a --approve --list-models].freeze
       SESSION_ID = /\A[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?\z/
@@ -75,6 +75,7 @@ module TLRuby
           -xt, --exclude-tools <names>    Do not offer these tools (* matches)
           -nt, --no-tools                 Offer no tools
           -nbt, --no-builtin-tools        Offer no built-in tools
+          --no-mcp                        Do not start or connect to MCP servers
           -na, --no-approve               Ignore the project's .tlruby/settings.json
           --offline                       Do nothing on the network besides asking the model
           --verbose                       Say which model, key source and instruction files are used
@@ -152,6 +153,7 @@ module TLRuby
       def no_approve? = flag?(:no_approve)
       def no_mods? = flag?(:no_mods)
       def no_tools? = flag?(:no_tools)
+      def no_mcp? = flag?(:no_mcp)
       def no_builtin_tools? = flag?(:no_builtin_tools)
       def no_banner? = flag?(:no_banner)
 
