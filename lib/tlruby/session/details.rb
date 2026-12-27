@@ -4,6 +4,7 @@ require "time"
 require_relative "../key_mask"
 require_relative "../usage"
 require_relative "entry"
+require_relative "journal"
 
 module TLRuby
   module Session
@@ -102,6 +103,7 @@ module TLRuby
           now = file.stat
           return unless now.ino == seen.ino && now.size >= seen.size
 
+          results = journal(file)
           found = [] #: Array[record]
           taken = 0
           while taken < bytes && (id = @chain[from])
@@ -110,7 +112,7 @@ module TLRuby
             record = parse(file.read(node.length).to_s)
             return unless record
 
-            found << record
+            found << results.expand(record, node.offset, images: false)
             taken += node.length
             from += 1
           end
@@ -122,6 +124,19 @@ module TLRuby
 
       private
 
+      # Pictures need only their placeholder. Linked text is read on demand
+      # from this same file, without retaining the body of the session.
+      def journal(file)
+        Journal.new do |id|
+          node = @nodes[id]
+          next if !node || @duplicates[id]
+
+          file.seek(node.offset)
+          record = parse(file.read(node.length).to_s)
+          [node.offset, record] if record
+        end
+      end
+
       def start
         @offset = 0
         @carry = "".b
@@ -129,6 +144,7 @@ module TLRuby
         @skipping = false
         @header = nil #: record?
         @nodes = {} #: Hash[String, Node]
+        @duplicates = {} #: Hash[String, bool]
         @leaf = nil #: String?
         @chain = [] #: Array[String]
         @name = nil #: String?
@@ -224,6 +240,7 @@ module TLRuby
           parent = @leaf
         end
         role, said = note(record)
+        @duplicates[id] = true if @nodes.key?(id)
         @nodes[id] = Node.new(parent: (parent if parent.is_a?(String)), offset: offset, length: length,
                               role: role, said: said)
         @leaf = id

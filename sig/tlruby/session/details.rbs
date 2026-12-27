@@ -61,6 +61,7 @@ module TLRuby
       @skipping: bool
       @header: record?
       @nodes: Hash[String, Node]
+      @duplicates: Hash[String, bool]
       @leaf: String?
       @chain: Array[String]
       @name: String?
@@ -88,6 +89,7 @@ module TLRuby
 
       private
 
+      def journal: (File file) -> Journal
       def start: () -> void
       def follow: (File::Stat stat) -> Integer
       def read: (Integer size) -> void

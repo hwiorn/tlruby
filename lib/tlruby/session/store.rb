@@ -12,6 +12,7 @@ require_relative "../usage"
 require_relative "../profile"
 require_relative "entry"
 require_relative "git_branch"
+require_relative "journal"
 require_relative "lock"
 require_relative "../on_demand"
 
@@ -158,7 +159,6 @@ module TLRuby
                     "timestamp" => Entry.timestamp, "cwd" => cwd }
         @header["parentSession"] = parent if parent
         @entries = [] #: Array[record]
-        @ids = {} #: Hash[String, bool]
         @written = false
         # The bytes a write has still to append.
         @owed = "".b
@@ -170,10 +170,11 @@ module TLRuby
         branch = path && GitBranch.of(cwd)
         @header["gitBranch"] = branch if branch
         take(path) if path
-        entries.each do |entry|
-          @entries << entry
-          @ids[entry["id"].to_s] = true
-        end
+        @entries.concat(entries)
+        @ids = Journal.index(@entries)
+        @journal = Journal.memory(@entries, @ids)
+        @journal.restore(@entries, @warnings)
+        @branch = nil
         @leaf_id = @entries.last&.fetch("id") #: String?
       end
 
@@ -363,8 +364,17 @@ module TLRuby
             parent = made["id"]
             Entry.line(made)
           end
-          added = lines.map { |line| JSON.parse(line, max_nesting: false) }
+          # Keep the in-memory records whole even for consumers of one entry.
+          # Only previously recorded ancestors can back these new lines.
+          added = lines.map.with_index do |line, i|
+            raw = JSON.parse(line, max_nesting: false)
+            entry = @journal.expand(raw, before + i, warnings: @warnings)
+            packed = @written ? @journal.pack(entry, before + i) : entry
+            lines[i] = Entry.line(packed) unless packed.equal?(raw)
+            entry
+          end
           @entries.concat(added)
+          added.each_with_index { |entry, i| @ids[entry["id"]] = before + i }
           @leaf_id = added.last&.fetch("id")
           follow(before, leaf, added)
           begin
@@ -396,9 +406,8 @@ module TLRuby
       # Records an answer for each of +calls+, in their order.
       def answer_unfinished(calls)
         path = branch
-        saved = Entry.saved_results(path)
         lost = calls.count do |call|
-          kept = saved[call.id]
+          kept = @journal.recovered(leaf_id, @entries.size, call)
           kept ? append(kept) : record(Entry.interrupted(call, path))
           !kept
         end
@@ -482,7 +491,6 @@ module TLRuby
           elsif record && record["type"] == "session" then next
           elsif record && record["id"].is_a?(String)
             @entries << record
-            @ids[record["id"]] = true
           else unreadable << number
           end
         end
@@ -501,7 +509,9 @@ module TLRuby
                "(line#{"s" if several} #{shown})"
         end
         parent = branch.first&.fetch("parentId", nil)
-        notify "warning: the conversation before a missing entry is left out: #{path}" if parent && !@ids[parent]
+        if parent && @entries.none? { |entry| entry["id"] == parent }
+          notify "warning: the conversation before a missing entry is left out: #{path}"
+        end
       end
 
       # Pi's order of members: a custom entry names what it is before its place
@@ -509,7 +519,7 @@ module TLRuby
       def stamp(entry, parent)
         head, rest = entry["type"] == "custom" ? [entry, {}] : [entry.slice("type"), entry.except("type")]
         id = Entry.new_id(@ids)
-        @ids[id] = true
+        @ids[id] = nil
         head.merge({ "id" => id, "parentId" => parent, "timestamp" => Entry.timestamp }, rest)
       end
 
@@ -523,7 +533,8 @@ module TLRuby
           @owed << lines.b
           add(path)
         elsif @entries.any? { |entry| %w[user assistant].include?(entry.dig("message", "role")) }
-          publish(path, [@header, *@entries].map { |entry| Entry.line(entry) }.join)
+          body = @entries.map.with_index { |entry, i| Entry.line(@journal.pack(entry, i)) }
+          publish(path, [Entry.line(@header), *body].join)
           @written = true
         end
       rescue SystemCallError => error
@@ -533,7 +544,7 @@ module TLRuby
       # Forgets the entries from the one at +size+ on, whose lines are +bytes+
       # long. What of them reached the file is ended as a line of its own.
       def forget(size, leaf, bytes)
-        @entries.slice!(size..)
+        @entries.slice!(size..).to_a.each { |entry| @ids.delete(entry["id"]) }
         @leaf_id = leaf
         return unless @written
 

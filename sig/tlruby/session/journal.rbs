@@ -1,0 +1,35 @@
+module TLRuby
+  module Session
+    class Journal
+      LINK: String
+      UNAVAILABLE: String
+      MIN_BYTES: Integer
+
+      # An unambiguous early result: assistant id, journal id and message.
+      type saved = [String, String, record]
+      # untyped: a block of untrusted JSON, checked before it is used.
+      type value = untyped
+
+      @find: ^(String) -> [Integer, record]?
+
+      def self.index: (Array[record] entries) -> Hash[String, Integer?]
+      def self.memory: (Array[record] entries, ?Hash[String, Integer?] positions) -> Journal
+      def initialize: () { (String id) -> [Integer, record]? } -> void
+      def restore: (Array[record] entries, Kernel::_Warnings warnings) -> void
+      def expand: (record entry, Integer before, ?warnings: Kernel::_Warnings?, ?images: bool) -> record
+      def pack: (record entry, Integer before) -> record
+      def recovered: (String? parent, Integer before, LLM::ToolCall call) -> record?
+
+      private
+
+      def result: (record entry) -> record?
+      def source: (value parent, Integer before, value id, value name) -> saved?
+      def early_result: (record entry, String id) -> record?
+      def called?: (record said, String id, String name) -> bool
+      def inline?: (value block) -> bool
+      def large?: (value block) -> bool
+      def linked?: (value block, bool images) -> bool
+      def reference: (saved target, Integer index) -> record
+    end
+  end
+end

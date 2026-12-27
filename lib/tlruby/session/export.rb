@@ -10,6 +10,7 @@ require "securerandom"
 require_relative "../key_mask"
 require_relative "../modes/print"
 require_relative "entry"
+require_relative "journal"
 require_relative "export/page"
 require_relative "migrate"
 
@@ -52,6 +53,7 @@ module TLRuby
         warnings.puts skipped(path, unreadable) unless unreadable.empty?
         Migrate.call(records)
         entries = records.drop(1).select { |one| one["type"] != "session" && one["id"].is_a?(String) }
+        Journal.memory(entries).restore(entries, warnings)
         Source.new(header: header, entries: entries, branch: Entry.branch(entries, entries.last&.fetch("id")))
       rescue SystemCallError => error
         raise Error, "Cannot read #{shown(path)}: #{reason(error)}"
@@ -125,12 +127,15 @@ module TLRuby
                    "timestamp" => Entry.timestamp, "cwd" => source.header["cwd"],
                    "gitBranch" => source.header["gitBranch"] }.compact
         parent = nil #: String?
-        lines = [*source.branch, *from_elsewhere(source)].map do |entry|
+        # Rebuild links only from records that survive selection and masking.
+        entries = [*source.branch, *from_elsewhere(source)].map do |entry|
           pause.call
-          line = Entry.line(mask.call(entry).merge("parentId" => parent))
-          parent = entry["id"]
-          line
+          shown = mask.call(entry).merge("parentId" => parent)
+          parent = shown["id"]
+          shown
         end
+        journal = Journal.memory(entries)
+        lines = entries.map.with_index { |entry, i| Entry.line(journal.pack(entry, i)) }
         [Entry.line(mask.call(header)), *lines].join
       end
 
