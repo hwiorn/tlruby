@@ -1,0 +1,149 @@
+{
+  "design": "docs/plans/s3-children.md",
+  "contract": "docs/requirements/s3-children.allium",
+  "plan": "docs/plans/s3-children.md",
+  "ledger": "docs/requirements/s3-children.ledger.json",
+  "target_level": "L2",
+  "tasks": [
+    {
+      "id": "1",
+      "title": "Run bounded child sessions with isolated conversations, shared metering and a live task inspector",
+      "acceptance": [
+        "When a parent delegates six investigations → four children run concurrently by default, two wait, and each final result returns to the correct parent call in call order.",
+        "When any tool, PTC program, graph or verifier requests a child → a single admission point enforces parent authority, depth, count, allowed models and the shared token, time and progress limits before execution.",
+        "When a parent is interrupted with four children running → all descendants and their owned commands stop, queued calls never start, and each started child leaves an independent recoverable conversation.",
+        "When the user presses Alt+A and opens a row with Enter → the tasks view shows only children, supports searching, navigation, steering and stopping one child, and Esc returns to the parent without cancelling it.",
+        "When a stopped family is reopened → show unfinished assignments, progress, changed files and spend, then resume only after confirmation in the original child sessions, reusing finished results and reporting interrupted commands as uncertain without replay.",
+        "When a child is dispatched or changes models → show the effective model, thinking level and selection reason in the call and live views, and itemize child cost by provider and model in /usage.",
+        "When a child appears below input or in its list → show an original rotating high-resolution wine ruby on graphics terminals or a pulsing glyph otherwise, keep results and effects-off states still, and remove every placement on clear, suspension or exit."
+      ],
+      "depends_on": [],
+      "covers": [
+        "REQ-SUB-1",
+        "REQ-SUB-2",
+        "REQ-SUB-3",
+        "REQ-SUB-4",
+        "REQ-SUB-5",
+        "REQ-SUB-6",
+        "REQ-SUB-7"
+      ],
+      "layers": [
+        "user_contract",
+        "runtime_logic",
+        "wiring"
+      ],
+      "files": [
+        "lib/tlruby/agent/children.rb",
+        "sig/tlruby/agent/children.rbs",
+        "lib/tlruby/tools/subagent.rb",
+        "sig/tlruby/tools/subagent.rbs",
+        "lib/tlruby/agent/loop.rb",
+        "sig/tlruby/agent/loop.rbs",
+        "lib/tlruby/tools/pipeline.rb",
+        "sig/tlruby/tools/pipeline.rbs",
+        "lib/tlruby/cli.rb",
+        "sig/tlruby/cli.rbs",
+        "lib/tlruby/config.rb",
+        "sig/tlruby/config.rbs",
+        "lib/tlruby/modes/print.rb",
+        "sig/tlruby/modes/print.rbs",
+        "lib/tlruby/acp/agent.rb",
+        "sig/tlruby/acp/agent.rbs",
+        "test/e2e/children_test.rb",
+        "test/e2e/print_mode_test.rb",
+        "test/acp_test.rb",
+        "docs/guide/settings.md",
+        "lib/tlruby/agent/budget.rb",
+        "sig/tlruby/agent/budget.rbs",
+        "lib/tlruby/agent/compactor.rb",
+        "sig/tlruby/agent/compactor.rbs",
+        "test/e2e/child_limits_test.rb",
+        "lib/tlruby/tasks.rb",
+        "sig/tlruby/tasks.rbs",
+        "lib/tlruby/tools/bash.rb",
+        "sig/tlruby/tools/bash.rbs",
+        "lib/tlruby/cli/live.rb",
+        "sig/tlruby/cli/live.rbs",
+        "test/e2e/child_cancel_test.rb",
+        "lib/tlruby/tui/tasks_window.rb",
+        "sig/tlruby/tui/tasks_window.rbs",
+        "lib/tlruby/tui/app.rb",
+        "sig/tlruby/tui/app.rbs",
+        "lib/tlruby/tui/keybindings.rb",
+        "sig/tlruby/tui/keybindings.rbs",
+        "lib/tlruby/tui/key_claims.rb",
+        "sig/tlruby/tui/key_claims.rbs",
+        "test/tui/keybindings_test.rb",
+        "test/e2e/child_view_test.rb",
+        "docs/guide/keys.md",
+        "docs/guide/screen.md",
+        "lib/tlruby/session/children.rb",
+        "sig/tlruby/session/children.rbs",
+        "lib/tlruby/llm/retry.rb",
+        "sig/tlruby/llm/retry.rbs",
+        "lib/tlruby/tui/session_actions.rb",
+        "sig/tlruby/tui/session_actions.rbs",
+        "test/support/kill_at.rb",
+        "test/e2e/child_resume_test.rb",
+        "docs/guide/sessions.md",
+        "lib/tlruby/tui/transcript.rb",
+        "sig/tlruby/tui/transcript.rbs",
+        "lib/tlruby/tui/status_values.rb",
+        "sig/tlruby/tui/status_values.rbs",
+        "lib/tlruby/mods/status_area.rb",
+        "sig/tlruby/mods/status_area.rbs",
+        "lib/tlruby/mods/status_area/rows.rb",
+        "sig/tlruby/mods/status_area/rows.rbs",
+        "lib/tlruby/tui/builtin_commands.rb",
+        "sig/tlruby/tui/builtin_commands.rbs",
+        "test/e2e/child_usage_test.rb",
+        "docs/guide/usage.md",
+        "lib/tlruby/tui/child_ruby.rb",
+        "sig/tlruby/tui/child_ruby.rbs",
+        "lib/tlruby/tui/effect_slots.rb",
+        "sig/tlruby/tui/effect_slots.rbs",
+        "lib/tlruby/tui/graphics.rb",
+        "sig/tlruby/tui/graphics.rbs",
+        "lib/tlruby/tui/screen.rb",
+        "sig/tlruby/tui/screen.rbs",
+        "test/e2e/child_ruby_test.rb",
+        "test/support/pty_screen.rb",
+        "test/support/task_helpers.rb",
+        "test/support/tui_session.rb",
+        "test/support/fake_llm.rb",
+        "test/support/approved_operations.rb",
+        "docs/guide/commands.md",
+        "docs/requirements/s3-children.ledger.json"
+      ],
+      "readiness": [
+        {
+          "command": "cat handoff/evidence/s3-children/red.txt",
+          "expect_exit": 0,
+          "expect_output": "Failure:"
+        }
+      ],
+      "verification": {
+        "boundary": {
+          "command": "bin/test test/e2e/children_test.rb test/e2e/child_limits_test.rb test/e2e/child_cancel_test.rb test/e2e/child_view_test.rb test/e2e/child_resume_test.rb test/e2e/child_usage_test.rb test/e2e/child_ruby_test.rb",
+          "expect_output": "0 failures, 0 errors",
+          "timeout_secs": 1100
+        },
+        "blast_radius": {
+          "command": "bin/check plain",
+          "expect_output": "CHECK OK",
+          "timeout_secs": 1800
+        },
+        "wiring": {
+          "command": "bin/check types",
+          "expect_output": "CHECK OK",
+          "timeout_secs": 1200
+        },
+        "direct_proof": {
+          "command": "bin/test --rbs test/e2e/children_test.rb test/e2e/child_limits_test.rb test/e2e/child_cancel_test.rb test/e2e/child_view_test.rb test/e2e/child_resume_test.rb test/e2e/child_usage_test.rb test/e2e/child_ruby_test.rb",
+          "expect_output": "0 failures, 0 errors",
+          "timeout_secs": 1100
+        }
+      }
+    }
+  ]
+}
