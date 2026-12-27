@@ -122,7 +122,8 @@ module TLRuby
           @matcher&.filter(@all, @query)
           items.each do |item|
             @matches << [item, nil]
-            @widest = [@widest, label_width(item)].max
+            width = label_width(item)
+            @widest = width if width > @widest
           end
           return
         end
