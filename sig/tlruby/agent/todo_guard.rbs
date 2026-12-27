@@ -39,6 +39,7 @@ module TLRuby
       def observe:(Array[Turn::Call] calls) -> void
       def news: () -> TLRuby::Todo::Notice?
       def after: (LLM::AssistantMessage reply, ?cancelled: bool, ?refused: Verdict?) -> Decision
+      def self.asked?: (LLM::AssistantMessage reply) -> bool
       def asked?: (LLM::AssistantMessage reply) -> bool
 
       private

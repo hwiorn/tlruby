@@ -302,7 +302,10 @@ module TLRuby
             results = reply.stop_reason == "length" ? refuse(calls, emit) : answer(calls, signal, emit)
             said = calls.each_with_index.map { |call, index| said_of(call, results.fetch(index)) }
             @todo&.observe(said)
-            warning = @controller.warning(Turn.new(calls: said, prompted: prompted, stop_reason: reply.stop_reason))
+            @notes.observe(results)
+            turn = Turn.new(calls: said, prompted: prompted, stop_reason: reply.stop_reason,
+                            spent: @run_spent, seconds: elapsed)
+            warning = @controller.warning(turn)
             delivered = deliver(calls, results, warning, emit)
             emit.call(Event.new(type: "turn_end", message: reply, tool_results: delivered))
             more = !calls.empty?
@@ -322,6 +325,7 @@ module TLRuby
           end
           pending = @follow_ups.shift(1)
           pending = go_on(signal) if pending.empty?
+          pending = verification(signal) if pending.empty? && !opening
           break if pending.empty?
         end
         nothing_to_ask if opening
@@ -380,6 +384,16 @@ module TLRuby
         conclude(decision.verdict) if decision.verdict.stops?
         halt_with(decision.verdict.reason) if guard.blocked
         []
+      end
+
+      def verification(signal)
+        return [] if @declined || signal&.aborted? || @compactor&.halted? || @halt || @verdict&.kind != :done || limit_met
+
+        reply = @messages.reverse_each.find { |said| said.is_a?(LLM::AssistantMessage) }
+        return [] unless reply.is_a?(LLM::AssistantMessage)
+
+        note = @notes.verification(reply)
+        note ? [note] : []
       end
 
       # A full window or a stuck to-do list ends a run: no provider stopped it,
@@ -491,6 +505,10 @@ module TLRuby
       def settle_within_window(signal, emit)
         loop do
           say_facts_again(emit)
+          unless signal&.aborted? || limit_met
+            notice = @notes.budget(@controller.limits, @run_spent, elapsed)
+            add(notice, emit) if notice
+          end
           reply, stopped = settle(signal, emit)
           return [reply, stopped] if stopped
 
@@ -504,6 +522,7 @@ module TLRuby
 
       # The limits are of one run: its seconds and tokens are counted from here.
       def start_run
+        @notes.start_run
         @started = @clock.call
         @run_spent = Usage::Tally.new
       end
@@ -881,13 +900,17 @@ module TLRuby
         tell(@guard.answered(reply.usage)) if reported
       end
 
-      def add(message, emit, midway: false)
+      def add(message, emit, midway: false, spool: nil)
         if message.is_a?(LLM::UserMessage) && !message.is_a?(Note)
           @compactor&.prompted
           @todo&.prompted(midway: midway)
         end
         emit.call(Event.new(type: "message_start", message: message))
+        before = message
         message = @events.message_end(message)
+        if before.is_a?(LLM::ToolResultMessage) && message.is_a?(LLM::ToolResultMessage)
+          message = Tools::Spill.transformed(before, message, spool)
+        end
         @messages << message
         emit.call(Event.new(type: "message_end", message: message))
         message
@@ -906,6 +929,7 @@ module TLRuby
           started(call, emit)
           outcomes << (outcome = past_limit(signal) || @pipeline.prepare(call, signal: limited))
           if outcome.is_a?(Tools::Result)
+            @notes.refused
             ended(call, outcome, emit)
             save_early(calls, index, outcomes)
           elsif call.name == "ask"
@@ -955,7 +979,7 @@ module TLRuby
           said = [@notes.advice(call, result, @messages), (warning if index == calls.size - 1)].compact
           child = @pipeline.child_notes(result)
           said << child if child
-          delivered = add(result_message(call, result, said), emit) #: LLM::ToolResultMessage
+          delivered = add(result_message(call, result, said), emit, spool: result.spool) #: LLM::ToolResultMessage
           page = result.page
           block = delivered.content.first
           if page && !delivered.is_error && block.is_a?(LLM::Text) && Digest::SHA256.hexdigest(block.text) == page.text

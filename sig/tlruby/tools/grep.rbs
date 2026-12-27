@@ -2,6 +2,8 @@ module TLRuby
   module Tools
     # Pi's grep tool.
     class Grep
+      include Spill::Source
+
       DEFAULT_LIMIT: Integer
       DESCRIPTION: String
       PARAMETERS: Hash[String, LLM::json]
@@ -18,7 +20,7 @@ module TLRuby
         @more: bool
         @cut_lines: bool
 
-        def initialize: (Integer limit, Integer context) { (String file) -> String } -> void
+        def initialize: (Integer limit, Integer context, ?OutputAccumulator? capture) { (String file) -> String } -> void
         def add: (String file, Integer number, String text, bool match) -> bool
         def result: () -> Result
 
@@ -48,7 +50,7 @@ module TLRuby
 
       private
 
-      def search: (Hash[String, LLM::json] arguments, _Signal? signal) -> Result
+      def search: (Hash[String, LLM::json] arguments, _Signal? signal, OutputAccumulator? capture) -> Result
       def ripgrep: (String rg, String path, bool directory, Matches matches, _Signal? signal, pattern: String,
                     glob: String?, context: Integer, ignore_case: bool, literal: bool) -> void
       def event: (String line, Matches matches) -> bool

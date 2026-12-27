@@ -117,7 +117,9 @@ module TLRuby
       end
 
       # Whether the reply ends by asking the user for something.
-      def asked?(reply)
+      def asked?(reply) = TodoGuard.asked?(reply)
+
+      def self.asked?(reply)
         said = reply.content.filter_map { |block| block.text if block.is_a?(LLM::Text) }.join("\n")
         prose = said.gsub(/```.*?(?:```|\z)/m, " ").gsub(/`[^`\n]*`/, " ").strip
         tail = prose[-TAIL..] || prose

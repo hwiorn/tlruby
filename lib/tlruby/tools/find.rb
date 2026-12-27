@@ -10,6 +10,8 @@ require_relative "tree"
 module TLRuby
   module Tools
     class Find
+      include Spill::Source
+
       DEFAULT_LIMIT = 1000
       DESCRIPTION = "Search for files by glob pattern. Returns matching file paths relative to the search " \
                     "directory. Respects .gitignore. Output is truncated to #{DEFAULT_LIMIT} results or " \
@@ -54,16 +56,16 @@ module TLRuby
       def execute(arguments, signal:)
         raise "Operation aborted" if signal&.aborted?
 
-        Files.apart { search(arguments, signal) }
+        Files.apart { capturing(signal) { |capture| search(arguments, signal, capture) } }
       end
 
       private
 
-      def search(arguments, signal)
+      def search(arguments, signal, capture)
         root, = Search.locate(arguments["path"], @cwd)
         limit = Search.limit(arguments["limit"], DEFAULT_LIMIT)
         pattern = arguments["pattern"].to_s.sub(%r{\A(?:\./)+}, "")
-        found = Search::Listing.new
+        found = Search::Listing.new(capture)
         more = false
         collect = lambda do |path|
           next more = true if found.count == limit

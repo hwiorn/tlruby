@@ -10,6 +10,8 @@ require_relative "search"
 module TLRuby
   module Tools
     class Grep
+      include Spill::Source
+
       DEFAULT_LIMIT = 100
       DESCRIPTION = "Search file contents for a pattern. Returns matching lines with file paths and line numbers. " \
                     "Respects .gitignore. Output is truncated to #{DEFAULT_LIMIT} matches or " \
@@ -37,11 +39,11 @@ module TLRuby
       # Turns the matching and context lines of a search into the result, and
       # says when to stop: once one match past the limit shows that there were more.
       class Matches
-        def initialize(limit, context, &label)
+        def initialize(limit, context, capture = nil, &label)
           @limit = limit
           @context = context
           @label = label
-          @listing = Search::Listing.new
+          @listing = Search::Listing.new(capture)
           @count = @window_end = 0
           @last_file = nil
           @full = @more = @cut_lines = false
@@ -74,10 +76,8 @@ module TLRuby
           if @cut_lines
             after << "Some lines truncated to #{Truncate::MAX_LINE_CHARS} chars. Use read tool to see full lines"
           end
-          answer = @listing.result(details, before: before, after: after)
-          return answer unless @cut_lines
-
-          Result.new(answer.content, details: answer.details.merge(linesTruncated: true))
+          details[:linesTruncated] = true if @cut_lines
+          @listing.result(details, before: before, after: after)
         end
 
         private
@@ -93,10 +93,12 @@ module TLRuby
         def push(file, number, text, match)
           @last_file = file
           # Only the line ending goes: a lone CR inside a line is text.
-          line, cut = Truncate.line(text.delete_suffix("\n").delete_suffix("\r"))
+          raw = text.delete_suffix("\n").delete_suffix("\r")
+          line, cut = Truncate.line(raw)
           @cut_lines ||= cut
           separator = match ? ":" : "-"
-          @listing << "#{@label.call(file)}#{separator}#{number}#{separator} #{line}"
+          prefix = "#{@label.call(file)}#{separator}#{number}#{separator} "
+          @listing.add(prefix + line, prefix + raw)
         end
       end
 
@@ -128,16 +130,16 @@ module TLRuby
       def execute(arguments, signal:)
         raise "Operation aborted" if signal&.aborted?
 
-        Files.apart { search(arguments, signal) }
+        Files.apart { capturing(signal) { |capture| search(arguments, signal, capture) } }
       end
 
       private
 
-      def search(arguments, signal)
+      def search(arguments, signal, capture)
         path, stat = Search.locate(arguments["path"], @cwd)
         directory = stat.directory?
         context = Search.whole(arguments["context"], 0, at_least: 0)
-        matches = Matches.new(Search.limit(arguments["limit"], DEFAULT_LIMIT), context) do |file|
+        matches = Matches.new(Search.limit(arguments["limit"], DEFAULT_LIMIT), context, capture) do |file|
           directory ? file.delete_prefix("./") : File.basename(file)
         end
         # Neither rg nor the fallback takes a leading "./" in a glob; "!" negates.

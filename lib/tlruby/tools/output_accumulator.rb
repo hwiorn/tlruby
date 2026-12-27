@@ -20,7 +20,8 @@ module TLRuby
       # @dynamic path, error, last_line_bytes
       attr_reader :path, :error, :last_line_bytes
 
-      def initialize(dir:, prefix:, mask: KeyMask::SHARED)
+      def initialize(dir:, prefix:, mask: KeyMask::SHARED, threshold: nil)
+        @threshold = threshold
         @dir = dir
         @prefix = prefix
         @mask = mask.stream
@@ -48,6 +49,28 @@ module TLRuby
         close
       end
 
+      # A model result has a smaller budget than the interactive shell.
+      def spill(threshold)
+        return if @path || @error || (@raw_bytes <= threshold && @bytes <= threshold)
+
+        open_file
+        close
+      end
+
+      def available?
+        stat = owned
+        !!(stat && stat.size == @raw_bytes && (stat.mode & 0o777) == 0o600)
+      end
+
+      def discard
+        close
+        File.unlink(@path.to_s) if owned
+      rescue SystemCallError => error
+        @error = Files.failure(error, "unlink", @path.to_s)
+      ensure
+        @path = nil
+      end
+
       def total_lines = @newlines + (@last_line_bytes.positive? ? 1 : 0)
 
       # The end of the output within the limits, described as part of the whole.
@@ -60,6 +83,16 @@ module TLRuby
       end
 
       private
+
+      def owned
+        path = @path
+        return unless path
+
+        stat = File.lstat(path)
+        stat if stat.file? && stat.uid == Process.euid && [stat.dev, stat.ino] == @identity
+      rescue SystemCallError
+        nil
+      end
 
       def take(bytes)
         @raw_bytes += bytes.bytesize
@@ -76,7 +109,12 @@ module TLRuby
         save(bytes)
       end
 
-      def long? = @raw_bytes > Truncate::MAX_BYTES || @bytes > Truncate::MAX_BYTES || total_lines > Truncate::MAX_LINES
+      def long?
+        limit = @threshold
+        return @raw_bytes > limit || @bytes > limit if limit
+
+        @raw_bytes > Truncate::MAX_BYTES || @bytes > Truncate::MAX_BYTES || total_lines > Truncate::MAX_LINES
+      end
 
       # Adds +bytes+ as UTF-8 text, with U+FFFD for what is not.
       def decode(bytes)
@@ -165,6 +203,8 @@ module TLRuby
         file.binmode
         @file = file
         @path = path
+        stat = file.stat
+        @identity = [stat.dev, stat.ino]
         held = @held
         @held = []
         held.each { |bytes| write(bytes) }
@@ -194,9 +234,14 @@ module TLRuby
         path = @path.to_s
         @error = Files.failure(error, operation, path)
         file = @file
-        @file = @path = nil
-        file&.close unless file&.closed?
-        File.unlink(path)
+        @file = nil
+        begin
+          file&.close unless file&.closed?
+        rescue SystemCallError => problem
+          @error = Files.failure(problem, "close", path)
+        ensure
+          discard
+        end
       end
     end
   end
