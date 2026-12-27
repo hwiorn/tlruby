@@ -251,4 +251,48 @@ class ImagePreviewTest < Minitest::Test
       assert_empty screen.placements
     end
   end
+
+  def test_regular_ssh_uses_the_same_input_and_only_places_on_the_full_viewer
+    with_screen(env: SSH, args: %w[--tui-mode regular --no-banner]) do |screen|
+      screen.wait_until("no regular editor") { !screen.alternate? && screen.paste? && screen.text.include?("───") }
+      screen.type(reply(request(screen), png(4, 4)))
+      input_shows(screen, MARKER)
+      assert_empty screen.placements
+      assert_equal 0, screen.keyboard_pushes
+      screen.type("\e[5~")
+      screen.wait_until("no history preview") { screen.alternate? && screen.placements.size == 1 }
+      screen.key(:esc)
+      screen.wait_until("history left graphics behind") { !screen.alternate? && screen.placements.empty? }
+      input_shows(screen, MARKER)
+      assert_operator screen.output.index(REMOVE), :<, screen.output.index("\e[?1049l")
+      quit(screen)
+    end
+  end
+
+  def test_forwarded_clipboard_falls_back_to_files_then_text_not_remote_reports
+    ScreenFolder.make do |dir|
+      file = File.join(dir, "test.png")
+      File.binwrite(file, png(3, 4))
+      script = <<~SH
+        case "$1:$2" in
+          --list-types:) printf 'text/plain\\ntext/uri-list\\nimage/png\\n' ;;
+          --type:image/png) exit 0 ;;
+          --type:text/uri-list) if test -f '#{file}'; then echo 'file://#{file}'; fi ;;
+          --type:text/plain) printf 'clipboard text' ;;
+          *) exit 1 ;;
+        esac
+      SH
+      env = clipboard_of(dir, "wl-paste" => script).merge("TERM" => "xterm-kitty", "SSH_CONNECTION" => "forwarded")
+      with_screen(env: env) do |screen|
+        ready(screen)
+        screen.type("\x16")
+        input_shows(screen, MARKER)
+        File.delete(file)
+        screen.type("\x16")
+        input_shows(screen, "#{MARKER}clipboard text")
+        refute_includes screen.output, QUERY
+        quit(screen)
+      end
+    end
+  end
 end

@@ -303,6 +303,13 @@ module TLRuby
       # change but by #replace.
       def sealed = @sealed
 
+      # Number of consecutive finished blocks. Unlike a line position this
+      # remains stable when an earlier tool is expanded or folded.
+      def sealed_blocks
+        last = @segments.last or return 0
+        ((@segments.size - 1) * SEGMENT) + last.starts.size
+      end
+
       def line(index)
         if index < @sealed
           number = holder(index)
@@ -426,11 +433,6 @@ module TLRuby
         @pending = [] #: Array[Block]
         forget_rebuild
         @revision += 1
-      end
-
-      def sealed_blocks
-        last = @segments.last or return 0
-        ((@segments.size - 1) * SEGMENT) + last.starts.size
       end
 
       # The segment that holds the finished line +index+.

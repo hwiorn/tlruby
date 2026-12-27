@@ -54,6 +54,7 @@ class PTYScreen
       @x = @y = 0
       @cells = blank
       @saved = nil
+      @history = []
       @alternate = false
       @cursor_visible = true
       @paste = false
@@ -74,6 +75,10 @@ class PTYScreen
       @rows = rows
       @x = [@x, cols - 1].min
       @y = [@y, rows - 1].min
+    end
+
+    def primary
+      @history + (@saved || @cells).map { |row| row.map(&:first).join.rstrip }
     end
 
     def line(row) = @cells.fetch(row).map(&:first).join
@@ -157,6 +162,7 @@ class PTYScreen
     def down
       return @y += 1 if @y < @rows - 1
 
+      @history << @cells.first.map(&:first).join.rstrip unless @alternate
       @cells.shift
       @cells << blank_row
     end
@@ -270,7 +276,15 @@ class PTYScreen
       when 1047, 1049
         return if on == @alternate
 
-        @saved, @cells = on ? [@cells, blank] : [nil, @saved || blank]
+        if on
+          @origin = [@x, @y]
+          @saved, @cells = @cells, blank
+          @x = @y = 0
+        else
+          @cells, @saved = @saved, nil
+          @x, @y = @origin
+          resize(@cols, @rows)
+        end
         @alternate = on
       end
     end
@@ -324,6 +338,8 @@ class PTYScreen
     @lock.synchronize { @grid.resize(cols, rows) }
     @reader.winsize = [rows, cols]
   end
+
+  def primary = @lock.synchronize { @grid.primary.join("\n") }
 
   def lines = @lock.synchronize { @grid.lines }
 

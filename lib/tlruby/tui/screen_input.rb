@@ -81,8 +81,11 @@ module TLRuby
         require_relative "key_decoder"
         @decoder = KeyDecoder.new
         @framer = TerminalReports.new
-        @query = @env[SKIP_VARIABLE].to_s.empty?
-        write("#{BackgroundQuery::QUESTION}\e[?u") if @query
+        return unless @env[SKIP_VARIABLE].to_s.empty?
+
+        @query = @inline.nil?
+        write(BackgroundQuery::QUESTION)
+        write("\e[?u") if @query
       end
 
       def stop_input

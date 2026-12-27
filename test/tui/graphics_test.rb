@@ -100,4 +100,25 @@ class GraphicsTest < Minitest::Test
     assert_includes @output, "\eP0;1;0q\"1;1;2;5"
     assert_includes @output, "#48;2;100;0;0"
   end
+
+  def test_status_and_task_slots_share_neither_identity_nor_erasure
+    drawing("TERM" => "xterm-kitty")
+    image = picture(png(4, 4))
+    @graphics.start
+    @graphics.show(:status, 1, image, 1, 5, 4, 2)
+    @graphics.show(:tasks, 1, image, 8, 5, 4, 2)
+    @graphics.show(:unknown, 1, image, 14, 5, 4, 2)
+    @graphics.present
+    ids = @output.scan(/i=(\d+)/).flatten
+    assert_equal 2, ids.uniq.size
+    @output.clear
+    @graphics.start
+    @graphics.show(:tasks, 1, image, 8, 5, 4, 2)
+    @graphics.remove_stale
+    @graphics.present
+    assert_equal [ids.first], @output.scan(/i=(\d+)/).flatten
+    @output.clear
+    @graphics.clear
+    assert_equal [ids.last], @output.scan(/i=(\d+)/).flatten
+  end
 end

@@ -13,13 +13,13 @@ class ArgsTest < Minitest::Test
   # Options and commands Pi has and tlruby does not.
   LATER = [["--models", "a,b"], ["--list-models"], ["-e", "x.ts"],
            ["--extension", "x.ts"], ["--skill", "x"], ["--prompt-template", "x"], ["--theme", "dark"],
-           ["--tui-mode", "regular"], ["-a"], ["--approve"]].freeze
+           ["-a"], ["--approve"]].freeze
   VALUE_OPTIONS = %w[--provider --model --api-key --system-prompt --append-system-prompt --session --session-id
-                     --fork --session-dir --tools -t --exclude-tools -xt --thinking].freeze
+                     --fork --session-dir --tools -t --exclude-tools -xt --thinking --tui-mode].freeze
   SUPPORTED = %w[--print --continue --mode --provider --model --api-key --system-prompt --append-system-prompt
                  --name --no-session --session --session-id --fork --session-dir --tools --exclude-tools
                  --no-tools --no-builtin-tools --thinking --no-context-files --no-approve --offline --verbose
-                 --help --version --acp --no-skills --no-prompt-templates --no-banner].freeze
+                 --help --version --acp --no-skills --no-prompt-templates --no-banner --tui-mode].freeze
 
   def parse(*argv) = TLRuby::CLI::Args.parse(argv)
 
