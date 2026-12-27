@@ -31,6 +31,7 @@ module TLRuby
       @spent_tokens: Integer
       @reserved_tokens: Integer
       @writer_owner: String?
+      @wait_until: Float?
 
       attr_reader max_active: Integer
       attr_reader max_depth: Integer
@@ -58,6 +59,9 @@ module TLRuby
       def add_spent_tokens: (Integer tokens) -> void
       def writer_held?: () -> bool
       def with_writer: [T] (String owner) { () -> T } -> T
+      def pause_family_until: (Float timestamp) -> void
+      def family_waiting?: () -> bool
+      def wait_for_family_reset: () -> void
 
       private
 

@@ -4,44 +4,59 @@ require "minitest/autorun"
 require "tlruby/tui/child_ruby"
 
 class ChildRubyE2ETest < Minitest::Test
-  def test_child_ruby_uses_graphics_or_safe_glyph_stops_on_result_and_sanitizes_control_bytes
-    # Unknown terminal / tmux falls back to pulsing glyph
-    indicator = TLRuby::TUI::ChildRuby.new(graphics_supported: false, effects_enabled: true)
-    f0 = indicator.frame(state: :running, elapsed: 0.0)
-    f1 = indicator.frame(state: :running, elapsed: 0.4)
-    assert_equal :glyph, f0.kind
-    refute_equal f0.glyph, f1.glyph
-    assert_equal :wine, f0.color
+  def test_child_ruby_uses_graphics_or_a_safe_glyph_in_both_views
+    gfx = TLRuby::TUI::ChildRuby.new(graphics_supported: true, effects_enabled: true)
+    assert_equal :graphics, gfx.frame(state: :running, elapsed: 0.0).kind
 
-    # Terminal states stop animating and carry outcome color & state text
-    done0 = indicator.frame(state: :completed, elapsed: 0.0)
-    done1 = indicator.frame(state: :completed, elapsed: 1.0)
+    fallback = TLRuby::TUI::ChildRuby.new(graphics_supported: false, effects_enabled: true)
+    f0 = fallback.frame(state: :running, elapsed: 0.0)
+    f1 = fallback.frame(state: :running, elapsed: 0.4)
+    assert_equal :glyph, f0.kind
+    assert_equal :wine, f0.color
+    refute_equal f0.glyph, f1.glyph
+  end
+
+  def test_child_ruby_stops_on_result_and_never_moves_with_effects_off
+    anim = TLRuby::TUI::ChildRuby.new(graphics_supported: false, effects_enabled: true)
+    done0 = anim.frame(state: :completed, elapsed: 0.0)
+    done1 = anim.frame(state: :completed, elapsed: 1.0)
     assert_equal done0, done1
     assert_equal :ok, done0.color
     assert_equal "completed", done0.label
 
-    err = indicator.frame(state: :failed, elapsed: 0.5)
-    assert_equal :error, err.color
-    assert_equal "failed", err.label
+    fail_f = anim.frame(state: :failed, elapsed: 0.5)
+    assert_equal :error, fail_f.color
+    assert_equal "failed", fail_f.label
 
-    # Effects off -> static glyph even while running
-    still = TLRuby::TUI::ChildRuby.new(graphics_supported: false, effects_enabled: false)
-    assert_equal still.frame(state: :running, elapsed: 0.0), still.frame(state: :running, elapsed: 0.7)
-    refute still.needs_redraw?(states: [:completed, :failed])
-    refute still.needs_redraw?(states: [:running])
-    assert indicator.needs_redraw?(states: [:running])
-    refute indicator.needs_redraw?(states: [:completed])
+    off = TLRuby::TUI::ChildRuby.new(graphics_supported: false, effects_enabled: false)
+    assert_equal off.frame(state: :running, elapsed: 0.0), off.frame(state: :running, elapsed: 0.8)
+    refute off.needs_redraw?(states: [:running])
+  end
 
-    # Graphics supported -> graphics mode with bounded shared frame count
+  def test_child_ruby_releases_placements_on_every_terminal_transition
     gfx = TLRuby::TUI::ChildRuby.new(graphics_supported: true, effects_enabled: true)
-    g0 = gfx.frame(state: :running, elapsed: 0.0)
-    assert_equal :graphics, g0.kind
-    assert_operator gfx.frame_count, :<=, 8
+    gfx.frame(state: :running, elapsed: 0.0)
+    gfx.frame(state: :running, elapsed: 0.4)
+    assert_equal 2, gfx.release_all
+    assert_equal 0, gfx.release_all
+  end
 
-    # Sanitization strips ANSI/control sequences from untrusted text
-    clean = TLRuby::TUI::ChildRuby.sanitize("bad\e_Ga=T\e\\name\x07\nnext")
+  def test_child_ruby_mod_and_graphics_failure_do_not_break_the_screen
+    clean = TLRuby::TUI::ChildRuby.sanitize("evil\e_Ga=T\e\\payload\x07\nline")
     refute_includes clean, "\e"
     refute_includes clean, "\x07"
     refute_includes clean, "\n"
+
+    fallback = TLRuby::TUI::ChildRuby.new(graphics_supported: false, effects_enabled: false)
+    f = fallback.frame(state: :running, elapsed: 0.0)
+    assert_equal :glyph, f.kind
+    assert_equal "◆", f.glyph
+  end
+
+  def test_child_ruby_frames_are_shared_and_idle_updates_stop
+    gfx = TLRuby::TUI::ChildRuby.new(graphics_supported: true, effects_enabled: true)
+    assert_operator gfx.frame_count, :<=, 8
+    assert gfx.needs_redraw?(states: [:running])
+    refute gfx.needs_redraw?(states: [:completed, :failed, :stopped])
   end
 end

@@ -130,6 +130,7 @@ module TLRuby
 
       VALID_ID: Regexp
       SECRET_PATTERN: Regexp
+      MAX_ASSIGNMENT_BYTES: Integer
 
       @budget: Budget
       @root_dir: String

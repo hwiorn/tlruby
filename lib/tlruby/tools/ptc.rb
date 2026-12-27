@@ -38,6 +38,7 @@ module TLRuby
       def name = "ptc"
       def description = DESCRIPTION
       def parameters = PARAMETERS
+      def changed_path(_arguments) = nil
 
       def execute(arguments, signal:)
         return Result.text("PTC is disabled in this session.", is_error: true) unless @enabled

@@ -33,6 +33,7 @@ module TLRuby
       def name: () -> String
       def description: () -> String
       def parameters: () -> Hash[String, LLM::json]
+      def changed_path: (Hash[String, LLM::json] arguments) -> String?
       def execute: (Hash[String, LLM::json] arguments, signal: _Signal?) -> Result
     end
   end

@@ -35,6 +35,7 @@ module TLRuby
         @spent_tokens = 0
         @reserved_tokens = 0
         @writer_owner = nil #: String?
+        @wait_until = nil #: Float?
       end
 
       def active_children = @lock.synchronize { @active }
@@ -136,6 +137,40 @@ module TLRuby
         return unless tokens.positive?
 
         @lock.synchronize { @spent_tokens += tokens }
+      end
+
+      def pause_family_until(timestamp)
+        @lock.synchronize do
+          cur = @wait_until
+          @wait_until = cur.nil? || timestamp > cur ? timestamp : cur
+        end
+      end
+
+      def family_waiting?
+        @lock.synchronize do
+          until_at = @wait_until
+          !until_at.nil? && @clock.call < until_at
+        end
+      end
+
+      def wait_for_family_reset
+        loop do
+          remaining = @lock.synchronize do
+            until_at = @wait_until
+            break 0.0 unless until_at
+
+            diff = until_at - @clock.call
+            if diff <= 0.0
+              @wait_until = nil
+              0.0
+            else
+              diff
+            end
+          end
+          break if remaining <= 0.0
+
+          sleep(remaining < 0.02 ? remaining : 0.02)
+        end
       end
 
       def writer_held? = @lock.synchronize { !@writer_owner.nil? }

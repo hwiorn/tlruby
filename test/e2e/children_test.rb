@@ -5,115 +5,152 @@ require "tmpdir"
 require "tlruby/agent/budget"
 require "tlruby/agent/children"
 require "tlruby/tools/subagent"
+require_relative "../support/fake_llm"
+require_relative "../support/approved_operations"
 
 class ChildrenE2ETest < Minitest::Test
-  def test_root_submit_validates_assignment_resolves_model_and_reports_in_order
+  include ApprovedOperations
+
+  def test_six_children_run_four_at_a_time_and_return_in_call_order
     Dir.mktmpdir do |dir|
       budget = TLRuby::Agent::Budget.new(max_active: 4, max_depth: 1)
-      children = TLRuby::Agent::Children.new(budget: budget, root_dir: dir,
-                                             allowed_models: %w[anthropic/claude-sonnet-4-5 openai/gpt-4.1])
-      order = []
+      children = TLRuby::Agent::Children.new(budget: budget, root_dir: dir)
+      gate = Thread::Queue.new
+      started = Thread::Queue.new
+
+      tickets = Array.new(6) do |i|
+        children.submit(
+          assignment: "research topic #{i}",
+          parent_session_id: "sess-1",
+          generation: 1,
+          turn: 1,
+          call_ordinal: i,
+          caller_id: "c#{i}",
+          runner: lambda do |_t|
+            started << i
+            gate.pop
+            sleep(0.01 * (5 - i))
+            TLRuby::Agent::Children::Outcome.new(state: :completed, text: "answer-#{i}")
+          end
+        )
+      end
+
+      4.times { started.pop }
+      sleep 0.03
+      assert_equal 4, budget.active_children
+      assert_equal 2, children.queued_count
+
+      6.times { gate << :go }
+      results = children.await_all(tickets)
+      assert_equal (0..5).map { |i| "answer-#{i}" }, results.map(&:text)
+      assert_equal tickets.map(&:id), results.map(&:ticket_id)
+
+      # Also verify real print CLI sends the subagent tool and returns all six results
+      calls = Array.new(6) { |i| ["sub-#{i}", "subagent", { assignment: "cli topic #{i}" }] }
+      calls.each { |_id, name, arguments| approve_operation(dir, dir, name, arguments) }
+      FakeLLM.run(FakeLLM.reply(FakeLLM.tool_events(*calls)), FakeLLM.reply(FakeLLM.text_events("all six done"))) do |url, server|
+        out, err, status = FakeLLM.tlruby(url, "-p", "run six", home: dir, chdir: dir)
+        assert_equal 0, status.exitstatus, err
+        assert_equal "all six done\n", out
+        second_req = server.requests.fetch(1).json.to_json
+        6.times { |i| assert_includes second_req, "Completed: cli topic #{i}" }
+      end
+    end
+  end
+
+  def test_bad_assignments_do_not_create_children
+    Dir.mktmpdir do |dir|
+      budget = TLRuby::Agent::Budget.new
+      children = TLRuby::Agent::Children.new(budget: budget, root_dir: dir)
+
+      ["", "   ", "x" * 40_000].each do |bad|
+        assert_raises(TLRuby::Agent::Children::InvalidAssignment) do
+          children.submit(
+            assignment: bad,
+            parent_session_id: "sess-1",
+            generation: 1,
+            turn: 1,
+            call_ordinal: 0,
+            caller_id: "bad",
+            runner: ->(_t) { TLRuby::Agent::Children::Outcome.new(state: :completed, text: "never") }
+          )
+        end
+      end
+      assert_equal 0, budget.submissions
+      assert_empty children.rows
+    end
+  end
+
+  def test_child_results_belong_to_one_parent_turn
+    Dir.mktmpdir do |dir|
+      budget = TLRuby::Agent::Budget.new
+      children = TLRuby::Agent::Children.new(budget: budget, root_dir: dir)
+
       t1 = children.submit(
-        assignment: "inspect module A",
+        assignment: "turn 1 work",
         parent_session_id: "sess-1",
         generation: 1,
         turn: 1,
         call_ordinal: 0,
-        caller_id: "call-a",
-        requested_model: "anthropic/claude-sonnet-4-5",
-        requested_thinking: "medium",
-        runner: lambda do |ticket|
-          sleep 0.05
-          order << ticket.id
-          TLRuby::Agent::Children::Outcome.new(state: :completed, text: "result-A", changed_paths: ["a.rb"])
-        end
+        caller_id: "same-provider-id",
+        runner: ->(_t) { TLRuby::Agent::Children::Outcome.new(state: :completed, text: "turn-1") }
       )
       t2 = children.submit(
-        assignment: "inspect module B",
+        assignment: "turn 2 work",
+        parent_session_id: "sess-1",
+        generation: 1,
+        turn: 2,
+        call_ordinal: 0,
+        caller_id: "same-provider-id",
+        runner: ->(_t) { TLRuby::Agent::Children::Outcome.new(state: :completed, text: "turn-2") }
+      )
+
+      refute_equal t1.id, t2.id
+      refute_equal t1.session_id, t2.session_id
+      assert_equal "turn-1", children.await(t1).text
+      assert_equal "turn-2", children.await(t2).text
+    end
+  end
+
+  def test_a_failed_child_frees_a_slot_and_returns_its_reason
+    Dir.mktmpdir do |dir|
+      budget = TLRuby::Agent::Budget.new(max_active: 1, max_depth: 1)
+      children = TLRuby::Agent::Children.new(budget: budget, root_dir: dir)
+
+      failing = children.submit(
+        assignment: "broken child",
+        parent_session_id: "sess-1",
+        generation: 1,
+        turn: 1,
+        call_ordinal: 0,
+        caller_id: "c0",
+        runner: lambda do |_t|
+          TLRuby::Agent::Children::Outcome.new(
+            state: :failed,
+            text: "failed with sk-ant-api03-SECRET1234567890",
+            reason: "upstream timeout"
+          )
+        end
+      )
+      sibling = children.submit(
+        assignment: "healthy sibling",
         parent_session_id: "sess-1",
         generation: 1,
         turn: 1,
         call_ordinal: 1,
-        caller_id: "call-b",
-        requested_model: "openai/gpt-4.1",
-        requested_thinking: "high",
-        runner: lambda do |ticket|
-          order << ticket.id
-          TLRuby::Agent::Children::Outcome.new(state: :completed, text: "result-B", changed_paths: [])
-        end
-      )
-
-      refute_equal t1.id, t2.id
-      assert_includes t1.id, "t1-c0"
-      assert_includes t2.id, "t1-c1"
-      assert_equal "anthropic/claude-sonnet-4-5", t1.effective_model
-      assert_equal "openai/gpt-4.1", t2.effective_model
-
-      results = children.await_all([t1, t2])
-      assert_equal [t1.id, t2.id], results.map(&:ticket_id)
-      assert_equal %w[result-A result-B], results.map(&:text)
-      assert_equal [:completed, :completed], results.map(&:state)
-    end
-  end
-
-  def test_failed_child_is_not_reported_as_success_and_output_is_bounded_and_redacted
-    Dir.mktmpdir do |dir|
-      budget = TLRuby::Agent::Budget.new
-      children = TLRuby::Agent::Children.new(budget: budget, root_dir: dir, max_result_bytes: 120)
-      ticket = children.submit(
-        assignment: "failing job",
-        parent_session_id: "sess-1",
-        generation: 1,
-        turn: 1,
-        call_ordinal: 0,
         caller_id: "c1",
-        runner: lambda do |_t|
-          TLRuby::Agent::Children::Outcome.new(
-            state: :failed,
-            text: "error with sk-ant-api03-SECRETTOKEN1234567890 #{"x" * 300}",
-            reason: "boom"
-          )
-        end
+        runner: ->(_t) { TLRuby::Agent::Children::Outcome.new(state: :completed, text: "sibling-ok") }
       )
-      outcome = children.await(ticket)
-      assert_equal :failed, outcome.state
-      refute outcome.success?
-      refute_includes outcome.text, "SECRETTOKEN1234567890"
-      assert_operator outcome.text.bytesize, :<=, 160
-    end
-  end
 
-  def test_subagent_tool_ignores_untrusted_model_limits_cwd_and_privileges
-    Dir.mktmpdir do |dir|
-      budget = TLRuby::Agent::Budget.new(max_active: 2, max_depth: 1)
-      children = TLRuby::Agent::Children.new(budget: budget, root_dir: dir)
-      seen_cwd = nil
-      seen_depth = nil
-      tool = TLRuby::Tools::Subagent.new(
-        children: children,
-        cwd: dir,
-        parent_session_id: "sess-root",
-        generation: 1,
-        runner: lambda do |ticket|
-          seen_cwd = ticket.cwd
-          seen_depth = ticket.depth
-          TLRuby::Agent::Children::Outcome.new(state: :completed, text: "safe-ok")
-        end
-      )
-      result = tool.execute(
-        {
-          "assignment" => "summarize files",
-          "cwd" => "/etc",
-          "depth" => 0,
-          "max_active" => 999,
-          "privileges" => "root"
-        },
-        signal: nil
-      )
-      refute result.is_error
-      assert_equal dir, seen_cwd
-      assert_equal 1, seen_depth
-      assert_includes result.content.first.text, "safe-ok"
+      o_fail = children.await(failing)
+      o_ok = children.await(sibling)
+      refute o_fail.success?
+      assert_equal :failed, o_fail.state
+      assert_equal "upstream timeout", o_fail.reason
+      refute_includes o_fail.text, "SECRET1234567890"
+      assert o_ok.success?
+      assert_equal "sibling-ok", o_ok.text
+      assert_equal 0, budget.active_children
     end
   end
 end

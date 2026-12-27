@@ -15,6 +15,7 @@ module TLRuby
 
       VALID_ID = /\A[A-Za-z0-9._-]+\z/
       SECRET_PATTERN = /\b(?:sk-[A-Za-z0-9_-]{12,}|ghp_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16})\b/
+      MAX_ASSIGNMENT_BYTES = 32_768
 
       class Outcome
         # @dynamic ticket_id, state, text, reason, changed_paths, tokens
@@ -256,6 +257,7 @@ module TLRuby
       def submit(assignment:, parent_session_id:, generation:, turn:, call_ordinal:, caller_id:, runner:,
                  parent_ticket: nil, cwd: nil, requested_model: nil, requested_thinking: nil, read_only: false)
         raise InvalidAssignment, "assignment must be a non-empty string" unless assignment.is_a?(String) && !assignment.strip.empty?
+        raise InvalidAssignment, "assignment exceeds maximum length" if assignment.bytesize > MAX_ASSIGNMENT_BYTES
 
         depth = parent_ticket ? parent_ticket.depth + 1 : 1
         effective_model, effective_thinking, model_reason = resolve_model(requested_model, requested_thinking)

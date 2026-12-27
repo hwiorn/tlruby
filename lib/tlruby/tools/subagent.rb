@@ -52,6 +52,7 @@ module TLRuby
       def name = "subagent"
       def description = DESCRIPTION
       def parameters = PARAMETERS
+      def changed_path(_arguments) = nil
 
       def execute(arguments, signal:)
         raise "Operation aborted" if signal&.aborted?

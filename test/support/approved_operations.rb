@@ -31,7 +31,7 @@ module ApprovedOperations
   # The arguments as the tool will run them, and the file it says it changes.
   def final_operation(project, name, arguments)
     case name
-    when "bash" then [arguments, nil]
+    when "bash", "subagent", "ptc" then [arguments, nil]
     when "write" then [arguments, TLRuby::Tools::Write.new(cwd: project).changed_path(arguments)]
     when "edit"
       edit = TLRuby::Tools::Edit.new(cwd: project)
