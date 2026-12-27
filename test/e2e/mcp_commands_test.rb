@@ -198,6 +198,14 @@ class McpCommandsTest < Minitest::Test
       assert_equal original, File.binread(target)
       assert File.symlink?(file)
     end
+
+    File.unlink(file)
+    File.link(target, file)
+    out, err, status = tlruby({}, url, "mcp", "list")
+    refute status.success?, "read an entry linked from another profile"
+    assert_match(/mcp\.json/, err)
+    refute_match(/other|SECRET/, out + err)
+    assert_equal original, File.binread(target)
   end
 
   # allium:tlruby-mcp-administration
@@ -276,6 +284,50 @@ class McpCommandsTest < Minitest::Test
         end
       end
     end
+  end
+
+  # allium:tlruby-mcp-administration
+  def test_remove_forgets_only_the_selected_servers_grant_without_contacting_it
+    McpHTTP.run do |remote|
+      McpHTTP.configure(@agent, "one" => remote.url, "two" => remote.url)
+      browser = McpHTTP::Browser.new(File.join(@scratch, "browser"))
+      url = "http://127.0.0.1:9"
+      %w[one two].each do |name|
+        _, err, status = tlruby(browser.environment, url, "mcp", "login", name)
+        assert status.success?, err
+      end
+      tokens = remote.issued_tokens
+      assert_equal 2, tokens.size
+      before = remote.requests.size
+      config = File.join(@agent, "mcp.json")
+      File.chmod(0o400, config)
+      _, err, status = tlruby({}, url, "mcp", "remove", "one")
+      refute status.success?
+      assert_match(/read-only/, err)
+      refute_empty files_holding([tokens.first])
+      File.chmod(0o600, config)
+      _, err, status = tlruby({}, url, "mcp", "remove", "one")
+      assert status.success?, err
+      assert_equal ["two"], servers_of(@agent).keys
+      assert_empty files_holding([tokens.first]), "the old grant could be revived by re-adding one"
+      refute_empty files_holding([tokens.last]), "lost a sibling's grant at the same endpoint"
+      _, err, status = tlruby({}, url, "mcp", "add", "one", "--url", remote.url)
+      assert status.success?, err
+      assert_equal before, remote.requests.size, "removing a grant contacted the server"
+    end
+  end
+
+  # allium:tlruby-mcp-administration
+  def test_remove_supersedes_a_login_that_has_not_saved_its_first_grant
+    require "tlruby/mcp/credentials"
+    url = "http://127.0.0.1:9"
+    McpHTTP.configure(@agent, "pending" => url)
+    pending = TLRuby::MCP::Credentials.new(name: "pending", folder: @agent, definition: { "url" => url })
+    revision = pending.revision
+    _, err, status = tlruby({}, url, "mcp", "remove", "pending")
+    assert status.success?, err
+    assert_raises(TLRuby::MCP::Failure) { pending.save("late", expires_at: nil, expected: revision) }
+    assert_nil pending.token
   end
 
   private

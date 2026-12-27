@@ -94,7 +94,14 @@ module TLRuby
         edit do |servers|
           raise Refused, "Unknown MCP server: #{name}." unless servers.key?(name)
 
-          servers.delete(name)
+          entry = servers.delete(name)
+          # Removing the endpoint must not revive an old login if it is
+          # added again. This only forgets its local, profile-scoped grant.
+          if entry.is_a?(Hash) && entry["url"].is_a?(String)
+            require_relative "../mcp/credentials"
+            credentials = MCP::Credentials.new(name: name, folder: @folder, definition: entry)
+            credentials.logout
+          end
         end
         @out.puts("Removed MCP server #{name} from the profile.")
       end
@@ -146,10 +153,10 @@ module TLRuby
         FileLock.hold(@file) do
           root = MCP::Settings.document(@file)
           servers = root.fetch("mcpServers") #: Hash[String, LLM::json]
+          raise Refused, "mcp.json is read-only." if File.exist?(@file) && !File.writable?(@file)
           yield servers
           bytes = "#{JSON.generate(root)}\n"
           raise Refused, "mcp.json would exceed 1 MiB." if bytes.bytesize > MCP::Settings::LIMIT
-          raise Refused, "mcp.json is read-only." if File.exist?(@file) && !File.writable?(@file)
 
           replace(bytes)
         end

@@ -87,14 +87,19 @@ module TLRuby
 
       # A record of the message of +content+ was made. A hook may have changed
       # what it holds, and then the words tell which one it was.
+      # True only for steering that has actually reached the loop.
       def sent(content)
-        return @going = nil if @going.equal?(content)
-
         at = @steering.index { |held, _| held.equal?(content) }
-        return @going = nil if !at && @going
+        if @going.equal?(content) || (!at && @going)
+          @going = nil
+          return false
+        end
 
         at ||= @steering.index { |held, _| Waiting.words(held) == Waiting.words(content) }
-        @steering.delete_at(at) if at
+        return false unless at
+
+        @steering.delete_at(at)
+        true
       end
 
       # Whether anything is still to be sent after the run.

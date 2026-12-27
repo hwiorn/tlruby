@@ -1304,7 +1304,9 @@ module TLRuby
       def recorded(message)
         return if message.is_a?(PiHooks::Values::CustomMessage) || Note.note?(message.content)
 
-        @waiting.sent(message.content)
+        # A steering message reaches the next request inside the running loop,
+        # without passing through send_in_turn again.
+        attempt { @live&.apply_prompt } if @waiting.sent(message.content)
       end
 
       def ended(message)

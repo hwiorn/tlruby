@@ -28,7 +28,7 @@ module TLRuby
       def next_follow_up: () -> (String | Array[LLM::Text | LLM::Image])?
       def go: ((String | Array[LLM::Text | LLM::Image])? content) -> void
       def steer: (Agent::Loop agent, Array[LLM::Text | LLM::Image] content, String marked) -> void
-      def sent: (String | Array[LLM::Text | LLM::Image] content) -> void
+      def sent: (String | Array[LLM::Text | LLM::Image] content) -> bool
       def pending?: () -> bool
       def requeue: (Agent::Loop agent) -> void
       def line_after: (Agent::Loop agent) -> void
