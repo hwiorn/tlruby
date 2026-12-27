@@ -5,6 +5,15 @@ require "tmpdir"
 require "tlruby/mcp"
 
 class McpSettingsTest < Minitest::Test
+  def test_models_cannot_change_the_profile_command_file_or_its_lock
+    require "tlruby/tools/policy"
+    Dir.mktmpdir do |dir|
+      policy = TLRuby::Tools::Policy.new(cwd: dir, folder: dir, session_id: "fixture")
+      assert policy.forbidden?(File.join(dir, "mcp.json"))
+      assert policy.forbidden?(File.join(dir, "mcp.json.lock"))
+    end
+  end
+
   def test_invalid_values_are_never_echoed_or_evaluated
     settings = TLRuby::MCP::Settings
     secret = "secret-unsafe"

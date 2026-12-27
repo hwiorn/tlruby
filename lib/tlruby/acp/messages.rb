@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative "../llm/message"
+require_relative "../mcp/settings"
 require_relative "../session/export"
 require_relative "../tools/path"
 require_relative "connection"
@@ -51,42 +52,48 @@ module TLRuby
         session.is_a?(Hash) && !session["notices"].nil?
       end
 
-      # The folder of session/new and the names of its MCP servers.
+      # The folder of session/new and its ephemeral stdio definitions.
       def self.new_session(params)
         cwd = object(params)["cwd"]
         raise RequestError.invalid_params("cwd is a string") unless cwd.is_a?(String)
         raise RequestError.invalid_params("cwd must be an absolute path: #{cwd}") unless File.absolute_path?(cwd)
         raise RequestError.invalid_params("cwd is not a directory: #{cwd}") unless File.directory?(cwd)
 
-        [File.expand_path(cwd), server_names(object(params)["mcpServers"])]
+        [File.expand_path(cwd), server_definitions(object(params)["mcpServers"])]
       end
 
-      def self.server_names(servers)
+      def self.server_definitions(servers)
         raise RequestError.invalid_params("mcpServers is a list of objects") unless servers.is_a?(Array)
 
-        servers.map do |server|
-          raise RequestError.invalid_params("mcpServers is a list of objects") unless server.is_a?(Hash)
+        definitions = {} #: MCP::Manager::entries
+        servers.each do |server|
+          raise RequestError.invalid_params("invalid stdio server") unless server.is_a?(Hash)
 
           name = server["name"]
           command = server["command"]
           args = server["args"]
           env = server["env"]
-          valid = name.is_a?(String) && !name.strip.empty? && !name.match?(/[[:cntrl:]]/) &&
-                  !server.key?("type") && command.is_a?(String) && !command.include?("\0") &&
-                  File.absolute_path?(command) && args.is_a?(Array) &&
-                  args.all? { |arg| arg.is_a?(String) && !arg.include?("\0") } &&
-                  env.is_a?(Array) && env.all? do |pair|
-                    next false unless pair.is_a?(Hash)
+          unless name.is_a?(String) && !definitions.key?(name) && command.is_a?(String) &&
+                 !command.include?("\0") && File.absolute_path?(command) && args.is_a?(Array) &&
+                 env.is_a?(Array) && (server.keys & %w[type url headers]).empty?
+            raise RequestError.invalid_params("invalid stdio server")
+          end
+          values = {} #: Hash[String, LLM::json]
+          env.each do |pair|
+            raise RequestError.invalid_params("invalid stdio env") unless pair.is_a?(Hash)
 
-                    key = pair["name"]
-                    value = pair["value"]
-                    key.is_a?(String) && !key.empty? && !key.match?(/[=\0]/) &&
-                      value.is_a?(String) && !value.include?("\0")
-                  end
-          raise RequestError.invalid_params("invalid stdio server") unless valid
+            key = pair["name"]
+            raise RequestError.invalid_params("invalid stdio env") unless key.is_a?(String) && !values.key?(key)
 
-          name.to_s
+            values[key] = pair["value"]
+          end
+          entry = { "command" => command, "args" => args, "env" => values } #: MCP::definition
+          MCP::Settings.validate(name, entry)
+          definitions[name] = entry
         end
+        definitions
+      rescue MCP::Failure
+        raise RequestError.invalid_params("invalid stdio server")
       end
 
       def self.session_id(params)
@@ -253,7 +260,7 @@ module TLRuby
         [{ path: Tools::Path.resolve(path, cwd), line: (line if line.is_a?(Integer) && line.positive?) }.compact]
       end
 
-      private_class_method :prompt_text, :server_names, :outcome_refusal, :option_refusal, :object, :kind, :title,
+      private_class_method :prompt_text, :server_definitions, :outcome_refusal, :option_refusal, :object, :kind, :title,
                            :locations
     end
   end

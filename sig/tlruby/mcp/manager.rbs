@@ -13,6 +13,7 @@ module TLRuby
       @trust: ExecutableTrust
       @servers: Hash[String, Server]
       @idle: Hash[String, Status]
+      @logged_out: Hash[String, Launch]
       @pending: Hash[String, Launch]
       @editor: entries
       @staged: Array[String]
@@ -39,9 +40,9 @@ module TLRuby
       private
       def path: (String source) -> String
       def initial: (String source, Hash[String, LLM::json] defs) -> void
-      def eligible?: (String server) -> bool
       def prepare: (String server, String source, LLM::json entry, bool explicit) -> void
       def approved?: (Launch launch, ?bool grant) -> bool
+      def valid?: (Launch launch) -> bool
       def current?: (Launch launch) -> bool
       def connect: (Launch launch) -> void
       def stage: (String server) -> void
