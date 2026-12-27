@@ -160,6 +160,14 @@
       "updated_at": "2026-12-27T02:52:29Z",
       "writer_action": "apply",
       "approval": null
+    },
+    "docs/requirements/s3-orchestration.ledger.json": {
+      "bytes": 34660,
+      "kind": "ledger",
+      "sha256": "384c4bec2ed46474aabe58c4057cc798bbb4869496e4ae2c4a42c032f8d3c7e9",
+      "updated_at": "2026-12-27T02:56:45Z",
+      "writer_action": "apply",
+      "approval": null
     }
   }
 }

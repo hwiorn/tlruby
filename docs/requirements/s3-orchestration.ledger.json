@@ -1,0 +1,852 @@
+{
+  "schema_version": 2,
+  "topic": "Bounded Ruby orchestration, goal verification and dependency graphs",
+  "source": "docs/requirements/s3-orchestration.allium",
+  "requirements": [
+    {
+      "id": "REQ-GOAL-1",
+      "title": "목표가 확인될 때까지 반복한다",
+      "level": "L2",
+      "origin": "user_confirmed",
+      "source_ref": "docs/interviews/2026-12-24-tlruby-design.md#구조",
+      "observation": {
+        "given": "완료 조건이 있는 목표를 정했다",
+        "when": "턴이 끝난다",
+        "then": "통과하지 못하면 이유를 넣어 이어 가고 횟수, 토큰, 시간 상한에서 멈춘다"
+      },
+      "rows": [
+        {
+          "lens": "input_classes",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/goal_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "A bounded goal fails its check once then succeeds; an ordinary prompt stays single-turn -> test_goal_retries_with_the_failed_condition_until_verified",
+              "A zero, negative or missing mandatory bound cannot silently turn the loop unbounded -> test_goal_checks_turn_token_and_time_limits_before_further_work"
+            ]
+          }
+        },
+        {
+          "lens": "state_order",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/goal_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "A tool-free answer is not a successful verdict before independent verification -> test_goal_retries_with_the_failed_condition_until_verified",
+              "Queued user work precedes automatic continuation and the active goal survives compaction exactly -> test_goal_preserves_queued_input_and_unfinished_work_across_compaction",
+              "Carry the current validated goal and remaining work through a second summary and reopen, without reviving stale goals -> test_summary_keeps_the_active_goal_even_when_the_provider_omits_it"
+            ]
+          }
+        },
+        {
+          "lens": "dependency_failure",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/goal_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "A failed durable verdict write blocks continuation and success -> test_goal_does_not_finish_or_continue_after_a_failed_verdict_write"
+            ]
+          }
+        },
+        {
+          "lens": "trust_boundary",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/goal_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Esc, refusal or a request for user input prevents the harness from restarting a paused goal -> test_goal_never_overrides_a_stop_refusal_or_question",
+              "A summary that invents completion or omits the goal cannot rewrite the active session's structured state -> test_summary_keeps_the_active_goal_even_when_the_provider_omits_it"
+            ]
+          }
+        },
+        {
+          "lens": "cost",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/goal_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "At each exact limit no further model request, verifier or child is admitted -> test_goal_checks_turn_token_and_time_limits_before_further_work"
+            ]
+          }
+        },
+        {
+          "lens": "observability",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/goal_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "A single bounded reason is appended to the failing turn and no premature done record appears -> test_goal_retries_with_the_failed_condition_until_verified"
+            ]
+          }
+        },
+        {
+          "lens": "reach",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/goal_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Run an explicit goal through the CLI, provider, stored verdicts and final answer -> test_goal_retries_with_the_failed_condition_until_verified"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "REQ-GOAL-2",
+      "title": "작업한 모델과 별도로 완료를 판정한다",
+      "level": "L2",
+      "origin": "user_confirmed",
+      "source_ref": "docs/interviews/2026-12-24-tlruby-design.md#Q23",
+      "observation": {
+        "given": "모델이 끝났다고 한다",
+        "when": "완료를 판정한다",
+        "then": "검증 명령, 없으면 읽기 전용 검사 에이전트나 훅이 판정하고 훅은 실패한 검증을 뒤집지 못한다"
+      },
+      "rows": [
+        {
+          "lens": "input_classes",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/completion_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "A zero exit, nonzero exit and refusal use actual command evidence, not the worker answer -> test_verify_command_failure_cannot_be_overridden_by_a_passing_hook",
+              "With no command an affirmative trusted hook may replace the independent check -> test_completion_hooks_can_pass_but_any_failure_or_block_wins"
+            ]
+          }
+        },
+        {
+          "lens": "state_order",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/completion_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "All applicable hooks are considered, including a later veto, independent of registration order -> test_completion_hooks_can_pass_but_any_failure_or_block_wins",
+              "No command and only abstentions require a fresh verifier rather than the worker's self-report -> test_abstaining_hooks_require_a_separate_read_only_verifier"
+            ]
+          }
+        },
+        {
+          "lens": "dependency_failure",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/completion_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Malformed, raising and timed-out hooks or failed verifier transport cannot count as a pass -> test_unavailable_completion_evidence_never_becomes_success"
+            ]
+          }
+        },
+        {
+          "lens": "trust_boundary",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/completion_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "An injected command or hook in project state cannot authorize execution or overwrite an approved check -> test_completion_uses_only_authorized_checks_and_never_backgrounds_them",
+              "The verifying child cannot invoke writes, shell, PTC, MCP or child creation -> test_abstaining_hooks_require_a_separate_read_only_verifier"
+            ]
+          }
+        },
+        {
+          "lens": "cost",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/completion_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "A bounded verification command reaching its timeout cannot turn into a background success -> test_completion_uses_only_authorized_checks_and_never_backgrounds_them"
+            ]
+          }
+        },
+        {
+          "lens": "observability",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/completion_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "A failed command is visible in the verdict and a sanitized retry reason reaches the model -> test_verify_command_failure_cannot_be_overridden_by_a_passing_hook"
+            ]
+          }
+        },
+        {
+          "lens": "reach",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/completion_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "A CLI run with a real failing subprocess and a registered passing hook stays incomplete -> test_verify_command_failure_cannot_be_overridden_by_a_passing_hook"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "REQ-GOAL-3",
+      "title": "프로그램으로 동적 루프를 돈다",
+      "level": "L2",
+      "origin": "user_confirmed",
+      "source_ref": "docs/interviews/2026-12-24-tlruby-design.md#구조",
+      "observation": {
+        "given": "결과에 따라 다음 일이 달라진다",
+        "when": "PTC가 서브에이전트를 부르며 분기한다",
+        "then": "상한과 반복 감지를 공유하며 끝까지 실행된다"
+      },
+      "rows": [
+        {
+          "lens": "input_classes",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/dynamic_loop_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "A Ruby branch chooses the next child from the previous result and returns a final value -> test_ptc_branches_on_real_child_results_and_uses_the_shared_scheduler"
+            ]
+          }
+        },
+        {
+          "lens": "state_order",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/dynamic_loop_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Cancelling the parent while one child runs and another waits prevents any later branch -> test_dynamic_cancel_drains_the_running_and_waiting_children",
+              "A resumed program cannot obtain a fresh no-progress history merely by changing child identifiers -> test_dynamic_repetition_spans_program_calls_and_child_sessions"
+            ]
+          }
+        },
+        {
+          "lens": "dependency_failure",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/dynamic_loop_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "A failed child returns a bounded error to the program and is not silently retried -> test_dynamic_child_failure_selects_the_error_branch_once"
+            ]
+          }
+        },
+        {
+          "lens": "trust_boundary",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/dynamic_loop_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "A worker cannot supply parent identity, increase depth, switch to a forbidden model or escalate from read-only -> test_dynamic_requests_obey_shared_authority_and_admission_limits"
+            ]
+          }
+        },
+        {
+          "lens": "cost",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/dynamic_loop_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Concurrent ordinary, graph and PTC submissions draw from the same remaining tokens and deadline -> test_dynamic_requests_obey_shared_authority_and_admission_limits",
+              "Equivalent no-progress results stop repeated branching before extra requests -> test_dynamic_repetition_spans_program_calls_and_child_sessions"
+            ]
+          }
+        },
+        {
+          "lens": "observability",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/dynamic_loop_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Child histories are distinct, parent usage is counted once and the branch result alone reaches the parent -> test_ptc_branches_on_real_child_results_and_uses_the_shared_scheduler"
+            ]
+          }
+        },
+        {
+          "lens": "reach",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/dynamic_loop_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "The CLI dispatches PTC which submits two dependent children against FakeLLM and returns the selected answer -> test_ptc_branches_on_real_child_results_and_uses_the_shared_scheduler"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "REQ-GOAL-4",
+      "title": "다시 열면 확인한 뒤 재개한다",
+      "level": "L2",
+      "origin": "user_confirmed",
+      "source_ref": "docs/interviews/2026-12-24-tlruby-design.md#Q25",
+      "observation": {
+        "given": "루프 도중에 종료됐다",
+        "when": "세션을 다시 연다",
+        "then": "남은 일과 사용량을 보여 주고 확인하거나 옵션을 줬을 때만 재개한다"
+      },
+      "rows": [
+        {
+          "lens": "input_classes",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/goal_resume_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Reopen after a stop, show pending work and cumulative usage, then accept or decline explicitly -> test_reopening_a_goal_waits_for_confirmation_and_shows_remaining_work",
+              "Unattended restart requires a deliberate option distinct from selecting an existing session -> test_headless_open_needs_explicit_loop_resume_authority",
+              "An active unfinished goal alone can continue, but a paused goal, exhausted limits or an unconfirmed reopen cannot -> test_only_a_runnable_goal_can_continue_after_a_summary"
+            ]
+          }
+        },
+        {
+          "lens": "state_order",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/goal_resume_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "A crash after tool start and before its result leaves it unknown, not replayed; retain verified results -> test_goal_recovery_never_repeats_in_flight_commands_or_verified_work",
+              "A branch or rewind sees only its own prior events and cannot inherit another branch's live grants -> test_goal_replay_is_branch_local_and_rechecks_policy_and_limits"
+            ]
+          }
+        },
+        {
+          "lens": "dependency_failure",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/goal_resume_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Partial final lines, an invalid checkpoint or a failed resume append do not launch work -> test_bad_goal_checkpoints_or_failed_resume_writes_cannot_restart_work"
+            ]
+          }
+        },
+        {
+          "lens": "trust_boundary",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/goal_resume_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "A saved flag, prompt, model or project file cannot supply consent to resume -> test_headless_open_needs_explicit_loop_resume_authority",
+              "Only explicit durable authorization can restart an interrupted goal; summary prose alone cannot -> test_only_a_runnable_goal_can_continue_after_a_summary"
+            ]
+          }
+        },
+        {
+          "lens": "cost",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/goal_resume_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Spent turns, tokens and elapsed time survive a restart; lower current limits take precedence -> test_goal_replay_is_branch_local_and_rechecks_policy_and_limits"
+            ]
+          }
+        },
+        {
+          "lens": "observability",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/goal_resume_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "The prompt includes the goal, work left and spend before any provider or command call -> test_reopening_a_goal_waits_for_confirmation_and_shows_remaining_work"
+            ]
+          }
+        },
+        {
+          "lens": "reach",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/goal_resume_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Close and reopen an actual session from the terminal and verify both answers with provider request counts -> test_reopening_a_goal_waits_for_confirmation_and_shows_remaining_work"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "REQ-GRAPH-1",
+      "title": "의존 관계대로 작업을 실행한다",
+      "level": "L2",
+      "origin": "user_confirmed",
+      "source_ref": "docs/interviews/2026-12-24-tlruby-design.md#구조",
+      "observation": {
+        "given": "의존 관계가 있는 작업 다섯 개가 있다",
+        "when": "그래프 루프를 시작한다",
+        "then": "앞 작업이 검증을 통과한 것만 시작하고 파일 수정은 하나씩 하며 순환은 거부한다"
+      },
+      "rows": [
+        {
+          "lens": "input_classes",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/graph_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "A five-node graph with independent research, fan-in and distinct writes uses fresh child sessions -> test_five_tasks_run_only_after_their_prerequisites_verify",
+              "Reject cycles, self-dependencies, duplicate IDs and unknown dependency IDs before any dispatch -> test_invalid_graph_never_replaces_the_plan_or_starts_children"
+            ]
+          }
+        },
+        {
+          "lens": "state_order",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/graph_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "A finished child does not release its dependents until the verification result is durably stored -> test_five_tasks_run_only_after_their_prerequisites_verify"
+            ]
+          }
+        },
+        {
+          "lens": "dependency_failure",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/graph_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "A verifier refusal or failed verified-state append leaves this branch blocked while independent work remains eligible -> test_graph_never_releases_dependents_on_missing_or_uncommitted_evidence"
+            ]
+          }
+        },
+        {
+          "lens": "trust_boundary",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/graph_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "A model marking a todo completed cannot fabricate evidence or verifier authority -> test_graph_todo_updates_cannot_approve_their_own_nodes",
+              "Mutations to different files, including shell-equivalent calls, share the writer gate -> test_graph_allows_parallel_readers_but_only_one_writer_across_paths"
+            ]
+          }
+        },
+        {
+          "lens": "cost",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/graph_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Read-only work can overlap up to the configured child limit without holding slots for blocked branches -> test_graph_allows_parallel_readers_but_only_one_writer_across_paths"
+            ]
+          }
+        },
+        {
+          "lens": "observability",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/graph_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Each node records its child session, outcome and independent verification before displaying completion -> test_five_tasks_run_only_after_their_prerequisites_verify"
+            ]
+          }
+        },
+        {
+          "lens": "reach",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/graph_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "An actual model todo call drives a five-task graph through children and real verification -> test_five_tasks_run_only_after_their_prerequisites_verify"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "REQ-GRAPH-2",
+      "title": "계획이 바뀌면 뒤 작업을 무효로 한다",
+      "level": "L2",
+      "origin": "user_confirmed",
+      "source_ref": "docs/interviews/2026-12-24-tlruby-design.md#추가 반영",
+      "observation": {
+        "given": "끝난 작업에 기대는 뒤 작업이 있다",
+        "when": "앞 작업의 계획을 바꾼다",
+        "then": "영향받는 결과만 무효가 되고 다시 실행된다"
+      },
+      "rows": [
+        {
+          "lens": "input_classes",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/graph_replan_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Changing an assignment, verification condition or dependency invalidates only affected downstream nodes -> test_replanning_invalidates_changed_nodes_and_their_transitive_dependents_only",
+              "Adding a node while active and reordering unchanged work preserve unaffected results -> test_graph_additions_and_cosmetic_reordering_preserve_verified_work"
+            ]
+          }
+        },
+        {
+          "lens": "state_order",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/graph_replan_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "An old worker or verifier finishes after a replan and cannot revive its stale result -> test_a_stale_child_or_verifier_cannot_complete_a_replanned_node",
+              "After cancellation and reopen replay uses the committed plan revision and invalidation set -> test_reopen_keeps_selective_invalidation_without_replaying_old_commands"
+            ]
+          }
+        },
+        {
+          "lens": "dependency_failure",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/graph_replan_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Reject a cyclic replacement or failed durable plan append without partially changing the old graph -> test_replan_failure_leaves_the_previous_revision_intact"
+            ]
+          }
+        },
+        {
+          "lens": "trust_boundary",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/graph_replan_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "A stale ticket with a reused node ID cannot bypass the new verification condition -> test_a_stale_child_or_verifier_cannot_complete_a_replanned_node"
+            ]
+          }
+        },
+        {
+          "lens": "cost",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/graph_replan_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Unrelated completed work has no additional execution, verification or usage charge -> test_replanning_invalidates_changed_nodes_and_their_transitive_dependents_only"
+            ]
+          }
+        },
+        {
+          "lens": "observability",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/graph_replan_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Old evidence remains in history with explicit invalidation and the current revision displays pending work -> test_reopen_keeps_selective_invalidation_without_replaying_old_commands"
+            ]
+          }
+        },
+        {
+          "lens": "reach",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/graph_replan_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Update a running graph using the todo tool, reopen the real session, and compare per-node child requests -> test_reopen_keeps_selective_invalidation_without_replaying_old_commands"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "REQ-GRAPH-3",
+      "title": "그래프 진행 상황을 움직임으로 보여 준다",
+      "level": "L2",
+      "origin": "user_confirmed",
+      "source_ref": "docs/interviews/2026-12-24-tlruby-design.md#효과",
+      "observation": {
+        "given": "그래프 루프가 실행 중이다",
+        "when": "화면을 본다",
+        "then": "실행 중인 작업과 완료된 연결이 구분되어 보인다"
+      },
+      "rows": [
+        {
+          "lens": "input_classes",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/graph_view_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "A running node and a verified link are distinguishable by text and by motion on successive frames -> test_graph_shows_active_nodes_and_verified_edges_in_the_todo_area",
+              "Narrow and resized terminals show clipped, sanitized labels including wide graphemes -> test_graph_resize_preserves_the_input_and_sanitizes_untrusted_labels"
+            ]
+          }
+        },
+        {
+          "lens": "state_order",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/graph_view_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "A replan removes invalidated edge markers immediately and late results cannot redraw them -> test_graph_replan_and_cancel_remove_stale_marks_and_stop_redraw"
+            ]
+          }
+        },
+        {
+          "lens": "dependency_failure",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/graph_view_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "An unavailable or failing effect leaves an accurate static graph rather than stopping work -> test_graph_off_reduced_and_failed_effects_preserve_static_status"
+            ]
+          }
+        },
+        {
+          "lens": "trust_boundary",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/graph_view_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Control sequences embedded in labels cannot write terminal commands or steal input focus -> test_graph_resize_preserves_the_input_and_sanitizes_untrusted_labels"
+            ]
+          }
+        },
+        {
+          "lens": "cost",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/graph_view_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Cancellation, completion and hidden views leave no graph-driven idle frame requests -> test_graph_replan_and_cancel_remove_stale_marks_and_stop_redraw"
+            ]
+          }
+        },
+        {
+          "lens": "observability",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/graph_view_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Without colors or motion a pending, running, verified or blocked edge remains readable -> test_graph_off_reduced_and_failed_effects_preserve_static_status"
+            ]
+          }
+        },
+        {
+          "lens": "reach",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/graph_view_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "A PTY launched through the CLI shows real child activity followed by a verified edge -> test_graph_shows_active_nodes_and_verified_edges_in_the_todo_area"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "REQ-PTC-1",
+      "title": "모델이 짠 Ruby 프로그램으로 도구를 부른다",
+      "level": "L2",
+      "origin": "user_confirmed",
+      "source_ref": "docs/interviews/2026-12-24-tlruby-design.md#Q19",
+      "observation": {
+        "given": "모델이 여러 도구를 조합하려 한다",
+        "when": "프로그램을 실행한다",
+        "then": "별도 프로세스에서 돌고 도구 호출은 같은 파이프라인을 거치며 최종 결과만 문맥에 들어간다"
+      },
+      "rows": [
+        {
+          "lens": "input_classes",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/ptc_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "A Ruby program chains two native tools and returns a selected scalar -> test_ptc_runs_in_another_ruby_and_returns_only_the_final_value",
+              "The selected MCP server belongs to this session and the catalog stays fixed -> test_ptc_dispatches_only_authorized_session_tools"
+            ]
+          }
+        },
+        {
+          "lens": "state_order",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/ptc_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Record the nested call before executing it and keep its output out of later provider messages -> test_ptc_runs_in_another_ruby_and_returns_only_the_final_value",
+              "Revoke access after discovery but before the requested call -> test_ptc_dispatches_only_authorized_session_tools"
+            ]
+          }
+        },
+        {
+          "lens": "dependency_failure",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/ptc_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Worker exits early or sends an invalid frame without causing a second call -> test_ptc_protocol_fault_returns_one_failure_and_reaps_the_worker"
+            ]
+          }
+        },
+        {
+          "lens": "trust_boundary",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/ptc_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "A hook rewrites a call to a denied path and the worker cannot supply authorization or call itself -> test_ptc_routes_rewrites_through_the_real_policy_and_rejects_recursion",
+              "Excluded tools and other sessions' servers are unavailable even by exact name -> test_ptc_dispatches_only_authorized_session_tools"
+            ]
+          }
+        },
+        {
+          "lens": "cost",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/ptc_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Oversized intermediate and final data use the normal bounded result and private spill path -> test_ptc_spills_large_outputs_without_adding_intermediate_context"
+            ]
+          }
+        },
+        {
+          "lens": "observability",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/ptc_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Trace the attempted nested operation and refusal without echoing secrets to the provider -> test_ptc_routes_rewrites_through_the_real_policy_and_rejects_recursion"
+            ]
+          }
+        },
+        {
+          "lens": "reach",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/ptc_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "The packaged CLI receives a program call from FakeLLM and emits just its final result to the next request -> test_ptc_runs_in_another_ruby_and_returns_only_the_final_value"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "REQ-PTC-2",
+      "title": "PTC를 멈추고 끌 수 있다",
+      "level": "L2",
+      "origin": "user_confirmed",
+      "source_ref": "docs/interviews/2026-12-24-tlruby-design.md#세부 규칙",
+      "observation": {
+        "given": "프로그램이 무한히 돌거나 bash가 꺼져 있다",
+        "when": "취소하거나 시작한다",
+        "then": "프로세스가 강제 종료되고, bash를 끄면 PTC도 기본으로 꺼진다"
+      },
+      "rows": [
+        {
+          "lens": "input_classes",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/ptc_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Normal shell access compared with explicit shell exclusion, no tools and read-only evaluation -> test_disabling_bash_also_disables_ptc_by_default",
+              "A worker never finishes and leaves a dependent process alive -> test_interrupt_stops_the_ptc_group_and_its_nested_call"
+            ]
+          }
+        },
+        {
+          "lens": "state_order",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/ptc_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Cancel during an active broker call, wait for shutdown and ignore late replies -> test_interrupt_stops_the_ptc_group_and_its_nested_call"
+            ]
+          }
+        },
+        {
+          "lens": "dependency_failure",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/ptc_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Launch fails or required isolation cannot be established and no implicit outside retry occurs -> test_failed_ptc_launch_never_falls_back_to_running_in_process"
+            ]
+          }
+        },
+        {
+          "lens": "trust_boundary",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/ptc_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "A request naming a disabled program tool directly does not start a worker -> test_disabling_bash_also_disables_ptc_by_default",
+              "A direct Ruby write outside the workspace has no greater authority than a shell command -> test_ptc_direct_ruby_obeys_shell_policy_and_does_not_inherit_provider_credentials"
+            ]
+          }
+        },
+        {
+          "lens": "cost",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/ptc_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "A non-cooperating infinite loop exhausts its deadline, escalates to termination and is reaped -> test_ptc_deadline_kills_an_unresponsive_worker_without_polling_the_model"
+            ]
+          }
+        },
+        {
+          "lens": "observability",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/ptc_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "The terminal shows cancellation, not success, without a surviving process -> test_interrupt_stops_the_ptc_group_and_its_nested_call"
+            ]
+          }
+        },
+        {
+          "lens": "reach",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/ptc_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "CLI tool selection removes PTC from both provider schemas and actual dispatch -> test_disabling_bash_also_disables_ptc_by_default"
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "contracts": [
+    "docs/requirements/s3-orchestration.allium"
+  ]
+}
