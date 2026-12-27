@@ -19,10 +19,18 @@ module TLRuby
       def self.address(bytes) = [bytes].pack("P").unpack1("J").to_i
 
       def self.run(arguments)
+        if arguments.first == "--ack"
+          arguments.shift
+          channel = IO.for_fd(Integer(arguments.shift.to_s))
+          channel.close_on_exec = true
+          channel.sync = true
+        end
         root, program, *rest = arguments
         confine(root.to_s)
+        channel&.write("ready:")
         ::Kernel.exec([program.to_s, program.to_s], *rest)
       rescue SystemCallError, NotImplementedError => e
+        channel&.write((e.is_a?(SystemCallError) ? e.errno : Errno::ENOSYS::Errno).to_s)
         warn "tlruby sandbox could not be set up: #{e.message}"
         exit 126
       end

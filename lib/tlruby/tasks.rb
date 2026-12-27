@@ -106,7 +106,10 @@ module TLRuby
       answer || :stale
     end
 
-    def promote = enabled && jobs.reverse_each.any?(&:promote)
+    def promote(call_id)
+      enabled && jobs.reverse_each.any? { |job| job.call_id == call_id && job.promote }
+    end
+
     def pending? = jobs.any?(&:ready?) || !@timers&.due.to_a.empty?
     def busy? = jobs.any?(&:active?) || !next_wait.nil?
     def wake? = !@blocked && pending?

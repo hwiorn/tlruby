@@ -92,7 +92,7 @@ class JobDeliveryTest < Minitest::Test
   def test_completion_at_settlement_or_retry_is_not_lost_or_duplicated
     pending = { project: nil, screen: nil }
     last = lambda do |request|
-      next says("woke-c") unless request.json["tools"].to_a.empty?
+      next says("woke-c") unless summary_request?(request)
 
       release(pending[:project], "c")
       ended(pending[:screen], pending[:project], "c")
@@ -129,7 +129,7 @@ class JobDeliveryTest < Minitest::Test
       send_line(screen, "/compact")
       answered(screen, "woke-c", within: 20)
       run_over(screen)
-      with_tools = server.requests.reject { |request| request.json["tools"].to_a.empty? }
+      with_tools = server.requests.reject { |request| summary_request?(request) }
       assert_equal 10, with_tools.size
       only_note(with_tools.last, 3)
       [1, 2, 3].each { |number| assert_equal 1, recorded(home, number), "Task ##{number} is not saved once" }
@@ -292,6 +292,11 @@ class JobDeliveryTest < Minitest::Test
       body = message.fetch("content")
       body.is_a?(String) ? [body] : body.filter_map { |item| item["text"] if item["type"] == "text" }
     end.reject { |text| FakeLLM.note?(text) }
+  end
+
+  # In-place compaction deliberately keeps the same prefix and tools.
+  def summary_request?(request)
+    request.last_said.to_s.start_with?("Stop working on the task. Do not call any tools")
   end
 
   def blocks_of(request)
