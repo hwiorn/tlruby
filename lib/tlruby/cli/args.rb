@@ -13,7 +13,7 @@ module TLRuby
     class Args
       THINKING_LEVELS = %w[off minimal low medium high xhigh max].freeze
       # Pi's subcommands, which it takes only as the first argument.
-      COMMANDS = %w[install remove uninstall update list config auth mcp].freeze
+      COMMANDS = %w[install remove uninstall update list config auth].freeze
       # Options that take the next argument.
       VALUES = { "--provider" => :provider, "--model" => :model, "--api-key" => :api_key,
                  "--system-prompt" => :system_prompt, "--session" => :session, "--session-id" => :session_id,
@@ -38,6 +38,7 @@ module TLRuby
 
       HELP = <<~TEXT
         Usage: tlruby [options] [--] [@files...] [messages...]
+               tlruby mcp [--profile <name>] add|remove|list|login|logout  (see tlruby mcp --help)
 
           -p, --print                     Answer and exit; also when input or output is not a terminal
           --mode <text|json>              Output as text (default) or as one JSON event per line
@@ -87,8 +88,8 @@ module TLRuby
           --                              Take everything after it as messages and @files
       TEXT
 
-      # @dynamic messages, file_args, errors, warnings
-      attr_reader :messages, :file_args, :errors, :warnings
+      # @dynamic messages, file_args, errors, warnings, mcp_args
+      attr_reader :messages, :file_args, :errors, :warnings, :mcp_args
 
       def self.parse(argv) = new(argv).read
 
@@ -104,7 +105,9 @@ module TLRuby
       end
 
       def read
-        if COMMANDS.include?(@argv.first)
+        if @argv.first == "mcp" || (@argv.first == "--profile" && @argv[2] == "mcp")
+          read_mcp
+        elsif COMMANDS.include?(@argv.first)
           @errors << "Unknown command: #{@argv.first}"
         else
           while (argument = @argv.shift)
@@ -156,6 +159,30 @@ module TLRuby
       def no_banner? = flag?(:no_banner)
 
       private
+
+      # Only the profile is shared with chat. After -- even @files and flags
+      # belong to the program the user is registering.
+      def read_mcp
+        if @argv.first == "--profile"
+          @argv.shift
+          @values[:profile] = @argv.shift.to_s
+        end
+        @argv.shift
+        arguments = [] #: Array[String]
+        while (arg = @argv.shift)
+          if arg == "--"
+            arguments << arg
+            arguments.concat(@argv)
+            break
+          elsif arg == "--profile"
+            @errors << "Specify --profile only once." if profile
+            option(arg)
+          else
+            arguments << arg
+          end
+        end
+        @mcp_args = arguments
+      end
 
       def flag?(name) = @flags.key?(name)
 

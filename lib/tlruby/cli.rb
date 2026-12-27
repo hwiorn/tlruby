@@ -434,7 +434,7 @@ module TLRuby
     end
 
     def self.run(argv, out: $stdout, err: $stderr, input: $stdin, env: ENV, tools: DEFAULT_TOOLS, limits: nil,
-                 retries: nil, plugins: [])
+                 retries: nil, plugins: [], mcp_login_seconds: 120.0)
       # @type var reporter: Reporter?
       reporter = nil
       args = Args.parse(argv.map { |argument| text(argument) })
@@ -444,6 +444,10 @@ module TLRuby
         return 1
       end
       return about(args, out) if args.version? || args.help?
+      if (command = args.mcp_args)
+        require_relative "cli/mcp_command"
+        return McpCommand.run(command, profile: args.profile, env: env, out: out, timeout: mcp_login_seconds)
+      end
 
       reporter = made = CLI.reporter(env, err)
       CLI.place_log(made, env, args.profile)

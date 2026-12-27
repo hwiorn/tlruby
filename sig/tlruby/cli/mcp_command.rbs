@@ -1,0 +1,27 @@
+module TLRuby
+  module CLI
+    class McpCommand
+      USAGE: String
+      @folder: String
+      @file: String
+      @out: _Output
+      @timeout: Float
+
+      def self.run: (Array[String] arguments, profile: String?, env: LLM::Anthropic::_Env, out: _Output,
+                     timeout: Float) -> Integer
+      def initialize: (String folder, _Output out, Float timeout) -> void
+      def run: (Array[String] arguments) -> void
+
+      private
+
+      def valid_name?: (String name) -> bool
+      def add: (String name, Array[String] arguments) -> void
+      def remove: (String name) -> void
+      def list: () -> void
+      def transport: (LLM::json entry) -> String
+      def authorize: (String action, String name) -> void
+      def edit: () { (Hash[String, LLM::json] servers) -> void } -> void
+      def replace: (String bytes) -> void
+    end
+  end
+end
