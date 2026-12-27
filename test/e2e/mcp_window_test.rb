@@ -278,6 +278,7 @@ class McpWindowTest < Minitest::Test
         screen.wait_gone("→ Yes")
         open_mcp(screen)
         wait_row(screen, "locked", /needs login.*project/i)
+        assert_includes row(screen, "locked"), ".tlruby/mcp.json"
         start_login(screen, "locked")
         screen.wait_until("login did not save a grant") { project.revision || profile.revision }
         refute profile.revision, "project browser login overwrote a profile login"
@@ -345,6 +346,49 @@ class McpWindowTest < Minitest::Test
       answered(screen, "next-answer")
       assert_includes llm.requests.last.json.fetch("tools").map { |item| item["name"] }, "mcp__alpha__shout"
       assert_equal 1, cache_notices(screen)
+    end
+  end
+
+  # allium:tlruby-mcp-interactive-status
+  def test_switches_are_for_this_session_and_do_not_rewrite_profile_defaults
+    configure({ "alpha" => { "tools" => [McpServer.tool("echo")] } })
+    config = File.join(@agent, "mcp.json")
+    doc = JSON.parse(File.read(config))
+    doc.fetch("mcpServers").fetch("alpha")["disabled"] = true
+    original = JSON.generate(doc)
+    File.write(config, original)
+
+    with_screen(says("first-answer"), says("second-answer"), home: @home, project: @project, rows: 40) do |screen, llm|
+      open_mcp(screen)
+      wait_row(screen, "alpha", /disabled/i)
+      assert_includes row(screen, "alpha"), "profile mcp.json"
+      assert_equal 0, starts("alpha")
+      screen.key(:enter)
+      screen.wait_for(/Enable.*session/i, "the scope of the switch is unclear")
+      screen.key(:enter)
+      wait_row(screen, "alpha", /\bconnected\b/i)
+      assert_equal 1, starts("alpha")
+      back_to_servers(screen)
+      close_window(screen)
+      ask(screen, "one")
+      answered(screen, "first-answer")
+      assert_includes llm.requests.first.json.fetch("tools").map { |item| item["name"] }, "mcp__alpha__echo"
+      assert_equal 0, cache_notices(screen)
+
+      open_mcp(screen)
+      wait_row(screen, "alpha", /\bconnected\b/i)
+      screen.key(:enter)
+      screen.wait_for(/Disable.*session/i, "the scope of the switch is unclear")
+      choose(screen, /→ +Disable/i)
+      screen.key(:enter)
+      wait_row(screen, "alpha", /disabled/i)
+      back_to_servers(screen)
+      close_window(screen)
+      ask(screen, "two")
+      answered(screen, "second-answer")
+      refute_includes llm.requests.last.json.fetch("tools").map { |item| item["name"] }, "mcp__alpha__echo"
+      assert_equal 1, cache_notices(screen)
+      assert_equal original, File.read(config)
     end
   end
 

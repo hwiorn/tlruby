@@ -15,7 +15,11 @@ module TLRuby
                tlruby mcp [--profile <name>] add <server> --url <url>
                tlruby mcp [--profile <name>] list
                tlruby mcp [--profile <name>] remove|login|logout <server>
-        This edits the selected profile's mcp.json. Use /mcp in a session to see connections.
+        Add and remove edit the selected profile's mcp.json. List never connects.
+        Use HTTPS or loopback HTTP. Login opens a browser for the selected server.
+        Logout forgets its saved login without removing the server.
+        In a session, use /mcp to see or switch servers, or /mcp reconnect <server>.
+        Tool changes take effect with your next message.
       TEXT
 
       def self.run(arguments, profile:, env:, out:, timeout:)

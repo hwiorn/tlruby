@@ -73,7 +73,12 @@ module TLRuby
 
       def self.summary(server)
         count = server.tools.size
-        "#{server.state.to_s.tr("_", " ")} · #{count} #{count == 1 ? "tool" : "tools"} · #{server.source}"
+        source = case server.source
+                 when "project" then "project .tlruby/mcp.json"
+                 when "profile" then "profile mcp.json"
+                 else "editor"
+                 end
+        "#{server.state.to_s.tr("_", " ")} · #{count} #{count == 1 ? "tool" : "tools"} · #{source}"
       end
 
       def selected = picker.selected
@@ -184,10 +189,10 @@ module TLRuby
 
       def actions(server)
         return [Picker::Item.new(value: :cancel, title: "Cancel")] if @worker
-        return [Picker::Item.new(value: :enable, title: "Enable")] if server.state == :disabled
+        return [Picker::Item.new(value: :enable, title: "Enable for this session")] if server.state == :disabled
 
         actions = [Picker::Item.new(value: :reconnect, title: "Reconnect"),
-                   Picker::Item.new(value: :disable, title: "Disable")]
+                   Picker::Item.new(value: :disable, title: "Disable for this session")]
         if server.http && server.state != :untrusted
           actions << Picker::Item.new(value: :login, title: "Log in")
           actions << Picker::Item.new(value: :logout, title: "Log out") if server.state == :connected
