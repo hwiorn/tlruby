@@ -116,7 +116,6 @@ module TLRuby
       def rule_files: (String folder, String bound) -> Array[Entry]
       def load: (String path, bound: String, ?inside: String, ?own: bool, ?from: String?, ?depth: Integer) -> Entry?
       def opened: [T] (String path) { (File file, String target) -> T } -> T?
-      def location: (File file, String path) -> String
       def text_of: (File file, Integer? bytes) -> String
       def special: (String path) -> nil
       def stored?: (String path, String target, String place) -> bool

@@ -22,12 +22,12 @@ module TLRuby
       def parameters: () -> Hash[String, LLM::json]
       def changed_path: (Hash[String, LLM::json] arguments) -> String
       attr_writer history: FileHistory?
-      def execute: (Hash[String, LLM::json] arguments, signal: _Signal?) ?{ (Result partial) -> void } -> Result
+      def execute: (Hash[String, LLM::json] arguments, signal: _Signal?, ?recheck: FileHistory::recheck?) ?{ (Result partial) -> void } -> Result
 
       private
 
       def check: (_Signal? signal) -> void
-      def put: (String path, String file, String content, _Signal? signal) -> Hash[Symbol, (String | Integer)?]
+      def put: (String path, String file, String content, _Signal? signal, FileHistory::recheck? recheck) -> Result
 
       def change_to: (String path, String file, String content) -> Hash[Symbol, (String | Integer)?]
 

@@ -3,6 +3,7 @@
 require "test_helper"
 require "support/tui_session"
 require "support/approved_operations"
+require "support/images"
 
 # REQ-HARNESS-2: the instruction files of a folder below the working folder
 # reach the model after the first successful call that touches it, in a trusted
@@ -121,6 +122,75 @@ class ChildInstructionsTest < Minitest::Test
     assert_includes attached(sent, "big"), "ONE-RULE"
     assert_includes attached(sent, "small"), "TWO-RULE"
     refute_includes attached(sent, "small"), "SHARED-RULE"
+  end
+
+  # allium:scoped-child-instructions
+  def test_child_notes_follow_the_actual_operation_when_a_hook_redirects_the_name_afterwards
+    trust(true)
+    put("from/AGENTS.md", "ORIGINAL-RULE\n")
+    put("to/AGENTS.md", "REDIRECTED-RULE\n")
+    put("from/code", "original body")
+    put("to/code", "different body")
+    put("to/new", "untouched")
+    command = plugin_program(<<~RUBY)
+      context.hook("tool_result") do |_|
+        File.unlink("via")
+        File.symlink("to", "via")
+        nil
+      end
+    RUBY
+    operations = { "read" => { path: "via/code" }, "write" => { path: "via/new", content: "created" },
+                   "edit" => { path: "via/code", edits: [{ oldText: "original", newText: "edited" }] } }
+    link = File.join(@project, "via")
+    operations.each do |tool, arguments|
+      File.unlink(link) if File.symlink?(link)
+      File.symlink("from", link)
+      approve_operation(@home, @project, tool, arguments) if tool == "edit"
+      requests = converse(call("touch", tool, **arguments), says("done"), command: command)
+      shown = attached(requests.last, "touch")
+      assert_includes shown, "ORIGINAL-RULE", "#{tool}: #{shown}"
+      refute_includes shown, "REDIRECTED-RULE"
+    end
+    assert_equal "untouched", File.read(File.join(@project, "to/new"))
+    assert_equal "edited body", File.read(File.join(@project, "from/code"))
+  end
+
+  # allium:scoped-child-instructions
+  def test_an_image_can_be_the_first_successful_child_read
+    trust(true)
+    put("icons/AGENTS.md", "ICON-RULE\n")
+    put("icons/one.png", TestImages.png(1, 1))
+    requests = converse(call("one", "read", path: "icons/one.png"),
+                        call("again", "read", path: "icons/one.png"), says("done"))
+
+    assert_includes attached(requests.last, "one"), "ICON-RULE"
+    refute_includes attached(requests.last, "again"), "ICON-RULE"
+  end
+
+  # allium:scoped-child-instructions
+  def test_instruction_aliases_share_one_digest_but_refresh_a_changed_import
+    trust(true)
+    put("shared/guide.md", "SHARED-RULE\n@../shared/extra.md\n")
+    put("shared/extra.md", "FIRST-IMPORT\n")
+    %w[a b].each do |folder|
+      put("#{folder}/code", "a body")
+      File.symlink("../shared/guide.md", File.join(@project, folder, "AGENTS.md"))
+    end
+    requests = converse(
+      call("first", "read", path: "a/code"),
+      call("same", "read", path: "b/code"),
+      lambda do |_|
+        put("shared/extra.md", "SECOND-IMPORT\n")
+        call("changed", "read", path: "b/code")
+      end,
+      call("again", "read", path: "a/code"),
+      says("done")
+    )
+
+    assert_includes attached(requests.last, "first"), "FIRST-IMPORT"
+    refute_includes attached(requests.last, "same"), "SHARED-RULE"
+    assert_includes attached(requests.last, "changed"), "SECOND-IMPORT"
+    refute_includes attached(requests.last, "again"), "SHARED-RULE"
   end
 
   # allium:scoped-child-instructions

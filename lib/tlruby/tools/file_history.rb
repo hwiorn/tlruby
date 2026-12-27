@@ -8,10 +8,16 @@ module TLRuby
     class FileHistory
       REFUSED = "The file may have changed. Read the whole file before replacing it."
       Revision = Data.define(:device, :inode, :digest)
-      Page = Data.define(:path, :revision, :first, :last, :total, :text)
+      Page = Data.define(:path, :revision, :first, :last, :total, :text, :target) do
+        # @implements Page
+        def initialize(path:, revision:, first:, last:, total:, text:, target: path)
+          super
+        end
+      end
 
       def initialize
-        @pages = {} #: Hash[String, Array[Page]]
+        @pages = {} #: Hash[[Integer, Integer], Array[Page]]
+        @seen = {} #: Hash[String, bool]
         @lock = Mutex.new
       end
 
@@ -37,16 +43,22 @@ module TLRuby
 
       def record(page)
         @lock.synchronize do
-          pages = @pages[page.path] ||= []
-          pages.clear unless pages.first&.revision == page.revision
+          @seen[page.path] = @seen[page.target] = true
+          revision = page.revision
+          pages = @pages[[revision.device, revision.inode]] ||= []
+          pages.clear unless pages.first&.revision == revision
+          # A later partial read cannot undo a whole read or our own write.
+          next if pages.any? { |old| old.first.zero? && old.last >= old.total }
           pages.reject! { |old| old.first >= page.first && old.last <= page.last }
           pages << page
         end
       end
 
-      def known?(path, revision)
+      # An opened file may have many names. Only its identity and bytes
+      # authorize replacement; a spelling is useful only for stale warnings.
+      def known?(_path, revision)
         @lock.synchronize do
-          pages = @pages[path]
+          pages = @pages[[revision.device, revision.inode]]
           next false unless pages && pages.first&.revision == revision
 
           covered = 0
@@ -60,7 +72,11 @@ module TLRuby
       end
 
       def stale?(path, revision)
-        @lock.synchronize { @pages.key?(path) && @pages.fetch(path).first&.revision != revision }
+        target = File.realpath(path)
+        @lock.synchronize do
+          pages = @pages[[revision.device, revision.inode]]
+          pages ? pages.first&.revision != revision : @seen.key?(path) || @seen.key?(target)
+        end
       end
 
       def writing(path, revision)
@@ -79,11 +95,14 @@ module TLRuby
         end
       end
 
-      def wrote(path, content)
+      # As with a read, only delivery can promote a successful change. A hook
+      # may still replace its result, fail the call or remove the acknowledgement.
+      def written(path, content, published, message)
         current = FileHistory.current(path)
-        return unless current && current.digest == Digest::SHA256.hexdigest(content)
+        return unless current && current.device == published.stat.dev && current.inode == published.stat.ino
+        return unless current.digest == Digest::SHA256.hexdigest(content)
 
-        record(Page.new(path, current, 0, 1, 1, ""))
+        Page.new(path, current, 0, 1, 1, Digest::SHA256.hexdigest(message), published.path)
       end
     end
   end

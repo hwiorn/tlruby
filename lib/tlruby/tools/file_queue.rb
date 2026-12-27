@@ -45,7 +45,8 @@ module TLRuby
       # No call is holding or waiting for any file.
       def empty? = @entries.empty?
 
-      def hold(key)
+      def hold(path)
+        key = turn_key(path)
         entry = (@entries[key] ||= Entry.new)
         entry.callers += 1
         begin
@@ -54,6 +55,18 @@ module TLRuby
           entry.callers -= 1
           @entries.delete(key) if entry.callers.zero?
         end
+      end
+
+      private
+
+      # A finished copy changes inode on each rename, so a file with one
+      # name keeps the name as its key. Hard links are written in place.
+      def turn_key(path)
+        stat = File.stat(path)
+        stat.file? && stat.nlink > 1 ? [stat.dev, stat.ino] : path
+      rescue SystemCallError
+        # A missing file and a path whose lookup will fail use their name.
+        path
       end
     end
   end

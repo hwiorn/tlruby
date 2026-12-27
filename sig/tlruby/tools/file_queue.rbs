@@ -9,13 +9,17 @@ module TLRuby
         def initialize: () -> void
       end
 
-      @entries: Hash[String, Entry]
+      @entries: Hash[(String | [Integer, Integer]), Entry]
 
       def self.key: (String path) -> String
 
       def initialize: () -> void
       def empty?: () -> bool
-      def hold: [T] (String key) { () -> T } -> T
+      def hold: [T] (String path) { () -> T } -> T
+
+      private
+
+      def turn_key: (String path) -> (String | [Integer, Integer])
     end
   end
 end

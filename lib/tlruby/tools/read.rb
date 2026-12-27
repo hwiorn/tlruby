@@ -36,8 +36,8 @@ module TLRuby
       PNG_SIGNATURE = "\x89PNG\r\n\x1A\n".b
 
       class Lines
-        # @dynamic kept, index, count, bytes, first_bytes, last_empty
-        attr_reader :kept, :index, :count, :bytes, :first_bytes, :last_empty
+        # @dynamic kept, index, count, bytes, first_bytes, last_empty, lossy
+        attr_reader :kept, :index, :count, :bytes, :first_bytes, :last_empty, :lossy
 
         # Chooses lines +start+ up to but not including +stop+, counted from 0.
         def initialize(start, stop, capture = nil)
@@ -48,7 +48,7 @@ module TLRuby
           @kept_bytes = 0
           @index = @count = @bytes = @first_bytes = @size = 0
           @line = "".b
-          @last_empty = false
+          @last_empty = @lossy = false
         end
 
         def feed(chunk)
@@ -136,7 +136,11 @@ module TLRuby
         end
 
         def keep
-          text = @line.dup.force_encoding(Encoding::UTF_8).scrub("\uFFFD")
+          text = @line.dup.force_encoding(Encoding::UTF_8)
+          unless text.valid_encoding?
+            @lossy = true
+            text.scrub!("\uFFFD")
+          end
           size = @size > @line.bytesize ? @size : text.bytesize
           @bytes += size + (@count.zero? ? 0 : 1)
           @first_bytes = size if @count.zero?
@@ -254,10 +258,13 @@ module TLRuby
       end
 
       def image(path, spelling, type, signal)
-        prepared = Image.prepare_file(path, type, signal: signal)
+        target = File.realpath(path)
+        prepared = Image.prepare_file(target, type, signal: signal)
         picture = prepared.image
         note = ["Read image file #{spelling} [#{picture&.mime_type || type}]", prepared.note].compact.join("\n")
-        Result.new([LLM::Text.new(note), picture].compact)
+        result = Result.new([LLM::Text.new(note), picture].compact)
+        result.touched = target if picture
+        result
       end
 
       # Page the original private file, never another spool of its contents.
@@ -303,7 +310,7 @@ module TLRuby
         start = offset && offset > 1 ? offset - 1 : 0
         limit = 0 if limit && limit.negative?
         lines = Lines.new(start, limit && start + limit, capture)
-        revision = scan(path, lines, signal)
+        revision, target = scan(path, lines, signal)
         raise "Offset #{offset} is beyond end of file (#{lines.index} lines total)" if start >= lines.index
 
         total = lines.bytes.zero? ? 0 : lines.count - (lines.last_empty ? 1 : 0)
@@ -313,11 +320,14 @@ module TLRuby
         details[:truncation] = cut.to_h if cut.truncated
         text = note(spelling, start, limit, lines, cut)
         result = Result.text(text, details: details)
-        result.touched = path
-        if revision && !cut.first_line_exceeds_limit && lines.count.positive?
+        result.touched = target
+        if revision && target && !lines.lossy && !cut.first_line_exceeds_limit && lines.count.positive?
           last = start + (cut.truncated ? cut.output_lines : lines.count)
-          result.page = FileHistory::Page.new(path, revision, start, last, lines.index, Digest::SHA256.hexdigest(text))
+          shown = Digest::SHA256.hexdigest(text)
+          result.page = FileHistory::Page.new(path, revision, start, last, lines.index, shown, target)
         end
+        raise "Operation aborted" if signal&.aborted?
+
         result
       end
 
@@ -325,7 +335,8 @@ module TLRuby
       # A file that reports no size is read to its end.
       def scan(path, lines, signal)
         File.open(path, "rb") do |file|
-          digest = Digest::SHA256.new if @history && file.stat.file?
+          target = Files.location(file, path) if file.stat.file?
+          digest = Digest::SHA256.new if @history && target
           left = file.stat.file? && file.size.positive? ? file.size : nil
           loop do
             raise "Operation aborted" if signal&.aborted?
@@ -340,7 +351,8 @@ module TLRuby
             Thread.pass
           end
           lines.finish
-          FileHistory.revision(file, digest.hexdigest) if digest
+          revision = FileHistory.revision(file, digest.hexdigest) if digest
+          [revision, target]
         end
       end
 

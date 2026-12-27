@@ -15,10 +15,15 @@ module TLRuby
         attr_reader last: Integer
         attr_reader total: Integer
         attr_reader text: String
-        def self.new: (String, Revision, Integer, Integer, Integer, String) -> Page
+        attr_reader target: String
+        def self.new: (String, Revision, Integer, Integer, Integer, String, ?String) -> Page
+        def initialize: (path: String, revision: Revision, first: Integer, last: Integer, total: Integer,
+                         text: String, ?target: String) -> void
       end
+      type recheck = ^(String) -> void
       type guard = ^(File?) -> void
-      @pages: Hash[String, Array[Page]]
+      @pages: Hash[[Integer, Integer], Array[Page]]
+      @seen: Hash[String, bool]
       @lock: Mutex
       def initialize: () -> void
       def self.revision: (File, String) -> Revision
@@ -28,7 +33,7 @@ module TLRuby
       def stale?: (String, Revision) -> bool
       def writing: (String, Revision?) -> guard
       def confirm: (String, Revision?) -> guard
-      def wrote: (String, String) -> void
+      def written: (String, String, Files::Publication, String) -> Page?
     end
   end
 end

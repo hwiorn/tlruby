@@ -491,13 +491,7 @@ module TLRuby
           answer = @events.around_tool(prepared.call, prepared.arguments) do
             actual = traced("tool.execute", prepared.tool, prepared.arguments) do
               as_running(prepared.call, signal) do
-                tool = prepared.tool
-                if @tasks && defined?(Bash) && Bash === tool
-                  next tool.execute(prepared.arguments, signal: signal, tasks: @tasks, call_id: prepared.call.id) do |partial|
-                    yield partial if running && block_given?
-                  end
-                end
-                tool.execute(prepared.arguments, signal: signal) do |partial|
+                execute_tool(prepared, signal) do |partial|
                   # What a tool reports after it has answered is dropped.
                   yield partial if running && block_given?
                 end
@@ -523,6 +517,26 @@ module TLRuby
         ensure
           running = false
           actual.spool&.discard if native && actual.is_a?(Result) && !accepted
+        end
+      end
+
+      # A hook or a wait can redirect an approved name. Give only the built-in
+      # writers a check they can repeat on their own thread at publication.
+      def execute_tool(prepared, signal, &update)
+        tool = prepared.tool #: Object
+        if @tasks && defined?(Bash) && Bash === tool
+          return tool.execute(prepared.arguments, signal: signal, tasks: @tasks, call_id: prepared.call.id, &update)
+        end
+
+        permit = prepared.permit
+        if permit && permit.path &&
+           ((defined?(Write) && tool.is_a?(Write)) || (defined?(Edit) && tool.is_a?(Edit)))
+          recheck = lambda do |path|
+            raise Policy::CHANGED unless path == permit.path && held?(prepared)
+          end
+          tool.execute(prepared.arguments, signal: signal, recheck: recheck)
+        else
+          prepared.tool.execute(prepared.arguments, signal: signal, &update)
         end
       end
 

@@ -96,7 +96,7 @@ module TLRuby
         Path.resolve(arguments["path"].to_s, @cwd)
       end
 
-      def execute(arguments, signal:)
+      def execute(arguments, signal:, recheck: nil)
         edits = arguments["edits"]
         unless edits.is_a?(Array) && !edits.empty?
           raise "Edit tool input is invalid. edits must contain at least one replacement."
@@ -104,7 +104,7 @@ module TLRuby
 
         # The schema check has made each of them an object with two strings.
         replacements = edits #: Array[Hash[String, String]]
-        Files.apart { change(arguments["path"].to_s, replacements, signal) }
+        Files.apart { change(arguments["path"].to_s, replacements, signal, recheck) }
       end
 
       private
@@ -122,9 +122,10 @@ module TLRuby
         raise "Operation aborted" if signal&.aborted?
       end
 
-      def change(path, edits, signal)
+      def change(path, edits, signal, recheck)
         check(signal)
         shown, file = access(path)
+        recheck&.call(file)
         history = @history
         revision = FileHistory.current(file) if history
         content = read(file, shown)
@@ -135,7 +136,7 @@ module TLRuby
         bom = content.start_with?(BOM) ? BOM : ""
         content = content.delete_prefix(BOM)
         normalized = EditDiff.normalize_to_lf(content)
-        if stale && edits.any? { |edit| !normalized.include?(EditDiff.normalize_to_lf(edit.fetch("oldText"))) }
+        if stale && edits.any? { |edit| !exact_once?(normalized, edit.fetch("oldText")) }
           raise FileHistory::REFUSED
         end
         changed, replacements = EditDiff.apply(normalized, edits, shown)
@@ -143,14 +144,25 @@ module TLRuby
         details = EditDiff.describe(shown, normalized, changed)
         check(signal)
         changed = EditDiff.apply_to_original(content, replacements) unless content == normalized
-        Files.write(file, bom + changed, history&.confirm(file, revision))
-        history&.wrote(file, bom + changed) if history && revision && history.known?(file, revision)
+        written = bom + changed
+        published = Files.write(file, written, history&.confirm(file, revision), recheck: recheck, signal: signal)
         check(signal)
         warning = stale ? " Warning: the file changed since it was read. Read it again before replacing it." : ""
-        result = Result.text("Successfully replaced #{edits.size} block(s) in #{shown}.#{warning}", details: details)
-        result.work = file
-        result.touched = file
+        message = "Successfully replaced #{edits.size} block(s) in #{shown}.#{warning}"
+        result = Result.text(message, details: details)
+        result.work = result.touched = published&.path
+        if published && history && revision && history.known?(file, revision)
+          result.page = history.written(file, written, published, message)
+        end
+        check(signal)
         result
+      end
+
+      # A second occurrence can overlap the first, which String#scan skips.
+      def exact_once?(content, old)
+        wanted = EditDiff.normalize_to_lf(old)
+        at = content.index(wanted)
+        !at.nil? && content.index(wanted, at + 1).nil?
       end
 
       # The spelling of +path+ that names a file this process may change, and
