@@ -153,10 +153,7 @@ module TLRuby
             move(1)
           else
             result = super
-            unless @command
-              @tail = @view.following? && (@offset || @total) + PAGE >= @total
-              @offset = Cells.at_least(@total - PAGE, 0) unless @tail || @offset
-            end
+            track_position
             return result
           end
           :handled
@@ -168,11 +165,13 @@ module TLRuby
         end
 
         def tick(now)
+          changed = super
+          track_position if changed && !@query
           if @refresh <= now
             read(refresh: true)
             @refresh = now + (@scan ? 0.01 : 0.25)
           end
-          super
+          changed
         end
 
         def due(now)
@@ -182,6 +181,13 @@ module TLRuby
         end
 
         private
+
+        def track_position
+          return if @command
+
+          @tail = @view.following? && (@offset || @total) + PAGE >= @total
+          @offset = Cells.at_least(@total - PAGE, 0) unless @tail || @offset
+        end
 
         def fit(width, height)
           super

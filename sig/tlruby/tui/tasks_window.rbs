@@ -49,6 +49,7 @@ module TLRuby
         def tick: (Float now) -> bool
         def due: (Float now) -> Float?
         private
+        def track_position: () -> void
         def fit: (Integer width, Integer height) -> void
         def wanted: () -> Integer
         def hints: () -> Array[String]

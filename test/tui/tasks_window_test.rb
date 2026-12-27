@@ -78,9 +78,26 @@ class TasksWindowTest < Minitest::Test
     assert_operator @source.reads.sum, :<=, 10
   end
 
+  def test_mouse_scroll_retains_the_reading_position_as_new_output_arrives
+    draw(@window)
+    @source.text = (1..80).map { |n| "line #{n}" }.join("\n")
+    @window.key(:enter, [], nil)
+    assert_includes draw(@detail), "line 80"
+    wheel = { type: :mouse, action: :scroll_up, button: nil, column: 50, row: 18, modifiers: [] }
+    @detail.mouse(wheel, 0.0)
+    @detail.tick(0.1)
+    refute_includes draw(@detail), "line 80"
+    @source.text += "\nline 81"
+    @detail.tick(1.0)
+    refute_includes draw(@detail), "line 81"
+  end
+
   def test_log_search_spans_pages_and_disappears_on_a_replaced_log
     draw(@window)
-    @source.text = "needle-한 across\n" + "row\n" * 45_000 + "end of file\n"
+    # Split the UTF-8 character inside the query at the start of the last page.
+    suffix = " across\n" + "row\n" * 8000 + "end of file\n"
+    padding = TLRuby::TUI::TasksWindow::Detail::PAGE - suffix.bytesize - 2
+    @source.text = "row\n" * 45_000 + "needle-한" + suffix.sub("row", " " * padding + "row")
     @window.key(:enter, [], nil)
     assert_includes draw(@detail), "end of file"
     @detail.key("/", [], "/")
