@@ -314,6 +314,27 @@ class TimerLimitsEndToEndTest < Minitest::Test
 
   # allium:bounded-unattended-task-wakes
   def test_a_headless_timer_grant_does_not_authorize_a_command_on_wake
+    check_headless_wake({})
+  end
+
+  # allium:bounded-unattended-task-wakes
+  def test_a_headless_timer_cannot_run_unconfined_when_the_sandbox_is_unavailable
+    Dir.mktmpdir("timer-unavailable") do |folder|
+      script = File.join(folder, "unavailable.rb")
+      File.write(script, <<~RUBY)
+        require #{File.expand_path("../../lib/tlruby/tools/sandbox", __dir__).inspect}
+        TLRuby::Tools::Sandbox.prepend(Module.new do
+          def available? = false
+        end)
+      RUBY
+      check_headless_wake({ "RUBYOPT" => [ENV.fetch("RUBYOPT", nil), "-r#{script}"].compact.join(" ") },
+                          reason: /sandbox is unavailable/i)
+    end
+  end
+
+  private
+
+  def check_headless_wake(env, reason: nil)
     ScreenFolder.make do |project|
       ScreenFolder.make do |home|
         args = { seconds: 1, task: "PRINT-MARK" }
@@ -321,20 +342,19 @@ class TimerLimitsEndToEndTest < Minitest::Test
         replies = [calls(["one", "timer", args]), says("armed"),
                    calls(["b1", "bash", { command: "touch marker" }]), says("refused")]
         FakeLLM.run(*replies) do |url, server|
-          _, err, status = FakeLLM.tlruby(url, "-p", "set it", home: home, chdir: project)
+          _, err, status = FakeLLM.tlruby(url, "-p", "set it", home: home, chdir: project, env: env)
           assert status.success?, err
           assert_equal 4, server.requests.size
           assert_armed(server, 1)
           assert_equal ["PRINT-MARK"], delivered(server.requests.fetch(2))
           blocks = server.requests.last.json.fetch("messages").last.fetch("content")
           assert blocks.any? { |b| b["tool_use_id"] == "b1" && b["is_error"] }, blocks.inspect
+          assert_match reason, JSON.generate(blocks) if reason
           refute_path_exists File.join(project, "marker")
         end
       end
     end
   end
-
-  private
 
   def with_clock
     Dir.mktmpdir("tlruby-clock") do |dir|

@@ -79,6 +79,21 @@ class SessionTimersTest < Minitest::Test
     assert_raises(Error) { damaged.arm(2, 1, "too late") }
   end
 
+  def test_replay_requires_the_exact_persisted_types_and_a_real_utc_deadline
+    @timers.arm(1, 10, "work")
+    data = @store.entries.last.fetch("data")
+    invalid = { "version" => 1.0, "sequence" => 1.0, "task" => "\u3000",
+                "deadline" => "2026-02-31T10:00:00.000000000Z" }
+    invalid.each do |key, value|
+      before = data.fetch(key)
+      data[key] = value
+      damaged = restore
+      assert_empty damaged.pending, key
+      assert_match(/damaged/i, damaged.warning, key)
+      data[key] = before
+    end
+  end
+
   def test_bad_tail_does_not_prevent_a_real_user_submission
     @timers.claim([], automatic: true)
     @timers.arm(1, 10, "do not restore")

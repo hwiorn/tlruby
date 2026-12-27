@@ -212,16 +212,26 @@ class TimersTest < Minitest::Test
     end
   end
 
+  # allium:one-shot-task-wake
+  def test_project_defaults_cannot_restore_a_timer_left_out_by_the_user
+    ScreenFolder.make do |home|
+      folder = File.join(home, ".tlruby", "agent")
+      FileUtils.mkdir_p(folder, mode: 0o700)
+      File.write(File.join(folder, "settings.json"), JSON.generate(defaultTools: ["read"]), perm: 0o600)
+      assert_no_timer([], home: home)
+    end
+  end
+
   private
 
   # The model asks for the timer all the same, and is refused. A project that
   # asks for the tool in its own settings does not get it back.
-  def assert_no_timer(args)
+  def assert_no_timer(args, home: nil)
     Dir.mktmpdir("tlruby-timers") do |project|
       Dir.mkdir(File.join(project, ".tlruby"))
       File.write(File.join(project, ".tlruby/settings.json"), JSON.generate(defaultTools: ["timer"]))
       replies = [calls(timer("t1", seconds: 1, task: "denied-task")), says("refused")]
-      with_screen(*replies, args: args, project: project) do |screen, server, _|
+      with_screen(*replies, args: args, project: project, home: home) do |screen, server, _|
         ready(screen)
         send_line(screen, "go")
         answered(screen, "refused", within: 15)
