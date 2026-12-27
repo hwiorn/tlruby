@@ -185,7 +185,7 @@ module TLRuby
             mcp = @mcp = MCP::Manager.new(@args, choice, kernel, names, cwd: Dir.pwd, home: @home,
                                                                      folder: @profile.folder, screen: !motion.nil?)
             mcp.start
-            mcp.drain_warnings.each { |line| choice.say(line) }
+            mcp.drain_warnings.each { |line| choice.say(line) } unless motion
             kernel.registry.pi.mcp_servers_change(mcp.statuses) unless motion || mcp.statuses.empty?
           end
           setup = setup(choice, session, kernel, connection, chosen, custom, append, images)
