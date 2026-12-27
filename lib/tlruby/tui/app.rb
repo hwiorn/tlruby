@@ -396,6 +396,10 @@ module TLRuby
         terminal.draw(synchronized: true) do |frame|
           holding_notices { render(frame, began) }
           draw_popups(frame)
+          if @screen&.recovering? && frame.area.height.positive? && frame.area.width.positive?
+            hint = Ratatui::Line.new([Ratatui::Span.styled(" Ctrl+G to resume typing ", HINT_STYLE)])
+            frame.render_widget(hint, Ratatui::Rect.new(0, frame.area.height - 1, frame.area.width, 1))
+          end
         end
         changed if @screen&.inline&.more?
         record_clashes
@@ -578,11 +582,13 @@ module TLRuby
         loop do
           if screen.remote?
             queued = false
+            recovering = screen.recovering?
             screen.remote_events do |event|
               @escape.queued = queued
               handle(event)
               queued = true
             end
+            changed if recovering != screen.recovering?
             breathe
             next
           end

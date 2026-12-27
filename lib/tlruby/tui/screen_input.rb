@@ -14,6 +14,7 @@ module TLRuby
       end
 
       def remote? = @remote
+      def recovering? = @framer&.draining == true
 
       def remote_events
         framer, decoder = @framer, @decoder

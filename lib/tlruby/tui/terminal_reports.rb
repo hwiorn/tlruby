@@ -210,10 +210,11 @@ module TLRuby
         @buffer.slice!(0, at)
         return false if @buffer.empty? || @buffer == "\e"
 
-        # The reply to the recovery query fences an abandoned string.
+        # A device attributes reply or Ctrl+G (CSI u, otherwise BEL below)
+        # fences an abandoned string without exposing its tail to the editor.
         if @draining && @buffer.start_with?("\e[")
-          return false if @buffer.bytesize < 64 && /\A\e\[\??[0-9;]*\z/n.match?(@buffer)
-          if (fence = /\A\e\[\?\d+[0-9;]*c/n.match(@buffer))
+          return false if @buffer.bytesize < 64 && /\A\e\[\??[0-9;:]*\z/n.match?(@buffer)
+          if (fence = /\A\e\[(?:\?\d+[0-9;]*c|103;5(?::1)?u)/n.match(@buffer))
             @buffer.slice!(0, fence[0].to_s.bytesize)
             @depth = 0
             @draining = @invalid = false

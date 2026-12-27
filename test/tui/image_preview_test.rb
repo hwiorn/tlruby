@@ -295,4 +295,22 @@ class ImagePreviewTest < Minitest::Test
       end
     end
   end
+
+  def test_a_silent_terminal_can_resume_after_an_unterminated_reply
+    with_screen(env: SSH, terminal: :silent) do |screen|
+      ready(screen)
+      screen.type("safe")
+      id = request(screen)
+      screen.type(packet(id, "OK") + "\e]5522;type=read:id=#{id}:status=DATA;aaaa")
+      screen.wait_for("Invalid clipboard response")
+      screen.wait_for("Ctrl+G to resume typing", within: 1)
+      screen.type("YQ==")
+      screen.key(:ctrl_g)
+      screen.wait_gone("Ctrl+G to resume typing")
+      screen.type("z")
+      input_shows(screen, "safez")
+      assert_empty screen.placements
+      quit(screen)
+    end
+  end
 end
