@@ -190,6 +190,36 @@ class McpWindowTest < Minitest::Test
   end
 
   # allium:tlruby-mcp-interactive-status
+  def test_excluded_tools_do_not_invalidate_the_visible_catalog
+    configure({ "alpha" => { "tools" => [McpServer.tool("echo")] } })
+    with_screen(says("first-answer"), says("second-answer"), says("third-answer"), home: @home, project: @project,
+                args: %w[--tools mcp__alpha__echo], rows: 40) do |screen, llm|
+      open_mcp(screen)
+      wait_row(screen, "alpha", /\bconnected\b/i)
+      close_window(screen)
+      ask(screen, "one")
+      answered(screen, "first-answer")
+      change_tools("alpha") { |tools| tools + [McpServer.tool("shout")] }
+      ask(screen, "/mcp reconnect alpha")
+      screen.wait_for(/alpha.*connected.*2 tools/i, "the server did not refresh")
+      ask(screen, "two")
+      answered(screen, "second-answer")
+      first, second = llm.requests.map { |request| request.json.fetch("tools") }
+      assert_equal ["mcp__alpha__echo"], first.map { |tool| tool.fetch("name") }
+      assert_equal first, second
+      assert_equal 0, cache_notices(screen), "an excluded tool invalidated an unchanged request"
+
+      change_tools("alpha") { [McpServer.tool("echo", description: "Updated wording")] }
+      ask(screen, "/mcp reconnect alpha")
+      screen.wait_for(/alpha.*connected.*1 tool/i, "the visible tool was not refreshed")
+      ask(screen, "three")
+      answered(screen, "third-answer")
+      assert_equal "Updated wording", llm.requests.last.json.fetch("tools").first.fetch("description")
+      assert_equal 1, cache_notices(screen), "a changed visible definition went unreported"
+    end
+  end
+
+  # allium:tlruby-mcp-interactive-status
   def test_equivalent_tools_keep_the_cache_and_selection
     two = [McpServer.tool("echo"), McpServer.tool("add")]
     configure({ "alpha" => { "tools" => two } })

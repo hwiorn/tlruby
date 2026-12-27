@@ -49,6 +49,7 @@ module TLRuby
       def stage: (String server) -> void
       def retire: (String server) -> void
       def deactivate: (String server, Symbol state) -> bool
+      def visible_tools: () -> Array[[String, String, definition]]
       def publish: () -> void
       def now: () -> Float
     end
