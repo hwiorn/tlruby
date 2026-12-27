@@ -824,7 +824,7 @@ class BashTest < Minitest::Test
                    "finished" => true, "outcome" => "adopted", "owned" => 0, "group_left" => false,
                    "child_left" => false, "reached" => [] }, report.except("seconds"), report.to_s)
     bound = TLRuby::Tools::ProcessGroup::KILL_AFTER_SECONDS + TLRuby::Tools::ProcessGroup::RELEASE_SECONDS
-    assert_operator report.fetch("seconds"), :<, bound + 0.25
+    assert_time report.fetch("seconds"), :<, bound + 0.25
   end
 
   # An owner whose first command keeps the emergency exit busy while a second,
@@ -1027,7 +1027,7 @@ class BashTest < Minitest::Test
     assert_equal 0, writes, "the second command wrote #{writes} times after its owner left; #{ended}"
     assert_equal [true, true, 0, 0], ended.values_at("attempted", "finished", "owned_at_return", "owned"), ended.to_s
     bound = TLRuby::Tools::ProcessGroup::KILL_AFTER_SECONDS + TLRuby::Tools::ProcessGroup::RELEASE_SECONDS
-    assert_operator ended.fetch("seconds"), :<, bound + 0.25, ended.to_s
+    assert_time ended.fetch("seconds"), :<, bound + 0.25, ended.to_s
   ensure
     if pid && !status
       Process.kill(:KILL, pid)
