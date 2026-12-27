@@ -12,6 +12,7 @@ module TLRuby
         @limit: Integer
         @context: Integer
         @label: ^(String file) -> String
+        @model: bool
         @listing: Search::Listing
         @count: Integer
         @window_end: Integer

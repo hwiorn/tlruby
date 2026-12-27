@@ -112,6 +112,22 @@ class SpillTest < Minitest::Test
     end
   end
 
+  def test_model_budget_preserves_short_results_with_many_lines_and_wide_matches
+    line = pipeline(Tools::Read.new(cwd: @cwd), Tools::Grep.new(cwd: @cwd), @bash)
+    body = (1..2300).map { |number| "#{number}\n" }.join
+    File.write(File.join(@cwd, "short"), body)
+    wide = "needle " + "x" * 11_000
+    File.write(File.join(@cwd, "wide"), wide)
+    read = run_call(line, "read", { path: "short" })
+    grep = run_call(line, "grep", { path: "wide", pattern: "needle" })
+    bash = run_call(line, "bash", { command: "seq 1 2300" })
+    expected = [body, "wide:1: #{wide}", body]
+    shown = [read, grep, bash].map { |result| text(result) }
+    assert_equal expected.map(&:bytesize), shown.map(&:bytesize)
+    assert_equal expected, shown
+    assert_empty Dir.children(@tmp)
+  end
+
   def test_builtins_preserve_full_selected_output_before_display_cuts
     line = pipeline(Tools::Read.new(cwd: @cwd), @bash, Tools::Grep.new(cwd: @cwd),
                     Tools::Ls.new(cwd: @cwd), Tools::Find.new(cwd: @cwd))
