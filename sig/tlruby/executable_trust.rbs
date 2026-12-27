@@ -1,0 +1,19 @@
+module TLRuby
+  class ExecutableTrust
+    class Scope < Data
+      attr_reader root: String
+      attr_reader kind: Symbol
+      attr_reader identity: String
+      attr_reader digest: String
+      def self.new: (String, Symbol, String, String) -> Scope
+    end
+    class Invalid < StandardError
+    end
+    @folder: String?
+    def initialize: (home: String, agent_dir: String?) -> void
+    def resolve: (String, kind: Symbol, identity: String, digest: String) ?{ (Scope) -> bool? } -> ProjectTrust::Answer
+    private
+    def read: (String) -> Hash[String, String]
+    def save: (String, String, String, String?) -> bool
+  end
+end
