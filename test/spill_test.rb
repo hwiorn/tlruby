@@ -7,6 +7,7 @@ require "support/fake_llm"
 require "tlruby"
 require "tlruby/agent/loop"
 require "tlruby/cli/resources"
+require "tlruby/session/store"
 require "tlruby/llm/plugin"
 require "tlruby/tools/read"
 require "tlruby/tools/edit"
@@ -371,7 +372,21 @@ class SpillTest < Minitest::Test
       assert_includes text(read), "LAST-NOTE"
       assert saved(read).start_with?(body)
       assert saved(read).end_with?(" LAST-NOTE")
+
+      session_path = File.join(@cwd, "session.jsonl")
+      store = TLRuby::Session::Store.open(session_path, cwd: @cwd, warnings: StringIO.new)
+      store.append(*agent.messages.map { |message| TLRuby::Session::Entry.message(message) })
+      store.close
+      again = TLRuby::Session::Store.open(session_path, cwd: @cwd, warnings: StringIO.new)
+      replayed = again.messages.grep(LLM::ToolResultMessage)
+      assert_equal results.map { |result| text(result) }, replayed.map { |result| text(result) }
+      stored = again.entries.filter_map { |entry| entry.dig("message", "details", "fullOutputPath") }
+      assert_equal results.map { |result| result.details.fetch(:fullOutputPath) }, stored
+      stored.zip(replayed).each { |path, result| assert_includes text(result), path }
+      assert_equal 2, Dir.children(@tmp).size
     ensure
+      again&.close
+      store&.close
       kernel.plugins.reverse_each { |name| kernel.unload(name) }
     end
   end
