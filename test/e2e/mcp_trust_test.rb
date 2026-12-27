@@ -161,6 +161,7 @@ class McpTrustTest < Minitest::Test
       stays(1) { !File.exist?(later) }
 
       refute_path_exists later, "the edit made while the question was open ran"
+      assert_empty McpServer.events(log), "a stale launch snapshot inherited the answer"
     end
   end
 
