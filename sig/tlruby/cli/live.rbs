@@ -36,6 +36,11 @@ module TLRuby
       @reporter: Reporter?
 
       def tasks: () -> Tasks?
+
+      attr_reader mcp: MCP::Manager?
+      def mcp_question: () -> String?
+      def answer_mcp: (bool? yes) -> void
+
       attr_reader model: TUI::Pickers::Model
       attr_reader thinking: String?
       attr_reader spec: Models::Model?
@@ -44,7 +49,7 @@ module TLRuby
                        setup: Modes::Print::Setup, folder: String?, custom: String?, append: Array[String],
                        limits: Agent::Limits, retries: LLM::Retry::Settings?, home: String, warnings: Kernel::_Warnings,
                        notice: ^(String text) -> void, key_source: String?, instructions: String?,
-                       resources: Resources, ?agent: String?, ?reporter: Reporter?) -> void
+                       resources: Resources, ?agent: String?, ?reporter: Reporter?, ?mcp: MCP::Manager?) -> void
       def next_executable_question: () -> String?
       def answer_executable: (bool?) -> void
       def about: () -> TUI::BuiltinCommands::About

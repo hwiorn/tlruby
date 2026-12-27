@@ -43,6 +43,7 @@ module TLRuby
       def compaction: () -> Compaction::Settings
       def background: () -> bool
       def todo: () -> Todo::Settings
+      def mcp_selected?: (String server) -> bool
       def tools: (?Array[String] extra) -> Array[String]
       attr_reader file_plugins: FilePlugins?
       def load_files: (Kernel kernel, Array[String] names, Profile profile, LLM::Anthropic::_Env env) -> FilePlugins?

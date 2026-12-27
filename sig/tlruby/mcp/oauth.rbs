@@ -1,0 +1,19 @@
+module TLRuby
+  module MCP
+    class OAuth
+      @resource: URI::HTTP
+      @credentials: Credentials
+      @browser: String
+      @configured: bool
+
+      def initialize: (name: String, folder: String, definition: definition, ?browser: String?, ?project: String?) -> void
+      def login: (?timeout: Float) -> bool
+      def logout: () -> bool
+      def logged_in?: () -> bool
+
+      private
+
+      def authorize: () -> [String, Integer?]
+    end
+  end
+end

@@ -1,0 +1,13 @@
+module TLRuby
+  module MCP
+    module Redaction
+      USERINFO: Regexp
+      QUERY: Regexp
+      SENSITIVE: Regexp
+      FIELD: Regexp
+      AUTHORIZATION: Regexp
+
+      def self.text: (String value) -> String
+    end
+  end
+end

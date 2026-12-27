@@ -3,6 +3,7 @@ module TLRuby
     # Skills and prompt templates as the running screen changes them.
     class Live
       @stale: bool?
+      @mcp_requested: bool?
 
       def trust_question: () -> String?
       def templates: () -> PromptTemplates
@@ -14,7 +15,7 @@ module TLRuby
       def skill_manager: (taken: ^(String) -> boolish) -> SkillManager?
       def skills_closed: (SkillManager manager) -> void
       def reread_templates: () -> Array[String]
-      def apply_prompt: () -> void
+      def apply_prompt: (?user_message: bool) -> void
 
       private
 

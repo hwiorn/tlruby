@@ -3,6 +3,7 @@
 require "support/pi_harness"
 require "support/fake_llm"
 require "tlruby/llm/anthropic"
+require "tlruby/mcp/status"
 
 class PiHooksTest < Minitest::Test
   include PiHarness
@@ -337,9 +338,23 @@ class PiHooksTest < Minitest::Test
     refute_match(/[[:cntrl:]]/, clean.message)
   end
 
+  def test_mcp_events_publish_only_server_identity_source_state_and_tool_count
+    heard = listen(%w[mcp_servers_change])
+    one = TLRuby::MCP::Status.new("first", "profile", :failed, ["internalName"], "token=private", true)
+    two = TLRuby::MCP::Status.new("second", "project", :connected, [], nil, false)
+    events.mcp_servers_change([one, two])
+    events.mcp_servers_change([])
+
+    assert_equal [{ type: "mcp_servers_change",
+                    servers: [{ name: "first", source: "profile", state: "failed", tool_count: 1 },
+                              { name: "second", source: "project", state: "connected", tool_count: 0 }] },
+                  { type: "mcp_servers_change", servers: [] }], heard
+    assert heard.first[:servers].first.frozen?
+  end
+
   def test_an_event_of_a_missing_feature_is_refused_with_the_feature_and_fails_the_load
-    error = assert_raises(TLRuby::PiHooks::Unavailable) { events.on("mcp_servers_change", plugin: "p") { nil } }
-    assert_equal "mcp_servers_change is not available yet: it comes with MCP", error.message
+    error = assert_raises(TLRuby::PiHooks::Unavailable) { events.on("provider_stream_event", plugin: "p") { nil } }
+    assert_equal "provider_stream_event is not available yet: it comes with custom providers", error.message
 
     assert_raises(StandardError) { plugin("early") { |c| c.on("project_trust") { nil } } }
     TLRuby::PiHooks::Events::ALL.each_value do |spec|
@@ -359,7 +374,8 @@ class PiHooksTest < Minitest::Test
     end
     document = TLRuby::PiHooks::Events.markdown
     assert_equal PI_EVENTS.size + 2, document.lines.size
-    assert_includes document, "comes with MCP"
+    assert_match(/mcp_servers_change.*\| now \|/, document)
+    assert_includes document, "comes with custom providers"
   end
 
   def test_loaded_plugins_leave_the_system_prompt_and_the_tool_list_as_they_were_for_a_whole_run

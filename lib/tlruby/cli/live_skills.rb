@@ -38,8 +38,14 @@ module TLRuby
         refresh_prompt if changed
       end
 
-      # Makes a changed system prompt the loop's, between two messages.
-      def apply_prompt
+      # Reconnects may finish during a reply. Only an actual user message
+      # publishes the new tools; continuing a paused reply keeps its catalog.
+      def apply_prompt(user_message: true)
+        if user_message && @mcp&.apply_pending
+          refresh_prompt
+          @notice.call("MCP tools changed. This message refreshes the prompt cache.") if @mcp_requested
+        end
+        @mcp_requested = true
         return unless @stale
 
         @stale = false

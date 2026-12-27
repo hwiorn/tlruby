@@ -31,6 +31,7 @@ require_relative "keybindings"
 require_relative "error_watch"
 require_relative "leaving"
 require_relative "limits"
+require_relative "mcp_screen"
 require_relative "menus"
 require_relative "motion"
 require_relative "paced"
@@ -184,6 +185,7 @@ module TLRuby
         @window = nil #: Window?
         # The windows over the conversation, the one on top last; see popup.rb.
         @popups = [] #: Array[Popup]
+        @mcp_reconnects = {} #: Hash[String, Session::Store?]
         # The first row of the input box, or of what stands in its place.
         @box_top = nil #: Integer?
         @live = nil #: CLI::Live?
@@ -491,6 +493,11 @@ module TLRuby
             @task = task
             tasks = [task.async { watched { read(input) } }, task.async { watched { paint(screen) } },
                      task.async { watched { hear(signals) } }, task.async { watched { still_if_asked } }]
+            manager = @live&.mcp
+            if manager
+              manager.drain_warnings.each { |line| notice(line, :error) }
+              tasks << task.async { watched { watch_mcp(manager) } } unless manager.statuses.empty?
+            end
             beating = watch_for_hangs(task)
             tasks << beating if beating
             ask_executables { go_on(prompts) unless ask_trust(prompts) }
@@ -1205,9 +1212,8 @@ module TLRuby
           @taking = true
           # What a shell line gave meanwhile is told with this message.
           attempt(passing: Session::Error) { @pending_shell.flush }
-          # A change /skills made is told the model with this message.
-          attempt { @live&.apply_prompt }
           resumed = content.empty?
+          attempt { @live&.apply_prompt(user_message: !resumed) }
           Modes::Print.ask(agent, session, (content unless resumed), signal: cancel,
                                                                      not_before: (not_before if resumed)) do |event|
             receive(event)

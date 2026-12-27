@@ -1,0 +1,22 @@
+module TLRuby
+  module MCP
+    class Stdio
+      LIMIT: Integer
+      @reader: IO
+      @writer: IO
+      @buffer: String
+      @pid: Integer
+      @lock: Thread::Mutex
+      @closed: bool
+      def initialize: (Array[String] argv, cwd: String, env: Hash[String, String]) -> void
+      def exchange: (definition message, timeout: Float) -> definition?
+      def close: () -> void
+      private
+      def signal: (String name) -> void
+      def write: (String payload, Float deadline) -> void
+      def line: (Float deadline) -> String
+      def remaining: (Float deadline) -> Float
+      def now: () -> Float
+    end
+  end
+end

@@ -58,6 +58,7 @@ module TLRuby
       @plugins: Array[TLRuby::Plugin::_Plugin]
       @app: TUI::App?
       @notices: TUI::Notices?
+      @mcp: MCP::Manager?
       @listing: String?
       @instructions: String?
       @folder: String?
@@ -100,7 +101,8 @@ module TLRuby
 
     def self.run: (Array[String] argv, ?out: _Output, ?err: _Output, ?input: _Input, ?env: LLM::Anthropic::_Env,
                    ?tools: Array[String], ?limits: Agent::Limits?,
-                   ?retries: LLM::Retry::Settings?, ?plugins: Array[TLRuby::Plugin::_Plugin]) -> Integer
+                   ?retries: LLM::Retry::Settings?, ?plugins: Array[TLRuby::Plugin::_Plugin],
+                   ?mcp_login_seconds: Float) -> Integer
     def self.boot: (LLM::Anthropic::_Env env, warnings: Kernel::_Warnings, ?tools: Array[String],
                     ?provider: String, ?cwd: String, ?asker: Tools::_Asker?, ?images: bool,
                     ?reporter: Reporter?, ?policy: (^(Kernel kernel) -> Tools::Policy)?,

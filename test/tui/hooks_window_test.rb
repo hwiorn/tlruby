@@ -120,9 +120,10 @@ class HooksWindowTest < Minitest::Test
     shown = window
     choose(shown, "All events")
 
-    assert_equal "comes with MCP", point_at(shown, "mcp_servers_change").description
-    choose(shown, "mcp_servers_change")
-    assert_includes text(shown), "Not available yet: it comes with MCP."
+    assert_equal "0 hooks", point_at(shown, "mcp_servers_change").description
+    assert_equal "comes with custom providers", point_at(shown, "provider_stream_event").description
+    choose(shown, "provider_stream_event")
+    assert_includes text(shown), "Not available yet: it comes with custom providers."
   end
 
   def test_a_hook_of_a_built_in_mod_is_shown_and_marked

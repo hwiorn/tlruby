@@ -18,8 +18,8 @@ module TLRuby
     # Files are read with the fiber blocking: in the reactor's way of reading,
     # Ruby warns about IO::Buffer on the screen.
     class Live
-      # @dynamic model, thinking
-      attr_reader :model, :thinking
+      # @dynamic model, thinking, mcp
+      attr_reader :model, :thinking, :mcp
       # What the catalog knows of the model asked, nil when nothing.
       # @dynamic spec
       attr_reader :spec
@@ -30,7 +30,8 @@ module TLRuby
       # +instructions+ lists the instruction files that were read, for /status.
       # +resources+ are the skills and prompt templates.
       def initialize(args, config:, choice:, kernel:, chosen:, setup:, folder:, custom:, append:, limits:, retries:,
-                     home:, warnings:, notice:, key_source:, instructions:, resources:, agent: nil, reporter: nil)
+                     home:, warnings:, notice:, key_source:, instructions:, resources:, agent: nil, reporter: nil, mcp: nil)
+        @mcp = mcp
         @reporter = reporter
         @args = args
         @config = config
@@ -85,7 +86,7 @@ module TLRuby
           refresh_executables if before != code.revision
           return @project_question if @project_question
         end
-        public_send(:mcp_question) if respond_to?(:mcp_question)
+        mcp_question
       end
 
       def answer_executable(yes)
@@ -95,8 +96,8 @@ module TLRuby
           before = code.revision
           code.answer(yes)
           refresh_executables if code.revision != before
-        elsif respond_to?(:answer_mcp)
-          public_send(:answer_mcp, yes)
+        else
+          answer_mcp(yes)
         end
       end
 
@@ -112,11 +113,17 @@ module TLRuby
                                                                          setup: setup, notice: @notice,
                                                                          client: @client, mode: :screen)
         @session = session
+        @mcp_requested = false
         @agent = agent
         agent.gate = @gate
         @reporter&.log&.session_id = session.id
         [session, history, agent]
       end
+
+      # Project server consent is independent of the answer about skills.
+      def mcp_question = @mcp&.question
+
+      def answer_mcp(yes) = @mcp&.answer(yes)
 
       # Whether the model in use was given a key.
       def keyed? = !@key_source.nil?

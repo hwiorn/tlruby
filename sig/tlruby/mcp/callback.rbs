@@ -1,0 +1,23 @@
+module TLRuby
+  module MCP
+    class Callback
+      LIMIT: Integer
+      @browser: String
+      @pid: Integer?
+      @listener: Socket
+      @authority: String
+
+      def self.open: [T] (String browser) { (Callback) -> T } -> T
+      def initialize: (Socket listener, String browser) -> void
+      def redirect: () -> String
+      def authorize: (String address, state: String, issuer: String) -> String
+
+      private
+
+      def await: () -> Socket
+      def code_from: (Socket client, String state, String issuer) -> String?
+      def respond: (Socket client, bool accepted) -> void
+      def finish: (bool accepted) -> void
+    end
+  end
+end

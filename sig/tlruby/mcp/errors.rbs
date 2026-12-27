@@ -1,0 +1,9 @@
+module TLRuby
+  module MCP
+    class Failure < StandardError
+    end
+
+    class LoginRequired < StandardError
+    end
+  end
+end

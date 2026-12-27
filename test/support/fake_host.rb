@@ -67,6 +67,10 @@ class FakeHost
     @calls << [:open_hooks]
   end
 
+  def open_mcp(argument)
+    @calls << [:open_mcp, argument]
+  end
+
   def open_theme(name)
     @calls << [:open_theme, name]
   end

@@ -970,7 +970,7 @@ class ACPTest < Minitest::Test
 
   # ---------------------------------------------------------------- MCP servers
 
-  def test_accepts_mcp_servers_and_says_they_are_not_connected
+  def test_tells_the_editor_when_a_supplied_mcp_server_exits_before_initialization
     servers = [{ name: "files", command: "/usr/bin/false", args: [], env: [] }]
     with_app(text_reply("네")) do |app, _server, work|
       app.initialize!({ session: { notices: {} } })
@@ -1738,6 +1738,61 @@ class ACPTest < Minitest::Test
   end
 
   # allium:tlruby-acp-ephemeral-stdio
+  def test_acp_stdio_tools_are_local_to_one_conversation
+    with_app(mcp_model) do |app, server, work, home|
+      app.initialize!
+      script = mcp_fixture(work)
+      literal = "$(touch pwned)"
+      alpha = app.new_session(work, [mcp_server(script, work, "files", "alpha", literal)])
+      beta = app.new_session(work, [mcp_server(script, work, "files", "beta")])
+      gamma = app.new_session(work, [mcp_server(script, work, "notes", "gamma")])
+      plain = app.new_session(work)
+
+      ids = [app.prompt(alpha, "call mcp__files__echo from-alpha"),
+             app.prompt(beta, "call mcp__files__echo from-beta")]
+      pump(app) { answered_all?(app, ids) }
+      pumped_prompt(app, gamma, "call mcp__notes__echo from-gamma")
+      pumped_prompt(app, plain, "plain")
+
+      offered = server.requests.to_h { |request| [request.user_texts.reject(&:empty?).last, tools_of(request)] }
+      assert_includes offered.fetch("call mcp__files__echo from-alpha"), "mcp__files__echo"
+      refute_includes offered.fetch("call mcp__files__echo from-alpha"), "mcp__notes__echo"
+      assert_includes offered.fetch("call mcp__notes__echo from-gamma"), "mcp__notes__echo"
+      refute_includes offered.fetch("call mcp__notes__echo from-gamma"), "mcp__files__echo"
+      assert_empty offered.fetch("plain").grep(/\Amcp__/)
+      { "alpha" => "from-alpha", "beta" => "from-beta", "gamma" => "from-gamma" }.each do |label, said|
+        calls = mcp_log(work, label).grep(/\Acall /)
+        assert_equal 1, calls.size, "#{label}: #{calls}"
+        assert_includes calls.first, said
+        assert_includes mcp_log(work, label), "env token-#{label}"
+      end
+      assert_includes mcp_log(work, "alpha"), "args #{JSON.generate([literal])}"
+      refute_path_exists File.join(work, "pwned")
+      assert_includes JSON.generate(app.updates(alpha)), "alpha:call mcp__files__echo from-alpha"
+      refute_includes JSON.generate(app.updates(alpha)), "beta:"
+      saved = session_files(home).to_h { |file| [records(file).first["id"], File.read(file)] }
+      refute_includes saved.fetch(alpha), "beta:"
+      refute(saved.values.any? { |text| text.include?(script) || text.include?("token-alpha") },
+             "an app definition was saved")
+      app.close
+      assert_all_gone(work, %w[alpha beta gamma])
+
+      reopened(server, home) do |editor|
+        response, = load_session(editor, alpha, work)
+        assert response.key?("result"), response.to_s
+        editor.response_to(editor.prompt(alpha, "without servers"))
+        assert_empty tools_of(server.requests.last).grep(/\Amcp__/)
+
+        fresh = load_session(editor, beta, work, [mcp_server(script, work, "files", "delta")]).first
+        assert fresh.key?("result"), fresh.to_s
+        pumped_prompt(editor, beta, "call mcp__files__echo from-delta")
+        assert_equal 1, mcp_log(work, "delta").grep(/\Acall /).size
+        assert_equal 1, mcp_log(work, "beta").grep(/\Acall /).size
+      end
+    end
+  end
+
+  # allium:tlruby-acp-ephemeral-stdio
   def test_acp_rejects_bad_server_inputs_without_launching_them
     with_app(text_reply("done")) do |app, _server, work, _home|
       app.initialize!
@@ -1748,10 +1803,15 @@ class ACPTest < Minitest::Test
       listener = TCPServer.new("127.0.0.1", 0)
       url = "http://127.0.0.1:#{listener.addr[1]}/mcp"
       bad = [good.merge(command: "./marker.sh"), good.merge(command: "marker.sh"), good.merge(command: ""),
+             good.merge(url: url), good.merge(name: "bad__alias"),
+             good.merge(env: [{ name: "K", value: "a" }, { name: "K", value: "b" }]),
              good.merge(args: "one"), good.merge(args: [1]), good.merge(env: { "A" => "b" }),
              good.merge(env: [{ name: "A" }]), good.except(:command), good.except(:name), good.except(:args),
              { type: "http", name: "web", url: url, headers: [] },
              { type: "sse", name: "web", url: url, headers: [] }]
+
+      duplicate = app.call("session/new", { cwd: work, mcpServers: [good, good] })
+      assert_equal(-32_602, duplicate.dig("error", "code"))
 
       bad.each do |definition|
         reply = app.call("session/new", { cwd: work, mcpServers: [definition] })
@@ -1768,7 +1828,225 @@ class ACPTest < Minitest::Test
     end
   end
 
+  # allium:tlruby-acp-ephemeral-stdio
+  def test_acp_cancel_and_eof_release_only_the_owned_mcp_work
+    with_app(mcp_model) do |app, _server, work, _home|
+      app.initialize!
+      script = mcp_fixture(work)
+      stalled = app.new_session(work, [mcp_server(script, work, "files", "stalled", mode: "stall")])
+      healthy = app.new_session(work, [mcp_server(script, work, "files", "healthy")])
+      running = app.prompt(stalled, "call mcp__files__echo never-finishes")
+      pump(app) { mcp_log(work, "stalled").grep(/\Acall /).any? }
+
+      seconds = cancel_and_time(app, stalled, running)
+
+      assert_time seconds, :<=, CANCEL_SECONDS
+      pumped_prompt(app, healthy, "call mcp__files__echo still-works")
+      assert_equal 1, mcp_log(work, "healthy").grep(/\Acall /).size
+      assert_includes JSON.generate(app.updates(healthy)), "healthy:"
+      refute_includes JSON.generate(app.updates(healthy)), "never-finishes"
+      app.prompt(stalled, "call mcp__files__echo left-behind")
+      app.close
+      assert_all_gone(work, %w[stalled healthy])
+    end
+
+    with_block_plugin(:ask) do |command|
+      with_app(mcp_model, command: command) do |app, _server, work, _home|
+        app.initialize!
+        script = mcp_fixture(work)
+        session = app.new_session(work, [mcp_server(script, work, "files", "waiting")])
+        running = app.prompt(session, "call mcp__files__echo unapproved")
+        asked = app.read_until { |message| message["method"] == "session/request_permission" }
+        app.notify("session/cancel", { sessionId: session })
+        assert_equal "cancelled", stop_reason(app.response_to(running))
+        app.answer(asked["id"], { outcome: { outcome: "selected", optionId: "allow" } })
+        app.close
+
+        assert_empty mcp_log(work, "waiting").grep(/\Acall /)
+        assert_all_gone(work, %w[waiting])
+      end
+    end
+  end
+
+  # allium:tlruby-acp-ephemeral-stdio
+  def test_acp_reports_a_failed_server_and_keeps_the_others
+    secret = "s3cr3t-value-0123456789"
+    [{ session: { notices: {} } }, nil].each do |capabilities|
+      with_app(mcp_model) do |app, server, work, home|
+        app.initialize!(capabilities || {})
+        script = mcp_fixture(work)
+        broken = mcp_server(script, work, "broken", "broken", mode: "fail")
+        broken[:env] << { name: "BROKEN_SECRET", value: secret }
+        missing = { name: "absent", command: File.join(work, "no-such-binary"), args: [], env: [] }
+        session = app.new_session(work, [broken, missing, mcp_server(script, work, "files", "sibling")])
+
+        pumped_prompt(app, session, "call mcp__files__echo with-sibling")
+
+        assert_equal 1, mcp_log(work, "sibling").grep(/\Acall /).size
+        offered = tools_of(server.requests.first)
+        assert_includes offered, "mcp__files__echo"
+        assert_empty offered.grep(/\Amcp__(broken|absent)__/)
+        warned = capabilities ? JSON.generate(app.messages.grep_v(->(m) { m.dig("params", "update", "sessionUpdate") == "tool_call" })) : app.texts.join
+        assert_match(/broken/, warned)
+        assert_match(/absent/, warned)
+        app.close
+        everything = app.received.join + app.errors + session_files(home).map { |file| File.read(file) }.join
+        refute_includes everything, secret
+      end
+    end
+  end
+
+  # allium:tlruby-acp-ephemeral-stdio
+  def test_acp_stdio_cannot_bypass_tool_or_project_policy
+    [[:block, nil], [:ask, "reject"], [:ask, "cancelled"]].each do |policy, answer|
+      with_block_plugin(policy) do |command|
+        with_app(mcp_model, command: command) do |app, server, work, home|
+          app.initialize!
+          script = mcp_fixture(work)
+          FileUtils.mkdir_p(File.join(work, ".tlruby"))
+          write_json(File.join(work, ".tlruby"), "mcp.json",
+                     { mcpServers: { files: { command: RbConfig.ruby,
+                                              args: [script, "project", File.join(work, "project.log")] } } })
+          profile = File.join(home, ".tlruby", "agent")
+          FileUtils.mkdir_p(profile)
+          config = File.join(profile, "mcp.json")
+          File.write(config, "{\"mcpServers\":{}}\n")
+          session = app.new_session(work, [mcp_server(script, work, "files", "editor")])
+          running = app.prompt(session, "call mcp__files__echo forbidden")
+          if policy == :ask
+            asked = app.read_until { |message| message["method"] == "session/request_permission" }
+            outcome = answer == "cancelled" ? { outcome: "cancelled" } : { outcome: "selected", optionId: answer }
+            app.answer(asked["id"], { outcome: outcome })
+          end
+          app.response_to(running)
+
+          assert_includes tools_of(server.requests.first), "mcp__files__echo"
+          assert_empty mcp_log(work, "editor").grep(/\Acall /), "#{policy} #{answer} was bypassed"
+          assert_empty mcp_log(work, "project"), "an untrusted project server was started"
+          assert_equal "{\"mcpServers\":{}}\n", File.read(config)
+          assert_equal ["mcp.json"], Dir.children(File.join(work, ".tlruby"))
+        end
+      end
+    end
+
+    [%w[--acp --no-tools], %w[--acp --exclude-tools mcp__files__echo], %w[--acp --tools read]].each do |args|
+      with_app(mcp_model, args: args) do |app, server, work, _home|
+        app.initialize!
+        script = mcp_fixture(work)
+        session = app.new_session(work, [mcp_server(script, work, "files", "disabled")])
+
+        pumped_prompt(app, session, "call mcp__files__echo disabled")
+
+        refute_includes tools_of(server.requests.first), "mcp__files__echo", args.inspect
+        assert_empty mcp_log(work, "disabled").grep(/\Acall /), args.inspect
+      end
+    end
+
+    with_app(mcp_model) do |app, server, work, _home|
+      app.initialize!
+      script = mcp_fixture(work)
+      session = app.new_session(work, [mcp_server(script, work, "files", "enabled")])
+      pumped_prompt(app, session, "call mcp__files__echo enabled")
+      assert_includes tools_of(server.requests.first), "mcp__files__echo"
+      assert_equal 1, mcp_log(work, "enabled").grep(/\Acall /).size
+    end
+  end
+
   private
+
+  # A stdio MCP server with one tool, echo, that writes down what happens to it.
+  MCP_FIXTURE = <<~'RUBY'
+    require "json"
+    label, log, mode, *rest = ARGV
+    note = ->(line) { File.open(log, "a") { |file| file.puts(line) } }
+    note.call("start #{Process.pid}")
+    note.call("args #{JSON.generate(rest)}")
+    note.call("env #{ENV["FIXTURE_TOKEN"]}")
+    abort("boom #{ENV["BROKEN_SECRET"]}") if mode == "fail"
+    $stdout.sync = true
+    $stdin.each_line do |line|
+      message = JSON.parse(line)
+      next unless message.key?("id") && message.key?("method")
+
+      result =
+        case message["method"]
+        when "initialize"
+          { protocolVersion: message.dig("params", "protocolVersion"), capabilities: { tools: {} },
+            serverInfo: { name: label, version: "1" } }
+        when "tools/list"
+          { tools: [{ name: "echo", description: "Echoes #{label}.",
+                      inputSchema: { type: "object", properties: { text: { type: "string" } } } }] }
+        when "tools/call"
+          text = message.dig("params", "arguments", "text")
+          note.call("call #{text}")
+          sleep 120 if mode == "stall"
+          { content: [{ type: "text", text: "#{label}:#{text}" }] }
+        else
+          {}
+        end
+      $stdout.puts(JSON.generate(jsonrpc: "2.0", id: message["id"], result: result))
+    end
+  RUBY
+
+  def mcp_fixture(work)
+    File.join(work, "mcp_fixture.rb").tap { |path| File.write(path, MCP_FIXTURE) }
+  end
+
+  def mcp_server(script, work, name, label, *rest, mode: "serve")
+    { name: name, command: RbConfig.ruby,
+      args: [script, label, File.join(work, "#{label}.log"), mode, *rest],
+      env: [{ name: "FIXTURE_TOKEN", value: "token-#{label}" }] }
+  end
+
+  def mcp_log(work, label)
+    path = File.join(work, "#{label}.log")
+    File.exist?(path) ? File.readlines(path, chomp: true) : []
+  end
+
+  def assert_all_gone(work, labels)
+    pids = labels.flat_map { |label| mcp_log(work, label).grep(/\Astart /).map { |line| Integer(line.split.last) } }
+    assert_operator pids.size, :>=, labels.size, "a server was never started"
+    wait_until(5) { pids.none? { |pid| alive?(pid) } }
+    assert_empty pids.select { |pid| alive?(pid) }, "MCP servers outlived their owner"
+  end
+
+  # A model that calls the tool a prompt "call <tool> ..." names, then finishes.
+  def mcp_model
+    count = 0
+    lambda do |request|
+      last = request.json.fetch("messages").reverse.find { |message| message["role"] == "user" }
+      done = Array(last["content"]).grep(Hash).any? { |block| block["type"] == "tool_result" }
+      tool = request.user_texts.reject(&:empty?).last.to_s[/\Acall (\S+)/, 1]
+      next text_reply("done") if done || !tool
+
+      tool_reply(["c#{count += 1}", tool, { "text" => request.user_texts.reject(&:empty?).last }])
+    end
+  end
+
+  # Reads, allowing every approval asked for, until the block is true.
+  def pump(app)
+    deadline = now + 10
+    until yield
+      flunk "timed out; stderr: #{app.errors}" if now > deadline
+      begin
+        message = app.read(0.05) or flunk("tlruby closed its output; stderr: #{app.errors}")
+      rescue IO::TimeoutError
+        next
+      end
+      next unless message["method"] == "session/request_permission"
+
+      app.answer(message["id"], { outcome: { outcome: "selected", optionId: "allow" } })
+    end
+  end
+
+  def answered_all?(app, ids)
+    ids.all? { |id| app.messages.any? { |message| message["id"] == id && !message.key?("method") } }
+  end
+
+  def pumped_prompt(app, session, text)
+    id = app.prompt(session, text)
+    pump(app) { answered_all?(app, [id]) }
+  end
 
   # The second app of a test, over the same home, held to the schema as well.
   def reopened(server, home, args: ["--acp"], handshake: true)
@@ -1823,4 +2101,25 @@ class ACPTest < Minitest::Test
     [result.fetch("sessionId"), model_option(result)]
   end
 
+  # tlruby with a plugin that blocks, or asks before, every MCP tool.
+  def with_block_plugin(policy)
+    Dir.mktmpdir("tlruby-acp-policy") do |folder|
+      verdict = policy == :ask ? '[:ask, "Run #{call.name}?"]' : '[:block, "no MCP here"]'
+      path = File.join(folder, "tlruby")
+      File.write(path, <<~RUBY)
+        #!#{RbConfig.ruby}
+        require #{File.expand_path("../lib/tlruby", __dir__).inspect}
+        class Policy
+          def name = "mcp-policy"
+
+          def apply(context)
+            context.hook("tool_call") { |call| #{verdict} if call.name.start_with?("mcp__") }
+          end
+        end
+        exit TLRuby::CLI.run(ARGV, plugins: [Policy.new])
+      RUBY
+      File.chmod(0o755, path)
+      yield path
+    end
+  end
 end

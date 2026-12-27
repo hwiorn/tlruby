@@ -1,0 +1,28 @@
+module TLRuby
+  module MCP
+    class OAuthServer
+      LIMIT: Integer
+      HEADERS: Hash[String, String]
+      @issuer: URI::HTTP
+      @authorize: URI::HTTP
+      @token: URI::HTTP
+      @registration: URI::HTTP
+
+      def initialize: (URI::HTTP resource) -> void
+      def issuer: () -> String
+      def register: (String redirect) -> String
+      def authorization: (Hash[String, String] parameters) -> String
+      def exchange: (Hash[String, String] parameters) -> [String, Integer?]
+
+      private
+
+      def discover: (URI::HTTP resource) -> URI::HTTP
+      def metadata: (URI::HTTP base, Array[String] paths) -> definition
+      def supports?: (LLM::json options, String method) -> bool
+      def endpoint: (LLM::json value) -> URI::HTTP
+      def same_origin?: (URI::HTTP left, URI::HTTP right) -> bool
+      def post: (URI::HTTP endpoint, String type, String body) -> definition
+      def document: (URI::HTTP endpoint, Net::HTTPRequest request) -> definition?
+    end
+  end
+end

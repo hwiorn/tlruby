@@ -7,7 +7,7 @@ module TLRuby
   # name, which is always their own.
   module CommandNames
     # The commands of the screen. Their names are theirs without a screen too.
-    BUILTIN = %w[model tree thinking export copy name usage status skills hooks theme fork rewind new compact resume
+    BUILTIN = %w[model tree thinking export copy name usage status skills hooks mcp theme fork rewind new compact resume
                  quit todo tasks].freeze
     # Those of them that a template or a skill may replace. Every other one, and
     # a new one until it is named here, is core: nothing takes its name.

@@ -1,0 +1,38 @@
+module TLRuby
+  module MCP
+    class HTTP
+      type rpc = Hash[String, LLM::json]
+
+      MAX_BYTES: Integer
+      RESERVED: Array[String]
+      @name: String
+      @uri: URI::HTTP
+      @headers: Hash[String, String]
+      @credentials: Credentials?
+      @grant: String?
+      @session: String?
+      @version: String?
+      @lock: Thread::Mutex
+      @active: Thread?
+      @closed: bool
+
+      def initialize: (name: String, folder: String, definition: Hash[String, LLM::json], ?project: bool | String) -> void
+      def exchange: (rpc message, timeout: Float) -> rpc?
+      def close: () -> bool
+
+      private
+
+      def release_session: () -> bool
+      def checked_headers: (LLM::json raw) -> Hash[String, String]
+      def headers: () -> Hash[String, String]
+      def post: (rpc message, timeout: Float) -> rpc?
+      def login_required: () -> bot
+      def check_status: (String code) -> void
+      def initialize_session: (String? session, rpc reply) -> void
+      def receive: (Net::HTTPResponse response, LLM::json id) -> rpc
+      def stream: (Net::HTTPResponse response, LLM::json id) -> rpc
+      def parse: (String data) -> rpc
+      def conceal: (LLM::json value, ?structured: bool) -> void
+    end
+  end
+end
