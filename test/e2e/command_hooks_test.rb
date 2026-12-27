@@ -222,7 +222,7 @@ class CommandHooksEndToEndTest < Minitest::Test
 
     refute File.exist?(marker), "a timed out hook allowed the call"
     assert_match(/time/i, refused(requests))
-    assert_operator spent, :<, 15, "the timeout did not bound the hook"
+    assert_time spent, :<, 15, "the timeout did not bound the hook"
     await_gone(Integer(File.read(pid_file)))
 
     # A background child that keeps the output pipe open is bounded and reaped.
@@ -231,7 +231,7 @@ class CommandHooksEndToEndTest < Minitest::Test
     guard(heir, timeout: 1)
     _requests, _out, _err, _status, spent = print_run
 
-    assert_operator spent, :<, 15, "an inherited pipe held the run"
+    assert_time spent, :<, 15, "an inherited pipe held the run"
     await_gone(Integer(File.read(child_file)))
 
     # Cancelling while the hook runs leaves no child and no side effect.
