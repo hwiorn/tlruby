@@ -12,7 +12,14 @@ module TLRuby
       NAME = /\A[a-zA-Z0-9_-]{1,48}\z/
 
       def self.read(path)
-        return {} unless File.exist?(path) || File.symlink?(path)
+        servers = document(path).fetch("mcpServers")
+        raise Failure, "Expected mcpServers in mcp.json" unless servers.is_a?(Hash)
+
+        servers
+      end
+
+      def self.document(path)
+        return { "mcpServers" => {} } unless File.exist?(path) || File.symlink?(path)
 
         bytes = File.open(path, File::RDONLY | File::NONBLOCK | File::NOFOLLOW) do |file|
           raise Failure, "Not a regular mcp.json file" unless file.stat.file?
@@ -21,11 +28,12 @@ module TLRuby
         end
         raise Failure, "mcp.json exceeds 1 MiB" if bytes.bytesize > LIMIT
 
-        document = JSON.parse(bytes)
-        servers = document["mcpServers"] if document.is_a?(Hash)
-        raise Failure, "Expected mcpServers in mcp.json" unless servers.is_a?(Hash)
+        document = JSON.parse(bytes, allow_duplicate_key: false)
+        unless document.is_a?(Hash) && document["mcpServers"].is_a?(Hash)
+          raise Failure, "Expected mcpServers in mcp.json"
+        end
 
-        servers
+        document
       rescue SystemCallError, JSON::ParserError, EncodingError
         raise Failure, "Cannot read mcp.json"
       end

@@ -9,6 +9,7 @@ module TLRuby
       def self.http: (definition entry) -> void
       def self.stdio: (definition entry) -> void
       def self.read: (String path) -> Hash[String, LLM::json]
+      def self.document: (String path) -> Hash[String, LLM::json]
     end
   end
 end
