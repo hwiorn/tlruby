@@ -78,6 +78,7 @@ module LeftOut
       test_a_usage_limit_is_told_and_cancelling_the_wait_gives_it_up
       test_cancels_a_retry_wait_within_100ms
       test_cancel_while_waiting_for_approval_answers_cancelled_within_100ms
+      test_a_cancel_during_judgment_ends_the_prompt_at_once
     ],
     "AnthropicTest" => %w[test_twenty_thousand_pieces_parse_within_a_second],
     "AppTest" => %w[
@@ -95,6 +96,13 @@ module LeftOut
       test_a_command_over_a_one_second_timeout_is_killed
       test_a_command_that_keeps_writing_does_not_hold_its_cancel
       test_a_chatty_command_sends_few_updates
+      test_an_emergency_exit_admits_no_command_launched_after_it_began
+      test_an_emergency_exit_before_the_command_is_let_go_never_runs_it
+      test_an_emergency_exit_during_adoption_leaves_the_launch_able_to_finish
+      test_an_emergency_exit_leaves_no_forked_but_unpublished_command_running
+    ],
+    "CommandHooksEndToEndTest" => %w[
+      test_a_timed_out_or_cancelled_command_is_reaped_and_never_allows_the_tool
     ],
     "CompactionTest" => %w[
       test_a_cancelled_summary_leaves_the_conversation_as_it_was
@@ -117,6 +125,7 @@ module LeftOut
       test_one_hostile_file_is_scanned_within_200_ms_of_cpu
     ],
     "JsonModeTest" => %w[test_twenty_thousand_pieces_are_written_within_two_seconds],
+    "JudgeTest" => %w[test_component_a_cancelled_judgment_grants_nothing_and_ends_at_once],
     "LogoTest" => %w[test_a_gem_of_the_largest_size_fits_and_costs_at_most_1_ms_a_frame],
     "OpenAICompletionsTest" => %w[test_twenty_thousand_pieces_are_processed_within_a_second],
     "OpenAIResponsesTest" => %w[test_twenty_thousand_pieces_are_processed_within_a_second],

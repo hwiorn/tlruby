@@ -24,14 +24,19 @@ module TLRuby
       def notification: (String name, LLM::json params) -> void
     end
 
+    interface _Stdio
+      def each_line: () { (String | :too_long line) -> void } -> void
+      def write: (String line, ?key: String?) -> void
+    end
+
     class Connection
-      @stdio: Stdio
+      @stdio: _Stdio
       @log: Kernel::_Warnings
       @pending: Hash[Integer, Thread::Queue]
       @last_id: Integer
       @reporter: Reporter?
 
-      def initialize: (Stdio stdio, Kernel::_Warnings log, ?reporter: Reporter?) -> void
+      def initialize: (_Stdio stdio, Kernel::_Warnings log, ?reporter: Reporter?) -> void
       def serve: (_Handler handler) -> void
       def respond: (LLM::json id, Hash[Symbol, LLM::json] result) -> void
       def refuse: (LLM::json id, RequestError error) -> void

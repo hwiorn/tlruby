@@ -60,7 +60,7 @@ command = ["bundle", "exec", RbConfig.ruby]
 if runtime_check
   env.update("RBS_TEST_TARGET" => "TLRuby::*", "RBS_TEST_OPT" => ["-I", "sig", *RBS_LIBRARY_OPTIONS].join(" "),
              "RBS_TEST_LOGLEVEL" => "error")
-  command << "-rrbs/test/setup"
+  command.push("-rbundler/setup", "-rrbs/test/setup")
 end
 command.push("-Ilib", "-Itest")
 

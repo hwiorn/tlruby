@@ -25,6 +25,8 @@ class ApprovalConnectionTest < Minitest::Test
 
       @lines << line
     end
+
+    def each_line = nil
   end
 
   class Log
@@ -46,9 +48,14 @@ class ApprovalConnectionTest < Minitest::Test
     connection.request("session/request_permission", params, cancel: @cancel, seconds: seconds)
   end
 
+  class NullHandler
+    def request(_name, _params, _id) = nil
+    def notification(_name, _params) = nil
+  end
+
   def late_answer(connection, id = 1)
     line = JSON.generate({ jsonrpc: "2.0", id: id, result: { outcome: { outcome: "selected", optionId: "allow" } } })
-    connection.send(:receive, "#{line}\n", nil)
+    connection.send(:receive, "#{line}\n", NullHandler.new)
   end
 
   def assert_forgotten(connection)

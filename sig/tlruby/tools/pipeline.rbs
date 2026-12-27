@@ -155,7 +155,8 @@ module TLRuby
       def gate: (LLM::ToolCall call, Hash[String, LLM::json] arguments) -> ([Hash[String, LLM::json], Array[String]] | Result)
       def trusted?: (_Runnable tool) -> bool
       def run: (Prepared prepared, _Signal? signal) ?{ (Result partial) -> void } -> Result
-      def execute_tool: (Prepared, _Signal?) { (Result partial) -> void } -> Result
+      # untyped: custom tools may return a non-Result value which Pipeline#run validates
+      def execute_tool: (Prepared, _Signal?) { (Result partial) -> void } -> untyped
       def as_running: [T] (LLM::ToolCall call, _Signal? signal) { () -> T } -> T
       def review: (Prepared prepared, Result result) -> Result
       def sendable: (Prepared prepared, Result result, _Signal? signal) -> Result
