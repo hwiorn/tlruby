@@ -1,0 +1,763 @@
+{
+  "schema_version": 2,
+  "topic": "Scoped MCP tools and native ACP sessions",
+  "source": "docs/requirements/s2-protocols.allium",
+  "requirements": [
+    {
+      "id": "REQ-ACP2-1",
+      "title": "ACP로 세션을 이어 하고 모델을 고른다",
+      "level": "L2",
+      "origin": "user_confirmed",
+      "source_ref": "docs/interviews/2026-12-24-tlruby-design.md#ACP",
+      "observation": {
+        "given": "이전 ACP 세션이 있다",
+        "when": "session/load를 보내고 모델을 바꾼다",
+        "then": "대화가 다시 나오고 다음 답부터 새 모델을 쓴다"
+      },
+      "rows": [
+        {
+          "lens": "input_classes",
+          "closure": {
+            "kind": "test",
+            "ref": "test/acp_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "A saved ACP conversation reopens by exact id and absolute cwd with prior visible messages, tool calls and results -> test_load_replays_the_selected_branch_without_repeating_work",
+              "A client chooses an advertised model using session/set_config_option -> test_acp_model_selection_changes_only_the_next_prompt_of_that_session"
+            ]
+          }
+        },
+        {
+          "lens": "state_order",
+          "closure": {
+            "kind": "test",
+            "ref": "test/acp_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "After restarting the agent, replay finishes in order before the load response; the next prompt continues once from saved context -> test_load_replays_the_selected_branch_without_repeating_work",
+              "Invalid, unavailable or busy model changes leave the previous model and branch unchanged -> test_invalid_acp_model_changes_are_atomic"
+            ]
+          }
+        },
+        {
+          "lens": "dependency_failure",
+          "closure": {
+            "kind": "test",
+            "ref": "test/acp_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Missing, locked, already open or inaccessible sessions return a scoped protocol error and leave other sessions alive -> test_load_rejects_foreign_paths_prefixes_and_busy_sessions"
+            ]
+          }
+        },
+        {
+          "lens": "trust_boundary",
+          "closure": {
+            "kind": "test",
+            "ref": "test/acp_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Reject path arguments, partial ids, wrong cwd or profile, and unrelated files; opening history cannot execute earlier tools -> test_load_rejects_foreign_paths_prefixes_and_busy_sessions"
+            ]
+          }
+        },
+        {
+          "lens": "cost",
+          "closure": {
+            "kind": "test",
+            "ref": "test/acp_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Replaying a previous tool call produces zero new provider requests or child starts and no duplicate history writes -> test_load_replays_the_selected_branch_without_repeating_work"
+            ]
+          }
+        },
+        {
+          "lens": "observability",
+          "closure": {
+            "kind": "test",
+            "ref": "test/acp_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "The client sees accurate load capability, model options and available_commands_update for eligible commands only; every reply passes the bundled schema -> test_acp_advertises_only_load_models_and_commands_it_can_serve"
+            ]
+          }
+        },
+        {
+          "lens": "reach",
+          "closure": {
+            "kind": "test",
+            "ref": "test/acp_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "The SDK and raw ACPApp pipes observe a real --acp process; inspect the next two sessions' provider requests independently -> test_acp_model_selection_changes_only_the_next_prompt_of_that_session"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "REQ-ACP2-2",
+      "title": "앱이 넘긴 로컬 MCP 서버를 연결한다",
+      "level": "L2",
+      "origin": "user_confirmed",
+      "source_ref": "docs/interviews/2026-12-24-tlruby-design.md#ACP",
+      "observation": {
+        "given": "앱이 session/new에 stdio MCP 서버를 넣었다",
+        "when": "대화한다",
+        "then": "그 세션에서만 해당 도구를 쓸 수 있다"
+      },
+      "rows": [
+        {
+          "lens": "input_classes",
+          "closure": {
+            "kind": "test",
+            "ref": "test/acp_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "A valid absolute command, literal args and explicit environment provide a working stdio server to one editor session -> test_acp_stdio_tools_are_local_to_one_conversation",
+              "Invalid parameter shapes, relative commands and unadvertised HTTP or SSE definitions never spawn or connect -> test_acp_rejects_bad_server_inputs_without_launching_them"
+            ]
+          }
+        },
+        {
+          "lens": "state_order",
+          "closure": {
+            "kind": "test",
+            "ref": "test/acp_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Concurrent sessions can use distinct or same-named servers without sharing tools; reload uses only freshly supplied app definitions -> test_acp_stdio_tools_are_local_to_one_conversation",
+              "Cancel during an approval or call, then disconnect; no late response reaches another session and children are reaped -> test_acp_cancel_and_eof_release_only_the_owned_mcp_work"
+            ]
+          }
+        },
+        {
+          "lens": "dependency_failure",
+          "closure": {
+            "kind": "test",
+            "ref": "test/acp_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "A syntactically valid server that cannot start triggers a redacted warning or fallback; a sibling's tools and prompts still work -> test_acp_reports_a_failed_server_and_keeps_the_others"
+            ]
+          }
+        },
+        {
+          "lens": "trust_boundary",
+          "closure": {
+            "kind": "test",
+            "ref": "test/acp_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "An editor-supplied server cannot grant project trust, overwrite profile configuration or bypass denial, a disabled tool set or a missing permission response -> test_acp_stdio_cannot_bypass_tool_or_project_policy"
+            ]
+          }
+        },
+        {
+          "lens": "cost",
+          "closure": {
+            "kind": "test",
+            "ref": "test/acp_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Cancellation remains responsive while a child stalls and no processes outlive transport shutdown -> test_acp_cancel_and_eof_release_only_the_owned_mcp_work"
+            ]
+          }
+        },
+        {
+          "lens": "observability",
+          "closure": {
+            "kind": "test",
+            "ref": "test/acp_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Schema-valid notices for capable clients, safe fallback otherwise, protocol-only stdout and no environment secrets in logs or session files -> test_acp_reports_a_failed_server_and_keeps_the_others"
+            ]
+          }
+        },
+        {
+          "lens": "reach",
+          "closure": {
+            "kind": "test",
+            "ref": "test/acp_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Use concurrent session/new requests in a real ACP process and assert which provider requests and child transcripts contain each invocation -> test_acp_stdio_tools_are_local_to_one_conversation"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "REQ-MCP-1",
+      "title": "로컬 MCP 서버의 도구를 쓴다",
+      "level": "L2",
+      "origin": "user_confirmed",
+      "source_ref": "docs/interviews/2026-12-24-tlruby-design.md#MCP",
+      "observation": {
+        "given": "Pi 형식의 mcp.json이 있다",
+        "when": "대화를 시작한다",
+        "then": "mcp__서버__도구 이름으로 쓸 수 있고 같은 훅과 출력 제한을 거친다"
+      },
+      "rows": [
+        {
+          "lens": "input_classes",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/mcp_tools_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Profile stdio command with separate arguments and two tool schemas -> test_print_discovers_and_calls_namespaced_stdio_tools",
+              "Malformed tool name or a collision cannot shadow an existing registration -> test_invalid_or_duplicate_tool_names_never_replace_a_tool"
+            ]
+          }
+        },
+        {
+          "lens": "state_order",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/mcp_tools_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Initialize, initialized notification, tools/list, tools/call, teardown on exit -> test_print_discovers_and_calls_namespaced_stdio_tools",
+              "Final approved arguments reach the server only after hooks and policy -> test_json_mode_checks_hooks_and_spills_the_final_mcp_result"
+            ]
+          }
+        },
+        {
+          "lens": "dependency_failure",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/mcp_tools_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "An invalid tool definition leaves the good registrations usable -> test_invalid_or_duplicate_tool_names_never_replace_a_tool"
+            ]
+          }
+        },
+        {
+          "lens": "trust_boundary",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/mcp_tools_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Disabled MCP, no tools or a read-only allowlist cannot launch, advertise or invoke the fixture -> test_tool_restrictions_keep_mcp_out_of_requests_and_execution",
+              "A denied rewrite makes no tools/call even with an existing connection -> test_json_mode_checks_hooks_and_spills_the_final_mcp_result"
+            ]
+          }
+        },
+        {
+          "lens": "cost",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/mcp_tools_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "An oversized multibyte hook result has a bounded preview and readable private spill, not duplicate full text in the model request -> test_json_mode_checks_hooks_and_spills_the_final_mcp_result"
+            ]
+          }
+        },
+        {
+          "lens": "observability",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/mcp_tools_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Inspect actual provider JSON, ordered protocol log, hook trace and result path -> test_json_mode_checks_hooks_and_spills_the_final_mcp_result"
+            ]
+          }
+        },
+        {
+          "lens": "reach",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/mcp_tools_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Run exe/tlruby in print mode and verify the provider's second request contains the real child result -> test_print_discovers_and_calls_namespaced_stdio_tools"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "REQ-MCP-2",
+      "title": "원격 MCP 서버에 로그인해 쓴다",
+      "level": "L2",
+      "origin": "user_confirmed",
+      "source_ref": "docs/interviews/2026-12-24-tlruby-design.md#MCP",
+      "observation": {
+        "given": "OAuth가 필요한 HTTP 서버가 있다",
+        "when": "tlruby mcp login을 실행한다",
+        "then": "브라우저로 로그인하고 도구를 쓸 수 있으며 토큰은 본인만 읽을 수 있다"
+      },
+      "rows": [
+        {
+          "lens": "input_classes",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/mcp_login_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Browser authorization with a loopback callback and valid state enables a streamable HTTP tool call -> test_browser_login_enables_an_authenticated_http_tool",
+              "Refused authorization, mismatched state and replayed callbacks never persist a new grant -> test_bad_or_reused_callback_cannot_replace_credentials"
+            ]
+          }
+        },
+        {
+          "lens": "state_order",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/mcp_login_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Only a completed exchange publishes the new credentials; an interrupted exchange leaves the prior grant intact -> test_bad_or_reused_callback_cannot_replace_credentials",
+              "Expired or rejected credentials trigger a visible login requirement without replaying a tool call -> test_rejected_bearer_is_not_retried_as_a_tool_call"
+            ]
+          }
+        },
+        {
+          "lens": "dependency_failure",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/mcp_login_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Browser failure, callback timeout or malformed token response closes the listener and returns a redacted diagnostic -> test_login_failure_closes_the_listener_and_keeps_secrets_private"
+            ]
+          }
+        },
+        {
+          "lens": "trust_boundary",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/mcp_login_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "A different profile, origin or server configuration cannot reuse credentials; no bearer is forwarded to a redirected origin -> test_http_grants_are_private_and_scoped_to_the_resource",
+              "Missing or wrong state never initiates a token exchange -> test_bad_or_reused_callback_cannot_replace_credentials"
+            ]
+          }
+        },
+        {
+          "lens": "cost",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/mcp_login_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "A rejected request is bounded; a non-idempotent tools/call is not sent again -> test_rejected_bearer_is_not_retried_as_a_tool_call"
+            ]
+          }
+        },
+        {
+          "lens": "observability",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/mcp_login_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Inspect the fixture's request headers and private file modes; token and callback secrets appear in neither output nor logs -> test_http_grants_are_private_and_scoped_to_the_resource"
+            ]
+          }
+        },
+        {
+          "lens": "reach",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/mcp_login_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Drive tlruby mcp login and a subsequent real CLI tool turn using only loopback fixtures and a test browser opener -> test_browser_login_enables_an_authenticated_http_tool"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "REQ-MCP-3",
+      "title": "MCP 서버를 명령과 화면으로 관리한다",
+      "level": "L2",
+      "origin": "user_confirmed",
+      "source_ref": "docs/interviews/2026-12-24-tlruby-design.md#MCP",
+      "observation": {
+        "given": "서버가 여러 개다",
+        "when": "mcp add, remove, list, logout과 /mcp를 쓴다",
+        "then": "설정과 연결 상태가 보이고 바뀐다"
+      },
+      "rows": [
+        {
+          "lens": "input_classes",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/mcp_commands_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Add local and HTTP entries, list both, then remove only the requested server -> test_add_list_and_remove_change_only_the_chosen_profile",
+              "Missing arguments, unsupported transports and duplicate or unknown names return actionable errors -> test_invalid_mcp_commands_preserve_the_original_config"
+            ]
+          }
+        },
+        {
+          "lens": "state_order",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/mcp_commands_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "A subsequent screen sees the same saved entries and sources as the CLI -> test_mcp_window_uses_the_saved_profile_and_emits_server_changes",
+              "Logout forgets only that resource's grant without deleting its definition -> test_logout_revokes_one_login_without_removing_servers"
+            ]
+          }
+        },
+        {
+          "lens": "dependency_failure",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/mcp_commands_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Malformed or locked configuration is not overwritten on a failed edit -> test_invalid_mcp_commands_preserve_the_original_config"
+            ]
+          }
+        },
+        {
+          "lens": "trust_boundary",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/mcp_commands_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "A command cannot edit another profile or echo secret environment values, URL credentials and headers -> test_add_list_and_remove_change_only_the_chosen_profile",
+              "Logout removes access for that identity only -> test_logout_revokes_one_login_without_removing_servers"
+            ]
+          }
+        },
+        {
+          "lens": "cost",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/mcp_commands_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Listing and local config edits need neither a provider request nor a child launch -> test_add_list_and_remove_change_only_the_chosen_profile"
+            ]
+          }
+        },
+        {
+          "lens": "observability",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/mcp_commands_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "List is redacted, the protected screen reports connection state and plugin observers receive sanitized changes only -> test_mcp_window_uses_the_saved_profile_and_emits_server_changes"
+            ]
+          }
+        },
+        {
+          "lens": "reach",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/mcp_commands_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Run the executable subcommands and inspect the resulting profile files through a fresh process -> test_add_list_and_remove_change_only_the_chosen_profile",
+              "Open /mcp through the PTY after a CLI edit -> test_mcp_window_uses_the_saved_profile_and_emits_server_changes"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "REQ-MCP-4",
+      "title": "MCP 서버 하나의 실패가 번지지 않는다",
+      "level": "L2",
+      "origin": "user_confirmed",
+      "source_ref": "docs/interviews/2026-12-24-tlruby-design.md#MCP",
+      "observation": {
+        "given": "서버 하나가 잘못 설정됐거나 응답하지 않는다",
+        "when": "세션을 시작한다",
+        "then": "세션과 다른 서버는 동작하고 도구 목록은 첫 요청 뒤에 바뀌지 않는다"
+      },
+      "rows": [
+        {
+          "lens": "input_classes",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/mcp_connections_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Invalid configuration alongside a ready server, a stalled handshake and a slow discovery -> test_one_bad_server_neither_blocks_nor_hides_the_healthy_one",
+              "A previously healthy connection dies during a call -> test_disconnect_retries_are_bounded_and_never_repeat_calls"
+            ]
+          }
+        },
+        {
+          "lens": "state_order",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/mcp_connections_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "First provider request seals the ordered tool definitions; a late server and unsolicited changes cannot silently enter subsequent requests -> test_late_discovery_cannot_change_a_running_session_prefix",
+              "Automatic recovery can restore an unchanged tool, never replace its schema or authority -> test_automatic_reconnect_cannot_swap_the_approved_schema"
+            ]
+          }
+        },
+        {
+          "lens": "dependency_failure",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/mcp_connections_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Disconnects are retried a bounded number of times with one terminal warning while other tools keep working -> test_disconnect_retries_are_bounded_and_never_repeat_calls"
+            ]
+          }
+        },
+        {
+          "lens": "trust_boundary",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/mcp_connections_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "A changed schema or a delayed reply from a previous connection cannot service a call under the old definition -> test_automatic_reconnect_cannot_swap_the_approved_schema"
+            ]
+          }
+        },
+        {
+          "lens": "cost",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/mcp_connections_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "While a server stalls, another works and the screen still processes input and cancellation without waiting for all deadlines -> test_one_bad_server_neither_blocks_nor_hides_the_healthy_one",
+              "Quitting during retry drains workers and leaves no child or pending callback -> test_exit_during_retry_reaps_the_server_and_pending_requests"
+            ]
+          }
+        },
+        {
+          "lens": "observability",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/mcp_connections_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Compare actual consecutive provider tool arrays and system bytes, not just names -> test_late_discovery_cannot_change_a_running_session_prefix",
+              "Count server starts, call IDs and warnings rather than relying on sleep -> test_disconnect_retries_are_bounded_and_never_repeat_calls"
+            ]
+          }
+        },
+        {
+          "lens": "reach",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/mcp_connections_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Exercise mixed server health during a real terminal session, observing sibling progress before releasing a stalled server -> test_one_bad_server_neither_blocks_nor_hides_the_healthy_one"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "REQ-MCP-5",
+      "title": "프로젝트의 MCP 설정은 신뢰를 확인한 뒤 쓴다",
+      "level": "L2",
+      "origin": "user_confirmed",
+      "source_ref": "docs/interviews/2026-12-24-tlruby-design.md#MCP",
+      "observation": {
+        "given": "프로젝트에 .tlruby/mcp.json이 있다",
+        "when": "그 폴더에서 처음 실행한다",
+        "then": "확인 전에는 서버 명령이 실행되지 않는다"
+      },
+      "rows": [
+        {
+          "lens": "input_classes",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/mcp_trust_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "A project with only .tlruby/mcp.json is asked before any command starts or connection opens -> test_mcp_only_project_requires_an_explicit_answer_before_starting",
+              "No, Escape, no screen or an unreadable trust store all leave the project isolated -> test_declined_or_unavailable_consent_runs_no_project_server"
+            ]
+          }
+        },
+        {
+          "lens": "state_order",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/mcp_trust_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Accept, reopen with identical inputs, then change the command or replace the local file before reconnect -> test_reconnect_revalidates_the_approved_launch_snapshot",
+              "The prompt must approve what is about to run, not a later edit while the question is open -> test_a_changed_config_cannot_take_a_pending_yes"
+            ]
+          }
+        },
+        {
+          "lens": "dependency_failure",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/mcp_trust_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "A corrupt user trust file prevents project startup but the user's own server still works -> test_declined_or_unavailable_consent_runs_no_project_server"
+            ]
+          }
+        },
+        {
+          "lens": "trust_boundary",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/mcp_trust_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "A parent folder's skill grant, a project-written grant, a symlink escape or a name collision cannot authorize an executable -> test_project_settings_and_inherited_skill_trust_cannot_grant_execution",
+              "Changed bytes, replaced executable or different resolved arguments require new confirmation -> test_reconnect_revalidates_the_approved_launch_snapshot"
+            ]
+          }
+        },
+        {
+          "lens": "cost",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/mcp_trust_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Identical approved inputs do not prompt repeatedly or create duplicate children -> test_reconnect_revalidates_the_approved_launch_snapshot"
+            ]
+          }
+        },
+        {
+          "lens": "observability",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/mcp_trust_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Show the source, scope and sanitized command or destination; record no grant on Escape -> test_declined_or_unavailable_consent_runs_no_project_server"
+            ]
+          }
+        },
+        {
+          "lens": "reach",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/mcp_trust_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Launch tlruby in a temporary project and inspect both a child-start marker and loopback listener before and after the trust popup -> test_mcp_only_project_requires_an_explicit_answer_before_starting"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "REQ-MCP-6",
+      "title": "/mcp에서 서버 상태를 보고 다시 연결한다",
+      "level": "L2",
+      "origin": "user_confirmed",
+      "source_ref": "docs/interviews/2026-12-24-tlruby-design.md#docs/interviews/2026-12-24-tlruby-design.md#mcp-명령",
+      "observation": {
+        "given": "MCP 서버가 연결됐거나, 연결 중이거나, 끊겼거나, 로그인이 필요하다",
+        "when": "/mcp를 열어 서버를 고르고 다시 연결하거나 켜고 끄거나 로그인한다",
+        "then": "문제가 있는 서버가 먼저 보이고 상태, 도구 수, 설정 위치, 마지막 오류를 볼 수 있으며, 다시 연결하면 결과가 그 자리에서 바뀌고 다른 서버와 진행 중인 대화는 멈추지 않는다"
+      },
+      "rows": [
+        {
+          "lens": "input_classes",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/mcp_window_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Connected, connecting, failed, needs login and disabled rows include tool count and origin, with problems first -> test_mcp_lists_problems_first_and_redacts_the_selected_details",
+              "Pick a server, inspect tools and error, toggle, authenticate and reconnect without leaving the list -> test_mcp_actions_refresh_only_the_selected_server"
+            ]
+          }
+        },
+        {
+          "lens": "state_order",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/mcp_window_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "A direct /mcp reconnect with new tools stages one catalog change for the next message and one cache notice -> test_manual_reconnect_changes_only_the_next_user_message",
+              "Reordered but equivalent definitions retain identical request bytes and no cache warning -> test_equivalent_tools_keep_the_cache_and_selection"
+            ]
+          }
+        },
+        {
+          "lens": "dependency_failure",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/mcp_window_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "An unknown target or a failed retry leaves the list and other connections usable -> test_failed_reconnect_keeps_the_conversation_and_other_servers_live"
+            ]
+          }
+        },
+        {
+          "lens": "trust_boundary",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/mcp_window_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Sensitive values in URLs, headers, environment and errors are masked; terminal controls never execute -> test_mcp_lists_problems_first_and_redacts_the_selected_details",
+              "Disabling immediately prevents execution even when a stale model request named the tool -> test_mcp_actions_refresh_only_the_selected_server"
+            ]
+          }
+        },
+        {
+          "lens": "cost",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/mcp_window_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "A held reconnect cannot stall streaming, sibling tools or cancellation -> test_failed_reconnect_keeps_the_conversation_and_other_servers_live"
+            ]
+          }
+        },
+        {
+          "lens": "observability",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/mcp_window_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Details refresh in place; keyboard focus stays on the server identity even as its status changes and rows reorder -> test_equivalent_tools_keep_the_cache_and_selection",
+              "New definitions yield only one visible cache notice and only at the user-request boundary -> test_manual_reconnect_changes_only_the_next_user_message"
+            ]
+          }
+        },
+        {
+          "lens": "reach",
+          "closure": {
+            "kind": "test",
+            "ref": "test/e2e/mcp_window_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Type /mcp and its direct reconnect form in a real terminal while capturing actual model requests -> test_manual_reconnect_changes_only_the_next_user_message"
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "contracts": [
+    "docs/requirements/s2-protocols.allium"
+  ]
+}

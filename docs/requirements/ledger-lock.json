@@ -112,6 +112,14 @@
       "updated_at": "2026-12-26T23:41:06Z",
       "writer_action": "apply",
       "approval": null
+    },
+    "docs/requirements/s2-protocols.ledger.json": {
+      "bytes": 31924,
+      "kind": "ledger",
+      "sha256": "86bbb36025bf3ca395ebed65e2bbc9c50c566db6dfe3d6e5389fd9750460d7cc",
+      "updated_at": "2026-12-27T01:17:20Z",
+      "writer_action": "apply",
+      "approval": null
     }
   }
 }
