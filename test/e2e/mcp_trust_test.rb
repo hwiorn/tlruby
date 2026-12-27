@@ -118,6 +118,7 @@ class McpTrustTest < Minitest::Test
       quit(screen)
     end
     with_screen(home: @home, project: @project, rows: 50) do |screen, _server|
+      ready(screen)
       screen.wait_until("the approved server did not start again") { started(log) == 2 }
 
       refute_includes screen.output, "→ No", "identical inputs were asked about again"
@@ -141,6 +142,7 @@ class McpTrustTest < Minitest::Test
 
       assert_equal 2, started(log)
       quit_at_question(screen)
+      assert_equal 2, started(log), "quitting the question must not start a server"
     end
   end
 
@@ -161,6 +163,7 @@ class McpTrustTest < Minitest::Test
       stays(1) { !File.exist?(later) }
 
       refute_path_exists later, "the edit made while the question was open ran"
+      assert_empty McpServer.events(log), "a stale launch snapshot inherited the answer"
     end
   end
 

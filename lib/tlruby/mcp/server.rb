@@ -76,7 +76,7 @@ module TLRuby
           task.value
         rescue LoginRequired
           recover(client, true)
-          Tools::Result.text("Run tlruby mcp login #{@launch.name} to log in.", is_error: true)
+          Tools::Result.text(login_hint, is_error: true)
         rescue IOError, SystemCallError
           recover(client, false)
           Tools::Result.text("MCP connection lost; the call was not retried", is_error: true)
@@ -87,6 +87,12 @@ module TLRuby
         end
       end
 
+      def login_hint
+        return "Use /mcp to log in to #{@launch.name} for this project." if @launch.source == "project"
+
+        "Run tlruby mcp login #{@launch.name} to log in."
+      end
+
       def recover(client, login)
         @lock.synchronize do
           return unless @client.equal?(client) && @state == :connected
@@ -95,7 +101,7 @@ module TLRuby
           @worker = Thread.new do
             client.close
             if login
-              fail_with(:needs_login, "Run tlruby mcp login #{@launch.name} to log in.")
+              fail_with(:needs_login, login_hint)
             else
               open(true)
             end
@@ -118,7 +124,7 @@ module TLRuby
         end
         fail_with(:failed, "Connection failed")
       rescue LoginRequired
-        fail_with(:needs_login, "Run tlruby mcp login #{@launch.name} to log in.")
+        fail_with(:needs_login, login_hint)
       rescue Failure, SystemCallError, ArgumentError
         fail_with(:failed, "Server not available")
       end

@@ -37,6 +37,18 @@ class McpManagerTest < Minitest::Test
     assert_nil @manager.definition("web")
   end
 
+  def test_project_login_hint_does_not_send_the_user_to_the_profile
+    McpHTTP.run do |issuer|
+      write(@local, issuer.url)
+      start
+      @manager.answer(true)
+      Timeout.timeout(5) { sleep 0.01 while @manager.statuses.first.state == :connecting }
+      assert_equal :needs_login, @manager.statuses.first.state
+      assert_includes @manager.statuses.first.error, "/mcp"
+      refute_includes @manager.drain_warnings.join, "tlruby mcp login"
+    end
+  end
+
   def test_project_connection_uses_its_own_login_and_not_the_profile
     require "tlruby/mcp/oauth"
     McpHTTP.run do |issuer|

@@ -37,6 +37,10 @@ class McpSettingsTest < Minitest::Test
       File.write(path, %q({"extra":3,"mcpServers":{"echo":{}}}))
       assert_equal 3, settings.document(path)["extra"]
       assert_equal({ "echo" => {} }, settings.read(path))
+      link = File.join(dir, "elsewhere.json")
+      File.link(path, link)
+      assert_raises(TLRuby::MCP::Failure) { settings.read(path) }
+      File.unlink(link)
       File.write(path, %q({"mcpServers":{"echo":{},"echo":{}}}))
       assert_raises(TLRuby::MCP::Failure) { settings.read(path) }
     end

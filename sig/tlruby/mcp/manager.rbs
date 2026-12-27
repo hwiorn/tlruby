@@ -16,6 +16,7 @@ module TLRuby
       @logged_out: Hash[String, Launch]
       @pending: Hash[String, Launch]
       @editor: entries
+      @approved: Array[String]
       @staged: Array[String]
       @offered: Hash[String, entries]
       @loaded: bool
