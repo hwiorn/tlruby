@@ -1,0 +1,12 @@
+module TLRuby
+  module MCP
+    module Web
+      LOOPBACK: Array[String]
+
+      def self.endpoint: (LLM::json value) -> URI::HTTP
+      def self.request: (URI::HTTP uri, Net::HTTPRequest request, timeout: Float) { (Net::HTTPResponse response) -> void } -> void
+      def self.each_chunk: (Net::HTTPResponse response, Integer limit) { (String part) -> void } -> void
+      def self.body: (Net::HTTPResponse response, Integer limit) -> String
+    end
+  end
+end
