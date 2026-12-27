@@ -85,7 +85,13 @@ module TLRuby
 
       # The cells one grapheme cluster takes.
       def self.width(cluster)
+        return 1 if cluster.bytesize == 1
         return cluster.length if cluster.ascii_only?
+
+        if cluster.length == 1
+          ord = cluster.ord
+          return 2 if (ord >= 0xAC00 && ord <= 0xD7A3) || (ord >= 0x4E00 && ord <= 0x9FFF)
+        end
 
         @widths.clear if @widths.size > 10_000
         @widths[cluster] ||= Ratatui::Span.raw(cluster).width
@@ -106,22 +112,32 @@ module TLRuby
         rows = [] #: Array[Range[Integer]]
         start = used = index = 0
         space = nil #: Integer?
-        while index < clusters.size
+        used_at_space = 0
+        size = clusters.size
+        while index < size
           cluster = clusters.fetch(index)
           cells = width(cluster)
           if used + cells > wide && index > start
-            cut = cluster == " " || !space ? index : space
-            rows << (start...cut)
-            start = cut
-            used = sum(clusters[start...index].to_a)
+            if cluster == " " || !space
+              rows << (start...index)
+              start = index
+              used = 0
+            else
+              rows << (start...space)
+              start = space
+              used -= used_at_space
+            end
             space = nil
             next
           end
           used += cells
           index += 1
-          space = index if cluster == " "
+          if cluster == " "
+            space = index
+            used_at_space = used
+          end
         end
-        rows << (start...clusters.size)
+        rows << (start...size)
       end
 
       # The most of +text+ that fits in +wide+ cells, marked when something is

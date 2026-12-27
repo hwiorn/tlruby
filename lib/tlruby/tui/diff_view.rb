@@ -29,12 +29,17 @@ module TLRuby
                        dissimilarity index |rename from |rename to |copy from |copy to |Binary files )/x
 
       # +line+ as it may reach the screen: no control character, tabs as spaces.
-      def self.clean(line) = Modes::Print.clean(line).gsub("\t", "   ")
+      def self.clean(line)
+        return line if line.valid_encoding? && !line.include?("\t") && !line.match?(Modes::Print::CONTROL)
+
+        Modes::Print.clean(line).gsub("\t", "   ")
+      end
 
       # The rows of the numbered +diff+ of an edit or a write. Where one line
       # took the place of one other, the words that changed are marked.
       def self.numbered(diff)
-        rows = diff.split("\n").map { |line| row(clean(line)) }
+        cleaned = clean(diff)
+        rows = cleaned.split("\n").map { |line| row(line) }
         left = WORK_UP_TO
         lone_pairs(rows).each do |at|
           break unless left.positive?
