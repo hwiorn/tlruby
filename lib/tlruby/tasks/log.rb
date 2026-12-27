@@ -77,8 +77,8 @@ module TLRuby
                       [stat.dev, stat.ino] == @identity && stat.nlink == 1
 
           size = stat.size
-          file.seek(offset.negative? ? [size + offset, 0].max : offset)
-          text = file.read([bytes, 131_072].min).to_s.force_encoding(Encoding::UTF_8).scrub
+          file.seek(offset.negative? ? (size + offset).clamp(0, size) : offset)
+          text = file.read([bytes, 131_072].min).to_s.dup.force_encoding(Encoding::UTF_8).scrub
           [KeyMask::SHARED.conceal(text).gsub(KeyMask::UNSEEN, ""), size]
         end
       rescue SystemCallError, IOError

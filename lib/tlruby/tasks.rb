@@ -86,7 +86,7 @@ module TLRuby
       rows = jobs.filter_map(&:snapshot)
       @timers&.rows&.each do |timer|
         key = Key.new(@generation, :timer, timer.number)
-        rows << Row.new(key, timer.state, timer.task, timer.started_at, [Time.now - timer.started_at, 0.0].max,
+        rows << Row.new(key, timer.state, timer.task, timer.started_at, (Time.now - timer.started_at).clamp(0.0, Float::INFINITY),
                         timer.reason, nil, nil, timer.deadline, nil)
       end
       rows.sort_by { |row| row.key.number }

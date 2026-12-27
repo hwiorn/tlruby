@@ -286,6 +286,14 @@ class JobDeliveryTest < Minitest::Test
     end
   end
 
+  # A user-role block holding only tool results is not user input.
+  def said(request)
+    request.json.fetch("messages").select { |message| message["role"] == "user" }.flat_map do |message|
+      body = message.fetch("content")
+      body.is_a?(String) ? [body] : body.filter_map { |item| item["text"] if item["type"] == "text" }
+    end.reject { |text| FakeLLM.note?(text) }
+  end
+
   def blocks_of(request)
     request.json.fetch("messages").flat_map do |message|
       content = message["content"]

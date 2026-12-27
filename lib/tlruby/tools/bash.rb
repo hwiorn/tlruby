@@ -124,6 +124,20 @@ module TLRuby
       # file and runs beside edits and writes of the same turn.
       def changed_path(_arguments) = nil
 
+      # The schema coerces values for other tools. These settings authorize
+      # a launch and must also be valid before a hook or a permission prompt.
+      def validate_job(arguments)
+        unless [true, false].include?(arguments.fetch("background", false))
+          raise Arguments::Invalid, "Invalid background: expected true or false"
+        end
+        return unless arguments.key?("timeout")
+
+        seconds = arguments["timeout"]
+        unless seconds.is_a?(Numeric) && seconds.to_f.finite? && seconds.positive? && seconds <= 600
+          raise Arguments::Invalid, "Invalid timeout: expected a positive number up to 600 seconds"
+        end
+      end
+
       def execute(arguments, signal:, tasks: nil, call_id: "", &on_partial)
         timeout = timeout_of(arguments["timeout"])
         raise "Command aborted" if signal&.aborted?
@@ -131,10 +145,7 @@ module TLRuby
         unless explicit == false || (explicit == true && tasks&.enabled)
           raise "Background commands are disabled in this session."
         end
-        if tasks
-          timeout ||= 120.0
-          raise "Invalid timeout: maximum is 600 seconds" if timeout > 600
-        end
+        timeout ||= 120.0 if tasks
         unless File.directory?(@cwd)
           raise "Working directory does not exist: #{@cwd}\nCannot execute bash commands."
         end

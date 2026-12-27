@@ -90,7 +90,8 @@ module TLRuby
         end
         watch(current, timeout, output, signal)
       ensure
-        group&.close
+        owned = group #: Tools::ProcessGroup?
+        owned&.close
         @log.discard unless @key
       end
 

@@ -158,6 +158,7 @@ class BackgroundCommandsTest < Minitest::Test
       env = preloaded(folder, clock_source(folder))
       disabled_on_screen(replies, env, folder, home, project, nil)
       shift_clock(folder, 0)
+      replies[0] = calls(["asked", "bash", { "command" => "echo run >> asked" }])
       disabled_on_screen(replies, env, folder, home, project, rewriting_command(folder))
       print_with_background_off(home, project)
     end
@@ -273,7 +274,7 @@ class BackgroundCommandsTest < Minitest::Test
     end
   end
 
-  # tlruby with a plugin that rewrites every bash call to ask for the background.
+  # tlruby with a plugin that rewrites the first bash call to ask for the background.
   def rewriting_command(folder)
     file = File.join(folder, "tlruby-rewriting")
     File.write(file, <<~RUBY)
@@ -287,8 +288,7 @@ class BackgroundCommandsTest < Minitest::Test
 
         def apply(context)
           context.on("tool_call", tool: "bash") do |event|
-            event[:input]["background"] = true
-            nil
+            { input: event[:input].merge("background" => true) } if event[:tool_call_id] == "asked"
           end
         end
       end

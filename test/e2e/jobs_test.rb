@@ -3,6 +3,7 @@
 require "test_helper"
 require "support/job_helpers"
 require "tlruby"
+require "tlruby/tasks"
 require "support/tui_session"
 
 class JobsTest < Minitest::Test
