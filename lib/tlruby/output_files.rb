@@ -9,8 +9,8 @@ module TLRuby
   module OutputFiles
     PREFIX = "tlruby-bash"
     # As Tools::OutputAccumulator names them, here and for shell lines.
-    NAME = /\A#{PREFIX}-[0-9a-f]{16}\.log\z/
-    NAMED = /#{PREFIX}-[0-9a-f]{16}\.log/
+    NAME = /\Atlruby-(?:bash|job|spill)-[0-9a-f]{16}\.log\z/
+    NAMED = /tlruby-(?:bash|job|spill)-[0-9a-f]{16}\.log/
     DAYS_KEPT = 7
     DAY_SECONDS = 86_400
     # How many names of the folder are looked at, so that a full one costs
@@ -24,7 +24,15 @@ module TLRuby
       Dir.each_child(folder, encoding: Encoding::BINARY).first(most).grep(NAME).each do |name|
         path = File.join(folder, name)
         stat = own(path, user)
-        File.unlink(path) if stat && stat.mtime < before
+        next unless stat && stat.mtime < before
+
+        File.open(path, File::RDONLY | File::NONBLOCK | File::NOFOLLOW) do |file|
+          next unless file.flock(File::LOCK_EX | File::LOCK_NB)
+
+          held = file.stat
+          now = own(path, user)
+          File.unlink(path) if now && held.dev == now.dev && held.ino == now.ino && now.mtime < before
+        end
       rescue SystemCallError
         # Another run removed it first, or the system keeps it: it is left.
       end

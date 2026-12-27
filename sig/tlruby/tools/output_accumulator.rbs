@@ -4,6 +4,8 @@ module TLRuby
     class OutputAccumulator
       ROLLING_BYTES: Integer
 
+      @threshold: Integer?
+      @identity: [Integer, Integer]?
       @dir: String
       @prefix: String
       @mask: KeyMask::Stream
@@ -22,7 +24,9 @@ module TLRuby
       # The size of the last line while no newline has ended it.
       attr_reader last_line_bytes: Integer
 
-      def initialize: (dir: String, prefix: String, ?mask: KeyMask) -> void
+      def initialize: (dir: String, prefix: String, ?mask: KeyMask, ?threshold: Integer?) -> void
+      def available?: () -> bool
+      def discard: () -> void
       def append: (String bytes) -> void
       def finish: () -> void
       def total_lines: () -> Integer
@@ -30,6 +34,7 @@ module TLRuby
 
       private
 
+      def owned: () -> File::Stat?
       def take: (String bytes) -> void
       def long?: () -> bool
       def decode: (String bytes) -> void
