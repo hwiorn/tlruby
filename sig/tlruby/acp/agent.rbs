@@ -57,6 +57,7 @@ module TLRuby
       @todo: TLRuby::Agent::TodoGuard?
       @thinking: String?
       @missing: String?
+      @models: Array[Models::Model]
       @choice: CLI::Choice
       @profile: Profile
       @first_run: CLI::FirstRun?
@@ -65,8 +66,12 @@ module TLRuby
       @file_plugins: FilePlugins?
       @resources: CLI::Resources
 
-      def initialize: (String cwd, connection: Connection, log: Kernel::_Warnings, notices: bool, args: CLI::Args, env: LLM::Anthropic::_Env, tools: Array[String], limits: TLRuby::Agent::Limits?, retries: LLM::Retry::Settings?, plugins: Array[Plugin::_Plugin], ?reporter: Reporter?) -> void
+      def initialize: (String cwd, ?saved: String?, connection: Connection, log: Kernel::_Warnings, notices: bool, args: CLI::Args, env: LLM::Anthropic::_Env, tools: Array[String], limits: TLRuby::Agent::Limits?, retries: LLM::Retry::Settings?, plugins: Array[Plugin::_Plugin], ?reporter: Reporter?) -> void
       def id: () -> String
+      def config: () -> Messages::payload
+      def select_model: (LLM::json params) -> Messages::payload
+      def commands: () -> void
+      def replay: () -> void
       def running?: () -> bool
       def start: (Array[LLM::Text] content) { (Messages::payload | RequestError answer) -> void } -> void
       def cancel: () -> void
@@ -79,10 +84,10 @@ module TLRuby
       def answer: (Array[LLM::Text] content, TLRuby::Agent::Cancel cancel) -> Messages::payload
       def retake_key: () -> void
       def profile_of: (CLI::Args args, LLM::Anthropic::_Env env) -> Profile
-      def chosen_for: (CLI::Args args, LLM::Anthropic::_Env env, Array[String] tools) -> [CLI::Choice, Config, CLI::chosen, Config::Connection]
+      def chosen_for: (CLI::Args args, LLM::Anthropic::_Env env, Array[String] tools, String? saved) -> [CLI::Choice, Config, CLI::chosen, Config::Connection, Session::Store]
       def take_up_skills: (CLI::Choice choice, Config config, CLI::Args args, LLM::Anthropic::_Env env) -> void
-      def open_store: (CLI::Args args, String? folder) -> Session::Store
-      def start_session: (CLI::Args args, CLI::Choice choice, CLI::chosen chosen, Config::Connection link) -> void
+      def open_store: (CLI::Args args, String? folder, String? saved) -> Session::Store
+      def start_session: (CLI::Args args, CLI::Choice choice, CLI::chosen chosen, Config::Connection link, String? saved) -> void
       def boot: (CLI::Choice choice, String provider, Config::Connection link, Array[Plugin::_Plugin] plugins, LLM::Anthropic::_Env env) -> Kernel
       def heard: (Array[LLM::input] content, String sent, PiHooks events) -> [Array[LLM::input], bool]
       def run: (Array[LLM::Text] content, TLRuby::Agent::Cancel cancel) -> Messages::payload
@@ -116,7 +121,7 @@ module TLRuby
       SHUTDOWN_SECONDS: Float
       SIGNALS: Array[String]
 
-      type opener = ^(String cwd, Connection connection, bool notices) -> Conversation
+      type opener = ^(String cwd, Connection connection, bool notices, String? saved) -> Conversation
 
       class Log
         @io: IO
@@ -129,11 +134,12 @@ module TLRuby
       @open: opener
       @connection: Connection
       @conversations: Hash[String, Conversation]
+      @loadable: bool
       @initialized: bool
       @notices: bool
 
       def self.serve: (args: CLI::Args, env: LLM::Anthropic::_Env, tools: Array[String], limits: TLRuby::Agent::Limits?, retries: LLM::Retry::Settings?, plugins: Array[Plugin::_Plugin], reporter: Reporter) -> Integer
-      def initialize: (Stdio stdio, Log log, ?reporter: Reporter?) { (String cwd, Connection connection, bool notices) -> Conversation } -> void
+      def initialize: (Stdio stdio, Log log, ?loadable: bool, ?reporter: Reporter?) { (String cwd, Connection connection, bool notices, String? saved) -> Conversation } -> void
       def run: () -> Integer
       def request: (String name, LLM::json params, LLM::json id) -> void
       def notification: (String name, LLM::json params) -> void
@@ -141,7 +147,7 @@ module TLRuby
       private
 
       def initialize_connection: (LLM::json params, LLM::json id) -> void
-      def new_session: (LLM::json params, LLM::json id) -> void
+      def new_session: (LLM::json params, LLM::json id, String? saved) -> void
       def prompt: (LLM::json params, LLM::json id) -> void
       def stop: () -> void
       def trapped: [T] (^(Integer signal) -> void noted) { () -> T } -> T

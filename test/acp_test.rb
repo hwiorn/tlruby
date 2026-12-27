@@ -2,6 +2,7 @@
 
 require "test_helper"
 require "async"
+require "socket"
 require "tlruby"
 require "tlruby/cli/first_run"
 require "tlruby/tools/policy"
@@ -162,7 +163,7 @@ class ACPTest < Minitest::Test
       result = app.initialize!.fetch("result")
 
       assert_equal 1, result["protocolVersion"]
-      assert_equal({ "loadSession" => false,
+      assert_equal({ "loadSession" => true,
                      "promptCapabilities" => { "image" => false, "audio" => false, "embeddedContext" => false },
                      "mcpCapabilities" => { "http" => false, "sse" => false },
                      "sessionCapabilities" => {} }, result["agentCapabilities"])
@@ -221,7 +222,7 @@ class ACPTest < Minitest::Test
   def test_answers_an_unknown_method_with_method_not_found
     with_app do |app|
       app.initialize!
-      %w[session/load authenticate _made/up nonsense].each do |method|
+      %w[session/set_model authenticate _made/up nonsense].each do |method|
         assert_equal(-32_601, app.call(method, {}).fetch("error").fetch("code"), method)
       end
       app.notify("session/unheard_of", {})
@@ -565,12 +566,20 @@ class ACPTest < Minitest::Test
     end
   end
 
+  def wait_for_first_answer(app, session)
+    event = app.read_until do |message|
+      message["method"] == "session/update" && message.dig("params", "sessionId") == session &&
+        message.dig("params", "update", "sessionUpdate") == "agent_message_chunk"
+    end
+    assert_equal "시작", event.dig("params", "update", "content", "text")
+  end
+
   def test_refuses_a_second_prompt_while_one_is_running
     with_app(half_reply("시작", finish: :hang), text_reply("다음")) do |app, server, work|
       app.initialize!
       session = app.new_session(work)
       first = app.prompt(session, "하나")
-      app.read_until { |message| message["method"] == "session/update" }
+      wait_for_first_answer(app, session)
 
       second = app.response_to(app.prompt(session, "둘"))
 
@@ -1020,7 +1029,7 @@ class ACPTest < Minitest::Test
       app.initialize!
       session = app.new_session(work)
       id = app.prompt(session, "go")
-      app.read_until { |message| message["method"] == "session/update" }
+      wait_for_first_answer(app, session)
 
       assert_time(cancel_and_time(app, session, id), :<=, CANCEL_SECONDS)
       reply = records(session_files(home).fetch(0)).filter_map { |record| record["message"] }.last
@@ -1447,7 +1456,7 @@ class ACPTest < Minitest::Test
             "--verbose", "--api-key", "sk-flag-for-acp-0123456789"]
     with_app(text_reply("네"), args: args) do |app, server, work, home|
       File.write(File.join(work, "AGENTS.md"), "LEFT OUT")
-      app.initialize!
+      assert_equal false, app.initialize!.dig("result", "agentCapabilities", "loadSession")
       answered(app, app.new_session(work))
 
       request = server.requests.fetch(0)
@@ -1485,4 +1494,287 @@ class ACPTest < Minitest::Test
     out, = FakeLLM.tlruby("http://127.0.0.1:1", "--help")
     assert_includes out, "--acp"
   end
+
+  # allium:tlruby-acp-session-continuation
+  def test_load_replays_the_selected_branch_without_repeating_work
+    command = "echo ran >> ran.txt; echo saved-output"
+    replies = [tool_reply(["r1", "bash", { "command" => command }]), text_reply("first answer"),
+               text_reply("second answer")]
+    with_app(*replies) do |app, server, work, home|
+      app.initialize!
+      session = app.new_session(work)
+      app.response_to(app.prompt(session, "first question"))
+      app.close
+      saved = records(session_files(home).fetch(0))
+      sent = server.requests.size
+
+      reopened(server, home) do |editor|
+        response, before = load_session(editor, session, work)
+
+        assert response.key?("result"), "load was refused: #{response}"
+        assert_schema "LoadSessionResponse", response.fetch("result")
+        replayed = before.select { |message| message["method"] == "session/update" }
+        assert(replayed.all? { |message| message.dig("params", "sessionId") == session })
+        kinds = replayed.map { |message| message.dig("params", "update") }
+        assert_equal(["first question"], chunks(kinds, "user_message_chunk"))
+        assert_equal(["first answer"], chunks(kinds, "agent_message_chunk"))
+        order = %w[user_message_chunk tool_call tool_call_update agent_message_chunk]
+        positions = order.map { |kind| kinds.index { |update| update["sessionUpdate"] == kind } }
+        refute_includes positions, nil, "replay misses part of the history: #{kinds}"
+        assert_equal positions.sort, positions
+        calls = kinds.select { |update| update["toolCallId"] == "r1" }
+        assert_includes JSON.generate(calls), "saved-output"
+        assert_equal "completed", calls.last["status"]
+        assert_equal sent, server.requests.size, "loading asked the model"
+        assert_equal "ran\n", File.read(File.join(work, "ran.txt")), "replay ran the saved tool again"
+        assert_equal saved, records(session_files(home).fetch(0)), "replay changed the saved session"
+
+        editor.response_to(editor.prompt(session, "second question"))
+
+        assert_equal sent + 1, server.requests.size
+        assert_equal ["first question", "second question"], server.requests.last.user_texts.reject(&:empty?)
+        assert_equal ["r1"], tool_results(server.requests.last).map { |result| result["tool_use_id"] }
+        assert_equal "ran\n", File.read(File.join(work, "ran.txt"))
+      end
+
+      forked = "01890000-0000-7000-8000-00000000000b"
+      folder = session_folder(home, work)
+      write_session(File.join(folder, "2025-01-01T00-00-00-000Z_#{forked}.jsonl"), header(work, id: forked),
+                    said("e1", nil, "user", "root question"), said("e2", "e1", "assistant", "abandoned answer"),
+                    said("e3", "e1", "assistant", "kept answer"))
+      reopened(server, home) do |editor|
+        response, before = load_session(editor, forked, work)
+
+        assert response.key?("result"), response.to_s
+        kinds = before.filter_map { |message| message.dig("params", "update") }
+        assert_equal ["kept answer"], chunks(kinds, "agent_message_chunk")
+      end
+    end
+  end
+
+  # allium:tlruby-acp-session-continuation
+  def test_acp_model_selection_changes_only_the_next_prompt_of_that_session
+    with_app(text_reply("done")) do |app, server, work, home|
+      app.initialize!
+      first, option = configured_session(app, work)
+      second, = configured_session(app, work)
+      haiku = model_value(option, "claude-haiku-4-5")
+
+      changed = app.call("session/set_config_option",
+                         { sessionId: first, configId: option.fetch("id"), value: haiku })
+
+      assert changed.key?("result"), changed.to_s
+      assert_schema "SetSessionConfigOptionResponse", changed.fetch("result")
+      assert_equal haiku, model_option(changed.fetch("result")).fetch("currentValue")
+      assert_empty server.requests, "choosing a model asked the model"
+      app.response_to(app.prompt(first, "to the changed one"))
+      app.response_to(app.prompt(second, "to the other one"))
+      app.response_to(app.prompt(first, "again"))
+      assert_equal %w[claude-haiku-4-5 claude-opus-5-5 claude-haiku-4-5],
+                   server.requests.map { |request| request.json["model"] }
+      app.close
+
+      reopened(server, home, handshake: false) do |editor|
+        client = editor.client
+        chosen = client.new_session(ACP::Types::NewSessionRequest.new(cwd: work, mcp_servers: []))
+        config = chosen.config_options.map(&:to_h).find { |entry| entry["category"] == "model" }
+        reply = client.set_session_config_option(
+          ACP::Types::SetSessionConfigOptionRequest.new(session_id: chosen.session_id, config_id: config.fetch("id"),
+                                                        value: { "value" => model_value(config, "claude-haiku-4-5") })
+        )
+        refute_kind_of ACP::RequestError, reply
+        client.prompt_session(prompt_request(chosen.session_id, text_block("through the sdk"))) { nil }
+
+        assert_equal "claude-haiku-4-5", server.requests.last.json["model"]
+      end
+    end
+  end
+
+  # allium:tlruby-acp-session-continuation
+  def test_invalid_acp_model_changes_are_atomic
+    replies = [write_call, text_reply("done")]
+    with_app(*replies, env: { "TLRUBY_TEST_PLUGINS" => "ask" }, command: WITH_PLUGINS) do |app, server, work, home|
+      app.initialize!
+      session, option = configured_session(app, work)
+      haiku = model_value(option, "claude-haiku-4-5")
+      running = app.prompt(session, "go")
+      asked = app.read_until { |message| message["method"] == "session/request_permission" }
+
+      assert_refused app.call("session/set_config_option",
+                              { sessionId: session, configId: option["id"], value: haiku })
+      app.answer(asked["id"], { outcome: { outcome: "selected", optionId: "reject" } })
+      app.response_to(running)
+      before = records(session_files(home).fetch(0))
+
+      [{ sessionId: session, configId: option["id"], value: "no-such-model" },
+       { sessionId: session, configId: option["id"], value: "openai/gpt-6.2-sol" },
+       { sessionId: session, configId: "no-such-option", value: haiku },
+       { sessionId: "no-such-session", configId: option["id"], value: haiku },
+       { sessionId: session, configId: option["id"] }].each do |params|
+        assert_refused app.call("session/set_config_option", params)
+      end
+
+      assert_equal before, records(session_files(home).fetch(0))
+      app.response_to(app.prompt(session, "still the old one"))
+      assert_equal ["claude-opus-5-5"], server.requests.map { |request| request.json["model"] }.uniq
+    end
+  end
+
+  # allium:tlruby-acp-session-continuation
+  def test_load_rejects_foreign_paths_prefixes_and_busy_sessions
+    call = tool_reply(["r1", "bash", { "command" => "echo ran >> ran.txt" }])
+    with_app(call, text_reply("done")) do |app, server, work, home|
+      app.initialize!
+      session = app.new_session(work)
+      app.response_to(app.prompt(session, "go"))
+      file = session_files(home).fetch(0)
+      elsewhere = File.join(File.dirname(work), "elsewhere")
+      Dir.mkdir(elsewhere)
+
+      reopened(server, home) do |editor|
+        other = editor.new_session(work)
+        assert_refused load_session(editor, session, work).first
+        assert_refused load_session(editor, other, work).first
+        app.close
+        unrelated = File.join(work, "notes.jsonl")
+        File.write(unrelated, "not a session\n")
+        [["01890000-0000-7000-8000-000000000999", work], [session[0, 8], work], [file, work], [unrelated, work],
+         ["../#{File.basename(file, ".jsonl")}", work], [session, elsewhere], [session, "."]].each do |id, cwd|
+          assert_refused load_session(editor, id, cwd).first
+        end
+        File.chmod(0, file)
+        begin
+          assert_refused load_session(editor, session, work).first
+        ensure
+          File.chmod(0o600, file)
+        end
+        assert_equal "end_turn", stop_reason(editor.response_to(editor.prompt(other, "still alive")))
+
+        response, = load_session(editor, session, work)
+
+        assert response.key?("result"), response.to_s
+        assert_refused load_session(editor, session, work).first
+        assert_equal "ran\n", File.read(File.join(work, "ran.txt"))
+      end
+
+      reopened(server, home, args: %w[--acp --profile work]) do |editor|
+        assert_refused load_session(editor, session, work).first
+      end
+    end
+  end
+
+  # allium:tlruby-acp-session-continuation
+  def test_acp_advertises_only_load_models_and_commands_it_can_serve
+    with_app(text_reply("done")) do |app, _server, work, home|
+      agent = File.join(home, ".tlruby", "agent")
+      FileUtils.mkdir_p([File.join(agent, "skills", "greet"), File.join(agent, "prompts")])
+      File.write(File.join(agent, "skills", "greet", "SKILL.md"), "---\ndescription: Greets.\n---\nSay hello.\n")
+      File.write(File.join(agent, "prompts", "review.md"), "Review $1 with care.\n")
+
+      capabilities = app.initialize!.fetch("result").fetch("agentCapabilities")
+
+      assert_equal true, capabilities["loadSession"]
+      assert_equal({ "http" => false, "sse" => false }, capabilities["mcpCapabilities"])
+      made = app.call("session/new", { cwd: work, mcpServers: [] }).fetch("result")
+      assert_schema "NewSessionResponse", made
+      values = model_values(model_option(made))
+      assert_includes values, model_option(made).fetch("currentValue")
+      assert(values.any? { |value| value.end_with?("claude-haiku-4-5") })
+      refute(values.any? { |value| value.include?("gpt-") }, "a model without a key is offered: #{values}")
+      update = app.read_until do |message|
+        message.dig("params", "update", "sessionUpdate") == "available_commands_update"
+      end
+      names = update.dig("params", "update", "availableCommands").map { |entry| entry["name"].delete_prefix("/") }
+      assert_includes names, "review"
+      assert_includes names, "skill:greet"
+      assert_empty names & %w[quit exit tree resume login logout model settings hotkeys]
+    end
+  end
+
+  # allium:tlruby-acp-ephemeral-stdio
+  def test_acp_rejects_bad_server_inputs_without_launching_them
+    with_app(text_reply("done")) do |app, _server, work, _home|
+      app.initialize!
+      good = { name: "files", command: RbConfig.ruby, args: [], env: [] }
+      marker = File.join(work, "marker.sh")
+      File.write(marker, "#!/bin/sh\ntouch #{File.join(work, "launched")}\n")
+      File.chmod(0o755, marker)
+      listener = TCPServer.new("127.0.0.1", 0)
+      url = "http://127.0.0.1:#{listener.addr[1]}/mcp"
+      bad = [good.merge(command: "./marker.sh"), good.merge(command: "marker.sh"), good.merge(command: ""),
+             good.merge(args: "one"), good.merge(args: [1]), good.merge(env: { "A" => "b" }),
+             good.merge(env: [{ name: "A" }]), good.except(:command), good.except(:name), good.except(:args),
+             { type: "http", name: "web", url: url, headers: [] },
+             { type: "sse", name: "web", url: url, headers: [] }]
+
+      bad.each do |definition|
+        reply = app.call("session/new", { cwd: work, mcpServers: [definition] })
+
+        assert_equal(-32_602, reply.dig("error", "code"), "accepted: #{definition} #{reply}")
+      end
+
+      refute_path_exists File.join(work, "launched")
+      refute_path_exists File.join(work, "refused.log")
+      assert_equal :wait_readable, listener.accept_nonblock(exception: false)
+      app.response_to(app.prompt(app.new_session(work), "still serving"))
+    ensure
+      listener&.close
+    end
+  end
+
+  private
+
+  # The second app of a test, over the same home, held to the schema as well.
+  def reopened(server, home, args: ["--acp"], handshake: true)
+    app = ACPApp.new(server.url, home, env: {}, command: FakeLLM::EXE, args: args)
+    begin
+      app.initialize! if handshake
+      yield app
+    ensure
+      app.close
+    end
+    assert_empty app.violations, "tlruby wrote what the ACP schema does not allow"
+  end
+
+  # The response to session/load, and every message written before it.
+  def load_session(app, session, cwd, servers = [])
+    from = app.messages.size
+    response = app.call("session/load", { sessionId: session, cwd: cwd, mcpServers: servers })
+    [response, app.messages.drop(from).take_while { |message| message["id"] != response["id"] }]
+  end
+
+  def chunks(updates, kind)
+    updates.filter_map { |update| update.dig("content", "text") if update["sessionUpdate"] == kind }
+  end
+
+  def assert_schema(name, value)
+    assert_empty ACPSchema.new.errors(name, value), value.to_s
+  end
+
+  # An error the method itself gave, not that there is no such method.
+  def assert_refused(response)
+    code = response.dig("error", "code")
+    refute_nil code, "accepted: #{response}"
+    refute_equal(-32_601, code, "the method is not implemented: #{response}")
+  end
+
+  def model_option(result)
+    option = Array(result["configOptions"]).find { |entry| entry["category"] == "model" }
+    refute_nil option, "no model option in #{result}"
+    option
+  end
+
+  def model_values(option)
+    option.fetch("options").flat_map { |entry| entry["options"] || [entry] }.map { |entry| entry.fetch("value") }
+  end
+
+  def model_value(option, id)
+    model_values(option).find { |value| value.end_with?(id) } || flunk("#{id} is not offered: #{option}")
+  end
+
+  def configured_session(app, work)
+    result = app.call("session/new", { cwd: work, mcpServers: [] }).fetch("result")
+    [result.fetch("sessionId"), model_option(result)]
+  end
+
 end

@@ -134,9 +134,11 @@ class ReleaseTest < Minitest::Test
     limits = page.split(/^## /).find { _1.start_with?("Limits today") }
 
     assert limits, "the guide page on editors lists no limits"
+    assert_includes page, "session/load"
+    assert_includes page, "session/set_config_option"
     said = limits.split.join(" ")
-    ["Permission questions go to the client", "cannot ask you a question", "No reopening of sessions",
-     "No MCP servers", "No images", "model"].each do |limit|
+    ["Permission questions go to the client", "cannot ask you a question",
+     "No MCP servers", "No images", "thinking level"].each do |limit|
       assert_includes said, limit, "the guide does not say this limit of ACP: #{limit}"
     end
   end

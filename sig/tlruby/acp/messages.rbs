@@ -26,7 +26,7 @@ module TLRuby
       def self.plan: (Array[Todo::Item] items) -> payload
       def self.tool_call: (String id, String name, LLM::json arguments, String cwd) -> payload
       def self.tool_update: (String id, String status, ?Array[LLM::json]? content) -> payload
-      def self.tool_content: (Tools::Result result) -> Array[LLM::json]
+      def self.tool_content: ((Tools::Result | LLM::ToolResultMessage) result) -> Array[LLM::json]
       def self.permission: (String session_id, String tool_call_id, String question, LLM::ToolCall call, ?Array[Hash[Symbol, String]] options) -> payload
       def self.shown: (String question, String name, Hash[String, LLM::json] arguments) -> String
       def self.chosen: (LLM::json | :cancelled | :expired answer, Array[Hash[Symbol, String]] offered) -> (:once | :session | :always | :deny)

@@ -88,7 +88,7 @@ module TLRuby
       # The settings, the instructions and the keys are those of +cwd+, the
       # session's folder, never the folder tlruby was started in. What is wrong
       # with them raises here and is the error of session/new.
-      def initialize(cwd, connection:, log:, notices:, args:, env:, tools:, limits:, retries:, plugins:, reporter: nil)
+      def initialize(cwd, saved: nil, connection:, log:, notices:, args:, env:, tools:, limits:, retries:, plugins:, reporter: nil)
         @reporter = reporter
         @cwd = cwd
         @connection = connection
@@ -108,7 +108,7 @@ module TLRuby
         @message_id = ""
         @streamed = false
         # Apart from the reactor, where Ruby warns about IO::Buffer on stderr.
-        choice, config, chosen, link = Tools::Files.apart { chosen_for(args, env, tools) }
+        choice, config, chosen, link, @store = Tools::Files.apart { chosen_for(args, env, tools, saved) }
         @choice = choice
         @limits = limits || config.limits
         @retries = LLM::Retry.new(retries || config.retry)
@@ -117,7 +117,7 @@ module TLRuby
         @missing = (choice.missing_key(provider) unless link.key)
         spec = @spec = choice.spec(chosen)
         @log.puts("warning: #{spec.note}") if spec&.note
-        @store = Tools::Files.apart { open_store(args, choice.session_folder) }
+        @models = config.catalog.available { |name| choice.keyed?(name) }
         @session_id = @store.id
         @reporter&.log&.session_id = @session_id
         @kernel = boot(choice, provider, link, plugins, env)
@@ -127,13 +127,82 @@ module TLRuby
         end
         @kernel.registry.pi.fire("session_start") { { reason: "startup" } }
         @client = @kernel.service("llm") #: Conversation::_Client
-        start_session(args, choice, chosen, link)
+        start_session(args, choice, chosen, link, saved)
         @guard = LLM::PrefixGuard.new(@store.last_prefix)
+      rescue StandardError
+        @store&.close
+        raise
       end
 
       def id = @store.id
 
       def running? = !@cancel.nil?
+
+      def config
+        options = @models.map { |spec| { value: "#{spec.provider}/#{spec.id}", name: spec.id } }
+        current = "#{@client.provider}/#{@model}"
+        return {} unless options.any? { |option| option[:value] == current }
+
+        { configOptions: [{ id: "model", category: "model", type: "select", name: "Model",
+                            currentValue: current, options: options }] }
+      end
+
+      def select_model(params)
+        raise RequestError.invalid_request("session busy") if running?
+        raise RequestError.invalid_params("unknown option") unless params.is_a?(Hash) && params["configId"] == "model"
+
+        spec = @models.find { |item| "#{item.provider}/#{item.id}" == params["value"] }
+        raise RequestError.invalid_params("unknown model") unless spec
+
+        link = Tools::Files.apart { @choice.connection(spec.provider, model: spec) }
+        raise RequestError.invalid_params("model unavailable") unless link.key
+
+        clients = @kernel.service("llm_clients") #: LLM::Clients
+        client = clients.build(provider: spec.provider, api: link.api, key: link.key.to_s, base_url: link.base_url,
+                               images: spec.images?) #: Conversation::_Client
+        thinking, = @choice.thinking(link, [spec.provider, spec.id, nil], used: @thinking,
+                                     asked_before: @store.asked_thinking)
+        @store.change_model(provider: spec.provider, model: spec.id, thinking: thinking)
+        @client, @spec, @model, @thinking, @missing = client, spec, spec.id, thinking, nil
+        config
+      end
+
+      def commands
+        available = @resources.templates.templates.filter_map do |template|
+          next if CommandNames::CORE.call(template.name)
+
+          { name: template.name, description: template.description.to_s }
+        end
+        @resources.skills.commands(taken: @resources.taken).each do |_, skill|
+          available << { name: "skill:#{skill.name}", description: skill.description.to_s }
+        end
+        send_update({ sessionUpdate: "available_commands_update", availableCommands: available }) unless available.empty?
+      end
+
+      def replay
+        @store.messages.each do |message|
+          next if message.is_a?(LLM::UserMessage) && Note.note?(message.content)
+
+          if message.is_a?(LLM::ToolResultMessage)
+            status = message.is_error ? "failed" : "completed"
+            send_update(Messages.tool_update(tool_id(message.tool_call_id), status, Messages.tool_content(message)))
+            next
+          end
+
+          kind = message.is_a?(LLM::UserMessage) ? "user_message_chunk" : "agent_message_chunk"
+          content = message.content
+          blocks = content.is_a?(String) ? [LLM::Text.new(content)] : content
+          message_id = SecureRandom.uuid
+          blocks.each do |block|
+            case block
+            when LLM::Text then send_update(Messages.chunk(kind, block.text, message_id))
+            when LLM::ToolCall
+              call_id = @tool_ids[block.id] = unused(block.id)
+              send_update(Messages.tool_call(call_id, block.name, block.arguments, @cwd))
+            end
+          end
+        end
+      end
 
       # Answers +content+ in a task of its own. Yields the result of the prompt,
       # or the error, when the session takes a prompt again.
@@ -202,14 +271,18 @@ module TLRuby
         profile
       end
 
-      def chosen_for(args, env, tools)
+      def chosen_for(args, env, tools, saved)
         config = Config.load(home: env["HOME"].to_s, cwd: @cwd, env: env, folder: @profile.folder,
                              project: !args.no_approve?)
         choice = CLI::Choice.new(args, config: config, cwd: @cwd, tools: tools, warnings: @log)
         config.notices.each { |notice| choice.say(notice) }
         take_up_skills(choice, config, args, env)
-        chosen = choice.model(nil)
-        [choice, config, chosen, choice.connection(chosen.first, model: choice.spec(chosen))]
+        store = open_store(args, choice.session_folder, saved)
+        chosen = choice.model(store.model)
+        [choice, config, chosen, choice.connection(chosen.first, model: choice.spec(chosen)), store]
+      rescue StandardError
+        store&.close
+        raise
       end
 
       # Skills and prompt templates. There is nobody to ask about a folder, so an
@@ -225,7 +298,21 @@ module TLRuby
         choice.skills = resources.skills.prompt
       end
 
-      def open_store(args, folder)
+      def open_store(args, folder, saved)
+        if saved
+          folder ||= @profile.session_folder(@cwd)
+          path = Session::Store.local(folder, saved, cwd: @cwd) if folder && !args.no_session?
+          unless path && File.file?(path) && !File.symlink?(path) && File.readable?(path)
+            raise RequestError.invalid_params("session not found")
+          end
+
+          store = Session::Store.open(path, cwd: @cwd, warnings: @log)
+          return store if store.id == saved && store.cwd == @cwd
+
+          store.close
+          raise RequestError.invalid_params("session changed")
+        end
+
         return Session::Store.memory(cwd: @cwd) if args.no_session?
 
         folder ||= @profile.session_folder(@cwd)
@@ -264,7 +351,7 @@ module TLRuby
 
       # The system prompt is built once, so that every request of the session
       # starts with the same bytes.
-      def start_session(args, choice, chosen, link)
+      def start_session(args, choice, chosen, link, saved)
         pipeline = @kernel.service("tools") #: Tools::Pipeline
         prompt = Tools::Files.apart do
           custom = CLI::Choice.prompt_text(args.system_prompt)
@@ -278,7 +365,7 @@ module TLRuby
         pipeline.start_files
         @todo = keep_todo(choice.todo, pipeline)
         @thinking, asked = choice.thinking(link, chosen, used: @store.thinking, asked_before: @store.asked_thinking)
-        @store.start(provider: @client.provider, model: @model, thinking: @thinking, asked: asked)
+        @store.start(provider: @client.provider, model: @model, thinking: @thinking, asked: asked) unless saved
         choice.tell(chosen, link, prompt)
       end
 
@@ -583,8 +670,8 @@ module TLRuby
         stdio = Stdio.new(input, output)
         log = Log.new($stderr)
         reporter.say = ->(line) { log.puts(line) }
-        agent = new(stdio, log, reporter: reporter) do |cwd, connection, notices|
-          Conversation.new(cwd, connection: connection, log: log, notices: notices, args: args, env: env, tools: tools,
+        agent = new(stdio, log, loadable: !args.no_session?, reporter: reporter) do |cwd, connection, notices, saved|
+          Conversation.new(cwd, saved: saved, connection: connection, log: log, notices: notices, args: args, env: env, tools: tools,
                                 limits: limits, retries: retries, plugins: plugins, reporter: reporter)
         end
         begin
@@ -595,7 +682,8 @@ module TLRuby
       end
 
       # +open+ boots the conversation of a new session.
-      def initialize(stdio, log, reporter: nil, &open)
+      def initialize(stdio, log, loadable: true, reporter: nil, &open)
+        @loadable = loadable
         @stdio = stdio
         @open = open
         @connection = Connection.new(stdio, log, reporter: reporter)
@@ -624,7 +712,13 @@ module TLRuby
         raise RequestError.invalid_request("initialize comes first") unless @initialized
 
         case name
-        when "session/new" then new_session(params, id)
+        when "session/new" then new_session(params, id, nil)
+        when "session/load" then new_session(params, id, Messages.session_id(params))
+        when "session/set_config_option"
+          session = @conversations[Messages.session_id(params)]
+          raise RequestError.invalid_params("unknown session") unless session
+
+          @connection.respond(id, session.select_model(params))
         when "session/prompt" then prompt(params, id)
         else raise RequestError.new("Method not found: #{name}", code: RequestError::METHOD_NOT_FOUND)
         end
@@ -639,17 +733,24 @@ module TLRuby
 
       def initialize_connection(params, id)
         result = Messages.initialize_result(params)
+        result[:agentCapabilities] = Messages::CAPABILITIES.merge(loadSession: false) unless @loadable
         @notices = Messages.notices?(params)
         @initialized = true
         @connection.respond(id, result)
       end
 
-      def new_session(params, id)
+      def new_session(params, id, saved)
         cwd, servers = Messages.new_session(params)
-        conversation = @open.call(cwd, @connection, @notices)
+        raise RequestError.invalid_request("session already open") if saved && @conversations.key?(saved)
+
+        conversation = @open.call(cwd, @connection, @notices, saved)
         @conversations[conversation.id] = conversation
-        @connection.respond(id, { sessionId: conversation.id })
+        conversation.replay if saved
+        result = conversation.config
+        result[:sessionId] = conversation.id unless saved
+        @connection.respond(id, result)
         conversation.unconnected(servers)
+        conversation.commands
       end
 
       def prompt(params, id)

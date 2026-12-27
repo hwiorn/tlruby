@@ -17,6 +17,8 @@ class ACPSchema
   SENT = { "session/update" => "SessionNotification",
            "session/request_permission" => "RequestPermissionRequest" }.freeze
   ANSWERED = { "initialize" => "InitializeResponse", "session/new" => "NewSessionResponse",
+               "session/load" => "LoadSessionResponse",
+               "session/set_config_option" => "SetSessionConfigOptionResponse",
                "session/prompt" => "PromptResponse" }.freeze
 
   def initialize(schema = JSON.parse(File.read(PATH)))

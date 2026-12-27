@@ -12,7 +12,7 @@ module TLRuby
     module Messages
       PROTOCOL_VERSION = 1
       # What is implemented; nothing else is advertised.
-      CAPABILITIES = { loadSession: false,
+      CAPABILITIES = { loadSession: true,
                        promptCapabilities: { image: false, audio: false, embeddedContext: false },
                        mcpCapabilities: { http: false, sse: false },
                        sessionCapabilities: {} #: Hash[Symbol, LLM::json]
@@ -67,7 +67,25 @@ module TLRuby
         servers.map do |server|
           raise RequestError.invalid_params("mcpServers is a list of objects") unless server.is_a?(Hash)
 
-          server["name"].to_s
+          name = server["name"]
+          command = server["command"]
+          args = server["args"]
+          env = server["env"]
+          valid = name.is_a?(String) && !name.strip.empty? && !name.match?(/[[:cntrl:]]/) &&
+                  !server.key?("type") && command.is_a?(String) && !command.include?("\0") &&
+                  File.absolute_path?(command) && args.is_a?(Array) &&
+                  args.all? { |arg| arg.is_a?(String) && !arg.include?("\0") } &&
+                  env.is_a?(Array) && env.all? do |pair|
+                    next false unless pair.is_a?(Hash)
+
+                    key = pair["name"]
+                    value = pair["value"]
+                    key.is_a?(String) && !key.empty? && !key.match?(/[=\0]/) &&
+                      value.is_a?(String) && !value.include?("\0")
+                  end
+          raise RequestError.invalid_params("invalid stdio server") unless valid
+
+          name.to_s
         end
       end
 

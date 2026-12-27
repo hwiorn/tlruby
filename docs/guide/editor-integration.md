@@ -26,8 +26,13 @@ session or give a message cannot be used with `--acp`.
 - A note on the first prompt that says when tlruby asks, once per profile.
 - Skills and prompt templates, when the prompt starts with their command.
 
-Sessions are saved like the others. You can open them later with
-`tlruby --resume`.
+Sessions are saved like the others. Use tlruby --resume or send session/load
+with the exact session ID in the same folder and profile after the previous
+editor has closed it. Loading replays the saved conversation without running
+its commands again. With --no-session, loading is unavailable.
+
+To switch models, pass a value from the session model options to
+session/set_config_option between prompts. Other sessions keep their models.
 
 ## Limits today
 
@@ -35,10 +40,9 @@ Sessions are saved like the others. You can open them later with
   "Always" and "No", or only "Once" and "No" where no longer answer is allowed.
   See [Privacy and security](privacy.md).
 - Over ACP the model cannot ask you a question with `ask`.
-- No reopening of sessions. `session/load` is not offered.
 - No MCP servers. A client that names some gets a note.
 - A prompt holds text and resource links. No images, audio or embedded files.
-- No choice of model or thinking level over the protocol.
+- No choice of thinking level over the protocol.
 - The commands of the full screen, such as `/model` and `/compact`, are not
   commands here.
 - Skills and templates of a project that you have not trusted on the full
