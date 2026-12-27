@@ -1,0 +1,26 @@
+# REQ-PTC-1
+default stage3-program-call: When the model combines permitted tools in a Ruby program → a separate process uses the session pipeline and only the final result enters the parent conversation.
+
+# REQ-PTC-2
+default stage3-program-cancel: When shell access is disabled or an unresponsive program is cancelled → PTC is off by default without bash and cancellation stops and reaps the program group.
+
+# REQ-GOAL-1
+default stage3-goal-continuation: When a goal turn ends without satisfying its condition → the next turn receives the reason only while turn, aggregate token and elapsed-time budgets permit.
+
+# REQ-GOAL-2
+default stage3-completion-evidence: When the worker reports completion → verification commands prevail over positive hooks, a veto prevents success, and absent a command a trusted hook or independent read-only verifier must pass.
+
+# REQ-GOAL-3
+default stage3-program-branch: When a Ruby program branches on a child's result → it runs through the same child admission, cancellation, budget and no-progress checks as ordinary and graph calls.
+
+# REQ-GOAL-4
+default stage3-confirm-recovery: When an interrupted loop is reopened → show pending work and retained usage and restart only on a current explicit answer or explicit unattended option, without replaying commands.
+
+# REQ-GRAPH-1
+default stage3-verified-dependencies: When a graph is submitted → reject invalid dependencies before execution, dispatch only verified-ready tasks in fresh child contexts and serialize mutations across paths.
+
+# REQ-GRAPH-2
+default stage3-replan-revision: When active work is added or a prerequisite changes → commit the validated revision and its affected descendants together, retain unrelated verified results and reject stale completions.
+
+# REQ-GRAPH-3
+default stage3-graph-display: When graph work runs → the terminal distinguishes active nodes from verified links with motion and non-color markers, retaining static status when effects are off.
