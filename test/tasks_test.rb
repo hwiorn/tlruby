@@ -57,6 +57,37 @@ class TaskOwnershipTest < Minitest::Test
     tool&.close
   end
 
+  def test_promotion_transfers_the_same_open_file_and_mask_stream
+    mask = TLRuby::KeyMask.new
+    mask.add("masked-fake-token")
+    output = TLRuby::Tools::OutputAccumulator.new(dir: @dir, prefix: "scratch", mask: mask)
+    output.append("a" * 98_304 + "masked-fake-")
+    first = File.stat(output.path)
+    log = TLRuby::Tasks::Log.new(@dir)
+    log.adopt(output)
+    assert_nil output.path
+    assert_equal first.ino, File.stat(log.path).ino
+    log.append("token")
+    log.finish
+    assert_equal ["aa[redacted]", 98_314], log.page(-12, 12)
+    refute_includes File.binread(log.path), "masked-fake-token"
+  ensure
+    log&.close
+    output&.discard
+  end
+
+  def test_an_alias_of_the_foreground_spill_blocks_publication
+    output = TLRuby::Tools::OutputAccumulator.new(dir: @dir, prefix: "scratch")
+    output.append("a" * 98_304)
+    File.link(output.path, File.join(@dir, "alias"))
+    log = TLRuby::Tasks::Log.new(@dir)
+    assert_raises(IOError) { log.adopt(output) }
+    assert_nil log.path
+  ensure
+    log&.close
+    output&.discard
+  end
+
   def test_only_the_visible_foreground_call_can_be_promoted
     @tasks.reserve("first", "a", @dir, @dir, false)
     @tasks.reserve("second", "b", @dir, @dir, false)

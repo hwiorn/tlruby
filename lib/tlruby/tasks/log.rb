@@ -5,8 +5,7 @@ require_relative "../key_mask"
 
 module TLRuby
   class Tasks
-    # A single writer from launch to EOF. Short foreground commands keep
-    # their prefix in memory until promoted, not in a second temporary file.
+    # A single writer from launch to EOF, adopted in place on promotion.
     class Log
       # @dynamic path
       attr_reader :path
@@ -16,7 +15,6 @@ module TLRuby
         @mask = KeyMask::SHARED.stream
         @file = @identity = @path = nil
         @bytes = 0
-        @prefix = "".b
       end
 
       def open
@@ -28,22 +26,26 @@ module TLRuby
         stat = file.stat
         @identity = [stat.dev, stat.ino]
         @path = path
-        file.flock(File::LOCK_SH)
+        raise IOError, "Cannot lock job log" unless file.flock(File::LOCK_SH | File::LOCK_NB)
+
         file.binmode
         file.sync = true
-        write(@prefix)
-        @prefix.clear
       end
 
-      def append(chunk)
-        bytes = @mask.push(chunk)
-        if !@file && @prefix.bytesize + bytes.bytesize <= 65_536
-          @prefix << bytes
-        else
-          open
-          write(bytes)
-        end
+      def adopt(output)
+        file, path, mask = output.release_spool
+        @file = file
+        stat = file.stat
+        @identity = [stat.dev, stat.ino]
+        @path = path.freeze
+        @bytes = stat.size
+        @mask = mask
+        raise IOError, "Job log size limit reached" if @bytes > LOG_BYTES
+
+        file.sync = true
       end
+
+      def append(chunk) = write(@mask.push(chunk))
 
       def finish
         write(@mask.finish)

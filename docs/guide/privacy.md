@@ -74,7 +74,8 @@ it reads a file that is gone.
 
 Long text from other tools uses `tlruby-spill-<16 characters>.log` files
 in the same folder, with the same seven-day cleanup. Background commands
-write private `tlruby-job-<16 characters>.log` files there. A command stops
+write private `tlruby-job-<16 characters>.log` files there, or keep using the
+same `tlruby-bash` file when moved from the foreground. A command stops
 if its log cannot be written or would exceed 5 GiB. The model gets the file
 name and, on completion, the exit status and up to the last 8 KiB of output.
 A command can print secrets that tlruby does not know about.

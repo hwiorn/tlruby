@@ -54,6 +54,21 @@ module TLRuby
         !!(stat && stat.size == @raw_bytes && (stat.mode & 0o777) == 0o600)
       end
 
+      # Only the command reader calls this, between chunks. Hand over the
+      # mask too: a key may have started in the last foreground read.
+      def release_spool
+        open_file unless @path || @error
+        file = @file
+        path = @path
+        unless file && path && available? && file.stat.nlink == 1 &&
+               file.flock(File::LOCK_SH | File::LOCK_NB)
+          raise IOError, @error || "Cannot transfer a private command log"
+        end
+
+        @file = @path = nil
+        [file, path, @mask]
+      end
+
       def discard
         close
         File.unlink(@path.to_s) if owned

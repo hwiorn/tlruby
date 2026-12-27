@@ -61,11 +61,11 @@ module TLRuby
       @file: File?
       @identity: [Integer, Integer]?
       @bytes: Integer
-      @prefix: String
       @mask: KeyMask::Stream
       attr_reader path: String?
       def initialize: (String) -> void
       def open: () -> void
+      def adopt: (Tools::OutputAccumulator) -> void
       def append: (String) -> void
       def finish: () -> void
       def close: () -> void

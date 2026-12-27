@@ -109,7 +109,7 @@ module TLRuby
 
           request = @requested || (:timeout if now - @started >= timeout)
           if request && !@key
-            output.discard
+            @log.adopt(output)
             transfer(request)
           end
           promoted = @promoted
@@ -140,7 +140,10 @@ module TLRuby
         code = status ? status.exitstatus || (128 + status.termsig.to_i) : nil
         Tools::Bash::Run.new(ending, code, group.exit_after)
       rescue StandardError => error
-        raise unless @key
+        unless @key
+          output.discard
+          raise
+        end
 
         group.close
         @log.close
@@ -149,7 +152,6 @@ module TLRuby
       end
 
       def transfer(reason)
-        @log.open
         @promoted = now
         key = @reserved || @owner.publish(self)
         cause = { explicit: "requested", key: "Ctrl+B", timeout: "deadline reached" }.fetch(reason)
@@ -160,8 +162,7 @@ module TLRuby
       end
 
       def receive(chunk, output)
-        @log.append(chunk)
-        output.append(chunk) unless @key
+        @key ? @log.append(chunk) : output.append(chunk)
       end
 
       def complete(group, failure)

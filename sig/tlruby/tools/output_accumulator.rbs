@@ -26,6 +26,7 @@ module TLRuby
 
       def initialize: (dir: String, prefix: String, ?mask: KeyMask, ?threshold: Integer?) -> void
       def available?: () -> bool
+      def release_spool: () -> [File, String, KeyMask::Stream]
       def discard: () -> void
       def append: (String bytes) -> void
       def finish: () -> void
