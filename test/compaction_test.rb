@@ -861,10 +861,16 @@ class CompactionWiringTest < Minitest::Test
   end
 
   def test_committed_summary_preserves_every_open_item_beyond_the_display_cap
+    [false, true].each { |mixed| check_all_summary_items(mixed) }
+  end
+
+  def check_all_summary_items(mixed)
     in_home(KEEP_LITTLE, window: true) do |home|
       items = Array.new(TLRuby::Todo::MAX_ITEMS) { |i| { text: "step-#{i + 1}-keep", status: "pending" } }
-      items[94][:status] = "completed"
-      items[95][:status] = "cancelled"
+      if mixed
+        items[94][:status] = "completed"
+        items[95][:status] = "cancelled"
+      end
       replies = [called(37_000, "todo", { items: items }), summary("All tasks are done."), says("Continue?")]
       print_run(replies, *prompts("work"), home: home) do |_out, err, status, server|
         assert_equal [0, 3], [status, server.requests.size], err
@@ -873,6 +879,11 @@ class CompactionWiringTest < Minitest::Test
         expected = items.select { |item| item[:status] == "pending" }.map { |item| item[:text] }
         kept = compactions(home).fetch(0).fetch("summary")
         assert_equal expected, kept.scan(/step-\d+-keep/)
+        complete = items.each_with_index.filter_map do |item, index|
+          "- ##{index + 1} [pending] #{item[:text]}" if item[:status] == "pending"
+        end
+        assert_equal complete, kept.lines(chomp: true).grep(/^- #/)
+        assert_equal (1..100).to_a, list.items.map(&:id)
         assert_includes told(server.requests.fetch(1)), "step-100-keep"
         assert_includes told(server.requests.fetch(2)), "step-31-keep"
         after = err[/→ (\d+) tokens/, 1]
