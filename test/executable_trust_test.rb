@@ -51,6 +51,17 @@ class ExecutableTrustTest < Minitest::Test
     assert_equal "{}", File.read(outside)
   end
 
+  def test_a_truncated_or_ambiguous_record_cannot_approve
+    assert @trust.resolve(@cwd, **@input) { true }.trusted?
+    saved = File.read(@path)
+    [saved + " " * 1_048_577 + "invalid", "{#{saved[1...-1]},#{saved[1...-1]}}"].each do |value|
+      File.write(@path, value)
+      answer = @trust.resolve(@cwd, **@input) { flunk }
+      refute answer.trusted?
+      refute_empty answer.notices
+    end
+  end
+
   def test_concurrent_grants_keep_other_identities
     identities = %w[first second third fourth]
     written = identities.map do |name|

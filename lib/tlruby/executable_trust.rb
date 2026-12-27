@@ -45,7 +45,10 @@ module TLRuby
         stat = io.stat
         raise Invalid unless stat.file? && stat.owned? && stat.nlink == 1 && (stat.mode & 0o077).zero?
 
-        JSON.parse(io.read(1_048_577).to_s)
+        bytes = io.read(1_048_577).to_s
+        raise Invalid if bytes.bytesize > 1_048_576
+
+        JSON.parse(bytes, allow_duplicate_key: false)
       end
       raise Invalid unless data.is_a?(Hash) && data.all? do |name, value|
         value.is_a?(String) && name.match?(/\A[0-9a-f]{64}\z/) && value.match?(/\A[0-9a-f]{64}\z/)
@@ -66,15 +69,20 @@ module TLRuby
 
         saved[key] = stamp
         temp = "#{file}.#{SecureRandom.hex(12)}"
-        File.open(temp, File::CREAT | File::EXCL | File::WRONLY, 0o600) do |out|
-          out.write(JSON.generate(saved))
-          out.flush
-          out.fsync
+        begin
+          bytes = JSON.generate(saved)
+          raise Invalid if bytes.bytesize > 1_048_576
+
+          File.open(temp, File::CREAT | File::EXCL | File::WRONLY, 0o600) do |out|
+            out.write(bytes)
+            out.flush
+            out.fsync
+          end
+          File.rename(temp, file)
+          true
+        ensure
+          File.unlink(temp) if File.exist?(temp)
         end
-        File.rename(temp, file)
-        true
-      ensure
-        File.unlink(temp) if temp && File.exist?(temp)
       end
     end
   end
