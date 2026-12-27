@@ -66,6 +66,28 @@ module TLRuby
         true
       end
 
+      # A plugin may register or dispose commands from a callback. Update both
+      # the picker and the dispatch table before the next key or paint.
+      def refresh_commands
+        return unless @live && @registry && registry.commands.revision != @command_revision
+
+        offer_resources
+        @completion.update(@editor) if @editor.text.start_with?("/")
+      end
+
+      def offer_plugins(templates, skills)
+        return [] unless @registry
+
+        plugins = registry.commands
+        @command_revision = plugins.revision
+        @plugin_commands = plugins.resolve(templates, skills)
+        @plugin_commands.map do |name, entry|
+          also = entry.qualified if name == entry.name
+          @commands.add(name, description: entry.description, source: :mod, from: entry.owner,
+                              replaces: true, also: also, kind: "plugin #{entry.owner}", &entry.run)
+        end
+      end
+
       # A "/" name for every template and skill. They are commands without a
       # block, so the line that names one is sent as text, by way of #expanded.
       # Templates come first, so one has the short name before a skill.
@@ -73,7 +95,8 @@ module TLRuby
         live = @live or return
         # What they replaced has its name again before they are listed anew.
         @offered.each(&:call)
-        offered = offer_templates(live.templates) + offer_skills(live.skills)
+        plugins = offer_plugins(live.templates, live.skills)
+        offered = plugins + offer_templates(live.templates) + offer_skills(live.skills)
         @offered = offered.compact
         name_clashes(live.templates, live.skills)
       end
@@ -101,7 +124,7 @@ module TLRuby
       def offer(name, long, origin:, path:, replaces:, source:, description:, hint:)
         return unless name.match?(Commands::NAME)
 
-        short = !CommandNames.long?(name) && @commands.open?(name, replaces: replaces)
+        short = !CommandNames.long?(name) && !CommandNames::CORE.call(name) && @commands.open?(name, replaces: replaces)
         return if !short && @commands.taken?(long)
 
         @commands.add(short ? name : long, description: description, argument_hint: hint, source: source,
@@ -120,7 +143,9 @@ module TLRuby
         theirs, others = found.partition { |clash| clash.replaces && @live&.project?(clash.path) }
         unseen = others.reject { |clash| told(clash)&.due? == false }
         many = unseen.size > MOST_CLASHES
-        (many ? theirs : theirs + unseen).each { |clash| notice("Warning: #{Picker.line(clash.text)}") }
+        # A plugin taking a built-in name is visible even in a long list.
+        said = many ? unseen.select { |c| c.replaces && c.path.start_with?("plugin ") } : unseen
+        (theirs + said).each { |clash| notice("Warning: #{Picker.line(clash.text)}") }
         notice("Warning: #{unseen.size} new name clashes; /status lists them") if many
         @unrecorded.concat(unseen.filter_map { |clash| told(clash) })
       end
@@ -128,7 +153,17 @@ module TLRuby
       # Each built-in command that was replaced, and each template and skill
       # "/name" does not run, with how it is called.
       def clashes(templates, skills)
-        replacements(templates, skills) + templates.shadowed(taken: taken) + skills.shadowed(taken: long_only)
+        replacements(templates, skills) + templates.shadowed(taken: taken) + skills.shadowed(taken: long_only) +
+          plugin_clashes
+      end
+
+      def plugin_clashes
+        @plugin_commands.filter_map do |name, entry|
+          next if name == entry.name
+
+          CommandNames::Clash.new(text: "/#{entry.name} is another command: run plugin #{entry.owner} as /#{name}",
+                                  path: "plugin #{entry.owner}", replaces: false)
+        end
       end
 
       # What keeps that +clash+ was told of, nil where nothing does.
@@ -145,6 +180,9 @@ module TLRuby
         CommandNames::REPLACEABLE.filter_map do |name|
           next unless @commands.replaced?(name)
 
+          plugin = @plugin_commands[name]
+          next CommandNames.replaced(name, "plugin #{plugin.owner} (/#{plugin.qualified})") if plugin
+
           by = templates.find(name) || skills.find(name)
           by && CommandNames.replaced(name, by.path)
         end
@@ -152,11 +190,11 @@ module TLRuby
 
       # Says whether "/name" runs a command, so that no template or skill is
       # called by it.
-      def taken = ->(name) { @commands.runs?(name) }
+      def taken = ->(name) { CommandNames::CORE.call(name) || @commands.runs?(name) }
 
       # Says whether "/name" is a command's or a template's, so that the skill of
       # that name is called by its long name alone.
-      def long_only = ->(name) { @commands.runs?(name) || !@live&.templates&.find(name).nil? }
+      def long_only = ->(name) { taken.call(name) || !@live&.templates&.find(name).nil? }
 
       # The marked text a typed line is sent as: a skill's text or a filled-in
       # template where it names one, and the line itself otherwise. Nil when

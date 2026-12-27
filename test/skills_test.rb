@@ -9,6 +9,8 @@ require "json"
 require "rbconfig"
 require "support/fake_llm"
 require "support/timing"
+require "support/screen_folder"
+require "support/tui_session"
 require "tlruby/skills"
 require "tlruby/skill_settings"
 
@@ -88,6 +90,7 @@ class SkillsTest < Minitest::Test
     PROMPT
   end
 
+  # allium:skill-body-on-demand
   def test_the_body_is_read_only_when_the_skill_is_used
     path = skill(user, "late", body: "old body")
     found = load
@@ -114,6 +117,7 @@ class SkillsTest < Minitest::Test
     end
   end
 
+  # allium:skill-body-on-demand
   def test_a_skill_that_cannot_be_read_when_used_is_an_error_naming_the_file
     path = skill(user, "gone")
     found = load
@@ -320,6 +324,7 @@ class SkillsTest < Minitest::Test
     assert_equal ["own"], names(load(trusted: true, cwd: cwd))
   end
 
+  # allium:skill-body-on-demand
   def test_an_untrusted_projects_skills_are_not_read
     skill(user, "mine")
     skill(project, "theirs")
@@ -635,22 +640,109 @@ class SkillsTest < Minitest::Test
     assert_equal %w[absolute from-agent-dir loose single tilde], names(load(trusted: false, settings: chosen)).sort
   end
 
+  # allium:scoped-skill-patterns
   def test_what_is_left_out_is_named_with_the_reason
     missing = File.join(@dir, "missing")
     text = write(File.join(@dir, "notes.txt"), "x")
     bare = write(File.join(@dir, "bare.md"), "# nothing\n")
     broken = write(File.join(@dir, "broken.md"), "---\n[\n---\n")
+    empty = %w[! + -]
 
-    found = load(settings: settings({ "skills" => [missing, text, bare, broken, "!old/**", "a*"] }))
+    found = load(settings: settings({ "skills" => [missing, text, bare, broken, "!old/**", "a*", *empty] }))
 
     assert_empty found.skills
     notes = reasons(found.skipped)
-    assert_equal [["!old/**", "patterns in the skills setting are not supported"],
-                  ["a*", "patterns in the skills setting are not supported"]], notes.first(2)
+    invalid, others = notes.partition { |path, _| empty.include?(path) }
+    assert_equal empty.sort, invalid.map(&:first).sort
+    invalid.each { |_, reason| assert_match(/pattern|selector/i, reason) }
+    invalid.each { |_, reason| refute_equal "patterns in the skills setting are not supported", reason }
     assert_equal [[missing, "is listed in the skills setting but not found"], [text, "is not a markdown file"],
-                  [bare, "description is required"]], notes[2, 3]
-    assert_equal broken, notes.last.first
-    assert_match "not valid YAML", notes.last.last
+                  [bare, "description is required"]], others[0, 3]
+    assert_equal 4, others.size, "a valid pattern was reported"
+    assert_equal broken, others.last.first
+    assert_match "not valid YAML", others.last.last
+  end
+
+  # allium:scoped-skill-patterns
+  def test_skill_patterns_filter_eligible_names_and_relative_paths_in_order
+    team = File.join(@home, "team")
+    %w[alpha draft old/drop old/keep old/deep/er release-a release-가 release-ab].each { |name| skill(team, name) }
+    chosen = ->(*entries) { names(load(settings: settings({ "skills" => ["~/team", *entries] }))).sort }
+    all = %w[alpha draft drop er keep release-a release-ab release-가]
+
+    assert_equal all, chosen.call("*")
+    assert_equal %w[alpha keep release-a release-ab release-가], chosen.call("!old/**", "+old/keep", "-draft")
+    assert_equal all - %w[drop er keep], chosen.call("+old/keep", "!old/**")
+    assert_equal all - %w[drop keep], chosen.call("!old/*")
+    assert_equal %w[release-a release-가], chosen.call("release-?")
+    assert_equal %w[keep release-a release-가], chosen.call("release-?", "+old/keep")
+
+    skill(user, "draft-default")
+    skill(project, "draft")
+    scoped = load(settings: settings({ "skills" => ["~/team", "-draft", "-draft-default"] }))
+
+    assert_equal all, names(scoped).sort
+    assert_equal File.join(project, "draft/SKILL.md"), scoped.find("draft").path
+
+    one = File.join(@dir, "one")
+    two = File.join(@dir, "two")
+    skill(one, "blocked/same")
+    second = skill(two, "open/same")
+    first = skill(one, "dup")
+    later = skill(two, "dup")
+    ordered = load(settings: settings({ "skills" => ["!blocked/**", one, two] }))
+
+    assert_equal second, ordered.find("same")&.path
+    assert_equal first, ordered.find("dup")&.path
+    assert_equal [[later, "name \"dup\" collision: #{first} is used"]], reasons(ordered.skipped)
+  end
+
+  # allium:scoped-skill-patterns
+  def test_a_skill_filter_never_admits_an_untrusted_disabled_or_ignored_source
+    team = File.join(@home, "team")
+    skill(team, "plain")
+    skill(team, "shut")
+    skill(team, "ignored/inside")
+    skill(team, "silent", extra: "disable-model-invocation: true\n")
+    write(File.join(team, ".gitignore"), "ignored/\n")
+    skill(File.join(@home, "outside"), "escaped")
+    skill(project, "theirs")
+    mine = { "skills" => ["~/team", "+theirs", "+ignored/**", "+inside", "+../outside/**", "+escaped", "+shut",
+                          "+silent", "!nothing-matches"],
+             "skillOverrides" => { "shut" => "off" } }
+
+    found = load(trusted: false, settings: settings(mine, { "skills" => ["!plain"] }))
+
+    assert_empty found.skipped, "a valid pattern was reported"
+    assert_equal %w[plain shut silent], names(found).sort
+    refute_includes found.prompt, "<name>shut</name>"
+    refute_includes found.prompt, "<name>silent</name>"
+    assert_raises(TLRuby::Skills::Off) { found.expand("/skill:shut") }
+
+    trusted = load(settings: settings({}, { "skills" => ["!plain", "!theirs"] }))
+
+    assert_empty trusted.skipped
+    assert_empty names(trusted), "the project's filter did not apply to its own skill"
+
+    skill(user, "plain")
+
+    assert_equal ["plain"], names(load(settings: settings({}, { "skills" => ["!plain", "!theirs"] })))
+  end
+
+  # allium:scoped-skill-patterns
+  def test_overlapping_skill_filters_do_not_duplicate_files_or_reread_bodies
+    team = File.join(@home, "team")
+    paths = (0...200).map { |number| skill(team, "skill-#{number}", body: "old body #{number}") }
+    skill(team, "outside-the-filters")
+    entries = ["~/team", "~/team", "skill-*", "*-1*", "skill-1??", "+skill-7", "+skill-*", "!outside-*"]
+
+    found = load(settings: settings({ "skills" => entries }))
+
+    assert_equal paths.sort, found.skills.map(&:path).sort
+    assert_empty found.skipped + found.warnings
+    refute_includes found.prompt, "old body"
+    File.write(paths[7], "---\ndescription: d\n---\nnew body\n")
+    assert_includes found.expand("/skill:skill-7"), "new body"
   end
 
   def test_a_name_in_several_places_goes_to_the_first_found_and_names_both
@@ -725,6 +817,7 @@ class SkillsTest < Minitest::Test
     assert_equal ["", 0], [found.prompt, found.prompt_chars]
   end
 
+  # allium:skill-body-on-demand
   def test_two_hundred_skills_load_within_200_milliseconds
     moved = File.join(@dir, "claude-config")
     200.times do |number|
@@ -761,6 +854,91 @@ end
 
 # The skills as the program offers them.
 class SkillsWiringTest < Minitest::Test
+  include TUISession
+
+  def lay_skill(home, folder, name, body: "Steps of #{name}.")
+    path = File.join(home, folder, name, "SKILL.md")
+    FileUtils.mkdir_p(File.dirname(path))
+    File.write(path, "---\ndescription: Does #{name}.\n---\n#{body}\n")
+    path
+  end
+
+  def lay_filters(home, *entries)
+    path = File.join(home, ".tlruby/agent/settings.json")
+    FileUtils.mkdir_p(File.dirname(path))
+    File.write(path, JSON.generate("skills" => entries))
+  end
+
+  # allium:skill-body-on-demand
+  def test_a_related_request_offers_metadata_then_reads_only_the_chosen_skill
+    Dir.mktmpdir("tlruby-skill-home") do |folder|
+      home = File.realpath(folder)
+      chosen = lay_skill(home, ".tlruby/agent/skills", "pdf", body: "CHOSEN-BODY")
+      other = lay_skill(home, ".tlruby/agent/skills", "notes", body: "OTHER-BODY")
+      read = FakeLLM.reply(FakeLLM.tool_events(["call-1", "read", { "path" => chosen }]))
+      FakeLLM.run(read, FakeLLM.reply(FakeLLM.text_events("done"))) do |url, server|
+        _out, err, status = FakeLLM.tlruby(url, "-p", "read this report.pdf", home: home, chdir: home)
+
+        assert_equal 0, status.exitstatus, err
+        first, second = server.requests.map(&:json)
+        offered = JSON.generate(first)
+        ["<name>pdf</name>", "<description>Does pdf.</description>", "<location>#{chosen}</location>",
+         "<location>#{other}</location>"].each { |wanted| assert_includes offered, wanted }
+        refute_includes offered, "CHOSEN-BODY"
+        refute_includes offered, "OTHER-BODY"
+        assert_includes JSON.generate(second.fetch("messages")), "CHOSEN-BODY"
+        refute_includes JSON.generate(second), "OTHER-BODY"
+      end
+    end
+  end
+
+  # allium:scoped-skill-patterns
+  def test_the_program_lists_offers_and_runs_only_the_filtered_skills
+    ScreenFolder.make do |base|
+      home = File.join(base, "home")
+      %w[kept-tool hidden-tool later-tool].each { |name| lay_skill(home, "team", name) }
+      lay_filters(home, "~/team", "!hidden-*", "!later-*")
+      with_screen(says("one"), says("two"), says("three"), says("four"), says("five"), home: home) do |screen, server|
+        ready(screen)
+        ask(screen, "/skill:kept-tool alpha")
+        answered(screen, "one")
+        offered = server.requests[0].json.fetch("system").to_json
+
+        assert_includes offered, "<name>kept-tool</name>"
+        refute_includes offered, "<name>hidden-tool</name>"
+        refute_includes offered, "<name>later-tool</name>"
+        assert_includes server.requests[0].last_said, "Steps of kept-tool."
+
+        ask(screen, "/kept-tool beta")
+        answered(screen, "two")
+        assert_includes server.requests[1].last_said, "Steps of kept-tool."
+
+        lay_filters(home, "~/team", "!hidden-*", "!kept-*")
+        ask(screen, "/skills")
+        screen.wait_for("characters in every prompt")
+        screen.wait_for("later-tool")
+        refute_includes screen.text, "hidden-tool"
+        screen.key(:esc)
+        screen.wait_gone("characters in every prompt")
+        ask(screen, "/skill:later-tool gamma")
+        answered(screen, "three")
+        offered = server.requests[2].json.fetch("system").to_json
+
+        assert_includes offered, "<name>later-tool</name>"
+        refute_includes offered, "<name>kept-tool</name>"
+        assert_includes server.requests[2].last_said, "Steps of later-tool."
+
+        ask(screen, "/later-tool delta")
+        answered(screen, "four")
+        assert_includes server.requests[3].last_said, "Steps of later-tool."
+
+        ask(screen, "/kept-tool epsilon")
+        answered(screen, "five")
+        refute_includes server.requests[4].last_said, "Steps of kept-tool."
+      end
+    end
+  end
+
   def test_a_skill_of_the_user_is_offered_to_the_model
     Dir.mktmpdir("tlruby-skill-home") do |home|
       path = File.join(home, ".tlruby/agent/skills/pdf/SKILL.md")

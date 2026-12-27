@@ -31,7 +31,9 @@ module TLRuby
       @shared = shared
       @loaded = {} #: Hash[String, [String, String]]
       @warned = {} #: Hash[String, String]
-      @existing = kernel.tools.map(&:name)
+      # Plugins supplied by the caller have already registered their tools.
+      # Only built-ins belong to the fixed table in CLI::Choice#tools.
+      @existing = Config::TOOLS
     end
 
     def refresh

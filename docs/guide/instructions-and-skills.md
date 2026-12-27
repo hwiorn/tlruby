@@ -73,7 +73,17 @@ no prompt template has that name (see [Names that clash](#names-that-clash)).
 Words after it go to the model with the skill. `/skills` lists them.
 There Space switches a skill between on, name only, only by you, and off. Enter
 reads it in a [window](screen.md#windows), `d` deletes it after a question. The
-`skills` setting adds more folders.
+`skills` setting adds files or folders relative to the settings file.
+
+To filter the skills in the same scope, mix selectors into the list, e.g.
+`"skills": ["~/team", "!old/**", "+old/keep", "-draft"]`. Selectors never add
+folders. A selector without a slash matches the skill name; one with a slash
+matches the path below a skill root, omitting the final `/SKILL.md`. Use `*`
+or `?` within a segment and `**/` for nested folders. A bare wildcard pattern
+such as `release-?` selects only matching skills. Otherwise all start included.
+`!` and `-` exclude, `+` includes again, and the last match wins. A prefix on
+its own is reported and ignored. User rules do not affect trusted project
+skills or vice versa. Neither can filter the built-in skills.
 
 ## Built-in skills
 
@@ -110,14 +120,21 @@ they are not used, and you start it again to be asked.
 
 ## Names that clash
 
-A built-in command, a prompt template and a skill can have one name. `/<name>`
+A built-in command, a template, a skill and a plugin can share a name. `/<name>`
 is then the first of these:
 
 1. a core built-in command,
 2. a prompt template,
 3. a skill of yours or of a project you trust,
-4. any other built-in command,
-5. a skill that comes with tlruby.
+4. a Ruby plugin command,
+5. any other built-in command,
+6. a skill that comes with tlruby.
+
+For example, if plugins `alpha` and `beta` both register `deploy`, the first one
+loaded gets `/deploy` unless a higher entry has it. `/alpha:deploy` and
+`/beta:deploy` always call their respective owners. Removing one gives its
+short name back to the next eligible command. The editor's ACP command list
+uses the same priority. A plugin command runs locally, not as a model prompt.
 
 The core commands are `/model`, `/new`, `/resume`, `/compact`, `/rewind`,
 `/status`, `/skills`, `/hooks` and `/quit`. Nothing replaces them: you need them

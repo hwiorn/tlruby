@@ -29,6 +29,13 @@ module TLRuby
       @pi = PiHooks.new(@hooks)
     end
 
+    def commands
+      @commands ||= begin
+        require_relative "command_names"
+        CommandNames::Plugins.new
+      end
+    end
+
     def slots
       @slots ||= begin
         require_relative "tui/slots"
@@ -109,7 +116,9 @@ module TLRuby
       # A whole built-in part, written for contract +version+.
       def replace(part, version:, with:) = keep(@registry.parts.replace(part, plugin: @plugin, version: version, with: with))
 
-      def effect(point, &draw) = keep(@registry.effects.effect(point, plugin: @plugin, &draw))
+      def effect(point, state: nil, &draw)
+        keep(@registry.effects.effect(point, plugin: @plugin, state: state, &draw))
+      end
 
       def restyle(point, colors: nil, period: nil)
         keep(@registry.effects.restyle(point, plugin: @plugin, colors: colors, period: period))

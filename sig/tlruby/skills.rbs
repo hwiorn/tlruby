@@ -82,14 +82,14 @@ module TLRuby
     def self.load: (home: String?, cwd: String, trusted: bool, agent_dir: String?, ?builtin: String?, ?settings: SkillSettings, ?user: Integer) -> Skills
 
     def initialize: (?SkillSettings settings) -> void
-    def add: (String root, Symbol markdown, ?Symbol origin) -> void
+    def add: (String root, Symbol markdown, ?Symbol origin, ?filter: SkillSettings::Filter?) -> void
     def leave: (ResourceFiles::Note note, Symbol origin, ?name: String, ?path: String) -> void
     def restate: (SkillSettings settings) -> void
     def commands: (taken: ^(String) -> boolish) -> Array[[String, Skill]]
     def shadowed: (taken: ^(String) -> boolish) -> Array[CommandNames::Clash]
     def chars: (Skill skill) -> Integer
     # A file or folder that the settings list.
-    def add_listed: (String path) -> void
+    def add_listed: (String path, ?filter: SkillSettings::Filter?) -> void
     def find: (String name) -> Skill?
     def prompt: () -> String
     # How many characters the skills add to every request.
@@ -102,9 +102,9 @@ module TLRuby
 
     def called: (String command, (^(String) -> boolish)? taken) -> Skill?
 
-    def load_file: (String path, ?listed: bool) -> void
+    def load_file: (String path, String root, SkillSettings::Filter? filter, ?listed: bool) -> void
     def front_matter: (String path) -> ResourceFiles::data
-    def build: (String path, ResourceFiles::data data, bool listed) -> void
+    def build: (String path, ResourceFiles::data data, bool listed) -> Skill?
     def keep: (Skill skill) -> void
     def name_of: (ResourceFiles::data data, String path) -> String
     def check_name: (String name, String path) -> void

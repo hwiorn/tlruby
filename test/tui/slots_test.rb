@@ -501,6 +501,43 @@ class SlotsTest < Minitest::Test
         .grep(/\A#/).map { |colour| colour.delete("#").scan(/../).map { |part| part.to_i(16) } }
   end
 
+  def test_an_invisible_tool_icon_and_control_text_leave_the_display_intact
+    icon = effect(:tool_icon, state: :running, at: 0.5)
+    plugin("invisible") do |c|
+      c.screen.effect(:tool_icon) { |_scene| [["\u0301", :tool]] }
+      c.screen.effect(:status_words) { |_scene| [["\e]0;test\a", :tool]] }
+    end
+
+    assert_equal icon, effect(:tool_icon, state: :running, at: 0.5)
+    assert_equal "Thinking", shown(effect(:status_words, text: "Thinking", at: 0.5))
+    assert_equal 2, @reports.size
+  end
+
+  def test_a_named_effect_only_receives_the_selected_state
+    done = effect(:tool_icon, state: :done, at: 0.2)
+    plugin("spark") do |c|
+      c.effect(:shining) { |scene| [["!", :tool]] if scene.state == :running }
+      c.animate(:tool_icon, effect: :shining, state: :running)
+    end
+
+    assert_equal done, effect(:tool_icon, state: :done, at: 0.2)
+    assert_equal "!", shown(effect(:tool_icon, state: :running, at: 0.2))
+    assert_empty @reports
+  end
+
+  def test_a_failed_effect_stays_still_without_freezing_the_text_or_surviving_unload
+    words = ->(time) { effect(:status_words, text: "Thinking", at: time) }
+    later = words.call(1.5)
+    plugin("broken") { |c| c.screen.effect(:status_words) { |_scene| raise "broken" } }
+
+    first = words.call(0.25)
+    refute_equal later, first
+    assert_equal first, words.call(1.5)
+    assert_equal "Writing", shown(effect(:status_words, text: "Writing", at: 2.0))
+    @kernel.unload("broken")
+    assert_equal later, words.call(1.5)
+  end
+
   # ledger: REQ-SLOT-2 "새 효과"
   def test_a_plugins_own_effect_takes_the_place_of_the_built_in_one
     built_in = effect(:status_words, text: "Thinking", at: 0.5)

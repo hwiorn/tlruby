@@ -192,6 +192,8 @@ module TLRuby
         @commands = Commands.new(failed: ->(error) { logged_at("tui.command", error) }) do |text, kind|
           notice(text, kind)
         end
+        @plugin_commands = {} #: Hash[String, CommandNames::Entry]
+        @command_revision = 0
         @completion = Completion.new(@commands)
         BuiltinCommands.register(@commands, self)
         TodoCommand.register(@commands, self)
@@ -372,6 +374,7 @@ module TLRuby
       def unpicked? = @unpicked
 
       def draw(terminal)
+        refresh_commands
         act_on_waiting
         report_copies
         tell_status_values
@@ -617,6 +620,7 @@ module TLRuby
       end
 
       def key(name, modifiers)
+        refresh_commands
         return popup_key(name, modifiers) if popup
 
         typed = typed_text(name, modifiers)

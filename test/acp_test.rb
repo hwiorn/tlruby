@@ -65,6 +65,47 @@ class ACPTest < Minitest::Test
     end
   end
 
+  def test_an_editor_lists_and_calls_the_same_qualified_plugin_commands_as_the_terminal
+    with_app(text_reply("done"), text_reply("again")) do |app, server, work, home|
+      agent = File.join(home, ".tlruby", "agent")
+      marker = File.join(home, "commands")
+      FileUtils.mkdir_p([File.join(agent, "plugins"), File.join(agent, "prompts")])
+      File.write(File.join(agent, "prompts", "review.md"), "Check $1.\n")
+      File.write(File.join(agent, "prompts", "status.md"), "Status of $1.\n")
+      %w[alpha beta].each do |name|
+        File.write(File.join(agent, "plugins", "#{name}.rb"), <<~PLUGIN)
+          TLRuby.plugin("#{name}") do |context|
+            %w[review deploy status].each do |cmd|
+              context.command(cmd, description: "Command of #{name}") do |arg|
+                File.write(#{marker.inspect}, "#{name}:\#{cmd} \#{arg}\\n", mode: "a")
+              end
+            end
+          end
+        PLUGIN
+      end
+
+      app.initialize!
+      session = app.new_session(work)
+      update = app.read_until { |msg| msg.dig("params", "update", "sessionUpdate") == "available_commands_update" }
+      names = update.dig("params", "update", "availableCommands").map { |entry| entry.fetch("name") }
+      assert_equal names.uniq, names
+      %w[review alpha:review beta:review deploy beta:deploy alpha:status beta:status].each { |n| assert_includes names, n }
+      refute_includes names, "status"
+      assert_includes names, "prompt:status"
+      %w[deploy beta:deploy alpha:review beta:status].each do |cmd|
+        answer = app.response_to(app.prompt(session, "/#{cmd} argument"))
+        assert_equal "end_turn", answer.dig("result", "stopReason"), answer.inspect
+      end
+      assert_empty server.requests
+      assert_equal %w[alpha:deploy beta:deploy alpha:review beta:status].map { |n| "#{n} argument" },
+                   File.readlines(marker, chomp: true)
+      app.response_to(app.prompt(session, "/review review.rb"))
+      assert_includes server.requests.first.last_said, "Check review.rb."
+      app.response_to(app.prompt(session, "/prompt:status project"))
+      assert_includes server.requests.last.last_said, "Status of project."
+    end
+  end
+
   def now = Process.clock_gettime(Process::CLOCK_MONOTONIC)
 
   def text_reply(*pieces) = FakeLLM.reply(FakeLLM.text_events(*pieces))

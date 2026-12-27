@@ -29,6 +29,10 @@ module TLRuby
       @provided: Array[String]
       @injected: Array[String]
       @screen: Screen?
+      def command: (String name, description: String) { (String) -> void } -> void
+      @drawings: Hash[Symbol, TUI::EffectSlots::drawer]
+      def effect: (Symbol name) ?{ (TUI::EffectSlots::Scene) -> untyped } -> void # untyped: checked at draw time
+      def animate: (Symbol point, effect: Symbol, ?state: Symbol?) -> nil
 
       attr_reader provided: Array[String]
 

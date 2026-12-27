@@ -65,6 +65,8 @@ module TLRuby
       @watch: Watch
       @file_plugins: FilePlugins?
       @resources: CLI::Resources
+      @command_revision: Integer
+      @plugin_commands: Hash[String, CommandNames::Entry]
 
       def initialize: (String cwd, ?saved: String?, connection: Connection, log: Kernel::_Warnings, notices: bool, args: CLI::Args, env: LLM::Anthropic::_Env, tools: Array[String], limits: TLRuby::Agent::Limits?, retries: LLM::Retry::Settings?, plugins: Array[Plugin::_Plugin], ?reporter: Reporter?) -> void
       def id: () -> String
@@ -81,6 +83,7 @@ module TLRuby
 
       private
 
+      def plugin_command?: (String) -> bool
       def answer: (Array[LLM::Text] content, TLRuby::Agent::Cancel cancel) -> Messages::payload
       def retake_key: () -> void
       def profile_of: (CLI::Args args, LLM::Anthropic::_Env env) -> Profile

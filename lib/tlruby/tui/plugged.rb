@@ -301,7 +301,13 @@ module TLRuby
 
         seen = EffectSlots::Scene.new(at: at, state: activity.phase, began: activity.since, text: activity.phrase)
         head = icon ? [*status_icon(activity, at, seen), Ratatui::Span.raw(" ")] : [] #: Array[Ratatui::Span]
-        words = effects.any?(:status_words) ? drawn(:status_words, seen) : @effects.phrase(activity, at)
+        # Plugin words appear immediately, so the key never waits for a fade.
+        if effects.any?(:status_words)
+          activity = activity.with(late: false) if activity.late
+          words = drawn(:status_words, seen)
+        else
+          words = @effects.phrase(activity, at)
+        end
         [*head, *words, *@effects.note(activity, at, timed)]
       end
 

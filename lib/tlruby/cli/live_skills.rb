@@ -32,8 +32,10 @@ module TLRuby
       # Takes up what /skills left. The model is told of another list with the
       # next message, by #apply_prompt.
       def skills_closed(manager)
+        # The manager reads settings again when opened, before tracking edits.
+        changed = @resources.skills.prompt != manager.skills.prompt
         @resources.adopt(manager.skills)
-        refresh_prompt if manager.changed?
+        refresh_prompt if changed
       end
 
       # Makes a changed system prompt the loop's, between two messages.

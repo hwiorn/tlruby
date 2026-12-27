@@ -12,6 +12,18 @@ module TLRuby
     OFF: String
     PATTERN: Regexp
 
+    class Filter
+      @rules: Array[[String, bool]]
+      @default: bool
+
+      def initialize: () -> void
+      def add: (String entry, Array[ResourceFiles::Note] notes) -> void
+      def accepts?: (String name, String path, String root) -> bool
+    end
+
+    attr_reader user_filter: Filter
+    attr_reader project_filter: Filter
+
     # The skills that are not "on", by name.
     attr_reader overrides: Hash[String, String]
     attr_reader project_overrides: Hash[String, String]
@@ -28,7 +40,7 @@ module TLRuby
     def self.problem: (ResourceFiles::data settings) -> String?
     def self.read: (ResourceFiles::data mine, ResourceFiles::data theirs, home: String?, cwd: String, env: _Env, agent_dir: String?) -> SkillSettings
 
-    def initialize: (?user_paths: Array[String], ?project_paths: Array[String], ?claude_folder: String?, ?claude: bool, ?notes: Array[ResourceFiles::Note], ?overrides: Hash[String, String], ?project_overrides: Hash[String, String]) -> void
+    def initialize: (?user_filter: Filter, ?project_filter: Filter, ?user_paths: Array[String], ?project_paths: Array[String], ?claude_folder: String?, ?claude: bool, ?notes: Array[ResourceFiles::Note], ?overrides: Hash[String, String], ?project_overrides: Hash[String, String]) -> void
     def claude?: () -> bool
     def state: (String name, ?hidden: bool) -> String
     def project_state: (String name) -> String
@@ -38,7 +50,7 @@ module TLRuby
     def self.states: (ResourceFiles::data settings, String file, Array[ResourceFiles::Note] notes) -> Hash[String, String]
 
     def self.path?: (untyped value) -> bool # untyped: what the settings file holds
-    def self.listed: (Array[String]? entries, String? base, String? home, Array[ResourceFiles::Note] notes) -> Array[String]
+    def self.listed: (Array[String]? entries, String? base, String? home, Filter filter, Array[ResourceFiles::Note] notes) -> Array[String]
     def self.expand: (String entry, String? base, String? home) -> String?
     def self.claudes: (String? home, String moved) -> String?
 

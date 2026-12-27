@@ -31,7 +31,7 @@ module TLRuby
     def failed: (String owner, Symbol | String point, String problem, ?off: bool, ?error: Exception?,
                  ?data: untyped) -> void # untyped: as in report
     # untyped: what the plugin's code gave, which the caller checks
-    def run: (String owner, Symbol | String point, limit? limit) { () -> untyped } -> [bool, untyped]
+    def run: (String owner, Symbol | String point, limit? limit, ?hang: Float) { () -> untyped } -> [bool, untyped]
     def forget: (String owner) -> void
 
     private

@@ -48,7 +48,9 @@ module TLRuby
       @notice: notice
       @failed: ^(StandardError error) -> String
       @commands: Hash[String, Command]
+      @aliases: Hash[String, Command]
       @finder: Fuzzy::Search[Command]?
+      @qualified_finder: Fuzzy::Search[Command]?
 
       def initialize: (?failed: ^(StandardError error) -> String) { (String text, Symbol kind) -> void } -> void
       def add: (String name, description: String, ?argument_hint: String, ?source: source, ?arguments: bool,
