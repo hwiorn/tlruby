@@ -76,6 +76,8 @@ module TLRubyBench
       register_large_data(runner)
       register_large_session(runner)
       register_rendering(runner)
+      register_edge_cases(runner)
+      register_scale_stress(runner)
     end
   end
 end
