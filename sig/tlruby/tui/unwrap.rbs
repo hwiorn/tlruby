@@ -73,6 +73,9 @@ module TLRuby
         @padded: bool
         @fenced: Hash[Integer, bool]
         @wide: Integer
+        @korean: Hash[Integer, String?]
+        @previous: Array[String]
+        @choices: Array[String?]
         @modes: Hash[bool, mode]
 
         def initialize: (String text, bool command) -> void
@@ -86,6 +89,9 @@ module TLRuby
         def blank_at?: (Integer at) -> bool
         def fenced: () -> Hash[Integer, bool]
         def found: () -> Array[Integer]
+        def korean_cuts: (Array[Integer] cut) -> void
+        def choices: (Array[Integer] run, Array[String] lines) -> Array[String?]
+        def examples: (Array[String] lines) -> Hash[String, bool]
         def judged: (Array[Integer] block) -> Array[Integer]
         def explained?: (Integer at) -> bool
         def verse?: (Array[Integer] block) -> bool
