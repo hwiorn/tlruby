@@ -84,6 +84,20 @@ class ACPApp
     read_until(patience) { |message| message["id"] == id && !message.key?("method") }
   end
 
+  # Allows once, in whatever order they come, the approval requests a test
+  # expects, each given as [session, tool call id, arguments]. Any other one
+  # fails the test.
+  def consent(*expected)
+    left = expected.dup
+    until left.empty?
+      asked = read_until { |message| message["method"] == "session/request_permission" }
+      found = [asked.dig("params", "sessionId"), *asked.dig("params", "toolCall").values_at("toolCallId", "rawInput")]
+      at = left.index(found) or raise "unexpected approval request: #{found}"
+      left.delete_at(at)
+      answer(asked.fetch("id"), { outcome: { outcome: "selected", optionId: "allow" } })
+    end
+  end
+
   def raw(line)
     write("#{line}\n")
   end

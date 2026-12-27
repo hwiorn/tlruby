@@ -1,11 +1,13 @@
 # frozen_string_literal: true
 
 require "test_helper"
+require "support/approved_operations"
 require "support/session_files"
 
 # The real exe/tlruby is ended at chosen and at random moments, or its disk is
 # made to run out, and then asked to go on.
 class DurabilityTest < Minitest::Test
+  include ApprovedOperations
   include SessionFiles
 
   ROOT = File.expand_path("..", __dir__)
@@ -22,6 +24,11 @@ class DurabilityTest < Minitest::Test
   def teardown = FileUtils.rm_rf(@root)
 
   def run_in_project(url, *args, **options) = tlruby(url, @home, *args, chdir: @project, **options)
+
+  # Each command a fake model is to make, granted for that one call alone.
+  def approve_commands(commands, home: @home)
+    commands.each { |command| approve_operation(home, @project, "bash", { command: command }) }
+  end
 
   # A model that asks for the write until its history holds an answer to it, as
   # one that cannot see what it already asked for would.
@@ -86,6 +93,7 @@ class DurabilityTest < Minitest::Test
 
   def test_the_call_and_its_start_mark_are_on_disk_while_the_tool_runs
     command = "cp \"$(find #{@home}/.tlruby -name '*.jsonl')\" seen.jsonl"
+    approve_commands([command])
     call = FakeLLM.reply(FakeLLM.tool_events(["toolu_1", "bash", { command: command }]))
     FakeLLM.run(call, FakeLLM.reply(FakeLLM.text_events("done"))) do |url, _server|
       run_in_project(url, "-p", "go")
@@ -238,13 +246,16 @@ class DurabilityTest < Minitest::Test
 
   # A model that answers each prompt with one bash call and then a word.
   def crasher
+    # More than the turns the run can ask for; one past them fails the request.
+    commands = Array.new(500) { |index| "echo toolu_#{index + 1} >> ran.log" }
+    approve_commands(commands)
     asked = 0
     lambda do |request|
       last = request.json["messages"].last["content"]
       next FakeLLM.reply(FakeLLM.text_events("ok")) if Array(last).grep(Hash).any? { |block| block["type"] == "tool_result" }
 
       id = "toolu_#{asked += 1}"
-      FakeLLM.reply(FakeLLM.tool_events([id, "bash", { command: "echo #{id} >> ran.log" }]))
+      FakeLLM.reply(FakeLLM.tool_events([id, "bash", { command: commands.fetch(asked - 1) }]))
     end
   end
 
@@ -277,10 +288,11 @@ class DurabilityTest < Minitest::Test
     seed = Integer(ENV.fetch("CRASH_SEED") { Random.new_seed % 1_000_000 }.to_s)
     puts "crash test seed #{seed} (CRASH_SEED=#{seed} repeats it)"
     random = Random.new(seed)
+    model = crasher
     started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
     runs = 0
     notices = []
-    FakeLLM.run(crasher) do |url, server|
+    FakeLLM.run(model) do |url, server|
       while finished_turns < 300 && Process.clock_gettime(Process::CLOCK_MONOTONIC) - started < patient(120)
         prompts = Array.new(20) { |index| "run #{runs} turn #{index}" }
         notices.concat(run_and_kill(url, server, prompts, after: random.rand(1..30),
@@ -302,11 +314,14 @@ class DurabilityTest < Minitest::Test
   end
 
   # Three commands of which the second waits until the file go is there.
+  THREE_COMMANDS = [
+    "echo one >> ran.log; echo one-done",
+    "echo two >> ran.log; while [ ! -e go ]; do sleep 0.05; done; echo two-done",
+    "echo three >> ran.log; echo three-done"
+  ].freeze
+
   def three_commands
-    waiting = "echo two >> ran.log; while [ ! -e go ]; do sleep 0.05; done; echo two-done"
-    FakeLLM.tool_events(["toolu_1", "bash", { command: "echo one >> ran.log; echo one-done" }],
-                        ["toolu_2", "bash", { command: waiting }],
-                        ["toolu_3", "bash", { command: "echo three >> ran.log; echo three-done" }])
+    FakeLLM.tool_events(*THREE_COMMANDS.map.with_index(1) { |command, n| ["toolu_#{n}", "bash", { command: command }] })
   end
 
   def saved_early
@@ -322,10 +337,11 @@ class DurabilityTest < Minitest::Test
   def sent_results(server) = tool_results(server.requests.last).map { |block| block.except("cache_control") }
 
   def unkilled_results
+    home = File.join(@root, "unkilled")
+    approve_commands(THREE_COMMANDS, home: home)
     File.write(File.join(@project, "go"), "")
     replies = [FakeLLM.reply(three_commands), FakeLLM.reply(FakeLLM.text_events("done"))]
     FakeLLM.run(*replies) do |url, server|
-      home = File.join(@root, "unkilled")
       _, err, status = tlruby(url, home, "-p", "run them", chdir: @project)
 
       assert_equal ["", 0], [err, status.exitstatus]
@@ -338,6 +354,7 @@ class DurabilityTest < Minitest::Test
 
   def test_the_results_that_were_there_when_tlruby_was_killed_are_still_there
     unkilled = unkilled_results
+    approve_commands(THREE_COMMANDS)
     FakeLLM.run(FakeLLM.reply(three_commands), FakeLLM.reply(FakeLLM.text_events("done"))) do |url, server|
       pid = Process.spawn(environment(url, @home), FakeLLM::EXE, "-p", "run them",
                           chdir: @project, out: File::NULL, err: File::NULL)
@@ -366,18 +383,24 @@ class DurabilityTest < Minitest::Test
   # A model that runs three commands at every prompt, each writing its own line
   # after its own wait, and gives every turn the same call ids.
   def several(rounds, random)
+    # Drawn and granted before the first run, so that no kill lands in a grant.
+    commands = (1..60).map do |name|
+      Array.new(3) do |index|
+        "sleep #{random.rand(0.15).round(3)}; echo #{name}-#{index} >> ran.log; echo out-#{name}-#{index}"
+      end
+    end
+    approve_commands(commands.flatten)
     turn = 0
     lambda do |request|
       last = request.json["messages"].last["content"]
       next FakeLLM.reply(FakeLLM.text_events("done")) if Array(last).grep(Hash).any? { |b| b["type"] == "tool_result" }
 
       turn += 1
-      name = turn
-      FakeLLM.reply(FakeLLM.tool_events(*Array.new(3) do |index|
-        rounds[[name, index]] = "out-#{name}-#{index}"
-        command = "sleep #{random.rand(0.15).round(3)}; echo #{name}-#{index} >> ran.log; echo out-#{name}-#{index}"
+      calls = commands.fetch(turn - 1).map.with_index do |command, index|
+        rounds[[turn, index]] = "out-#{turn}-#{index}"
         ["call_#{index}", "bash", { command: command }]
-      end))
+      end
+      FakeLLM.reply(FakeLLM.tool_events(*calls))
     end
   end
 

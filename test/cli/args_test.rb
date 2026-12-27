@@ -69,7 +69,16 @@ class ArgsTest < Minitest::Test
       assert_equal 1, errors.size, argv.inspect
       assert errors.first.start_with?("#{argv.first} is not supported by tlruby yet"), errors.first
     end
-    assert_error "--mode rpc is not supported by tlruby yet", "--mode", "rpc"
+  end
+
+  def test_mode_rpc_is_rejected_and_points_to_acp
+    args = parse("--mode", "rpc")
+
+    assert_nil args.mode
+    assert_equal 1, args.errors.size
+    assert_includes args.errors.first, "--mode rpc"
+    assert_includes args.errors.first, "--acp"
+    refute_match(/\byet\b|\bPi\b/i, args.errors.first)
   end
 
   def test_a_subcommand_in_first_place_is_an_unknown_command
@@ -200,13 +209,14 @@ class ArgsTest < Minitest::Test
     end
   end
 
-  def test_mode_takes_pi_s_values
+  def test_mode_takes_text_or_json
     assert_equal "text", parsed("--mode", "text").mode
-    assert_error "Invalid mode \"yaml\". Valid values: text, json, rpc", "--mode", "yaml"
-    assert_error "Invalid mode \"\". Valid values: text, json, rpc", "--mode", ""
-    assert_error "Invalid mode \"yaml\". Valid values: text, json, rpc", "--mode", "json", "--mode", "yaml"
+    assert_equal "json", parsed("--mode", "json").mode
+    assert_error "Invalid mode \"yaml\". Valid values: text, json", "--mode", "yaml"
+    assert_error "Invalid mode \"\". Valid values: text, json", "--mode", ""
+    assert_error "Invalid mode \"yaml\". Valid values: text, json", "--mode", "json", "--mode", "yaml"
     args = parse("--mode", "--version")
-    assert_equal [["--mode requires text, json, or rpc"], true], [args.errors, args.version?]
+    assert_equal [["--mode requires text or json"], true], [args.errors, args.version?]
   end
 
   def test_names_are_trimmed_and_must_not_be_empty

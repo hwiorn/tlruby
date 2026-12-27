@@ -103,6 +103,7 @@ Skills and prompt templates add commands of their own. See
 | `edit` | Replaces text in a file | yes |
 | `write` | Writes a file | yes |
 | `todo` | Keeps a to-do list | yes |
+| `ask` | Asks you a question with choices | yes |
 | `grep` | Searches file contents | no |
 | `find` | Finds files by name | no |
 | `ls` | Lists a folder | no |
@@ -115,6 +116,21 @@ tlruby --no-tools                     # none
 ```
 
 The `defaultTools` setting does the same for every start.
+
+A call that the rules do not clear is shown with its final arguments and the
+reason, and you answer "Once", "This session", "Always" or "No", which is
+selected first. On the screen, the question answers only after half a second
+without typing, so keys you were still typing go to the input box. Esc answers
+"No". A command that would run without the sandbox offers only "Once" and "No".
+Without a screen, such a call is refused. See
+[Privacy and security](privacy.md).
+
+When the model asks you a question with
+`ask`, choose one of its choices or write your own. When it allows several,
+Space marks and unmarks a choice, and Enter on a choice sends the marked ones;
+it does nothing while none is marked. What you write yourself is sent with the
+marked choices, or alone. Esc leaves the question unanswered. Without a screen,
+and in `--acp`, the model is told that it cannot ask.
 
 `edit` refuses a file that is not valid UTF-8, and leaves it as it was.
 
@@ -135,6 +151,9 @@ Start a line with `!` to run a command yourself:
 The command runs without a terminal. A program that takes over the screen is
 stopped. A password prompt cannot be answered. One command runs at a time. Esc
 stops it.
+
+`!` commands are yours: tlruby does not ask about them, and the sandbox does not
+cover them.
 
 ## Paste
 
@@ -225,6 +244,7 @@ turns off the hooks that are not built in.
 
 `-r` takes a value. The word after it is always the session, never a message.
 
-An option that tlruby does not have is an error that names it. So is
-`--mode rpc`. `-ne`, `--no-extensions`, `--no-themes` and `--no-mcp` are
-accepted and do nothing: there is nothing for them to turn off.
+An option that tlruby does not have is an error that names it. `--mode rpc` is
+an error too: to connect an editor or another client, use `--acp`. `-ne`,
+`--no-extensions`, `--no-themes` and `--no-mcp` are accepted and do nothing:
+there is nothing for them to turn off.

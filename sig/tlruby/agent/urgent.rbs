@@ -1,0 +1,26 @@
+module TLRuby
+  module Agent
+    # Judges a message the user sends while a command or a file change runs.
+    class Urgent
+      STOPPING: Array[String]
+
+      @judge: Judge?
+      @queued: ^(LLM::UserMessage message) -> bool
+      @notice: ^(String text) -> void
+      @commands: Array[Cancel]
+      @changes: Integer
+      @inbox: Thread::Queue[[LLM::UserMessage, Array[Cancel]]]?
+
+      def initialize: (judge: Judge?, queued: ^(LLM::UserMessage message) -> bool, notice: ^(String text) -> void) -> void
+      def during: [T] (Tools::_Signal? signal) { () -> T } -> T
+      def command: [T] (Tools::_Signal? signal) { (Tools::_Signal stoppable) -> T } -> T
+      def change: [T] () { () -> T } -> T
+      def heard: (LLM::UserMessage message) -> void
+
+      private
+
+      def judge_apart: (Async::Task task, Judge judge, [LLM::UserMessage, Array[Cancel]] heard, Tools::_Signal? signal) -> void
+      def consider: (Judge judge, LLM::UserMessage message, Array[Cancel] commands, Tools::_Signal? signal) -> void
+    end
+  end
+end

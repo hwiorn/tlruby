@@ -112,17 +112,21 @@ class ReleaseTest < Minitest::Test
     assert_empty packaged.grep(/_test\.rb\z|handoff|requirements|ledger|allium/)
   end
 
-  def test_the_readme_warns_before_the_first_run_that_tools_run_without_asking
+  def test_the_readme_says_before_the_first_run_when_tlruby_asks_and_what_stays_open
     readme = packaged_file("README.md")
     sections = readme.split(/^## /).drop(1).to_h { [_1.lines.first.strip, _1] }
-    warning = sections.keys.find { _1.match?(/without asking/i) }
 
-    assert warning, "no section of the README says what runs without asking"
-    assert_operator sections.keys.index(warning), :<, sections.keys.index("First run"),
+    assert_includes sections.keys, "When tlruby asks"
+    assert_operator sections.keys.index("When tlruby asks"), :<, sections.keys.index("First run"),
                     "the warning comes after the first run"
-    said = sections.fetch(warning).delete_prefix(warning).delete("*")
-    assert_match(/runs tools without asking/i, said)
-    assert_match(/no sandbox/i, said)
+    said = sections.fetch("When tlruby asks").split.join(" ")
+    ["without asking, such as reading and searching", "Before other changes and commands it asks",
+     "Without a screen, a call that needs permission is refused",
+     "can write only in the project folder where the system can enforce that",
+     "does not limit what they read or their use of the network", "API keys included",
+     "There is no undo"].each do |said_so|
+      assert_includes said, said_so, "the README does not say: #{said_so}"
+    end
   end
 
   def test_the_guide_says_what_acp_lacks
@@ -130,8 +134,10 @@ class ReleaseTest < Minitest::Test
     limits = page.split(/^## /).find { _1.start_with?("Limits today") }
 
     assert limits, "the guide page on editors lists no limits"
-    ["without asking", "No reopening of sessions", "No MCP servers", "No images", "model"].each do |limit|
-      assert_includes limits, limit, "the guide does not say this limit of ACP: #{limit}"
+    said = limits.split.join(" ")
+    ["Permission questions go to the client", "cannot ask you a question", "No reopening of sessions",
+     "No MCP servers", "No images", "model"].each do |limit|
+      assert_includes said, limit, "the guide does not say this limit of ACP: #{limit}"
     end
   end
 

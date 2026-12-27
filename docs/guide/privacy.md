@@ -2,17 +2,52 @@
 
 ## What runs without asking
 
-tlruby runs tools **without asking**. A command the model chooses runs with your
-rights and your environment. A file it writes is written at once. There is no
-sandbox. A text the model reads, such as a web page or a file of a project you
-do not know, can steer what it does.
+tlruby runs what its rules know is safe **without asking**: reading, listing and
+searching, a new file in the project folder outside hidden folders, and a few
+commands that change nothing. Every other change or command is shown with its
+final arguments and the reason, and you answer "Once", "This session", "Always"
+or "No", which is selected first. "Always" is kept in `permissions.json` in your
+profile, as a hash of that exact call in that folder. A change of tlruby's own
+settings, permissions or credentials by the model is always refused. Without a
+screen, a call that needs permission is refused. `--no-approve` ignores the
+project's settings; it does not skip these questions.
+
+A text the model reads, such as a web page or a file of a project you do not
+know, can steer what it does, so read what you allow.
+
+## The sandbox
+
+Commands of the model can write only inside the project folder where Linux
+(Landlock) or macOS (`sandbox-exec`) enforces it. When a command is stopped, you
+may allow that one command to run once more without the sandbox; what it
+already did may happen twice. tlruby never does that by itself, and allows it
+for that one time only. Where the system cannot enforce the sandbox, every
+command asks first. `"sandbox": false` in your `settings.json` turns it off; a
+project cannot.
+
+The sandbox only limits writing to files, and it is not a guarantee of safety:
+
+- It does not limit what commands read or their use of the network.
+- It does not stop changes of a file's mode, owner or times.
+- A hard link in the project folder to a file outside it can be written through.
+- It does not cover plugins or your own `!` commands.
+
+## The judge
+
+With `"judgeModel": "provider/model"` in your `settings.json`, that model is
+asked about a call the rules do not clear. It gets the call with the keys tlruby
+knows masked, no tools and no history. Only a confident "safe" runs the call;
+anything else asks you. You see the verdict, its reason and its cost. It also
+judges a message you type while a command runs, to stop or redirect that
+command. Without `judgeModel`, nothing is judged.
 
 ## What leaves your machine
 
 Each request sends the conversation to the provider you chose: the system prompt
 with your instruction files, your messages, and what the tools read and printed.
-Commands the model runs can use the network. `--offline` stops tlruby's other
-network use, not that of commands.
+With `judgeModel`, its provider gets the judged calls and messages. Commands the
+model runs can use the network. `--offline` stops tlruby's other network use,
+not that of commands.
 
 ## What is kept on your machine
 

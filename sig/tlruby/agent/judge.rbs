@@ -1,0 +1,62 @@
+module TLRuby
+  module Agent
+    # Asks the model the user chose about what the rules cannot decide. It is
+    # given no tools and no history, and whatever it cannot say for certain is
+    # answered with the cautious verdict.
+    class Judge
+      ACTIONS: Array[String]
+      STEERING: Array[String]
+      CONFIDENCE: Float
+      SECONDS: Integer
+      POLL: Float
+      INPUT_CHARACTERS: Integer
+      REASON_CHARACTERS: Integer
+      MAX_TOKENS: Integer
+      INSTRUCTIONS: String
+      MEANINGS: Hash[Array[String], String]
+
+      class Decision
+        attr_reader verdict: String
+        attr_reader reason: String
+        # The whole line that was said of it: model, verdict, reason and cost.
+        attr_reader description: String
+
+        def initialize: (verdict: String, reason: String, ?description: String) -> void
+      end
+
+      # Why there is no verdict to go by.
+      class Unsure < StandardError
+      end
+
+      @config: Config
+      @kernel: Kernel
+      @session: Session::Store
+      @model: String
+      @notice: ^(String) -> void
+      @seconds: Numeric
+      @meter: (^(LLM::Usage usage) -> void)?
+      @closed: (^() -> String?)?
+
+      def initialize: (config: Config, kernel: Kernel, session: Session::Store, model: String,
+                       notice: ^(String) -> void, ?seconds: Numeric) -> void
+      # Tells +meter+ the usage of every judgment paid for while the block runs,
+      # and pays for none while +closed+ gives a reason against it.
+      def metered: [T] (^(LLM::Usage usage) -> void meter, ^() -> String? closed) { () -> T } -> T
+      def action: (LLM::ToolCall call, ?signal: Tools::_Signal?) -> Decision
+      def steering: (String text, ?signal: Tools::_Signal?) -> Decision
+
+      private
+
+      def decide: (Array[String] verdicts, String fallback, Hash[String, LLM::json] data, Tools::_Signal? signal) -> Decision
+      def reach: () -> [Models::Model?, Loop::_Client, String, String]
+      def request_for: (Array[String] verdicts, Hash[String, LLM::json] data, String id, Models::Model? spec, Tools::_Signal? signal) -> LLM::Request
+      def masked: (LLM::json value) -> LLM::json
+      def ask: (Loop::_Client client, LLM::Request request, Tools::_Signal? signal) { (LLM::AssistantMessage partial) -> void } -> LLM::AssistantMessage
+      def record: (LLM::Request request, LLM::AssistantMessage reply, String provider, String id) -> LLM::Usage?
+      def read: (LLM::AssistantMessage reply, Array[String] verdicts, String fallback) -> Decision
+      def shown: (String text) -> String
+      def tell: (Decision decision, LLM::Usage? usage) -> Decision
+      def cost: (LLM::Usage? usage) -> String
+    end
+  end
+end

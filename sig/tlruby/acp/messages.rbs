@@ -8,7 +8,11 @@ module TLRuby
       CAPABILITIES: payload
       KINDS: Hash[String, String]
       PERMISSION_OPTIONS: Array[Hash[Symbol, String]]
+      CONFIRM_OPTIONS: Array[Hash[Symbol, String]]
+      ONCE_OPTIONS: Array[Hash[Symbol, String]]
+      ANSWERS: Hash[String, :once | :session | :always]
       TITLE_LENGTH: Integer
+      UNSEEN: Regexp
 
       def self.initialize_result: (LLM::json params) -> payload
       def self.notices?: (LLM::json params) -> bool
@@ -23,8 +27,10 @@ module TLRuby
       def self.tool_call: (String id, String name, LLM::json arguments, String cwd) -> payload
       def self.tool_update: (String id, String status, ?Array[LLM::json]? content) -> payload
       def self.tool_content: (Tools::Result result) -> Array[LLM::json]
-      def self.permission: (String session_id, String tool_call_id, String question, LLM::ToolCall call) -> payload
-      def self.refusal: (LLM::json | :cancelled answer) -> String?
+      def self.permission: (String session_id, String tool_call_id, String question, LLM::ToolCall call, ?Array[Hash[Symbol, String]] options) -> payload
+      def self.shown: (String question, String name, Hash[String, LLM::json] arguments) -> String
+      def self.chosen: (LLM::json | :cancelled | :expired answer, Array[Hash[Symbol, String]] offered) -> (:once | :session | :always | :deny)
+      def self.refusal: (LLM::json | :cancelled | :expired answer) -> String?
       def self.outcome_refusal: (LLM::json result) -> String?
       def self.option_refusal: (LLM::json option) -> String?
       def self.object: (LLM::json params) -> Hash[String | Symbol, LLM::json]

@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "fileutils"
+require "json"
 require "tmpdir"
 require "support/fake_llm"
 require "support/images"
@@ -14,6 +15,13 @@ module TUISession
   include Timing
 
   MODEL = "claude-opus-5-5"
+  # Longer than the quiet a permission question asks for before it takes a key.
+  QUIET_PASSED = 0.7
+  # Rows enough for the window to show any question whole.
+  READING_ROWS = 400
+  REASON = "Reason: this call can change something that the rules do not clear."
+  SCOPE = "Scope: exactly this call; a longer grant covers no other arguments."
+  CHOICES = ["Once", "This session", "Always", "No"].freeze
 
   # A terminal here, with no clipboard program in reach unless one is added.
   # macOS has its own in /usr/bin, so there the path is Ruby's folder and /bin.
@@ -54,6 +62,8 @@ module TUISession
       FakeLLM.run(*(replies.empty? ? [says("ok")] : replies)) do |url, server|
         settings = { "TERM" => "xterm-256color", "VISUAL" => nil, "EDITOR" => nil }.merge(env)
         environment = FakeLLM.environment(url, own, settings, first_run: first_run)
+        # A bash question names the folder its command runs in.
+        @asked_folder = project
         PTYScreen.run([command, "--thinking", "high", *args], env: environment, chdir: project, **terminal) do |screen|
           yield screen, server, project
         end
@@ -154,6 +164,197 @@ module TUISession
   rescue Errno::ESRCH, Errno::EPERM
     false
   end
+
+  # Allows once the call +operation+, as a user would: the command of a bash
+  # call, or a call as +calls+ takes it, [id, tool, arguments]. The question has
+  # to show exactly that call, for the ordinary reason, its program and the
+  # folder of the session, and the keys go in only once the quiet period of the
+  # window is over. A question longer than its window is read whole on a taller
+  # screen, which gets its own size back before any key. It answers that one
+  # question; any other stays unanswered.
+  def allow_once(screen, operation)
+    screen.wait_until("no permission question for #{operation.inspect}") { marked_choice(screen) == "No" }
+    reading_whole(screen) { assert_asks_for(screen, operation, folder: @asked_folder || flunk("no folder to expect")) }
+    asked = asked_rows(screen)
+    sleep Patience.patient(QUIET_PASSED)
+    3.times do
+      before = marked_choice(screen)
+      break if before == "Once"
+
+      screen.type("\e[A")
+      screen.wait_until("the choice never moved") { marked_choice(screen) && marked_choice(screen) != before }
+    end
+    assert_equal "Once", marked_choice(screen), "the choice is not on Once:\n#{screen.text}"
+    assert_equal asked, asked_rows(screen), "the window changed before it was answered:\n#{screen.text}"
+    screen.key(:enter)
+    screen.wait_gone("Approve this call?")
+  end
+
+  # Yields while the whole question is on the screen. Where the window shows
+  # only a part, the terminal gets more rows and the same columns, so that no
+  # line wraps differently, and then its size again with the same window.
+  def reading_whole(screen)
+    return yield unless clipped?(screen)
+
+    cols, rows = terminal_size(screen)
+    before = window_rows(screen)
+    begin
+      screen.resize(cols, READING_ROWS)
+      screen.wait_until("the question never showed whole") { window_rows(screen) && !clipped?(screen) }
+      yield
+    ensure
+      screen.resize(cols, rows)
+      screen.wait_until("the question did not come back as it was") { window_rows(screen) == before }
+    end
+  end
+
+  # The rows of the whole window of the question, without what shows beside
+  # it, or nil when no whole window is drawn, or more than one title of it: a
+  # quoted window is not told apart from the real one.
+  def window_rows(screen)
+    rows = screen.lines.map { |row| columns(row) }
+    tops = rows.each_index.select { |at| rows[at].join.include?("╭─ Approve this call?") }
+    return unless tops.size == 1
+
+    top = tops.first
+    left = rows[top].each_index.find { |at| rows[top].drop(at).join.start_with?("╭─ Approve this call?") }
+    width = rows[top].drop(left).index("╮") or return
+    bottom = rows.drop(top).index { |row| row[left] == "╰" } or return
+    rows[top, bottom + 1].map { |row| row[left, width + 1].join }
+  end
+
+  # The rows of the window above the rule that stands over its choices.
+  def asked_rows(screen) = window_rows(screen)&.drop(1)&.take_while { |row| !row.start_with?("├") }
+
+  # The rows of the window under its one rule, where its choices and keys stand,
+  # without the borders. None where there is no one window with one rule, so that
+  # what the call or the transcript says is never read as a choice.
+  def choice_rows(screen)
+    rows = window_rows(screen) or return []
+    rules = rows.each_index.select { |at| rows[at].start_with?("├") }
+    return [] unless rules.size == 1
+
+    rows[(rules.first + 1)...-1].map { |row| row[1...-1].strip }
+  end
+
+  # The choices the window offers.
+  def offered_choices(screen) = choice_rows(screen).filter_map { |row| choice_named(row.delete_prefix("→").lstrip) }
+
+  # The choice its one marked row names, or nil when none or several are marked.
+  def marked_choice(screen)
+    marked = choice_rows(screen).grep(/\A→ /)
+    choice_named(marked.first.delete_prefix("→ ")) if marked.size == 1
+  end
+
+  def choice_named(row) = CHOICES.find { |choice| row == choice || row.start_with?("#{choice}  ") }
+
+  # Whether the window of the question holds rows it does not show.
+  def clipped?(screen) = window_rows(screen)&.any? { |row| row.match?(/ [↑↓] more [╮┤]/) }
+
+  # A PTY screen tells its size only through its grid.
+  def terminal_size(screen)
+    return screen.size if screen.respond_to?(:size)
+
+    grid = screen.instance_variable_get(:@grid)
+    [grid.cols, grid.rows]
+  end
+
+  # The question on the screen asks about +operation+, as +allow_once+ takes it,
+  # and shows the whole of it, space for space. Only the inside of its window is
+  # read: the screen behind it shows beside it. Where a row is wrapped, one space
+  # may stand unseen; a call that would hide more there, or at the end of a line,
+  # does not pass. With +folder+, what stands above the call has to be the reason,
+  # the program of a bash call, that folder and the scope, and nothing else.
+  def assert_asks_for(screen, operation, folder: nil)
+    _, tool, arguments = operation.is_a?(String) ? [nil, "bash", { command: operation }] : operation
+    given = arguments.map { |name, value| "#{name}: #{value.is_a?(String) ? value : JSON.generate(value)}" }
+    given << exact_line(arguments) if tool == "bash"
+    shown, wide = question_rows(screen)
+    reason = wrapped(REASON, wide)
+    from = shown.each_cons(reason.size).find_index(reason)
+    assert from, "the question gives another reason:\n#{screen.text}"
+    gap = shown.drop(from).index("")
+    # The call stands between the line after the end of the scope and the line
+    # above the choices, so a longer or another call does not pass for this one.
+    assert gap && shown.take(from + gap).join(" ").end_with?("other arguments."), "no call shown:\n#{screen.text}"
+    if folder
+      above = lines_above_call(tool, arguments, folder).flat_map { |line| wrapped(line, wide) }
+      assert_equal above, shown[from, gap], "the question names another program or folder:\n#{screen.text}"
+    end
+    expected = [tool, *given].join("\n").split("\n", -1).flat_map { |line| wrapped(line, wide) }
+    assert_equal expected, shown.drop(from + gap + 1), "the question asks about another call:\n#{screen.text}"
+  end
+
+  # The line that writes the command of a bash call with no space left in it.
+  def exact_line(arguments)
+    command = arguments.transform_keys(&:to_s).fetch("command")
+    "Exact command: #{JSON.generate(command).gsub(" ") { "\\u0020" }}"
+  end
+
+  # The lines a question for +tool+ starts with when the session is in +folder+.
+  def lines_above_call(tool, arguments, folder)
+    program = []
+    if tool == "bash"
+      command = arguments.transform_keys(&:to_s).fetch("command")
+      program = ["Program: \"/bin/bash\"", "Argument: \"-c\"", "Argument: #{JSON.generate(command)}",
+                 "Executable file: #{File.realpath("/bin/bash")}"]
+    end
+    [REASON, *program, "Working folder: #{File.realpath(folder)}", SCOPE]
+  end
+
+  # The rows of the question above its choices, without the margin and the
+  # padding, and the columns their text is wrapped to. The window has to show
+  # all of them and the four choices of an ordinary question.
+  def question_rows(screen)
+    rows = screen.lines.map { |row| columns(row) }
+    assert window_rows(screen), "no one permission question:\n#{screen.text}"
+    top = rows.index { |row| row.join.include?("╭─ Approve this call?") }
+    left = rows[top].each_index.find { |at| rows[top].drop(at).join.start_with?("╭─ Approve this call?") }
+    right = left + rows[top].drop(left).index("╮")
+    body = rows.drop(top + 1).take_while { |row| row[left] == "│" }
+    rule = rows[top + 1 + body.size]
+    assert rule && rule[left] == "├" && !clipped?(screen), "the call is not all shown:\n#{screen.text}"
+    assert_choices(rows.drop(top + body.size + 2), left, right, screen)
+    [body.map { |row| row[(left + 1)...right].join.delete_prefix(" ").sub(/ +\z/, "") }, right - left - 3]
+  end
+
+  def assert_choices(below, left, right, screen)
+    offered = below.take_while { |row| row[left] == "│" }
+                   .map { |row| row[(left + 1)...right].join.sub("→", " ").strip }
+    named = offered.filter_map { |row| choice_named(row) }
+    assert_equal CHOICES, named, "the question offers other choices:\n#{screen.text}"
+  end
+
+  # +row+ as one entry a column: a wide character is followed by an empty one.
+  def columns(row)
+    row.grapheme_clusters.flat_map { |cluster| [cluster, *[""] * [Ratatui::Span.raw(cluster).width - 1, 0].max] }
+  end
+
+  # The rows that +line+ has to take in +wide+ columns: each as long as fits,
+  # broken after a space where one is there. A space that does not fit its row
+  # takes the first column of the next one, where it is not shown.
+  def wrapped(line, wide)
+    rest = line.grapheme_clusters
+    rows = []
+    loop do
+      used = 0
+      fits = rest.take_while { |cluster| (used += Ratatui::Span.raw(cluster).width) <= wide }.size
+      break if fits == rest.size
+
+      space = rest[fits] != " " && rest.take(fits).rindex(" ")
+      row = rest.shift(space ? space + 1 : [fits, 1].max).join
+      hidden = row[/ *\z/].size + rest.take_while { |cluster| cluster == " " }.size
+      flunk "a wrapped row would hide spaces of #{line.inspect}" if hidden > 1
+
+      rows << shown_row(row, rows)
+    end
+    flunk "the end of #{line.inspect} would hide a space" if rest.last == " "
+
+    rows << shown_row(rest.join, rows)
+  end
+
+  # What shows of +row+ below the rows +above+ it.
+  def shown_row(row, above) = (above.empty? ? row : row.sub(/\A +/, "")).sub(/ +\z/, "")
 
   # The process id a command of the model wrote to +path+.
   def command_started(path)

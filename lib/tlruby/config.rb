@@ -182,14 +182,14 @@ module TLRuby
     SKILL_KEYS = [SkillSettings::PATHS, SkillSettings::CLAUDE, SkillSettings::OVERRIDES].freeze
     KEY_VARIABLES = { "anthropic" => "ANTHROPIC_API_KEY", "openai" => "OPENAI_API_KEY" }.freeze
     URL_VARIABLES = { "anthropic" => "ANTHROPIC_BASE_URL", "openai" => "OPENAI_BASE_URL" }.freeze
-    TOOLS = %w[read bash edit write grep find ls todo].freeze
-    DEFAULT_TOOLS = %w[read bash edit write todo].freeze
+    TOOLS = %w[read bash edit write grep find ls todo ask].freeze
+    DEFAULT_TOOLS = %w[read bash edit write todo ask].freeze
     CHANGING_TOOLS = %w[bash edit write].freeze
     THINKING_LEVELS = %w[off minimal low medium high xhigh max].freeze
     # Settings that say where requests go, which key they carry, what is run or
     # where files are written.
     NOT_FOR_A_PROJECT = %w[providers apiKey baseUrl headers api authHeader shellPath shellCommandPrefix
-                           npmCommand httpProxy hooks sessionDir disableAllHooks theme].freeze
+                           npmCommand httpProxy hooks sessionDir disableAllHooks theme judgeModel sandbox].freeze
     # What the catalog does not take of a provider yet, beside what it names
     # itself.
     NOT_YET = %w[headers authHeader].freeze
@@ -233,6 +233,10 @@ module TLRuby
     # @dynamic default_provider, default_model, default_thinking, user_thinking, default_tools, session_dir
     # @dynamic retry, limits, motion, mouse, join_pasted_lines, notices, context_files, catalog, folder
     # @dynamic skill_settings, project_skill_settings, compaction, todo, disable_all_hooks
+    # The model that judges undecided actions, and whether model commands are
+    # confined; both the user's own to say.
+    # @dynamic judge_model, sandbox
+    attr_reader :judge_model, :sandbox
     attr_reader :default_provider, :default_model, :default_thinking, :user_thinking, :default_tools,
                 :session_dir, :retry, :limits, :motion, :mouse, :join_pasted_lines, :notices, :context_files, :catalog,
                 :folder, :skill_settings, :project_skill_settings
@@ -269,6 +273,7 @@ module TLRuby
       @join_pasted_lines = true
       @terminal_title = @terminal_progress = true
       @disable_all_hooks = false
+      @sandbox = true
       @context_files = SystemPrompt::Instructions::Settings.new
       @catalog = Models::Catalog.new(file: shown("models.json"))
       @skill_settings = SkillSettings.new
@@ -424,6 +429,16 @@ module TLRuby
       # Passing over a wrong value would run the hooks it meant to stop.
       source.invalid("disableAllHooks must be true or false") unless [nil, true, false].include?(off)
       settings["disableAllHooks"] = off unless off.nil?
+      confined = found["sandbox"]
+      # Passing over a wrong value would leave the user unsure whether they are
+      # confined.
+      source.invalid("sandbox must be true or false") unless [nil, true, false].include?(confined)
+      settings["sandbox"] = confined unless confined.nil?
+      judge = found["judgeModel"]
+      unless judge.nil? || (judge.is_a?(String) && judge.match?(%r{\A[^/\s]+/\S+\z}))
+        source.invalid('judgeModel must be "provider/model"')
+      end
+      settings["judgeModel"] = judge if judge
       context = found["contextFiles"]
       problem = SystemPrompt::Instructions::Settings.problem(context)
       source.invalid(problem) if problem
@@ -568,6 +583,10 @@ module TLRuby
       @terminal_progress = terminal.fetch("showTerminalProgress", true)
       # The user's alone: a project could otherwise take away a guard of theirs.
       @disable_all_hooks = mine.fetch("disableAllHooks", false)
+      # The user's alone: a project could otherwise choose who judges its own
+      # actions or unconfine them.
+      @judge_model = mine["judgeModel"]
+      @sandbox = mine.fetch("sandbox", true)
       folder = mine["sessionDir"]
       @session_dir = File.expand_path(folder.sub(%r{\A~(?=/|\z)}) { @home }, @cwd) if folder
       merge_context_files(mine["contextFiles"], theirs["contextFiles"], path)

@@ -35,8 +35,9 @@ module TLRuby
       @names: Array[String]
       @asker: Tools::_Asker?
       @reporter: Reporter?
+      @policy: Tools::Policy?
 
-      def initialize: (Array[String] names, ?asker: Tools::_Asker?, ?reporter: Reporter?) -> void
+      def initialize: (Array[String] names, ?asker: Tools::_Asker?, ?reporter: Reporter?, ?policy: Tools::Policy?) -> void
       def name: () -> String
       def apply: (TLRuby::Plugin::Context context) -> void
     end
@@ -102,7 +103,8 @@ module TLRuby
                    ?retries: LLM::Retry::Settings?, ?plugins: Array[TLRuby::Plugin::_Plugin]) -> Integer
     def self.boot: (LLM::Anthropic::_Env env, warnings: Kernel::_Warnings, ?tools: Array[String],
                     ?provider: String, ?cwd: String, ?asker: Tools::_Asker?, ?images: bool,
-                    ?reporter: Reporter?) -> Kernel
+                    ?reporter: Reporter?, ?policy: (^(Kernel kernel) -> Tools::Policy)?,
+                    ?responder: Tools::Ask::responder?) -> Kernel
     def self.text: (String bytes) -> String
 
     private

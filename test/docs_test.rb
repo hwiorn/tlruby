@@ -187,6 +187,45 @@ class DocsTest < Minitest::Test
     end
   end
 
+  def test_no_page_says_that_tools_run_without_asking_or_without_a_sandbox
+    all_of_them = /tools(?: still)? run\s+\**without asking|There is \**no sandbox|only by a\s+plugin/i
+
+    PAGES.each { |name| refute_match all_of_them, page(name).gsub(/\s+/, " "), name }
+  end
+
+  def test_the_screen_page_says_how_the_general_approval_window_is_answered
+    screen = page("docs/guide/screen.md").gsub(/\s+/, " ")
+
+    ['"Once"', '"This session"', '"Always"', '"No"'].each { assert_includes screen, _1 }
+    assert_match(/starts at "?No\b|"No",? which is selected first/, screen)
+    assert_match(/only "Once" (?:or|and) "No"/, screen)
+  end
+
+  def test_the_readme_and_the_editor_page_say_when_tlruby_asks
+    ["README.md", "docs/guide/editor-integration.md"].each do |name|
+      text = page(name).gsub(/\s+/, " ")
+      ['"Once"', '"This session"', '"Always"', '"No"', "privacy.md"].each { assert_includes text, _1, name }
+    end
+    assert_includes page("docs/guide/editor-integration.md").gsub(/\s+/, " "), "the model cannot ask you a question"
+  end
+
+  def test_the_guide_says_how_a_permission_question_is_answered
+    usage = page("docs/guide/usage.md").gsub(/\s+/, " ")
+
+    assert_includes usage, "answers only after half a second without typing"
+    assert_includes usage, "Esc answers \"No\""
+    assert_includes usage, "`!` commands are yours: tlruby does not ask about them"
+    assert_includes page("docs/guide/settings.md"), "| `<profile>/permissions.json` |"
+  end
+
+  def test_the_privacy_page_says_what_the_sandbox_does_not_prevent
+    privacy = page("docs/guide/privacy.md").gsub(/\s+/, " ")
+
+    ["never does that by itself", "hard link", "mode, owner or times", "not a guarantee"].each do |words|
+      assert_includes privacy, words
+    end
+  end
+
   def test_no_page_marks_something_as_not_there_yet
     assert_operator PAGES.size, :>, 1, "there is no user guide"
     PAGES.each { refute_match(/NOT YET|TODO:|TBD/, self.class.page(_1), _1) }

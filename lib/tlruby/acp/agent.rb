@@ -82,6 +82,9 @@ module TLRuby
     # One session of the client's: its folder, its session file, its plugins and
     # the prompt that runs.
     class Conversation
+      # How long an approval request waits for the person at the client.
+      APPROVAL_SECONDS = 600
+
       # The settings, the instructions and the keys are those of +cwd+, the
       # session's folder, never the folder tlruby was started in. What is wrong
       # with them raises here and is the error of session/new.
@@ -234,8 +237,11 @@ module TLRuby
 
       def boot(choice, provider, link, plugins)
         asker = ->(question, call) { ask(question, call) }
+        notice = ->(text) { tell("Judge", text) }
+        confirm = ->(reason, call, once_only) { confirm(reason, call, once_only) }
+        policy = ->(made) { choice.policy(made, session: @store, notice: notice, confirm: confirm) }
         kernel = CLI.boot(choice.environment(provider, link), warnings: @log, tools: choice.tools, provider: provider,
-                                                              cwd: @cwd, asker: asker,
+                                                              cwd: @cwd, asker: asker, policy: policy,
                                                               images: @spec&.images? != false, reporter: @reporter)
         @watch = Watch.new(@cwd) { |call| send_update(Messages.tool_update(tool_id(call.id), "in_progress")) }
         [Session::Plugin.new(@store, warnings: @log), Tools::Todo::Plugin.new, *plugins, @watch].each do |plugin|
@@ -301,6 +307,7 @@ module TLRuby
       end
 
       def run(content, cancel)
+        @started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
         introduce
         warn_client
         return finished("end_turn", "the prompt is empty") if content.all? { |block| block.text.strip.empty? }
@@ -481,33 +488,43 @@ module TLRuby
         cancel = @cancel
         return "Not run: #{Messages.refusal(:cancelled)}." if cancel.nil? || cancel.aborted?
 
-        refusal = Messages.refusal(approval(question, call, cancel))
+        shown = "#{question}\nWorking folder: #{@cwd}\nScope: this one call"
+        refusal = Messages.refusal(approval(shown, call, cancel))
         return "Not run: #{refusal}." if refusal
 
         true
       end
 
-      # The client's answer to an approval request, or :cancelled.
-      def approval(question, call, cancel)
-        request, answers = @connection.request("session/request_permission",
-                                               Messages.permission(id, tool_id(call.id), question, call))
-        forget = cancel.on_abort { answers << :cancelled }
-        begin
-          answers.pop
-        ensure
-          forget.call
-          @connection.forget(request)
-        end
+      # The policy's question about a final action. A turn that was cancelled
+      # permits nothing, whatever the client answers.
+      def confirm(reason, call, once_only)
+        cancel = @cancel
+        return :deny if cancel.nil? || cancel.aborted?
+
+        options = once_only ? Messages::ONCE_OPTIONS : Messages::CONFIRM_OPTIONS
+        answer = approval(reason, call, cancel, options)
+        cancel.aborted? ? :deny : Messages.chosen(answer, options)
       end
 
-      # The first run says once that tools run without asking. It is said with
+      # The client's answer to an approval request, :cancelled, or :expired when
+      # none came in APPROVAL_SECONDS or in what is left of the run's time.
+      def approval(question, call, cancel, options = Messages::PERMISSION_OPTIONS)
+        limit = @limits.seconds
+        # The Float comes first, so that what is left is a Float too.
+        left = @started - Process.clock_gettime(Process::CLOCK_MONOTONIC) + limit if limit
+        @connection.request("session/request_permission",
+                            Messages.permission(id, tool_id(call.id), question, call, options),
+                            cancel: cancel, seconds: left && left < APPROVAL_SECONDS ? left : APPROVAL_SECONDS)
+      end
+
+      # The first run says once how tools are permitted. It is said with
       # the first prompt, when the client knows the session.
       def introduce
         first = @first_run or return
         @first_run = nil
         return unless first.due?
 
-        title = "Tools run without asking"
+        title = "How tools are permitted"
         tell(title, CLI::FirstRun::NOTICE)
         failed = first.record
         tell(title, failed) if failed

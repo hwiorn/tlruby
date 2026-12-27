@@ -2,6 +2,7 @@
 
 require "test_helper"
 require "rbconfig"
+require "support/approved_operations"
 require "support/fake_llm"
 require "support/pty_screen"
 
@@ -9,6 +10,8 @@ require "support/pty_screen"
 # nothing of the environment these tests run in. exe/tlruby is what the gem
 # installs.
 class LauncherTest < Minitest::Test
+  include ApprovedOperations
+
   LAUNCHER = File.join(ProjectCopy::ROOT, "bin/tlruby")
   EXE = File.join(ProjectCopy::ROOT, "exe/tlruby")
   # A user's shell: no Bundler, no RubyGems setting and no RUBYLIB, and of
@@ -89,6 +92,7 @@ class LauncherTest < Minitest::Test
     FakeLLM.run(call, FakeLLM.reply(FakeLLM.text_events("seen"))) do |url, server|
       # What the user set of their own stays.
       env = environment(url, "BUNDLE_GEMFILE" => File.join(@project, "Gemfile"), "RUBYLIB" => @home)
+      approve_operation(@home, @project, "bash", { command: "env" })
       _, err, status = run_as_the_user(env, LAUNCHER, "-p", "show")
 
       assert_equal 0, status, err

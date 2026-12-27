@@ -1,0 +1,21 @@
+module Kernel
+  # Core RBS leaves out the [path, argv0] form. It runs +path+ without a shell
+  # even when no argument follows, which a lone String would not.
+  def self?.exec: ([String, String] command, *String args) -> bot
+                | ...
+end
+
+module TLRuby
+  module Tools
+    module SandboxLauncher
+      PRCTL: Hash[String, Integer]
+      WRITES: Integer
+      FILE_WRITES: Integer
+
+      def self.address: (String bytes) -> Integer
+      def self.run: (Array[String] arguments) -> void
+      def self.confine: (String root) -> void
+      def self.allow: (Integer ruleset, String path, Integer access) -> void
+    end
+  end
+end

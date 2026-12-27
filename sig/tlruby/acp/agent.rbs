@@ -32,6 +32,8 @@ module TLRuby
       @connection: Connection
       @log: Kernel::_Warnings
       @notices: bool
+      APPROVAL_SECONDS: Integer
+      @started: Float
       @limits: TLRuby::Agent::Limits
       @retries: LLM::Retry
       @tool_ids: Hash[String, String]
@@ -101,7 +103,8 @@ module TLRuby
       def tool_progress: (TLRuby::Agent::Event event) -> void
       def tool_ended: (TLRuby::Agent::Event event) -> void
       def ask: (String question, LLM::ToolCall call) -> (bool | String)
-      def approval: (String question, LLM::ToolCall call, TLRuby::Agent::Cancel cancel) -> (LLM::json | :cancelled)
+      def confirm: (String reason, LLM::ToolCall call, bool once_only) -> (:once | :session | :always | :deny)
+      def approval: (String question, LLM::ToolCall call, TLRuby::Agent::Cancel cancel, ?Array[Hash[Symbol, String]] options) -> (LLM::json | :cancelled | :expired)
       def introduce: () -> void
       def warn_client: () -> void
       def tell: (String title, String description) -> void

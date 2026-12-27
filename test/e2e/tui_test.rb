@@ -4,6 +4,7 @@ require "test_helper"
 require "tlruby"
 require "tlruby/session/store"
 require "tlruby/tui/escape"
+require "support/approved_operations"
 require "support/saved_sessions"
 require "support/system_motion"
 require "support/terminal_env"
@@ -16,6 +17,7 @@ class TUIEndToEndTest < Minitest::Test
   include TUISession
   include SavedSessions
   include TerminalEnv
+  include ApprovedOperations
 
   SAVED = "0199cccc-3333-7000-8000-000000000003"
   OTHER = "0188bbbb-2222-7000-8000-000000000002"
@@ -118,6 +120,7 @@ class TUIEndToEndTest < Minitest::Test
       with_screen(calls(command)) do |screen, _server, project|
         ready(screen)
         ask(screen, "wait")
+        allow_once(screen, command.last.fetch(:command))
         group = command_started(File.join(project, "pid"))
         Process.kill(signal, screen.command_pid)
 
@@ -173,9 +176,11 @@ class TUIEndToEndTest < Minitest::Test
   end
 
   def test_a_command_of_the_screen_can_neither_write_to_nor_read_from_the_terminal
-    with_screen(calls(["c1", "bash", { command: ON_THE_TERMINAL }]), says("kept out")) do |screen, server|
+    # Tall enough for the permission question to show the whole command.
+    with_screen(calls(["c1", "bash", { command: ON_THE_TERMINAL }]), says("kept out"), rows: 40) do |screen, server|
       ready(screen)
       ask(screen, "try the terminal")
+      allow_once(screen, ON_THE_TERMINAL)
       answered(screen, "kept out")
 
       assert_kept_from_the_terminal(screen, server)
@@ -185,11 +190,17 @@ class TUIEndToEndTest < Minitest::Test
 
   def test_a_command_of_print_mode_can_neither_write_to_nor_read_from_the_terminal
     replies = [calls(["c1", "bash", { command: ON_THE_TERMINAL }]), says("kept out")]
-    with_screen(*replies, args: ["-p", "try the terminal"]) do |screen, server|
-      screen.wait_for("DONE", "print mode never ended")
+    ScreenFolder.make do |base|
+      home, project = %w[home project].map { |name| File.join(base, name) }
+      FileUtils.mkdir_p([home, project])
+      # Print mode cannot ask, so this one command is allowed beforehand.
+      approve_operation(home, project, "bash", { command: ON_THE_TERMINAL })
+      with_screen(*replies, args: ["-p", "try the terminal"], home: home, project: project) do |screen, server|
+        screen.wait_for("DONE", "print mode never ended")
 
-      assert_includes screen.text, "kept out"
-      assert_kept_from_the_terminal(screen, server)
+        assert_includes screen.text, "kept out"
+        assert_kept_from_the_terminal(screen, server)
+      end
     end
   end
 
@@ -237,9 +248,11 @@ class TUIEndToEndTest < Minitest::Test
   end
 
   def test_a_cancelled_command_that_ignores_sigterm_does_not_outlive_tlruby
-    with_screen(calls(["c1", "bash", { command: "trap '' TERM; echo $$ > pid; sleep 30" }])) do |screen, _server, project|
+    command = "trap '' TERM; echo $$ > pid; sleep 30"
+    with_screen(calls(["c1", "bash", { command: command }])) do |screen, _server, project|
       ready(screen)
       ask(screen, "wait")
+      allow_once(screen, command)
       group = command_started(File.join(project, "pid"))
       screen.key(:esc)
       screen.wait_for("Operation aborted")
@@ -260,7 +273,8 @@ class TUIEndToEndTest < Minitest::Test
       ready(screen)
       times = Array.new(rounds) do |round|
         ask(screen, "wait #{round}")
-        group = command_started(File.join(project, "pid#{round}"))
+        allow_once(screen, "echo $$ > pid#{round}; sleep 30")
+        group =command_started(File.join(project, "pid#{round}"))
         screen.wait_until("the run never showed") { status_row(screen).include?("esc") }
         timed do
           screen.key(:esc)
@@ -578,6 +592,7 @@ class TUIEndToEndTest < Minitest::Test
   def running(screen)
     ready(screen)
     ask(screen, "wait")
+    allow_once(screen, "sleep 30")
     screen.wait_for("Running bash")
     screen.wait_for(/sleep 30 .*running/)
   end
@@ -666,6 +681,7 @@ class TUIEndToEndTest < Minitest::Test
       with_screen(calls(["c1", "bash", { command: "exit 1" }]), says("it failed"), env: env) do |screen, _server|
         ready(screen)
         ask(screen, "go")
+        allow_once(screen, "exit 1")
         screen.wait_for("Done")
         sleep patient(1.0)
         before = screen.bytes
@@ -723,6 +739,7 @@ class TUIEndToEndTest < Minitest::Test
       with_screen(calls(["c1", "bash", { command: "sleep 1" }]), says("fine"), refusal, env: env) do |screen, _server|
         ready(screen)
         ask(screen, "one")
+        allow_once(screen, "sleep 1")
         screen.wait_for("Running bash")
 
         assert_equal ["▀"] * 5, icon(screen).map(&:first)
@@ -899,6 +916,7 @@ class TUIEndToEndTest < Minitest::Test
     with_screen(slow, says("run-done")) do |screen, server|
       ready(screen)
       ask(screen, "go")
+      allow_once(screen, "sleep 1.5; echo slept")
       screen.wait_for("sleep 1.5", "the tool never started")
       screen.type(CTRL_P)
       screen.wait_for("Switched to claude-opus-5-6")
@@ -2658,6 +2676,7 @@ class TUIEndToEndTest < Minitest::Test
       assert_empty progress(screen)
       ask(screen, "go")
       wait_for_progress(screen, TerminalEnv::WORKING)
+      allow_once(screen, "sleep 0.3")
       answered(screen, "answered")
       wait_for_progress(screen, TerminalEnv::CLEAR)
       ask(screen, "/name blue")
@@ -2882,6 +2901,7 @@ class TUIEndToEndTest < Minitest::Test
         ready(screen)
         screen.wait_for("disableAllHooks is set in your settings", "the start never said the hooks are off")
         ask(screen, "go")
+        allow_once(screen, "rm -r nothing")
         answered(screen, "answer-one")
         ask(screen, "/hooks")
         screen.wait_for("All hooks of plugins are off")

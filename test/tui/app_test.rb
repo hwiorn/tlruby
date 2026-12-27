@@ -4,11 +4,13 @@ require "test_helper"
 require "ratatui"
 require "tlruby"
 require "support/tui_session"
+require "support/approved_operations"
 
 # The full screen of tlruby. All but the frame cost runs the real command in a
 # pseudo terminal against the fake model server.
 class AppTest < Minitest::Test
   include TUISession
+  include ApprovedOperations
 
   SUPPORT = File.expand_path("../support", __dir__)
   EDITOR = File.join(SUPPORT, "tui_editor")
@@ -111,15 +113,16 @@ class AppTest < Minitest::Test
   # ledger: REQ-TUI-1 "모델 출력에 든 터미널 제어 문자"
   def test_control_characters_from_outside_never_reach_the_terminal
     hostile = "\e]52;c;SGVsbG8=\a\e[?1049l\u009b31m"
+    printing = "printf '\\033]52;c;VE9PTA==\\007\\033[?1049lvisible-three\\n'"
     first = [FakeLLM.message_start, *FakeLLM.text_block(0, "visible-one #{hostile}visible-two"),
-             *FakeLLM.tool_block(1, "c1", "bash",
-                                 { command: "printf '\\033]52;c;VE9PTA==\\007\\033[?1049lvisible-three\\n'" }),
+             *FakeLLM.tool_block(1, "c1", "bash", { command: printing }),
              *FakeLLM.tool_block(2, "c2", "read", { path: "evil#{hostile}name" }), *FakeLLM.message_end("tool_use")]
     # The error text carries the control characters themselves.
     refused = FakeLLM.raw("visible-four #{hostile}", status: 400)
     with_screen(FakeLLM.reply(first), refused) do |screen, _server|
       ready(screen)
       ask(screen, "show me")
+      allow_once(screen, printing)
       answered(screen, "visible-four")
 
       ["visible-one", "visible-two", "visible-three", "evil", "name"].each { |part| assert_includes screen.text, part }
@@ -209,14 +212,16 @@ class AppTest < Minitest::Test
   end
 
   def test_thinking_and_tool_calls_are_shown_with_their_state_and_a_part_of_their_output
+    listing = "printf 'row%s\\n' 1 2 3 4 5 6 7 8"
     thought = [FakeLLM.message_start,
                *FakeLLM.block(0, { type: "thinking", thinking: "", signature: "" },
                               { type: "thinking_delta", thinking: "let me count" }),
-               *FakeLLM.tool_block(1, "c1", "bash", { command: "printf 'row%s\\n' 1 2 3 4 5 6 7 8" }),
+               *FakeLLM.tool_block(1, "c1", "bash", { command: listing }),
                *FakeLLM.tool_block(2, "c2", "read", { path: "no-such-file" }), *FakeLLM.message_end("tool_use")]
     with_screen(FakeLLM.reply(thought), says("counted")) do |screen, _server|
       ready(screen)
       ask(screen, "count")
+      allow_once(screen, listing)
       answered(screen, "counted")
 
       shown = screen.lines.map { |line| line.rstrip.delete_suffix("copy").strip }
@@ -469,6 +474,7 @@ class AppTest < Minitest::Test
       screen.type("\e[A")
       chosen(screen, "Yes")
       screen.key(:enter)
+      allow_once(screen, "touch allowed")
       answered(screen, "over")
       assert File.exist?(marker)
     end
@@ -492,6 +498,7 @@ class AppTest < Minitest::Test
       screen.type("\e[A")
       chosen(screen, "Yes")
       screen.key(:enter)
+      allow_once(screen, "touch allowed")
       answered(screen, "over")
 
       assert File.exist?(marker)
@@ -919,23 +926,29 @@ class AppTest < Minitest::Test
 
   # ledger: REQ-TUI-3 "스트리밍과 도구 출력이 동시에 진행"
   def test_typing_stays_quick_while_text_streams_and_a_command_prints
+    command = "for i in $(seq 1 300); do echo out$i; sleep 0.01; done"
     first = [FakeLLM.message_start, *FakeLLM.text_block(0, *Array.new(400) { |number| "piece#{number} " }),
-             *FakeLLM.tool_block(1, "c1", "bash",
-                                 { command: "for i in $(seq 1 300); do echo out$i; sleep 0.01; done" }),
-             *FakeLLM.message_end("tool_use")]
-    with_screen(FakeLLM.reply(first, pause: 0.01), long_answer(100, pause: 0.01)) do |screen, _server|
-      ready(screen)
-      ask(screen, "work")
-      answered(screen, "piece20 ")
-      streaming = keystrokes(screen, "abcdefghij" * 4, every: 0.03)
-      answered(screen, /out\d+/)
-      screen.key(:ctrl_c)
-      screen.wait_until("the input was not cleared") { screen.input_lines == [""] }
-      printing = keystrokes(screen, "klmnopqrst" * 4, every: 0.03)
-      answered(screen, "the-end", within: 20.0)
+             *FakeLLM.tool_block(1, "c1", "bash", { command: command }), *FakeLLM.message_end("tool_use")]
+    replies = [FakeLLM.reply(first, pause: 0.01), long_answer(100, pause: 0.01)]
+    ScreenFolder.make do |base|
+      home, project = %w[home project].map { |name| File.join(base, name) }
+      FileUtils.mkdir_p([home, project])
+      # Granted beforehand: a question would take the keys that are timed.
+      approve_operation(home, project, "bash", { command: command })
+      with_screen(*replies, home: home, project: project) do |screen, _server|
+        ready(screen)
+        ask(screen, "work")
+        answered(screen, "piece20 ")
+        streaming = keystrokes(screen, "abcdefghij" * 4, every: 0.03)
+        answered(screen, /out\d+/)
+        screen.key(:ctrl_c)
+        screen.wait_until("the input was not cleared") { screen.input_lines == [""] }
+        printing = keystrokes(screen, "klmnopqrst" * 4, every: 0.03)
+        answered(screen, "the-end", within: 20.0)
 
-      assert_time(timing("keys while streaming", streaming).p95, :<=, 50.0)
-      assert_time(timing("keys while a command prints", printing).p95, :<=, 50.0)
+        assert_time(timing("keys while streaming", streaming).p95, :<=, 50.0)
+        assert_time(timing("keys while a command prints", printing).p95, :<=, 50.0)
+      end
     end
   end
 

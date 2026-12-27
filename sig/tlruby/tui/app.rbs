@@ -73,7 +73,7 @@ module TLRuby
       @reading: Agent::Cancel?
       @reading_says: String?
       @user: LLM::UserMessage?
-      @question: Popup::Approval?
+      @question: (Popup::Approval | Popup::ModelQuestion)?
       @home: String
       @window: Window?
       @pointer: bool

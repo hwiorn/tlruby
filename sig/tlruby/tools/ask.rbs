@@ -1,0 +1,37 @@
+module TLRuby
+  module Tools
+    class Ask
+      type responder = ^(String question, Array[String] options, bool multiple) -> (String | Array[String] | nil)
+
+      DESCRIPTION: String
+      PARAMETERS: Hash[String, LLM::json]
+      SNIPPET: String
+      GUIDELINES: Array[String]
+
+      @responder: responder?
+      @turn: Thread::Mutex
+
+      class Plugin
+        @responder: responder?
+
+        def initialize: (?responder: responder?) -> void
+        def name: () -> String
+        def apply: (TLRuby::Plugin::Context context) -> void
+      end
+
+      def initialize: (?responder: responder?) -> void
+      def name: () -> String
+      def description: () -> String
+      def parameters: () -> Hash[String, LLM::json]
+      def changed_path: (Hash[String, LLM::json] arguments) -> nil
+      def prepare_arguments: (Hash[String, LLM::json] arguments) -> Hash[String, LLM::json]
+      def execute: (Hash[String, LLM::json] arguments, signal: _Signal?) ?{ (Result partial) -> void } -> Result
+
+      private
+
+      def text?: (LLM::json value) -> bool
+      def check: (_Signal? signal) -> void
+      def reply: (String | Array[String] | nil answer) -> String
+    end
+  end
+end

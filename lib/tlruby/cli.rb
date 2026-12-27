@@ -20,7 +20,7 @@ module TLRuby
     MODEL_NAMES = { "anthropic" => /\Aclaude/, "openai" => /\A(?:gpt-|chatgpt-|o\d)/ }.freeze
     # The tools the model is offered unless another choice is made: Pi's four
     # and the to-do list.
-    DEFAULT_TOOLS = %w[read bash edit write todo].freeze
+    DEFAULT_TOOLS = %w[read bash edit write todo ask].freeze
     # Something wrong with what was asked for, found before anything is sent.
     class Refused < StandardError
     end
@@ -39,10 +39,11 @@ module TLRuby
         def hooks(event) = @context.hooks(event)
       end
 
-      def initialize(names, asker: nil, reporter: nil)
+      def initialize(names, asker: nil, reporter: nil, policy: nil)
         @names = names
         @asker = asker
         @reporter = reporter
+        @policy = policy
       end
 
       def name = "tools"
@@ -50,7 +51,8 @@ module TLRuby
       def apply(context)
         context.service("tools", Tools::Pipeline.new(Registry.new(context, @names), asker: @asker,
                                                                                     reporter: @reporter,
-                                                                                    events: context.events))
+                                                                                    events: context.events,
+                                                                                    policy: @policy))
       end
     end
 
@@ -75,6 +77,7 @@ module TLRuby
         return unless screen
 
         require_relative "tui/app"
+        require_relative "tui/model_question"
         require_relative "cli/live"
         # From here on a warning goes where the screen can show it.
         @err = @notices = TUI::Notices.new(err)
@@ -145,10 +148,15 @@ module TLRuby
         end
 
         asker = ->(question, call) { @app&.ask(question, call) || false } if @notices
+        confirm = ->(reason, call, once) { @app&.confirm_action(reason, call, once) || :deny } if @notices
+        responder = ->(question, options, many) { @app&.ask_model(question, options, many) } if @notices
+        notice = ->(text) { choice.say(text) }
+        policy = ->(made) { choice.policy(made, session: session, notice: notice, confirm: confirm) }
         kernel = CLI.boot(choice.environment(provider, connection), warnings: @err, tools: choice.tools,
                                                                      provider: provider, asker: asker,
                                                                      images: !spec || spec.images?,
-                                                                     reporter: @reporter)
+                                                                     reporter: @reporter, policy: policy,
+                                                                     responder: responder)
         begin
           if config.disable_all_hooks
             kernel.registry.disable_plugin_hooks
@@ -236,7 +244,7 @@ module TLRuby
         ErrorLog::RunMarker.new(@reporter.log).guard { yield }
       end
 
-      # The first run says once that tools run without asking.
+      # The first run says once how tools are permitted.
       def introduce
         require_relative "cli/first_run"
         first = FirstRun.new(@profile.folder)
@@ -493,19 +501,26 @@ module TLRuby
 
     # A kernel with every built-in plugin loaded, +tools+ naming what the model
     # is offered and working in +cwd+. +asker+ answers a plugin's questions
-    # about a call. Loaded here, so `--version` needs none of it.
+    # about a call and +responder+ the model's own; +policy+ makes, of the
+    # kernel, whoever permits the model's calls. Loaded here, so `--version`
+    # needs none of it.
     def self.boot(env, warnings:, tools: DEFAULT_TOOLS, provider: "anthropic", cwd: Dir.pwd, asker: nil,
-                  images: true, reporter: nil)
+                  images: true, reporter: nil, policy: nil, responder: nil)
       require_relative "tools/pipeline"
       # In the order the tools are registered and offered.
-      %w[read bash edit write grep find ls].each { |tool| require_relative "tools/#{tool}" }
+      %w[read bash edit write grep find ls ask].each { |tool| require_relative "tools/#{tool}" }
 
       kernel = Kernel.new(warnings: warnings, reporter: reporter)
       require_relative "llm/plugin"
       kernel.load(LLM::ClientPlugin.new(env, provider: provider, images: images))
-      kernel.load(ChosenTools.new(tools, asker: asker, reporter: reporter))
-      [Tools::Read::Plugin, Tools::Bash::Plugin, Tools::Edit::Plugin, Tools::Write::Plugin,
-       Tools::Grep::Plugin, Tools::Find::Plugin, Tools::Ls::Plugin].each { |plugin| kernel.load(plugin.new(cwd: cwd)) }
+      guard = policy&.call(kernel)
+      kernel.load(ChosenTools.new(tools, asker: asker, reporter: reporter, policy: guard))
+      outside = ->(command) { guard.outside(command) } if guard
+      [Tools::Read::Plugin.new(cwd: cwd),
+       Tools::Bash::Plugin.new(cwd: cwd, sandbox: guard&.sandbox, outside: outside),
+       *[Tools::Edit::Plugin, Tools::Write::Plugin, Tools::Grep::Plugin, Tools::Find::Plugin,
+         Tools::Ls::Plugin].map { |plugin| plugin.new(cwd: cwd) },
+       Tools::Ask::Plugin.new(responder: responder)].each { |plugin| kernel.load(plugin) }
       kernel
     end
 

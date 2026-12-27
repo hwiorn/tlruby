@@ -4,6 +4,7 @@ module TLRuby
     SHORTEST: Integer
     HIDDEN: String
     UNSEEN: Regexp
+    CONTROL: Regexp
     SHARED: KeyMask
 
     # One output, which may give a key in two pieces.
@@ -31,9 +32,11 @@ module TLRuby
     def stream: () -> Stream
     def values: () -> Array[String]
     def excerpt: (String text, Integer size) -> String
+    def conceal: (String text) -> String
 
     private
 
+    def places: (String text, Regexp unseen, Array[String] known) -> Array[[Integer, Integer]]
     def learn: (Array[String] new) -> void
   end
 end

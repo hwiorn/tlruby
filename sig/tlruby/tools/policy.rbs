@@ -1,0 +1,84 @@
+module TLRuby
+  module Tools
+    class Policy
+      type answer = :once | :session | :always | :deny
+
+      class Permit
+        attr_reader path: String?
+        attr_reader real: String?
+        attr_reader fresh: bool
+        attr_reader launch: Bash::Launch?
+
+        def initialize: (path: String?, real: String?, fresh: bool, launch: Bash::Launch?) -> void
+        def with: (?path: String?, ?real: String?, ?fresh: bool, ?launch: Bash::Launch?) -> Permit
+      end
+
+      class Running
+        attr_reader policy: Policy
+        attr_reader call: LLM::ToolCall
+        attr_reader signal: _Signal?
+
+        def initialize: (policy: Policy, call: LLM::ToolCall, signal: _Signal?) -> void
+      end
+
+      class Unsaved < StandardError
+      end
+
+      READ_ONLY: Array[String]
+      WRITERS: Array[String]
+      PLAIN_COMMAND: Regexp
+      OWN_FILES: Array[String]
+      GRANTS: String
+      LINKS: Integer
+      FORBIDDEN: String
+      UNASKED: String
+      UNCONFINED: String
+      DENIED: String
+      ABORTED: String
+      UNREADABLE: String
+      CHANGED: String
+      RUNNING: Symbol
+
+      @cwd: String
+      @folder: String?
+      @session_id: String | ^() -> String
+      @confirm: (^(String, LLM::ToolCall, bool) -> answer)?
+      @session_grants: Hash[[String, String], bool]
+      @asking: Thread::Mutex
+
+      attr_reader judge: Agent::Judge?
+      attr_reader sandbox: Sandbox?
+
+      def initialize: (cwd: String, folder: String?, session_id: String | ^() -> String, ?judge: Agent::Judge?, ?sandbox: Sandbox?, ?confirm: (^(String, LLM::ToolCall, bool) -> answer)?) -> void
+      def permit: (LLM::ToolCall call, String? path, ?signal: _Signal?) -> (Permit | String)
+      def forbidden?: (String? path) -> bool
+      def holds?: (Permit permit) -> bool
+      def with_call: [T] (LLM::ToolCall call, _Signal? signal) { () -> T } -> T
+      def outside: (String command) -> bool
+
+      private
+
+      def real_of: (String? path) -> String?
+      def runs?: (LLM::ToolCall call, String command) -> bool
+      def isolated?: (LLM::ToolCall call) -> bool
+      def plain_command?: (LLM::ToolCall call) -> bool
+      def new_project_file?: (String path, String real) -> bool
+      def resolve: (String path, ?Integer links) -> String
+      def own?: (String real) -> bool
+      def decide: (LLM::ToolCall call, String? real, _Signal? signal, once_only: bool) -> String?
+      def settle: (answer answer, [String, String] grant, _Signal? signal, bool once_only) -> String?
+      def reason: (Agent::Judge::Decision? judged, bool once_only, Bash::Launch? launch) -> String
+      def judgment: (Agent::Judge::Decision judged) -> String
+      def scope: (bool once_only, Bash::Launch? launch) -> String
+      def program: (Bash::Launch launch) -> Array[String]
+      def launch_of: (LLM::ToolCall call) -> Bash::Launch?
+      def grant_key: (LLM::ToolCall call, String? real) -> String
+      def shell_of: (LLM::ToolCall call) -> Array[untyped] # untyped: JSON values that are hashed
+      def ordered: (untyped value) -> untyped # any JSON value of a call's arguments
+      def granted?: (String key) -> bool
+      def grants: (String file) -> Array[String]
+      def save: (String key, _Signal? signal) -> String?
+      def replace: (String file, String text) -> void
+    end
+  end
+end

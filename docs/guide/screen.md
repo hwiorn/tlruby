@@ -32,14 +32,25 @@ Questions before something is deleted, or before a folder is trusted, open in a
 window too. Up and Down choose, Enter takes the choice, and the safe one is
 chosen at first. Nothing is answered by itself, and there is no time limit.
 
-A hook may ask you to approve a call of a tool. The window shows the hook's
-question, the tool and all it was given, and it starts at No. PageUp, PageDown
-and the mouse wheel scroll it, Up and Down choose, Enter takes the choice. Esc
-or Ctrl+C refuses the call, and the run goes on. What you type and paste
-meanwhile goes into the input box, Ctrl+V with a picture too; where a list with a
-search was open, it goes into that search. So that typing cannot answer by
-accident, the window takes Up, Down, Enter, Esc and Ctrl+C only once it has been
-there, with nothing typed, for half a second.
+A call of a tool that the rules do not clear opens a window with the reason, the
+tool and all it was given. It offers "Once", "This session", "Always" and "No",
+and it starts at "No". "Once" runs this call now. "This session" permits the
+same call until you leave, and "Always" saves that permission in
+`permissions.json` in your profile. A command that would run without the
+sandbox, because the system cannot enforce it or because you are asked to run a
+stopped command again outside it, offers only "Once" and "No". Without a screen
+or a client that can answer, the call is refused. See
+[Privacy and security](privacy.md).
+
+A hook may also ask you to approve a call of a tool. Its window shows the hook's
+question, the tool and all it was given, offers Yes and No, and starts at No.
+
+In both windows, PageUp, PageDown and the mouse wheel scroll, Up and Down
+choose, and Enter takes the choice. Esc or Ctrl+C refuses the call, and the run
+goes on. What you type and paste meanwhile goes into the input box, Ctrl+V with
+a picture too; where a list with a search was open, it goes into that search. So
+that typing cannot answer by accident, the window takes Up, Down, Enter, Esc and
+Ctrl+C only once it has been there, with nothing typed, for half a second.
 
 - Up and Down scroll a line, PageUp and PageDown a page, Home and End go to the
   ends. The mouse wheel scrolls too. `↑ more` and `↓ more` say that there is

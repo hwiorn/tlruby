@@ -8,6 +8,7 @@ require_relative "../output_files"
 require_relative "output_accumulator"
 require_relative "pipeline"
 require_relative "process_group"
+require_relative "sandbox"
 require_relative "search"
 require_relative "truncate"
 
@@ -30,9 +31,38 @@ module TLRuby
       MAX_TIMEOUT_SECONDS = 2_147_483.647
       # The shortest time between two partial results.
       UPDATE_SECONDS = 0.1
-      SHELL = File.executable?("/bin/bash") ? "/bin/bash" : Search.program("bash") || "sh"
+      SHELL = if File.executable?("/bin/bash")
+                "/bin/bash"
+              else
+                Search.program("bash") || Search.program("sh") || "sh"
+              end
+      # What a refused write makes a program say.
+      DENIED = /permission denied|read-only file system|operation not permitted/i
+      BOUNDARY = "The sandbox lets this command write only inside the work folder."
+      RAN_OUTSIDE = "This command ran once more, outside the sandbox."
+      MOVED = "Not run: the shell or the work folder changed after permission was given."
 
-      # How a command ended: +ending+ is :exited, :timed_out or :aborted, and
+      # What running a command starts: the program and its arguments, the work
+      # folder, and which files the program and that folder are at this moment.
+      Launch = Data.define(:argv, :cwd, :executable, :directory)
+
+      # The Launch of +command+ in +cwd+, or nil when either cannot be read.
+      def self.launch(command, cwd)
+        program = File.realpath(SHELL)
+        folder = File.realpath(cwd)
+        file = File.stat(program)
+        place = File.stat(folder)
+        return unless file.file? && file.executable? && place.directory?
+
+        Launch.new(argv: [SHELL, "-c", command], cwd: folder,
+                   executable: [program, file.dev, file.ino, file.size, file.mtime.to_r.to_s, file.ctime.to_r.to_s],
+                   directory: [place.dev, place.ino])
+      rescue SystemCallError
+        nil
+      end
+
+      # How a command ended: +ending+ is :exited, :timed_out or :aborted, or
+      # :moved when it never started, and
       # +exit_code+ and +exit_after+ are set once the shell itself has exited.
       class Run
         # @dynamic ending, exit_code, exit_after
@@ -46,14 +76,17 @@ module TLRuby
       end
 
       class Plugin
-        def initialize(cwd: Dir.pwd)
+        # +sandbox+ and +outside+ are as Bash takes them.
+        def initialize(cwd: Dir.pwd, sandbox: nil, outside: nil)
           @cwd = cwd
+          @sandbox = sandbox
+          @outside = outside
         end
 
         def name = "bash"
 
         def apply(context)
-          tool = Bash.new(cwd: @cwd)
+          tool = Bash.new(cwd: @cwd, sandbox: @sandbox, outside: @outside)
           context.tool(tool)
           # Old output files are removed beside the start, which waits for
           # nothing. A run that ends at once gives it a moment.
@@ -65,9 +98,15 @@ module TLRuby
         end
       end
 
-      def initialize(cwd: Dir.pwd, tmp_dir: Dir.tmpdir)
+      # A command of +sandbox+ runs confined whenever the sandbox is available;
+      # when it is not, whoever permits the command has to have asked for that.
+      # +outside+ asks whether a command the sandbox stopped may run once more
+      # without it.
+      def initialize(cwd: Dir.pwd, tmp_dir: Dir.tmpdir, sandbox: nil, outside: nil)
         @cwd = cwd
         @tmp_dir = tmp_dir
+        @sandbox = sandbox
+        @outside = outside
         @leftovers = Leftovers.new
       end
 
@@ -92,8 +131,22 @@ module TLRuby
         end
 
         output = OutputAccumulator.new(dir: @tmp_dir, prefix: OutputFiles::PREFIX)
-        run = follow(arguments["command"].to_s, timeout, output, signal, &on_partial)
-        answer(run, timeout, output)
+        command = arguments["command"].to_s
+        confined = @sandbox&.available? == true
+        run = follow(command, timeout, output, signal, confined: confined, &on_partial)
+        result = answer(run, timeout, output)
+        # What a command prints only decides whether to ask, never to run again.
+        return result unless confined && result.is_error && output.snapshot.content.match?(DENIED)
+        # Read before asking, so that the answer covers no later change.
+        launch = Bash.launch(command, @cwd)
+        return noted(result, BOUNDARY) unless launch && @outside&.call(command)
+        raise "Command aborted" if signal&.aborted?
+
+        again = OutputAccumulator.new(dir: @tmp_dir, prefix: OutputFiles::PREFIX)
+        run = follow(command, timeout, again, signal, launch: launch, &on_partial)
+        return noted(result, MOVED) if run.ending == :moved
+
+        noted(answer(run, timeout, again), RAN_OUTSIDE)
       end
 
       private
@@ -112,14 +165,14 @@ module TLRuby
       # Runs the command in a thread, which does all the reading and writing,
       # and hands the partial results to the caller's own fiber. A caller that
       # is stopped makes the thread end the command before this returns.
-      def follow(command, timeout, output, signal)
+      def follow(command, timeout, output, signal, confined: false, launch: nil)
         updates = Thread::Queue.new
         stop = false
         stopped = -> { stop || signal&.aborted? == true }
         partials = block_given? ? updates : nil
         worker = Thread.new do
           Thread.current.report_on_exception = false
-          run(command, timeout, output, stopped, partials)
+          run(command, timeout, output, stopped, partials, confined, launch)
         ensure
           updates.close
         end
@@ -134,15 +187,26 @@ module TLRuby
         end
       end
 
-      def run(command, timeout, output, stopped, partials)
+      def run(command, timeout, output, stopped, partials, confined, launch)
         partials&.push(Result.new([]))
         owned = nil #: ProcessGroup?
         begin
           # tlruby ending, as by Ctrl+C, kills this thread. A kill between the
           # start of the command and the handle on it would leave the command
           # running, so it waits until the handle is kept.
+          argv = [SHELL, "-c", command]
+          sandbox = @sandbox
+          argv = sandbox.wrap(argv) if confined && sandbox
+          # A run that was asked about starts only what the question showed,
+          # looked at again as the last step before it starts.
+          if launch
+            return Run.new(:aborted, nil, nil) if stopped.call
+            return Run.new(:moved, nil, nil) unless launch == Bash.launch(command, @cwd)
+
+            argv = launch.argv
+          end
           group = Thread.handle_interrupt(Object => :never) do
-            owned = ProcessGroup.new([SHELL, "-c", command], cwd: @cwd, env: command_environment)
+            owned = ProcessGroup.new(argv, cwd: launch ? launch.cwd : @cwd, env: command_environment)
           end
           shown = 0.0
           changed = false
@@ -239,6 +303,11 @@ module TLRuby
 
       # A whole number of seconds without its ".0", as the original writes it.
       def number(seconds) = seconds == seconds.to_i ? seconds.to_i : seconds
+
+      def noted(result, note)
+        text = result.content.filter_map { |part| part.text if part.is_a?(LLM::Text) }.join
+        Result.text("#{text}\n\n#{note}", details: result.details, is_error: result.is_error)
+      end
 
       def append(text, status) = text.empty? ? status : "#{text}\n\n#{status}"
     end

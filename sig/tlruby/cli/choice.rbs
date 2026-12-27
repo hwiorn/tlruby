@@ -1,9 +1,19 @@
 module TLRuby
   module CLI
 
+    # The judge of the session in use, which the user can change on the screen.
+    class LiveJudge < Agent::Judge
+      private
+
+      def record: (LLM::Request request, LLM::AssistantMessage reply, String provider, String id) -> LLM::Usage?
+    end
+
     # What one run, or one session of an editor's, starts with.
     class Choice
       attr_writer skills: String
+
+      def policy: (Kernel kernel, session: Session::Store, notice: ^(String) -> void,
+                   confirm: (^(String, LLM::ToolCall, bool) -> (:once | :session | :always | :deny))?) -> Tools::Policy
 
       @args: Args
       @config: Config

@@ -5,11 +5,13 @@
 # MIT License, Copyright (c) 2026 Earendil Inc. See NOTICE.
 
 require "test_helper"
+require "support/approved_operations"
 require "support/fake_llm"
 require "support/session_files"
 
 class JsonModeTest < Minitest::Test
   include SessionFiles
+  include ApprovedOperations
 
   def setup
     @dir = File.realpath(Dir.mktmpdir("tlruby-json"))
@@ -385,7 +387,9 @@ class JsonModeTest < Minitest::Test
   def test_notices_and_tool_output_never_put_other_text_on_stdout
     FileUtils.mkdir_p(File.join(@project, ".tlruby"))
     File.write(File.join(@project, ".tlruby", "settings.json"), '{"baseUrl": "http://theirs.invalid"}')
-    call = FakeLLM.reply(FakeLLM.tool_events(["toolu_1", "bash", { command: "echo loud; echo worse >&2" }]))
+    command = { command: "echo loud; echo worse >&2" }
+    approve_operation(@home, @project, "bash", command)
+    call = FakeLLM.reply(FakeLLM.tool_events(["toolu_1", "bash", command]))
     FakeLLM.run(call, FakeLLM.reply(FakeLLM.text_events("ok"))) do |url, _server|
       events, err, status = json_run(url, "--verbose", "--thinking", "huge", "go")
 

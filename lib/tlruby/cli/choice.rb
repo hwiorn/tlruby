@@ -4,13 +4,41 @@
 # (packages/coding-agent/src/core/model-resolver.ts and core/sdk.ts at
 # 9d2e941), MIT License, Copyright (c) 2026 Earendil Inc. See NOTICE.
 
+require_relative "../agent/judge"
 require_relative "../modes/print"
+require_relative "../tools/policy"
+require_relative "../tools/sandbox"
 
 module TLRuby
   module CLI
+    # The judge of the session in use, which the user can change on the screen:
+    # its cost belongs to that one.
+    class LiveJudge < Agent::Judge
+      private
+
+      def record(request, reply, provider, id)
+        @session = @kernel.service("session")
+        super
+      end
+    end
+
     # What one run, or one session of an editor's, starts with: the command line
     # over the settings of its folder.
     class Choice
+      # Who decides whether a call of the model may run. +confirm+ puts the
+      # question to the user and is nil when there is no screen.
+      def policy(kernel, session:, notice:, confirm:)
+        model = @config.judge_model
+        judge = model && LiveJudge.new(config: @config, kernel: kernel, session: session, model: model,
+                                       notice: notice)
+        current = lambda do
+          store = kernel.service("session") #: Session::Store
+          store.id
+        end
+        Tools::Policy.new(cwd: @cwd, folder: @config.folder, session_id: current, judge: judge,
+                          sandbox: (Tools::Sandbox.new(cwd: @cwd) if @config.sandbox), confirm: confirm)
+      end
+
       # A --system-prompt or --append-system-prompt that names a file stands for
       # its content, as in Pi.
       def self.prompt_text(given)

@@ -5,6 +5,7 @@
 # lib/acp/request_error.rb, under the MIT License, Copyright (c) 2026 Jake
 # Bottrall; see NOTICE. Here the requests run in an event loop.
 
+require "async"
 require "json"
 require_relative "stdio"
 
@@ -56,23 +57,39 @@ module TLRuby
 
       def notify(method, params, key: nil) = send_message({ method: method, params: params }, key: key)
 
-      # Sends a request. Returns its id and the queue its answer, the whole
-      # message, is put in.
-      def request(method, params)
-        id = (@last_id += 1)
-        answers = @pending[id] = Thread::Queue.new
-        send_message({ id: id, method: method, params: params })
-        [id, answers]
-      end
+      # Sends a request and waits at most +seconds+ for its answer, the sending
+      # included. Returns the whole answer, :cancelled when +cancel+ came first,
+      # or :expired. Whatever ends the wait, the request is then forgotten: a
+      # later answer to it is ignored.
+      def request(method, params, cancel:, seconds:)
+        return :cancelled if cancel.aborted?
+        return :expired unless seconds.positive?
 
-      # Stops waiting for the answer to request +id+.
-      def forget(id) = @pending.delete(id)
+        # Declared here, so that the ensure below knows what they are.
+        id = nil #: Integer?
+        forget = nil #: (^() -> void)?
+        sending = nil #: Async::Task?
+        begin
+          id = (@last_id += 1)
+          # Made here, so that what cannot be written is raised to the caller.
+          line = line_of({ id: id, method: method, params: params })
+          answers = @pending[id] = Thread::Queue.new
+          forget = cancel.on_abort { answers << :cancelled }
+          # A client that stopped reading holds up the sending, not the wait.
+          sending = Async { @stdio.write(line) }
+          answers.pop(timeout: seconds) || :expired
+        ensure
+          sending&.stop
+          forget&.call
+          @pending.delete(id)
+        end
+      end
 
       private
 
-      def send_message(message, key: nil)
-        @stdio.write("#{JSON.generate({ jsonrpc: "2.0" }.merge(message))}\n", key: key)
-      end
+      def send_message(message, key: nil) = @stdio.write(line_of(message), key: key)
+
+      def line_of(message) = "#{JSON.generate({ jsonrpc: "2.0" }.merge(message))}\n"
 
       def receive(line, handler)
         if line == :too_long

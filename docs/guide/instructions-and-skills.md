@@ -157,11 +157,14 @@ project you trust first, and tlruby names the file.
 
 ## Trust
 
-Skills and templates of a project can tell the model to do anything, and tools
-run without asking. So tlruby asks once before it uses those of a folder, in a
-window where No is chosen at first. Esc keeps no answer, and Ctrl+C or Ctrl+D
-leave the program. The answer is kept in `trust.json` in your profile. Where it cannot ask, as with
-`-p`, they are not used, and tlruby says so.
+Skills and templates of a project can tell the model to do anything. So tlruby
+asks once before it uses those of a folder, in a window where No is chosen at
+first. Esc keeps no answer, and Ctrl+C or Ctrl+D leave the program. The answer
+is kept in `trust.json` in your profile. Where it cannot ask, as with `-p`, they
+are not used, and tlruby says so.
+
+Trusting a folder does not permit tool calls. Each call is still checked as
+described in [Privacy and security](privacy.md).
 
 Instruction files such as `AGENTS.md` are read without that question. Look at
 them in a project you do not know.

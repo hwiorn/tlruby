@@ -202,14 +202,15 @@ module TLRuby
       BLOCKED = "Tool execution was blocked"
 
       class Prepared
-        # @dynamic call, tool, arguments, changed_path
-        attr_reader :call, :tool, :arguments, :changed_path
+        # @dynamic call, tool, arguments, changed_path, permit
+        attr_reader :call, :tool, :arguments, :changed_path, :permit
 
-        def initialize(call:, tool:, arguments:, changed_path:)
+        def initialize(call:, tool:, arguments:, changed_path:, permit: nil)
           @call = call
           @tool = tool
           @arguments = arguments
           @changed_path = changed_path
+          @permit = permit
         end
       end
 
@@ -235,12 +236,16 @@ module TLRuby
         end
       end
 
-      def initialize(registry, asker: nil, reporter: nil, events: PiHooks.none)
+      # @dynamic policy
+      attr_reader :policy
+
+      def initialize(registry, asker: nil, reporter: nil, events: PiHooks.none, policy: nil)
         @registry = registry
         @asker = asker
         @reporter = reporter
         @events = events
         @files = FileQueue.new
+        @policy = policy
       end
 
       def tools = @registry.tools
@@ -260,12 +265,26 @@ module TLRuby
 
         tool = found #: _Runnable
         call = traced("tool.prepare", tool, tool_call.arguments) { prepared_call(tool, tool_call) }
-        arguments = gate(tool_call, @events.tool_arguments(tool_call, Arguments.validate(tool.parameters, call)))
+        gated = gate(tool_call, @events.tool_arguments(tool_call, Arguments.validate(tool.parameters, call)))
         return refusal("Operation aborted") if signal&.aborted?
-        return arguments if arguments.is_a?(Result)
+        return gated if gated.is_a?(Result)
 
+        arguments, questions = gated
+        arguments = snapshot(tool, arguments) if @policy
         path = traced("tool.prepare", tool, arguments) { tool.changed_path(arguments) }
-        Prepared.new(call: tool_call, tool: tool, arguments: arguments, changed_path: path && FileQueue.key(path))
+        # What every layer from here on sees: the call as it is to run.
+        final = LLM::ToolCall.new(id: tool_call.id, name: tool_call.name, arguments: arguments).freeze
+        return refusal(Policy::FORBIDDEN) if @policy&.forbidden?(path)
+
+        refused = ask(questions, final, signal)
+        return refused if refused
+
+        permit = @policy&.permit(final, path, signal: signal)
+        return refusal(permit) if permit.is_a?(String)
+        return refusal("Operation aborted") if signal&.aborted?
+
+        Prepared.new(call: final, tool: tool, arguments: arguments, changed_path: path && FileQueue.key(path),
+                     permit: permit)
       rescue StandardError, ScriptError, SystemStackError => error
         refusal(error.message)
       end
@@ -275,6 +294,7 @@ module TLRuby
       def execute(prepared, signal: nil, &on_update)
         result = one_at_a_time(prepared.changed_path) do
           next refusal("Operation aborted") if signal&.aborted?
+          next refusal(Policy::CHANGED) unless held?(prepared)
 
           review(prepared, run(prepared, signal, &on_update))
         end
@@ -282,6 +302,29 @@ module TLRuby
       end
 
       private
+
+      # A private frozen copy of what the hooks left, checked again: what is
+      # permitted is what runs.
+      def snapshot(tool, arguments)
+        found = Arguments.errors(tool.parameters, arguments)
+        raise Arguments::Invalid, "Validation failed for tool \"#{tool.name}\":\n#{found.join("\n")}" unless found.empty?
+
+        deep_freeze(Marshal.load(Marshal.dump(arguments)))
+      end
+
+      def deep_freeze(value)
+        value.tap do |held|
+          case held
+          when Hash then held.each_value { |item| deep_freeze(item) }
+          when Array then held.each { |item| deep_freeze(item) }
+          end
+        end.freeze
+      end
+
+      def held?(prepared)
+        permit = prepared.permit
+        permit.nil? || @policy&.holds?(permit) == true
+      end
 
       # Runs a tool's own code and writes down what it raises unless the model is
       # to expect it. What a hook raises is written where the hook is registered.
@@ -311,7 +354,20 @@ module TLRuby
         LLM::ToolCall.new(id: call.id, name: call.name, arguments: mender.prepare_arguments(call.arguments))
       end
 
-      # Every hook is heard before anyone is asked, so that a denial wins.
+      # nil when every question of a plugin was answered with yes. An asker that
+      # refuses may say why.
+      def ask(questions, call, signal)
+        questions.each do |question|
+          return refusal("Operation aborted") if signal&.aborted?
+
+          answer = @asker&.call(question, call)
+          return refusal([question, answer].grep(String).join("\n")) unless answer == true
+        end
+        nil
+      end
+
+      # Every hook is heard before anyone is asked, so that a denial wins. Gives
+      # the arguments the hooks left and what they want asked, or the refusal.
       def gate(call, arguments)
         questions = [] #: Array[String]
         @registry.hooks("tool_call").each do |hook|
@@ -332,13 +388,7 @@ module TLRuby
         blocked, arguments = @events.tool_call(call, arguments)
         return refusal(blocked) if blocked
 
-        questions.each do |question|
-          asked = LLM::ToolCall.new(id: call.id, name: call.name, arguments: arguments)
-          # An asker that refuses may say why.
-          answer = @asker&.call(question, asked)
-          return refusal([question, answer].grep(String).join("\n")) unless answer == true
-        end
-        arguments
+        [arguments, questions]
       end
 
       def run(prepared, signal)
@@ -346,9 +396,11 @@ module TLRuby
         @registry.hooks("tool_execute").each { |hook| hook.call(prepared.call) }
         answer = @events.around_tool(prepared.call, prepared.arguments) do
           traced("tool.execute", prepared.tool, prepared.arguments) do
-            prepared.tool.execute(prepared.arguments, signal: signal) do |partial|
-              # What a tool reports after it has answered is dropped.
-              yield partial if running && block_given?
+            as_running(prepared.call, signal) do
+              prepared.tool.execute(prepared.arguments, signal: signal) do |partial|
+                # What a tool reports after it has answered is dropped.
+                yield partial if running && block_given?
+              end
             end
           end
         end
@@ -358,6 +410,12 @@ module TLRuby
         refusal(error.message)
       ensure
         running = false
+      end
+
+      # Tells the policy which call a question from inside the tool belongs to.
+      def as_running(call, signal, &block)
+        policy = @policy
+        policy ? policy.with_call(call, signal, &block) : block.call
       end
 
       # What the hooks changed is rid of keys, as the output of a command is.

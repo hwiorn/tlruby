@@ -3,6 +3,7 @@
 require "test_helper"
 require "json"
 require "socket"
+require "support/approved_operations"
 require "support/fake_llm"
 require "support/npm_package"
 require "support/pty_screen"
@@ -10,6 +11,8 @@ require "support/pty_screen"
 # The launcher of the npm package, run by node from the built package: where it
 # installs, what it says, and that the program it starts is as the gem's own.
 class NpmPackageTest < Minitest::Test
+  include ApprovedOperations
+
   LAUNCHER_SOURCE = File.join(ProjectCopy::ROOT, "npm/bin/tlruby.js")
   VERSION_SAID = /\Atlruby (\d+\.\d+\.\d+)\n\z/
   VERSION = File.read(File.join(ProjectCopy::ROOT, "lib/tlruby.rb"))[/VERSION = "([^"]+)"/, 1]
@@ -1362,6 +1365,7 @@ class NpmPackageTest < Minitest::Test
             "GEM_HOME" => File.join(@dir, "own gems"), "GEM_PATH" => File.join(@dir, "own gems") }
     FakeLLM.run(call, FakeLLM.reply(FakeLLM.text_events("seen"))) do |url, server|
       env = FakeLLM.environment(url, @home, ready(own))
+      approve_operation(@home, @project, "bash", { command: "env" })
       _, err, status = launch(env, "-p", "show")
 
       assert_equal 0, status, err

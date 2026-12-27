@@ -7,20 +7,40 @@ module TLRuby
       MAX_TIMEOUT_SECONDS: Float
       UPDATE_SECONDS: Float
       SHELL: String
+      DENIED: Regexp
+      BOUNDARY: String
+      RAN_OUTSIDE: String
+      MOVED: String
+
+      # What running a command starts.
+      class Launch
+        attr_reader argv: Array[String]
+        attr_reader cwd: String
+        # Real path, device, inode, size, modification time, change time.
+        attr_reader executable: [String, Integer, Integer, Integer, String, String]
+        attr_reader directory: Array[Integer]
+
+        def self.new: (argv: Array[String], cwd: String, executable: [String, Integer, Integer, Integer, String, String],
+                       directory: Array[Integer]) -> Launch
+      end
+
+      def self.launch: (String command, String cwd) -> Launch?
 
       # How a command ended.
       class Run
-        attr_reader ending: (:exited | :timed_out | :aborted)
+        attr_reader ending: (:exited | :timed_out | :aborted | :moved)
         attr_reader exit_code: Integer?
         attr_reader exit_after: Float?
 
-        def initialize: ((:exited | :timed_out | :aborted) ending, Integer? exit_code, Float? exit_after) -> void
+        def initialize: ((:exited | :timed_out | :aborted | :moved) ending, Integer? exit_code, Float? exit_after) -> void
       end
 
       class Plugin
         @cwd: String
+        @sandbox: Sandbox?
+        @outside: (^(String command) -> bool)?
 
-        def initialize: (?cwd: String) -> void
+        def initialize: (?cwd: String, ?sandbox: Sandbox?, ?outside: (^(String command) -> bool)?) -> void
         def name: () -> String
         def apply: (TLRuby::Plugin::Context context) -> void
       end
@@ -28,8 +48,11 @@ module TLRuby
       @cwd: String
       @tmp_dir: String
       @leftovers: Leftovers
+      @sandbox: Sandbox?
+      @outside: (^(String command) -> bool)?
 
-      def initialize: (?cwd: String, ?tmp_dir: String) -> void
+      def initialize: (?cwd: String, ?tmp_dir: String, ?sandbox: Sandbox?,
+                       ?outside: (^(String command) -> bool)?) -> void
       def close: () -> void
       def name: () -> String
       def description: () -> String
@@ -41,10 +64,10 @@ module TLRuby
 
       # +value+ is what the schema check left of "timeout".
       def timeout_of: (LLM::json value) -> Float?
-      def follow: (String command, Float? timeout, OutputAccumulator output, _Signal? signal)
+      def follow: (String command, Float? timeout, OutputAccumulator output, _Signal? signal, ?confined: bool, ?launch: Launch?)
                   ?{ (Result partial) -> void } -> Run
       def run: (String command, Float? timeout, OutputAccumulator output, ^() -> bool stopped,
-                Thread::Queue? partials) -> Run
+                Thread::Queue? partials, bool confined, Launch? launch) -> Run
       def command_environment: () -> Hash[String, String?]?
       def partial: (OutputAccumulator output) -> Result
       def details: (Truncate::Truncation cut, OutputAccumulator output) -> Hash[Symbol, untyped] # untyped: see Result
@@ -53,6 +76,7 @@ module TLRuby
       def answer: (Run run, Float? timeout, OutputAccumulator output) -> Result
       def timed_out: (Run run, Float timeout) -> String
       def number: ((Integer | Float) seconds) -> (Integer | Float)
+      def noted: (Result result, String note) -> Result
       def append: (String text, String status) -> String
     end
   end

@@ -93,10 +93,11 @@ module TLRuby
         attr_reader call: LLM::ToolCall
         attr_reader tool: _Runnable
         attr_reader arguments: Hash[String, LLM::json]
+        attr_reader permit: Policy::Permit?
         attr_reader changed_path: String?
 
         def initialize: (call: LLM::ToolCall, tool: _Runnable, arguments: Hash[String, LLM::json],
-                         changed_path: String?) -> void
+                         changed_path: String?, ?permit: Policy::Permit?) -> void
       end
 
       # What a tool_result hook is given.
@@ -121,7 +122,8 @@ module TLRuby
       @events: PiHooks
       @files: FileQueue
 
-      def initialize: (_Registry registry, ?asker: _Asker?, ?reporter: Reporter?, ?events: PiHooks) -> void
+      def initialize: (_Registry registry, ?asker: _Asker?, ?reporter: Reporter?, ?events: PiHooks, ?policy: Policy?) -> void
+      attr_reader policy: Policy?
       def tools: () -> Array[TLRuby::Plugin::_Tool]
       def call: (LLM::ToolCall tool_call, ?signal: _Signal?) ?{ (Result partial) -> void } -> Result
       def prepare: (LLM::ToolCall tool_call, ?signal: _Signal?) -> (Prepared | Result)
@@ -129,9 +131,14 @@ module TLRuby
 
       private
 
+      def snapshot: (_Runnable tool, Hash[String, LLM::json] arguments) -> Hash[String, LLM::json]
+      def deep_freeze: [T < Object] (T value) -> T
+      def held?: (Prepared prepared) -> bool
       def prepared_call: (_Runnable tool, LLM::ToolCall call) -> LLM::ToolCall
-      def gate: (LLM::ToolCall call, Hash[String, LLM::json] arguments) -> (Hash[String, LLM::json] | Result)
+      def ask: (Array[String] questions, LLM::ToolCall call, _Signal? signal) -> Result?
+      def gate: (LLM::ToolCall call, Hash[String, LLM::json] arguments) -> ([Hash[String, LLM::json], Array[String]] | Result)
       def run: (Prepared prepared, _Signal? signal) ?{ (Result partial) -> void } -> Result
+      def as_running: [T] (LLM::ToolCall call, _Signal? signal) { () -> T } -> T
       def review: (Prepared prepared, Result result) -> Result
       def sendable: (Prepared prepared, Result result, _Signal? signal) -> Result
       def traced: [T] (String where, _Runnable tool, Hash[String, LLM::json] arguments) { () -> T } -> T

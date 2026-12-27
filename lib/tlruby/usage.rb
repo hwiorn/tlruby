@@ -101,6 +101,9 @@ module TLRuby
     # The entry of tlruby's own that keeps what a summary that was not made
     # cost, with its "provider", "model" and "usage".
     SUMMARY_KIND = "tlruby.summary_usage"
+    # As SUMMARY_KIND, for what a judgment cost. The judgment is not kept.
+    JUDGE_KIND = "tlruby.judge_usage"
+    PAID_KINDS = [SUMMARY_KIND, JUDGE_KIND].freeze
 
     # What a line of a session's file paid for, a reply or a summary, with its
     # "usage" and who was asked; nil of another line.
@@ -110,7 +113,7 @@ module TLRuby
         details = entry["details"]
         return details.is_a?(Hash) ? details.merge(said) : said
       end
-      return entry["data"] if entry["customType"] == SUMMARY_KIND && entry["data"].is_a?(Hash)
+      return entry["data"] if PAID_KINDS.include?(entry["customType"]) && entry["data"].is_a?(Hash)
 
       message = entry["message"]
       message if message.is_a?(Hash) && message["role"] == "assistant"

@@ -5,10 +5,12 @@ require "fileutils"
 
 module TLRuby
   module CLI
-    # Says once that tools run without asking, and keeps a file that says it
-    # did. Other notes that are said once are kept the same way.
+    # Says once how tools are permitted, and keeps a file that says it did.
+    # Other notes that are said once are kept the same way.
     class FirstRun
-      NOTICE = "tlruby runs tools without asking for approval: commands run and files change at once."
+      NOTICE = "tlruby runs what its rules know is safe without asking for approval and asks before the rest. " \
+               "Commands of the model can write only in the project folder, or ask first where the system " \
+               'cannot enforce that; "sandbox": false in your settings.json turns the confinement off.'
 
       # +folder+ is the profile's, nil when there is no HOME to keep the file in.
       def initialize(folder, name = "tools-notice-shown")

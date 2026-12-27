@@ -14,14 +14,19 @@ model reads your files, runs commands and changes code.
 - Follows `AGENTS.md` and `CLAUDE.md`, and takes skills and prompt templates.
 - Also answers once with `-p`, or serves an editor over ACP.
 
-## Tools run without asking
+## When tlruby asks
 
-tlruby runs tools **without asking** for approval. Commands run and files change
-at once. There is **no sandbox** and no undo. Work in a folder that is under
-version control, or one you can lose. Esc stops a run. A command of the model
-sees your environment, API keys included. To let the model only look, start
-with `tlruby --tools read,grep,find,ls`. See
-[Privacy and security](docs/guide/privacy.md).
+tlruby runs what its rules know is safe without asking, such as reading and
+searching. Before other changes and commands it asks: "Once", "This session",
+"Always" or "No". It does not ask again for a call you allowed for longer, or
+one that a judge model you set finds safe. Without a screen, a call that needs
+permission is refused. Commands of the
+model can write only in the project folder where the system can enforce that.
+This does not limit what they read or their use of the network, and a command
+sees your environment, API keys included. There is no undo, so work in a folder
+that is under version control, or one you can lose. Esc stops a run. To let the
+model only look, start with `tlruby --tools read,grep,find,ls`. See
+[Privacy and security](docs/guide/privacy.md) for the rules and their limits.
 
 ## What you need
 

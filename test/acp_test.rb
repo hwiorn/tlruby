@@ -4,6 +4,8 @@ require "test_helper"
 require "async"
 require "tlruby"
 require "tlruby/cli/first_run"
+require "tlruby/tools/policy"
+require "tlruby/tools/sandbox"
 require "support/acp_app"
 require "support/session_files"
 
@@ -331,7 +333,9 @@ class ACPTest < Minitest::Test
     calls = tool_reply(["t1", "bash", { "command" => "echo $$ > pid; sleep 30" }])
     with_app(calls) do |app, _server, work|
       app.initialize!
-      app.prompt(app.new_session(work), "run")
+      session = app.new_session(work)
+      app.prompt(session, "run")
+      app.consent([session, "t1", { "command" => "echo $$ > pid; sleep 30" }])
       pid_file = File.join(work, "pid")
       wait_until(5) { File.exist?(pid_file) && File.read(pid_file).end_with?("\n") }
       pid = Integer(File.read(pid_file))
@@ -348,7 +352,9 @@ class ACPTest < Minitest::Test
     calls = tool_reply(["t1", "bash", { "command" => "echo $$ > pid; sleep 30" }])
     with_app(calls) do |app, _server, work|
       app.initialize!
-      app.prompt(app.new_session(work), "run")
+      session = app.new_session(work)
+      app.prompt(session, "run")
+      app.consent([session, "t1", { "command" => "echo $$ > pid; sleep 30" }])
       pid_file = File.join(work, "pid")
       wait_until(5) { File.exist?(pid_file) && File.read(pid_file).end_with?("\n") }
       pid = Integer(File.read(pid_file))
@@ -483,7 +489,8 @@ class ACPTest < Minitest::Test
     changes = tool_reply(["e1", "edit", { "path" => "note.txt", "edits" => [{ "oldText" => "둘", "newText" => "셋" }] }])
     reads = tool_reply(["r1", "read", { "path" => "note.txt", "offset" => 2 }], ["x1", "read", { "path" => "none.txt" }])
     with_app(calls, changes, reads, text_reply("끝")) do |app, _server, work|
-      client = app.client
+      edit = { "path" => "note.txt", "edits" => [{ "oldText" => "둘", "newText" => "셋" }] }
+      client = app.client(permission: allowing("e1", edit))
       client.prompt_session(prompt_request(sdk_session(client, work), text_block("go"))) { |_update| nil }
       note = File.join(work, "note.txt")
 
@@ -508,7 +515,7 @@ class ACPTest < Minitest::Test
   def test_shows_the_output_of_a_running_command_and_its_kind
     calls = tool_reply(["b1", "bash", { "command" => "echo 먼저; sleep 0.4; echo 나중" }])
     with_app(calls, text_reply("끝")) do |app, _server, work|
-      client = app.client
+      client = app.client(permission: allowing("b1", { "command" => "echo 먼저; sleep 0.4; echo 나중" }))
       client.prompt_session(prompt_request(sdk_session(client, work), text_block("go"))) { |_update| nil }
 
       updates = tool_updates(app, "b1")
@@ -522,38 +529,38 @@ class ACPTest < Minitest::Test
   end
 
   def test_two_sessions_in_different_folders_run_bash_and_read_at_the_same_time
-    Dir.mktmpdir("tlruby-acp-both") do |shared|
-      command = "n=$(cat name.txt); touch #{shared}/$n; for i in $(seq 200); do " \
-                "[ $(ls #{shared} | wc -l) -ge 2 ] && break; sleep 0.02; done; " \
-                "[ $(ls #{shared} | wc -l) -ge 2 ] && echo together; cat name.txt; pwd"
-      reply = lambda do |request|
-        answered = request.json.fetch("messages").last.fetch("content").any? { |block| block["type"] == "tool_result" }
-        next text_reply("끝") if answered
+    # Each says in its own folder, the only one it may write, that it runs.
+    both = "[ -e ../first/here ] && [ -e ../second/here ]"
+    command = "touch here; for i in $(seq 200); do #{both} && break; sleep 0.02; done; " \
+              "#{both} && echo together; cat name.txt; pwd"
+    reply = lambda do |request|
+      answered = request.json.fetch("messages").last.fetch("content").any? { |block| block["type"] == "tool_result" }
+      next text_reply("끝") if answered
 
-        tool_reply(["b", "bash", { "command" => command }], ["r", "read", { "path" => "name.txt" }])
+      tool_reply(["b", "bash", { "command" => command }], ["r", "read", { "path" => "name.txt" }])
+    end
+    with_app(reply) do |app, _server, work, home|
+      folders = %w[first second].map do |name|
+        File.join(work, name).tap do |folder|
+          Dir.mkdir(folder)
+          File.write(File.join(folder, "name.txt"), "#{name}\n")
+        end
       end
-      with_app(reply) do |app, _server, work, home|
-        folders = %w[first second].map do |name|
-          File.join(work, name).tap do |folder|
-            Dir.mkdir(folder)
-            File.write(File.join(folder, "name.txt"), "#{name}\n")
-          end
-        end
-        app.initialize!
-        sessions = folders.map { |folder| app.new_session(folder) }
-        ids = sessions.map { |session| app.prompt(session, "go") }
-        done = [app.response_to(ids.first, 20)]
-        done << (app.messages.find { |message| message["id"] == ids.last } || app.response_to(ids.last, 20))
+      app.initialize!
+      sessions = folders.map { |folder| app.new_session(folder) }
+      ids = sessions.map { |session| app.prompt(session, "go") }
+      app.consent(*sessions.map { |session| [session, "b", { "command" => command }] })
+      done = [app.response_to(ids.first, 20)]
+      done << (app.messages.find { |message| message["id"] == ids.last } || app.response_to(ids.last, 20))
 
-        assert_equal %w[end_turn end_turn], done.map { |response| stop_reason(response) }
-        sessions.zip(folders, %w[first second]).each do |session, folder, name|
-          results = app.updates(session).select { |update| update["status"] == "completed" }
-          bash = results.find { |update| update["toolCallId"] == "b" }
-          assert_equal "together\n#{name}\n#{folder}\n", shown(bash)
-          assert_equal "#{name}\n", shown(results.find { |update| update["toolCallId"] == "r" })
-          stored = Dir.glob("*.jsonl", base: session_folder(home, folder)).fetch(0)
-          assert_equal folder, records(File.join(session_folder(home, folder), stored)).first["cwd"]
-        end
+      assert_equal %w[end_turn end_turn], done.map { |response| stop_reason(response) }
+      sessions.zip(folders, %w[first second]).each do |session, folder, name|
+        results = app.updates(session).select { |update| update["status"] == "completed" }
+        bash = results.find { |update| update["toolCallId"] == "b" }
+        assert_equal "together\n#{name}\n#{folder}\n", shown(bash)
+        assert_equal "#{name}\n", shown(results.find { |update| update["toolCallId"] == "r" })
+        stored = Dir.glob("*.jsonl", base: session_folder(home, folder)).fetch(0)
+        assert_equal folder, records(File.join(session_folder(home, folder), stored)).first["cwd"]
       end
     end
   end
@@ -597,7 +604,8 @@ class ACPTest < Minitest::Test
     calls = FakeLLM.reply([FakeLLM.message_start, *FakeLLM.text_block(0, *pieces),
                            *FakeLLM.tool_block(1, "b1", "bash", { "command" => "touch ran; sleep 30" }),
                            *FakeLLM.message_end("tool_use")])
-    with_app(calls) do |app, _server, work|
+    with_app(calls) do |app, _server, work, home|
+      grant_beforehand(work, home, "b1", { "command" => "touch ran; sleep 30" })
       app.initialize!
       session = app.new_session(work)
       id = app.prompt(session, "go")
@@ -608,6 +616,7 @@ class ACPTest < Minitest::Test
 
       assert_equal "cancelled", stop_reason(response)
       assert_equal pieces, app.texts
+      assert_empty(app.messages.select { |message| message["method"] == "session/request_permission" })
     end
   end
 
@@ -696,7 +705,11 @@ class ACPTest < Minitest::Test
     with_app(calls, text_reply("끝")) do |app, _server, work|
       File.write(File.join(work, "long.txt"), "first\n#{"a" * (1024 * 1024)}")
       app.initialize!
-      app.response_to(app.prompt(app.new_session(work), "go"))
+      session = app.new_session(work)
+      id = app.prompt(session, "go")
+      edit = { "path" => "long.txt", "edits" => [{ "oldText" => "first", "newText" => "changed" }] }
+      app.consent([session, "e1", edit])
+      app.response_to(id)
 
       update = final_update(app, "e1")
       assert_equal "completed", update["status"]
@@ -886,7 +899,7 @@ class ACPTest < Minitest::Test
       app.response_to(app.prompt(app.new_session(work), "hi"))
       notices = app.updates.select { |update| update["sessionUpdate"] == "notice" }
 
-      assert_equal [["Tools run without asking", TLRuby::CLI::FirstRun::NOTICE]],
+      assert_equal [["How tools are permitted", TLRuby::CLI::FirstRun::NOTICE]],
                    notices.map { |update| update.values_at("title", "description") }
       assert_path_exists marker
     end
@@ -934,6 +947,65 @@ class ACPTest < Minitest::Test
   # ---------------------------------------------------------------- cancel
 
   # Sends session/cancel and returns the seconds until the prompt is answered.
+  # allium:final-action-permission
+  def test_a_cancel_during_judgment_ends_the_prompt_at_once
+    with_stalled_judge do |app, judge, work, home|
+      session = app.new_session(work)
+      id = app.prompt(session, "go")
+      wait_until(5) { judge.requests.size == 1 }
+
+      started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+      app.notify("session/cancel", { sessionId: session })
+      response = app.response_to(id, Patience.patient(5))
+
+      assert_time(Process.clock_gettime(Process::CLOCK_MONOTONIC) - started, :<=, CANCEL_SECONDS,
+                  "the judge kept the cancelled prompt open")
+      assert_equal "cancelled", stop_reason(response)
+      assert_nothing_allowed(app, work, home)
+    end
+  end
+
+  # allium:final-action-permission
+  def test_the_time_limit_ends_a_prompt_that_waits_on_a_stalled_judge
+    with_stalled_judge(limits: { seconds: 2 }) do |app, judge, work, home|
+      session = app.new_session(work)
+      id = app.prompt(session, "go")
+      wait_until(5) { judge.requests.size == 1 }
+      response = app.response_to(id, Patience.patient(8))
+
+      assert_equal "max_turn_requests", stop_reason(response)
+      assert_includes response.dig("result", "_meta", "tlruby", "reason"), "time limit of 2 s reached"
+      assert_nothing_allowed(app, work, home)
+    end
+  end
+
+  # An app whose model asks for a command the rules do not clear, with a judge
+  # that takes the request and never answers. Yields the judge's server.
+  def with_stalled_judge(limits: nil)
+    marking = tool_reply(["t1", "bash", { command: "touch ran-late" }])
+    with_app(marking, text_reply("never")) do |app, server, work, home|
+      FakeLLM.run(FakeLLM.raw(finish: :silent)) do |url, judge|
+        agent = File.join(home, ".tlruby", "agent")
+        FileUtils.mkdir_p(agent, mode: 0o700)
+        lab = { "baseUrl" => "#{url}/v1", "api" => "openai-completions", "apiKey" => "judge-key",
+                "models" => [{ "id" => "local" }] }
+        File.write(File.join(agent, "models.json"), JSON.generate({ providers: { lab: lab } }), perm: 0o600)
+        settings = { judgeModel: "lab/local", limits: limits }.compact
+        File.write(File.join(agent, "settings.json"), JSON.generate(settings), perm: 0o600)
+        app.initialize!
+        yield app, judge, work, home
+        assert_equal 1, server.requests.size, "the model was asked again after the run ended"
+      end
+    end
+  end
+
+  def assert_nothing_allowed(app, work, home)
+    refute(app.messages.any? { |message| message["method"] == "session/request_permission" },
+           "the editor was asked about a call whose run had ended")
+    refute_path_exists File.join(work, "ran-late")
+    refute_path_exists File.join(home, ".tlruby", "agent", "permissions.json")
+  end
+
   def cancel_and_time(app, session, id)
     started = now
     app.notify("session/cancel", { sessionId: session })
@@ -966,6 +1038,7 @@ class ACPTest < Minitest::Test
       app.initialize!
       session = app.new_session(work)
       id = app.prompt(session, "go")
+      app.consent([session, "t1", { "command" => "echo $$ > pid; sleep 30" }])
       pid_file = File.join(work, "pid")
       wait_until(5) { File.exist?(pid_file) && File.read(pid_file).end_with?("\n") }
 
@@ -1038,6 +1111,28 @@ class ACPTest < Minitest::Test
 
   # ---------------------------------------------------------------- approval
 
+  # An SDK client's consent, once, to the one call a test expects.
+  def allowing(id, arguments)
+    asked = false
+    lambda do |request|
+      call = request.tool_call
+      raise "unexpected approval request: #{call.to_h}" if asked || [call.tool_call_id, call.raw_input] != [id, arguments]
+
+      asked = true
+      selected("allow").call(request)
+    end
+  end
+
+  # A grant for one call in one folder, saved in this test's own home by the
+  # policy tlruby reads it with, as if the user had answered Always before.
+  def grant_beforehand(work, home, id, arguments)
+    guard = TLRuby::Tools::Policy.new(cwd: work, folder: File.join(home, ".tlruby/agent"), session_id: -> { "fixture" },
+                                      sandbox: TLRuby::Tools::Sandbox.new(cwd: work), confirm: ->(*) { :always })
+    call = TLRuby::LLM::ToolCall.new(id: id, name: "bash", arguments: arguments)
+
+    assert_kind_of TLRuby::Tools::Policy::Permit, guard.permit(call, nil)
+  end
+
   def write_call = tool_reply(["w1", "write", { "path" => "made.txt", "content" => "ok\n" }])
 
   # Runs one prompt in which a plugin asks about a write, answered by
@@ -1065,7 +1160,10 @@ class ACPTest < Minitest::Test
       assert_equal "completed", final_update(app, "w1")["status"]
       assert_equal %w[allow_once reject_once], request.options.map { |option| option.kind.to_s }
       sent = app.messages.find { |message| message["method"] == "session/request_permission" }
-      assert_equal ["w1", "Run write?"], sent["params"]["toolCall"].values_at("toolCallId", "title")
+      id, title = sent["params"]["toolCall"].values_at("toolCallId", "title")
+      assert_equal "w1", id
+      assert title.start_with?("Run write?\nWorking folder: #{work}\nScope: this one call"), title
+      assert_includes title, "\n\nwrite\npath: \"made.txt\"\ncontent: \"ok\\n\""
     end
   end
 
@@ -1170,6 +1268,56 @@ class ACPTest < Minitest::Test
     end
   end
 
+  def test_an_answer_that_also_has_an_error_field_runs_nothing
+    waiting_for_approval do |app, _session, id, asked, work|
+      selected = { outcome: { outcome: "selected", optionId: "allow" } }
+      app.raw(JSON.generate({ jsonrpc: "2.0", id: asked, result: selected, error: nil }))
+
+      assert_equal "end_turn", stop_reason(app.response_to(id))
+      refute_path_exists File.join(work, "made.txt")
+    end
+  end
+
+  def test_an_unanswered_approval_ends_at_the_time_limit_of_the_run
+    env = { "TLRUBY_TEST_PLUGINS" => "ask" }
+    with_app(write_call, text_reply("unused"), command: WITH_PLUGINS, env: env) do |app, server, work, home|
+      user_settings(home, { limits: { seconds: 2 } })
+      app.initialize!
+      id = app.prompt(app.new_session(work), "go")
+      asked = app.read_until { |message| message["method"] == "session/request_permission" }
+
+      assert_equal "max_turn_requests", stop_reason(app.response_to(id))
+      app.answer(asked["id"], { outcome: { outcome: "selected", optionId: "allow" } })
+      app.initialize!
+
+      refute_path_exists File.join(work, "made.txt")
+      assert_match(/no answer .*in time/, shown(final_update(app, "w1")))
+      assert_equal 1, server.requests.size
+    end
+  end
+
+  def test_asks_about_a_command_with_its_call_id_and_the_whole_command
+    command = "touch first\ntouch second"
+    calls = tool_reply(["t1", "bash", { "command" => command }])
+    with_app(calls, text_reply("끝")) do |app, _server, work|
+      app.initialize!
+      session = app.new_session(work)
+      id = app.prompt(session, "go")
+      asked = app.read_until { |message| message["method"] == "session/request_permission" }
+      call, options = asked["params"].values_at("toolCall", "options")
+
+      assert_equal ["t1", { "command" => command }], call.values_at("toolCallId", "rawInput")
+      assert_includes call["title"], "Working folder: #{work}\nScope: exactly this call"
+      assert_includes call["title"], "\n\nbash\ncommand: \"touch first\\ntouch second\""
+      assert_equal %w[allow session always reject], options.map { |option| option["optionId"] }
+
+      app.answer(asked["id"], { outcome: { outcome: "selected", optionId: "reject" } })
+
+      assert_equal "end_turn", stop_reason(app.response_to(id))
+      refute_path_exists File.join(work, "first")
+    end
+  end
+
   # -------------------------------------------- settings, instructions, options
 
   def write_json(folder, path, content)
@@ -1206,7 +1354,7 @@ class ACPTest < Minitest::Test
 
       first, second = server.requests
       assert_equal(%w[claude-haiku-4-5 claude-sonnet-5-6], [first, second].map { |request| request.json["model"] })
-      assert_equal [["read"], %w[read bash edit write todo]], [tools_of(first), tools_of(second)]
+      assert_equal [["read"], %w[read bash edit write ask todo]], [tools_of(first), tools_of(second)]
       assert_includes system_of(first), "RULE ONE"
       assert_includes system_of(first), "<cwd>\n#{one}\n</cwd>"
       refute_match(/RULE TWO|PROCESS FOLDER/, system_of(first))

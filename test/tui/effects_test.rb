@@ -718,6 +718,7 @@ class EffectsTest < Minitest::Test
       with_screen(calls(command), env: TerminalEnv::WINDOWS) do |screen, _server, project|
         ready(screen)
         ask(screen, "wait")
+        allow_once(screen, command)
         command_started(File.join(project, "pid"))
         wait_for_progress(screen, TerminalEnv::WORKING)
         Process.kill(signal, screen.command_pid)

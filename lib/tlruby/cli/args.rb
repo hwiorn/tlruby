@@ -234,14 +234,14 @@ module TLRuby
       def mode_option
         following = @argv.first
         if !following || following.start_with?("-")
-          @errors << "--mode requires text, json, or rpc"
+          @errors << "--mode requires text or json"
           return
         end
         @argv.shift
         case following
         when "text", "json" then @values[:mode] = following
-        when "rpc" then @errors << "--mode rpc is not supported by tlruby yet"
-        else @errors << "Invalid mode \"#{following}\". Valid values: text, json, rpc"
+        when "rpc" then @errors << "--mode rpc is not supported; use --acp to connect an editor or another client"
+        else @errors << "Invalid mode \"#{following}\". Valid values: text, json"
         end
       end
 

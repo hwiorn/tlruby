@@ -1,12 +1,14 @@
 # frozen_string_literal: true
 
 require "test_helper"
+require "support/approved_operations"
 require "support/fake_llm"
 require "support/session_files"
 require "support/images"
 
 class PrintModeTest < Minitest::Test
   include SessionFiles
+  include ApprovedOperations
 
   SHORT_RETRIES = File.expand_path("../support/tlruby_with_short_retries", __dir__)
 
@@ -196,7 +198,7 @@ class PrintModeTest < Minitest::Test
       lists = server.requests.map { |request| JSON.generate(request.json.fetch("tools")) }
 
       # Pi's four and tlruby's to-do list.
-      assert_equal %w[read bash edit write todo], server.requests.first.json["tools"].map { |tool| tool["name"] }
+      assert_equal %w[read bash edit write ask todo], server.requests.first.json["tools"].map { |tool| tool["name"] }
       assert_equal 1, lists.uniq.size
       server.requests.each { |request| assert_includes request.body.b, lists.first.b }
       assert_equal ["ENOENT: No such file or directory, access '/nonexistent/file'", true],
@@ -225,22 +227,26 @@ class PrintModeTest < Minitest::Test
   end
 
   def test_a_bash_call_runs_and_its_output_and_exit_code_go_back
-    Dir.mktmpdir("tlruby-e2e") do |dir|
-      results = results_of_calls(["t1", "bash", { command: "cd #{dir} && echo hi > out.txt && cat out.txt" }],
-                                 ["t2", "bash", { command: "echo oops >&2; exit 3", timeout: 5 }])
+    in_a_project do |home, project|
+      calls = [["t1", "bash", { command: "cd #{project} && echo hi > out.txt && cat out.txt" }],
+               ["t2", "bash", { command: "echo oops >&2; exit 3", timeout: 5 }]]
+      calls.each { |_id, name, arguments| approve_operation(home, project, name, arguments) }
+      results = results_of_calls(*calls, home: home, chdir: project)
 
       assert_equal [["hi\n", false], ["oops\n\n\nCommand exited with code 3", true]], results
-      assert_equal "hi\n", File.read(File.join(dir, "out.txt"))
+      assert_equal "hi\n", File.read(File.join(project, "out.txt"))
     end
   end
 
   def test_an_edit_call_changes_the_file_even_when_its_edits_are_a_string
-    Dir.mktmpdir("tlruby-e2e") do |dir|
-      path = File.join(dir, "a.rb")
+    in_a_project do |home, project|
+      path = File.join(project, "a.rb")
       File.write(path, "one\ntwo\n")
       edits = JSON.generate([{ oldText: "two", newText: "2" }])
-      results = results_of_calls(["t1", "edit", { path: path, edits: edits }],
-                                 ["t2", "edit", { path: path, oldText: "one", newText: "1" }])
+      calls = [["t1", "edit", { path: path, edits: edits }],
+               ["t2", "edit", { path: path, oldText: "one", newText: "1" }]]
+      calls.each { |_id, name, arguments| approve_operation(home, project, name, arguments) }
+      results = results_of_calls(*calls, home: home, chdir: project)
 
       assert_equal [["Successfully replaced 1 block(s) in #{path}.", false]] * 2, results
       assert_equal "1\n2\n", File.read(path)
@@ -248,9 +254,9 @@ class PrintModeTest < Minitest::Test
   end
 
   def test_a_write_call_creates_the_file_and_its_folders
-    Dir.mktmpdir("tlruby-e2e") do |dir|
-      path = File.join(dir, "new/deep/a.txt")
-      results = results_of_calls(["t1", "write", { path: path, content: "made\n" }])
+    in_a_project do |home, project|
+      path = File.join(project, "new/deep/a.txt")
+      results = results_of_calls(["t1", "write", { path: path, content: "made\n" }], home: home, chdir: project)
 
       assert_equal [["Successfully wrote to #{path}", false]], results
       assert_equal "made\n", File.read(path)
@@ -277,12 +283,15 @@ class PrintModeTest < Minitest::Test
   # A command runs as soon as it is started, which is before tlruby has its
   # handle on it: a Ctrl+C just then must end it too.
   def test_ctrl_c_while_a_command_is_being_started_ends_it_too
-    Dir.mktmpdir("tlruby-e2e") do |dir|
-      pids = File.join(dir, "pids")
+    in_a_project do |home, project|
+      pids = File.join(project, "pids")
       command = "echo $$ >> #{pids}; sleep 30 & echo $! >> #{pids}; wait"
+      approve_operation(home, project, "bash", { command: command })
       FakeLLM.run(FakeLLM.reply(FakeLLM.tool_events(["t1", "bash", { command: command }]))) do |url, _server|
         env = { "RUBYOPT" => "#{ENV.fetch("RUBYOPT", "")} -r#{SLOW_START}" }
-        status, output = interrupt_once(url, dir, env: env) { File.exist?(pids) && File.read(pids).count("\n") == 2 }
+        status, output = interrupt_once(url, home, project, env: env) do
+          File.exist?(pids) && File.read(pids).count("\n") == 2
+        end
 
         assert_equal [130, ""], [status.exitstatus, output]
       end
@@ -304,11 +313,12 @@ class PrintModeTest < Minitest::Test
   # A cancelled command is ended in the background, with a moment for it to end
   # by itself: leaving must not leave one that ignores that.
   def test_ctrl_c_ends_a_command_that_ignores_term
-    Dir.mktmpdir("tlruby-e2e") do |dir|
-      pids = File.join(dir, "pids")
+    in_a_project do |home, project|
+      pids = File.join(project, "pids")
       command = "trap '' TERM; echo $$ >> #{pids}; sleep 30 & echo $! >> #{pids}; wait"
+      approve_operation(home, project, "bash", { command: command })
       FakeLLM.run(FakeLLM.reply(FakeLLM.tool_events(["t1", "bash", { command: command }]))) do |url, _server|
-        status, = interrupt_once(url, dir) { File.exist?(pids) && File.read(pids).count("\n") == 2 }
+        status, = interrupt_once(url, home, project) { File.exist?(pids) && File.read(pids).count("\n") == 2 }
 
         assert_equal 130, status.exitstatus
       end
@@ -320,11 +330,14 @@ class PrintModeTest < Minitest::Test
   end
 
   def test_ctrl_c_during_a_command_ends_its_whole_process_group
-    Dir.mktmpdir("tlruby-e2e") do |dir|
-      pids = File.join(dir, "pids")
+    in_a_project do |home, project|
+      pids = File.join(project, "pids")
       command = "echo $$ >> #{pids}; sleep 30 & echo $! >> #{pids}; wait"
+      approve_operation(home, project, "bash", { command: command })
       FakeLLM.run(FakeLLM.reply(FakeLLM.tool_events(["t1", "bash", { command: command }]))) do |url, _server|
-        status, output = interrupt_once(url, dir) { File.exist?(pids) && File.read(pids).count("\n") == 2 }
+        status, output = interrupt_once(url, home, project) do
+          File.exist?(pids) && File.read(pids).count("\n") == 2
+        end
 
         assert_equal [130, ""], [status.exitstatus, output]
       end
@@ -344,10 +357,11 @@ class PrintModeTest < Minitest::Test
 
   # Starts a prompt, sends SIGINT once the block is true, and returns the status
   # with everything printed.
-  def interrupt_once(url, home, env: {}, &ready)
+  def interrupt_once(url, home, project, env: {}, &ready)
     reader, writer = IO.pipe
-    pid = Process.spawn(FakeLLM.environment(url, home, env), FakeLLM::EXE, "-p", "go", out: writer, err: writer,
-                        pgroup: true)
+    pid = Process.spawn(FakeLLM.environment(url, home, env), FakeLLM::EXE, "-p", "go", chdir: project,
+                                                                                       out: writer, err: writer,
+                                                                                       pgroup: true)
     writer.close
     wait_until(10, &ready)
     Process.kill(:INT, -pid)
@@ -520,6 +534,7 @@ class PrintModeTest < Minitest::Test
     [0o022, 0o000].each do |mask|
       in_a_project do |home, project|
         look = "find #{home}/.tlruby -printf '%y %m\\n' > modes"
+      approve_operation(home, project, "bash", { command: look })
         call = FakeLLM.reply(FakeLLM.tool_events(["toolu_1", "bash", { command: look }]))
         FakeLLM.run(call, FakeLLM.reply(FakeLLM.text_events("ok"))) do |url, _server|
           out, err, = tlruby(url, home, "-p", "hi", chdir: project, umask: mask)
@@ -685,10 +700,12 @@ class PrintModeTest < Minitest::Test
   def test_processes_started_by_bash_do_not_hold_the_session
     in_a_project do |home, project|
       command = "sleep 30 > /dev/null 2>&1 & echo $! > sleeper; ls -l /proc/$!/fd"
+      approve_operation(home, project, "bash", { command: command })
       call = FakeLLM.reply(FakeLLM.tool_events(["toolu_1", "bash", { command: command }]))
       FakeLLM.run(call, FakeLLM.reply(FakeLLM.text_events("ok"))) do |url, server|
         prints(url, "-p", "one", "--session", "talk.jsonl", home: home, chdir: project)
         listed = tool_results(server.requests.last).first["content"]
+        assert_includes listed, "/dev/null"
         refute_includes listed, "talk.jsonl"
 
         prints(url, "-p", "two", "--session", "talk.jsonl", home: home, chdir: project)
@@ -1166,8 +1183,8 @@ class PrintModeTest < Minitest::Test
     runs(["-p", "a"], ["-p", "b", "--tools", "read,gr*"], ["-p", "c", "--tools", "+grep,-write"],
          ["-p", "d", "--exclude-tools", "bash,edit"], ["-p", "e", "--no-tools"],
          ["-p", "f", "--no-builtin-tools"], ["-p", "g", "-nt", "--tools", "+ls"]) do |requests, _home, _project|
-      assert_equal [%w[bash edit read todo write], %w[grep read], %w[bash edit grep read todo], %w[read todo write],
-                    [], [], %w[ls]],
+      assert_equal [%w[ask bash edit read todo write], %w[grep read], %w[ask bash edit grep read todo],
+                    %w[ask read todo write], [], [], %w[ls]],
                    requests.map { |request| offered(request) }
       assert_includes system_of(requests[4]), "<tools>\n(none)"
       assert_includes system_of(requests[2]), "- grep: "

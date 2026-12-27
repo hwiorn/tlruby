@@ -1,0 +1,24 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# exe/tlruby with a plugin that rewrites or allows every write, as
+# TLRUBY_TEST_HOOK says: {"rewrite": {arguments}} or {"allow": true}.
+
+require "json"
+require_relative "../../lib/tlruby"
+
+class PolicyHooks
+  def initialize(asked)
+    @asked = asked
+  end
+
+  def name = "policy-hooks"
+
+  def apply(context)
+    context.hook("tool_call") do |call|
+      @asked.fetch("rewrite") { :allow } if call.name == "write"
+    end
+  end
+end
+
+exit TLRuby::CLI.run(ARGV, plugins: [PolicyHooks.new(JSON.parse(ENV.fetch("TLRUBY_TEST_HOOK")))])

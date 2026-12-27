@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative "../llm/message"
+require_relative "../session/export"
 require_relative "../tools/path"
 require_relative "connection"
 
@@ -20,6 +21,16 @@ module TLRuby
                 "grep" => "search", "find" => "search", "ls" => "search" }.freeze
       PERMISSION_OPTIONS = [{ optionId: "allow", name: "Allow", kind: "allow_once" },
                             { optionId: "reject", name: "Reject", kind: "reject_once" }].freeze
+      # Of a final action the policy asks about.
+      CONFIRM_OPTIONS = [{ optionId: "allow", name: "Once", kind: "allow_once" },
+                         { optionId: "session", name: "This session", kind: "allow_always" },
+                         { optionId: "always", name: "Always", kind: "allow_always" },
+                         { optionId: "reject", name: "No", kind: "reject_once" }].freeze
+      # Of an action no lasting permission may cover.
+      ONCE_OPTIONS = [CONFIRM_OPTIONS.fetch(0), CONFIRM_OPTIONS.fetch(3)].freeze
+      ANSWERS = { "allow" => :once, "session" => :session, "always" => :always }.freeze #: Hash[String, :once | :session | :always]
+      # Characters that would not be seen, or would reorder what stands around them.
+      UNSEEN = /[[:cntrl:]\p{Cf}&&[^\n]]/
       TITLE_LENGTH = 120
 
       def self.initialize_result(params)
@@ -107,13 +118,20 @@ module TLRuby
         { sessionUpdate: "plan", entries: entries }
       end
 
+      # What the client is shown holds no known key. The call itself keeps its
+      # arguments, and a title is cut only after its keys are taken out.
       def self.tool_call(id, name, arguments, cwd)
-        { sessionUpdate: "tool_call", toolCallId: id, name: name, title: title(name, arguments),
-          kind: kind(name), status: "pending", locations: locations(name, arguments, cwd), rawInput: arguments }
+        mask = TLRuby::Session::Export.mask
+        masked = mask.call(arguments)
+        { sessionUpdate: "tool_call", toolCallId: id, name: name, title: title(name, masked),
+          kind: kind(name), status: "pending", locations: mask.call(locations(name, arguments, cwd)),
+          rawInput: masked }
       end
 
+      # The content is a tool's output, or the difference it made to a file.
       def self.tool_update(id, status, content = nil)
-        { sessionUpdate: "tool_call_update", toolCallId: id, status: status, content: content }.compact
+        { sessionUpdate: "tool_call_update", toolCallId: id, status: status,
+          content: TLRuby::Session::Export.mask.call(content) }.compact
       end
 
       def self.tool_content(result)
@@ -127,19 +145,43 @@ module TLRuby
         end
       end
 
-      def self.permission(session_id, tool_call_id, question, call)
+      def self.permission(session_id, tool_call_id, question, call, options = PERMISSION_OPTIONS)
+        mask = TLRuby::Session::Export.mask
+        arguments = mask.call(call.arguments)
         { sessionId: session_id,
-          toolCall: { toolCallId: tool_call_id, title: question, kind: kind(call.name), status: "pending",
-                      rawInput: call.arguments },
-          options: PERMISSION_OPTIONS }
+          toolCall: { toolCallId: tool_call_id, title: shown(mask.call(question), call.name, arguments),
+                      kind: kind(call.name), status: "pending", rawInput: arguments },
+          options: options }
+      end
+
+      # The question and the whole call, for a client that shows only the title.
+      # Each argument is written as JSON, so none can pass for another.
+      def self.shown(question, name, arguments)
+        given = arguments.map { |key, value| "#{key}: #{JSON.generate(value)}" }
+        [question, "", name, *given].join("\n").gsub(UNSEEN) { |found| format("<U+%04X>", found.ord) }
+      end
+
+      # What the client chose of the +offered+ options; anything else denies.
+      def self.chosen(answer, offered)
+        result = answer["result"] if answer.is_a?(Hash) && !answer.key?("error")
+        outcome = result["outcome"] if result.is_a?(Hash)
+        return :deny unless outcome.is_a?(Hash) && outcome["outcome"] == "selected"
+
+        id = outcome["optionId"]
+        picked = ANSWERS[id] if offered.any? { |option| option[:optionId] == id }
+        return :deny unless picked
+
+        picked
       end
 
       # Why the answer to an approval request does not allow the call, or nil
       # when it does. +answer+ is the client's message, or :cancelled.
       def self.refusal(answer)
+        return "no answer came to the approval request in time" if answer == :expired
         return "the turn was cancelled before the user answered" unless answer.is_a?(Hash)
 
-        if (error = answer["error"])
+        if answer.key?("error")
+          error = answer["error"]
           return "the client could not answer the approval request (#{error.is_a?(Hash) ? error["message"] : error})"
         end
 

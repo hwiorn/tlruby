@@ -22,7 +22,8 @@ session or give a message cannot be used with `--acp`.
 - The answer as it is written, and each tool call with its result.
 - Diffs of the files that `edit` and `write` change, up to 1 MiB.
 - The to-do list as a plan.
-- A note on the first prompt that tools run without asking, once per profile.
+- A permission question before a call that the rules do not clear.
+- A note on the first prompt that says when tlruby asks, once per profile.
 - Skills and prompt templates, when the prompt starts with their command.
 
 Sessions are saved like the others. You can open them later with
@@ -30,8 +31,10 @@ Sessions are saved like the others. You can open them later with
 
 ## Limits today
 
-- **Tools run without asking.** The client is asked for a permission only by a
-  plugin, and a normal install has none that asks.
+- **Permission questions go to the client.** It gets "Once", "This session",
+  "Always" and "No", or only "Once" and "No" where no longer answer is allowed.
+  See [Privacy and security](privacy.md).
+- Over ACP the model cannot ask you a question with `ask`.
 - No reopening of sessions. `session/load` is not offered.
 - No MCP servers. A client that names some gets a note.
 - A prompt holds text and resource links. No images, audio or embedded files.

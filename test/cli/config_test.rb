@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "test_helper"
+require "support/approved_operations"
 require "support/fake_llm"
 require "support/session_files"
 require "tlruby"
@@ -9,6 +10,7 @@ require "tlruby/config"
 
 class ConfigTest < Minitest::Test
   include SessionFiles
+  include ApprovedOperations
 
   # A temporary HOME and project folder for each test.
   def setup
@@ -312,6 +314,7 @@ class ConfigTest < Minitest::Test
     # Only these lines are printed, so that nothing else of the environment the
     # tests run in can reach a request or a failure message.
     look = "env | grep -E '^(HOME|ANTHROPIC_API_KEY|ANTHROPIC_BASE_URL)=|sk-only'"
+    approve_operation(@home, @project, "bash", { command: look })
     call = FakeLLM.reply(FakeLLM.tool_events(["toolu_1", "bash", { command: look }]))
     done = FakeLLM.reply(FakeLLM.text_events("ok"))
     FakeLLM.run(call, done, call, done) do |url, server|

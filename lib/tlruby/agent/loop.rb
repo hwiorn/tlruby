@@ -19,6 +19,7 @@ require_relative "../llm/prefix_guard"
 require_relative "../llm/retry"
 require_relative "../pi_hooks"
 require_relative "../tools/pipeline"
+require_relative "urgent"
 
 module TLRuby
   module Agent
@@ -123,6 +124,9 @@ module TLRuby
         @spent = Usage::Tally.new
         @run_spent = Usage::Tally.new
         @steering = []
+        # Stops a running command for a message that cannot wait, with a judge.
+        @urgent = Urgent.new(judge: pipeline.policy&.judge, queued: ->(message) { @steering.any? { _1.equal?(message) } },
+                             notice: ->(text) { tell(text) })
         @events = events
         # The system prompt a hook gave for the run in progress.
         @run_prompt = nil
@@ -161,6 +165,7 @@ module TLRuby
       def steer(message)
         @steered += 1
         @steering << message
+        @urgent.heard(message)
       end
 
       def follow_up(message)
@@ -206,6 +211,9 @@ module TLRuby
         @messages.concat(messages)
       end
 
+      # Whether a run is on and its time is up, for whoever waits inside it.
+      def run_expired? = @running && @controller.overdue?(elapsed)
+
       # +not_before+ is the reset time of the pause a reopened session goes on
       # from: it is waited for before the first request.
       def run(prompts, signal: nil, not_before: nil, &listener)
@@ -217,9 +225,11 @@ module TLRuby
           @paused = nil
           @declined = false
           @stalls = 0
-          Sync do
-            Hooks.interrupted_by(signal) do
-              turns(prompts, signal, not_before, @events.listening(listener || ->(_event) {}))
+          metered do
+            Sync do
+              Hooks.interrupted_by(signal) do
+                turns(prompts, signal, not_before, @events.listening(listener || ->(_event) {}))
+              end
             end
           end
         rescue StandardError => error
@@ -436,11 +446,22 @@ module TLRuby
         end
       end
 
+      # Counts what the judge is paid while the block runs.
+      def metered(&)
+        judge = @pipeline.policy&.judge or return yield
+
+        judge.metered(->(usage) { spend(usage) }, -> { limit_met&.reason }, &)
+      end
+
+      def spend(usage)
+        @spent.add(usage)
+        @run_spent.add(usage)
+      end
+
       # Counts what a summary cost, and takes up what it left of the
       # conversation.
       def adopt(result)
-        @spent.add(result.usage)
-        @run_spent.add(result.usage)
+        spend(result.usage)
         # A wait that the summary came through leaves no pause.
         keep(nil) if @paused && !@summary_stop
         compactor = @compactor
@@ -487,6 +508,15 @@ module TLRuby
       end
 
       def limit_met = @controller.admit(spent: @run_spent, seconds: elapsed)
+
+      # With a judge, preparing a call can cost money, so none is prepared past
+      # a limit. A cancelled run is left to the pipeline, which says so.
+      def past_limit(signal)
+        return if signal&.aborted? || !@pipeline.policy&.judge
+
+        verdict = limit_met or return
+        Tools::Result.text("Not run: #{verdict.reason}", is_error: true)
+      end
 
       def elapsed = @clock.call - @started.to_f
 
@@ -844,8 +874,7 @@ module TLRuby
         failed = %w[error aborted].include?(reply.stop_reason)
         Usage.estimate!(request, reply) unless reported || (failed && reply.content.empty?)
         reply.usage.price(request.spec)
-        @spent.add(reply.usage)
-        @run_spent.add(reply.usage)
+        spend(reply.usage)
         usage = reply.usage
         @sent = usage.input + usage.cache_read + usage.cache_write + usage.output if reported
         tell(@guard.answered(reply.usage)) if reported
@@ -863,8 +892,10 @@ module TLRuby
         message
       end
 
-      # The calls are prepared one by one, then run together. Their results join
-      # the conversation in the order the model called them.
+      # The calls are prepared one by one, then run together. A question to the
+      # user is answered first: preparing a later call may ask about it, so what
+      # was prepared up to the question runs before that. The results join the
+      # conversation in the order the model called them.
       def answer(calls, signal, emit)
         return [] if calls.empty?
 
@@ -872,13 +903,16 @@ module TLRuby
         outcomes = [] #: Array[Tools::Pipeline::Prepared | Tools::Result]
         calls.each_with_index do |call, index|
           started(call, emit)
-          outcomes << (outcome = @pipeline.prepare(call, signal: limited))
-          next unless outcome.is_a?(Tools::Result)
-
-          ended(call, outcome, emit)
-          save_early(calls, index, outcomes)
+          outcomes << (outcome = past_limit(signal) || @pipeline.prepare(call, signal: limited))
+          if outcome.is_a?(Tools::Result)
+            ended(call, outcome, emit)
+            save_early(calls, index, outcomes)
+          elsif call.name == "ask"
+            # What has run is a Result from here on, and does not run again.
+            outcomes.replace(@urgent.during(signal) { run_together(calls, outcomes, limited, emit) })
+          end
         end
-        run_together(calls, outcomes, limited, emit)
+        @urgent.during(signal) { run_together(calls, outcomes, limited, emit) }
       end
 
       # Hands over a result of a turn with several calls as soon as it is there,
@@ -983,11 +1017,21 @@ module TLRuby
       def report(prepared, index, readers, signal, reports)
         work = lambda do
           started = Process.clock_gettime(Process::CLOCK_MONOTONIC, :millisecond)
-          result = @pipeline.execute(prepared, signal: signal) { |partial| reports << [index, nil, partial] }
+          result = execute(prepared, signal) { |partial| reports << [index, nil, partial] }
           [result, Process.clock_gettime(Process::CLOCK_MONOTONIC, :millisecond) - started]
         end
         result, duration = prepared.changed_path ? work.call : readers.acquire(&work)
         reports << [index, result, nil, duration]
+      end
+
+      # Only a command may be stopped for a message, never a change to a file.
+      def execute(prepared, signal, &on_update)
+        if prepared.call.name == "bash"
+          return @urgent.command(signal) { |stoppable| @pipeline.execute(prepared, signal: stoppable, &on_update) }
+        end
+        return @pipeline.execute(prepared, signal: signal, &on_update) unless prepared.changed_path
+
+        @urgent.change { @pipeline.execute(prepared, signal: signal, &on_update) }
       end
 
       def started(call, emit)

@@ -42,6 +42,7 @@ class DiffViewEndToEndTest < Minitest::Test
     with_screen(*replies, env: ENV_DARK, home: home, project: project, rows: 40) do |screen, server|
       ready(screen)
       ask(screen, "고쳐 줘")
+      allow_once(screen, edit)
       screen.wait_for("+for the reader", "the answer never came")
 
       assert_coloured(screen, "-2 alpha beta gamma" => REMOVED, "+2 alpha delta gamma" => ADDED,

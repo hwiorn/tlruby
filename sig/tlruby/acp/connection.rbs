@@ -36,12 +36,12 @@ module TLRuby
       def respond: (LLM::json id, Hash[Symbol, LLM::json] result) -> void
       def refuse: (LLM::json id, RequestError error) -> void
       def notify: (String method, Hash[Symbol, LLM::json] params, ?key: String?) -> void
-      def request: (String method, Hash[Symbol, LLM::json] params) -> [Integer, Thread::Queue]
-      def forget: (Integer id) -> void
+      def request: (String method, Hash[Symbol, LLM::json] params, cancel: ::TLRuby::Agent::Cancel, seconds: Float | Integer) -> (LLM::json | :cancelled | :expired)
 
       private
 
       def send_message: (Hash[Symbol, LLM::json] message, ?key: String?) -> void
+      def line_of: (Hash[Symbol, LLM::json] message) -> String
       def receive: (String | :too_long line, _Handler handler) -> void
       def unreadable: () -> void
       def dispatch: (LLM::json message, _Handler handler) -> void

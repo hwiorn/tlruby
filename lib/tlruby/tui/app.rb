@@ -180,7 +180,7 @@ module TLRuby
         @reading = nil #: Agent::Cancel?
         @reading_says = nil #: String?
         @user = nil #: LLM::UserMessage?
-        @question = nil #: Popup::Approval?
+        @question = nil #: (Popup::Approval | Popup::ModelQuestion)?
         @window = nil #: Window?
         # The windows over the conversation, the one on top last; see popup.rb.
         @popups = [] #: Array[Popup]

@@ -55,6 +55,7 @@ module TLRuby
       @compactor: Compactor?
       @todo: TodoGuard?
       @notes: Notes
+      @urgent: Urgent
       @first: Integer
       @replaced: Array[LLM::message]
       @events: PiHooks
@@ -103,6 +104,8 @@ module TLRuby
       def idle_wait?: () -> bool
       # Takes messages into the conversation between two runs or in a wait.
       def remember: (Array[LLM::message] messages) -> void
+      # Whether a run is on and its time is up, for whoever waits inside it.
+      def run_expired?: () -> bool
 
       # Adds +prompts+ to the conversation and returns every message this run added.
       def run: (Array[LLM::UserMessage] prompts, ?signal: Tools::_Signal?, ?not_before: Time?) ?{ (Event event) -> void } -> Array[LLM::message]
@@ -159,8 +162,11 @@ module TLRuby
                     listener emit) -> Array[LLM::ToolResultMessage]
       def said_of: (LLM::ToolCall call, Tools::Result result) -> Turn::Call
       def account: (LLM::Request request, LLM::AssistantMessage reply) -> void
+      def spend: (LLM::Usage usage) -> void
+      def metered: [T] () { () -> T } -> T
       def start_run: () -> void
       def limit_met: () -> Verdict?
+      def past_limit: (Tools::_Signal? signal) -> Tools::Result?
       def elapsed: () -> Float
       def judge: (LLM::AssistantMessage reply, Array[Turn::Call] said, Tools::_Signal? signal, prompted: bool,
                   queued: bool) -> Verdict
@@ -175,6 +181,7 @@ module TLRuby
       # Sends the call's index, then its result or a partial one.
       def report: (Tools::Pipeline::Prepared prepared, Integer index, Async::Semaphore readers, Tools::_Signal? signal,
                    Thread::Queue reports) -> void
+      def execute: (Tools::Pipeline::Prepared prepared, Tools::_Signal? signal) { (Tools::Result partial) -> void } -> Tools::Result
       def started: (LLM::ToolCall call, listener emit) -> void
       def ended: (LLM::ToolCall call, Tools::Result result, listener emit, ?Integer? duration) -> void
       def result_message: (LLM::ToolCall call, Tools::Result result, Array[String] said) -> LLM::ToolResultMessage

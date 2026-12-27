@@ -13,6 +13,7 @@ another [profile](profiles.md).
 | Providers and models | `<profile>/models.json` |
 | Keys of the keyboard | `<profile>/keybindings.json` |
 | Trusted projects | `<profile>/trust.json` |
+| Calls you answered "Always" to | `<profile>/permissions.json` |
 
 A project's settings win over yours, within limits. `--no-approve` leaves the
 project's settings out.
@@ -32,11 +33,11 @@ tlruby does not know are passed over.
 
 ## What a project cannot set
 
-A project's file cannot say where requests go, which key they carry, what runs
-or where files are written. It cannot add `bash`, `edit` or `write` to the
-tools when you left them out. It can only lower your limits and retries. The
-table says which settings it can set. A project's `models.json` and `auth.json`
-are not read.
+A project's file cannot say where requests go, which key they carry, what runs,
+who judges an action or where files are written. It cannot turn the sandbox off.
+It cannot add `bash`, `edit` or `write` to the tools when you left them out. It
+can only lower your limits and retries. The table says which settings it can
+set. A project's `models.json` and `auth.json` are not read.
 
 ## Every setting
 
@@ -48,7 +49,9 @@ A dot means a key inside an object: `retry.enabled` is
 | `defaultProvider` | `anthropic`, `openai` or a provider of `models.json` | `anthropic` | yes |
 | `defaultModel` | A model id | the provider's | yes |
 | `defaultThinkingLevel` | `off`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max` | `medium` for a model known to think, on the provider's own server | yes |
-| `defaultTools` | A list of tool names | `read, bash, edit, write, todo` | yes, within the limit above |
+| `defaultTools` | A list of tool names | `read, bash, edit, write, todo, ask` | yes, within the limit above |
+| `judgeModel` | `provider/model` that judges actions the rules do not clear | none: nothing is judged, you are asked | no |
+| `sandbox` | Confine the commands of the model to the project folder | `true` | no |
 | `sessionDir` | A folder for sessions | in the profile | no |
 | `motion` | `off`, `subtle`, `full` | `subtle` | yes |
 | `mouse` | `true` or `false` | `true` | yes |

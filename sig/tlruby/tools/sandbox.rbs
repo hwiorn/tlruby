@@ -1,0 +1,24 @@
+module TLRuby
+  module Tools
+    class Sandbox
+      class Unavailable < StandardError
+      end
+
+      LAUNCHER: String
+      PROFILE: String
+      PROBE: String
+
+      @cwd: String
+      @proven: bool
+
+      def initialize: (cwd: String) -> void
+      def available?: () -> bool
+      def wrap: (Array[String] argv) -> Array[String]
+
+      private
+
+      def launch: (String root, Array[String] argv) -> Array[String]?
+      def proven?: () -> bool
+    end
+  end
+end
