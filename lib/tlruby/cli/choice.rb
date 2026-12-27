@@ -182,8 +182,8 @@ module TLRuby
         prefix = "mcp__#{server}__"
         probes = ["#{prefix}probe"]
         (@config.default_tools.to_a + @args.tools.to_a).each do |pattern|
-          candidate = pattern.delete_prefix("+").tr("*?", "xx")
-          probes << candidate if candidate.start_with?(prefix)
+          suffix = pattern.delete_prefix("+").split("__").last.to_s
+          probes << "#{prefix}#{suffix.tr("*?", "xx")}" unless suffix.empty?
         end
         !(tools(probes) & probes).empty?
       end
