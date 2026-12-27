@@ -275,9 +275,9 @@ module TLRuby
         @shown = {} #: Hash[String, String]
         history = @history = FileHistory.new
         tools.each do |tool|
-          case tool
-          when Read, Write, Edit then tool.history = history
-          end
+          tool.history = history if defined?(Read) && tool.is_a?(Read)
+          tool.history = history if defined?(Write) && tool.is_a?(Write)
+          tool.history = history if defined?(Edit) && tool.is_a?(Edit)
         end
       end
 
