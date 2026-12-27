@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require_relative "../note"
 require_relative "values"
 
 module TLRuby
@@ -269,6 +270,11 @@ module TLRuby
         content = Values.masked(parsed.content) #: untyped
         case message
         when LLM::AssistantMessage then message.with_content(content)
+        when Note
+          # Redaction must not convert a task wake into user input, which
+          # would reset the unattended-run counter and persist the wrong role.
+          text = content.is_a?(String) ? content : content.grep(LLM::Text).map(&:text).join("\n")
+          Note.new(content: Note.note?(text) ? text : Note.wrap(text), timestamp: message.timestamp)
         when Values::CustomMessage
           Values::CustomMessage.new(custom_type: message.custom_type, content: content,
                                     display: message.display, details: message.details, timestamp: message.timestamp)
