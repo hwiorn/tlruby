@@ -54,6 +54,9 @@ module TLRuby
       def self.each_chunk(response, limit)
         raise Failure, "Unsupported response encoding." unless ["", "identity"].include?(response["content-encoding"].to_s.downcase)
 
+        length = response.content_length
+        raise Failure, "MCP response is too large." if length && length > limit
+
         total = 0
         response.read_body do |part|
           total += part.bytesize
@@ -61,6 +64,7 @@ module TLRuby
 
           yield part
         end
+        raise IOError, "Incomplete MCP HTTP response." if length && total != length
       end
 
       def self.body(response, limit)

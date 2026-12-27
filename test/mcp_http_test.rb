@@ -2,6 +2,7 @@
 
 require "test_helper"
 require "support/mcp_http"
+require "support/fake_llm"
 require "tlruby/mcp/errors"
 
 class McpHTTPTest < Minitest::Test
@@ -34,6 +35,12 @@ class McpStreamTest < Minitest::Test
       when :unavailable then reply(client, "503 Unavailable")
       when :drop then nil
       when :hang then @held.pop
+      when :structured
+        fields = { tokens: [{ access_token: "short", password: "hidden" }], public: "safe" }
+        json(client, { jsonrpc: "2.0", id: message["id"], result: { structuredContent: fields } })
+      when :carriage
+        answer = JSON.generate(jsonrpc: "2.0", id: message["id"], result: { message: "found" })
+        reply(client, "200 OK", { "Content-Type" => "text/event-stream" }, "\uFEFFdata: #{answer}\r\r")
       when :stream
         client.write("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream; charset=utf-8\r\nConnection: close\r\n\r\n")
         client.write(": keep alive\r\n\r\ndata: {\"jsonrpc\":\"2.0\",\"method\":\"notifications/progress\"}\r\n\r\n")
@@ -113,6 +120,35 @@ class McpStreamTest < Minitest::Test
       end
       refute_includes failure.message, "Reply-Secret"
       assert_equal before + 1, @server.requests.size, "#{fault} replayed a request"
+    end
+  end
+
+  def test_a_completed_session_is_released_once
+    client = connection
+    exchange(client)
+    2.times { client.close }
+    released = @server.requests.select { |request| request.verb == "DELETE" }
+    assert_equal ["session-1"], released.map { |request| request.headers["mcp-session-id"] }
+  end
+
+  def test_stream_accepts_a_bom_and_carriage_return_event_boundaries
+    @server.fault = :carriage
+    assert_equal "found", exchange(connection, "tools/call").dig("result", "message")
+  end
+
+  def test_sensitive_structured_result_fields_are_hidden_even_for_unknown_short_values
+    @server.fault = :structured
+    result = exchange(connection, "tools/call").dig("result", "structuredContent")
+    assert_equal "safe", result["public"]
+    assert_equal ["[redacted]", "[redacted]"], result.dig("tokens", 0).values
+  end
+
+  def test_an_untrusted_tls_certificate_is_rejected_before_sending_any_payload
+    FakeLLM.run(tls: true) do |url, server|
+      client = connection(url: "#{url}/mcp", headers: { "Authorization" => SecureRandom.hex(12) })
+      failure = assert_raises(Failure) { exchange(client) }
+      assert_match(/TLS/, failure.message)
+      assert_empty server.requests
     end
   end
 
