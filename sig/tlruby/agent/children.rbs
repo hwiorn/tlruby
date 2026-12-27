@@ -1,0 +1,180 @@
+module TLRuby
+  module Agent
+    class Children
+      class Closed < StandardError
+      end
+
+      class UntrustedSession < StandardError
+      end
+
+      class InvalidAssignment < StandardError
+      end
+
+      class Outcome
+        @ticket_id: String
+        @state: Symbol
+        @text: String
+        @reason: String?
+        @changed_paths: Array[String]
+        @tokens: Integer
+
+        attr_reader ticket_id: String
+        attr_reader state: Symbol
+        attr_reader text: String
+        attr_reader reason: String?
+        attr_reader changed_paths: Array[String]
+        attr_reader tokens: Integer
+
+        def initialize: (?ticket_id: String, state: Symbol, ?text: String, ?reason: String?,
+                         ?changed_paths: Array[String], ?tokens: Integer) -> void
+        def success?: () -> bool
+        def with_ticket: (String id, text: String) -> Outcome
+      end
+
+      class Row < Data
+        attr_reader ticket_id: String
+        attr_reader state: Symbol
+        attr_reader assignment: String
+        attr_reader effective_model: String
+        attr_reader thinking: String?
+        attr_reader elapsed: Float
+        attr_reader tokens: Integer
+        attr_reader reason: String?
+        def self.new: (ticket_id: String, state: Symbol, assignment: String, effective_model: String,
+                       thinking: String?, elapsed: Float, tokens: Integer, reason: String?) -> instance
+        def summary_line: () -> String
+      end
+
+      class RecoveryItem < Data
+        attr_reader ticket_id: String
+        attr_reader assignment: String
+        attr_reader state: Symbol
+        attr_reader effective_model: String
+        attr_reader text: String
+        attr_reader changed_paths: Array[String]
+        attr_reader tokens: Integer
+        attr_reader reason: String?
+        attr_reader in_flight_command: String?
+        def self.new: (ticket_id: String, assignment: String, state: Symbol, effective_model: String,
+                       text: String, changed_paths: Array[String], tokens: Integer, reason: String?,
+                       in_flight_command: String?) -> instance
+        def uncertain_command?: () -> bool
+        def recovery_notice: () -> String
+      end
+
+      class RecoveryReport < Data
+        attr_reader completed: Array[RecoveryItem]
+        attr_reader unfinished: Array[RecoveryItem]
+        attr_reader cumulative_tokens: Integer
+        def self.new: (completed: Array[RecoveryItem], unfinished: Array[RecoveryItem],
+                       cumulative_tokens: Integer) -> instance
+      end
+
+      class Ticket
+        @id: String
+        @session_id: String
+        @parent_session_id: String
+        @parent_ticket_id: String?
+        @generation: Integer
+        @depth: Integer
+        @cwd: String
+        @assignment: String
+        @effective_model: String
+        @effective_thinking: String?
+        @model_reason: String
+        @read_only: bool
+        @lock: Thread::Mutex
+        @done_cond: Thread::ConditionVariable
+        @steer_queue: Thread::Queue
+        @cancelled: bool
+        @cancel_reason: String?
+        @state: Symbol
+        @outcome: Outcome?
+        @started_at: Float?
+        @ended_at: Float?
+        @tokens: Integer
+
+        attr_reader id: String
+        attr_reader session_id: String
+        attr_reader parent_session_id: String
+        attr_reader parent_ticket_id: String?
+        attr_reader generation: Integer
+        attr_reader depth: Integer
+        attr_reader cwd: String
+        attr_reader assignment: String
+        attr_reader effective_model: String
+        attr_reader effective_thinking: String?
+        attr_reader model_reason: String
+        attr_reader read_only: bool
+
+        def initialize: (id: String, session_id: String, parent_session_id: String, parent_ticket_id: String?,
+                         generation: Integer, depth: Integer, cwd: String, assignment: String,
+                         effective_model: String, effective_thinking: String?, model_reason: String,
+                         read_only: bool) -> void
+        def cancelled?: () -> bool
+        def cancel!: (?String? reason) -> void
+        def cancel_reason: () -> String?
+        def push_steer: (String message) -> void
+        def pop_steer: (?timeout: Float) -> String?
+        def state: () -> Symbol
+        def state=: (Symbol value) -> Symbol
+        def outcome: () -> Outcome?
+        def resolve!: (Outcome result) -> void
+        def wait: () -> Outcome
+        def started_at: () -> Float?
+        def mark_started!: () -> void
+        def elapsed: () -> Float
+        def tokens: () -> Integer
+        def tokens=: (Integer value) -> Integer
+      end
+
+      VALID_ID: Regexp
+      SECRET_PATTERN: Regexp
+
+      @budget: Budget
+      @root_dir: String
+      @allowed_models: Array[String]?
+      @default_model: String
+      @max_result_bytes: Integer
+      @lock: Thread::Mutex
+      @tickets: Array[Ticket]
+      @by_id: Hash[String, Ticket]
+      @closed_generations: Hash[Integer, String]
+      @queued: Integer
+
+      def self.open_child_journal: (root_dir: String, ticket_id: String) -> Array[Hash[String, LLM::json]]
+      def self.inspect_recovery: (root_dir: String, parent_session_id: String, generation: Integer) -> RecoveryReport
+
+      attr_reader budget: Budget
+      attr_reader root_dir: String
+
+      def initialize: (budget: Budget, root_dir: String, ?allowed_models: Array[String]?,
+                       ?default_model: String, ?max_result_bytes: Integer) -> void
+      def submit: (assignment: String, parent_session_id: String, generation: Integer,
+                   turn: Integer, call_ordinal: Integer, caller_id: String,
+                   runner: ^(Ticket) -> Outcome,
+                   ?parent_ticket: Ticket?, ?cwd: String?, ?requested_model: String?,
+                   ?requested_thinking: String?, ?read_only: bool) -> Ticket
+      def await: (Ticket ticket, ?yielding_ticket: Ticket?) -> Outcome
+      def await_all: (Array[Ticket] tickets, ?yielding_ticket: Ticket?) -> Array[Outcome]
+      def cancel_generation: (Integer generation, ?reason: String) -> void
+      def stop: (String ticket_id, ?reason: String) -> bool
+      def steer: (String ticket_id, String message) -> bool
+      def queued_count: () -> Integer
+      def rows: () -> Array[Row]
+      def journal_entry: (ticket_id: String, parent_session_id: String, generation: Integer,
+                          assignment: String, state: Symbol, effective_model: String,
+                          ?text: String, ?changed_paths: Array[String], ?tokens: Integer,
+                          ?reason: String?, ?in_flight_command: String?) -> void
+
+      private
+
+      def resolve_model: (String? requested, String? thinking) -> [String, String?, String]
+      def sanitize_output: (String text) -> String
+      def start_worker: (Ticket ticket, ^(Ticket) -> Outcome runner) -> void
+      def write_journal: (String ticket_id, Hash[String, LLM::json] record) -> void
+      def children_dir: () -> String
+      def subtree_ids: (String root_id) -> Array[String]
+    end
+  end
+end

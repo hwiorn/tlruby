@@ -1,0 +1,31 @@
+module TLRuby
+  module TUI
+    class ChildRuby
+      GLYPHS: Array[String]
+      MAX_FRAMES: Integer
+      ANSI_OR_CONTROL: Regexp
+
+      class Frame < Data
+        attr_reader kind: Symbol
+        attr_reader glyph: String
+        attr_reader color: Symbol
+        attr_reader label: String
+        attr_reader frame_index: Integer
+        def self.new: (kind: Symbol, glyph: String, color: Symbol, label: String, frame_index: Integer) -> instance
+      end
+
+      @graphics_supported: bool
+      @effects_enabled: bool
+      @period: Float
+      @placements: Integer
+
+      def self.sanitize: (String text) -> String
+
+      def initialize: (?graphics_supported: bool, ?effects_enabled: bool, ?period: Float) -> void
+      def frame_count: () -> Integer
+      def frame: (state: Symbol, elapsed: Float) -> Frame
+      def needs_redraw?: (states: Array[Symbol]) -> bool
+      def release_all: () -> Integer
+    end
+  end
+end

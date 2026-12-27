@@ -1,0 +1,67 @@
+module TLRuby
+  module Agent
+    class Budget
+      DEFAULT_MAX_ACTIVE: Integer
+      DEFAULT_MAX_DEPTH: Integer
+
+      class LimitExceeded < StandardError
+      end
+
+      class WriterConflict < StandardError
+      end
+
+      class TokenReservation < Data
+        attr_reader input: Integer
+        attr_reader output_cap: Integer
+        attr_reader total: Integer
+        def self.new: (input: Integer, output_cap: Integer, total: Integer) -> instance
+      end
+
+      @max_active: Integer
+      @max_depth: Integer
+      @max_tokens: Integer?
+      @max_seconds: Float?
+      @max_submissions: Integer?
+      @clock: ^() -> Float
+      @started_at: Float
+      @lock: Thread::Mutex
+      @slot_cond: Thread::ConditionVariable
+      @active: Integer
+      @submissions: Integer
+      @spent_tokens: Integer
+      @reserved_tokens: Integer
+      @writer_owner: String?
+
+      attr_reader max_active: Integer
+      attr_reader max_depth: Integer
+      attr_reader max_tokens: Integer?
+      attr_reader max_seconds: Float?
+      attr_reader max_submissions: Integer?
+
+      def initialize: (?max_active: Integer, ?max_depth: Integer, ?max_tokens: Integer?,
+                       ?max_seconds: (Float | Integer)?, ?max_submissions: Integer?,
+                       ?clock: ^() -> Float) -> void
+      def active_children: () -> Integer
+      def submissions: () -> Integer
+      def spent_tokens: () -> Integer
+      def reserved_tokens: () -> Integer
+      def remaining_tokens: () -> Integer?
+      def elapsed: () -> Float
+      def limit_met?: () -> bool
+      def record_submission: (depth: Integer) -> Integer
+      def acquire_slot: () -> void
+      def release_slot: () -> void
+      def yield_slot: [T] () { () -> T } -> T
+      def reserve_tokens: (input: Integer, requested_output: Integer) -> TokenReservation
+      def reconcile_tokens: (TokenReservation reservation, actual_input: Integer, actual_output: Integer) -> void
+      def release_tokens: (TokenReservation reservation) -> void
+      def add_spent_tokens: (Integer tokens) -> void
+      def writer_held?: () -> bool
+      def with_writer: [T] (String owner) { () -> T } -> T
+
+      private
+
+      def check_limits_locked!: () -> void
+    end
+  end
+end

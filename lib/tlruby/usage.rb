@@ -79,9 +79,17 @@ module TLRuby
     # summary counts, those on other branches too, because each was paid for.
     # The block is as in by_model; without one no recorded 0 is a price.
     def self.of_entries(entries, &free)
+      seen_children = {} #: Hash[String, bool]
       entries.each_with_object(Tally.new) do |entry, tally|
         message = paid(entry)
-        tally.add(priced(message, &free)) if message && message["usage"].is_a?(Hash)
+        next unless message && message["usage"].is_a?(Hash)
+        if entry["customType"] == CHILD_KIND && message["childSessionId"] && message["entryId"]
+          key = "#{message["childSessionId"]}          key = "#{message["childSessionId"]}          key = "#{message["childSessionId"]}:#{message["entryId"]}"#{message["entryId"]}"#{message["entryId"]}"
+          next if seen_children[key]
+
+          seen_children[key] = true
+        end
+        tally.add(priced(message, &free))
       end
     end
 
@@ -103,7 +111,8 @@ module TLRuby
     SUMMARY_KIND = "tlruby.summary_usage"
     # As SUMMARY_KIND, for what a judgment cost. The judgment is not kept.
     JUDGE_KIND = "tlruby.judge_usage"
-    PAID_KINDS = [SUMMARY_KIND, JUDGE_KIND].freeze
+    CHILD_KIND = "tlruby.child_usage"
+    PAID_KINDS = [SUMMARY_KIND, JUDGE_KIND, CHILD_KIND].freeze
 
     # What a line of a session's file paid for, a reply or a summary, with its
     # "usage" and who was asked; nil of another line.
@@ -126,10 +135,17 @@ module TLRuby
     def self.by_model(entries, &free)
       total = Tally.new
       models = {} #: Hash[String?, Tally]
+      seen_children = {} #: Hash[String, bool]
       entries.each do |entry|
         message = paid(entry)
         # A summary another program wrote does not say which model made it.
         next unless message && message["usage"].is_a?(Hash) && message["model"]
+        if entry["customType"] == CHILD_KIND && message["childSessionId"] && message["entryId"]
+          key = "#{message["childSessionId"]}:#{message["entryId"]}"
+          next if seen_children[key]
+
+          seen_children[key] = true
+        end
 
         usage = priced(message, &free)
         next unless reported?(usage)

@@ -1,0 +1,24 @@
+module TLRuby
+  module Tools
+    class Subagent
+      DESCRIPTION: String
+      PARAMETERS: Hash[String, LLM::json]
+
+      @children: Agent::Children
+      @cwd: String
+      @parent_session_id: String
+      @generation: Integer
+      @runner: ^(Agent::Children::Ticket) -> Agent::Children::Outcome
+      @read_only: bool
+      @ordinal: Integer
+
+      def initialize: (children: Agent::Children, cwd: String, parent_session_id: String,
+                       generation: Integer, runner: ^(Agent::Children::Ticket) -> Agent::Children::Outcome,
+                       ?read_only: bool) -> void
+      def name: () -> String
+      def description: () -> String
+      def parameters: () -> Hash[String, LLM::json]
+      def execute: (Hash[String, LLM::json] arguments, signal: _Signal?) -> Result
+    end
+  end
+end

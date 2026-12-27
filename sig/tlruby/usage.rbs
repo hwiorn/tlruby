@@ -33,6 +33,7 @@ module TLRuby
     def self.priced: (Session::record message) ?{ (String provider, String id, LLM::Usage usage) -> boolish } -> LLM::Usage
     SUMMARY_KIND: String
     JUDGE_KIND: String
+    CHILD_KIND: String
     PAID_KINDS: Array[String]
     def self.paid: (Session::record entry) -> Session::record?
     def self.by_model: (Array[Session::record] entries) { (String provider, String id, LLM::Usage usage) -> boolish } -> Hash[String?, Tally]
