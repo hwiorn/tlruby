@@ -45,6 +45,8 @@ module TLRuby
       @height: Integer
       @finder: Fuzzy::Search[Item]?
       @matcher: _Matcher?
+      @preview: (^(Item) -> Array[String]?)?
+      @preview_cache: Hash[String, Array[String]]
       @matches: Array[[Item, Fuzzy::Found[Item]?]]
       @widest: Integer
       @starts: Hash[String, Integer]
@@ -64,7 +66,7 @@ module TLRuby
 
       def initialize: (?Array[Item] items, ?heading: String, ?search: bool, ?side: side, ?empty: String,
                        ?highlight: String, ?selected: Integer, ?most: Integer, ?loading: bool, ?note: String,
-                       ?finder: _Matcher?) -> void
+                       ?finder: _Matcher?, ?preview: (^(Item) -> Array[String]?)?) -> void
       def items: () -> Array[Item]
       def selected: () -> Item?
       def searched?: () -> bool
@@ -88,6 +90,7 @@ module TLRuby
       def capped: (Integer count) -> Integer
       def page: () -> Integer
       def shares: (Integer head) -> [Integer, Array[Array[run]]]
+      def active_detail: () -> Array[Array[run]]
       def item_rows: (Integer shown, Array[Array[run]] under) -> Array[Array[run]]
       def nothing: () -> String
       def status_row: (Integer shown) -> Array[run]?

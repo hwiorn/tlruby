@@ -1,0 +1,21 @@
+module TLRuby
+  module TUI
+    class HeldInput
+      MAX_BADGE_CHARS: Integer
+
+      @queue: Array[String]
+
+      def initialize: () -> void
+      def empty?: () -> bool
+      def size: () -> Integer
+      def items: () -> Array[String]
+      def enqueue: (String text) -> bool
+      def dequeue: () -> String?
+      def steer_latest: () -> String?
+      def recall_last: () -> String?
+      def clear!: () -> void
+      def on_abort: () -> Array[String]
+      def badge: () -> String?
+    end
+  end
+end

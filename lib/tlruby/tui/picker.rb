@@ -73,7 +73,7 @@ module TLRuby
       # in a list without a search of its own. +empty+ is said of a list that
       # holds nothing, and +note+ under the list.
       def initialize(items = [], heading: "", search: true, side: :column, empty: "Nothing to choose",
-                     highlight: "", selected: 0, most: MOST, loading: false, note: "", finder: nil)
+                     highlight: "", selected: 0, most: MOST, loading: false, note: "", finder: nil, preview: nil)
         @all = items.dup
         @heading = TUI.clean(heading)
         @search = search
@@ -92,6 +92,8 @@ module TLRuby
         @starts = {} #: Hash[String, Integer]
         # Who searches in place of the fuzzy search of the items' own text.
         @matcher = finder
+        @preview = preview
+        @preview_cache = {} #: Hash[String, Array[String]]
         refilter
         @selected = selected.clamp(0, Cells.at_least(@matches.size - 1, 0))
       end
@@ -242,12 +244,33 @@ module TLRuby
       # How many items are shown, and the rows under the chosen one: those take
       # what is left, but always leave that item to be seen.
       def shares(head)
-        return [room(head), []] if @detail.empty? || @matches.empty?
+        shown_detail = active_detail
+        return [room(head), []] if shown_detail.empty? || @matches.empty?
 
         free = @height - head - (search_row? ? 1 : 0)
-        under = @detail.first(Cells.at_least(free - 2, 0))
+        under = shown_detail.first(Cells.at_least(free - 2, 0))
         status = @loading || !@note.empty? || @matches.size > capped(free - under.size)
         [Cells.at_least(capped(free - under.size - (status ? 1 : 0)), 1), under]
+      end
+
+      def active_detail
+        return @detail unless @detail.empty?
+
+        preview_fn = @preview
+        return [] unless preview_fn && @width >= 60
+
+        item = selected
+        return [] unless item
+
+        cache_key = item.title
+        lines = @preview_cache[cache_key]
+        unless lines
+          raw = preview_fn.call(item)
+          lines = (raw || []).first(4).map { |line| Picker.line(line.to_s) }.reject(&:empty?)
+          @preview_cache.clear if @preview_cache.size >= 256
+          @preview_cache[cache_key] = lines
+        end
+        lines.map { |line| [["    #{line}", :dim]] }
       end
 
       def item_rows(shown, under)
