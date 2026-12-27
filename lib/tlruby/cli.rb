@@ -180,6 +180,14 @@ module TLRuby
           resources = resources_of(config, choice)
           pipeline = kernel.service("tools") #: Tools::Pipeline
           pipeline.resources = resources
+          if needed && !@args.no_mcp? && !@args.no_tools? && !@args.offline?
+            require_relative "mcp/manager"
+            mcp = @mcp = MCP::Manager.new(@args, choice, kernel, names, cwd: Dir.pwd, home: @home,
+                                                                     folder: @profile.folder, screen: !motion.nil?)
+            mcp.start
+            mcp.drain_warnings.each { |line| choice.say(line) }
+            kernel.registry.pi.mcp_servers_change(mcp.statuses) unless motion || mcp.statuses.empty?
+          end
           setup = setup(choice, session, kernel, connection, chosen, custom, append, images)
           limits = @limits || config.limits
           retries = @retries || config.retry
@@ -189,13 +197,15 @@ module TLRuby
                               folder: @folder, custom: custom, append: append, limits: limits, retries: retries,
                               home: @home, agent: @profile.folder, warnings: @err, notice: notice,
                               key_source: connection.key_source, instructions: @instructions, reporter: @reporter,
-                              resources: resources)
+                              resources: resources, mcp: @mcp)
             end
           else
             sent = prompts.map { |parts| resources.expand(parts.join) { |text| choice.say(text) } }
             sent.include?(nil) ? 1 : converse(sent.compact, chosen[1], kernel, setup, limits: limits, retries: retries)
           end
         ensure
+          @mcp&.drain_warnings&.each { |line| choice.say(line) }
+          @mcp&.close
           kernel.registry.pi.fire("session_shutdown") { { reason: "quit" } }
           kernel.plugins.reverse_each { |plugin| kernel.unload(plugin) }
         end

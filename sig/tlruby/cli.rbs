@@ -58,6 +58,7 @@ module TLRuby
       @plugins: Array[TLRuby::Plugin::_Plugin]
       @app: TUI::App?
       @notices: TUI::Notices?
+      @mcp: MCP::Manager?
       @listing: String?
       @instructions: String?
       @folder: String?

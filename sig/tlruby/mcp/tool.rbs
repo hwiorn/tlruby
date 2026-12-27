@@ -1,0 +1,16 @@
+module TLRuby
+  module MCP
+    class Tool
+      @manager: Manager
+      @owner: String
+      @short: String
+      @spec: definition
+      attr_reader name: String
+      def initialize: (Manager manager, String owner, String short, definition spec) -> void
+      def description: () -> String
+      def parameters: () -> definition
+      def changed_path: (definition arguments) -> nil
+      def execute: (definition arguments, ?signal: Tools::_Signal?) ?{ (Tools::Result) -> void } -> Tools::Result
+    end
+  end
+end

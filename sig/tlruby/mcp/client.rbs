@@ -1,0 +1,17 @@
+module TLRuby
+  module MCP
+    class Client
+      @transport: _Transport
+      @prefix: String
+      @sequence: Integer
+      @gate: Thread::Mutex
+      def initialize: (_Transport transport) -> void
+      def close: () -> void
+      def discover: () -> Hash[String, definition]
+      def call: (String name, definition arguments) -> Tools::Result
+      private
+      def request: (String method, definition params, Float timeout) -> definition
+      def collect: (Hash[String, definition] catalog, definition page) -> void
+    end
+  end
+end

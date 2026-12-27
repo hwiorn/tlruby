@@ -1,0 +1,54 @@
+module TLRuby
+  module MCP
+    class Manager
+      type entries = Hash[String, definition]
+      MAX_SERVERS: Integer
+      @kernel: Kernel
+      @args: CLI::Args
+      @choice: CLI::Choice
+      @cwd: String
+      @names: Array[String]
+      @screen: bool
+      @warnings: Thread::Queue[String]
+      @trust: ExecutableTrust
+      @servers: Hash[String, Server]
+      @idle: Hash[String, Status]
+      @pending: Hash[String, Launch]
+      @editor: entries
+      @staged: Array[String]
+      @offered: Hash[String, entries]
+      @loaded: bool
+      @retired: Array[Thread]
+      attr_reader folder: String?
+      def initialize: (CLI::Args args, CLI::Choice choice, Kernel kernel, Array[String] names, cwd: String, home: String, folder: String?, ?editor: entries, ?screen: bool) -> void
+      def name: () -> String
+      def apply: (Plugin::Context context) -> void
+      def start: () -> void
+      def close: () -> void
+      def statuses: () -> Array[Status]
+      def drain_warnings: () -> Array[String]
+      def question: () -> String?
+      def answer: (bool? yes) -> void
+      def definition: (String name) -> definition?
+      def apply_pending: () -> bool
+      def reconnect: (String name) -> bool
+      def disable: (String name) -> bool
+      def enable: (String name) -> bool
+      def logged_out: (String name) -> bool
+      def call: (String owner, String short, definition spec, definition args, Tools::_Signal? signal) -> Tools::Result
+      private
+      def path: (String source) -> String
+      def initial: (String source, Hash[String, LLM::json] defs) -> void
+      def eligible?: (String server) -> bool
+      def prepare: (String server, String source, LLM::json entry, bool explicit) -> void
+      def approved?: (Launch launch, ?bool grant) -> bool
+      def current?: (Launch launch) -> bool
+      def connect: (Launch launch) -> void
+      def stage: (String server) -> void
+      def retire: (String server) -> void
+      def deactivate: (String server, Symbol state) -> bool
+      def publish: () -> void
+      def now: () -> Float
+    end
+  end
+end
