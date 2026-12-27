@@ -6,6 +6,8 @@ module TLRuby
     @clock: ^() -> Float
     @processor: ^() -> Float
     @own: Hash[String, bool]
+    @commands: CommandNames::Plugins?
+    def commands: () -> CommandNames::Plugins
     @slots: TUI::Slots?
     @parts: TUI::Parts?
     @effects: TUI::EffectSlots?
@@ -47,7 +49,7 @@ module TLRuby
           -> TUI::Slots::Handle
       # untyped: a plugin's part, whose answers are checked
       def replace: (Symbol part, version: Integer, with: untyped) -> nil
-      def effect: (Symbol point) { (TUI::EffectSlots::Scene scene) -> untyped } -> nil # untyped: checked
+      def effect: (Symbol point, ?state: Symbol?) { (TUI::EffectSlots::Scene scene) -> untyped } -> nil # untyped: checked
       # untyped: colours as given, checked at once
       def restyle: (Symbol point, ?colors: untyped, ?period: Numeric?) -> nil
       def without: (Symbol point) -> nil

@@ -2,6 +2,7 @@
 
 require_relative "../watch"
 require_relative "effects"
+require_relative "motion"
 require_relative "gem_art"
 require_relative "runs"
 require_relative "tool_shown"
@@ -36,7 +37,9 @@ module TLRuby
 
       # +draw+ of a plugin's own effect, nil for one that only changes the
       # built-in one; +look+ what it changes, +off+ to turn it off.
-      Effect = Data.define(:point, :plugin, :serial, :draw, :look, :off)
+      Effect = Data.define(:point, :plugin, :serial, :draw, :look, :off, :state)
+      DEFAULT_LOOK = {} #: look
+      DEFAULT_LOOK.freeze
 
       # The seconds an effect may take for one frame.
       LIMIT = 0.002
@@ -53,10 +56,11 @@ module TLRuby
         @still = {} #: Hash[Array[untyped], Array[untyped]] # an effect's scene and what it gave
         engines = {} #: Hash[Hash[Symbol, untyped], Effects] # keyed by what restyle changes
         @engines = engines.compare_by_identity
+        @failed_at = {} #: Hash[Integer, Float?]
         @serial = 0
       end
 
-      def effect(point, plugin:, &draw) = register(point, plugin, draw: draw)
+      def effect(point, plugin:, state: nil, &draw) = register(point, plugin, draw: draw, state: state)
 
       def off(point, plugin:) = register(point, plugin, off: true)
 
@@ -85,32 +89,41 @@ module TLRuby
       def draw(point, motion, scene)
         scene = scene.with(truecolor: motion.truecolor?, background: motion.background)
         scene = scene.with(at: nil) unless motion.moves?
+        fallback = scene
         @effects.fetch(point) { [] }.reverse_each do |effect|
-          next if @watch.off?(effect.plugin, point)
+          next if effect.state && effect.state != scene.state
 
-          shown = shown_by(effect, point, motion, scene)
-          return shown if shown
+          unless @watch.off?(effect.plugin, point)
+            shown = shown_by(effect, point, motion, scene)
+            return shown if shown && !@watch.off?(effect.plugin, point)
+          end
+          # A lower registration still gets its own clock. For the default only,
+          # keep the first failed frame's time, never its text or tool payload.
+          at = @failed_at.fetch(effect.serial) { @failed_at[effect.serial] = scene.at }
+          fallback = scene.with(at: at)
         end
-        built_in(point, motion, scene, {})
+        built_in(point, motion, fallback, DEFAULT_LOOK)
       end
 
       # Whether anything is registered for +point+.
-      def any?(point) = @effects.fetch(point) { [] }.any? { |one| !@watch.off?(one.plugin, point) }
+      def any?(point) = @effects.fetch(point) { [] }.any?
 
       # Every registration as [point, plugin, 0].
       def who = @effects.values.flat_map { |list| list.map { |e| [e.point, e.plugin, 0] } }
 
       private
 
-      def register(point, plugin, draw: nil, look: {}, off: false)
+      def register(point, plugin, state: nil, draw: nil, look: {}, off: false)
         raise ArgumentError, "there is no effect point #{point}: use #{POINTS.join(", ")}" unless POINTS.include?(point)
 
-        effect = Effect.new(point: point, plugin: plugin, serial: @serial += 1, draw: draw, look: look.freeze, off: off)
+        effect = Effect.new(point: point, plugin: plugin, serial: @serial += 1, draw: draw, state: state,
+                            look: look.freeze, off: off)
         @effects[point] = [*@effects.fetch(point) { [] }, effect].freeze
         lambda do
           @effects[point] = @effects.fetch(point) { [] }.reject { |e| e.equal?(effect) }.freeze
           @still.clear
           @engines.delete(effect.look)
+          @failed_at.delete(effect.serial)
         end
       end
 
@@ -171,7 +184,8 @@ module TLRuby
 
       # Runs the block under the watch; a String it returns says what is wrong.
       def guarded(effect, point, scene)
-        fine, shown = @watch.run(effect.plugin, point, LIMIT) { yield }
+        # Count a blocked draw against the budget if it missed a whole frame.
+        fine, shown = @watch.run(effect.plugin, point, LIMIT, hang: 1.0 / Motion::FRAMES_PER_SECOND) { yield }
         return unless fine
         return shown unless shown.is_a?(String)
 
@@ -198,7 +212,12 @@ module TLRuby
           "answered what is no list of [characters, style]" unless
             given.is_a?(Array) && given.all? { |count, style| count.is_a?(Integer) && style.is_a?(Ratatui::Style) }
         when :banner then Runs.problem(given, scene.width || WORDS_WIDTH, scene.height || 24)
-        else Runs.problem([given], promised(point, scene), 1)
+        else
+          problem = Runs.problem([given], promised(point, scene), 1)
+          return problem if problem
+          return "control characters in the drawing" if given.any? { |text, _| text.match?(/[[:cntrl:]]/) }
+
+          "the tool icon must fill one cell" if point == :tool_icon && Runs.cells(given) != 1
         end
       end
 
@@ -214,7 +233,7 @@ module TLRuby
         case point
         when :status_words then [[scene.text, :text].freeze].freeze
         when :streaming_text then Runs::EMPTY
-        else built_in(point, motion, scene.with(at: nil), {})
+        else built_in(point, motion, scene.with(at: nil), DEFAULT_LOOK)
         end
       end
 

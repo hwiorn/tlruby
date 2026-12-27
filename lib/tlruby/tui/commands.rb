@@ -73,7 +73,8 @@ module TLRuby
         # The same command under +name+, for one whose own name was taken.
         def renamed(name)
           Command.new(name: name, description: description, argument_hint: argument_hint, source: source,
-                      arguments: @arguments, during_run: @during_run, completions: completions, run: run, also: nil)
+                      arguments: @arguments, during_run: @during_run, completions: completions, run: run, also: nil,
+                      from: @from, kind: @kind, file: @file)
         end
 
         private
@@ -100,8 +101,10 @@ module TLRuby
         @notice = notice
         @failed = failed
         @commands = {} #: Hash[String, Command]
+        @aliases = {} #: Hash[String, Command]
         # The search of the names, kept while the same commands are there.
         @finder = nil #: Fuzzy::Search[Command]?
+        @qualified_finder = nil #: Fuzzy::Search[Command]?
       end
 
       # Adds a command and returns what takes it back. +source+ is :builtin,
@@ -127,22 +130,25 @@ module TLRuby
                               kind: kind, file: file, replaces: (held && "/#{OWN}#{name}"))
         @commands["#{OWN}#{name}"] = held.renamed("#{OWN}#{name}") if held
         @commands[name] = command
-        @finder = nil
+        @aliases[also] = command.renamed(also) if source == :mod && also
+        @finder = @qualified_finder = nil
         -> { remove(command, held) }
       end
 
-      def taken?(name) = @commands.key?(name)
+      def taken?(name) = @commands.key?(name) || @aliases.key?(name)
 
       # Whether +name+ can be added: it is free, or +replaces+ is true and what
       # has it may be replaced.
       def open?(name, replaces: false)
+        return false if @aliases.key?(name)
+
         held = @commands[name]
         !held || (replaces && held.replaceable?)
       end
 
       # Whether "/name" runs something, so that no template or skill is called
       # by it.
-      def runs?(name) = !@commands[name]&.run.nil?
+      def runs?(name) = !(@commands[name] || @aliases[name])&.run.nil?
 
       # Whether the built-in command +name+ has given its name to another.
       def replaced?(name) = @commands.key?("#{OWN}#{name}")
@@ -193,7 +199,12 @@ module TLRuby
         return [] if !@commands.key?(typed) && own(typed)
 
         wanted = typed.downcase
-        found = (@finder ||= Fuzzy::Search.new(@commands.values) { |command| command.name }).filter(typed)
+        finder = if typed.include?(":") && !@aliases.empty?
+                   @qualified_finder ||= Fuzzy::Search.new(@commands.values + @aliases.values) { |command| command.name }
+                 else
+                   @finder ||= Fuzzy::Search.new(@commands.values) { |command| command.name }
+                 end
+        found = finder.filter(typed)
         found.each_with_index.sort_by { |one, at| [rank(one.item, wanted), at] }.map { |one, _| one.item }
       end
 
@@ -208,7 +219,7 @@ module TLRuby
 
       private
 
-      def lookup(name) = @commands[name] || own(name)
+      def lookup(name) = @commands[name] || @aliases[name] || own(name)
 
       # The built-in command that "tlruby:name" calls while it has its own name.
       def own(name)
@@ -223,13 +234,15 @@ module TLRuby
       def remove(command, held)
         return unless @commands[command.name].equal?(command)
 
+        key = command.also
+        @aliases.delete(key) if key && command.source == :mod
         if held
           @commands.delete("#{OWN}#{command.name}")
           @commands[command.name] = held
         else
           @commands.delete(command.name)
         end
-        @finder = nil
+        @finder = @qualified_finder = nil
       end
 
       def rank(command, wanted)

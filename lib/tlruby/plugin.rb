@@ -18,6 +18,7 @@ module TLRuby
         @services = services
         @owner = owner
         @reporter = reporter
+        @drawings = {} #: Hash[Symbol, TUI::EffectSlots::drawer]
         @disposers = []
         @provided = []
         @injected = []
@@ -50,6 +51,23 @@ module TLRuby
         remover = @registry.hooks.observe(event, entry, plugin: @owner, at: block.source_location,
                                                         blocks: %w[tool_call tool_execute].include?(event))
         @disposers << -> { remover.call }
+      end
+
+      def command(name, description:, &run)
+        remove = @registry.commands.add(@owner, name, description, &run)
+        on_dispose { remove.call }
+      end
+
+      # Names belong to this plugin. An attachment uses the screen's own clock.
+      def effect(name, &draw)
+        raise ArgumentError, "an effect needs a block" unless draw
+        raise ArgumentError, "effect #{name} is already defined" if @drawings.key?(name)
+
+        @drawings[name] = draw
+      end
+
+      def animate(point, effect:, state: nil)
+        screen.effect(point, state: state, &@drawings.fetch(effect))
       end
 
       # What a plugin fills and replaces on the screen.

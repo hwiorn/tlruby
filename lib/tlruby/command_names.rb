@@ -2,7 +2,7 @@
 
 module TLRuby
   # Who has a "/" name: a core built-in command, a prompt template, the user's
-  # or a trusted project's skill, any other built-in command, a shipped skill,
+  # or a trusted project's skill, a plugin, another built-in, a shipped skill,
   # in that order. A template, a skill and a built-in command also have a long
   # name, which is always their own.
   module CommandNames
@@ -12,12 +12,70 @@ module TLRuby
     # Those of them that a template or a skill may replace. Every other one, and
     # a new one until it is named here, is core: nothing takes its name.
     REPLACEABLE = %w[tree thinking export copy name usage theme fork todo].freeze
-    CORE = ->(name) { BUILTIN.include?(name) && !REPLACEABLE.include?(name) } #: ^(String) -> bool
+    PROTECTED = %w[mcp tasks approve approval approvals].freeze
+    CORE = ->(name) { PROTECTED.include?(name) || (BUILTIN.include?(name) && !REPLACEABLE.include?(name)) } #: ^(String) -> bool
     # What a short name is made of: a line ends it at a space.
     NAME = /\A[^[:space:][:cntrl:]]+\z/
     SKILL = "/skill:"
     PROMPT = "/prompt:"
     OWN = "/tlruby:"
+
+    Entry = Data.define(:owner, :name, :description, :run)
+
+    class Entry
+      # @dynamic owner, name, description, run
+      def qualified = "#{owner}:#{name}"
+    end
+
+    # The qualified name belongs to a single registration. Only the displayed
+    # name can change with load order, resources or disposal.
+    class Plugins
+      RESERVED = (%w[skill prompt tlruby] + PROTECTED).freeze
+      IDENTIFIER = /\A[a-zA-Z0-9][a-zA-Z0-9_.-]*\z/
+
+      # @dynamic revision
+      attr_reader :revision
+
+      def initialize
+        @entries = {} #: Hash[String, Entry]
+        @revision = 0
+      end
+
+      def add(owner, name, description, &run)
+        unless IDENTIFIER.match?(owner) && !RESERVED.include?(owner.downcase)
+          raise ArgumentError, "invalid or reserved plugin namespace"
+        end
+        raise ArgumentError, "invalid plugin command" unless IDENTIFIER.match?(name) && run
+        raise ArgumentError, "invalid command description" unless description.is_a?(String)
+
+        entry = Entry.new(owner.dup.freeze, name.dup.freeze, description.dup.freeze, run)
+        key = entry.qualified
+        raise ArgumentError, "duplicate command /#{key}" if @entries.key?(key)
+
+        @entries[key] = entry
+        @revision += 1
+        lambda do
+          if @entries[key].equal?(entry)
+            @entries.delete(key)
+            @revision += 1
+          end
+        end
+      end
+
+      def qualified(name) = @entries[name]
+
+      def resolve(templates, skills)
+        listed = {} #: Hash[String, Entry]
+        @entries.each do |key, entry|
+          name = entry.name
+          skill = skills.find(name)
+          user = skill && skill.origin != :builtin && skill.state != SkillSettings::OFF
+          taken = CORE.call(name) || templates.find(name) || user || listed.key?(name)
+          listed[taken ? key : name] = entry
+        end
+        listed
+      end
+    end
 
     # What is said of one clash of names, the file it is about, and whether that
     # file took the name of a built-in command.

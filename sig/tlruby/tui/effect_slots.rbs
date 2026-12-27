@@ -39,12 +39,13 @@ module TLRuby
         attr_reader point: Symbol
         attr_reader plugin: String
         attr_reader serial: Integer
+        attr_reader state: Symbol?
         attr_reader draw: drawer?
         attr_reader look: look
         attr_reader off: bool
 
-        def initialize: (point: Symbol, plugin: String, serial: Integer, draw: drawer?, look: look, off: bool) -> void
-        def self.new: (point: Symbol, plugin: String, serial: Integer, draw: drawer?, look: look,
+        def initialize: (point: Symbol, plugin: String, state: Symbol?, serial: Integer, draw: drawer?, look: look, off: bool) -> void
+        def self.new: (point: Symbol, plugin: String, state: Symbol?, serial: Integer, draw: drawer?, look: look,
                        off: bool) -> instance
       end
 
@@ -59,9 +60,11 @@ module TLRuby
       @still: Hash[Array[Integer | Scene], shown]
       @engines: Hash[look, Effects]
       @serial: Integer
+      @failed_at: Hash[Integer, Float?]
+      DEFAULT_LOOK: look
 
       def initialize: (Watch watch) -> void
-      def effect: (Symbol point, plugin: String) { (Scene scene) -> untyped } -> (^() -> void) # untyped: checked here
+      def effect: (Symbol point, plugin: String, ?state: Symbol?) { (Scene scene) -> untyped } -> (^() -> void) # untyped: checked here
       def off: (Symbol point, plugin: String) -> (^() -> void)
       # untyped: colours as a plugin gives them, checked here
       def restyle: (Symbol point, plugin: String, ?colors: untyped, ?period: Numeric?) -> (^() -> void)
@@ -73,7 +76,7 @@ module TLRuby
 
       private
 
-      def register: (Symbol point, String plugin, ?draw: drawer?, ?look: look, ?off: bool) -> (^() -> void)
+      def register: (Symbol point, String plugin, ?state: Symbol?, ?draw: drawer?, ?look: look, ?off: bool) -> (^() -> void)
       def keep_still: (Array[Integer | Scene] key, shown shown) -> void
       def refuse: (Symbol point, String plugin, String problem) -> (^() -> void)
       def unfit: (Symbol point, look look) -> String?

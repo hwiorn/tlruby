@@ -5,6 +5,27 @@ module TLRuby
     REPLACEABLE: Array[String]
     CORE: ^(String) -> bool
     NAME: Regexp
+    PROTECTED: Array[String]
+
+    class Entry < Data
+      attr_reader owner: String
+      attr_reader name: String
+      attr_reader description: String
+      attr_reader run: ^(String) -> void
+      def self.new: (String, String, String, ^(String) -> void) -> instance
+      def qualified: () -> String
+    end
+
+    class Plugins
+      RESERVED: Array[String]
+      IDENTIFIER: Regexp
+      @entries: Hash[String, Entry]
+      attr_reader revision: Integer
+      def initialize: () -> void
+      def add: (String owner, String name, Object description) { (String) -> void } -> (^() -> void)
+      def qualified: (String name) -> Entry?
+      def resolve: (PromptTemplates templates, Skills skills) -> Hash[String, Entry]
+    end
     SKILL: String
     PROMPT: String
     OWN: String

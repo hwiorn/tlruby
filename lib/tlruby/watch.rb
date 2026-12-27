@@ -73,14 +73,14 @@ module TLRuby
 
     # Runs the block for +owner+ and returns [true, what it gave], or [false,
     # nil] once it raised, which skips it from then on.
-    def run(owner, point, limit)
+    def run(owner, point, limit, hang: HANG)
       waited = @waited
       from = waited&.call
       began = now
       answer = yield
       spent = now - began
       passed = waited.call - from if waited && from
-      took(owner, point, passed && passed > HANG ? passed : spent, limit)
+      took(owner, point, passed && passed > hang ? passed : spent, limit)
       [true, answer]
     rescue StandardError, ScriptError, SystemStackError => error
       failed(owner, point, "#{error.message} (#{error.class})", off: true, error: error)

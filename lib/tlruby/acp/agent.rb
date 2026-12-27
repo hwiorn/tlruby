@@ -120,6 +120,8 @@ module TLRuby
         @models = config.catalog.available { |name| choice.keyed?(name) }
         @session_id = @store.id
         @reporter&.log&.session_id = @session_id
+        @command_revision = -1
+        @plugin_commands = {} #: Hash[String, CommandNames::Entry]
         @kernel = boot(choice, provider, link, plugins, env)
         if config.disable_all_hooks
           @kernel.registry.disable_plugin_hooks
@@ -168,15 +170,22 @@ module TLRuby
       end
 
       def commands
-        available = @resources.templates.templates.filter_map do |template|
-          next if CommandNames::CORE.call(template.name)
-
-          { name: template.name, description: template.description.to_s }
+        plugins = @kernel.registry.commands
+        @command_revision = plugins.revision
+        @plugin_commands = plugins.resolve(@resources.templates, @resources.skills)
+        available = @resources.templates.templates.map do |template|
+          name = template.name
+          long = CommandNames::CORE.call(name) || CommandNames.long?(name) || plugins.qualified(name) ||
+                 !CommandNames::NAME.match?(name)
+          { name: long ? "prompt:#{name}" : name, description: template.description.to_s }
         end
         @resources.skills.commands(taken: @resources.taken).each do |_, skill|
           available << { name: "skill:#{skill.name}", description: skill.description.to_s }
         end
-        send_update({ sessionUpdate: "available_commands_update", availableCommands: available }) unless available.empty?
+        @plugin_commands.each do |name, entry|
+          available << { name: name, description: Profile.printable(entry.description) }
+        end
+        send_update({ sessionUpdate: "available_commands_update", availableCommands: available })
       end
 
       def replay
@@ -397,12 +406,30 @@ module TLRuby
         [made, false]
       end
 
+      def plugin_command?(text)
+        line = text.strip
+        return false unless line.start_with?("/")
+
+        name, _, argument = line.delete_prefix("/").partition(" ")
+        entry = @plugin_commands[name] || @kernel.registry.commands.qualified(name)
+        return false unless entry
+
+        entry.run.call(argument.strip)
+        true
+      end
+
       def run(content, cancel)
         @started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
         @file_plugins&.refresh
+        commands if @kernel.registry.commands.revision != @command_revision
         introduce
         warn_client
         return finished("end_turn", "the prompt is empty") if content.all? { |block| block.text.strip.empty? }
+
+        if content.one? && plugin_command?(content.fetch(0).text)
+          commands if @kernel.registry.commands.revision != @command_revision
+          return finished("end_turn", "plugin command")
+        end
 
         retake_key if @missing
         missing = @missing

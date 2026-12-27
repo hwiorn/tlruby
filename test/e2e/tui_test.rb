@@ -1442,6 +1442,7 @@ class TUIEndToEndTest < Minitest::Test
 
   def lay_review_template(home) = lay(home, ".tlruby/agent/prompts/review.md", "Review $1 with care.\n")
 
+  # allium:markdown-template-arguments
   def test_a_template_queued_during_a_wait_is_filled_in_once_after_the_resumed_request
     with_resources do |home, project|
       lay_review_template(home)
@@ -2253,6 +2254,7 @@ class TUIEndToEndTest < Minitest::Test
   end
 
   # ledger: REQ-SKILL-4 reach
+  # allium:markdown-template-arguments
   def test_templates_and_skills_are_filled_in_in_a_follow_up_and_built_in_names_win
     with_resources do |home, project|
       lay_skill(home, ".tlruby/agent/skills", "status")
@@ -2331,6 +2333,60 @@ class TUIEndToEndTest < Minitest::Test
   end
 
   # ledger: REQ-SKILL-4 reach
+  # allium:markdown-template-arguments
+  def test_a_missing_template_warns_and_sends_the_literal_line_only_once
+    with_resources do |home, project|
+      lay_review_template(home)
+      path = File.join(home, ".tlruby/agent/prompts/review.md")
+      line = '/review "main file.rb"'
+      with_screen(says("noted"), says("again"), home: home, project: project) do |screen, server|
+        ready(screen)
+        File.delete(path)
+        ask(screen, line)
+        answered(screen, "noted")
+
+        assert_includes screen.text, "review.md"
+        assert_equal 1, server.requests.size
+        assert_equal line, said(server.requests[0]).strip
+        assert_equal 1, server.requests[0].user_texts.grep(/main file\.rb/).size
+        quit(screen)
+      end
+    end
+  end
+
+  # allium:markdown-template-arguments
+  def test_an_untrusted_project_template_cannot_shadow_a_user_template
+    with_resources do |home, project|
+      lay_review_template(home)
+      lay(project, ".tlruby/prompts/review.md", "PROJECT-SHADOW $1\n")
+      marker = File.join(home, "reviewed")
+      lay(home, ".tlruby/agent/plugins/reviewer.rb", <<~PLUGIN)
+        TLRuby.plugin("reviewer") do |context|
+          context.command("review", description: "Plugin review") { |text| File.write(#{marker.inspect}, text) }
+        end
+      PLUGIN
+      with_screen(says("noted"), says("again"), home: home, project: project) do |screen, server|
+        screen.wait_for("→ No", "the trust question never came")
+        screen.key(:enter)
+        ready(screen)
+        ask(screen, '/prompt:review "main file.rb"')
+        answered(screen, "noted")
+        ask(screen, "/review 'other file.rb'")
+        answered(screen, "again")
+
+        assert_equal "Review main file.rb with care.", said(server.requests[0]).strip
+        assert_equal "Review other file.rb with care.", said(server.requests[1]).strip
+        refute_includes server.requests[1].json.to_json, "PROJECT-SHADOW"
+        refute File.exist?(marker)
+        ask(screen, "/reviewer:review chosen")
+        screen.wait_until("the qualified plugin was not called") { File.exist?(marker) && File.read(marker) == "chosen" }
+        assert_equal 2, server.requests.size
+        quit(screen)
+      end
+    end
+  end
+
+  # allium:markdown-template-arguments
   def test_a_prompt_template_is_filled_in_with_its_arguments
     with_resources do |home, project|
       lay(home, ".tlruby/agent/prompts/review.md", "---\ndescription: Reviews a file\n---\nReview $1 with care.\n")

@@ -5,6 +5,8 @@ module TLRuby
       SKILLS_OFF: String
       MOST_CLASHES: Integer
 
+      @plugin_commands: Hash[String, CommandNames::Entry]
+      @command_revision: Integer
       @offered: Array[^() -> void]
       @shadowed: Array[CommandNames::Clash]
       @first_run: CLI::FirstRun?
@@ -18,6 +20,9 @@ module TLRuby
       def go_on: (Array[Array[String | Paste::found]] prompts) -> void
       def ask_trust: (Array[Array[String | Paste::found]] prompts) -> bool
       def offer_resources: () -> void
+      def refresh_commands: () -> void
+      def offer_plugins: (PromptTemplates, Skills) -> Array[^() -> void]
+      def plugin_clashes: () -> Array[CommandNames::Clash]
       def offer_templates: (PromptTemplates templates) -> Array[(^() -> void)?]
       def offer_skills: (Skills skills) -> Array[(^() -> void)?]
       def offer: (String name, String long, origin: Symbol, path: String, replaces: bool, source: Commands::source,

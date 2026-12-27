@@ -158,6 +158,25 @@ While a run goes on, some things move. Set `motion` to `off` to stop that. The
 value `full` does the same as `subtle` today. tlruby also stops moving when the
 system asks for less motion (GNOME and macOS). Over SSH it draws less often.
 
+### Effects from a Ruby plugin
+
+In a plugin you trust, define a drawing and attach it to a point. This example
+replaces only the working words, leaving the interrupt key to tlruby:
+
+```ruby
+TLRuby.plugin("shine") do |context|
+  context.effect(:bright) { |scene| [[scene.text, :tool]] }
+  context.animate(:status_words, effect: :bright, state: :working)
+end
+```
+
+The points are `status_words`, `status_icon`, `tool_icon`, `tool_result`,
+`streaming_text` and `banner`. Draw from the given state and time; don't start
+a timer. When motion is off, `scene.at` is `nil`. If a drawing raises, exceeds
+its space or repeatedly misses its budget, tlruby reports the plugin and
+point. The previous registration takes over, or the built-in indicator stays
+still until the failing registration is removed. Other points keep working.
+
 ## Window title and progress
 
 The window title reads `tlruby - name - folder`, without the name when the
