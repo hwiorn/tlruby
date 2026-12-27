@@ -103,7 +103,8 @@ module TLRuby
           # added again. This only forgets its local, profile-scoped grant.
           if entry.is_a?(Hash) && entry["url"].is_a?(String)
             require_relative "../mcp/credentials"
-            credentials = MCP::Credentials.new(name: name, folder: @folder, definition: entry)
+            definition = entry #: MCP::definition
+            credentials = MCP::Credentials.new(name: name, folder: @folder, definition: definition)
             credentials.logout
           end
         end
