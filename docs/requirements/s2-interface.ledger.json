@@ -1,0 +1,471 @@
+{
+  "schema_version": 2,
+  "topic": "Terminal readability, pasted lines, diff and session costs, and approval input ownership",
+  "source": "docs/requirements/s2-interface.allium",
+  "requirements": [
+    {
+      "id": "REQ-FOLLOW-8",
+      "title": "Keep readable terminal text at 4.5:1 on known grounds",
+      "level": "L2",
+      "origin": "agent_assumed",
+      "source_ref": "docs/plans/2026-12-26-tlruby-followups.md#L12",
+      "observation": {
+        "given": "Built-in theme colors are rendered on the black and dark-gray or white and near-white reference grounds.",
+        "when": "Status text, completed and running indicators, the wave, shell input or logo lettering is drawn or the theme changes.",
+        "then": "Every readable, application-controlled foreground/background pair reaches 4.5:1, including intermediate animation frames, without repainting the terminal or losing non-color cues."
+      },
+      "confirmed_by": "TLRUBY-F08 in docs/plans/2026-12-26-tlruby-followups.md. Historical dark theme exemptions include readable text below 4.5:1 contrast. Protect actual foreground/background pairs, not decorative blanks.",
+      "rows": [
+        {
+          "lens": "input_classes",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/theme_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Measure actual RGB and indexed text, wave steps, logo name rows, glow and both flash phases on black, #1e1e1e, white and #fafafa -> test_the_readable_palette_and_rendered_effect_steps_pass_on_all_reference_grounds"
+            ]
+          }
+        },
+        {
+          "lens": "state_order",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/theme_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Switch light to dark and back in the running app; cached words, markers, shell prompt and logo update together -> test_dark_status_words_shell_and_logo_keep_contrast_after_a_theme_switch"
+            ]
+          }
+        },
+        {
+          "lens": "dependency_failure",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/theme_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "No terminal background answer preserves fallback colors without enabling reports -> test_a_terminal_that_tells_no_background_keeps_its_own_colours"
+            ]
+          }
+        },
+        {
+          "lens": "trust_boundary",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/theme_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "A project cannot substitute its theme for the user's setting -> test_the_user_setting_is_read_and_a_project_cannot_set_it"
+            ]
+          }
+        },
+        {
+          "lens": "cost",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/theme_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Keep the existing 100 ms p95 switch and 16 ms p95 frame budgets over 10,000 rows -> test_ten_thousand_rows_change_their_theme_in_time"
+            ]
+          }
+        },
+        {
+          "lens": "observability",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/theme_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Rendered running and completed words and the private-shell label remain distinguishable independent of color -> test_dark_status_words_shell_and_logo_keep_contrast_after_a_theme_switch"
+            ]
+          }
+        },
+        {
+          "lens": "reach",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/theme_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Drive the app through theme selection and render its real terminal cells before and after the change -> test_dark_status_words_shell_and_logo_keep_contrast_after_a_theme_switch",
+              "Open /status in a PTY with an unknown terminal background -> test_a_terminal_that_tells_no_background_keeps_its_own_colours"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "REQ-FOLLOW-9",
+      "title": "Rejoin Korean screen wraps only where the boundary is supported",
+      "level": "L2",
+      "origin": "agent_assumed",
+      "source_ref": "docs/plans/2026-12-26-tlruby-followups.md#L13",
+      "observation": {
+        "given": "Korean prose copied from a terminal may contain split words, ordinary word boundaries or deliberate line breaks.",
+        "when": "The user pastes it with joinPastedLines enabled or disabled, then undoes a join.",
+        "then": "Supported mid-word cuts are joined without an invented space, supported word gaps keep one space, and uncertain or meaningful breaks remain. A notice counts actual joins and one undo restores the cleaned paste."
+      },
+      "confirmed_by": "TLRUBY-F09 in docs/plans/2026-12-26-tlruby-followups.md. Some confirmed Korean mid-word terminal wraps are not joined. Match evidenced boundaries only; scoped skills patterns use the separate plugin contract.",
+      "rows": [
+        {
+          "lens": "input_classes",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/unwrap_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "A repeated whole word confirms a split syllable pair while a carried space and a complete word boundary stay separate -> test_a_repeated_korean_word_distinguishes_a_column_cut_from_a_word_gap",
+              "A single uncertain break and mixed-width prose with conflicting evidence stay literal -> test_ambiguous_korean_breaks_keep_the_original_lines_without_a_width_clue"
+            ]
+          }
+        },
+        {
+          "lens": "state_order",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/unwrap_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Paste, join, undo to original cleaned lines, undo the paste; later typing remains a separate edit -> test_a_korean_bracketed_paste_reports_actual_joins_and_one_undo_restores_the_lines"
+            ]
+          }
+        },
+        {
+          "lens": "dependency_failure",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/unwrap_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "No reliable wrap width or conflicting token evidence yields no guessed word or fabricated space -> test_ambiguous_korean_breaks_keep_the_original_lines_without_a_width_clue"
+            ]
+          }
+        },
+        {
+          "lens": "trust_boundary",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/unwrap_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Preserve fenced code, diffs, list items, indentation and blank paragraphs; joinPastedLines=false bypasses Korean joining -> test_structured_or_disabled_korean_pastes_keep_their_line_breaks"
+            ]
+          }
+        },
+        {
+          "lens": "cost",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/unwrap_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Keep the existing 1 MiB timing harness including wrapped Korean below its 100 ms threshold -> test_handles_a_megabyte_within_a_tenth_of_a_second"
+            ]
+          }
+        },
+        {
+          "lens": "observability",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/unwrap_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Announce only the removed lines and the active undo key; no false notice for an untouched paste -> test_a_korean_bracketed_paste_reports_actual_joins_and_one_undo_restores_the_lines"
+            ]
+          }
+        },
+        {
+          "lens": "reach",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/unwrap_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Drive bracketed paste through the real TUI, inspect the editor after undo and the exact submitted model text -> test_a_korean_bracketed_paste_reports_actual_joins_and_one_undo_restores_the_lines"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "REQ-FOLLOW-33",
+      "title": "Leave headroom under the existing one-millisecond diff screen budget",
+      "level": "L2",
+      "origin": "agent_assumed",
+      "source_ref": "docs/plans/2026-12-26-tlruby-followups.md#L18",
+      "observation": {
+        "given": "An expanded write diff contains 10,000 numbered lines with marked words and Korean text.",
+        "when": "The user pages through the output and the terminal repaints both moving and unchanged screens.",
+        "then": "Definitely fitting rows avoid unnecessary wrapping, the existing 1 ms row-screen and 8 ms median frame limits stay intact, and text, styles, indentation and cell boundaries are unchanged."
+      },
+      "confirmed_by": "TLRUBY-F33 in docs/plans/2026-12-26-tlruby-followups.md. Busy diff frames reportedly reached 1.13 ms against a 1 ms target. Keep the limit, samples and checks; eliminate unnecessary work for fitting multilingual rows.",
+      "rows": [
+        {
+          "lens": "input_classes",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/diff_view_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Short signed Korean, ASCII, combining and emoji runs fit a wide row without rebuilding them; narrow and ambiguous-width rows retain grapheme-based wrapping -> test_short_multilingual_diff_rows_reuse_their_runs_and_narrow_rows_still_wrap",
+              "Tabs, Korean continuations and a collapsed line keep the correct indentation, color and truncation mark -> test_korean_text_and_tabs_wrap_and_are_cut_at_the_window_s_width"
+            ]
+          }
+        },
+        {
+          "lens": "state_order",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/diff_view_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Resize a fitting edit to a narrow terminal, expand it, then widen it again without losing the marked word -> test_a_change_of_width_draws_the_diff_anew"
+            ]
+          }
+        },
+        {
+          "lens": "dependency_failure",
+          "closure": {
+            "kind": "out_of_scope",
+            "reason": "The fast path consumes already sanitized in-memory runs and adds no dependency; inconclusive fit must use the existing measured wrapping path."
+          }
+        },
+        {
+          "lens": "trust_boundary",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/diff_view_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Fast rendering never bypasses the sanitization of tool-provided diff content -> test_control_characters_in_a_diff_never_reach_the_screen"
+            ]
+          }
+        },
+        {
+          "lens": "cost",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/diff_view_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Keep the same long_diff subprocess, thread CPU clock, 3 rounds of 100 screen samples, lowest round mean at most 1 ms and median of 200 frames at most 8 ms -> test_a_diff_of_ten_thousand_lines_costs_at_most_1_ms_a_screen"
+            ]
+          }
+        },
+        {
+          "lens": "observability",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/diff_view_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Compare rendered signs, word highlighting, complete text and hanging indentation, including a width where measuring rather than estimating is necessary -> test_short_multilingual_diff_rows_reuse_their_runs_and_narrow_rows_still_wrap"
+            ]
+          }
+        },
+        {
+          "lens": "reach",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/diff_view_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Send write tool start and end to the real App, expand with Ctrl+O, page the transcript and draw into a test terminal -> test_a_diff_of_ten_thousand_lines_costs_at_most_1_ms_a_screen"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "REQ-FOLLOW-34",
+      "title": "Release the session browser and reduce avoidable allocation during resume",
+      "level": "L2",
+      "origin": "agent_assumed",
+      "source_ref": "docs/plans/2026-12-26-tlruby-followups.md#L19",
+      "observation": {
+        "given": "A folder has 1,000 saved sessions, and the current conversation is still open.",
+        "when": "The user opens /resume, closes it with Esc while loading or after the list fills, then opens and closes it again.",
+        "then": "The current conversation is unchanged, closed browsers and their entries are collectible once readers settle, and repeated blank-query batches do not rebuild earlier rows. Report live objects separately from residual process memory."
+      },
+      "confirmed_by": "TLRUBY-F34 in docs/plans/2026-12-26-tlruby-followups.md. Previously observed allocations on opening 1000 saved sessions. Distinguish retained objects from temporary allocations and process RSS.",
+      "rows": [
+        {
+          "lens": "input_classes",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/session_details_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Incremental blank-query batches preserve earlier matches, selection and changing column width; typing, clearing, reordering and adding during a real search still refilter correctly -> test_blank_session_batches_extend_matches_without_rebuilding_earlier_rows",
+              "Show the first 50 before reading all 1,000 and avoid rereading session files when sorting -> test_a_list_of_1000_sessions_reads_only_what_it_shows"
+            ]
+          }
+        },
+        {
+          "lens": "state_order",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/session_details_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Close during loading and after completion, let the reader finish, then reopen and close repeatedly with the old browser and its entries unreachable -> test_resume_releases_the_closed_browser_and_its_sessions"
+            ]
+          }
+        },
+        {
+          "lens": "dependency_failure",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/session_details_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "An unreadable folder or missing session source leaves a dismissible list with an explanation -> test_a_session_folder_that_cannot_be_read_is_said"
+            ]
+          }
+        },
+        {
+          "lens": "trust_boundary",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/session_details_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Titles, details, and transcript remain masked even when previously rendered rows are retained while the list is open -> test_no_window_of_the_list_shows_a_known_key"
+            ]
+          }
+        },
+        {
+          "lens": "cost",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/session_details_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Add twenty 50-item batches without recreating the blank-query match pairs for prior batches; keep incremental first-screen reads -> test_blank_session_batches_extend_matches_without_rebuilding_earlier_rows",
+              "Measure live browsers and session summaries after closing, separately from allocator high-water marks; no RSS threshold -> test_resume_releases_the_closed_browser_and_its_sessions"
+            ]
+          }
+        },
+        {
+          "lens": "observability",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/session_details_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Reopening shows a fresh list and leaves the draft and active conversation unchanged; old browser and session references clear after full collection in the test only -> test_resume_releases_the_closed_browser_and_its_sessions"
+            ]
+          }
+        },
+        {
+          "lens": "reach",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/session_details_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Exercise App's /resume open_sessions handler with actual Session::List files, SessionBrowser, incremental reads and Esc via App#handle -> test_resume_releases_the_closed_browser_and_its_sessions"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "REQ-FOLLOW-35",
+      "title": "Keep conversation search as the input owner beneath an approval",
+      "level": "L2",
+      "origin": "agent_assumed",
+      "source_ref": "docs/plans/2026-12-26-tlruby-followups.md#L20",
+      "observation": {
+        "given": "The main conversation search is already open with a query and a separate draft when a plugin or policy approval appears.",
+        "when": "The user types, pastes or deletes a character without opening the approval popup's own search.",
+        "then": "Text edits the same underlying query exactly once, not the draft or an approval choice. A higher active search retains priority and approval still requires a deliberate answer after the quiet interval."
+      },
+      "confirmed_by": "TLRUBY-F35 in docs/plans/2026-12-26-tlruby-followups.md. Reproduced at policy recheck: typing in a conversation search under an approval appended to draft while paste updated search. Both inputs belong to search.",
+      "rows": [
+        {
+          "lens": "input_classes",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/approval_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Seed the draft and Ctrl+Shift+F query before App#ask; type Korean, paste a second character and backspace a grapheme, checking query and draft separately -> test_an_approval_keeps_typing_and_paste_in_the_open_conversation_search",
+              "Exercise both once-only and full policy choices with typed and pasted text in both orders, including a paste containing a newline -> test_policy_questions_leave_the_search_and_draft_separate"
+            ]
+          }
+        },
+        {
+          "lens": "state_order",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/approval_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Open a second search inside the popup, type and paste there, close only that search with Esc, then return input to the original query -> test_popup_search_temporarily_owns_text_over_a_conversation_search",
+              "An existing text-taking list below the question retains precedence over the draft -> test_keys_typed_over_a_list_under_the_window_go_into_its_search"
+            ]
+          }
+        },
+        {
+          "lens": "dependency_failure",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/approval_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Cancellation releases the waiting question and leaves no effective grant or orphan popup -> test_a_run_that_is_cancelled_refuses_and_takes_the_window_away"
+            ]
+          }
+        },
+        {
+          "lens": "trust_boundary",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/approval_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Even with a permissive option highlighted, typing or pasting followed immediately by Enter grants nothing; a deliberate refusal after quiet returns deny -> test_policy_questions_leave_the_search_and_draft_separate"
+            ]
+          }
+        },
+        {
+          "lens": "cost",
+          "closure": {
+            "kind": "out_of_scope",
+            "reason": "This is synchronous input routing through the already open search; no new reader, timer, poll or external operation is required."
+          }
+        },
+        {
+          "lens": "observability",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/approval_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "After refusal the main Find line shows the edited query and the input box still contains the original draft -> test_an_approval_keeps_typing_and_paste_in_the_open_conversation_search",
+              "Esc out of the popup search starts a fresh quiet interval and exposes the underlying input owner without copying its query -> test_popup_search_temporarily_owns_text_over_a_conversation_search"
+            ]
+          }
+        },
+        {
+          "lens": "reach",
+          "closure": {
+            "kind": "test",
+            "ref": "test/tui/approval_test.rb",
+            "depth": "entrypoint",
+            "cases": [
+              "Drive ClockedApp's actual key and paste events through App#ask while the conversation search is active -> test_an_approval_keeps_typing_and_paste_in_the_open_conversation_search",
+              "Send the same events through App#confirm_action with both policy menus -> test_policy_questions_leave_the_search_and_draft_separate"
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "contracts": [
+    "docs/requirements/s2-interface.allium"
+  ]
+}
