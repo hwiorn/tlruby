@@ -30,9 +30,9 @@ module TLRuby
       WRITERS = %w[edit write].freeze
       # Commands that change nothing, in the one form each is taken in.
       PLAIN_COMMAND = %r{\A(?:pwd|true|ls(?: -[alh1]+)?|echo(?: [A-Za-z0-9_.,:=/-]+)*)\z}
-      OWN_FILES = %w[settings.json permissions.json auth.json models.json trust.json executable-trust.json].flat_map do |name|
-        [name, "#{name}.lock"]
-      end.freeze
+      MCP_FILES = %w[mcp.json mcp-auth.json].flat_map { |name| [name, "#{name}.lock"] }.freeze
+      OWN_FILES = (%w[settings.json permissions.json auth.json models.json trust.json executable-trust.json]
+                   .flat_map { |name| [name, "#{name}.lock"] } + MCP_FILES).freeze
       GRANTS = "permissions.json"
       LINKS = 40
 
@@ -165,10 +165,14 @@ module TLRuby
       end
 
       def own?(real)
-        folder = @folder or return false
-        OWN_FILES.any? do |name|
-          own = File.join(folder, name)
-          resolve(own).casecmp?(real) || File.identical?(own, real)
+        # A project server definition can launch a command on the next connection.
+        project = File.join(@cwd, ".tlruby")
+        [project, @folder].compact.any? do |folder|
+          names = folder == @folder ? OWN_FILES : MCP_FILES
+          names.any? do |name|
+            own = File.join(folder, name)
+            resolve(own).casecmp?(real) || File.identical?(own, real)
+          end
         end
       end
 

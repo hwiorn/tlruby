@@ -66,6 +66,22 @@ class JudgeTest < Minitest::Test
   end
 
   # allium:bounded-action-judgment
+  def test_sensitive_or_ambiguous_field_names_are_not_sent_to_the_judge
+    [JUDGE_KEY, "unsafe\e[30mfield"].each do |key|
+      with_judge(verdict("safe")) do |judge, server, _session, notices|
+        fields = { key => 1, "[redacted]" => 2, "field" => 3 }
+        call = TLRuby::LLM::ToolCall.new(id: "t1", name: "store", arguments: { "rows" => [fields] })
+
+        assert_equal "confirm", judge.action(call).verdict
+        assert_empty server.requests
+        assert_equal 1, notices.size
+        refute_includes notices.first, key
+        assert_equal 1, fields.fetch(key)
+      end
+    end
+  end
+
+  # allium:bounded-action-judgment
   def test_component_a_confident_safe_verdict_is_masked_shown_and_paid_once
     reason = "only a marker \e]0;pwned\a #{JUDGE_KEY}"
     with_judge(verdict("safe", reason: reason), { "cost" => PRICE }) do |judge, server, session, notices|

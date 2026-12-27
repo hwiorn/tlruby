@@ -153,7 +153,14 @@ module TLRuby
           # Room for every value to grow into its placeholder, so nothing is cut.
           KeyMask::SHARED.excerpt(value, value.length * KeyMask::HIDDEN.length)
         when Array then value.map { |item| masked(item) }
-        when Hash then value.to_h { |name, item| [name.to_s, masked(item)] }
+        when Hash
+          value.to_h do |name, item|
+            # Masking a field name could merge distinct arguments into one.
+            key = name.to_s
+            raise Unsure, "a field name is sensitive" unless masked(key) == key
+
+            [key, masked(item)]
+          end
         else value
         end
       end

@@ -27,6 +27,7 @@ module TLRuby
       READ_ONLY: Array[String]
       WRITERS: Array[String]
       PLAIN_COMMAND: Regexp
+      MCP_FILES: Array[String]
       OWN_FILES: Array[String]
       GRANTS: String
       LINKS: Integer

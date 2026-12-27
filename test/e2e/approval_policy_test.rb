@@ -463,6 +463,26 @@ class ApprovalPolicyPipelineTest < Minitest::Test
   end
 
   # allium:final-action-permission
+  def test_the_pipeline_protects_mcp_settings_credentials_and_locks_even_through_aliases
+    local = File.join(@project, ".tlruby")
+    Dir.mkdir(local)
+    [@folder, local].each do |root|
+      %w[mcp.json mcp.json.lock mcp-auth.json mcp-auth.json.lock].each do |name|
+        target = File.join(root, name)
+        assert run_write(pipeline(:always), target).is_error, target
+        refute_path_exists target
+        File.write(target, "{}")
+        link = File.join(@project, "copy-#{File.basename(root)}-#{name}")
+        File.link(target, link)
+        assert run_write(pipeline(:once), link).is_error, link
+        assert_equal "{}", File.read(target)
+      end
+    end
+    assert_empty @asked
+    assert_written(run_write(pipeline(:deny), File.join(@project, "mcp.json")))
+  end
+
+  # allium:final-action-permission
   def test_the_pipeline_keeps_session_and_saved_grants_to_the_exact_call
     target = File.join(@outside, "a.txt")
     once = pipeline(:session)
