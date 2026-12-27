@@ -163,17 +163,6 @@ module TLRuby
         out
       end
 
-      # How many words of both lines are left once the ends they share are put
-      # aside.
-      def self.apart(before, after)
-        limit = [before.size, after.size].min.to_i
-        head = 0
-        head += 1 while head < limit && before[head] == after[head]
-        tail = 0
-        tail += 1 while tail < limit - head && before[-1 - tail] == after[-1 - tail]
-        before.size + after.size - (2 * (head + tail))
-      end
-
       # One side of two compared lines as parts. White space before the first
       # changed word, such as a new indentation, is not marked.
       def self.side(tokens, role, word)
@@ -253,7 +242,7 @@ module TLRuby
         after
       end
 
-      private_class_method :row, :lone_pairs, :mark_words, :wrap_ends, :apart, :side, :announced, :inside, :hunk?, :hunk, :headers
+      private_class_method :row, :lone_pairs, :mark_words, :wrap_ends, :side, :announced, :inside, :hunk?, :hunk, :headers
     end
   end
 end

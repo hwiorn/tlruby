@@ -26,8 +26,8 @@ module TLRuby
       end
 
       def run(code, signal: nil)
-return Result.new(success: false, value: nil, error: "PTC aborted") if signal&.aborted?
-return Result.new(success: false, value: nil, error: "PTC budget exhausted") if @budget.limit_met?
+        return Result.new(success: false, value: nil, error: "PTC aborted") if signal&.aborted?
+        return Result.new(success: false, value: nil, error: "PTC budget exhausted") if @budget.limit_met?
 
         parent_r, child_w = IO.pipe
         child_r, parent_w = IO.pipe

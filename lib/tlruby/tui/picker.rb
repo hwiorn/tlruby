@@ -119,6 +119,7 @@ module TLRuby
         @finder = nil
         # With no ranking the old rows, including the selection, stay in place.
         if @query.strip.empty?
+          @matcher&.filter(@all, @query)
           @starts.clear if @starts.size >= 4096
           items.each do |item|
             @matches << [item, nil]
