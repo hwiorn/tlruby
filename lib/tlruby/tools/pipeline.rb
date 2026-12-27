@@ -277,7 +277,8 @@ module TLRuby
       def start_files
         @shown = {} #: Hash[String, String]
         history = @history = FileHistory.new
-        tools.each do |tool|
+        tools.each do |entry|
+          tool = entry #: Object
           tool.capture_output = true if tool.is_a?(Spill::Source)
           tool.history = history if defined?(Read) && tool.is_a?(Read)
           tool.history = history if defined?(Write) && tool.is_a?(Write)
