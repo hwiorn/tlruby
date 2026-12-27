@@ -319,6 +319,8 @@ module TLRuby
         final = LLM::ToolCall.new(id: tool_call.id, name: tool_call.name, arguments: arguments).freeze
         return refusal(Policy::FORBIDDEN) if @policy&.forbidden?(path)
 
+        questions.concat(@events.command("tool_call", "PreToolUse", subject: final.name, signal: signal,
+                                         fields: { tool_name: final.name, tool_input: arguments, tool_use_id: final.id }))
         refused = ask(questions, final, signal)
         return refused if refused
 

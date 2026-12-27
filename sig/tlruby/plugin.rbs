@@ -18,6 +18,11 @@ module TLRuby
     # their types.
     type hook = ^(untyped payload) -> untyped
 
+    class MissingService < ArgumentError
+      attr_reader name: String
+      def initialize: (String name) -> void
+    end
+
     class Context
       @tools: Hash[String, _Tool]
       @registry: Registry

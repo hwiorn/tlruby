@@ -493,7 +493,7 @@ module TLRuby
                      task.async { watched { hear(signals) } }, task.async { watched { still_if_asked } }]
             beating = watch_for_hangs(task)
             tasks << beating if beating
-            go_on(prompts) unless ask_trust(prompts)
+            ask_executables { go_on(prompts) unless ask_trust(prompts) }
             owner = @live&.tasks
             tasks << task.async { watched { await_tasks(owner) } } if owner
             changed
@@ -1111,8 +1111,13 @@ module TLRuby
 
         @history.add(marked)
         content = content_of(marked) or return
-        content = hooked_content(content, ("steer" if @running)) or return
-        return start([content]) unless @running
+        unless @running
+          return ask_executables do
+            message = hooked_content(content, nil)
+            start([message]) if message
+          end
+        end
+        content = hooked_content(content, "steer") or return
         # The run may seem to go on with the loop past it, as in a hook of the
         # run's end, or have passed it while a hook had the message.
         return @waiting.follow(content) unless @taking

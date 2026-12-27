@@ -6,6 +6,8 @@ module TLRuby
       @args: Args
       @config: Config
       @choice: Choice
+      @project_code: ProjectCode?
+      @project_question: String?
       @resources: Resources
       @kernel: Kernel
       @spec: Models::Model?
@@ -43,6 +45,8 @@ module TLRuby
                        limits: Agent::Limits, retries: LLM::Retry::Settings?, home: String, warnings: Kernel::_Warnings,
                        notice: ^(String text) -> void, key_source: String?, instructions: String?,
                        resources: Resources, ?agent: String?, ?reporter: Reporter?) -> void
+      def next_executable_question: () -> String?
+      def answer_executable: (bool?) -> void
       def about: () -> TUI::BuiltinCommands::About
       def free_reply?: (String provider, String id, LLM::Usage usage) -> bool
       def todo_board: () -> TLRuby::Todo::Board?
@@ -77,6 +81,7 @@ module TLRuby
       def level_for: (Models::Model? spec, Config::Connection connection) -> String?
       def take: (TUI::Pickers::Model model, Models::Model? spec, Modes::Print::_Provided client, String? thinking,
                  String? key_source) -> void
+      def refresh_executables: () -> void
       def prompt_for: (TUI::Pickers::Model model) -> String
       def change: () -> void
       def restored: (Session::Store store) -> restored?

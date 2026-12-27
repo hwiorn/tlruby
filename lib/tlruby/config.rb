@@ -241,6 +241,8 @@ module TLRuby
                 :session_dir, :retry, :limits, :motion, :mouse, :join_pasted_lines, :notices, :context_files, :catalog,
                 :folder, :skill_settings, :project_skill_settings
     attr_reader :compaction, :todo, :disable_all_hooks, :plugins
+    # @dynamic command_hooks
+    attr_reader :command_hooks
     # The theme of the screen, one of ThemeName::ALL.
     # @dynamic theme
     attr_reader :theme
@@ -272,6 +274,7 @@ module TLRuby
       @mouse = true
       @join_pasted_lines = true
       @terminal_title = @terminal_progress = true
+      @command_hooks = [] #: Array[CommandHooks]
       @disable_all_hooks = false
       @sandbox = @background = true
       @context_files = SystemPrompt::Instructions::Settings.new
@@ -431,6 +434,15 @@ module TLRuby
           source.invalid("plugins must be a list of paths")
         end
         settings["plugins"] = paths
+      end
+      folder = @folder
+      if found.key?("hooks") && folder && source.path == File.join(folder, "settings.json")
+        require_relative "command_hooks"
+        begin
+          @command_hooks = CommandHooks.parse(found["hooks"], cwd: @cwd, origin: source.path)
+        rescue CommandHooks::Invalid => error
+          source.invalid(error.message)
+        end
       end
       off = found["disableAllHooks"]
       # Passing over a wrong value would run the hooks it meant to stop.

@@ -19,9 +19,12 @@ module TLRuby
     @shared: bool
     @existing: Array[String]
     @loaded: Hash[String, [String, String]]
+    @failed: Hash[String, [String, String?]]
     @warned: Hash[String, String]
     def initialize: (Kernel, CLI::Choice, Array[String], String?, Array[String], bool) -> void
-    def refresh: () -> void
+    def refresh: () -> bool
+    def offer: () -> void
+    def project: (String, String) -> String
     private
     def discover: () -> Array[String]
     def entries: (String) -> Array[String]

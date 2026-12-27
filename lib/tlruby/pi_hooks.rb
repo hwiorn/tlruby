@@ -52,6 +52,18 @@ module TLRuby
       end
     end
 
+    # Command guards run after Ruby input changes, on a separate channel:
+    # neither the command nor its reply can change the arguments.
+    def command(name, event, subject: nil, signal: nil, fields: {})
+      point = "command:#{name}"
+      return [] unless @hooks.hooked?(point)
+
+      payload = JSON.generate(fields.merge(hook_event_name: event))
+      Hooks.interrupted_by(signal) do
+        @hooks.call(point, payload, subject: subject) { |_value| [] }
+      end
+    end
+
     # Whether anything is hooked to +name+. It allocates nothing.
     def heard?(name) = @hooks.hooked?(POINTS.fetch(name))
 

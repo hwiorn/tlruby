@@ -28,6 +28,7 @@ module TLRuby
     def on: (String name, plugin: String, ?tool: String | Array[String] | nil, ?guard: bool, ?limit: Watch::limit)
             { (fields event) -> untyped } -> (^() -> void) # untyped: as above
 
+    def command: (String name, String event, ?subject: String?, ?signal: Hooks::_Signal?, ?fields: fields) -> Array[String]
     def heard?: (String name) -> bool
 
     def fire: (String name, ?subject: String?) { () -> fields } -> Outcome?
