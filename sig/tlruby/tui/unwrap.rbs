@@ -91,6 +91,7 @@ module TLRuby
         def found: () -> Array[Integer]
         def korean_cuts: (Array[Integer] cut) -> void
         def choices: (Array[Integer] run, Array[String] lines) -> Array[String?]
+        def korean_mode: (Array[Integer] run) -> mode
         def examples: (Array[String] lines) -> Hash[String, bool]
         def judged: (Array[Integer] block) -> Array[Integer]
         def explained?: (Integer at) -> bool

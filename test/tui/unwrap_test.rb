@@ -272,6 +272,18 @@ class UnwrapTest < Minitest::Test
     assert_nil joined("사\n용량이")
   end
 
+  def test_two_uncertain_cuts_are_not_evidence_for_each_other
+    first = PREFIX.sub("사용량이", "처리량이")
+    second = "용량이 다시 한번 이전과 같은지 확인하고 기록한 다음 정"
+    assert_nil joined([first, second, "리합니다."].join("\n"))
+  end
+
+  def test_an_uncertain_cut_stays_literal_after_an_equally_wide_line
+    first = PREFIX.sub("사용량이", "처리량이")
+    previous = first.sub("화면", "출력").delete_suffix("사") + "정"
+    assert_nil joined([previous, first, TAIL].join("\n"))
+  end
+
   def test_structured_or_disabled_korean_pastes_keep_their_line_breaks
     raw = "#{PREFIX}\n#{TAIL}"
     ["```\n#{raw}\n```", "diff --git a/a b/a\n#{raw}", "- #{PREFIX}\n- #{TAIL}",
