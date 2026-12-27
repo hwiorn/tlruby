@@ -263,6 +263,7 @@ class McpCommandsTest < Minitest::Test
         assert_empty files_holding(one.issued_tokens), "a token of the server logged out from is still kept"
         refute_empty files_holding(two.issued_tokens), "the other login was lost"
 
+        McpServer.grant(@project, @agent, "mcp__two__echo", { "text" => "second" })
         calls = [["c1", "mcp__one__echo", { text: "first" }], ["c2", "mcp__two__echo", { text: "second" }]]
         FakeLLM.run(FakeLLM.reply(FakeLLM.tool_events(*calls)), FakeLLM.reply(FakeLLM.text_events("done"))) do |url, llm|
           out, err, status = tlruby({}, url, "-p", "call both")
