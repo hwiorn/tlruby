@@ -1,0 +1,47 @@
+# Stage 4 (v0.2.0) — Performance, Modular Built-in Mods (jcode + opencode absorption), TUI UX, and Multi-Session Architecture
+# Architectural rule: Keep lib/tlruby core minimal; extract optional, policy, and workflow features into lib/tlruby/mods/ via TLRuby::Plugin::Context.
+# Activation policy (user_confirmed 2026-12-27):
+#   - Default ON (opt-out): mods/cache_watch, mods/code_shift
+#   - Default OFF (opt-in): mods/permissions, mods/snapshot, mods/auto_poke, mods/auto_format, mods/diagnostics, mods/account_router, mods/agent_mesh
+
+# REQ-S4-PERF-1
+default benchmark-suite: When bin/bench runs with --list, --quick, --save or --compare → 6 suites (startup, tui, llm, compaction, session, tools) measure p50/p95/p99 latency, ops/s, GC allocations per op, and RSS/PSS with reproducible JSON regression diffs.
+
+# REQ-S4-PERF-2
+default hotspot-optimization: When benchmarked against the 0.1.0 rubytest2 baseline → tui/picker_filter_2000_items drops under the 16.6ms 60fps frame budget, tools/edit_exact_replace_4500l cuts latency and allocations by >= 30%, and llm/sse_decode_1000_events_frag cuts allocations by >= 30% with zero test regressions.
+
+# REQ-S4-MOD-1
+default mod-cache-watch: (Default ON, opt-out; lib/tlruby/mods/cache_watch.rb) When a turn's cache_read_tokens drops sharply or hits zero after a warm turn → the mod emits a non-blocking Cache Cold notification with the PrefixGuard cause (TTL expiry, system/tool prefix drift, or compaction) in the status/transcript without altering core LLM logic.
+
+# REQ-S4-MOD-2
+default mod-code-shift: (Default ON, opt-out; lib/tlruby/mods/code_shift.rb) When a file previously read in the session is modified externally or by a sibling subagent before the next turn → the mod detects mtime/sha256 drift via read tracking and injects a concise code-shifting notice before the next tool/model step.
+
+# REQ-S4-MOD-4
+default mod-permissions: (Opt-in; lib/tlruby/mods/permissions.rb) When pattern-based permission rules (action + resource glob -> allow|deny|ask) are configured → an around(guard: true) hook enforces them deterministically before tool execution without complicating core approval logic.
+
+# REQ-S4-MOD-5
+default mod-snapshot: (Opt-in; lib/tlruby/mods/snapshot.rb) When enabled in a workspace → the mod captures lightweight git-object tree snapshots before/after model turns and exposes /undo and /redo commands to roll back or restore file edits together with turn context safely.
+
+# REQ-S4-MOD-6
+default mod-auto-poke: (Opt-in; lib/tlruby/mods/auto_poke.rb) When /poke on is active and a turn ends with unfinished TODOs/tasks → the mod sends a bounded follow-up poke up to a configured cap and stops cleanly when /poke off is issued or tasks complete.
+
+# REQ-S4-MOD-7
+default mod-auto-format: (Opt-in; lib/tlruby/mods/auto_format.rb) When edit or write succeeds on a file matching a configured formatter rule → a tool_result hook runs the configured formatter with a bounded timeout and reports formatting failures without crashing the turn.
+
+# REQ-S4-MOD-8
+default mod-diagnostics: (Opt-in; lib/tlruby/mods/diagnostics.rb) When edit or write modifies a source file → a tool_result hook collects lightweight syntax/type/LSP diagnostics (e.g. ruby -wc, steep, or configured LSP server) within a bounded timeout and appends concise diagnostics to the tool result.
+
+# REQ-S4-TUI-1
+default tui-resume-preview: When the user navigates sessions in the Picker (/resume) → an optional preview slot in tui/picker.rb renders the last prompt, recent turn summary, git branch, and token/cost totals without blocking key navigation.
+
+# REQ-S4-TUI-2
+default tui-held-input: When the user submits or holds follow-up input while the agent is streaming, executing tools, or retrying → the input queue is visibly badged (Held / Queued) with cancel, edit, and immediate-steer actions.
+
+# REQ-S4-ARCH-1
+default mod-account-router: (Opt-in; lib/tlruby/mods/account_router.rb) When multiple provider profiles/API keys/OAuth accounts are configured → /accounts opens a picker showing active account labels and quota/cost progress and switches accounts cleanly.
+
+# REQ-S4-ARCH-2
+default mod-agent-mesh: (Opt-in; lib/tlruby/mods/agent_mesh.rb) When sibling subagents run concurrently in the same workspace → they can exchange bounded DM or workspace-broadcast messages and file-edit notifications through a lightweight mod-owned bus without expanding core kernel coupling.
+
+# REQ-S4-ARCH-3
+default shared-daemon: When daemon mode is enabled → a shared background Unix-socket server hosts multiple isolated sessions, allows TUI clients to detach and reattach cleanly across disconnects, and reduces per-session RSS/PSS overhead.

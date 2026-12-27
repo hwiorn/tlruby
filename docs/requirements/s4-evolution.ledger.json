@@ -1,0 +1,304 @@
+{
+  "schema_version": 2,
+  "topic": "Stage 4 (v0.2.0): Benchmarks, Hotspot Optimizations, Modular Built-in Mods (jcode + opencode, no plan/build mode), TUI UX, and Multi-Session Architecture",
+  "source": "docs/requirements/s4-evolution.allium",
+  "contracts": [
+    "docs/requirements/s4-evolution.allium"
+  ],
+  "requirements": [
+    {
+      "id": "REQ-S4-PERF-1",
+      "title": "6개 영역 28종 성능 벤치마크 스위트 및 회귀 비교 하네스",
+      "level": "L1",
+      "origin": "user_confirmed",
+      "source_ref": "docs/requirements/s4-evolution.allium#stage4-grill-me",
+      "observation": {
+        "given": "tlruby 저장소에서 성능 측정 및 회귀 감지가 필요하다",
+        "when": "bin/bench --save 및 --compare로 6개 스위트(startup, tui, llm, compaction, session, tools)를 실행한다",
+        "then": "28종 벤치마크의 p50/p95/p99 지연, ops/s, allocs/op, RSS/PSS와 베이스라인 대비 증감률이 출력된다"
+      },
+      "rows": [
+        { "lens": "input_classes", "closure": { "kind": "test", "ref": "test/bench_harness_test.rb", "depth": "entrypoint", "cases": ["Empty/single/multi-element percentile interpolation -> test_percentiles_and_runner_measure", "All 6 suites exposed by --list -> test_bin_bench_list_exposes_all_suites"] } },
+        { "lens": "state_order", "closure": { "kind": "test", "ref": "test/bench_harness_test.rb", "depth": "entrypoint", "cases": ["Warmup runs before measurement and GC sweep isolates allocs -> test_percentiles_and_runner_measure"] } },
+        { "lens": "dependency_failure", "closure": { "kind": "test", "ref": "test/bench_harness_test.rb", "depth": "entrypoint", "cases": ["Missing or unmatched baseline rows skip cleanly -> test_compare_and_format_table"] } },
+        { "lens": "trust_boundary", "closure": { "kind": "test", "ref": "test/bench_harness_test.rb", "depth": "entrypoint", "cases": ["Temporary dirs isolated per benchmark and cleaned on exit -> test_bin_bench_list_exposes_all_suites"] } },
+        { "lens": "cost", "closure": { "kind": "test", "ref": "test/bench_harness_test.rb", "depth": "entrypoint", "cases": ["Full 28-benchmark suite completes within 15s and quick mode within 3s -> test_percentiles_and_runner_measure"] } },
+        { "lens": "observability", "closure": { "kind": "test", "ref": "test/bench_harness_test.rb", "depth": "entrypoint", "cases": ["Table and JSON output include p50/p95/p99, ops/s, allocs/op, baseline diff -> test_compare_and_format_table"] } },
+        { "lens": "reach", "closure": { "kind": "test", "ref": "test/bench_harness_test.rb", "depth": "entrypoint", "cases": ["CLI entrypoint bin/bench --list -> test_bin_bench_list_exposes_all_suites"] } }
+      ]
+    },
+    {
+      "id": "REQ-S4-PERF-2",
+      "title": "실측 상위 3개 핫스팟 코어 최적화 (Picker, Edit, SSEDecoder)",
+      "level": "L1",
+      "origin": "user_confirmed",
+      "source_ref": "docs/requirements/s4-evolution.allium#stage4-grill-me",
+      "observation": {
+        "given": "v0.1.0 rubytest2 베이스라인에서 Picker 18.4ms, Edit 14.8ms, SSE 33k allocs가 측정되었다",
+        "when": "핫스팟 3종을 최적화하고 bin/bench --compare로 재측정한다",
+        "then": "Picker는 16.6ms 미만, Edit 및 SSEDecoder는 지연 또는 할당량 30% 이상 절감되고 기존 테스트가 모두 통과한다"
+      },
+      "rows": [
+        { "lens": "input_classes", "closure": { "kind": "test", "ref": "test/tui/pickers_test.rb", "depth": "entrypoint", "cases": ["2000 items ASCII/CJK fuzzy filter & blank query reset -> test_picker_large_filter_budget"] } },
+        { "lens": "state_order", "closure": { "kind": "test", "ref": "test/llm/sse_test.rb", "depth": "entrypoint", "cases": ["Fragmented multi-byte UTF-8 and CRLF boundaries across chunks -> test_sse_fragmented_utf8_and_crlf"] } },
+        { "lens": "dependency_failure", "closure": { "kind": "test", "ref": "test/tools/edit_test.rb", "depth": "entrypoint", "cases": ["Ambiguous or missing oldText fails cleanly without mutating file -> test_edit_failure_preserves_file"] } },
+        { "lens": "trust_boundary", "closure": { "kind": "test", "ref": "test/tools/edit_test.rb", "depth": "entrypoint", "cases": ["Path escape and symlink checks preserved during fast path -> test_edit_respects_workspace_bounds"] } },
+        { "lens": "cost", "closure": { "kind": "test", "ref": "test/bench_harness_test.rb", "depth": "entrypoint", "cases": ["bin/bench --compare confirms >=30% reduction on Edit/SSE and <16.6ms on Picker -> test_compare_and_format_table"] } },
+        { "lens": "observability", "closure": { "kind": "test", "ref": "test/bench_harness_test.rb", "depth": "entrypoint", "cases": ["Baseline comparison reports p50 and alloc deltas -> test_compare_and_format_table"] } },
+        { "lens": "reach", "closure": { "kind": "test", "ref": "test/tui/pickers_test.rb", "depth": "entrypoint", "cases": ["Picker/Edit/SSE entrypoints verified under plain and --rbs -> test_picker_large_filter_budget"] } }
+      ]
+    },
+    {
+      "id": "REQ-S4-MOD-1",
+      "title": "Cache Cold Notification 내장 Mod (lib/tlruby/mods/cache_watch.rb, 기본 ON)",
+      "level": "L2",
+      "origin": "user_confirmed",
+      "source_ref": "docs/requirements/s4-evolution.allium#stage4-grill-me",
+      "observation": {
+        "given": "이전 턴에서 프롬프트 캐시가 따뜻하게 유지되고 있다",
+        "when": "다음 턴 응답에서 cache_read_tokens가 급감하거나 0이 된다",
+        "then": "코어 LLM 로직 변경 없이 상태줄/트랜스크립트에 Cache Cold 경고와 PrefixGuard 원인을 표시한다"
+      },
+      "rows": [
+        { "lens": "input_classes", "closure": { "kind": "test", "ref": "test/mods/cache_watch_test.rb", "depth": "entrypoint", "cases": ["First turn (cold start) does not false-alarm; drop from warm to 0 or <50% triggers notice -> test_cache_cold_triggers_after_warm_turn"] } },
+        { "lens": "state_order", "closure": { "kind": "test", "ref": "test/mods/cache_watch_test.rb", "depth": "entrypoint", "cases": ["Compaction or model switch resets baseline cleanly -> test_compaction_resets_cache_baseline"] } },
+        { "lens": "dependency_failure", "closure": { "kind": "test", "ref": "test/mods/cache_watch_test.rb", "depth": "entrypoint", "cases": ["Provider omitting cache usage fields is ignored without error -> test_missing_usage_is_noop"] } },
+        { "lens": "trust_boundary", "closure": { "kind": "test", "ref": "test/mods/cache_watch_test.rb", "depth": "entrypoint", "cases": ["Opt-out config disables mod and unloads hooks via on_dispose -> test_opt_out_unloads_cleanly"] } },
+        { "lens": "cost", "closure": { "kind": "test", "ref": "test/mods/cache_watch_test.rb", "depth": "entrypoint", "cases": ["O(1) per turn check with zero extra network calls -> test_cache_cold_triggers_after_warm_turn"] } },
+        { "lens": "observability", "closure": { "kind": "test", "ref": "test/mods/cache_watch_test.rb", "depth": "entrypoint", "cases": ["Status values and warning message include PrefixGuard reason -> test_reports_prefix_guard_reason"] } },
+        { "lens": "reach", "closure": { "kind": "test", "ref": "test/mods/cache_watch_test.rb", "depth": "entrypoint", "cases": ["Registered via Kernel plugin apply(context) -> test_cache_cold_triggers_after_warm_turn"] } }
+      ]
+    },
+    {
+      "id": "REQ-S4-MOD-2",
+      "title": "Code Shifting 파일 변경 충돌 감지 내장 Mod (lib/tlruby/mods/code_shift.rb, 기본 ON)",
+      "level": "L2",
+      "origin": "user_confirmed",
+      "source_ref": "docs/requirements/s4-evolution.allium#stage4-grill-me",
+      "observation": {
+        "given": "에이전트가 세션 중 파일 A를 읽었다",
+        "when": "다음 턴 전에 외부 프로세스나 형제 서브에이전트가 파일 A를 수정한다",
+        "then": "mtime/sha256 변경을 감지해 다음 턴 컨텍스트에 간결한 파일 변경 알림을 주입한다"
+      },
+      "rows": [
+        { "lens": "input_classes", "closure": { "kind": "test", "ref": "test/mods/code_shift_test.rb", "depth": "entrypoint", "cases": ["External edit vs own edit (ignored) vs deleted file -> test_detects_external_edit_and_ignores_own_edit"] } },
+        { "lens": "state_order", "closure": { "kind": "test", "ref": "test/mods/code_shift_test.rb", "depth": "entrypoint", "cases": ["Same shift reported once until next modification -> test_reports_each_shift_once"] } },
+        { "lens": "dependency_failure", "closure": { "kind": "test", "ref": "test/mods/code_shift_test.rb", "depth": "entrypoint", "cases": ["Unreadable or vanished file handled without raising -> test_deleted_or_unreadable_file_safe"] } },
+        { "lens": "trust_boundary", "closure": { "kind": "test", "ref": "test/mods/code_shift_test.rb", "depth": "entrypoint", "cases": ["Tracks only workspace-scoped read paths and bounds tracked set size -> test_bounded_tracked_files"] } },
+        { "lens": "cost", "closure": { "kind": "test", "ref": "test/mods/code_shift_test.rb", "depth": "entrypoint", "cases": ["Checks stat mtime/size first before hashing -> test_detects_external_edit_and_ignores_own_edit"] } },
+        { "lens": "observability", "closure": { "kind": "test", "ref": "test/mods/code_shift_test.rb", "depth": "entrypoint", "cases": ["Notice lists exact relative paths changed -> test_detects_external_edit_and_ignores_own_edit"] } },
+        { "lens": "reach", "closure": { "kind": "test", "ref": "test/mods/code_shift_test.rb", "depth": "entrypoint", "cases": ["Registered via Kernel plugin apply(context) -> test_detects_external_edit_and_ignores_own_edit"] } }
+      ]
+    },
+    {
+      "id": "REQ-S4-MOD-4",
+      "title": "글롭 패턴 기반 권한 규칙 내장 Mod (lib/tlruby/mods/permissions.rb, Opt-in)",
+      "level": "L2",
+      "origin": "user_confirmed",
+      "source_ref": "docs/requirements/s4-evolution.allium#stage4-grill-me",
+      "observation": {
+        "given": "설정에 action + resource glob -> allow/deny/ask 권한 규칙이 정의되어 있다",
+        "when": "에이전트가 도구를 호출한다",
+        "then": "around(guard: true) 훅이 규칙을 결정적으로 평가해 자동 승인·차단·질의를 수행한다"
+      },
+      "rows": [
+        { "lens": "input_classes", "closure": { "kind": "test", "ref": "test/mods/permissions_test.rb", "depth": "entrypoint", "cases": ["allow, deny, ask rules across read/edit/write/bash globs -> test_rule_evaluation_order"] } },
+        { "lens": "state_order", "closure": { "kind": "test", "ref": "test/mods/permissions_test.rb", "depth": "entrypoint", "cases": ["First-match or deny-precedence deterministic evaluation -> test_rule_evaluation_order"] } },
+        { "lens": "dependency_failure", "closure": { "kind": "test", "ref": "test/mods/permissions_test.rb", "depth": "entrypoint", "cases": ["Malformed rule fails closed (deny/ask) -> test_invalid_rule_fails_closed"] } },
+        { "lens": "trust_boundary", "closure": { "kind": "test", "ref": "test/mods/permissions_test.rb", "depth": "entrypoint", "cases": ["around(guard: true) refuses bypass on exception or timeout -> test_guard_blocks_denied_tool"] } },
+        { "lens": "cost", "closure": { "kind": "test", "ref": "test/mods/permissions_test.rb", "depth": "entrypoint", "cases": ["Pre-compiled glob patterns with O(rules) matching -> test_rule_evaluation_order"] } },
+        { "lens": "observability", "closure": { "kind": "test", "ref": "test/mods/permissions_test.rb", "depth": "entrypoint", "cases": ["Denied call returns matched rule pattern in error message -> test_guard_blocks_denied_tool"] } },
+        { "lens": "reach", "closure": { "kind": "test", "ref": "test/mods/permissions_test.rb", "depth": "entrypoint", "cases": ["Opt-in mod loaded via Kernel apply(context) -> test_guard_blocks_denied_tool"] } }
+      ]
+    },
+    {
+      "id": "REQ-S4-MOD-5",
+      "title": "Git Object 기반 자동 스냅샷 + /undo · /redo 내장 Mod (lib/tlruby/mods/snapshot.rb, Opt-in)",
+      "level": "L2",
+      "origin": "user_confirmed",
+      "source_ref": "docs/requirements/s4-evolution.allium#stage4-grill-me",
+      "observation": {
+        "given": "snapshot mod가 활성화된 작업 디렉터리에서 모델이 파일을 수정한다",
+        "when": "사용자가 /undo 또는 /redo를 실행한다",
+        "then": "내부 git tree 스냅샷을 이용해 해당 턴의 파일 변경과 대화 상태를 안전하게 되돌리거나 재적용한다"
+      },
+      "rows": [
+        { "lens": "input_classes", "closure": { "kind": "test", "ref": "test/mods/snapshot_test.rb", "depth": "entrypoint", "cases": ["Tracked edits, new untracked files, deleted files -> test_undo_and_redo_restore_workspace"] } },
+        { "lens": "state_order", "closure": { "kind": "test", "ref": "test/mods/snapshot_test.rb", "depth": "entrypoint", "cases": ["Multi-step undo -> redo -> new turn truncates redo stack -> test_undo_redo_stack_order"] } },
+        { "lens": "dependency_failure", "closure": { "kind": "test", "ref": "test/mods/snapshot_test.rb", "depth": "entrypoint", "cases": ["Non-git directory or missing git binary degrades cleanly with notice -> test_non_git_workspace_safe"] } },
+        { "lens": "trust_boundary", "closure": { "kind": "test", "ref": "test/mods/snapshot_test.rb", "depth": "entrypoint", "cases": ["Snapshots isolated in dedicated GIT_INDEX_FILE/object store without mutating user HEAD or staging -> test_does_not_touch_user_git_index"] } },
+        { "lens": "cost", "closure": { "kind": "test", "ref": "test/mods/snapshot_test.rb", "depth": "entrypoint", "cases": ["Bounded snapshot retention cap -> test_snapshot_retention_cap"] } },
+        { "lens": "observability", "closure": { "kind": "test", "ref": "test/mods/snapshot_test.rb", "depth": "entrypoint", "cases": ["/undo and /redo report restored file count and snapshot id -> test_undo_and_redo_restore_workspace"] } },
+        { "lens": "reach", "closure": { "kind": "test", "ref": "test/mods/snapshot_test.rb", "depth": "entrypoint", "cases": ["Registered /undo and /redo commands via Plugin::Context -> test_undo_and_redo_restore_workspace"] } }
+      ]
+    },
+    {
+      "id": "REQ-S4-MOD-6",
+      "title": "Auto-Poke (/poke on|off) 내장 Mod (lib/tlruby/mods/auto_poke.rb, Opt-in)",
+      "level": "L2",
+      "origin": "user_confirmed",
+      "source_ref": "docs/requirements/s4-evolution.allium#stage4-grill-me",
+      "observation": {
+        "given": "/poke on이 켜져 있고 미완료 TODO/태스크가 남아 있다",
+        "when": "에이전트 턴이 종료된다",
+        "then": "상한 횟수 내에서 자동 후속 지시(poke)를 전송하며 /poke off 또는 태스크 완료 시 중단된다"
+      },
+      "rows": [
+        { "lens": "input_classes", "closure": { "kind": "test", "ref": "test/mods/auto_poke_test.rb", "depth": "entrypoint", "cases": ["/poke on, /poke off, /poke status, custom max_pokes -> test_poke_toggle_and_bounds"] } },
+        { "lens": "state_order", "closure": { "kind": "test", "ref": "test/mods/auto_poke_test.rb", "depth": "entrypoint", "cases": ["User cancel or completion resets poke counter -> test_cancel_stops_auto_poke"] } },
+        { "lens": "dependency_failure", "closure": { "kind": "test", "ref": "test/mods/auto_poke_test.rb", "depth": "entrypoint", "cases": ["Provider error stop_reason does not trigger poke loop -> test_error_turn_does_not_poke"] } },
+        { "lens": "trust_boundary", "closure": { "kind": "test", "ref": "test/mods/auto_poke_test.rb", "depth": "entrypoint", "cases": ["Hard cap prevents infinite token burn -> test_poke_toggle_and_bounds"] } },
+        { "lens": "cost", "closure": { "kind": "test", "ref": "test/mods/auto_poke_test.rb", "depth": "entrypoint", "cases": ["Respects session token/spend budget -> test_poke_toggle_and_bounds"] } },
+        { "lens": "observability", "closure": { "kind": "test", "ref": "test/mods/auto_poke_test.rb", "depth": "entrypoint", "cases": ["Status badge shows active poke count / cap -> test_poke_toggle_and_bounds"] } },
+        { "lens": "reach", "closure": { "kind": "test", "ref": "test/mods/auto_poke_test.rb", "depth": "entrypoint", "cases": ["Command /poke registered via Plugin::Context -> test_poke_toggle_and_bounds"] } }
+      ]
+    },
+    {
+      "id": "REQ-S4-MOD-7",
+      "title": "편집 직후 자동 포매터 내장 Mod (lib/tlruby/mods/auto_format.rb, Opt-in)",
+      "level": "L2",
+      "origin": "user_confirmed",
+      "source_ref": "docs/requirements/s4-evolution.allium#stage4-grill-me",
+      "observation": {
+        "given": "확장자별 포매터 명령이 설정되어 있다",
+        "when": "edit 또는 write 도구가 파일을 성공적으로 수정한다",
+        "then": "tool_result 훅이 제한 시간 내에 포매터를 실행하고 실패 시 턴을 깨지 않고 경고만 남긴다"
+      },
+      "rows": [
+        { "lens": "input_classes", "closure": { "kind": "test", "ref": "test/mods/auto_format_test.rb", "depth": "entrypoint", "cases": ["Matching extension runs formatter; unmatched extension skipped -> test_formats_matching_extension"] } },
+        { "lens": "state_order", "closure": { "kind": "test", "ref": "test/mods/auto_format_test.rb", "depth": "entrypoint", "cases": ["Failed edit/write tool call does not invoke formatter -> test_skips_on_tool_error"] } },
+        { "lens": "dependency_failure", "closure": { "kind": "test", "ref": "test/mods/auto_format_test.rb", "depth": "entrypoint", "cases": ["Missing formatter binary or timeout returns warning without raising -> test_timeout_or_missing_binary_safe"] } },
+        { "lens": "trust_boundary", "closure": { "kind": "test", "ref": "test/mods/auto_format_test.rb", "depth": "entrypoint", "cases": ["Argv array execution without shell injection on special filenames -> test_no_shell_injection_on_filename"] } },
+        { "lens": "cost", "closure": { "kind": "test", "ref": "test/mods/auto_format_test.rb", "depth": "entrypoint", "cases": ["Bounded per-file timeout prevents turn stalls -> test_timeout_or_missing_binary_safe"] } },
+        { "lens": "observability", "closure": { "kind": "test", "ref": "test/mods/auto_format_test.rb", "depth": "entrypoint", "cases": ["Appends formatted/warning note to tool result details -> test_formats_matching_extension"] } },
+        { "lens": "reach", "closure": { "kind": "test", "ref": "test/mods/auto_format_test.rb", "depth": "entrypoint", "cases": ["Opt-in mod registered via Kernel apply(context) -> test_formats_matching_extension"] } }
+      ]
+    },
+    {
+      "id": "REQ-S4-MOD-8",
+      "title": "편집 직후 경량 진단/LSP 피드백 내장 Mod (lib/tlruby/mods/diagnostics.rb, Opt-in)",
+      "level": "L2",
+      "origin": "user_confirmed",
+      "source_ref": "docs/requirements/s4-evolution.allium#stage4-grill-me",
+      "observation": {
+        "given": "진단기(ruby -wc, steep 또는 LSP)가 활성화되어 있다",
+        "when": "edit 또는 write 도구가 소스 파일을 수정한다",
+        "then": "제한 시간 내 구문/타입 진단을 수집해 도구 결과에 요약 첨부한다"
+      },
+      "rows": [
+        { "lens": "input_classes", "closure": { "kind": "test", "ref": "test/mods/diagnostics_test.rb", "depth": "entrypoint", "cases": ["Clean file vs syntax error file vs non-code file -> test_attaches_ruby_syntax_diagnostics"] } },
+        { "lens": "state_order", "closure": { "kind": "test", "ref": "test/mods/diagnostics_test.rb", "depth": "entrypoint", "cases": ["Runs after auto_format when both enabled -> test_runs_after_edit_success"] } },
+        { "lens": "dependency_failure", "closure": { "kind": "test", "ref": "test/mods/diagnostics_test.rb", "depth": "entrypoint", "cases": ["Missing linter/LSP or timeout degrades cleanly -> test_timeout_or_missing_checker_safe"] } },
+        { "lens": "trust_boundary", "closure": { "kind": "test", "ref": "test/mods/diagnostics_test.rb", "depth": "entrypoint", "cases": ["Argv execution without shell interpolation and truncated output cap -> test_output_capped_and_safe"] } },
+        { "lens": "cost", "closure": { "kind": "test", "ref": "test/mods/diagnostics_test.rb", "depth": "entrypoint", "cases": ["Bounded timeout and max diagnostic lines -> test_output_capped_and_safe"] } },
+        { "lens": "observability", "closure": { "kind": "test", "ref": "test/mods/diagnostics_test.rb", "depth": "entrypoint", "cases": ["Includes file:line and diagnostic message in tool result -> test_attaches_ruby_syntax_diagnostics"] } },
+        { "lens": "reach", "closure": { "kind": "test", "ref": "test/mods/diagnostics_test.rb", "depth": "entrypoint", "cases": ["Opt-in mod registered via Kernel apply(context) -> test_attaches_ruby_syntax_diagnostics"] } }
+      ]
+    },
+    {
+      "id": "REQ-S4-TUI-1",
+      "title": "Resume 메뉴 세션 미리보기 패널 슬롯 (tui/picker.rb)",
+      "level": "L2",
+      "origin": "user_confirmed",
+      "source_ref": "docs/requirements/s4-evolution.allium#stage4-grill-me",
+      "observation": {
+        "given": "사용자가 /resume 피커에서 세션 목록을 탐색한다",
+        "when": "선택 커서를 이동한다",
+        "then": "프리뷰 슬롯에 마지막 프롬프트, 최근 요약, 브랜치, 토큰/비용이 탐색 지연 없이 표시된다"
+      },
+      "rows": [
+        { "lens": "input_classes", "closure": { "kind": "test", "ref": "test/tui/pickers_test.rb", "depth": "entrypoint", "cases": ["Wide terminal shows split preview; narrow terminal hides preview gracefully -> test_picker_preview_slot_responsive"] } },
+        { "lens": "state_order", "closure": { "kind": "test", "ref": "test/tui/pickers_test.rb", "depth": "entrypoint", "cases": ["Rapid up/down navigation updates preview for final selection -> test_picker_preview_tracks_selection"] } },
+        { "lens": "dependency_failure", "closure": { "kind": "test", "ref": "test/tui/pickers_test.rb", "depth": "entrypoint", "cases": ["Corrupt or empty session file renders fallback summary -> test_picker_preview_handles_empty_session"] } },
+        { "lens": "trust_boundary", "closure": { "kind": "test", "ref": "test/tui/pickers_test.rb", "depth": "entrypoint", "cases": ["Preview sanitizes ANSI/control escapes via TUI.clean -> test_picker_preview_sanitizes_ansi"] } },
+        { "lens": "cost", "closure": { "kind": "test", "ref": "test/tui/pickers_test.rb", "depth": "entrypoint", "cases": ["Cached preview callback avoids re-reading disk on every redraw -> test_picker_preview_tracks_selection"] } },
+        { "lens": "observability", "closure": { "kind": "test", "ref": "test/tui/pickers_test.rb", "depth": "entrypoint", "cases": ["Displays branch, message count, token/cost totals -> test_picker_preview_slot_responsive"] } },
+        { "lens": "reach", "closure": { "kind": "test", "ref": "test/tui/pickers_test.rb", "depth": "entrypoint", "cases": ["Wired into /resume picker -> test_picker_preview_slot_responsive"] } }
+      ]
+    },
+    {
+      "id": "REQ-S4-TUI-2",
+      "title": "Held Input (대기 입력 큐) 가시화 및 제어",
+      "level": "L2",
+      "origin": "user_confirmed",
+      "source_ref": "docs/requirements/s4-evolution.allium#stage4-grill-me",
+      "observation": {
+        "given": "에이전트가 스트리밍, 도구 실행 또는 재시도 중이다",
+        "when": "사용자가 후속 입력을 입력·보류한다",
+        "then": "대기 큐가 Held/Queued 배지로 표시되고 취소·편집·즉시 인터럽트(steering)를 구분해 처리한다"
+      },
+      "rows": [
+        { "lens": "input_classes", "closure": { "kind": "test", "ref": "test/tui/held_input_test.rb", "depth": "entrypoint", "cases": ["Single queued prompt, multiple queued prompts, edit-back to editor -> test_held_input_queue_and_recall"] } },
+        { "lens": "state_order", "closure": { "kind": "test", "ref": "test/tui/held_input_test.rb", "depth": "entrypoint", "cases": ["FIFO delivery on turn completion vs immediate steer interrupt -> test_held_input_fifo_vs_steer"] } },
+        { "lens": "dependency_failure", "closure": { "kind": "test", "ref": "test/tui/held_input_test.rb", "depth": "entrypoint", "cases": ["Aborted turn preserves held input for user review instead of dropping -> test_abort_preserves_held_input"] } },
+        { "lens": "trust_boundary", "closure": { "kind": "test", "ref": "test/tui/held_input_test.rb", "depth": "entrypoint", "cases": ["Esc clears or recalls held input without executing unintended commands -> test_held_input_queue_and_recall"] } },
+        { "lens": "cost", "closure": { "kind": "test", "ref": "test/tui/held_input_test.rb", "depth": "entrypoint", "cases": ["O(1) queue badge rendering -> test_held_input_queue_and_recall"] } },
+        { "lens": "observability", "closure": { "kind": "test", "ref": "test/tui/held_input_test.rb", "depth": "entrypoint", "cases": ["Status area displays Held/Queued count and preview snippet -> test_held_input_queue_and_recall"] } },
+        { "lens": "reach", "closure": { "kind": "test", "ref": "test/tui/held_input_test.rb", "depth": "entrypoint", "cases": ["Exercised through TUI::App input loop -> test_held_input_fifo_vs_steer"] } }
+      ]
+    },
+    {
+      "id": "REQ-S4-ARCH-1",
+      "title": "멀티 계정/프로바이더 라우터 내장 Mod (lib/tlruby/mods/account_router.rb, Opt-in)",
+      "level": "L2",
+      "origin": "user_confirmed",
+      "source_ref": "docs/requirements/s4-evolution.allium#stage4-grill-me",
+      "observation": {
+        "given": "복수 프로바이더 프로필·API 키·OAuth 계정이 설정되어 있다",
+        "when": "사용자가 /accounts를 실행해 계정을 선택한다",
+        "then": "계정 라벨과 쿼터/비용 진행률을 표시하고 활성 계정을 안전하게 전환한다"
+      },
+      "rows": [
+        { "lens": "input_classes", "closure": { "kind": "test", "ref": "test/mods/account_router_test.rb", "depth": "entrypoint", "cases": ["Multiple provider profiles with labels and budgets -> test_switch_account_profile"] } },
+        { "lens": "state_order", "closure": { "kind": "test", "ref": "test/mods/account_router_test.rb", "depth": "entrypoint", "cases": ["Mid-session switch updates next request without corrupting active stream -> test_switch_applies_to_next_turn"] } },
+        { "lens": "dependency_failure", "closure": { "kind": "test", "ref": "test/mods/account_router_test.rb", "depth": "entrypoint", "cases": ["Missing credential env var reports error and keeps previous account -> test_missing_credential_keeps_previous"] } },
+        { "lens": "trust_boundary", "closure": { "kind": "test", "ref": "test/mods/account_router_test.rb", "depth": "entrypoint", "cases": ["Never displays raw API keys or tokens in picker or status -> test_redacts_secrets_in_ui"] } },
+        { "lens": "cost", "closure": { "kind": "test", "ref": "test/mods/account_router_test.rb", "depth": "entrypoint", "cases": ["Tracks spend/quota per account label -> test_switch_account_profile"] } },
+        { "lens": "observability", "closure": { "kind": "test", "ref": "test/mods/account_router_test.rb", "depth": "entrypoint", "cases": ["Status line shows active account label and quota bar -> test_switch_account_profile"] } },
+        { "lens": "reach", "closure": { "kind": "test", "ref": "test/mods/account_router_test.rb", "depth": "entrypoint", "cases": ["Command /accounts registered via Plugin::Context -> test_switch_account_profile"] } }
+      ]
+    },
+    {
+      "id": "REQ-S4-ARCH-2",
+      "title": "형제 서브에이전트 경량 메시징 버스 내장 Mod (lib/tlruby/mods/agent_mesh.rb, Opt-in)",
+      "level": "L2",
+      "origin": "user_confirmed",
+      "source_ref": "docs/requirements/s4-evolution.allium#stage4-grill-me",
+      "observation": {
+        "given": "같은 워크스페이스에서 복수 서브에이전트가 병렬 실행 중이다",
+        "when": "한 서브에이전트가 DM 또는 브로드캐스트 메시지를 전송한다",
+        "then": "Mod 소유 버스를 통해 대상 에이전트에 제한된 크기의 메시지와 파일 수정 알림이 전달된다"
+      },
+      "rows": [
+        { "lens": "input_classes", "closure": { "kind": "test", "ref": "test/mods/agent_mesh_test.rb", "depth": "entrypoint", "cases": ["Direct message to sibling id and workspace broadcast -> test_dm_and_broadcast_delivery"] } },
+        { "lens": "state_order", "closure": { "kind": "test", "ref": "test/mods/agent_mesh_test.rb", "depth": "entrypoint", "cases": ["Ordered inbox delivery and cleanup on child exit -> test_inbox_order_and_cleanup"] } },
+        { "lens": "dependency_failure", "closure": { "kind": "test", "ref": "test/mods/agent_mesh_test.rb", "depth": "entrypoint", "cases": ["Unknown or already-exited target returns structured error -> test_unknown_recipient_returns_error"] } },
+        { "lens": "trust_boundary", "closure": { "kind": "test", "ref": "test/mods/agent_mesh_test.rb", "depth": "entrypoint", "cases": ["Workspace isolation prevents cross-repo message leakage and caps payload bytes -> test_workspace_isolation_and_size_cap"] } },
+        { "lens": "cost", "closure": { "kind": "test", "ref": "test/mods/agent_mesh_test.rb", "depth": "entrypoint", "cases": ["Bounded mailbox depth drops/rejects floods -> test_workspace_isolation_and_size_cap"] } },
+        { "lens": "observability", "closure": { "kind": "test", "ref": "test/mods/agent_mesh_test.rb", "depth": "entrypoint", "cases": ["Parent task view can inspect mesh message counts -> test_dm_and_broadcast_delivery"] } },
+        { "lens": "reach", "closure": { "kind": "test", "ref": "test/mods/agent_mesh_test.rb", "depth": "entrypoint", "cases": ["Tool/bus registered via Plugin::Context -> test_dm_and_broadcast_delivery"] } }
+      ]
+    },
+    {
+      "id": "REQ-S4-ARCH-3",
+      "title": "공유 백그라운드 데몬 (Unix Socket) 및 멀티 클라이언트 재연결",
+      "level": "L2",
+      "origin": "user_confirmed",
+      "source_ref": "docs/requirements/s4-evolution.allium#stage4-grill-me",
+      "observation": {
+        "given": "데몬 모드로 tlruby 서버가 실행 중이다",
+        "when": "여러 TUI 클라이언트가 Unix 소켓으로 접속·분리·재접속한다",
+        "then": "각 세션 상태가 격리 유지되고 재연결 시 중단 없이 복구되며 추가 세션당 메모리 오버헤드가 절감된다"
+      },
+      "rows": [
+        { "lens": "input_classes", "closure": { "kind": "test", "ref": "test/daemon/server_test.rb", "depth": "entrypoint", "cases": ["Two concurrent clients on isolated sessions -> test_multi_client_session_isolation"] } },
+        { "lens": "state_order", "closure": { "kind": "test", "ref": "test/daemon/server_test.rb", "depth": "entrypoint", "cases": ["Client disconnect mid-stream and reattach resumes state -> test_detach_and_reattach_preserves_state"] } },
+        { "lens": "dependency_failure", "closure": { "kind": "test", "ref": "test/daemon/server_test.rb", "depth": "entrypoint", "cases": ["Stale socket file cleaned on startup; client falls back cleanly if daemon stops -> test_stale_socket_recovery"] } },
+        { "lens": "trust_boundary", "closure": { "kind": "test", "ref": "test/daemon/server_test.rb", "depth": "entrypoint", "cases": ["Unix socket created with 0600 permissions inside 0700 user dir -> test_socket_permissions_user_only"] } },
+        { "lens": "cost", "closure": { "kind": "test", "ref": "test/daemon/server_test.rb", "depth": "entrypoint", "cases": ["Idle timeout reaps inactive daemon and measures per-session RSS delta -> test_idle_timeout_shutdown"] } },
+        { "lens": "observability", "closure": { "kind": "test", "ref": "test/daemon/server_test.rb", "depth": "entrypoint", "cases": ["Daemon status endpoint reports active sessions, PID, uptime, RSS -> test_multi_client_session_isolation"] } },
+        { "lens": "reach", "closure": { "kind": "test", "ref": "test/daemon/server_test.rb", "depth": "entrypoint", "cases": ["CLI daemon start/attach/status entrypoint -> test_multi_client_session_isolation"] } }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,85 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# Usage: bin/bench [--ruby=PATH] [--suite=a,b] [--filter=TEXT] [--quick] [--list] [--json] [--save=FILE] [--compare=FILE]
+
+require_relative "chosen_ruby"
+
+ROOT = File.dirname(__dir__)
+ChosenRuby.start(__FILE__, ARGV)
+
+ENV["BUNDLE_GEMFILE"] = File.join(ROOT, "Gemfile")
+require "bundler/setup"
+require "fileutils"
+require "json"
+require "time"
+
+$LOAD_PATH.unshift(File.join(ROOT, "lib"))
+require "tlruby"
+require_relative "../bench/harness"
+
+selected_suites = []
+filter = nil
+quick = false
+list_only = false
+json_out = false
+save_path = nil
+compare_path = nil
+
+ARGV.each do |arg|
+  case arg
+  when /\A--suite=(.+)\z/ then selected_suites.concat(Regexp.last_match(1).split(","))
+  when /\A--filter=(.+)\z/ then filter = Regexp.last_match(1)
+  when "--quick" then quick = true
+  when "--list" then list_only = true
+  when "--json" then json_out = true
+  when /\A--save=(.+)\z/ then save_path = Regexp.last_match(1)
+  when /\A--compare=(.+)\z/ then compare_path = Regexp.last_match(1)
+  when "--help", "-h"
+    puts "Usage: bin/bench [--ruby=PATH] [--suite=a,b] [--filter=TEXT] [--quick] [--list] [--json] [--save=FILE] [--compare=FILE]"
+    exit 0
+  else
+    abort "bin/bench: unknown option #{arg}"
+  end
+end
+
+runner = TLRubyBench::Runner.new
+Dir[File.join(ROOT, "bench/suites/*_bench.rb")].sort.each { |file| require file }
+TLRubyBench::Suites.register_all(runner)
+
+if list_only
+  puts runner.list
+  exit 0
+end
+
+results = runner.run(selected_suites: selected_suites, filter: filter, quick: quick)
+abort "bin/bench: no benchmarks matched" if results.empty?
+
+comparisons = if compare_path
+  baseline = JSON.parse(File.read(compare_path))
+  TLRubyBench::Runner.compare(results, baseline)
+end
+
+payload = {
+  "timestamp" => Time.now.utc.iso8601,
+  "ruby" => RUBY_DESCRIPTION,
+  "tlruby_version" => TLRuby::VERSION,
+  "quick" => quick,
+  "count" => results.size,
+  "results" => results.map(&:to_h),
+  "comparisons" => comparisons
+}.compact
+
+if save_path
+  FileUtils.mkdir_p(File.dirname(save_path))
+  File.write(save_path, "#{JSON.pretty_generate(payload)}\n")
+end
+
+if json_out
+  puts JSON.pretty_generate(payload)
+else
+  puts "TLRuby #{TLRuby::VERSION} Benchmark Suite (#{RUBY_DESCRIPTION})"
+  puts "Mode: #{quick ? "quick" : "full"} | Benchmarks: #{results.size}"
+  puts ""
+  puts TLRubyBench::Runner.format_table(results, comparisons: comparisons)
+end
