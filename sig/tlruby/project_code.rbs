@@ -1,0 +1,41 @@
+module TLRuby
+  class ProjectCode
+    class Invalid < StandardError
+    end
+    class Snapshot < Data
+      attr_reader sources: Hash[String, String]
+      attr_reader entries: Array[String]
+      attr_reader hooks: Array[CommandHooks]
+      attr_reader digest: String
+      attr_reader kinds: Array[Symbol]
+      def self.new: (Hash[String, String], Array[String], Array[CommandHooks], String, Array[Symbol]) -> Snapshot
+    end
+    @root: String
+    @base: String
+    @files: FilePlugins
+    @kernel: Kernel
+    @hooks: bool
+    @notice: ^(String) -> void
+    @trust: ExecutableTrust
+    @names: Array[String]
+    @remove: Array[^() -> void]
+    @waiting: Snapshot?
+    @dismissed: String?
+    @failed: String?
+    @active: String?
+    @blocked: bool
+    attr_reader revision: Integer
+    def initialize: (cwd: String, home: String, folder: String?, files: FilePlugins, kernel: Kernel, hooks: bool, notice: ^(String) -> void) -> void
+    def question: () -> String?
+    def answer: (bool?) -> void
+    private
+    def granted?: (Snapshot, bool) -> bool
+    def retire: () -> void
+    def activate: (Snapshot) -> void
+    def snapshot: () -> Snapshot?
+    def present?: (String) -> bool
+    def capture: (String, Hash[String, String]) -> void
+    def read: (String) -> String
+    def helpers: (Hash[String, String]) -> Array[String]
+  end
+end

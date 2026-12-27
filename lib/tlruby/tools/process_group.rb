@@ -90,7 +90,8 @@ module TLRuby
       attr_reader :status, :exit_after
 
       # +env+, when given, is the whole environment of the command.
-      def initialize(argv, cwd:, env: nil)
+      def initialize(argv, cwd:, env: nil, hook_io: nil)
+        @hook_io = hook_io
         opened = [] #: Array[IO]
         kept = [] #: Array[IO]
         begin
@@ -126,6 +127,12 @@ module TLRuby
 
           yield read(@eof ? 0.005 : POLL_SECONDS)
           reap
+        end
+        # A hook cannot leave a writer behind or authorize on a partial verdict.
+        if @hook_io
+          kill
+          @ended = true
+          return @eof ? :exited : :timed_out
         end
         # What still runs is a quiet child, which is left to itself.
         release
@@ -251,6 +258,8 @@ module TLRuby
         options = { alive => alive, chdir: cwd, in: File::NULL, out: writer, err: writer, close_others: true,
                     # untyped: exec's type knows no descriptor past the third.
                     unsetenv_others: true } #: untyped
+        streams = @hook_io
+        options.merge!(in: streams.first, err: streams.last) if streams
         exec(env || ENV.to_h, *argv, options)
       end
 
@@ -357,8 +366,8 @@ module TLRuby
         watch.close
         order("leave")
         Process.wait(@guard) if guard_gone?(RELEASE_SECONDS)
-      rescue Errno::ECHILD
-        # The guard is not tlruby's child, unless tlruby is what takes orphans.
+      rescue Errno::ECHILD, Errno::ESRCH
+        # An orphan may already be gone when the scheduler opens its pidfd.
       end
     end
 

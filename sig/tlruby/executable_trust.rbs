@@ -11,7 +11,7 @@ module TLRuby
     end
     @folder: String?
     def initialize: (home: String, agent_dir: String?) -> void
-    def resolve: (String, kind: Symbol, identity: String, digest: String) ?{ (Scope) -> bool? } -> ProjectTrust::Answer
+    def resolve: (String, kind: Symbol, identity: String, digest: String) ?{ (Scope) -> Object? } -> ProjectTrust::Answer
     private
     def read: (String) -> Hash[String, String]
     def save: (String, String, String, String?) -> bool

@@ -153,14 +153,25 @@ module TLRuby
       # How the to-do list works, as the settings say.
       def todo = @config.todo
 
+      # @dynamic file_plugins
+      attr_reader :file_plugins
+
       def load_files(kernel, names, profile, env)
+        @config.command_hooks.each_with_index { |hook, i| hook.install(kernel.registry.hooks, i + 1) }
+        unless @config.disable_all_hooks
+          begin
+            kernel.registry.pi.command("session_start", "SessionStart", fields: { cwd: @cwd })
+          rescue Hooks::Refused => error
+            say(error.message)
+          end
+        end
         return if @args.no_mods? || !profile.folder
 
         require_relative "../file_plugins"
         shared = profile.default? && env["TLRUBY_CODING_AGENT_DIR"].to_s.empty?
         files = FilePlugins.new(kernel, self, names, profile.folder, @config.plugins, shared)
         files.refresh
-        files
+        @file_plugins = files
       end
 
       # Pi's order: the settings, --no-tools, --tools, then --exclude-tools.

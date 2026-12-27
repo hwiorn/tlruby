@@ -6,6 +6,7 @@ module TLRuby
 
       # What a run starts with, besides its prompts.
       class Setup
+        attr_reader refresh: (^() -> String?)?
         attr_reader system_prompt: String?
         attr_reader thinking: String?
         attr_reader asked: String?
@@ -15,7 +16,7 @@ module TLRuby
         attr_reader todo: Todo::Settings
 
         def initialize: (?system_prompt: String?, ?thinking: String?, ?asked: String?, ?images: Array[LLM::Image], ?spec: Models::Model?,
-                         ?compaction: Compaction::Settings, ?todo: Todo::Settings) -> void
+                         ?compaction: Compaction::Settings, ?todo: Todo::Settings) ?{ () -> String? } -> void
       end
 
       def self.run: (Array[String] prompts, model: String, kernel: Kernel, out: CLI::_Output, err: CLI::_Output,

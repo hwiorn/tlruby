@@ -33,6 +33,25 @@ module TLRuby
         ["Name clashes:", *found.map { |clash| "  #{Picker.line(clash.text)}" }].join("\n") unless found.empty?
       end
 
+      # No letter or early Enter can approve an executable. Keep the first
+      # dispatch (or a reconnect) behind all outstanding consent questions.
+      def ask_executables(&finished)
+        live = @live
+        question = live&.next_executable_question
+        return finished.call unless live && question
+
+        choices = [Picker::Item.new(value: true, title: "Yes", description: "Approve this exact source"),
+                   Picker::Item.new(value: false, title: "No", description: "Do not run it")]
+        call = LLM::ToolCall.new(id: "consent", name: "Project execution", arguments: {})
+        window = Popup::Approval.new(question, call, clock: @clock, choices: choices, dismissible: true, **popup_parts) do |answer|
+          @question = waiting_question
+          live.answer_executable(answer)
+          ask_executables(&finished)
+        end
+        @question = window
+        push_popup(window)
+      end
+
       private
 
       # What the start does once the screen is up, and after the question of

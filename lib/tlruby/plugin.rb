@@ -6,6 +6,16 @@ module TLRuby
   # What a plugin is loaded with. Every registration keeps its own disposer, so
   # unloading the plugin takes back exactly what it added.
   module Plugin
+    class MissingService < ArgumentError
+      # @dynamic name
+      attr_reader :name
+
+      def initialize(name)
+        @name = name
+        super("there is no service named #{name}")
+      end
+    end
+
     class Context
       # @dynamic provided
       attr_reader :provided
@@ -88,7 +98,7 @@ module TLRuby
       end
 
       def inject(name)
-        raise ArgumentError, "there is no service named #{name}" unless @services.key?(name)
+        raise MissingService.new(name) unless @services.key?(name)
 
         @injected << name
         @services[name]

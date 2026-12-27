@@ -44,6 +44,7 @@ module TLRuby
       def todo: () -> Todo::Settings
       def mcp_selected?: (String server) -> bool
       def tools: (?Array[String] extra) -> Array[String]
+      attr_reader file_plugins: FilePlugins?
       def load_files: (Kernel kernel, Array[String] names, Profile profile, LLM::Anthropic::_Env env) -> FilePlugins?
       def thinking: (Config::Connection connection, chosen chosen, ?used: String?, ?asked_before: String?) -> [String?, String?]
       def system_prompt: (chosen chosen, Array[String] names, custom: String?, append: Array[String], ?tell: bool) -> SystemPrompt::Prompt

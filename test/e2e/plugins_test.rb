@@ -15,6 +15,7 @@ class PluginsTest < Minitest::Test
   include TUISession
 
   ENVIRONMENT = { "CLAUDE_CONFIG_DIR" => nil }.freeze
+  QUIET_PAST = 0.8
 
   def setup
     super
@@ -134,6 +135,164 @@ class PluginsTest < Minitest::Test
   end
 
   # allium:scoped-executable-consent
+  def test_project_code_waits_for_its_own_negative_default_question
+    project_plugin
+    project_hook("hooked")
+
+    screened(says("done"), args: ["hello"]) do |screen, server|
+      screen.wait_for("probe.rb", "no question about the project's code")
+      screen.key(:enter)
+      sleep QUIET_PAST
+
+      assert_empty loaded
+      assert_empty server.requests
+      screen.wait_for("probe.rb")
+      screen.key(:esc)
+      answered(screen, "done")
+      assert_empty loaded
+      quit(screen)
+    end
+
+    screened(says("done"), args: ["hello"]) do |screen, _server|
+      screen.wait_for("probe.rb", "Esc was kept as an answer")
+      sleep QUIET_PAST
+      screen.key(:enter)
+      answered(screen, "done")
+      assert_empty loaded
+      quit(screen)
+    end
+
+    FileUtils.rm_f(File.join(@home, ".tlruby", "agent", "executable-trust.json"))
+    screened(says("done"), args: ["hello"]) do |screen, server|
+      screen.wait_for("probe.rb")
+      assert_empty loaded
+      assert_empty server.requests
+      approve(screen)
+      answered(screen, "done")
+      assert_equal %w[hooked plugin], loaded.sort
+      assert_includes tool_names(server.requests.first), "probe_tool"
+      quit(screen)
+    end
+  end
+
+  # allium:scoped-executable-consent
+  def test_a_changed_project_file_or_hook_retires_the_old_grant_before_use
+    %i[helper entry hook].each do |changed|
+      FileUtils.rm_rf([File.join(@cwd, ".tlruby"), File.join(@home, ".tlruby"), File.join(@home, "loaded")])
+      project_plugin
+      project_hook("hooked")
+
+      screened(says("first"), says("second"), args: ["hello"]) do |screen, server|
+        screen.wait_for("probe.rb", "no question about the project's code")
+        approve(screen)
+        answered(screen, "first")
+        File.delete(File.join(@home, "loaded"))
+        case changed
+        when :helper then put("work/.tlruby/plugins/probe_helper.rb", "PROBE_SAYS = \"changed\"\n")
+        when :entry then project_plugin(extra: "# changed\n")
+        when :hook then project_hook("rehooked")
+        end
+        ask(screen, "again")
+
+        screen.wait_for(changed == :hook ? "rehooked" : "probe", "no new question for a changed #{changed}")
+        screen.wait_for("No")
+        assert_empty loaded, changed
+        assert_equal 1, server.requests.size, changed
+        screen.key(:esc)
+        answered(screen, "second")
+        refute_includes tool_names(server.requests.last), "probe_tool", changed unless changed == :hook
+        assert_empty loaded, changed
+        quit(screen)
+      end
+    end
+  end
+
+  # allium:scoped-executable-consent
+  def test_changing_a_local_command_target_alone_invalidates_the_question
+    command = ".tlruby/check.sh"
+    entry = { "hooks" => [{ "type" => "command", "command" => "sh #{command}" }] }
+    put("work/.tlruby/settings.json", { "hooks" => { "SessionStart" => [entry] } })
+    put("work/#{command}", "echo original >> #{marker}")
+    screened(says("done"), args: ["hello"]) do |screen, _server|
+      screen.wait_for(command)
+      put("work/#{command}", "echo replacement >> #{marker}")
+      approve(screen)
+      sleep QUIET_PAST
+      assert_empty loaded
+    end
+
+    screened(says("done"), args: ["hello"]) do |screen, _server|
+      screen.wait_for(command)
+      approve(screen)
+      answered(screen, "done")
+      assert_equal ["replacement"], loaded
+      quit(screen)
+    end
+  end
+
+  # allium:scoped-executable-consent
+  def test_a_path_swap_or_a_broken_trust_file_never_executes_the_candidate
+    project_plugin
+    screened(says("done"), args: ["hello"]) do |screen, _server|
+      screen.wait_for("probe.rb", "no question about the project's code")
+      put("work/.tlruby/plugins/probe.rb", "File.write(#{marker.inspect}, \"swapped\\n\", mode: \"a\")\n")
+      approve(screen)
+      sleep QUIET_PAST
+      assert_empty loaded
+    end
+
+    project_plugin
+    put(".tlruby/agent/executable-trust.json", "{not json")
+    assert_stays_idle("a broken grant file")
+
+    FileUtils.rm_f(File.join(@home, ".tlruby", "agent", "executable-trust.json"))
+    entry = File.join(@cwd, ".tlruby", "plugins", "probe.rb")
+    outside = put("outside.rb", File.read(entry))
+    File.delete(entry)
+    File.symlink(outside, entry)
+    assert_stays_idle("a link that leaves the project")
+
+    File.delete(entry)
+    File.mkfifo(entry)
+    assert_stays_idle("a pipe in place of a file")
+  end
+
+  # allium:scoped-executable-consent
+  def test_a_saved_grant_applies_only_to_the_same_profile_root_kind_and_digest
+    project_plugin
+    put("work/.tlruby/skills/deploy/SKILL.md", "---\nname: deploy\ndescription: deploys\n---\nDeploy.\n")
+    put(".tlruby/agent/trust.json", { @cwd => true, @home => true })
+
+    screened(says("done"), args: ["hello"]) do |screen, _server|
+      screen.wait_for("probe.rb", "trust in skills or in a parent folder let project code run")
+      assert_empty loaded
+      approve(screen)
+      answered(screen, "done")
+      quit(screen)
+    end
+    screened(says("done"), args: ["hello"]) do |screen, _server|
+      answered(screen, "done")
+      refute_includes screen.output, "probe.rb"
+      quit(screen)
+    end
+    assert_equal %w[plugin plugin], loaded
+
+    File.delete(File.join(@home, "loaded"))
+    put(".tlruby/profiles/work/.keep", "")
+    assert_asks_again(args: ["--profile", "work"])
+
+    put("other/.git/HEAD", "ref: refs/heads/main\n")
+    FileUtils.cp_r(File.join(@cwd, ".tlruby"), File.join(@home, "other", ".tlruby"))
+    assert_asks_again(project: File.join(@home, "other"))
+
+    project_hook("hooked")
+    screened(says("done"), args: ["hello"]) do |screen, _server|
+      screen.wait_for("hooked", "a grant for a plugin covered a hook")
+      refute_includes loaded, "hooked"
+    end
+  end
+
+  # allium:scoped-executable-consent
   def test_unapproved_project_code_stays_idle_without_a_question_owner
     put(".tlruby/plugins/mine.rb", class_plugin("Mine", "mine", tool("mine_tool")))
     project_plugin
@@ -202,6 +361,82 @@ class PluginsTest < Minitest::Test
       refute_includes screen.output, "\e[31mname"
       refute_includes tool_names(server.requests.first), "locked_tool"
       quit(screen)
+    end
+  end
+
+  # allium:missing-plugin-notice
+  def test_a_changed_service_retires_then_rebinds_its_consumers
+    source = ".tlruby/plugins/a_service.rb"
+    provide = ->(name) { put(source, block_plugin("provider", "context.service('version', '#{name}')")) }
+    path = provide.call("old")
+    consumer = "version = context.inject('version')\n" \
+               "if version == 'old'\n#{tool('old_tool')}else\n#{tool('new_tool')}end\n"
+    put(".tlruby/plugins/b_consumer.rb", block_plugin("consumer", consumer))
+    replace = ->(_request) { provide.call("new"); says("one") }
+    remove = ->(_request) { File.delete(path); says("two") }
+    restore = ->(_request) { provide.call("old"); says("three") }
+    requests = through_acp(replace, remove, restore, says("four")) do |turn|
+      4.times { |i| turn.call("turn #{i}") }
+    end
+    assert_equal [["old_tool"], ["new_tool"], [], ["old_tool"]],
+                 requests.map { |request| tool_names(request).grep(/_tool\z/) }
+  end
+
+  def test_a_failed_source_is_not_evaluated_again_at_every_prompt
+    [".tlruby/plugins/broken.rb", "work/.tlruby/plugins/faulty.rb"].each do |path|
+      put(path, <<~RUBY)
+        File.write(#{marker("attempts").inspect}, #{File.basename(path).inspect} + "\\n", mode: "a")
+        raise "bad setup"
+      RUBY
+    end
+    put(".tlruby/plugins/needy.rb", block_plugin("needy", <<~RUBY))
+      File.write(#{marker("attempts").inspect}, "needy.rb\\n", mode: "a")
+      context.inject("absent")
+    RUBY
+    screened(says("first-reply"), says("second-reply"), args: ["one"]) do |screen, _server|
+      screen.wait_for("faulty.rb")
+      approve(screen)
+      answered(screen, "first-reply")
+      ask(screen, "two")
+      answered(screen, "second-reply")
+      quit(screen)
+    end
+    assert_equal %w[broken.rb needy.rb faulty.rb], File.readlines(marker("attempts"), chomp: true)
+  end
+
+  def test_print_and_screen_replace_then_unload_the_profile_tool_at_prompt_boundaries
+    [:print, :screen].each do |mode|
+      path = ".tlruby/plugins/changing.rb"
+      plugin = put(path, class_plugin("Changing", "changing", tool("previous_tool")))
+      replace = lambda do |_request|
+        put(path, class_plugin("Changing", "changing", tool("replaced_tool")))
+        says("first-reply")
+      end
+      remove = lambda do |_request|
+        File.delete(plugin)
+        says("second-reply")
+      end
+      requests = if mode == :print
+                   FakeLLM.run(replace, remove, says("third-reply")) do |url, server|
+                     _out, err, status = FakeLLM.tlruby(url, "-p", "one", "two", "three", env: ENVIRONMENT,
+                                                        home: @home, chdir: @cwd)
+                     assert_equal 0, status.exitstatus, err
+                     server.requests
+                   end
+                 else
+                   screened(replace, remove, says("third-reply")) do |screen, server|
+                     ready(screen)
+                     %w[first second third].each do |turn|
+                       ask(screen, turn)
+                       answered(screen, "#{turn}-reply")
+                     end
+                     quit(screen)
+                     server.requests
+                   end
+                 end
+
+      assert_equal [["previous_tool"], ["replaced_tool"], []],
+                   requests.map { |request| tool_names(request).grep(/_tool\z/) }, mode.to_s
     end
   end
 
@@ -326,10 +561,39 @@ class PluginsTest < Minitest::Test
     end
   end
 
+  def approve(screen)
+    sleep QUIET_PAST
+    screen.type("\e[B")
+    screen.key(:enter)
+  end
+
   def quit(screen)
     screen.key(:ctrl_c)
     screen.key(:ctrl_d)
     assert_equal 0, left(screen)
+  end
+
+  def assert_stays_idle(case_name)
+    screened(says("done"), args: ["hello"]) do |screen, _server|
+      answered(screen, "done")
+      assert_empty loaded, case_name
+      quit(screen)
+    end
+  end
+
+  def assert_asks_again(args: [], project: @cwd)
+    screened(says("done"), args: [*args, "hello"], project: project) do |screen, _server|
+      screen.wait_for("probe.rb", "an old grant was used for #{args} #{project}")
+      assert_empty loaded
+      screen.key(:esc)
+      if args.include?("--profile")
+        screen.wait_for("Trust folder", "declining code must not decide trust in skills")
+        assert_empty loaded
+        screen.key(:esc)
+      end
+      answered(screen, "done")
+      quit(screen)
+    end
   end
 
   def tool_names(request) = request.json.fetch("tools", []).map { |tool| tool["name"] }

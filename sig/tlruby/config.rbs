@@ -104,6 +104,7 @@ module TLRuby
     attr_reader join_pasted_lines: bool
     attr_reader terminal_title: bool
     attr_reader terminal_progress: bool
+    attr_reader command_hooks: Array[CommandHooks]
     attr_reader plugins: Array[String]
     attr_reader disable_all_hooks: bool
     attr_reader judge_model: String?

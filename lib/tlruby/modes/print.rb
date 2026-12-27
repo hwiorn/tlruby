@@ -20,11 +20,12 @@ module TLRuby
       # What a run starts with, besides its prompts. +images+ go with the first
       # of them, and +compaction+ is how the conversation is summarized.
       class Setup
-        # @dynamic system_prompt, thinking, asked, images, spec, compaction, todo
-        attr_reader :system_prompt, :thinking, :asked, :images, :spec, :compaction, :todo
+        # @dynamic refresh, system_prompt, thinking, asked, images, spec, compaction, todo
+        attr_reader :refresh, :system_prompt, :thinking, :asked, :images, :spec, :compaction, :todo
 
         def initialize(system_prompt: nil, thinking: nil, asked: nil, images: [], spec: nil,
-                       compaction: Compaction::Settings.new, todo: Todo::Settings.new)
+                       compaction: Compaction::Settings.new, todo: Todo::Settings.new, &refresh)
+          @refresh = refresh
           @todo = todo
           @compaction = compaction
           @spec = spec
@@ -98,7 +99,10 @@ module TLRuby
         # One reactor for every prompt, so they share a connection.
         Sync do
           events = kernel.registry.pi
-          prompts.each do |prompt|
+          prompts.each_with_index do |prompt, index|
+            if index.positive? && (updated = setup.refresh&.call)
+              agent.system_prompt = updated
+            end
             text, kept = events.input(prompt, images)
             images = [] #: Array[LLM::Image]
             next unless text

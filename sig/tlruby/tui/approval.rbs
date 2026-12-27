@@ -18,12 +18,13 @@ module TLRuby
 
         @clock: ^() -> Float
         @since: Float?
+        @dismissible: bool
 
         def self.text: (String question, LLM::ToolCall call) -> String
         def self.exact: (LLM::ToolCall call) -> Array[String]
 
         # untyped: what a choice stands for
-        def initialize: (String question, LLM::ToolCall call, clock: ^() -> Float, keys: Keybindings, effects: Effects, ?mouse: bool, ?choices: Array[Picker::Item]) { (untyped value) -> void } -> void
+        def initialize: (String question, LLM::ToolCall call, clock: ^() -> Float, keys: Keybindings, effects: Effects, ?mouse: bool, ?choices: Array[Picker::Item], ?dismissible: bool) { (untyped value) -> void } -> void
         def draw: (Ratatui::Frame frame, Integer height) -> void
         def note_typing: () -> void
         def shown_anew: () -> void

@@ -69,6 +69,36 @@ module TLRuby
         @session = kernel.service("session") #: Session::Store
         @agent = nil #: Agent::Loop?
         @gate = LLM::Limit::Gate.new
+        files = choice.file_plugins
+        if files && !args.no_approve?
+          require_relative "../project_code"
+          @project_code = ProjectCode.new(cwd: @cwd, home: home, folder: agent, files: files, kernel: kernel,
+                                          hooks: !config.disable_all_hooks, notice: notice)
+        end
+      end
+
+      def next_executable_question
+        refresh_executables if @choice.file_plugins&.refresh
+        code = @project_code
+        if code
+          before = code.revision
+          @project_question = code.question
+          refresh_executables if before != code.revision
+          return @project_question if @project_question
+        end
+        public_send(:mcp_question) if respond_to?(:mcp_question)
+      end
+
+      def answer_executable(yes)
+        if @project_question
+          @project_question = nil
+          code = @project_code or return
+          before = code.revision
+          code.answer(yes)
+          refresh_executables if code.revision != before
+        elsif respond_to?(:answer_mcp)
+          public_send(:answer_mcp, yes)
+        end
       end
 
       # The session, what was said in it and the loop that goes on with it.
@@ -296,6 +326,11 @@ module TLRuby
         @thinking = thinking
         @key_source = key_source
         @prompt = prompt_for(model)
+      end
+
+      def refresh_executables
+        @prompt = prompt_for(@model)
+        change
       end
 
       def prompt_for(model)

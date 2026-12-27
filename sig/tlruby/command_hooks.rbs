@@ -1,0 +1,28 @@
+module TLRuby
+  class CommandHooks
+    EVENTS: Hash[String, String]
+    OUTPUT: Integer
+    class Invalid < StandardError
+    end
+    @event: String
+    @command: String
+    @timeout: Float
+    @only: Array[String]?
+    @cwd: String
+    @origin: String
+    @project: bool
+    @target: [Array[String], Integer, String]?
+    def capture: () { (String) -> String } -> String
+    def launch: (String) -> Array[String]
+    def self.parse: (LLM::json events, cwd: String, origin: String) -> Array[CommandHooks]
+    def initialize: (String, String, Float, String?, String, String) -> void
+    def description: () -> String
+    def install: (Hooks, Integer, ?startup: String) -> (^() -> void)
+    private
+    def clean: (String) -> String
+    def perform: (String) -> String?
+    def finish: (Tools::ProcessGroup, IO) -> String?
+    def read_error: (IO, String) -> void
+    def verdict: (String) -> String?
+  end
+end
