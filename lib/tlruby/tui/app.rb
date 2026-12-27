@@ -256,6 +256,7 @@ module TLRuby
       def run(screen, input, agent:, session:, history:, prompts:, notices:, first_run:, context: nil, live: nil,
               pick_session: false)
         @screen = screen
+        screen.inline&.transcript = @transcript
         @agent = agent
         @session = session
         @live = live
@@ -386,6 +387,7 @@ module TLRuby
           holding_notices { render(frame, began) }
           draw_popups(frame)
         end
+        changed if @screen&.inline&.more?
         record_clashes
         tell_terminal(began)
         @shown = began
@@ -470,6 +472,7 @@ module TLRuby
       def drive(screen, input, signals, prompts, notices, first_run)
         Sync do |task|
           tasks = [] #: Array[Async::Task]
+          status = 1
           begin
             screen.farewell = -> { @progress.leave }
             screen.open
@@ -483,7 +486,7 @@ module TLRuby
             tasks << beating if beating
             go_on(prompts) unless ask_trust(prompts)
             changed
-            @quit.pop
+            status = @quit.pop
           ensure
             @watch&.stop
             @reading&.abort!
@@ -492,7 +495,11 @@ module TLRuby
             @shell&.close
             tasks.each(&:stop)
             stop_copying
-            screen.close
+            begin
+              screen.inline&.finish if status == 0 && !@failure
+            ensure
+              screen.close
+            end
           end
         end
       end
@@ -607,13 +614,13 @@ module TLRuby
         end
 
         act_on_waiting(now: true)
-        attempt { key(name, modifiers) }
+        attempt(passing: Inline::Failure) { key(name, modifiers) }
       end
 
       # Acts on the press that waits, once its wait is over, or at once for
       # +now+: what waits was pressed before what comes.
       def act_on_waiting(now: false)
-        @escape.release(now: now) { attempt { key(@held[0], @held[1]) } }
+        @escape.release(now: now) { attempt(passing: Inline::Failure) { key(@held[0], @held[1]) } }
       end
 
       def key(name, modifiers)
@@ -641,7 +648,13 @@ module TLRuby
       # Whether the key was for the conversation: scrolling, its search,
       # copying.
       def conversed(name, modifiers, typed)
-        request = @conversation.key(@keys.actions(name, modifiers, key_place), typed) or return false
+        actions = @keys.actions(name, modifiers, key_place)
+        screen = @screen
+        if screen && screen.primary? && !typed && actions.intersect?(Conversation::SCROLLING.keys + ["tui.altScreen.search"])
+          screen.viewer = true
+          draw(screen)
+        end
+        request = @conversation.key(actions, typed) or return false
         take(request, COPIED)
         true
       end
@@ -856,6 +869,13 @@ module TLRuby
 
       # Does the one thing an Esc does now.
       def interrupt
+        screen = @screen
+        if screen && screen.inline&.viewer? && !menu_open? && !@conversation.open?
+          screen.viewer = false
+          @transcript.view.bottom
+          @escape.forget
+          return
+        end
         # With nothing to stop, Esc leaves the shell by clearing the box, as Pi.
         return Escape.clear_draft(@editor, @history) if idle_shell_draft?
 
@@ -1342,6 +1362,10 @@ module TLRuby
 
         @size = [width, height]
         foot_rows = foot(width, at).last(height)
+        if @screen&.inline&.viewer?
+          hint = Cells.line([[" History · Esc to return", :dim]])
+          foot_rows = [hint, *foot_rows].first(height)
+        end
         under = height - foot_rows.size
         foot_rows.each_with_index { |row, y| frame.render_widget(row, Ratatui::Rect.new(0, under + y, width, 1)) }
         bottom = @box_top = box(frame, width, under)
@@ -1358,6 +1382,7 @@ module TLRuby
         said = replaced || @conversation.rows(width, room, at: (at unless @question))
         rows = said.map { |runs| Cells.line(runs) } + queued
         shown = rows.last(bottom)
+        @screen&.inline&.gap(shown.size, bottom) unless popup || replaced || width != area.width
         shown.each_with_index { |row, y| frame.render_widget(row, Ratatui::Rect.new(0, y, width, 1)) }
         freshen(frame, width, shown.size - queued.size, at) unless replaced
       end
@@ -1444,7 +1469,7 @@ module TLRuby
         below.each_with_index do |line, row|
           frame.render_widget(line, Ratatui::Rect.new(0, under - below.size + row, width, 1))
         end
-        frame.set_cursor_position(cursor[0], first + cursor[1]) if cursor && !lines.empty? && !popup
+        Inline.cursor(frame, cursor[0], first + cursor[1]) if cursor && !lines.empty? && !popup
         Cells.at_least(top, 0)
       end
 

@@ -148,7 +148,7 @@ module TLRuby
 
           x, y, tall = box
           before = before_cursor(editor, Cells.at_least(@body.fetch(2), 0))
-          frame.set_cursor_position(x + 2 + Cells.sum("#{MARK}#{before}".grapheme_clusters), y + tall - 3)
+          Inline.cursor(frame, x + 2 + Cells.sum("#{MARK}#{before}".grapheme_clusters), y + tall - 3)
         end
 
         def hints

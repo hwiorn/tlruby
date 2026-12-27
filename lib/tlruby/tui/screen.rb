@@ -9,6 +9,7 @@ require "ratatui"
 require "tmpdir"
 require_relative "../tools/process_group"
 require_relative "background_query"
+require_relative "inline"
 
 module TLRuby
   module TUI
@@ -30,7 +31,8 @@ module TLRuby
 
       # +mouse+ is whether the pointer is asked for, as the settings say, and
       # +log+ the error log, told when the terminal does not answer.
-      def initialize(env, mouse: false, log: nil)
+      def initialize(env, mouse: false, log: nil, regular: false)
+        @inline = regular ? Inline.new : nil
         @env = env
         @mouse = mouse
         @log = log
@@ -48,7 +50,19 @@ module TLRuby
       # @dynamic farewell=
       attr_writer :farewell
 
-      def open? = !@terminal.nil?
+      # @dynamic inline
+      attr_reader :inline
+
+      def primary?
+        inline = @inline
+        !inline.nil? && !inline.viewer?
+      end
+
+      def viewer=(enabled)
+        @inline&.viewer = enabled
+      end
+
+      def open? = !@terminal.nil? || @inline&.open? == true
 
       # How often the terminal came back from another program or a stop.
       # @dynamic returns
@@ -106,6 +120,11 @@ module TLRuby
       def open
         cooked = IO.console&.console_mode
         ask_background(cooked) unless @asked || !@env[SKIP_VARIABLE].to_s.empty?
+        if (inline = @inline)
+          inline.open
+          write(REPORTS_ON) if @follow && @reports
+          return
+        end
         terminal = @terminal = Ratatui::Terminal.new
         opened = false
         begin
@@ -122,6 +141,17 @@ module TLRuby
       end
 
       def close
+        if (inline = @inline)
+          return unless inline.open?
+
+          discard_output if gone?
+          begin
+            write("#{REPORTS_OFF if @follow && @reports}#{@farewell.call}")
+          ensure
+            inline.close
+          end
+          return
+        end
         terminal = @terminal or return
         # With the fiber blocking, as Ruby warns about IO::Buffer otherwise.
         Fiber.blocking { write("#{REPORTS_OFF if @follow && @reports}#{@farewell.call}") }
@@ -133,6 +163,8 @@ module TLRuby
         ensure
           terminal.close
         end
+      rescue Inline::Failure
+        raise unless @lost
       rescue RuntimeError, IOError, SystemCallError
         # The terminal is gone, as after a hang-up: nothing is left to restore.
       end
@@ -151,7 +183,11 @@ module TLRuby
 
       # One synchronized frame, or nothing while the terminal is lent.
       def draw(synchronized: true, &block)
-        @terminal&.draw(synchronized: synchronized, &block)
+        if (inline = @inline)
+          inline.draw(&block) if inline.open?
+        else
+          @terminal&.draw(synchronized: synchronized, &block)
+        end
       end
 
       # Gives a stopped and continued terminal its modes again, and asks for
@@ -297,7 +333,7 @@ module TLRuby
         # commands alive. exit! runs none of their cleanup.
         Tools::ProcessGroup.end_owned
         console = IO.console
-        console&.write("#{REPORTS_OFF if @follow && @reports}\e[?2004l\e[?1049l\e[?25h")
+        console&.write("#{REPORTS_OFF if @follow && @reports}\e[?2004l#{"\e[?1049l" unless @inline}\e[?25h")
         console.console_mode = cooked if console && cooked
         $stderr.puts(UNANSWERED)
         @log&.note("screen", "the terminal did not answer; tlruby ended")

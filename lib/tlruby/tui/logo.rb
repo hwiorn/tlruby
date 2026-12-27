@@ -118,6 +118,8 @@ module TLRuby
           super()
         end
 
+        def sent? = @sent
+
         def sent
           @sent = true
         end

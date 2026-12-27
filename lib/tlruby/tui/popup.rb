@@ -425,7 +425,7 @@ module TLRuby
 
           column = x + 1 + Cells.sum("#{MARK}#{@before}".grapheme_clusters)
           @cursor = [column, y]
-          frame.set_cursor_position(column, y)
+          Inline.cursor(frame, column, y)
         end
 
         def wanted = WIDTH
