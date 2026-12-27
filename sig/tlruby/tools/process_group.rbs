@@ -1,17 +1,32 @@
 module TLRuby
   module Tools
-    # A command in a session of its own.
     class ProcessGroup
       READ_BYTES: Integer
       IDLE_SECONDS: Float
       KILL_AFTER_SECONDS: Float
       POLL_SECONDS: Float
       SETTLE_SECONDS: Float
+      RELEASE_SECONDS: Float
       DRAIN_BYTES: Integer
 
+      # A sh script which leaves a guard behind in the group of the command.
+      GUARD: String
+
+      # The groups still owned, each with the reader which closes when its guard
+      # is gone. Whoever deletes an entry owns that reader and closes it.
+      OWNED: Hash[ProcessGroup, IO]
+
+      # Closed by the emergency exit, for good: no command starts after that.
+      SEAL: Thread::Queue
+
+      def self.end_owned: () -> void
+
       @pid: Integer
-      @waiter: Process::Waiter
+      @guard: Integer
       @reader: IO
+      @orders: IO
+      @guarded: IO
+      @alive: IO
       @buffer: String
       @started: Float
       @heard: Float
@@ -19,38 +34,71 @@ module TLRuby
       @asked: bool
       @eof: bool
 
-      # Set once the command itself has exited.
       attr_reader status: Process::Status?
-      # The seconds from the start to that exit.
+
       attr_reader exit_after: Float?
 
       def initialize: (Array[String] argv, cwd: String, ?env: Hash[String, String?]?) -> void
+
       def follow: (Float? timeout, ^() -> bool stopped) { (String? chunk) -> void } -> (:exited | :timed_out | :aborted)
+
       def stop: () -> void
+
       def terminate: (?^() -> bool hurry) { (String? chunk) -> void } -> void
+
       def close: () -> void
+
+      # For the emergency exit, from any thread: tell the guard to end the group.
+      def order_end: () -> void
 
       private
 
-      def start: (Array[String] argv, String cwd, IO writer, Hash[String, String?]? env) -> Integer
+      def pipe: (Array[IO] opened) -> [IO, IO]
+
+      def start: (Array[String] argv, String cwd, Hash[String, String?]? env, IO writer, IO orders, IO guarded, IO alive, Array[IO] opened) -> void
+
+      def lead: (Array[String] argv, String cwd, Hash[String, String?]? env, IO writer, IO orders, IO guarded, IO alive, IO named, IO allowed, IO allow) -> void
+
+      def abandon: () -> void
+
+      def close_pipes: () -> void
+
       def now: () -> Float
+
       def finished?: () -> bool
-      def drain: () { (String chunk) -> void } -> void
+
+      def drain: () { (String) -> void } -> void
+
       def read: (Float wait) -> String?
+
       def reap: () -> void
-      def alive?: () -> bool
+
+      def ended?: () -> bool
+
+      def guard_gone?: (?Float wait) -> bool
+
+      def order: (String word) -> void
+
+      def signal: (:TERM | :KILL name) -> void
+
+      def signal_group: (:TERM | :KILL name) -> void
+
       def kill: () -> void
-      def signal: (Symbol name) -> void
+
+      def release: () -> void
     end
 
-    # Commands that were cancelled, ended in the background.
     class Leftovers
       @lock: Thread::Mutex
+
       @ending: Hash[ProcessGroup, Thread]
+
       @hurried: bool
 
       def initialize: () -> void
+
       def take: (ProcessGroup group) -> void
+
       def close: () -> void
     end
   end

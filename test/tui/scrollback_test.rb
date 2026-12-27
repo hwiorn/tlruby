@@ -335,6 +335,101 @@ class ScrollbackTest < Minitest::Test
     view.catch_up
   end
 
+  # allium:single-snapshot-scrollback-pack
+  def test_packing_a_line_does_not_read_its_runs_again_for_text
+    given = [
+      TLRuby::TUI::Scrollback::Line.new,
+      TLRuby::TUI::Scrollback::Line.new(runs: [["one 한", :text]], kind: :user),
+      TLRuby::TUI::Scrollback::Line.new(runs: [["two ", :text], ["🙂 parts", :code]], indent: 2)
+    ]
+    store = TLRuby::TUI::Scrollback::Store.new
+    entries = 0
+    trace = TracePoint.new(:call) { entries += 1 }
+    trace.enable(target: TLRuby::TUI::Scrollback::Line.instance_method(:text))
+    begin
+      given.first.text
+      assert_equal 1, entries, "the observer sees a direct call"
+      entries = 0
+      given.each { |line| store.push(line) }
+      packing = entries
+    ensure
+      trace.disable
+    end
+    store.finish
+
+    given.each_with_index do |line, index|
+      assert_equal line, store.line(index)
+      assert_equal line.runs.map(&:first).join.bytes, store.line(index).text.bytes
+    end
+    assert_equal 0, packing, "packing read the runs of a line again"
+  end
+
+  # allium:single-snapshot-scrollback-pack
+  def test_sealing_and_rebuilding_do_not_share_mutable_line_text
+    view = scrollback
+    text = +"alpha"
+    pair = [text, :text]
+    runs = [pair, [+" 한", :code]]
+    several = TLRuby::TUI::Scrollback::Line.new(runs: runs)
+    alone = TLRuby::TUI::Scrollback::Line.new(runs: [[+"solo", :text]])
+    read = ->(index) { view.line(index).runs.map { |words, style| [words.dup, style] } }
+
+    first = view.append([several, alone])
+    text << " changed"
+    pair[1] = :dim
+    several.text << " returned"
+    alone.text << " returned"
+    alone.runs.fetch(0).fetch(0) << " source"
+    assert_equal [["alpha", :text], [" 한", :code]], read.call(0)
+    assert_equal [["solo", :text]], read.call(1)
+
+    text.replace("beta")
+    view.append([several])
+    assert_equal [["beta", :dim], [" 한", :code]], read.call(2)
+    text.replace("later")
+    assert_equal [["alpha", :text], [" 한", :code]], read.call(0)
+    assert_equal [["beta", :dim], [" 한", :code]], read.call(2)
+
+    text.replace("gamma")
+    replace(view, { first => [several, alone] })
+    text.replace("after")
+    pair[1] = :code
+    assert_equal [["gamma", :dim], [" 한", :code]], read.call(0)
+    assert_equal [["solo source", :text]], read.call(1)
+    assert_equal [["beta", :dim], [" 한", :code]], read.call(2)
+
+    view.append(Array.new(TLRuby::TUI::Scrollback::CHUNK) { |number| line("filler #{number}") })
+    view.line(0).runs.fetch(0).fetch(0) << " read"
+    assert_equal [["gamma", :dim], [" 한", :code]], read.call(0)
+    assert_equal [["solo source", :text]], read.call(1)
+    assert_equal [["beta", :dim], [" 한", :code]], read.call(2)
+
+    open_text = +"open"
+    block = view.append([TLRuby::TUI::Scrollback::Line.new(runs: [[open_text, :text]])], open: true)
+    view.close(block)
+    open_text << " changed"
+    assert_equal [["open", :text]], read.call(view.size - 1)
+  end
+
+  # allium:single-snapshot-scrollback-pack
+  def test_a_line_with_no_runs_keeps_the_encoding_of_its_text
+    none = TLRuby::TUI::Scrollback::Line.new
+    one_empty = TLRuby::TUI::Scrollback::Line.new(runs: [["", :text]])
+    words = line("alpha")
+    view = scrollback
+    view.append([none, one_empty, words])
+
+    stored = view.texts(0, 3)
+    assert_equal ["", "", "alpha"], stored
+    assert_equal one_empty.text.encoding, stored.fetch(1).encoding, "a single empty run"
+    assert_equal words.text.encoding, stored.fetch(2).encoding, "a run with words"
+
+    view.append(Array.new(TLRuby::TUI::Scrollback::CHUNK) { "" })
+    assert_equal [Encoding::UTF_8] * 3, view.texts(0, 3).map(&:encoding), "a compressed chunk"
+    # +stored+ was taken before the chunk was compressed.
+    assert_equal none.text.encoding, stored.fetch(0).encoding, "no runs"
+  end
+
   def test_an_empty_chunk_comes_back
     view = scrollback
     view.append(Array.new(TLRuby::TUI::Scrollback::CHUNK) { "" })
@@ -351,6 +446,103 @@ class ScrollbackTest < Minitest::Test
     end
 
     assert_operator view.opened, :<=, 4
+  end
+
+  # allium:hot-rows
+  def test_hot_rows_open_a_chunk_only_on_miss
+    chunk = TLRuby::TUI::Scrollback::CHUNK
+    given = Array.new(chunk + 3) { |number| numbered_line("row", number) }
+    store = store_of(given)
+    hot = [0, 1, chunk - 1, chunk, chunk + 2]
+
+    opens = count_opens do
+      3.times do
+        hot.each do |index|
+          line = store.line(index)
+          assert_equal given.fetch(index), line
+          assert_equal given.fetch(index).text.bytes, line.text.bytes
+        end
+      end
+    end
+
+    assert_equal 1, opens.call, "only the first read of the packed chunk is a miss"
+  end
+
+  # allium:hot-rows
+  def test_shared_cache_evicts_the_least_recently_used_chunk
+    chunk = TLRuby::TUI::Scrollback::CHUNK
+    given = Array.new(chunk * 5) { |number| numbered_line("row", number) }
+    store = store_of(given)
+    read = lambda do |number|
+      index = number * chunk
+      assert_equal given.fetch(index), store.line(index)
+    end
+
+    opens = count_opens do |count|
+      4.times(&read)
+      assert_equal 4, count.call
+      read.call(0)
+      assert_equal 4, count.call, "a hit opens nothing"
+      read.call(4)
+      read.call(0)
+      assert_equal 5, count.call, "the chunk touched last stays"
+      read.call(1)
+      assert_equal 6, count.call, "the least recently used chunk was evicted"
+    end
+
+    assert_equal 6, opens.call
+    assert_equal 4, store.opened
+    assert_stores_do_not_alias(store, given.first(chunk))
+  end
+
+  # Stores that share the cache of +store+, one with the same content as its
+  # first chunk and one with other content, keep their own rows.
+  def assert_stores_do_not_alias(store, same)
+    other = same.each_index.map { |number| numbered_line("other", number) }
+    twins = [store_of(same, store.emptied), store_of(same, store.emptied)]
+    stranger = store_of(other, store.emptied)
+
+    opens = count_opens do
+      2.times do
+        twins.each { |twin| assert_equal same.first, twin.line(0) }
+        assert_equal other.first, stranger.line(0)
+      end
+    end
+
+    assert_equal 3, opens.call, "each store misses once for its own chunk number 0"
+    assert_equal 4, store.opened
+    assert_equal 4, stranger.opened, "one cache holds the chunks of every store that shares it"
+  end
+
+  def numbered_line(name, number)
+    TLRuby::TUI::Scrollback::Line.new(runs: [["#{name} #{number} 한글 🙂 ", :text], ["code", :code]], kind: :user,
+                                      indent: number % 3)
+  end
+
+  def store_of(lines, store = TLRuby::TUI::Scrollback::Store.new)
+    lines.each { |line| store.push(line) }
+    store
+  end
+
+  # Counts the entries of the method that returns a whole decoded chunk, while
+  # the block runs. The count so far is given to the block and returned.
+  def count_opens
+    entries = 0
+    count = -> { entries }
+    trace = TracePoint.new(:call) { entries += 1 }
+    trace.enable(target: TLRuby::TUI::Scrollback::Store.instance_method(:open))
+    begin
+      yield count
+    ensure
+      trace.disable
+    end
+    count
+  end
+
+  def test_a_negative_chunk_of_a_store_with_no_packed_rows_raises
+    store = store_of([numbered_line("tail", 0)])
+
+    assert_raises(IndexError) { store.raw(-TLRuby::TUI::Scrollback::CHUNK) }
   end
 
   def test_line_breaks_and_bad_bytes_in_a_line_do_not_break_the_rows

@@ -256,6 +256,413 @@ class NpmPackageTest < Minitest::Test
     end
   end
 
+  # allium:runtime-ownership
+  def test_another_installation_with_the_same_name_is_not_the_one_in_use
+    env, root, here = upgraded
+    mine = plant(root, installation("0.0.1"))
+    plant(root, installation("0.0.9"))
+    theirs = plant(File.join(@dir, "other/tlruby/npm"), installation("0.0.1"))
+    wait = "$stdout.puts(:ready); $stdout.flush; $stdin.read"
+    other = IO.popen([RbConfig.ruby, "--disable=gems", "-e", wait, theirs], "r+")
+
+    assert_equal "ready\n", other.gets
+    start_tlruby(env)
+
+    refute_path_exists mine, "a program running from another data folder kept it"
+    assert_path_exists theirs
+    assert_equal [here, installation("0.0.9")].sort, installations(root)
+  ensure
+    other&.close
+  end
+
+  # allium:runtime-ownership
+  def test_a_running_ruby_without_a_lock_keeps_its_installation_below_a_folder_with_a_tab
+    assert_unlocked_running_installation_is_kept("data\there")
+  end
+
+  # allium:runtime-ownership
+  def test_a_running_ruby_without_a_lock_keeps_its_installation_below_a_folder_with_a_newline
+    assert_unlocked_running_installation_is_kept("data\nhere")
+  end
+
+  # allium:runtime-ownership
+  def test_a_running_ruby_without_a_lock_keeps_its_installation_below_a_folder_with_a_space
+    assert_unlocked_running_installation_is_kept("data here")
+  end
+
+  # allium:runtime-ownership
+  def test_a_running_ruby_without_a_lock_keeps_its_installation_below_a_korean_folder
+    assert_unlocked_running_installation_is_kept("데이터 폴더")
+  end
+
+  # allium:runtime-ownership
+  def test_a_running_ruby_reached_through_a_link_with_a_tab_keeps_its_installation_until_it_ends
+    assert_unlocked_running_installation_is_kept("real-home", link_name: "other\thome")
+  end
+
+  # allium:runtime-ownership
+  def test_a_running_ruby_reached_through_a_link_with_a_newline_keeps_its_installation_until_it_ends
+    assert_unlocked_running_installation_is_kept("real-home", link_name: "other\nhome")
+  end
+
+  # allium:runtime-ownership
+  def test_a_ruby_of_another_data_folder_does_not_keep_an_idle_installation_beside_a_folder_with_a_tab
+    assert_unlocked_running_installation_is_kept("data\there", other_data: "dataXhere")
+  end
+
+  # allium:runtime-ownership
+  def test_a_ruby_of_another_data_folder_does_not_keep_an_idle_installation_beside_a_folder_with_a_newline
+    assert_unlocked_running_installation_is_kept("data\nhere", other_data: "dataXXXhere")
+  end
+
+  # allium:runtime-ownership
+  def test_a_running_ruby_below_a_folder_holding_another_data_path_after_a_space_keeps_its_installation
+    assert_unlocked_running_installation_is_kept("place #{File.join(@dir, "suffix")}",
+      other_data: "suffix", same_name: true)
+  end
+
+  # allium:runtime-ownership
+  def test_a_running_ruby_below_a_folder_holding_another_data_path_after_an_equals_sign_keeps_its_installation
+    assert_unlocked_running_installation_is_kept("place=#{File.join(@dir, "suffix")}",
+      other_data: "suffix", same_name: true)
+  end
+
+  # allium:runtime-ownership
+  def test_a_running_ruby_below_a_folder_holding_another_data_path_after_a_colon_keeps_its_installation
+    assert_unlocked_running_installation_is_kept("place:#{File.join(@dir, "suffix")}",
+      other_data: "suffix", same_name: true)
+  end
+
+  # allium:runtime-ownership
+  def test_a_running_ruby_reached_through_a_link_holding_another_data_path_after_a_space_keeps_its_installation
+    assert_unlocked_running_installation_is_kept("real-home", link_name: "alias #{File.join(@dir, "suffix")}",
+      other_data: "suffix", same_name: true)
+  end
+
+  # allium:runtime-ownership
+  def test_a_running_ruby_reached_through_a_link_holding_another_data_path_after_a_newline_keeps_its_installation
+    assert_unlocked_running_installation_is_kept("real-home", link_name: "alias\n#{File.join(@dir, "suffix")}",
+      other_data: "suffix", same_name: true)
+  end
+
+  # allium:runtime-ownership
+  def test_a_ruby_of_a_separate_data_root_with_a_space_does_not_keep_an_idle_installation_of_the_same_name
+    assert_idle_installation_is_removed_beside_a_ruby_below("other home")
+  end
+
+  # allium:runtime-ownership
+  def test_a_ruby_of_a_separate_data_root_with_a_korean_name_and_a_space_does_not_keep_an_idle_installation_of_the_same_name
+    assert_idle_installation_is_removed_beside_a_ruby_below("다른 폴더")
+  end
+
+  # allium:runtime-ownership
+  def test_a_ruby_of_a_separate_data_root_with_a_tab_does_not_keep_an_idle_installation_of_the_same_name
+    assert_idle_installation_is_removed_beside_a_ruby_below("other\thome")
+  end
+
+  # allium:runtime-ownership
+  def test_a_ruby_of_a_separate_data_root_with_a_newline_does_not_keep_an_idle_installation_of_the_same_name
+    assert_idle_installation_is_removed_beside_a_ruby_below("other\nhome")
+  end
+
+  # allium:runtime-ownership
+  def test_an_empty_process_list_removes_nothing_while_a_ruby_holds_an_installation
+    assert_unusable_process_list_removes_nothing { "\n" }
+  end
+
+  # allium:runtime-ownership
+  def test_a_blank_process_list_removes_nothing_while_a_ruby_holds_an_installation
+    assert_unusable_process_list_removes_nothing { "   \n \t\n" }
+  end
+
+  # allium:runtime-ownership
+  def test_a_process_list_of_nul_bytes_removes_nothing_while_a_ruby_holds_an_installation
+    assert_unusable_process_list_removes_nothing { "\0\0\0\n" }
+  end
+
+  # allium:runtime-ownership
+  def test_a_process_list_with_a_nul_in_a_record_removes_nothing_while_a_ruby_holds_an_installation
+    assert_unusable_process_list_removes_nothing { "ruby\0--help\n" }
+  end
+
+  # allium:runtime-ownership
+  def test_a_process_list_clipped_inside_an_installation_path_removes_nothing_while_a_ruby_holds_it
+    assert_unusable_process_list_removes_nothing { |used| "ruby #{used.delete_suffix("-x86_64-linux")}\n" }
+  end
+
+  # allium:runtime-ownership
+  def test_partial_output_of_a_failed_process_listing_removes_nothing_while_a_ruby_holds_an_installation
+    assert_unusable_process_list_removes_nothing(status: 1) { "ruby --help\n" }
+  end
+
+  # allium:runtime-ownership
+  def test_partial_output_with_a_spawn_error_removes_nothing_while_a_ruby_holds_an_installation
+    failing = <<~JAVASCRIPT
+      const listNow = held.spawnSync;
+      held.spawnSync = (command, args, options) => {
+        const listed = listNow(command, args, options);
+        return args.includes('axww') ? { ...listed, error: new Error('listing broke off') } : listed;
+      };
+    JAVASCRIPT
+    assert_unusable_process_list_removes_nothing(javascript: failing) { "ruby --help\n" }
+  end
+
+  # allium:runtime-ownership
+  def test_a_running_ruby_below_a_data_folder_named_as_its_installation_keeps_it
+    assert_unlocked_running_installation_is_kept(installation("0.0.1"), times: 1000)
+  end
+
+  # allium:runtime-ownership
+  def test_a_running_ruby_deeper_below_a_folder_named_as_its_installation_keeps_it
+    assert_unlocked_running_installation_is_kept("#{installation("0.0.1")}/inside")
+  end
+
+  # allium:runtime-ownership
+  def test_a_running_ruby_reached_through_a_link_named_as_its_installation_keeps_it
+    assert_unlocked_running_installation_is_kept("real-home", link_name: installation("0.0.1"))
+  end
+
+  # allium:runtime-ownership
+  def test_a_listed_path_below_a_data_folder_named_as_its_installation_keeps_it_however_often_it_is_given
+    assert_listed_installation_is_kept(installation("0.0.1"), times: 1000)
+  end
+
+  # allium:runtime-ownership
+  def test_a_listed_path_below_installation_folders_twice_named_as_it_keeps_it
+    assert_listed_installation_is_kept("alt/tlruby/npm/#{installation("0.0.1")}/inside")
+  end
+
+  # allium:runtime-ownership
+  def test_a_listed_link_named_as_its_installation_keeps_it
+    assert_listed_installation_is_kept("real-home", link_name: installation("0.0.1"))
+  end
+
+  # allium:runtime-ownership
+  def test_a_process_list_of_only_its_header_removes_nothing_while_a_ruby_holds_an_installation
+    assert_unusable_process_list_removes_nothing { "PID COMMAND\n" }
+  end
+
+  # allium:runtime-ownership
+  def test_a_process_list_of_numbers_without_commands_removes_nothing_while_a_ruby_holds_an_installation
+    assert_unusable_process_list_removes_nothing { "4242 \n 4243   \t\n" }
+  end
+
+  # allium:runtime-ownership
+  def test_a_process_list_clipped_before_an_installation_name_removes_nothing_while_a_ruby_holds_it
+    assert_unusable_process_list_removes_nothing { |used| "ruby #{File.dirname(used)}/\n" }
+  end
+
+  # A Ruby that holds no lock, as one started by an earlier launcher, and that
+  # has nothing in its environment, runs from an old installation below
+  # +data_name+, reached through the link +link_name+ when one is given, while
+  # the launcher cleans up. Another one runs from an installation below
+  # +other_data+ whose basename is that of an idle one here, or of the one in use
+  # with +same_name+. Each is given its installation +times+ over. Once the first
+  # one has ended, its installation goes too.
+  def assert_unlocked_running_installation_is_kept(data_name, link_name: nil, other_data: "elsewhere",
+    same_name: false, times: 1)
+    base = File.join(@dir, data_name)
+    FileUtils.mkdir_p(File.dirname(base))
+    FileUtils.cp_r(NpmPackage.installed, base)
+    root = File.join(base, "tlruby/npm")
+    here = installations(root).fetch(0)
+    used, idle, = ["0.0.1", "0.0.2", "0.0.9"].map do |version|
+      File.join(root, installation(version)).tap { |folder| FileUtils.cp_r(File.join(root, here), folder) }
+    end
+    theirs = File.join(@dir, other_data, "tlruby/npm", File.basename(same_name ? used : idle))
+    FileUtils.mkdir_p(File.dirname(theirs))
+    FileUtils.cp_r(idle, theirs)
+    program = <<~RUBY
+      file = Dir[File.join(ARGV[0], "gems/tlruby-*/lib/tlruby.rb")].fetch(0)
+      held = File.open(file)
+      answer = lambda do
+        $stdout.puts(File.exist?(file) && File.identical?(file, held) ? "uses" : "lost")
+        $stdout.flush
+      end
+      answer.call
+      $stdin.gets
+      answer.call
+      $stdin.read
+    RUBY
+    named = used
+    if link_name
+      link = File.join(@dir, link_name)
+      FileUtils.mkdir_p(File.dirname(link))
+      File.symlink(base, link)
+      named = File.join(link, used.delete_prefix("#{base}/"))
+    end
+    running, other = [named, theirs].map do |folder|
+      IO.popen([{}, RbConfig.ruby, "--disable=gems", "-e", program, *Array.new(times, folder)], "r+",
+        unsetenv_others: true)
+    end
+    assert_equal ["uses\n", "uses\n"], [running.gets, other.gets]
+    assert alive?(running.pid), "the Ruby using #{used.inspect} is not running"
+    File.open(File.join(used, MARK)) do |mark|
+      assert_equal 0, mark.flock(File::LOCK_EX | File::LOCK_NB), "a lock is held on #{used.inspect}"
+    end
+
+    start_tlruby(environment("XDG_DATA_HOME" => base))
+
+    assert_equal [here, installation("0.0.1"), installation("0.0.9")].sort, installations(root)
+    running.puts
+    assert_equal "uses\n", running.gets
+    running.close
+    running = nil
+
+    start_tlruby(environment("XDG_DATA_HOME" => base))
+
+    assert_equal [here, installation("0.0.9")].sort, installations(root)
+    assert_path_exists theirs
+  ensure
+    running&.close
+    other&.close
+  end
+
+  # A Ruby runs from an installation of the data folder +other_name+, which no
+  # link joins to this one, while the launcher clears up an idle installation of
+  # the same name here.
+  def assert_idle_installation_is_removed_beside_a_ruby_below(other_name)
+    env, root, here = upgraded
+    idle, = %w[0.0.1 0.0.9].map { |version| plant(root, installation(version)) }
+    theirs = plant(File.join(@dir, other_name, "tlruby/npm"), File.basename(idle))
+    wait = "$stdout.puts(:ready); $stdout.flush; $stdin.read"
+    other = IO.popen([RbConfig.ruby, "--disable=gems", "-e", wait, theirs], "r+")
+
+    assert_equal "ready\n", other.gets
+    start_tlruby(env)
+
+    assert_equal [here, installation("0.0.9")].sort, installations(root)
+    assert_path_exists theirs
+  ensure
+    other&.close
+  end
+
+  # A Ruby holds a file of an old installation below +data_name+ while the
+  # launcher is shown only a list without process numbers, which names that
+  # installation +times+ over, through the link +link_name+ when one is given.
+  def assert_listed_installation_is_kept(data_name, link_name: nil, times: 1)
+    base = File.join(@dir, data_name)
+    FileUtils.mkdir_p(File.dirname(base))
+    FileUtils.cp_r(NpmPackage.installed, base)
+    root = File.join(base, "tlruby/npm")
+    here = installations(root).fetch(0)
+    used, = %w[0.0.1 0.0.2 0.0.9].map { |version| plant(root, installation(version)) }
+    named = used
+    if link_name
+      File.symlink(base, File.join(@dir, link_name))
+      named = File.join(@dir, link_name, used.delete_prefix("#{base}/"))
+    end
+    listing = File.join(@dir, "processes")
+    File.write(listing, "ruby #{Array.new(times, named).join(" ")}\n")
+    tools = File.join(@dir, "tools")
+    script(File.join(tools, "ps"), "cat '#{listing}'")
+    program = <<~RUBY
+      file = File.join(ARGV[0], "gems/file")
+      held = File.open(file)
+      answer = lambda do
+        $stdout.puts(File.exist?(file) && File.identical?(file, held) ? "uses" : "lost")
+        $stdout.flush
+      end
+      answer.call
+      $stdin.gets
+      answer.call
+    RUBY
+    running = IO.popen([RbConfig.ruby, "--disable=gems", "-e", program, used], "r+")
+    assert_equal "uses\n", running.gets
+    env = environment("XDG_DATA_HOME" => base)
+
+    start_tlruby(env.merge("PATH" => "#{tools}:#{env.fetch("PATH")}"))
+
+    running.puts
+    assert_equal "uses\n", running.gets
+    assert_equal [here, installation("0.0.1"), installation("0.0.9")].sort, installations(root)
+  ensure
+    running&.close
+  end
+
+  # The launcher asks a ps of the test's own, which prints what the block makes
+  # of the path of an installation a Ruby holds a file of, and ends with +status+.
+  def assert_unusable_process_list_removes_nothing(status: 0, javascript: "")
+    env, root, = upgraded
+    used, = %w[0.0.1 0.0.2 0.0.9].map { |version| plant(root, installation(version)) }
+    before = installations(root)
+    listing = File.join(@dir, "processes")
+    File.binwrite(listing, yield(used))
+    asked = File.join(@dir, "asked")
+    tools = File.join(@dir, "tools")
+    script(File.join(tools, "ps"), ": > '#{asked}'\ncat '#{listing}'\nexit #{status}")
+    package = package_with_barrier(NpmPackage.built, "unusable-list", javascript)
+    program = <<~RUBY
+      file = File.join(ARGV[0], "gems/file")
+      held = File.open(file)
+      answer = lambda do
+        $stdout.puts(File.exist?(file) && File.identical?(file, held) ? "uses" : "lost")
+        $stdout.flush
+      end
+      answer.call
+      $stdin.gets
+      answer.call
+    RUBY
+    running = IO.popen([RbConfig.ruby, "--disable=gems", "-e", program, used], "r+")
+    assert_equal "uses\n", running.gets
+
+    start_tlruby(env.merge("PATH" => "#{tools}:#{env.fetch("PATH")}"), package: package)
+
+    assert_path_exists asked, "the launcher did not ask for the running programs"
+    running.puts
+    assert_equal "uses\n", running.gets
+    assert_equal before, installations(root)
+  ensure
+    running&.close
+  end
+
+  # A copy of the package whose launcher, once it has chosen +folder+ and before
+  # it starts Ruby from it, runs the launcher of +newer+ to its end and writes
+  # to +report+ what that left.
+  def package_held_before_ruby(folder, newer, report)
+    copy = File.join(@dir, "held")
+    FileUtils.cp_r(NpmPackage.built, copy)
+    launcher = File.join(copy, "bin/tlruby.js")
+    barrier = <<~JAVASCRIPT
+      const held = require('child_process');
+      const spawnNow = held.spawn;
+      held.spawn = (command, args, options) => {
+        if (args.includes('--disable=rubyopt') && args.includes(#{JSON.generate(folder)})) {
+          const newer = held.spawnSync(process.execPath, [#{JSON.generate(File.join(newer, "bin/tlruby.js"))}, '--help'],
+            { encoding: 'utf8', timeout: 60000 });
+          const left = require('fs').readdirSync(#{JSON.generate(File.dirname(folder))});
+          require('fs').writeFileSync(#{JSON.generate(report)},
+            JSON.stringify({ status: newer.status, stderr: newer.stderr, left }));
+        }
+        return spawnNow(command, args, options);
+      };
+    JAVASCRIPT
+    source = File.read(launcher)
+    changed = source.sub(/^const \{ spawn, spawnSync \}/) { |line| "#{barrier}#{line}" }
+    refute_equal source, changed, "the barrier found no place in the launcher"
+    File.write(launcher, changed)
+    copy
+  end
+
+  # allium:runtime-ownership
+  def test_starting_tlruby_holds_its_installation_before_spawning_ruby
+    env, root, here = upgraded
+    plant(root, installation("9.0.0"))
+    newer = package_of_version("9.8.7")
+    report = File.join(@dir, "newer.json")
+    held = package_held_before_ruby(File.join(root, here), newer, report)
+
+    out, err, status = launch(env, "--help", package: held)
+
+    assert_path_exists report, "no newer launcher ran before Ruby started"
+    ran = JSON.parse(File.read(report))
+    assert_equal 0, ran.fetch("status"), ran.fetch("stderr")
+    assert_equal 0, status, out + err
+    assert_includes ran.fetch("left"), here
+    start_tlruby(env, package: newer)
+    refute_includes installations(root), here, "it stayed once nothing ran from it"
+  end
+
   def test_a_running_tlruby_keeps_its_installation_from_a_newer_one
     env, root, here = upgraded
     plant(root, installation("9.0.0"))
@@ -275,6 +682,318 @@ class NpmPackageTest < Minitest::Test
     assert_includes while_running, here
     start_tlruby(env, package: newer)
     refute_includes installations(root), here, "it stayed once nothing ran from it"
+  end
+
+  # -- launchers held at a barrier while others run
+
+  # A launcher of a test: its process, where its barrier reports, what it wrote.
+  Launched = Struct.new(:pid, :barrier, :out, :err, :status)
+
+  # How long a launcher stays at a barrier nobody opens before it gives up.
+  BARRIER_SECONDS = 180
+
+  def teardown
+    @launched.to_a.reject(&:status).each do |launched|
+      begin
+        Process.kill(:KILL, -launched.pid)
+      rescue Errno::ESRCH
+        # It ended by itself and only waits to be reaped.
+      end
+      Process.wait(launched.pid)
+    end
+  end
+
+  # A copy of +package+ whose launcher runs +javascript+ before anything of its
+  # own. There, +park()+ reports that it was reached and waits to be let go.
+  def package_with_barrier(package, name, javascript)
+    copy = File.join(@dir, name)
+    FileUtils.cp_r(package, copy)
+    launcher = File.join(copy, "bin/tlruby.js")
+    barrier = <<~JAVASCRIPT
+      const held = require('child_process');
+      const disk = require('fs');
+      const park = () => {
+        disk.writeFileSync(#{JSON.generate("#{copy}.reached")}, '');
+        const nap = new Int32Array(new SharedArrayBuffer(4));
+        const until = Date.now() + #{patient(BARRIER_SECONDS) * 1000};
+        while (!disk.existsSync(#{JSON.generate("#{copy}.go")})) {
+          if (Date.now() > until) process.exit(97);
+          Atomics.wait(nap, 0, 0, 20);
+        }
+      };
+      #{javascript}
+    JAVASCRIPT
+    source = File.read(launcher)
+    changed = source.sub(/^const \{ spawn, spawnSync \}/) { |line| "#{barrier}#{line}" }
+    refute_equal source, changed, "the barrier found no place in the launcher"
+    File.write(launcher, changed)
+    copy
+  end
+
+  # Parks once the launcher is about to start Ruby from the installation +folder+.
+  def package_parked_at_start(name, folder)
+    package_with_barrier(NpmPackage.built, name, <<~JAVASCRIPT)
+      const spawnNow = held.spawn;
+      held.spawn = (command, args, options) => {
+        if (args.includes(#{JSON.generate(folder)})) park();
+        return spawnNow(command, args, options);
+      };
+    JAVASCRIPT
+  end
+
+  # Parks once the launcher has decided to remove the installation +folder+ and
+  # is about to take it away. A launcher that takes it in another way, or leaves
+  # it, runs through.
+  def package_parked_before_removing(package, name, folder)
+    package_with_barrier(package, name, <<~JAVASCRIPT)
+      const renameNow = disk.renameSync;
+      disk.renameSync = (from, to) => {
+        if (from === #{JSON.generate(folder)} && to.includes('.removing-')) park();
+        return renameNow(from, to);
+      };
+    JAVASCRIPT
+  end
+
+  def launch_aside(env, package, *argv)
+    out = "#{package}.out"
+    err = "#{package}.err"
+    pid = Process.spawn(env, *NpmPackage.command(package), *argv, in: File::NULL, out: out, err: err,
+                        unsetenv_others: true, chdir: @project, pgroup: true)
+    Launched.new(pid, package, out, err, nil).tap { |launched| (@launched ||= []) << launched }
+  end
+
+  def ended?(launched)
+    launched.status ||= Process.wait2(launched.pid, Process::WNOHANG)&.last
+    !launched.status.nil?
+  end
+
+  def parked?(launched) = File.exist?("#{launched.barrier}.reached")
+
+  def wait_for_barrier_or_end(launched)
+    wait_until("#{File.basename(launched.barrier)} to reach its barrier or end") do
+      parked?(launched) || ended?(launched)
+    end
+  end
+
+  def let_go(launched) = File.write("#{launched.barrier}.go", "")
+
+  def finish(launched)
+    let_go(launched)
+    wait_until("#{File.basename(launched.barrier)} to end") { ended?(launched) }
+  end
+
+  def assert_served(launched)
+    err = File.read(launched.err)
+
+    assert_equal 0, launched.status.exitstatus, err
+    assert_equal VERSION, File.read(launched.out)[VERSION_SAID, 1], err
+  end
+
+  # The launcher said itself why it did not start, and Ruby never failed for a
+  # missing installation.
+  def assert_refused(launched)
+    err = File.read(launched.err)
+
+    assert_equal 1, launched.status.exitstatus, err
+    assert_match(/^tlruby: /, err)
+    refute_match(/GemNotFoundException|^\s+from /, err)
+  end
+
+  # For a launcher that started while another was retiring its installation:
+  # one that got as far as Ruby keeps the installation until that has run.
+  def assert_possession_or_refusal(launched, folder, cleaners)
+    wait_for_barrier_or_end(launched)
+    cleaners.each { |cleaner| finish(cleaner) }
+    cleaners.each { |cleaner| assert_equal 0, cleaner.status.exitstatus, File.read(cleaner.err) }
+    return assert_refused(launched) unless parked?(launched)
+
+    assert_path_exists folder, "removed under a launcher that was about to start Ruby from it"
+    finish(launched)
+    assert_served(launched)
+  end
+
+  # An installation that is superseded, with the version before the newest one
+  # of +newer+ installed, so that +newer+ removes it.
+  def superseded_installation
+    env, root, here = upgraded
+    newer = package_of_version("9.8.7")
+    start_tlruby(env, package: newer)
+    plant(root, installation("9.0.0"))
+    [env, root, here, newer]
+  end
+
+  # allium:runtime-ownership
+  def test_a_start_that_outlasts_its_wait_for_a_paused_removal_keeps_its_installation_or_refuses
+    env, root, here, newer = superseded_installation
+    folder = File.join(root, here)
+    cleaner = launch_aside(env, package_parked_before_removing(newer, "cleaner", folder), "--help")
+    wait_for_barrier_or_end(cleaner)
+
+    old = launch_aside(env, package_parked_at_start("old", folder), "--version")
+
+    assert_possession_or_refusal(old, folder, [cleaner])
+  end
+
+  # allium:runtime-ownership
+  def test_a_removal_decided_before_a_reinstall_does_not_take_the_new_installation
+    env, root, here, newer = superseded_installation
+    folder = File.join(root, here)
+    first, second = %w[first-cleaner second-cleaner].map do |name|
+      package_parked_before_removing(newer, name, folder)
+    end
+    first = launch_aside(env, first, "--help")
+    wait_for_barrier_or_end(first)
+    second = launch_aside(env, second, "--help")
+    # One that waits for the first one instead of deciding beside it comes to
+    # neither until that is let go.
+    deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + patient(15)
+    sleep 0.02 until parked?(second) || ended?(second) || Process.clock_gettime(Process::CLOCK_MONOTONIC) > deadline
+    finish(first)
+
+    assert_equal 0, first.status.exitstatus, File.read(first.err)
+    old = launch_aside(env, package_parked_at_start("old", folder), "--version")
+
+    assert_possession_or_refusal(old, folder, [second])
+  end
+
+  # allium:runtime-ownership
+  def test_a_start_keeps_its_installation_when_newer_versions_arrive_after_it_chose_it
+    env, root, here = upgraded
+    folder = File.join(root, here)
+    newer = package_of_version("9.8.7")
+    old = launch_aside(env, package_parked_at_start("old", folder), "--version")
+    wait_for_barrier_or_end(old)
+
+    assert parked?(old), File.read(old.err)
+    File.rename(plant(File.join(@dir, "arriving"), installation("9.0.0")), File.join(root, installation("9.0.0")))
+    start_tlruby(env, package: newer)
+
+    assert_path_exists folder, "removed under a launcher that was about to start Ruby from it"
+    finish(old)
+    assert_served(old)
+    start_tlruby(env, package: newer)
+    refute_includes installations(root), here, "it stayed once nothing ran from it"
+  end
+
+  # allium:runtime-ownership
+  def test_a_start_from_a_read_only_folder_keeps_its_installation_when_it_becomes_writable
+    skip "root writes into a folder that is read-only" if Process.uid.zero?
+    env, root, here, newer = superseded_installation
+    folder = File.join(root, here)
+    mode = File.stat(root).mode & 0o7777
+    begin
+      File.chmod(0o555, root)
+      old = launch_aside(env, package_parked_at_start("old", folder), "--version")
+      wait_for_barrier_or_end(old)
+
+      assert parked?(old), File.read(old.err)
+    ensure
+      File.chmod(mode, root)
+    end
+    start_tlruby(env, package: newer)
+
+    assert_path_exists folder, "removed under a launcher that was about to start Ruby from it"
+    finish(old)
+    assert_served(old)
+  end
+
+  def test_folders_the_launcher_did_not_make_stay_though_named_like_its_entries
+    env, root, here, newer = superseded_installation
+    gone = dead_pid
+    unrelated = [".removing-#{gone}-unrelated", ".using-#{gone}-unrelated", ".using-#{gone}-#{here}",
+                 ".removing-#{gone}-#{installation("0.0.2")}"]
+    unrelated.each { |name| plant(root, name, mark: false) }
+
+    start_tlruby(env, package: newer)
+
+    assert_empty(unrelated.reject { |name| File.exist?(File.join(root, name, "gems/file")) })
+  end
+
+  def test_a_folder_in_the_place_of_its_own_lease_is_not_removed
+    env, root, here, = superseded_installation
+    package = package_with_barrier(NpmPackage.built, "own-name", <<~JAVASCRIPT)
+      const own = require('path').join(#{JSON.generate(root)}, `.using-${process.pid}-` + #{JSON.generate(here)});
+      disk.mkdirSync(own);
+      disk.writeFileSync(require('path').join(own, 'kept'), 'x');
+    JAVASCRIPT
+    launched = launch_aside(env, package, "--version")
+    finish(launched)
+
+    assert_path_exists File.join(root, ".using-#{launched.pid}-#{here}", "kept"), File.read(launched.err)
+    launched.status.success? ? assert_served(launched) : assert_refused(launched)
+  end
+
+  # allium:runtime-ownership
+  def test_an_unmarked_installation_gone_during_the_mark_check_is_installed_again
+    env, root, name = upgraded
+    here = File.join(root, name)
+    File.delete(File.join(here, MARK))
+    aside = File.join(@dir, "gone")
+    package = package_with_barrier(NpmPackage.built, "gone-at-check", <<~JAVASCRIPT)
+      const lstatNow = disk.lstatSync;
+      let gone = false;
+      disk.lstatSync = (file, options) => {
+        const found = lstatNow(file, options);
+        if (!gone && file === #{JSON.generate(File.join(here, MARK))}) {
+          gone = true;
+          disk.renameSync(#{JSON.generate(here)}, #{JSON.generate(aside)});
+        }
+        return found;
+      };
+    JAVASCRIPT
+    launched = launch_aside(env, package, "--version")
+    finish(launched)
+
+    assert_path_exists aside, "the mark of the unmarked installation was never checked"
+    assert_served(launched)
+  end
+
+  # allium:runtime-ownership
+  def test_a_retirement_candidate_that_is_no_longer_the_checked_folder_is_left_alone
+    env, root, = upgraded
+    old = plant(root, installation("0.0.1"))
+    plant(root, installation("0.0.9"))
+    leftover = plant(root, ".removing-#{dead_pid}-#{installation("0.0.2")}")
+    other = File.join(@dir, "unrelated")
+    FileUtils.mkdir_p(other)
+    File.write(File.join(other, "kept"), "x")
+    # Stands for another folder found where the old installation was retired to.
+    replacement = plant(@dir, "replacement")
+    package = package_with_barrier(NpmPackage.built, "changed-candidate", <<~JAVASCRIPT)
+      const renameNow = disk.renameSync;
+      let linked = false;
+      const linkAfter = (call) => (file, ...rest) => {
+        const found = call(file, ...rest);
+        if (!linked && file === #{JSON.generate(File.join(leftover, MARK))}) {
+          linked = true;
+          renameNow(#{JSON.generate(leftover)}, #{JSON.generate(File.join(@dir, "checked-leftover"))});
+          disk.symlinkSync(#{JSON.generate(other)}, #{JSON.generate(leftover)});
+        }
+        return found;
+      };
+      disk.lstatSync = linkAfter(disk.lstatSync);
+      disk.openSync = linkAfter(disk.openSync);
+      disk.renameSync = (from, to) => {
+        renameNow(from, to);
+        if (from === #{JSON.generate(old)} && to.includes('.removing-')) {
+          renameNow(to, #{JSON.generate(File.join(@dir, "retired-original"))});
+          renameNow(#{JSON.generate(replacement)}, to);
+        }
+      };
+    JAVASCRIPT
+    launched = launch_aside(env, package, "--help")
+    finish(launched)
+
+    assert_equal 0, launched.status.exitstatus, File.read(launched.err)
+    assert_path_exists File.join(@dir, "checked-leftover"), "the interrupted candidate was never changed"
+    assert_path_exists File.join(@dir, "retired-original"), "the active candidate was never changed"
+    retired = File.join(root, ".removing-#{launched.pid}-#{installation("0.0.1")}")
+    preserved = {
+      behind_the_link: File.join(other, "kept"),
+      in_the_replacement: File.join(retired, "gems/file")
+    }.transform_values { |file| File.file?(file) ? File.read(file) : nil }
+
+    assert_equal({ behind_the_link: "x", in_the_replacement: "x" }, preserved, File.read(launched.err))
   end
 
   def test_the_version_is_shown_without_removing_anything
@@ -313,6 +1032,32 @@ class NpmPackageTest < Minitest::Test
     start_tlruby(env.merge("PATH" => only_node, "TLRUBY_RUBY" => RbConfig.ruby))
 
     assert_equal before, installations(root)
+  end
+
+  # A finite list of processes, made up and printed by a ps of the test's own:
+  # many arguments naming an installation of the same basename in another data
+  # folder, then one naming a used installation through a link.
+  # allium:runtime-ownership
+  def test_a_long_list_of_arguments_with_the_same_basename_is_cleared_up_in_time
+    env, root, here = upgraded
+    used, idle, = %w[0.0.1 0.0.2 0.0.9].map { |version| plant(root, installation(version)) }
+    theirs = plant(File.join(@dir, "elsewhere/tlruby/npm"), installation("0.0.2"))
+    link = File.join(@dir, "linked")
+    File.symlink(File.join(@dir, "upgraded"), link)
+    listing = File.join(@dir, "processes")
+    File.write(listing, "ruby #{Array.new(3000, theirs).join(" ")}\nruby #{link}/tlruby/npm/#{File.basename(used)}\n")
+    tools = File.join(@dir, "tools")
+    FileUtils.mkdir_p(tools)
+    script(File.join(tools, "ps"), "cat '#{listing}'")
+    package = package_with_barrier(NpmPackage.built, "long-list", "")
+
+    launched = launch_aside(env.merge("PATH" => "#{tools}:#{env.fetch("PATH")}"), package, "--help")
+    wait_until("the launcher to clear up a long list of processes", within: 30) { ended?(launched) }
+
+    assert_equal 0, launched.status.exitstatus, File.read(launched.err)
+    assert_equal [here, installation("0.0.1"), installation("0.0.9")].sort, installations(root)
+    refute_path_exists idle
+    assert_path_exists theirs
   end
 
   # -- what is typed and piped

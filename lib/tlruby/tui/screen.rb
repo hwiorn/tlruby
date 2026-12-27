@@ -7,6 +7,7 @@
 require "io/console"
 require "ratatui"
 require "tmpdir"
+require_relative "../tools/process_group"
 require_relative "background_query"
 
 module TLRuby
@@ -292,6 +293,9 @@ module TLRuby
       end
 
       def give_up(cooked)
+        # First, so that a terminal which takes no more output cannot keep the
+        # commands alive. exit! runs none of their cleanup.
+        Tools::ProcessGroup.end_owned
         console = IO.console
         console&.write("#{REPORTS_OFF if @follow && @reports}\e[?2004l\e[?1049l\e[?25h")
         console.console_mode = cooked if console && cooked

@@ -50,7 +50,10 @@ module TLRuby
         def self.safe?(text) = text.encoding == Encoding::UTF_8 && text.valid_encoding? && !text.include?("\n")
         private_class_method :safe?
 
-        def text = runs.size == 1 ? runs.fetch(0).fetch(0).dup : runs.map(&:first).join
+        def text
+          list = runs
+          list.size == 1 ? list.fetch(0).fetch(0).dup : list.map(&:first).join
+        end
       end
 
       # One row on the screen: row +row+ of line +line+. From its column of
@@ -91,8 +94,17 @@ module TLRuby
         end
 
         def push(line)
-          runs = line.runs.flat_map { |text, style| [code(style), text.bytesize] }
-          add(line.text, [line.kind, line.indent, runs])
+          text = nil #: String?
+          pairs = [] #: Array[Integer]
+          line.runs.each do |part, style|
+            pairs.push(code(style), part.bytesize)
+            if text
+              text << part
+            else
+              text = part.dup
+            end
+          end
+          add(text || String.new(encoding: Encoding::US_ASCII), [line.kind, line.indent, pairs])
         end
 
         # Adds the line +index+ of +other+, the store this one was emptied from.
@@ -105,7 +117,14 @@ module TLRuby
         # the numbers of its styles.
         def raw(index)
           number, offset = index.divmod(CHUNK)
-          texts, metas = number < @packed.size ? open(number) : [@texts, @metas]
+          packed = @packed.fetch(number) if number < @packed.size
+          # A hit stays in here: a chunk that crosses a signature is checked whole.
+          chunk = packed ? @opened.delete(packed) || open(packed) : [@texts, @metas] #: chunk
+          if packed
+            @opened[packed] = chunk
+            @opened.shift if @opened.size > OPENED
+          end
+          texts, metas = chunk
           [texts.fetch(offset), metas.fetch(offset)]
         end
 
@@ -161,17 +180,10 @@ module TLRuby
           @metas = []
         end
 
-        def open(number)
-          packed = @packed.fetch(number)
-          chunk = @opened.delete(packed)
-          unless chunk
-            text, meta = packed
-            # Loads only what #pack dumped in this process.
-            chunk = [inflate_texts(text), Marshal.load(Zlib::Inflate.inflate(meta))] #: chunk
-          end
-          @opened[packed] = chunk
-          @opened.shift if @opened.size > OPENED
-          chunk
+        def open(packed)
+          text, meta = packed
+          # Loads only what #pack dumped in this process.
+          [inflate_texts(text), Marshal.load(Zlib::Inflate.inflate(meta))] #: chunk
         end
 
         def read(packed)

@@ -80,7 +80,7 @@ module TLRuby
 
         def add: (String text, meta meta) -> void
         def pack: () -> void
-        def open: (Integer number) -> chunk
+        def open: ([String, String] packed) -> chunk
         def read: ([String, String] packed) -> Array[String]
         def deflate: (String blob) -> String
         def inflate_texts: (String blob) -> Array[String]

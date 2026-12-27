@@ -648,6 +648,142 @@ class AppTest < Minitest::Test
     end
   end
 
+  # A command that waits for the file "NAME.release", with a child in its group
+  # that ignores TERM and waits for the same. Each writes a file only once it is
+  # released, and ends by itself after a minute if it never is.
+  HELD = <<~'SH'
+    sh -c 'trap "" TERM; echo $$ > "$1.child"; n=0
+      while [ ! -e "$1.release" ] && [ $n -lt 1200 ]; do sleep 0.05; n=$((n+1)); done
+      if [ -e "$1.release" ]; then echo late > "$1.child-wrote"; fi' sh "$name" > /dev/null 2>&1 &
+    echo $$ > "$name.pid"
+    n=0
+    while [ ! -e "$name.release" ] && [ $n -lt 1200 ]; do
+      if [ -e "$name.ping" ]; then echo pong > "$name.pong"; fi
+      sleep 0.05
+      n=$((n+1))
+    done
+    if [ -e "$name.release" ]; then echo late > "$name.wrote"; echo "$name-released"; fi
+    wait
+  SH
+
+  def held(name) = "name=#{name}; . ./held.sh"
+
+  # Starts a command of the model and a private one of the user, and yields the
+  # screen, the project, the home and the process groups of both. Nothing of
+  # either is left afterwards, whatever fails.
+  def with_two_held_commands(terminal)
+    Dir.mktmpdir("tlruby-reap-home") do |home|
+      with_screen(calls(bash(held("model"))), says("all-finished"),
+                  home: home, env: { "VISUAL" => "/bin/true" }, terminal: terminal) do |screen, _server, project|
+        File.write(File.join(project, "held.sh"), HELD)
+        groups = []
+        begin
+          ready(screen)
+          ask(screen, "go")
+          groups << started(project, "model")
+          ask(screen, "!!#{held("mine")}")
+          groups << started(project, "mine")
+          yield screen, project, home, groups
+        ensure
+          release(project, "model", "mine")
+          groups.each { |group| end_group(group) }
+        end
+      end
+    end
+  end
+
+  # The process group of a held command, once it and its child both run.
+  def started(project, name)
+    command_started(File.join(project, "#{name}.child"))
+    command_started(File.join(project, "#{name}.pid"))
+  end
+
+  def release(project, *names) = names.each { |name| FileUtils.touch(File.join(project, "#{name}.release")) }
+
+  def written(project) = Dir.children(project).grep(/wrote\z/).sort
+
+  def end_group(group)
+    Process.kill(:KILL, -group) if group_alive?(group)
+  rescue Errno::ESRCH
+    # It ended between the look and the signal.
+  end
+
+  # The groups still alive once they had +within+ seconds to end.
+  def survivors(groups, within: 3.0)
+    deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + Patience.patient(within)
+    sleep 0.02 while groups.any? { |group| group_alive?(group) } &&
+                     Process.clock_gettime(Process::CLOCK_MONOTONIC) < deadline
+    groups.select { |group| group_alive?(group) }
+  end
+
+  # A command nobody of tlruby's started, which it has to leave alone.
+  def with_unrelated_command(project)
+    group = Process.spawn("/bin/sh", "-c", held("control"), chdir: project, pgroup: true, %i[out err] => File::NULL)
+    waiter = Process.detach(group)
+    begin
+      started(project, "control")
+      yield group
+    ensure
+      release(project, "control")
+      end_group(group) unless waiter.join(Patience.patient(3.0))
+    end
+  end
+
+  # ledger: REQ-FOLLOW-31
+  # allium: emergency-screen-command-ownership
+  def test_an_emergency_exit_after_the_editor_ends_both_running_commands
+    answers = PTYScreen::ANSWERS.fetch(:kitty).dup
+    with_two_held_commands(answers) do |screen, project, home, groups|
+      with_unrelated_command(project) do |unrelated|
+        answers.delete("c")
+        screen.key(:ctrl_g)
+        # The watch's deadline, the grace of TERM before KILL, and slack. The
+        # message on stderr is not looked for: a run keeps stderr for itself.
+        screen.wait_for("DONE", "tlruby hung on a half answer", within: 15.0)
+        assert_equal 1, left(screen)
+        log = File.read(File.join(home, ".tlruby", "agent", "logs", "errors.jsonl"))
+        assert_includes log, "the terminal did not answer; tlruby ended"
+
+        alive = survivors(groups)
+        release(project, "model", "mine")
+        survivors(groups)
+
+        assert_equal [], written(project), "commands wrote after tlruby had exited"
+        assert_equal [], alive, "owned process groups outlived tlruby"
+        assert group_alive?(unrelated), "the unrelated command was ended"
+        release(project, "control")
+        assert_equal [], survivors([unrelated])
+        assert_equal %w[control.child-wrote control.wrote], written(project)
+      end
+    end
+  end
+
+  # ledger: REQ-FOLLOW-31
+  # allium: emergency-screen-command-ownership
+  def test_a_successful_editor_return_preserves_both_commands_until_quit
+    with_two_held_commands(PTYScreen::ANSWERS.fetch(:kitty)) do |screen, project, _home, groups|
+      entered = screen.output.scan("\e[?1049h").size
+      screen.key(:ctrl_g)
+      screen.wait_until("the screen never came back from the editor") do
+        screen.output.scan("\e[?1049h").size > entered && screen.alternate? && screen.keyboard_pushes == 1
+      end
+      %w[model mine].each do |name|
+        FileUtils.touch(File.join(project, "#{name}.ping"))
+        screen.wait_until("#{name} did no work after the editor") { File.exist?(File.join(project, "#{name}.pong")) }
+      end
+      assert_equal groups, groups.select { |group| group_alive?(group) }
+
+      screen.key(:ctrl_d)
+      assert_equal 0, left(screen)
+      alive = survivors(groups)
+      release(project, "model", "mine")
+      survivors(groups)
+
+      assert_equal [], written(project), "commands wrote after tlruby had quit"
+      assert_equal [], alive, "owned process groups outlived tlruby"
+    end
+  end
+
   def test_the_keyboard_is_not_asked_about_when_the_environment_says_so
     with_screen(terminal: :half, env: { "TLRUBY_NO_KEYBOARD_QUERY" => "1" }) do |screen, _server|
       ready(screen)

@@ -247,6 +247,13 @@ module TLRuby
       # The rows that +runs+ take in +wide+ cells. What is wrapped is set
       # +indent+ cells in.
       def self.wrap(runs, wide, indent: 0)
+        indent = 0 if indent >= wide / 2
+        if runs.size == 1
+          text, style = runs.fetch(0)
+          # ASCII takes a cell a character, so a run that fits is its own row.
+          return [[[text.dup, style]]] if !text.empty? && text.ascii_only? && text.length <= wide - indent
+        end
+
         clusters = [] #: Array[String]
         styles = [] #: Array[Scrollback::style]
         runs.each do |text, style|
@@ -255,7 +262,6 @@ module TLRuby
             styles << style
           end
         end
-        indent = 0 if indent >= wide / 2
         ranges = rows(clusters, wide - indent)
         ranges.map.with_index do |range, row|
           first = range.begin
