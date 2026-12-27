@@ -411,10 +411,19 @@ class ApprovalTest < Minitest::Test
     ask("echo #{"x " * 900}THE-END")
     refute_includes screen, "THE-END"
 
-    30.times { press(:page_down) }
-
-    assert_includes screen, "THE-END\""
+    # The human-readable command still fits its original ten-page budget.
+    pages = 10.times.map { press(:page_down); screen }
+    assert_includes pages.join("\n"), "THE-END"
     assert_predicate @asked, :alive?, "scrolling answered the question"
+
+    # The second representation escapes each space to six characters.
+    20.times { press(:page_down) }
+    assert_includes screen, "THE-END\""
+    assert_includes screen, "→ No"
+    assert_predicate @asked, :alive?, "scrolling answered the question"
+    settle
+    press(:enter)
+    refute_equal true, answer
   end
 
   def test_what_would_not_be_seen_in_a_command_is_shown
