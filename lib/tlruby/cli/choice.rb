@@ -153,12 +153,24 @@ module TLRuby
       # How the to-do list works, as the settings say.
       def todo = @config.todo
 
+      def load_files(kernel, names, profile, env)
+        return if @args.no_mods? || !profile.folder
+
+        require_relative "../file_plugins"
+        shared = profile.default? && env["TLRUBY_CODING_AGENT_DIR"].to_s.empty?
+        files = FilePlugins.new(kernel, self, names, profile.folder, @config.plugins, shared)
+        files.refresh
+        files
+      end
+
       # Pi's order: the settings, --no-tools, --tools, then --exclude-tools.
       # The to-do tool is one of the default tools unless it is off.
-      def tools
-        chosen = Config.choose_tools(@config.default_tools, @base)
-        chosen = chosen.take(0) if @args.no_tools? || @args.no_builtin_tools?
-        chosen = Config.choose_tools(@args.tools, chosen)
+      def tools(extra = [])
+        available = Config::TOOLS + extra
+        chosen = Config.choose_tools(@config.default_tools, @base + extra, available)
+        chosen = chosen & extra if @args.no_builtin_tools?
+        chosen = chosen.take(0) if @args.no_tools?
+        chosen = Config.choose_tools(@args.tools, chosen, available)
         excluded = @args.exclude_tools.to_a
         excluded += ["todo"] unless todo.tool
         chosen.reject { |name| excluded.any? { |pattern| File.fnmatch(pattern, name) } }

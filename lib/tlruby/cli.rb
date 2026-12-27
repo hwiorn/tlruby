@@ -148,11 +148,12 @@ module TLRuby
         end
 
         asker = ->(question, call) { @app&.ask(question, call) || false } if @notices
+        names = choice.tools
         confirm = ->(reason, call, once) { @app&.confirm_action(reason, call, once) || :deny } if @notices
         responder = ->(question, options, many) { @app&.ask_model(question, options, many) } if @notices
         notice = ->(text) { choice.say(text) }
         policy = ->(made) { choice.policy(made, session: session, notice: notice, confirm: confirm) }
-        kernel = CLI.boot(choice.environment(provider, connection), warnings: @err, tools: choice.tools,
+        kernel = CLI.boot(choice.environment(provider, connection), warnings: @err, tools: names,
                                                                      provider: provider, asker: asker,
                                                                      images: !spec || spec.images?,
                                                                      reporter: @reporter, policy: policy,
@@ -173,9 +174,8 @@ module TLRuby
             kernel.load(Mods::StatusArea.new(cwd: Dir.pwd, motion: motion, profile: @profile.label,
                                              options: config.status_area, env: @env))
           end
-          # These come from whoever called. Hooks or mods read from a project are
-          # loaded only once ProjectTrust says its folder is trusted.
           @plugins.each { |plugin| kernel.load(plugin) }
+          choice.load_files(kernel, names, @profile, @env)
           kernel.registry.pi.fire("session_start") { { reason: "startup" } }
           resources = resources_of(config, choice)
           pipeline = kernel.service("tools") #: Tools::Pipeline

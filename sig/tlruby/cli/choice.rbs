@@ -42,7 +42,8 @@ module TLRuby
       def environment: (String provider, Config::Connection connection) -> LLM::Anthropic::_Env
       def compaction: () -> Compaction::Settings
       def todo: () -> Todo::Settings
-      def tools: () -> Array[String]
+      def tools: (?Array[String] extra) -> Array[String]
+      def load_files: (Kernel kernel, Array[String] names, Profile profile, LLM::Anthropic::_Env env) -> FilePlugins?
       def thinking: (Config::Connection connection, chosen chosen, ?used: String?, ?asked_before: String?) -> [String?, String?]
       def system_prompt: (chosen chosen, Array[String] names, custom: String?, append: Array[String], ?tell: bool) -> SystemPrompt::Prompt
       def tell: (chosen chosen, Config::Connection connection, SystemPrompt::Prompt prompt) -> void

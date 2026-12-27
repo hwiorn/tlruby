@@ -120,7 +120,7 @@ module TLRuby
         @store = Tools::Files.apart { open_store(args, choice.session_folder) }
         @session_id = @store.id
         @reporter&.log&.session_id = @session_id
-        @kernel = boot(choice, provider, link, plugins)
+        @kernel = boot(choice, provider, link, plugins, env)
         if config.disable_all_hooks
           @kernel.registry.disable_plugin_hooks
           @log.puts("warning: #{Hooks::DISABLED}")
@@ -235,18 +235,20 @@ module TLRuby
         Session::Store.memory(cwd: @cwd)
       end
 
-      def boot(choice, provider, link, plugins)
+      def boot(choice, provider, link, plugins, env)
         asker = ->(question, call) { ask(question, call) }
+        names = choice.tools
         notice = ->(text) { tell("Judge", text) }
         confirm = ->(reason, call, once_only) { confirm(reason, call, once_only) }
         policy = ->(made) { choice.policy(made, session: @store, notice: notice, confirm: confirm) }
-        kernel = CLI.boot(choice.environment(provider, link), warnings: @log, tools: choice.tools, provider: provider,
+        kernel = CLI.boot(choice.environment(provider, link), warnings: @log, tools: names, provider: provider,
                                                               cwd: @cwd, asker: asker, policy: policy,
                                                               images: @spec&.images? != false, reporter: @reporter)
         @watch = Watch.new(@cwd) { |call| send_update(Messages.tool_update(tool_id(call.id), "in_progress")) }
         [Session::Plugin.new(@store, warnings: @log), Tools::Todo::Plugin.new, *plugins, @watch].each do |plugin|
           kernel.load(plugin)
         end
+        @file_plugins = choice.load_files(kernel, names, @profile, env)
         kernel
       end
 
@@ -310,6 +312,7 @@ module TLRuby
 
       def run(content, cancel)
         @started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+        @file_plugins&.refresh
         introduce
         warn_client
         return finished("end_turn", "the prompt is empty") if content.all? { |block| block.text.strip.empty? }

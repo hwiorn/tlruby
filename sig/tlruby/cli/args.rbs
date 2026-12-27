@@ -61,6 +61,7 @@ module TLRuby
       def offline?: () -> bool
       def verbose?: () -> bool
       def no_approve?: () -> bool
+      def no_mods?: () -> bool
       def no_tools?: () -> bool
       def no_builtin_tools?: () -> bool
       def no_banner?: () -> bool

@@ -189,7 +189,7 @@ module TLRuby
     # Settings that say where requests go, which key they carry, what is run or
     # where files are written.
     NOT_FOR_A_PROJECT = %w[providers apiKey baseUrl headers api authHeader shellPath shellCommandPrefix
-                           npmCommand httpProxy hooks sessionDir disableAllHooks theme judgeModel sandbox].freeze
+                           npmCommand httpProxy plugins hooks sessionDir disableAllHooks theme judgeModel sandbox].freeze
     # What the catalog does not take of a provider yet, beside what it names
     # itself.
     NOT_YET = %w[headers authHeader].freeze
@@ -210,11 +210,11 @@ module TLRuby
     # What "terminal" in the settings can turn off; the first is tlruby's own.
     TERMINAL_SWITCHES = %w[showTerminalTitle showTerminalProgress].freeze
 
-    def self.choose_tools(list, base)
+    def self.choose_tools(list, base, available = TOOLS)
       return base unless list
 
       unless !list.empty? && list.all? { |entry| entry.start_with?("+", "-") }
-        return TOOLS.select { |name| list.any? { |pattern| File.fnmatch(pattern, name) } }
+        return available.select { |name| list.any? { |pattern| File.fnmatch(pattern, name) } }
       end
 
       list.reduce(base) do |names, entry|
@@ -232,7 +232,7 @@ module TLRuby
 
     # @dynamic default_provider, default_model, default_thinking, user_thinking, default_tools, session_dir
     # @dynamic retry, limits, motion, mouse, join_pasted_lines, notices, context_files, catalog, folder
-    # @dynamic skill_settings, project_skill_settings, compaction, todo, disable_all_hooks
+    # @dynamic skill_settings, project_skill_settings, compaction, todo, disable_all_hooks, plugins
     # The model that judges undecided actions, and whether model commands are
     # confined; both the user's own to say.
     # @dynamic judge_model, sandbox
@@ -240,7 +240,7 @@ module TLRuby
     attr_reader :default_provider, :default_model, :default_thinking, :user_thinking, :default_tools,
                 :session_dir, :retry, :limits, :motion, :mouse, :join_pasted_lines, :notices, :context_files, :catalog,
                 :folder, :skill_settings, :project_skill_settings
-    attr_reader :compaction, :todo, :disable_all_hooks
+    attr_reader :compaction, :todo, :disable_all_hooks, :plugins
     # The theme of the screen, one of ThemeName::ALL.
     # @dynamic theme
     attr_reader :theme
@@ -425,6 +425,13 @@ module TLRuby
       joined = checked_join(source, found)
       settings["joinPastedLines"] = joined unless joined.nil?
       settings["terminal"] = checked_terminal(source, found)
+      if found.key?("plugins")
+        paths = found["plugins"]
+        unless paths.is_a?(Array) && paths.all? { |path| path.is_a?(String) && !path.empty? && !path.include?("\0") }
+          source.invalid("plugins must be a list of paths")
+        end
+        settings["plugins"] = paths
+      end
       off = found["disableAllHooks"]
       # Passing over a wrong value would run the hooks it meant to stop.
       source.invalid("disableAllHooks must be true or false") unless [nil, true, false].include?(off)
@@ -582,6 +589,7 @@ module TLRuby
       @terminal_title = terminal.fetch("showTerminalTitle", true)
       @terminal_progress = terminal.fetch("showTerminalProgress", true)
       # The user's alone: a project could otherwise take away a guard of theirs.
+      @plugins = mine.fetch("plugins", [])
       @disable_all_hooks = mine.fetch("disableAllHooks", false)
       # The user's alone: a project could otherwise choose who judges its own
       # actions or unconfine them.

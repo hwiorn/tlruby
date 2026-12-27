@@ -29,7 +29,7 @@ module TLRuby
                 "--no-tools" => :no_tools, "-nt" => :no_tools, "--no-builtin-tools" => :no_builtin_tools,
                 "-nbt" => :no_builtin_tools, "--no-skills" => :no_skills, "-ns" => :no_skills,
                 "--no-prompt-templates" => :no_prompt_templates, "-np" => :no_prompt_templates,
-                "--no-banner" => :no_banner }.freeze
+                "--no-mods" => :no_mods, "--no-banner" => :no_banner }.freeze
       # They turn off what tlruby does not load anyway.
       IGNORED = %w[--no-extensions -ne --no-themes --no-mcp].freeze
       LATER_WITH_VALUE = %w[--models -e --extension --skill --prompt-template --theme --tui-mode].freeze
@@ -64,6 +64,7 @@ module TLRuby
                                           the environment or the profile's auth.json
           --thinking <level>              #{THINKING_LEVELS.join(", ")}
           --use-theme <name>              system, light or dark, for this run
+          --no-mods                       Skip file plugins for this run
           --no-banner                     No banner on a new conversation; for a program that starts tlruby
           --system-prompt <text>          Replace the system prompt with a text or a file
           --append-system-prompt <text>   Add a text or a file to the system prompt (repeatable)
@@ -149,6 +150,7 @@ module TLRuby
       def offline? = flag?(:offline)
       def verbose? = flag?(:verbose)
       def no_approve? = flag?(:no_approve)
+      def no_mods? = flag?(:no_mods)
       def no_tools? = flag?(:no_tools)
       def no_builtin_tools? = flag?(:no_builtin_tools)
       def no_banner? = flag?(:no_banner)

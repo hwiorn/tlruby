@@ -1,0 +1,33 @@
+module TLRuby
+  module PluginDefinition
+    def plugin: (String name) ?{ (Plugin::Context) -> void } -> FilePlugins::Block
+  end
+  extend PluginDefinition
+
+  class FilePlugins
+    class Block < Data
+      attr_reader name: String
+      attr_reader body: ^(Plugin::Context) -> void
+      def self.new: (String, ^(Plugin::Context) -> void) -> Block
+      def apply: (Plugin::Context context) -> void
+    end
+    @kernel: Kernel
+    @choice: CLI::Choice
+    @names: Array[String]
+    @folder: String?
+    @paths: Array[String]
+    @shared: bool
+    @existing: Array[String]
+    @loaded: Hash[String, [String, String]]
+    @warned: Hash[String, String]
+    def initialize: (Kernel, CLI::Choice, Array[String], String?, Array[String], bool) -> void
+    def refresh: () -> void
+    private
+    def discover: () -> Array[String]
+    def entries: (String) -> Array[String]
+    def retire: (String) -> bool
+    def update: (String) -> void
+    def evaluate: (String, String) -> Plugin::_Plugin
+    def warn_once: (String, String) -> void
+  end
+end
