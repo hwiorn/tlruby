@@ -1,0 +1,98 @@
+{
+  "design": "docs/plans/s2-terminal.md",
+  "contract": "docs/requirements/s2-terminal.allium",
+  "plan": "docs/plans/s2-terminal.md",
+  "ledger": "docs/requirements/s2-terminal.ledger.json",
+  "target_level": "L2",
+  "tasks": [
+    {
+      "id": "1",
+      "title": "Show the live conversation inline and preview explicit clipboard image pastes",
+      "acceptance": [
+        "When the user runs --tui-mode regular and presses PageUp during a conversation → prior text stays in terminal history, the shared compressed scrollback opens full screen and Esc returns to the inline editor.",
+        "When an SSH user explicitly pastes a local clipboard image on a supporting terminal → OSC 5522 supplies one attachment and a preview; without graphics the numbered attachment marker remains."
+      ],
+      "depends_on": [],
+      "covers": [
+        "REQ-INLINE-1",
+        "REQ-IMAGE-1"
+      ],
+      "layers": [
+        "user_contract",
+        "runtime_logic",
+        "wiring"
+      ],
+      "files": [
+        "lib/tlruby/cli/args.rb",
+        "lib/tlruby/cli.rb",
+        "lib/tlruby/tui/screen.rb",
+        "lib/tlruby/tui/app.rb",
+        "lib/tlruby/tui/conversation.rb",
+        "lib/tlruby/tui/transcript.rb",
+        "sig/tlruby/cli/args.rbs",
+        "sig/tlruby/tui/screen.rbs",
+        "sig/tlruby/tui/app.rbs",
+        "sig/tlruby/tui/conversation.rbs",
+        "sig/tlruby/tui/transcript.rbs",
+        "test/cli/args_test.rb",
+        "test/tui/inline_test.rb",
+        "test/support/pty_screen.rb",
+        "lib/tlruby/clipboard.rb",
+        "lib/tlruby/tui/graphics.rb",
+        "sig/tlruby/clipboard.rbs",
+        "sig/tlruby/tui/graphics.rbs",
+        "test/tui/image_preview_test.rb",
+        "lib/tlruby/tui.rb",
+        "sig/tlruby/tui.rbs",
+        "sig/tlruby/cli.rbs",
+        "lib/tlruby/tui/inline.rb",
+        "sig/tlruby/tui/inline.rbs",
+        "lib/tlruby/tui/image_paste.rb",
+        "sig/tlruby/tui/image_paste.rbs",
+        "lib/tlruby/tui/editor.rb",
+        "sig/tlruby/tui/editor.rbs",
+        "lib/tlruby/tui/paste.rb",
+        "sig/tlruby/tui/paste.rbs",
+        "lib/tlruby/tui/osc_answer.rb",
+        "sig/tlruby/tui/osc_answer.rbs",
+        "test/tui/paste_test.rb",
+        "test/clipboard_test.rb",
+        "test/tui/logo_test.rb",
+        "test/tui/no_banner_test.rb",
+        "test/support/tui_session.rb",
+        "docs/guide/tui.md",
+        "README.md",
+        "docs/requirements/s2-terminal.ledger.json"
+      ],
+      "readiness": [
+        {
+          "command": "cat handoff/evidence/s2-terminal/red.txt",
+          "expect_exit": 0,
+          "expect_output": "Failure:"
+        }
+      ],
+      "verification": {
+        "boundary": {
+          "command": "bin/test test/tui/inline_test.rb test/tui/image_preview_test.rb",
+          "expect_output": "0 failures, 0 errors",
+          "timeout_secs": 1100
+        },
+        "blast_radius": {
+          "command": "bin/check plain",
+          "expect_output": "CHECK OK",
+          "timeout_secs": 1800
+        },
+        "wiring": {
+          "command": "bin/check types",
+          "expect_output": "CHECK OK",
+          "timeout_secs": 1200
+        },
+        "direct_proof": {
+          "command": "bin/test --rbs test/tui/inline_test.rb test/tui/image_preview_test.rb",
+          "expect_output": "0 failures, 0 errors",
+          "timeout_secs": 1100
+        }
+      }
+    }
+  ]
+}
