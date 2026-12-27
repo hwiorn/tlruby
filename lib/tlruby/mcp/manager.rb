@@ -198,7 +198,7 @@ module TLRuby
 
         @idle[server] = Status.new(server, source, :untrusted, [], "Approval required", http)
       rescue Failure
-        @idle[server] = Status.new(server, source, :failed, [], "Invalid server configuration", http)
+        @idle[server] = Status.new(server, source, :failed, [], "Invalid server configuration", http == true)
         @warnings << "MCP server #{server} is not connected: configuration not used"
       end
 

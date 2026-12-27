@@ -15,6 +15,18 @@ class McpStdioTest < Minitest::Test
     end
   end
 
+  def test_command_without_arguments_never_goes_through_a_shell
+    Dir.mktmpdir do |dir|
+      program = File.join(dir, "server; touch unexpected")
+      File.write(program, "#!/bin/sh\nread line\necho '{\"id\":1,\"jsonrpc\":\"2.0\",\"result\":true}'\n", perm: 0o700)
+      child = TLRuby::MCP::Stdio.new([program], cwd: dir, env: {})
+      assert child.exchange({ "id" => 1 }, timeout: 2.0).fetch("result")
+      refute_path_exists File.join(dir, "unexpected")
+    ensure
+      child&.close
+    end
+  end
+
   def test_ids_are_correlated_and_stderr_is_not_protocol
     with_child(<<~'CHILD') do |child, _dir|
       require "json"
