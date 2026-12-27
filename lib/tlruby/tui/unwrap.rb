@@ -85,7 +85,7 @@ module TLRuby
       # A list for String#end_with?, which a pattern anchored at the end is far
       # slower than.
       WORD_ENDS = %w[을 를 은 는 의 에 고 며 면 서 게 도 로 과 와 한 할 된 인 던 지만 니다 . , ! ?].freeze
-      BOUND = /\A(?:을|를|은|는|이|가|의|에|에서|에게|으로|로|와|과|도|만|까지|부터|처럼|보다|다|요|고|며|지만|는데|
+      BOUND = /\A(?:을|를|은|는|이|가|의|에|에서|에게|으로|로|와|과|도|만|까지|부터|께|처럼|보다|다|요|고|며|지만|는데|
                     니다|습니다|세요|죠)
                (?=[ .,!?)]|\z)/x
 
@@ -147,6 +147,9 @@ module TLRuby
           @padded = @rows.count { |row| row.trailing >= 2 && !row.blank? } >= 2
           @fenced = text.include?("```") || text.include?("~~~") ? fenced : {} #: Hash[Integer, bool]
           @wide = widest
+          @korean = {} #: Hash[Integer, String?]
+          @previous = [] #: Array[String]
+          @choices = [] #: Array[String?]
           @modes = {} #: Hash[bool, mode]
         end
 
@@ -243,8 +246,76 @@ module TLRuby
           block.drop(1).each { |at| (explained?(at) ? cut : kept) << at }
           cut.select! { |at| joinable?(at) }
           return cut if cut.empty? || @command
+          return [] if verse?(block) || mostly_kept?(cut, kept)
 
-          verse?(block) || mostly_kept?(cut, kept) ? [] : cut
+          korean_cuts(cut) unless @padded
+          cut
+        end
+
+        # The same syllables, written intact or apart elsewhere in this
+        # paragraph, are stronger evidence than the width alone. Never infer
+        # spacing from another paragraph or from a line inside a fence.
+        def korean_cuts(cut)
+          return unless cut.any? { |at| @rows.fetch(at).body.match?(HANGUL) }
+
+          cut.slice_when { |a, b| b != a + 1 }.each do |run|
+            start = run.fetch(0) - 1
+            lines = @rows.slice(start, run.size + 1).to_a.map(&:line)
+            # Repeated paragraphs have identical evidence. Keep only the
+            # last run; a first line copied mid-screen has a special width.
+            if lines != @previous
+              @choices = choices(run, lines)
+              @previous = start.zero? && @margin.positive? ? [] : lines
+            end
+            run.each_with_index do |at, i|
+              next unless @rows.fetch(at).body.match?(HANGUL) && @rows.fetch(at - 1).body.match?(/[가-힣]\z/)
+
+              @korean[at] = @choices[i]
+            end
+          end
+          cut.delete_if { |at| @korean.key?(at) && @korean[at].nil? }
+        end
+
+        def choices(run, lines)
+          column = run.any? do |at|
+            @rows.fetch(at).body.match?(BOUND) && !space_carried?(at) && @rows.fetch(at - 1).trailing.zero? &&
+              @wide - width_of(at - 1) <= 1
+          end
+          words = examples(lines)
+          run.map do |at|
+            row = @rows.fetch(at)
+            next " " unless row.body.match?(HANGUL) && @wide - width_of(at - 1) <= 1
+
+            before = @rows.fetch(at - 1)
+            next " " if before.trailing.positive? || space_carried?(at) || !before.body.match?(/[가-힣]\z/)
+            next "" if too_long?(before, row)
+
+            left = before.last_word
+            right = row.first_word
+            together = words.key?(left + right)
+            apart = words.key?("#{left} #{right}")
+            next nil if together && apart
+            next "" if together
+            next " " if apart
+            next "" if row.body.match?(BOUND)
+            next " " if before.body.end_with?(*WORD_ENDS)
+            next "" if column || run.size >= COLUMN_BREAKS
+
+            " " if run.size > 1
+          end
+        end
+
+        def examples(lines)
+          words = {} #: Hash[String, bool]
+          lines.each do |line|
+            last = nil #: String?
+            line.split.each do |word|
+              words[word] = true
+              words["#{last} #{word}"] = true if last
+              last = word
+            end
+          end
+          words
         end
 
         # Whether the screen could not have held the next word on the line.
@@ -356,7 +427,7 @@ module TLRuby
           return "" if (before.body.end_with?("-") && before.body.match?(/\p{L}-\z/)) || row.body.match?(CLOSING)
           return " " if slack > 1 || @padded
 
-          full_line(before, row, slack, breaks)
+          @korean[at] || full_line(before, row, slack, breaks)
         end
 
         # A line filled to the last column, or to the one before it.

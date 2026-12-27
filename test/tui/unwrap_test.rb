@@ -6,11 +6,13 @@ require "rbconfig"
 require "tlruby/tui/editor"
 require "tlruby/tui/unwrap"
 require "support/timing"
+require "support/held_screen"
 require "support/unwrap_dev"
 require "support/unwrap_heldback"
 
 class UnwrapTest < Minitest::Test
   include Timing
+  include HeldScreen
 
   Unwrap = TLRuby::TUI::Unwrap
   S = WrapSamples
@@ -248,15 +250,80 @@ class UnwrapTest < Minitest::Test
     define_method("test_development_sample_#{sample.name.tr("-", "_")}") { assert_sample(sample) }
   end
 
-  # The held back sets are judged as sets, so that how many are right is seen.
-  # Each known miss is a word cut at the column that gets a space, because a
-  # break there cannot be told from one between words. No other kind of miss is
-  # known, and no line that should stay is joined.
-  KNOWN_MISSES = %w[a-ko-terminal-64 a-ko-syllables-70 b-en-terminal-132 b-ko-syllables-96 b-ko-terminal-88].freeze
+  # ledger: REQ-FOLLOW-9
+  PREFIX = "화면 사용량이 처음과 같은지 확인하고 다시 기록한 다음 사"
+  TAIL = "용량이 줄었습니다."
+
+  def test_a_repeated_korean_word_distinguishes_a_column_cut_from_a_word_gap
+    original = PREFIX + TAIL
+    assert_equal original, joined(S.terminal(original, S.cells(PREFIX)).join("\n"))
+    assert_equal "#{PREFIX} #{TAIL}", joined("#{PREFIX}\n #{TAIL}")
+    assert_equal "#{PREFIX} #{TAIL}", joined("#{PREFIX} \n#{TAIL}")
+    apart = PREFIX.sub("사용량이", "사 용량이")
+    assert_equal "#{apart} #{TAIL}", joined("#{apart}\n#{TAIL}")
+    assert_equal "#{PREFIX}를 확인", joined("#{PREFIX}\n를 확인")
+  end
+
+  def test_ambiguous_korean_breaks_keep_the_original_lines_without_a_width_clue
+    unknown = PREFIX.sub("사용량이", "처리량이")
+    assert_nil joined("#{unknown}\n#{TAIL}")
+    assert_nil joined("사용량이\n\n#{unknown}\n#{TAIL}")
+    assert_nil joined("A1 사 용량이 #{PREFIX}\n#{TAIL}")
+    assert_nil joined("사\n용량이")
+  end
+
+  def test_structured_or_disabled_korean_pastes_keep_their_line_breaks
+    raw = "#{PREFIX}\n#{TAIL}"
+    ["```\n#{raw}\n```", "diff --git a/a b/a\n#{raw}", "- #{PREFIX}\n- #{TAIL}",
+     "#{PREFIX}\n    #{TAIL}", "#{PREFIX}\n\n#{TAIL}"].each { |text| assert_nil joined(text) }
+
+    with_held(settings: { "joinPastedLines" => false }) do |screen, server|
+      screen.type("\e[200\u007e#{raw}\e[201\u007e")
+      input_shows(screen, TAIL)
+      refute_includes screen.text, "cut by the screen width"
+      screen.key(:enter)
+      answered(screen, "ok")
+      assert_equal raw, server.requests.last.last_said
+      screen.key(:ctrl_d)
+      assert_equal 0, left(screen)
+    end
+  end
+
+  def test_a_korean_bracketed_paste_reports_actual_joins_and_one_undo_restores_the_lines
+    paste = "\e[200\u007e#{PREFIX}\r\n#{TAIL}\e[201\u007e"
+    with_screen(cols: 120) do |screen, server|
+      ready(screen)
+      screen.type(paste)
+      screen.wait_for("Joined 1 line cut by the screen width. Press ctrl+- to undo.")
+      screen.type("!")
+      input_shows(screen, "!")
+      screen.type("\x1f")
+      screen.wait_until("typing not undone") { screen.input_lines == [PREFIX + TAIL] }
+      screen.type("\x1f")
+      screen.wait_until("lines not restored") { screen.input_lines == [PREFIX, TAIL] }
+      screen.type("\x1f")
+      screen.wait_until("paste not undone") { screen.input_lines.join.empty? }
+      screen.type(paste)
+      input_shows(screen, PREFIX + TAIL)
+      screen.key(:enter)
+      answered(screen, "ok")
+      assert_equal PREFIX + TAIL, server.requests.last.last_said
+      screen.key(:ctrl_d)
+      assert_equal 0, left(screen)
+    end
+  end
+
+  # Only the English terminal cut is still ambiguous.
+  KNOWN_MISSES = %w[b-en-terminal-132].freeze
 
   def test_held_back_samples
     wrong = (HeldBack::A + HeldBack::B).reject { |sample| right?(sample) }
 
+    (HeldBack::A + HeldBack::B).each do |sample|
+      next unless sample.name.match?(/-ko-(terminal|syllables)-/)
+
+      assert_equal sample.expected, joined(sample.pasted), sample.name
+    end
     assert_equal KNOWN_MISSES, wrong.map(&:name)
     wrong.each do |sample|
       assert_equal sample.expected.delete(" "), joined(sample.pasted).delete(" "), "#{sample.name}: more than a space"
