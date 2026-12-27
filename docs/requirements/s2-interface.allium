@@ -1,0 +1,14 @@
+# REQ-FOLLOW-8
+default readable-theme-contrast: When built-in text is drawn or changes theme on a known light or dark reference ground → readable text reaches 4.5:1 contrast, including animation frames, with terminal defaults retained where colors are unknown.
+
+# REQ-FOLLOW-9
+default korean-wrap-evidence: When Korean terminal prose is pasted → join only evidenced screen cuts with correct spacing, preserve ambiguous and structural breaks, and let one undo restore the unjoined paste.
+
+# REQ-FOLLOW-33
+default diff-screen-headroom: When a large multilingual diff is expanded and scrolled → avoid unnecessary wrapping while preserving visible cells and the existing one-millisecond screen budget.
+
+# REQ-FOLLOW-34
+default resume-browser-retention: When a thousand-session browser is populated and dismissed → avoid repeated work on unchanged rows and release browser-owned data without disturbing the running conversation.
+
+# REQ-FOLLOW-35
+default approval-keeps-conversation-search: When a question appears over a conversation search → typing and paste edit the same active query without answering the question or changing the draft.
