@@ -29,6 +29,7 @@ class McpStreamTest < Minitest::Test
     def respond(client, message)
       case @fault
       when :wrong_id then json(client, { jsonrpc: "2.0", id: 42, result: {} })
+      when :method_reply then json(client, { jsonrpc: "2.0", id: message["id"], method: "sample", result: {} })
       when :bad_reply then bad(client, "200 OK", "malformed Reply-Secret")
       when :huge then json(client, { jsonrpc: "2.0", id: message["id"], result: { data: "x" * 2_100_000 } })
       when :bad_session then json(client, { jsonrpc: "2.0", id: message["id"], result: {} }, "200 OK",
@@ -217,6 +218,20 @@ class McpStreamTest < Minitest::Test
     before = @server.requests.size
     assert_raises(LoginRequired) { exchange(client, "tools/call") }
     assert_equal before, @server.requests.size, "the old session still contacted the server"
+  end
+
+  def test_a_server_request_is_not_a_reply_even_when_it_copies_the_pending_id
+    @server.fault = :method_reply
+    assert_raises(Failure) { exchange(connection) }
+    assert_equal 1, @server.requests.size
+  end
+
+  def test_oversized_custom_headers_and_reserved_aliases_fail_before_loading_secrets
+    headers = 20.times.to_h { |index| ["X-Input-#{index}", "a" * 1000] }
+    assert_raises(Failure) { connection(headers: headers) }
+    assert_raises(Failure) { connection(headers: { "Content_Length" => "88" }) }
+    assert_raises(Failure) { connection(headers: { "X_Key" => "first", "x-key" => "second" }) }
+    assert_empty @server.requests
   end
 
   def test_insecure_endpoints_and_ambiguous_transport_headers_are_rejected_before_network

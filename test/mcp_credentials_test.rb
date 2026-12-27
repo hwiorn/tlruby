@@ -57,6 +57,21 @@ class McpCredentialsTest < Minitest::Test
     assert_nil grants.token
   end
 
+  def test_logout_cancels_even_a_first_pending_login_without_affecting_another_server
+    pending = @grants.revision
+    peer = grants(name: "other")
+    concurrent = peer.revision
+    grants.logout
+    assert_raises(Failure) { @grants.save(@access, expires_at: nil, expected: pending) }
+    refute @grants.token
+    refute_includes File.binread(@file), @access
+
+    peer.save("sibling-grant", expires_at: nil, expected: concurrent)
+    assert_equal "sibling-grant", peer.token
+    save(@grants, @access)
+    assert_equal @access, grants.token
+  end
+
   def test_expired_grants_prompt_for_login_and_tokens_cannot_inject_headers
     save(@grants, @access, expires: Time.now.to_i - 10)
     failure = assert_raises(TLRuby::MCP::LoginRequired) { @grants.token }
