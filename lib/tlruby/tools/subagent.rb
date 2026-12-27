@@ -34,6 +34,8 @@ module TLRuby
         def name = "subagent"
 
         def apply(context)
+          context.service("budget", @children.budget)
+          context.service("children", @children)
           context.tool(Subagent.new(children: @children, cwd: @cwd, parent_session_id: @parent_session_id,
                                     generation: @generation, runner: @runner, read_only: @read_only))
         end

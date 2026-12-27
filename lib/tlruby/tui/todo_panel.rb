@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative "../todo"
+require_relative "graph_view"
 require_relative "transcript"
 
 module TLRuby
@@ -28,6 +29,10 @@ module TLRuby
         end
 
         [head, *window(list, room - 1)].map { |runs| cut(runs, width) }
+      end
+
+      def self.graph_rows(snapshot, width:, effects_enabled: true, elapsed: 0.0)
+        GraphView.new(effects_enabled: effects_enabled).render(snapshot, width: width, elapsed: elapsed)
       end
 
       def self.lines(rows, stone:)

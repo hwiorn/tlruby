@@ -5,9 +5,9 @@ module TLRuby
     type cancellation = :stopping | :cancelled | :already_ended | :stale
     class Key < Data
       attr_reader generation: Object
-      attr_reader kind: (:command | :timer)
+      attr_reader kind: (:command | :timer | :child)
       attr_reader number: Integer
-      def self.new: (Object, :command | :timer, Integer) -> Key
+      def self.new: (Object, :command | :timer | :child, Integer) -> Key
     end
     class Row < Data
       attr_reader key: Key

@@ -30,7 +30,10 @@ module TLRuby
                 "id" => { "type" => "integer", "description" => "The item's id; leave out for a new item" },
                 "text" => { "type" => "string",
                             "description" => "What is to be done, in one line; may be left out with an id" },
-                "status" => { "type" => "string", "enum" => TLRuby::Todo::STATUSES }
+                "status" => { "type" => "string", "enum" => TLRuby::Todo::STATUSES },
+                "depends_on" => { "type" => "array", "items" => { "type" => "string" },
+                                  "description" => "Optional prerequisite item IDs" },
+                "verify" => { "type" => "string", "description" => "Optional independent verification condition" }
               },
               "required" => ["status"]
             }
@@ -98,6 +101,16 @@ module TLRuby
 
         entries = arguments["items"] #: Array[Hash[String, LLM::json]]
         paused = arguments["paused"] #: String?
+        if entries.any? { |e| e["depends_on"].is_a?(Array) && !e["depends_on"].empty? }
+          nodes = entries.map.with_index do |e, idx|
+            deps_raw = e["depends_on"]
+            empty_deps = [] #: Array[String]
+            deps = deps_raw.is_a?(Array) ? deps_raw.map(&:to_s) : empty_deps
+            TLRuby::Todo::Graph::Node.new(id: (e["id"] || (idx + 1)).to_s, title: e["text"].to_s,
+                                          depends_on: deps, verify: e["verify"]&.to_s)
+          end
+          TLRuby::Todo::Graph.validate(nodes)
+        end
         notes = @board.write(entries, paused: paused)
         list = @board.list
         said = [summary(list), *notes]

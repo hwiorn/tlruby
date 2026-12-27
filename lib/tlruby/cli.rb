@@ -546,7 +546,23 @@ module TLRuby
       budget = Agent::Budget.new
       children = Agent::Children.new(budget: budget, root_dir: cwd)
       child_runner = lambda do |ticket|
-        Agent::Children::Outcome.new(state: :completed, text: "Completed: #{ticket.assignment}")
+        require "async"
+        llm = kernel.service("llm") #: Modes::Print::_Provided
+        model_id = ticket.effective_model.split("/", 2).last || ticket.effective_model
+        request = LLM::Request.new(
+          model: model_id,
+          messages: [LLM::UserMessage.new(content: ticket.assignment)],
+          system_prompt: "Complete the assigned subtask concisely.",
+          tools: []
+        )
+        reply = Sync { llm.stream(request) }
+        text = reply.content.filter_map { |b| b.text if b.is_a?(LLM::Text) }.join
+        if reply.stop_reason == "error" || reply.stop_reason == "aborted"
+          Agent::Children::Outcome.new(state: :failed, text: text, reason: reply.error_message || reply.stop_reason,
+                                       tokens: (reply.usage.input + reply.usage.output + reply.usage.cache_read + reply.usage.cache_write))
+        else
+          Agent::Children::Outcome.new(state: :completed, text: text, tokens: (reply.usage.input + reply.usage.output + reply.usage.cache_read + reply.usage.cache_write))
+        end
       end
       ptc_broker = lambda do |tool_name, tool_args|
         pipe = kernel.service("tools") #: Tools::Pipeline

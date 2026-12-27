@@ -7,6 +7,7 @@ module TLRuby
       MARKS: Hash[String, String]
 
       def self.rows: (TLRuby::Todo::List list, width: Integer, room: Integer, ?collapsed: bool) -> Array[Array[Cells::run]]
+      def self.graph_rows: (GraphView::Snapshot snapshot, width: Integer, ?effects_enabled: bool, ?elapsed: Float) -> Array[String]
       def self.lines: (Array[Array[Cells::run]] rows, stone: Ratatui::Span) -> Array[Ratatui::Line]
 
       def self.header: (TLRuby::Todo::List list) -> Array[Cells::run]

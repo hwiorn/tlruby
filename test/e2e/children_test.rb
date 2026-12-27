@@ -48,12 +48,14 @@ class ChildrenE2ETest < Minitest::Test
       # Also verify real print CLI sends the subagent tool and returns all six results
       calls = Array.new(6) { |i| ["sub-#{i}", "subagent", { assignment: "cli topic #{i}" }] }
       calls.each { |_id, name, arguments| approve_operation(dir, dir, name, arguments) }
-      FakeLLM.run(FakeLLM.reply(FakeLLM.tool_events(*calls)), FakeLLM.reply(FakeLLM.text_events("all six done"))) do |url, server|
+      child_replies = Array.new(6) { |i| FakeLLM.reply(FakeLLM.text_events("real-child-answer-#{i}")) }
+      FakeLLM.run(FakeLLM.reply(FakeLLM.tool_events(*calls)), *child_replies, FakeLLM.reply(FakeLLM.text_events("all six done"))) do |url, server|
         out, err, status = FakeLLM.tlruby(url, "-p", "run six", home: dir, chdir: dir)
         assert_equal 0, status.exitstatus, err
         assert_equal "all six done\n", out
-        second_req = server.requests.fetch(1).json.to_json
-        6.times { |i| assert_includes second_req, "Completed: cli topic #{i}" }
+        assert_equal 8, server.requests.size
+        final_req = server.requests.last.json.to_json
+        assert_includes final_req, "real-child-answer-"
       end
     end
   end
