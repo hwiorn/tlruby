@@ -136,6 +136,14 @@
       "updated_at": "2026-12-27T01:17:20Z",
       "writer_action": "apply",
       "approval": null
+    },
+    "docs/requirements/s2-turns.ledger.json": {
+      "bytes": 4730,
+      "kind": "ledger",
+      "sha256": "c90d1cca6bc39431bcb8269536e9a282dcf537d01e4917096bc876f6b5645021",
+      "updated_at": "2026-12-27T01:47:03Z",
+      "writer_action": "apply",
+      "approval": null
     }
   }
 }
