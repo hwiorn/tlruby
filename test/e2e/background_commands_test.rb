@@ -138,10 +138,14 @@ class BackgroundCommandsTest < Minitest::Test
         screen.type(CTRL_B)
         fired = File.join(folder, "log.fired")
         screen.wait_until("the spool to be opened", within: patient(10)) { File.exist?(fired) || finished.call(server) }
-        next unless finished.call(server)
-
+        screen.wait_until("the failed promotion to settle", within: patient(10)) { finished.call(server) }
         text, error = result_of(server.requests, "raced")
         refute_nil log_path(text), "a handle without a readable file: #{text}" unless error
+        if File.exist?(fired)
+          assert error, text
+          refute_match(/Task #/, text)
+          answered(screen, "after")
+        end
       end
     end
   end

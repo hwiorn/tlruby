@@ -42,7 +42,7 @@ module TLRuby
     def snapshot: () -> Array[Row]
     def page: (Key, Integer, Integer) -> [String, Integer]?
     def cancel: (Key) -> cancellation
-    def promote: () -> bool
+    def promote: (String call_id) -> bool
     def pending?: () -> bool
     def busy?: () -> bool
     def changed: () -> void

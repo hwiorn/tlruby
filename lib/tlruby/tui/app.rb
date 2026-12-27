@@ -649,7 +649,10 @@ module TLRuby
         return window_key(name, modifiers, typed) if @window && !PRESSED_TWICE.include?(action)
         return if suggestion_key?(name, modifiers) || conversed(name, modifiers, typed)
         return if key_taken?(name, modifiers)
-        return if name == "b" && modifiers == [:ctrl] && @live&.tasks&.promote
+        if name == "b" && modifiers == [:ctrl]
+          id = @busy.keys.reverse_each.find { |key| @busy[key] == "bash" }
+          return if id && @live&.tasks&.promote(id)
+        end
         # A jump waits for a character, whatever that key does otherwise.
         return @editor.type(typed) if typed && @editor.jumping?
 

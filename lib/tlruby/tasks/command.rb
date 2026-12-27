@@ -41,8 +41,11 @@ module TLRuby
       ensure
         unless @key
           @stop = true
-          @thread&.join
-          @owner.forget(self)
+          begin
+            @thread&.join
+          ensure
+            @owner.forget(self)
+          end
         end
       end
 
@@ -81,17 +84,18 @@ module TLRuby
       def now = Process.clock_gettime(Process::CLOCK_MONOTONIC)
 
       def run(argv, env, timeout, output, signal)
-        group = nil #: Tools::ProcessGroup?
         @log.open if @reserved
         raise "Command aborted" if @stop || signal&.aborted?
 
-        current = Thread.handle_interrupt(Object => :never) do
+        Thread.handle_interrupt(Object => :never) do
           group = Tools::ProcessGroup.new(argv, cwd: @directory, env: env)
+          begin
+            Thread.handle_interrupt(Object => :immediate) { watch(group, timeout, output, signal) }
+          ensure
+            group.close
+          end
         end
-        watch(current, timeout, output, signal)
       ensure
-        owned = group #: Tools::ProcessGroup?
-        owned&.close
         @log.discard unless @key
       end
 
@@ -104,7 +108,10 @@ module TLRuby
           next true if !@key && signal&.aborted?
 
           request = @requested || (:timeout if now - @started >= timeout)
-          transfer(request) if request && !@key
+          if request && !@key
+            output.discard
+            transfer(request)
+          end
           promoted = @promoted
           if @printed && promoted && now - promoted >= 600
             failure = "600 second time limit"

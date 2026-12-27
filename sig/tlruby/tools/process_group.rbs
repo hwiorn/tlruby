@@ -21,6 +21,7 @@ module TLRuby
 
       def self.end_owned: () -> void
 
+      @launch_pipe: IO?
       @pid: Integer
       @guard: Integer
       @reader: IO
