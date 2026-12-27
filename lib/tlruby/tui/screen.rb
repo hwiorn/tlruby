@@ -45,6 +45,7 @@ module TLRuby
         @how = :asked
         @typed = ""
         @returns = 0
+        @close_deadline = nil #: Float?
         @remote = @query = false
         @decoder = nil #: KeyDecoder?
         @framer = nil #: TerminalReports?
@@ -154,6 +155,9 @@ module TLRuby
       end
 
       def close
+        # All optional output shares one budget, leaving tty restoration
+        # and the input decoder independent of a full terminal queue.
+        @close_deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + 0.1
         if (inline = @inline)
           return unless inline.open?
 
@@ -190,18 +194,19 @@ module TLRuby
         raise unless @lost
       rescue RuntimeError, IOError, SystemCallError
         # The terminal is gone, as after a hang-up: nothing is left to restore.
+      ensure
+        @close_deadline = nil
       end
 
       # Sends +sequence+ to the terminal as it is, such as one that sets its
       # clipboard.
       def write(sequence)
-        # With the fiber blocking, as Ruby warns about IO::Buffer otherwise.
-        Fiber.blocking do
-          IO.console&.write(sequence)
-          IO.console&.flush
-        end
-      rescue SystemCallError, IOError
-        # A terminal that is gone takes nothing.
+        io = IO.console or return
+        deadline = @close_deadline || (Process.clock_gettime(Process::CLOCK_MONOTONIC) + 1.0)
+        Inline.transmit(io, sequence, deadline)
+      rescue Inline::Failure
+        # Best-effort controls: a stalled queue must not prevent cleanup.
+        @log&.note("screen", "could not write terminal control") unless @close_deadline
       end
 
       # One synchronized frame, or nothing while the terminal is lent.
@@ -272,10 +277,7 @@ module TLRuby
       def gone?
         console = IO.console
         console&.winsize
-        Fiber.blocking do
-          console&.write(SHOW_CURSOR)
-          console&.flush
-        end
+        Fiber.blocking { console&.write_nonblock(SHOW_CURSOR, exception: false) }
         false
       rescue SystemCallError, IOError
         true
@@ -366,9 +368,11 @@ module TLRuby
         # commands alive. exit! runs none of their cleanup.
         Tools::ProcessGroup.end_owned
         console = IO.console
-        console&.write("#{REPORTS_OFF if @follow && @reports}\e[?2004l#{"\e[?1049l" unless @inline}\e[?25h")
+        @close_deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + 0.1
+        write("#{REPORTS_OFF if @follow && @reports}\e[?2004l#{"\e[?1049l" unless @inline}\e[?25h")
         console.console_mode = cooked if console && cooked
-        $stderr.puts(UNANSWERED)
+        write("#{UNANSWERED}\n")
+      ensure
         @log&.note("screen", "the terminal did not answer; tlruby ended")
         # The thread that asked is stuck in the gem and runs no exit handler.
         exit!(1)

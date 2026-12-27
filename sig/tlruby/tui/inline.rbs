@@ -25,6 +25,7 @@ module TLRuby
       @pens: Hash[Ratatui::Style, String]
       @transcript: Transcript?
 
+      def self.transmit: (IO io, String bytes, Float deadline) -> void
       def self.cursor: (Ratatui::Frame frame, Integer x, Integer y) -> void
       attr_writer cursor: [Integer, Integer]?
       attr_writer transcript: Transcript?

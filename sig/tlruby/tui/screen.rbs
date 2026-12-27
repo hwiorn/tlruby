@@ -26,6 +26,7 @@ module TLRuby
       @how: Symbol
       @typed: String
       @returns: Integer
+      @close_deadline: Float?
       @farewell: ^() -> String
 
       attr_reader graphics: Graphics
