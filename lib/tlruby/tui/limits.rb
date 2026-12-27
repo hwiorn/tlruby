@@ -116,6 +116,31 @@ module TLRuby
       # error; +prompts+, the messages of the command line, are sent after the
       # answer. No is the first choice, so a key typed ahead sends nothing.
       def offer_to_go_on(prompts = [])
+        owner = @live&.tasks
+        timers = owner&.timers
+        return offer_pause(prompts) unless owner && timers
+
+        warning = timers.warning
+        notice(warning, :error) if warning
+        notice("20 unattended wakes reached. Send a message to continue.", :error) if timers.capped?
+        pending = timers.pending
+        return offer_pause(prompts) if pending.empty?
+
+        lines = pending.map do |row|
+          status = row.deadline <= Time.now ? "overdue" : "due"
+          "##{row.number} #{status} #{row.deadline.iso8601} · #{Picker.line(row.task)}"
+        end
+        choices = [Picker::Item.new(value: false, title: "No"), Picker::Item.new(value: true, title: "Yes")]
+        ask_popup("Resume saved timers?", lines.join("\n"), choices, safe: false) do |yes|
+          next unless owner.timers.equal?(timers)
+
+          timers.resume if yes
+          offer_pause(prompts)
+          owner.changed if yes
+        end
+      end
+
+      def offer_pause(prompts)
         pause = found_pause or return send_first(prompts)
         choices = [Picker::Item.new(value: false, title: "No", key: "n"),
                    Picker::Item.new(value: true, title: "Yes", key: "y")]

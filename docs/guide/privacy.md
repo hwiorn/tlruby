@@ -53,6 +53,9 @@ not that of commands.
 
 - Sessions, with everything in the conversation.
 - The to-do list, inside the session.
+- Timer purposes, deadlines, outcomes and the count of automatic starts, in
+  the session. With `--no-session`, timers live only until you quit. A timer
+  wake sends its purpose to the model, without granting any tool permission.
 - The full output of a long command, in a temporary file.
 - The error log.
 - What you delete. A deleted session or skill is moved whole to `trash/` in

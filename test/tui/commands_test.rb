@@ -50,7 +50,7 @@ class CommandListTest < Minitest::Test
     type("/")
 
     assert_equal %w[model tree thinking export copy name usage status skills hooks theme fork rewind new compact resume
-                    quit],
+                    tasks quit],
                  listed, "the command list did not open"
     assert_includes @completion.picker.rows.first.map(&:first).join, "<provider/model> — Choose the model"
   end
@@ -322,6 +322,9 @@ class CommandListTest < Minitest::Test
 
   def test_a_taken_name_is_refused_and_a_disposer_takes_back_only_its_own
     assert_raises(ArgumentError) { add("model") }
+    assert_raises(ArgumentError) { add("tasks", replaces: true) }
+    assert run_line("/tasks", running: true)
+    assert_equal [:open_tasks], @host.calls.last
     first = add("mod:x")
 
     assert @commands.taken?("mod:x")

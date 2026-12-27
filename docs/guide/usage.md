@@ -82,6 +82,7 @@ second Enter sends it. A value you typed in full is sent by the first Enter.
 | `/rewind` | Go back to before one of your messages. Files on disk are not changed |
 | `/compact [instructions]` | Summarize the older part of the conversation now |
 | `/todo [text]` | Add a to-do item, or edit the list |
+| `/tasks` | Inspect running and finished commands and timers, or stop one |
 | `/skills` | Show your skills, switch or delete them |
 | `/hooks` | Show the hooks of plugins |
 | `/usage` | Tokens, cost and the room left in the context |
@@ -94,6 +95,19 @@ second Enter sends it. A value you typed in full is sent by the first Enter.
 Skills and prompt templates add commands of their own. See
 [Instructions and skills](instructions-and-skills.md).
 
+## Tasks and timers
+
+Open `/tasks` even during a turn. Use the arrows to select work. Press Enter
+for details, x to stop the selected task, or Esc to go back. For a command,
+PgUp and PgDn scroll the output, / searches it, and c shows the whole command.
+A finished task stays in the list with its outcome.
+
+A timer wakes the conversation once. It does not run a command on its own.
+An overdue timer can wake the model when your computer resumes. After you
+quit, no timer runs in the background. When you reopen that session, choose
+Yes to resume saved timers. No or Esc leaves them paused. After 20 automatic
+starts, send a new message to continue.
+
 ## Tools
 
 | Tool | What it does | On by default |
@@ -103,6 +117,7 @@ Skills and prompt templates add commands of their own. See
 | `edit` | Replaces text in a file | yes |
 | `write` | Writes a file | yes |
 | `todo` | Keeps a to-do list | yes |
+| `timer` | Schedules one delayed follow-up | yes |
 | `ask` | Asks you a question with choices | yes |
 | `grep` | Searches file contents | no |
 | `find` | Finds files by name | no |

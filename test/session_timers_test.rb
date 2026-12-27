@@ -4,6 +4,7 @@ require "test_helper"
 require "tlruby"
 require "tlruby/session/store"
 require "tlruby/session/timers"
+require "tlruby/tasks"
 
 class SessionTimersTest < Minitest::Test
   Timers = TLRuby::Session::Timers
@@ -46,6 +47,46 @@ class SessionTimersTest < Minitest::Test
     other = Store.memory(cwd: Dir.pwd)
     other.append(@store.entries.first)
     assert_empty Timers.new(other).pending
+  end
+
+  def test_rewind_does_not_reuse_a_timer_number_from_an_inactive_branch
+    owner = TLRuby::Tasks.new
+    owner.attach(@store, mode: :screen)
+    assert_equal 1, owner.schedule(100, "other branch")
+    owner.close
+    @store.move_to(nil)
+    @store.record(TLRuby::LLM::UserMessage.new(content: "new branch"))
+    owner.attach(@store, mode: :screen)
+    assert_empty owner.snapshot
+    assert_equal 2, owner.schedule(3, "current")
+    assert_equal ["current"], restore.pending.map(&:task)
+  ensure
+    owner.close
+  end
+
+  def test_a_missing_or_damaged_store_cannot_arm_new_work
+    Dir.mktmpdir do |folder|
+      disk = Store.create(folder, cwd: Dir.pwd, warnings: $stderr)
+      assert_raises(Error) { Timers.new(disk).arm(1, 1, "too early") }
+    ensure
+      disk.close
+    end
+    @timers.arm(1, 10, "original")
+    @store.entries.first.fetch("data")["pid"] = 123
+    damaged = restore
+    assert_empty damaged.pending
+    assert_match(/damaged/i, damaged.warning)
+    assert_raises(Error) { damaged.arm(2, 1, "too late") }
+  end
+
+  def test_equal_deadlines_keep_creation_order_independent_of_task_numbers
+    @timers.arm(4, 10, "first")
+    @timers.arm(2, 10, "second")
+    @clock += 10
+    assert_equal ["first", "second"], @timers.due.map(&:task)
+    restored = restore
+    restored.resume
+    assert_equal ["first", "second"], restored.due.map(&:task)
   end
 
   def test_no_replay_on_restore_until_resume

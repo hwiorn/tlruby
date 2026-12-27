@@ -13,13 +13,14 @@ module TLRuby
       LIMIT = 20
       Row = Data.define(:number, :task, :started_at, :deadline, :state, :reason)
 
-      # @dynamic count, warning
-      attr_reader :count, :warning
+      # @dynamic count, warning, last_number
+      attr_reader :count, :warning, :last_number
 
       def initialize(store, clock: -> { Time.now.utc })
         @store = store
         @clock = clock
         @rows = {} #: Hash[Integer, Row]
+        @last_number = 0
         @sequence = 0
         @count = 0
         @invalid = false
@@ -52,6 +53,7 @@ module TLRuby
           row = Row.new(number, text, start, deadline, :waiting, nil)
           save("arm", { "number" => number, "task" => text, "start" => start.iso8601(9),
                         "deadline" => deadline.iso8601(9) })
+          @last_number = number if number > @last_number
           @rows[number] = row
         end
       end
@@ -69,7 +71,8 @@ module TLRuby
 
       def due
         now = @clock.call
-        rows.select { |row| row.state == :waiting && row.deadline <= now }.sort_by { |row| [row.deadline, row.number] }
+        waiting = rows.select { |row| row.state == :waiting && row.deadline <= now }
+        waiting.each_with_index.sort_by { |row, index| [row.deadline, index] }.map(&:first)
       end
 
       def next_wait
@@ -109,6 +112,9 @@ module TLRuby
 
       def save(action, fields)
         raise Error, "Cannot save to a damaged timer journal" if @invalid
+
+        path = @store.path
+        raise Error, "Cannot save timer before the conversation is recorded" if path && !File.file?(path)
 
         data = fields.merge("version" => 1, "store" => @store.id, "sequence" => @sequence + 1, "action" => action)
         @store.append(Entry.custom(TYPE, data), keep: false)
@@ -154,21 +160,25 @@ module TLRuby
         case data.fetch("action")
         when "arm"
           verify(number.is_a?(Integer) && number.positive? && !@rows.key?(number))
+          verify(data.size == 8)
+          @last_number = number if number > @last_number
           @rows[number] = read_arm(data)
         when "cancel"
-          verify(@rows.fetch(number).state == :paused)
+          verify(data.size == 5 && @rows.fetch(number).state == :paused)
           finish(number, :cancelled, "Cancelled")
         when "claim"
           numbers = data.fetch("numbers")
           automatic = data.fetch("automatic")
           verify((automatic == true || automatic == false) && numbers.is_a?(Array))
-          verify(!automatic || !capped?)
+          verify(data.size == 6 && (!automatic || !capped?) && (automatic || !numbers.empty?))
           @count += 1 if automatic
           numbers.each do |id|
             verify(@rows.fetch(id).state == :paused)
             finish(id, :completed, "Fired")
           end
-        when "submitted" then @count = 0
+        when "submitted"
+          verify(data.size == 4 && @count.positive?)
+          @count = 0
         else raise ArgumentError
         end
       end

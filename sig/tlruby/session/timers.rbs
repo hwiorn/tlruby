@@ -20,6 +20,7 @@ module TLRuby
       @invalid: bool
       @sequence: Integer
       @mutex: Thread::Mutex
+      attr_reader last_number: Integer
       attr_reader count: Integer
       attr_reader warning: String?
       def initialize: (Store store, ?clock: ^() -> Time) -> void

@@ -35,7 +35,7 @@ module TLRuby
       @mode = mode
       @store = store
       @timers = timers
-      @sequence = timers.rows.map(&:number).max || 0
+      @sequence = timers.last_number
       @blocked = false
       changed
     end
