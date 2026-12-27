@@ -3,20 +3,21 @@ module TLRuby
     class Callback
       LIMIT: Integer
       @browser: String
-      @listener: TCPServer
+      @pid: Integer?
+      @listener: Socket
       @authority: String
 
       def self.open: [T] (String browser) { (Callback) -> T } -> T
-      def initialize: (TCPServer listener, String browser) -> void
+      def initialize: (Socket listener, String browser) -> void
       def redirect: () -> String
       def authorize: (String address, state: String, issuer: String) -> String
 
       private
 
-      def await: (Process::Waiter launch) -> TCPSocket
-      def code_from: (TCPSocket client, String state, String issuer) -> String?
-      def respond: (TCPSocket client, bool accepted) -> void
-      def finish: (Process::Waiter launch, bool accepted) -> void
+      def await: () -> Socket
+      def code_from: (Socket client, String state, String issuer) -> String?
+      def respond: (Socket client, bool accepted) -> void
+      def finish: (bool accepted) -> void
     end
   end
 end

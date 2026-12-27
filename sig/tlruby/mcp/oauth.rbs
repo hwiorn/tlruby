@@ -6,7 +6,7 @@ module TLRuby
       @browser: String
       @configured: bool
 
-      def initialize: (name: String, folder: String, definition: definition, ?browser: String?) -> void
+      def initialize: (name: String, folder: String, definition: definition, ?browser: String?, ?project: String?) -> void
       def login: (?timeout: Float) -> bool
       def logout: () -> bool
       def logged_in?: () -> bool

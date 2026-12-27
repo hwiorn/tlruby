@@ -18,8 +18,9 @@ module TLRuby
         @name = name
         @uri = Web.endpoint(definition["url"])
         @headers = checked_headers(definition["headers"])
-        @credentials = if !project && !@headers.key?("authorization")
-                         Credentials.new(name: name, folder: folder, definition: definition)
+        @credentials = if project != true && !@headers.key?("authorization")
+                         root = project if project.is_a?(String)
+                         Credentials.new(name: name, folder: folder, definition: definition, project: root)
                        end
         @grant = nil
         @session = nil

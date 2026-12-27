@@ -17,15 +17,20 @@ module TLRuby
       MAX_TOKEN = 4096
       BEARER = %r{\A[A-Za-z0-9._~+/-]+=*\z}
 
-      def initialize(name:, folder:, definition:)
+      def initialize(name:, folder:, definition:, project: nil)
         @path = File.join(folder, "mcp-auth.json")
         @name = name
-        binding = [File.expand_path(folder), name, *definition.values_at("url", "headers", "oauth", "clientId")]
+        # A trusted workspace may sign in separately. Its key cannot collide
+        # with a profile server name, nor does it reveal the project path.
+        @key = project ? "project:#{Digest::SHA256.hexdigest(File.realpath(project))}:#{name}" : name
+        binding = [File.expand_path(folder), @key, *definition.values_at("url", "headers", "oauth", "clientId")]
         @scope = Digest::SHA256.hexdigest(JSON.generate(binding))
+      rescue SystemCallError, ArgumentError
+        raise Failure, "Cannot resolve the MCP credential scope.", cause: nil
       end
 
       def token
-        record = read[@name]
+        record = read[@key]
         return unless record && record["resource"] == @scope
 
         expiry = record["expires_at"]
@@ -40,19 +45,19 @@ module TLRuby
 
       # Take this before starting a browser. Never hold the file lock while
       # the person decides, nor revive a grant another command has removed.
-      def revision = digest(read[@name])
+      def revision = digest(read[@key])
 
       def save(token, expires_at:, expected:)
         raise Failure, "Invalid OAuth bearer token." unless valid?(token)
 
         update do |saved|
-          raise Failure, "Login changed during authorization. Try again." unless digest(saved[@name]) == expected
+          raise Failure, "Login changed during authorization. Try again." unless digest(saved[@key]) == expected
 
-          saved[@name] = { "resource" => @scope, "access_token" => token, "expires_at" => expires_at }
+          saved[@key] = { "resource" => @scope, "access_token" => token, "expires_at" => expires_at }
         end
       end
 
-      def logout = update { |saved| saved.delete(@name) }
+      def logout = update { |saved| saved.delete(@key) }
 
       private
 

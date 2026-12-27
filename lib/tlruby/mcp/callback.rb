@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require "io/wait"
 require "socket"
 require "uri"
 require_relative "errors"
@@ -12,24 +13,23 @@ module TLRuby
       LIMIT = 16_384
 
       def self.open(browser)
-        listener = TCPServer.new("127.0.0.1", 0)
-        yield new(listener, browser)
-      ensure
-        listener&.close
+        Addrinfo.tcp("127.0.0.1", 0).listen(1) { |listener| yield new(listener, browser) }
       end
 
       def initialize(listener, browser)
+        @pid = nil
         @listener = listener
         @browser = browser
-        @authority = "127.0.0.1:#{listener.addr[1]}"
+        @authority = "127.0.0.1:#{listener.local_address.ip_port}"
       end
 
       def redirect = "http://#{@authority}/callback"
 
       def authorize(address, state:, issuer:)
-        pid = Process.spawn(@browser, address, in: File::NULL, out: File::NULL, err: File::NULL)
-        launch = Process.detach(pid)
-        client = await(launch)
+        # @type var client: Socket?
+        # @type var code: String?
+        @pid = spawn(@browser, address, in: File::NULL, out: File::NULL, err: File::NULL)
+        client = await
         @listener.close
         code = code_from(client, state, issuer)
         respond(client, !code.nil?)
@@ -38,18 +38,23 @@ module TLRuby
         code
       ensure
         client&.close
-        finish(launch, !code.nil?) if launch
+        finish(!code.nil?)
       end
 
       private
 
-      def await(launch)
-        until IO.select([@listener], nil, nil, 0.05)
-          if launch.join(0) && !launch.value.success?
-            raise Failure, "Cannot open the browser for login."
-          end
+      def await
+        until @listener.wait_readable(0.05)
+          pid = @pid
+          next unless pid
+
+          finished = Process.wait2(pid, Process::WNOHANG)
+          next unless finished
+
+          @pid = nil
+          raise Failure, "Cannot open the browser for login." unless finished[1].success?
         end
-        @listener.accept
+        @listener.accept[0]
       end
 
       def code_from(client, state, issuer)
@@ -94,16 +99,22 @@ module TLRuby
 
       # A real browser may keep running after a successful redirect. In that
       # case leave it with its own reaper. Stop a stuck, failed opener only.
-      def finish(launch, accepted)
-        return if launch.join(0.2) || accepted
+      def finish(accepted)
+        pid = @pid or return
+        if accepted
+          Process.detach(pid).join(0.2)
+          return
+        end
+        return if Process.wait(pid, Process::WNOHANG)
 
-        Process.kill("TERM", launch.pid)
-        return if launch.join(0.2)
-
-        Process.kill("KILL", launch.pid)
-        launch.join
-      rescue Errno::ESRCH
-        launch.join
+        # Do not release the PID to the system until the last signal.
+        Process.kill("TERM", pid)
+        10.times do
+          sleep 0.02
+          return if Process.wait(pid, Process::WNOHANG)
+        end
+        Process.kill("KILL", pid)
+        Process.wait(pid)
       end
     end
   end

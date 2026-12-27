@@ -3,7 +3,10 @@
 require "test_helper"
 require "support/mcp_http"
 require "support/fake_llm"
-require "tlruby/mcp/errors"
+require "async"
+require "tlruby"
+require "tlruby/mcp/http"
+require "tlruby/mcp/server"
 
 class McpHTTPTest < Minitest::Test
   def test_login_required_is_distinct_from_permanent_and_transient_failures
@@ -13,8 +16,6 @@ class McpHTTPTest < Minitest::Test
     refute_kind_of IOError, problem
   end
 end
-
-require "tlruby/mcp/http"
 
 class McpStreamTest < Minitest::Test
   HTTP = TLRuby::MCP::HTTP
@@ -149,6 +150,41 @@ class McpStreamTest < Minitest::Test
       failure = assert_raises(Failure) { exchange(client) }
       assert_match(/TLS/, failure.message)
       assert_empty server.requests
+    end
+  end
+
+  def test_a_stalled_http_handshake_leaves_the_reactor_and_a_healthy_server_running
+    @server.fault = :hang
+    connect = lambda do |name, url|
+      launch = TLRuby::MCP::Launch.new(name, "profile", { "url" => url }, @folder)
+      TLRuby::MCP::Server.new(launch, @folder, Queue.new) { true }
+    end
+    slow = connect.call("slow", @server.url)
+    samples = []
+    McpHTTP.run(auth: false) do |other|
+      healthy = connect.call("healthy", other.url)
+      Async do |task|
+        task.with_timeout(5) do
+          slow.start
+          task.sleep(0.01) until @server.requests.any?
+          healthy.start
+          heartbeat = task.async do
+            10.times do
+              task.sleep(0.01)
+              samples << slow.status.state
+            end
+          end
+          task.sleep(0.01) while healthy.status.state == :connecting
+          heartbeat.wait
+        end
+      end.wait
+      assert_equal [:connecting] * 10, samples
+      assert_equal :connected, healthy.status.state
+      assert_equal ["echo"], healthy.catalog.keys
+      assert_equal 1, @server.requests.size
+    ensure
+      slow.close
+      healthy&.close
     end
   end
 

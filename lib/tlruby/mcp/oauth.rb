@@ -9,9 +9,9 @@ module TLRuby
     # Authorization is explicit: no discovery or failed tool call may launch
     # a browser. Codes, verifiers and the redirect listener live for one try.
     class OAuth
-      def initialize(name:, folder:, definition:, browser: ENV["BROWSER"])
+      def initialize(name:, folder:, definition:, browser: ENV["BROWSER"], project: nil)
         @resource = Web.endpoint(definition["url"])
-        @credentials = Credentials.new(name: name, folder: folder, definition: definition)
+        @credentials = Credentials.new(name: name, folder: folder, definition: definition, project: project)
         @browser = browser || (RUBY_PLATFORM.include?("darwin") ? "open" : "xdg-open")
         headers = definition["headers"]
         @configured = headers.is_a?(Hash) && headers.keys.any? { |key| key.to_s.downcase == "authorization" }

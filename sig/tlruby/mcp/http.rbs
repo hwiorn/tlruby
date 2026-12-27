@@ -16,7 +16,7 @@ module TLRuby
       @active: Thread?
       @closed: bool
 
-      def initialize: (name: String, folder: String, definition: Hash[String, LLM::json], ?project: bool) -> void
+      def initialize: (name: String, folder: String, definition: Hash[String, LLM::json], ?project: bool | String) -> void
       def exchange: (rpc message, timeout: Float) -> rpc?
       def close: () -> bool
 
