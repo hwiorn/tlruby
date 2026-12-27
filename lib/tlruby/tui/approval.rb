@@ -99,6 +99,7 @@ module TLRuby
 
           found = @keys.actions(name, modifiers, :list)
           # Leaving executable consent grants nothing and saves no answer.
+          return :quit if @dismissible && found.include?("app.exit")
           return :close if @dismissible && @drawn && found.include?("tui.select.cancel")
 
           if found.intersect?(ANSWERING)

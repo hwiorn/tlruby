@@ -22,6 +22,7 @@ module TLRuby
       def open: (bool retrying) -> void
       def connect: () -> void
       def fail_with: (Symbol state, String reason) -> void
+      def login_hint: () -> String
       def recover: (Client client, bool login) -> void
       def request: (Client client, String name, definition args, Tools::_Signal? signal) -> Tools::Result
     end

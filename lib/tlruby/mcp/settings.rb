@@ -22,7 +22,8 @@ module TLRuby
         return { "mcpServers" => {} } unless File.exist?(path) || File.symlink?(path)
 
         bytes = File.open(path, File::RDONLY | File::NONBLOCK | File::NOFOLLOW) do |file|
-          raise Failure, "Not a regular mcp.json file" unless file.stat.file?
+          stat = file.stat
+          raise Failure, "Not a regular unlinked mcp.json file" unless stat.file? && stat.nlink == 1
 
           file.read(LIMIT + 1).to_s
         end

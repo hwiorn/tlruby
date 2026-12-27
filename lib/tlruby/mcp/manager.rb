@@ -28,6 +28,7 @@ module TLRuby
         @idle = {} #: Hash[String, Status]
         @logged_out = {} #: Hash[String, Launch]
         @pending = {} #: Hash[String, Launch]
+        @approved = [] #: Array[String]
         @staged = [] #: Array[String]
         @offered = {} #: Hash[String, Hash[String, definition]]
         @retired = [] #: Array[Thread]
@@ -90,6 +91,7 @@ module TLRuby
 
         if current?(launch) && approved?(launch, true)
           connect(launch)
+          @approved << server
           stage(server)
         else
           @warnings << "MCP server #{server} changed or trust could not be saved; not started"
@@ -116,6 +118,14 @@ module TLRuby
       # Do not incorporate a late initial discovery, even as a side effect
       # of explicitly refreshing another server.
       def apply_pending
+        # A first message immediately after consent can race the handshake.
+        # Yield to the screen while sharing a single bounded grace period.
+        deadline = now + 0.4
+        while now < deadline && @approved.any? { |name| @servers[name]&.status&.state == :connecting }
+          sleep 0.01
+        end
+        @staged.delete_if { |name| @approved.include?(name) && @servers[name]&.status&.state == :connecting }
+        @approved.clear
         next_catalog = @offered.dup
         @staged.delete_if do |name|
           server = @servers[name]
@@ -228,6 +238,7 @@ module TLRuby
       end
 
       def retire(server)
+        @approved.delete(server)
         @logged_out.delete(server)
         @pending.delete(server)
         old = @servers.delete(server) or return
