@@ -384,8 +384,22 @@ class NpmPackageTest < Minitest::Test
   end
 
   # allium:runtime-ownership
+  def test_a_numberless_list_naming_a_sibling_cannot_authorize_removal
+    assert_unusable_process_list_removes_nothing do |used|
+      other = File.join(File.dirname(used), installation("0.0.2"))
+      assert_path_exists other
+      "ruby #{other}\n"
+    end
+  end
+
+  # allium:runtime-ownership
   def test_a_well_formed_listing_missing_the_launcher_never_authorizes_removal
     assert_unusable_process_list_removes_nothing { "  1 /usr/bin/init\n" }
+  end
+
+  # allium:runtime-ownership
+  def test_a_listing_missing_the_observer_never_authorizes_removal
+    assert_unusable_process_list_removes_nothing(launcher: true) { "1 /sbin/init\n" }
   end
 
   # allium:runtime-ownership
@@ -571,8 +585,8 @@ class NpmPackageTest < Minitest::Test
   end
 
   # A Ruby holds a file of an old installation below +data_name+ while the
-  # launcher is shown only a list without process numbers, which names that
-  # installation +times+ over, through the link +link_name+ when one is given.
+  # launcher sees the installation +times+ over, through +link_name+ where
+  # given. Only the second listing includes the process numbers it asked for.
   def assert_listed_installation_is_kept(data_name, link_name: nil, times: 1)
     base = File.join(@dir, data_name)
     FileUtils.mkdir_p(File.dirname(base))
@@ -603,9 +617,14 @@ class NpmPackageTest < Minitest::Test
     running = IO.popen([RbConfig.ruby, "--disable=gems", "-e", program, used], "r+")
     assert_equal "uses\n", running.gets
     env = environment("XDG_DATA_HOME" => base)
+    path = env.merge("PATH" => "#{tools}:#{env.fetch("PATH")}")
 
-    start_tlruby(env.merge("PATH" => "#{tools}:#{env.fetch("PATH")}"))
+    before = installations(root)
+    start_tlruby(path)
+    assert_equal before, installations(root), "arguments alone cannot prove a complete snapshot"
 
+    script(File.join(tools, "ps"), "echo \"$PPID node\"\necho \"$$ ps\"\nprintf '#{running.pid} '; cat '#{listing}'")
+    start_tlruby(path)
     running.puts
     assert_equal "uses\n", running.gets
     assert_equal [here, installation("0.0.1"), installation("0.0.9")].sort, installations(root)
@@ -615,7 +634,7 @@ class NpmPackageTest < Minitest::Test
 
   # The launcher asks a ps of the test's own, which prints what the block makes
   # of the path of an installation a Ruby holds a file of, and ends with +status+.
-  def assert_unusable_process_list_removes_nothing(status: 0, javascript: "", warning: false)
+  def assert_unusable_process_list_removes_nothing(status: 0, javascript: "", warning: false, launcher: false)
     env, root, = upgraded
     used, = %w[0.0.1 0.0.2 0.0.9].map { |version| plant(root, installation(version)) }
     before = installations(root)
@@ -623,7 +642,8 @@ class NpmPackageTest < Minitest::Test
     File.binwrite(listing, yield(used))
     asked = File.join(@dir, "asked")
     tools = File.join(@dir, "tools")
-    diagnostic = warning ? "echo 'incomplete list' >&2\necho \"  $PPID node\"" : ""
+    diagnostic = warning ? "echo 'incomplete list' >&2\necho \"  $PPID node\"\necho \"  $$ ps\"" : ""
+    diagnostic = 'echo "  $PPID node"' if launcher
     script(File.join(tools, "ps"), ": > '#{asked}'\ncat '#{listing}'\n#{diagnostic}\nexit #{status}")
     package = package_with_barrier(NpmPackage.built, "unusable-list", javascript)
     program = <<~RUBY
@@ -1079,10 +1099,10 @@ class NpmPackageTest < Minitest::Test
     link = File.join(@dir, "linked")
     File.symlink(File.join(@dir, "upgraded"), link)
     listing = File.join(@dir, "processes")
-    File.write(listing, "ruby #{Array.new(3000, theirs).join(" ")}\nruby #{link}/tlruby/npm/#{File.basename(used)}\n")
+    File.write(listing, " 1 ruby #{Array.new(3000, theirs).join(" ")}\n 2 ruby #{link}/tlruby/npm/#{File.basename(used)}\n")
     tools = File.join(@dir, "tools")
     FileUtils.mkdir_p(tools)
-    script(File.join(tools, "ps"), "cat '#{listing}'")
+    script(File.join(tools, "ps"), "echo \"$PPID node\"\necho \"$$ ps\"\ncat '#{listing}'")
     package = package_with_barrier(NpmPackage.built, "long-list", "")
 
     launched = launch_aside(env.merge("PATH" => "#{tools}:#{env.fetch("PATH")}"), package, "--help")

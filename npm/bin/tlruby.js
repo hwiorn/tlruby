@@ -401,24 +401,25 @@ function commandLines() {
     env: { ...process.env, LC_ALL: locale }, encoding: 'utf8', timeout: 5000, maxBuffer: 64 * 1024 * 1024,
   });
   if (listed.error || listed.status !== 0 || listed.stderr) return null;
-  return wholeList(listed.stdout) ? listed.stdout : null;
+  return wholeList(listed.stdout, listed.pid) ? listed.stdout : null;
 }
 
-// A diagnostic on stdout is not a list, even when ps succeeded or reported
-// some processes. Never use a partial observation to retire an installation.
-function wholeList(list) {
+// Require every PID and command, including the two processes that must be
+// alive during the snapshot. A diagnostic or partial list is not authority
+// to retire any installation, even if some paths look complete.
+function wholeList(list, observer) {
   if (!list.endsWith('\n') || list.includes('\0')) return false;
 
-  const lines = list.slice(0, -1).split('\n');
-  if (lines.every((line) => PROCESS.test(line))) {
-    // The launcher itself cannot have ended before this snapshot.
-    return lines.some((line) => line.match(PROCESS)[1] === String(process.pid));
+  let launcherSeen = false;
+  let observerSeen = false;
+  for (const line of list.slice(0, -1).split('\n')) {
+    const record = line.match(PROCESS);
+    if (!record) return false;
+    const pid = Number(record[1]);
+    if (pid === process.pid) launcherSeen = true;
+    if (pid === observer) observerSeen = true;
   }
-
-  // An arguments-only listing can identify the Rubies of installations by
-  // absolute path. Do not mix it with numbered records or other output.
-  return lines.every((line) => line.startsWith('ruby /') && line.includes('/tlruby/npm/')
-    && INSTALLATION.test(path.basename(line)));
+  return launcherSeen && observerSeen;
 }
 
 // The mark goes last, so that what an interrupted removal leaves is still known
@@ -625,8 +626,6 @@ function retire(ruby, root, folders) {
     if (running === null) return retired;
 
     const used = namedAmong(running, [...locks.keys()]);
-    if (!PROCESS.test(running) && used.size === 0) return retired;
-
     for (const folder of locks.keys()) {
       if (used.has(folder)) continue;
 
