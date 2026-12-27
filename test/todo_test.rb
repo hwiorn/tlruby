@@ -611,6 +611,7 @@ class TodoWiringTest < Minitest::Test
     end
   end
 
+  # allium:todo-request-efficiency
   def test_open_items_keep_the_run_going_until_it_stands_still
     in_home do |home, project|
       replies = [writes(TWO), says("stopping"), says("stopping again"), says("still stopping"), says("never")]
@@ -765,5 +766,160 @@ class TodoWiringTest < Minitest::Test
         refute_includes screen.text, "second item"
       end
     end
+  end
+
+  # REQ-FOLLOW-10: a to-do update goes with independent work, and no result is lost.
+
+  def prompt_of(request)
+    Array(request.json.fetch("system")).map { |block| block.is_a?(Hash) ? block.fetch("text") : block }.join
+  end
+
+  def todo_rules(request)
+    prompt_of(request)[%r{<rules>\n(.*?)\n</rules>}m, 1].to_s.lines.grep(/to-?do/i).join
+  end
+
+  def assert_pairing_advice(request)
+    advice = todo_rules(request)
+    [/same (reply|response|turn)/i, /\bindependent\b/i, /progress/i, /permitted|allowed|approved/i,
+     /complete/i, /final|last/i, /question/i, /pause|wait/i, /\bdepend(s|ing|ency|encies)?\b/i].each do |said|
+      assert_match said, advice, "the default rules do not say when a to-do update goes with other work"
+    end
+  end
+
+  # allium:todo-request-efficiency
+  def test_the_default_prompt_pairs_a_todo_update_only_with_independent_work
+    default = nil
+    in_home do |home, project|
+      print_run([says("hello")], "-p", "work", home: home, project: project) do |_out, err, status, server|
+        assert_equal 0, status, err
+        default = server.requests.first
+        assert_empty %w[todo read] - offered(default)
+        assert_includes todo_rules(default), "not for small requests"
+      end
+    end
+    in_home({ "todo" => { "tool" => false } }) do |home, project|
+      print_run([says("hello")], "-p", "work", home: home, project: project) do |_out, err, status, server|
+        assert_equal 0, status, err
+        refute_includes offered(server.requests.first), "todo"
+        assert_empty todo_rules(server.requests.first)
+      end
+    end
+    in_home do |home, project|
+      print_run([says("hello")], "-p", "--system-prompt", "Only this prompt.", "work",
+                home: home, project: project) do |_out, err, status, server|
+        assert_equal 0, status, err
+        request = server.requests.first
+        assert_includes prompt_of(request), "Only this prompt."
+        assert_includes offered(request), "todo"
+        assert_empty todo_rules(request)
+      end
+    end
+    assert_pairing_advice default
+  end
+
+  def calls_and_results(request)
+    blocks = request.json.fetch("messages").flat_map do |message|
+      Array(message["content"]).grep(Hash).map { |block| block.merge("role" => message["role"]) }
+    end
+    [blocks.select { |block| block["type"] == "tool_use" },
+     blocks.select { |block| block["type"] == "tool_result" }]
+  end
+
+  def todo_only_replies(request)
+    request.json.fetch("messages").count do |message|
+      names = Array(message["content"]).grep(Hash).filter_map { |block| block["name"] if block["type"] == "tool_use" }
+      message["role"] == "assistant" && !names.empty? && names.all?("todo")
+    end
+  end
+
+  def saved_states(home)
+    saved = records(home).reverse.find { |record| record["customType"] == "tlruby.todo" }
+    saved.fetch("data").fetch("items").map { |one| one.values_at("text", "status") }
+  end
+
+  def traced(replies)
+    in_home do |home, project|
+      File.write(File.join(project, "notes.txt"), "the parser reads one line\n")
+      print_run(replies, "-p", "work", home: home, project: project) do |out, err, status, server|
+        assert_equal 0, status, err
+        calls, results = calls_and_results(server.requests.last)
+        read = results.find { |result| result["tool_use_id"] == "toolu_read" }
+        return { out: out, requests: server.requests.size, calls: calls.map { |call| call["id"] },
+                 results: results.map { |result| result["tool_use_id"] }, read: read.values_at("content", "is_error"),
+                 states: saved_states(home), todo_only: todo_only_replies(server.requests.last),
+                 prefixes: server.requests.map { |request| JSON.generate(request.json.values_at("system", "tools")) }.uniq.size }
+      end
+    end
+  end
+
+  # allium:todo-request-efficiency
+  def test_paired_and_separate_todo_traces_preserve_results_and_count_transport_requests
+    finished = TWO.each_with_index.map { |one, index| one.merge(id: index + 1, status: "completed") }
+    start = ["toolu_start", "todo", { items: TWO }]
+    read = ["toolu_read", "read", { path: "notes.txt" }]
+    final = FakeLLM.reply(FakeLLM.tool_events(["toolu_final", "todo", { items: finished }]))
+    split = traced([FakeLLM.reply(FakeLLM.tool_events(start)), FakeLLM.reply(FakeLLM.tool_events(read)),
+                    final, says("done")])
+    paired = traced([FakeLLM.reply(FakeLLM.tool_events(start, read)), final, says("done")])
+
+    assert_equal [4, 3], [split[:requests], paired[:requests]]
+    assert_equal [2, 1], [split[:todo_only], paired[:todo_only]]
+    [split, paired].each do |trace|
+      assert_equal %w[toolu_start toolu_read toolu_final], trace[:calls]
+      assert_equal %w[toolu_start toolu_read toolu_final], trace[:results]
+      assert_equal 1, trace[:prefixes]
+      assert_equal TWO.map { |one| [one[:text], "completed"] }, trace[:states]
+    end
+    assert_includes JSON.generate(split[:read]), "the parser reads one line"
+    assert_equal split[:read], paired[:read]
+    assert_equal ["done\n", "done\n"], [split[:out], paired[:out]]
+  end
+
+  # allium:todo-request-efficiency
+  def test_a_failed_companion_result_is_not_hidden_by_a_todo_update
+    paired = FakeLLM.reply(FakeLLM.tool_events(["toolu_start", "todo", { items: TWO }],
+                                               ["toolu_read", "read", { path: "missing.txt" }]))
+    in_home do |home, project|
+      print_run([paired, says("Which file should I read?")], "-p", "work",
+                home: home, project: project) do |_out, err, status, server|
+        assert_equal [2, 0], [server.requests.size, status], err
+        _, results = calls_and_results(server.requests.last)
+        assert_equal %w[toolu_start toolu_read], results.map { |result| result["tool_use_id"] }
+        assert_equal [false, true], results.map { |result| result["is_error"] == true }
+        assert_includes JSON.generate(results.last["content"]), "missing.txt"
+        assert_equal TWO.map { |one| one.values_at(:text, :status) }, saved_states(home)
+      end
+    end
+  end
+
+  # allium:todo-request-efficiency
+  def test_a_pause_question_or_refusal_does_not_trigger_an_extra_todo_turn
+    paused = FakeLLM.reply(FakeLLM.tool_events(["toolu_1", "todo", { items: TWO, paused: "the user said to wait" }]))
+    asked = []
+    { paused => "Waiting.", writes(TWO) => "Which parser do you mean?" }.each do |listed, said|
+      in_home do |home, project|
+        print_run([listed, says(said), says("never")], "-p", "work",
+                  home: home, project: project) do |_out, err, _status, server|
+          asked << server.requests.first
+          assert_equal 2, server.requests.size, err
+        end
+      end
+    end
+
+    board = TLRuby::Todo::Board.new
+    board.attach(TLRuby::Session::Store.memory(cwd: Dir.pwd))
+    guard = TLRuby::Agent::TodoGuard.new(board)
+    guard.prompted
+    board.write(TWO.map { |one| one.transform_keys(&:to_s) })
+    stopped = TLRuby::LLM::AssistantMessage.new(model: "claude-opus-5-5", stop_reason: "stop",
+                                                content: [TLRuby::LLM::Text.new("I will leave it.")])
+    assert_equal :continue, guard.after(stopped).verdict.kind, "open items alone are pushed"
+
+    guard.prompted
+    board.write([{ "text" => "remove the folder", "status" => "in_progress" }])
+    guard.observe([TLRuby::Agent::Turn::Call.new(name: "bash", arguments: { "command" => "rm -r x" },
+                                                 output: "Not run: the user did not approve it.", error: true)])
+    assert_nil guard.after(stopped).message, "the user said no to a call"
+    asked.each { |request| assert_pairing_advice request }
   end
 end

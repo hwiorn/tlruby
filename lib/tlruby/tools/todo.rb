@@ -47,7 +47,11 @@ module TLRuby
       # For the system prompt, where the other tools have theirs.
       SNIPPET = "Keep a to-do list for work of three or more steps"
       GUIDELINES = [
-        "Use todo for work of three or more steps, not for small requests"
+        "Use todo for work of three or more steps, not for small requests",
+        "Send the first todo list and each todo progress update in the same reply as your next independent, " \
+        "permitted call, if there is one",
+        "Mark a todo item completed only after the results it depends on are back; the final todo update may go alone",
+        "Never pair a todo update with work past a user's pause, question or refusal: stop, then answer or wait"
       ].freeze
 
       # Names that models trained on other agents send.
