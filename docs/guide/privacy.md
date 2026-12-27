@@ -32,6 +32,25 @@ The sandbox only limits writing to files, and it is not a guarantee of safety:
 - A hard link in the project folder to a file outside it can be written through.
 - It does not cover plugins or your own `!` commands.
 
+## Project code and servers
+
+Read project plugins, command hooks and MCP server definitions before saying
+yes. Ruby code runs inside tlruby. Hooks and local MCP servers can start
+programs with your rights, outside the model's command sandbox. Remote
+servers receive the arguments of tools you call. Only install or approve
+code you trust.
+
+Trusting a folder's skills and templates does not grant execution. The
+project's `.tlruby/plugins/` and `.tlruby/mods/`, its command hooks and its
+`.tlruby/mcp.json` definitions need execution consent. A decision is tied to
+the profile, project and approved inputs. A change can prompt again. Saying
+yes to a server does not grant every call to it. Without a way to ask, a new
+project grant is not made.
+
+`--no-mods` skips file plugins; `--no-mcp` skips server connections. The
+`disableAllHooks` setting stops external hooks. To remove a saved login,
+use `tlruby mcp logout` with the server name. See [Using tlruby](usage.md#mcp-servers).
+
 ## The judge
 
 With `"judgeModel": "provider/model"` in your `settings.json`, that model is

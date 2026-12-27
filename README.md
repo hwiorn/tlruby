@@ -12,6 +12,8 @@ model reads your files, runs commands and changes code.
 - Works with Anthropic, OpenAI, or a server that speaks one of their APIs.
 - Saves every conversation. You can reopen it or branch from an earlier point.
 - Follows `AGENTS.md` and `CLAUDE.md`, and takes skills and prompt templates.
+- Runs approved commands in the background and schedules one-shot reminders.
+- Loads Ruby plugins and connects to MCP servers you choose.
 - Also answers once with `-p`, or serves an editor over ACP.
 
 ## When tlruby asks
@@ -78,12 +80,9 @@ shows the keys. For OpenAI, OpenRouter and other ways to give a key, see
 - Start: [Install](docs/guide/install.md), [First start](docs/guide/first-start.md), [Using tlruby](docs/guide/usage.md)
 - Screen: [The full screen](docs/guide/screen.md), [Keys](docs/guide/keys.md), [Themes](docs/guide/themes.md)
 - Setup: [Settings](docs/guide/settings.md), [Models and API keys](docs/guide/models.md), [Profiles and import](docs/guide/profiles.md)
+- Extending tlruby: [Ruby plugins and hooks](docs/guide/usage.md#ruby-plugins-and-hooks), [MCP servers](docs/guide/usage.md#mcp-servers)
 - Work: [Sessions](docs/guide/sessions.md), [Instructions and skills](docs/guide/instructions-and-skills.md), [Editors](docs/guide/editor-integration.md)
 - Help: [Privacy and security](docs/guide/privacy.md), [Troubleshooting](docs/guide/troubleshooting.md), [Windows](docs/guide/windows.md)
-
-## What comes later
-
-Planned and not there yet: plugins written in Ruby, MCP and subagents.
 
 ## Licence and credits
 

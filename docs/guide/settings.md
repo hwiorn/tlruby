@@ -14,6 +14,9 @@ another [profile](profiles.md).
 | Keys of the keyboard | `<profile>/keybindings.json` |
 | Trusted projects | `<profile>/trust.json` |
 | Calls you answered "Always" to | `<profile>/permissions.json` |
+| Project execution decisions | `<profile>/executable-trust.json` |
+| MCP server definitions | `<profile>/mcp.json` and the project's `.tlruby/mcp.json` |
+| Saved MCP logins | `<profile>/mcp-auth.json` |
 
 A project's settings win over yours, within limits. `--no-approve` leaves the
 project's settings out.
@@ -39,6 +42,10 @@ It cannot add `bash`, `edit` or `write` to the tools when you left them out. It
 can only lower your limits and retries. The table says which settings it can
 set. A project's `models.json` and `auth.json` are not read.
 
+Project code is separate. A project cannot add hooks through the settings
+merge. Its hook declarations are read separately for an explicit
+[execution decision](privacy.md#project-code-and-servers).
+
 ## Every setting
 
 A dot means a key inside an object: `retry.enabled` is
@@ -49,7 +56,7 @@ A dot means a key inside an object: `retry.enabled` is
 | `defaultProvider` | `anthropic`, `openai` or a provider of `models.json` | `anthropic` | yes |
 | `defaultModel` | A model id | the provider's | yes |
 | `defaultThinkingLevel` | `off`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max` | `medium` for a model known to think, on the provider's own server | yes |
-| `defaultTools` | A list of tool names | `read, bash, edit, write, todo, ask` | yes, within the limit above |
+| `defaultTools` | A list of tool names | `read, bash, edit, write, todo, ask, timer` | yes, within the limit above |
 | `judgeModel` | `provider/model` that judges actions the rules do not clear | none: nothing is judged, you are asked | no |
 | `sandbox` | Confine the commands of the model to the project folder | `true` | no |
 | `background` | Let sandboxed model commands run in the background | `true` | no |
@@ -60,7 +67,9 @@ A dot means a key inside an object: `retry.enabled` is
 | `theme` | `system`, `light`, `dark` | `system` | no |
 | `terminal.showTerminalTitle` | `true` or `false` | `true` | yes |
 | `terminal.showTerminalProgress` | `true` or `false` | `true` | yes |
-| `disableAllHooks` | Turns off hooks of plugins | `false` | no |
+| `plugins` | [Ruby plugin](usage.md#ruby-plugins-and-hooks) files, relative to your profile or absolute | none | no |
+| `hooks` | Command groups by event, such as `PreToolUse` | none | no |
+| `disableAllHooks` | Turns off external hooks, not the built-in checks | `false` | no |
 | `contextFiles.names` | File names of instructions | see [Instructions](instructions-and-skills.md) | yes, in its own folders |
 | `contextFiles.fallbacks` | Names used where a folder has none of those | see [Instructions](instructions-and-skills.md) | yes, in its own folders |
 | `contextFiles.global` | Any of `claude`, `codex`, `gemini` | none | no |
@@ -73,7 +82,7 @@ A dot means a key inside an object: `retry.enabled` is
 | `statusArea.enabled` | The rows below the input box | `true` | yes |
 | `statusArea.items` | Any of `profile`, `model`, `branch`, `context`, `cost`, `limits`, `cache` | all | yes |
 | `statusArea.look` | `gem` or `words` | by what the terminal can show | yes |
-| `skills` | A list of skill files and folders | none | yes, if trusted |
+| `skills` | A list of skill files, folders and [selectors](instructions-and-skills.md#skills) | none | yes, if trusted |
 | `claudeSkills` | Also offer the skills of Claude Code in your home | `false` | no |
 | `skillOverrides` | Per skill: `on`, `name-only`, `user-invocable-only`, `off` | `on` | only to restrict |
 | `retry.enabled` | Try a failed request again | `true` | only to turn off |

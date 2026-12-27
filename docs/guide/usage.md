@@ -84,7 +84,8 @@ second Enter sends it. A value you typed in full is sent by the first Enter.
 | `/todo [text]` | Add a to-do item, or edit the list |
 | `/tasks` | Inspect running and finished commands and timers, or stop one |
 | `/skills` | Show your skills, switch or delete them |
-| `/hooks` | Show the hooks of plugins |
+| `/hooks` | Inspect registered hooks |
+| `/mcp` | Inspect servers, connections and tools. See [MCP servers](#mcp-servers) |
 | `/usage` | Tokens, cost and the room left in the context |
 | `/status` | Version, profile, model, key source, session, files in use and clashes of names |
 | `/copy` | Copy the last answer |
@@ -233,14 +234,73 @@ do so after you stop it, at a limit, when the reply asks you something, or while
 the list is paused. It gives up when nothing moves. The `todo.continue` setting
 turns this off. The list is kept in the session.
 
-## Hooks: /hooks
+## Ruby plugins and hooks
 
-A hook is code of a plugin that runs when something happens, such as before a
-tool call. `/hooks` shows the hooks by event and where each comes from. Choose a
-hook to see it in a [window](screen.md#windows). tlruby's
-own built-in parts set some, marked as built-in. You cannot load hooks of your
-own yet, so a normal install shows no others. The `disableAllHooks` setting
-turns off the hooks that are not built in.
+A Ruby plugin can add tools, commands and hooks. Put a trusted file in
+`plugins/` under your profile, or use `mods/<name>/mod.rb` there. The default
+profile also looks in `~/.tlruby/plugins/`. For a file elsewhere, list its
+path in the `plugins` setting. Use `--no-mods` to skip file plugins.
+
+A hook runs at an event. `/hooks` shows hooks by event and where each comes
+from. Select one to inspect it. Built-in checks stay on when you set
+`disableAllHooks` to `true`. That switch is not a sandbox for plugin code.
+
+You can also run a command at `SessionStart`, `PreToolUse` or `Stop`. For
+example, in your profile's `settings.json`:
+
+```json
+{
+  "hooks": {
+    "PreToolUse": [{
+      "matcher": "bash",
+      "hooks": [{"type": "command", "command": "/opt/checks/check-bash", "timeout": 5}]
+    }]
+  }
+}
+```
+
+Use the path of a program you trust. It reads one JSON event on standard
+input. For `PreToolUse` it writes only a verdict, for example:
+
+```json
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"ask","permissionDecisionReason":"Check the destination."}}
+```
+
+The decisions are `allow`, `ask` and `deny`. A hook cannot grant permission in
+place of the user. The timeout is in seconds, 10 by default. Review
+[project code](privacy.md#project-code-and-servers) before enabling it.
+
+## MCP servers
+
+A Model Context Protocol (MCP) server supplies tools. Add only servers you
+trust. These examples show two alternatives, a local program and an HTTP
+endpoint. Replace the example paths and addresses with yours.
+
+```sh
+tlruby mcp add local -- /opt/tools/server
+tlruby mcp add docs --url https://tools.example.org/mcp
+tlruby mcp list
+tlruby mcp login docs
+tlruby mcp logout docs
+tlruby mcp remove docs
+```
+
+The commands use your profile's `mcp.json`. To select another existing
+profile, use `tlruby mcp --profile work list`. Listing the definitions does
+not start them. For a server that needs a login, use the browser it opens.
+Log out to forget the local login.
+
+In a session use `/mcp` to inspect connections and tools, enable or disable a
+server, reconnect or manage a login. `/mcp reconnect local` retries a named
+server. Tool names include the server: for example, `mcp__local__lookup`.
+A changed set of tools takes effect at the next user message, not halfway
+through the current answer. Use `--no-mcp` to skip all MCP connections.
+
+Project definitions belong in `.tlruby/mcp.json`. As in your profile, the
+top-level `mcpServers` object maps each server name to a definition with a
+`command` and optional `args` and `env`, or a `url`. A project's permission to
+start a server is [separate](privacy.md#project-code-and-servers) from
+permission to use its tools.
 
 ## All options
 
@@ -278,6 +338,9 @@ turns off the hooks that are not built in.
 | `--offline` | Do nothing on the network besides asking the model |
 | `--verbose` | Say which model, key source and instruction files are used |
 | `--use-theme <name>` | `system`, `light` or `dark`, for this run |
+| `--no-mods` | Skip Ruby file plugins |
+| `--no-mcp` | Do not start or connect to MCP servers |
+| `--tui-mode regular` | Use the terminal's own scrollback. See [Regular terminal mode](screen.md#regular-terminal-mode) |
 | `--no-banner` | No banner on a new conversation; for a program that starts tlruby. [The start picture](screen.md#the-start-picture) |
 | `--acp` | Serve an editor over the Agent Client Protocol |
 | `-h`, `--help` | Show the help |
@@ -288,5 +351,5 @@ turns off the hooks that are not built in.
 
 An option that tlruby does not have is an error that names it. `--mode rpc` is
 an error too: to connect an editor or another client, use `--acp`. `-ne`,
-`--no-extensions`, `--no-themes` and `--no-mcp` are accepted and do nothing:
+`--no-extensions` and `--no-themes` are accepted and do nothing:
 there is nothing for them to turn off.

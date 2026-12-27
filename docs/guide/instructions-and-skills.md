@@ -131,7 +131,7 @@ is then the first of these:
 6. a skill that comes with tlruby.
 
 For example, if plugins `alpha` and `beta` both register `deploy`, the first one
-loaded gets `/deploy` unless a higher entry has it. `/alpha:deploy` and
+loaded gets the short name unless a higher entry has it. `/alpha:deploy` and
 `/beta:deploy` always call their respective owners. Removing one gives its
 short name back to the next eligible command. The editor's ACP command list
 uses the same priority. A plugin command runs locally, not as a model prompt.

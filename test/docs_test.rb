@@ -3,6 +3,7 @@
 require "test_helper"
 require "support/fake_host"
 require "tlruby/cli/args"
+require "tlruby/cli/mcp_command"
 require "tlruby/config"
 require "tlruby/tui/builtin_commands"
 require "tlruby/tui/keybindings"
@@ -13,8 +14,6 @@ require "tlruby/tui/todo_command"
 class DocsTest < Minitest::Test
   ROOT = File.dirname(__dir__)
   PAGES = ["README.md", *Dir["docs/guide/*.md", base: ROOT].sort].freeze
-  # Named only where the README says what comes later.
-  LATER_COMMANDS = %w[mcp].freeze
 
   # The part of the screen /todo works with.
   class TodoHost
@@ -58,7 +57,9 @@ class DocsTest < Minitest::Test
     named = all.scan(/(?<![\w-])--[a-z][a-z-]+/).uniq
     # IGNORED are accepted and do nothing, LATER are refused by name.
     args = TLRuby::CLI::Args
-    known = help_options + args::IGNORED + args::LATER + args::LATER_WITH_VALUE
+    management = TLRuby::CLI::McpCommand::USAGE.scan(/--[a-z][a-z-]+/).uniq
+    assert_empty management - named, "missing options of tlruby mcp"
+    known = help_options + args::IGNORED + args::LATER + args::LATER_WITH_VALUE + management
 
     assert_empty named - known, "options the pages name that tlruby does not take"
   end
@@ -76,7 +77,7 @@ class DocsTest < Minitest::Test
     named = all.scan(%r{`/([a-z]+)(?=[` ])}).flatten.uniq
 
     assert_empty commands - named, "commands no page names"
-    assert_empty named - commands - LATER_COMMANDS, "commands the pages name that there are not"
+    assert_empty named - commands, "commands the pages name that there are not"
   end
 
   # The settings tlruby reads, a nested one with a dot, taken from the code.
@@ -216,6 +217,20 @@ class DocsTest < Minitest::Test
     assert_includes usage, "Esc answers \"No\""
     assert_includes usage, "`!` commands are yours: tlruby does not ask about them"
     assert_includes page("docs/guide/settings.md"), "| `<profile>/permissions.json` |"
+  end
+
+  def test_the_guide_explains_when_project_code_runs_and_how_to_disconnect_it
+    guide = page("docs/guide/usage.md").split.join(" ")
+    privacy = page("docs/guide/privacy.md").split.join(" ")
+    refute_match(/You cannot load hooks|--no-mcp.?.? are accepted and do nothing/, guide)
+    refute_match(/Planned and not there yet:.*(?:plugins|MCP)/, page("README.md"))
+    %w[add list remove login logout].each { |verb| assert_includes guide, "tlruby mcp #{verb}" }
+    %w[mcp.json mcp-auth.json executable-trust.json].each do |file|
+      assert_includes page("docs/guide/settings.md"), "<profile>/#{file}"
+    end
+    assert_includes guide, "/mcp reconnect"
+    assert_includes privacy, "project plugins"
+    assert_includes privacy, "MCP servers"
   end
 
   def test_the_privacy_page_says_what_the_sandbox_does_not_prevent
