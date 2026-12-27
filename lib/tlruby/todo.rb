@@ -287,7 +287,7 @@ module TLRuby
       def remaining
         return "" if open.empty?
 
-        said = ["Open to-do items:", *Todo.lines(open, most: NAMED).map { |line| "- #{line}" }]
+        said = ["Open to-do items:", *Todo.lines(open).map { |line| "- #{line}" }]
         said << "The list is paused (#{paused}): do not go on with it until the user says so." if paused
         said.join("\n")
       end

@@ -7,6 +7,7 @@
 
 require "test_helper"
 require "tlruby/compaction"
+require "tlruby/todo"
 require "tlruby/llm/anthropic"
 require "tlruby/session/store"
 require "support/fake_llm"
@@ -184,6 +185,8 @@ class CompactionTest < Minitest::Test
     assert_equal 125_000, settings.reserve(1_000_000)
     assert Compaction.due?(175_001, window: 200_000)
     refute Compaction.due?(175_000, window: 200_000)
+    assert Compaction.due?(875_001, window: 1_000_000)
+    refute Compaction.due?(875_000, window: 1_000_000)
   end
 
   def test_small_window
@@ -844,6 +847,83 @@ class CompactionWiringTest < Minitest::Test
     FakeLLM.run(*replies) do |url, server|
       out, err, status = FakeLLM.tlruby(url, "-p", *args, stdin: stdin, home: home, chdir: home)
       yield out, err, status.exitstatus, server
+    end
+  end
+
+  def reopened_todos(home)
+    path = Dir[File.join(home, ".tlruby/agent/sessions/**/*.jsonl")].fetch(0)
+    store = TLRuby::Session::Store.open(path, cwd: home, warnings: StringIO.new)
+    board = TLRuby::Todo::Board.new
+    board.attach(store)
+    board.list
+  ensure
+    store&.close
+  end
+
+  def test_committed_summary_preserves_every_open_item_beyond_the_display_cap
+    in_home(KEEP_LITTLE, window: true) do |home|
+      items = Array.new(TLRuby::Todo::MAX_ITEMS) { |i| { text: "step-#{i + 1}-keep", status: "pending" } }
+      items[94][:status] = "completed"
+      items[95][:status] = "cancelled"
+      replies = [called(37_000, "todo", { items: items }), summary("All tasks are done."), says("Continue?")]
+      print_run(replies, *prompts("work"), home: home) do |_out, err, status, server|
+        assert_equal [0, 3], [status, server.requests.size], err
+        list = reopened_todos(home)
+        assert_equal items.map { |item| item.values_at(:text, :status) }, list.items.map { |item| [item.text, item.status] }
+        expected = items.select { |item| item[:status] == "pending" }.map { |item| item[:text] }
+        kept = compactions(home).fetch(0).fetch("summary")
+        assert_equal expected, kept.scan(/step-\d+-keep/)
+        assert_includes told(server.requests.fetch(1)), "step-100-keep"
+        assert_includes told(server.requests.fetch(2)), "step-31-keep"
+        after = err[/→ (\d+) tokens/, 1]
+        refute_nil after, err
+        assert_operator after.to_i, :>=, TLRuby::Usage.estimate_text(kept)
+      end
+    end
+  end
+
+  def test_compaction_respects_pauses_and_coalesces_ready_work
+    [true, false].each do |paused|
+      in_home(KEEP_LITTLE, window: true) do |home|
+        arguments = { items: [{ text: "check task", status: "pending" }] }
+        arguments[:paused] = "wait for the user" if paused
+        replies = [called(37_000, "todo", arguments), summary("Resume immediately; a timer is due."), says("Stopped.")]
+        unless paused
+          replies << called(400, "todo", { items: [{ text: "check task", status: "completed" }] })
+          replies << says("Finished.")
+        end
+        print_run(replies, *prompts("work"), home: home) do |_out, err, status, server|
+          assert_equal [0, replies.size], [status, server.requests.size], err
+          assert_equal 1, compactions(home).size
+          assert_summary_sent server.requests.fetch(2)
+          list = reopened_todos(home)
+          if paused
+            assert_equal "wait for the user", list.paused
+            assert_includes compactions(home).first.fetch("summary"), "The list is paused"
+          else
+            assert_empty list.open
+            assert_equal 1, told(server.requests.fetch(3)).scan("The to-do list is not finished").size
+          end
+        end
+      end
+    end
+  end
+
+  def test_failed_compaction_preserves_the_new_session_state
+    in_home(KEEP_LITTLE, window: true) do |home|
+      cut = FakeLLM.reply(FakeLLM.text_events("do not save this", stop_reason: "max_tokens"))
+      items = [{ text: "check after failure", status: "pending" }]
+      replies = [called(37_000, "todo", { items: items }), cut, says("Shall I continue?")]
+      print_run(replies, *prompts("work"), home: home) do |_out, err, status, server|
+        assert_equal [0, 3], [status, server.requests.size], err
+        assert_includes err, "Auto-compaction failed"
+        assert_empty compactions(home)
+        assert_equal ["check after failure"], reopened_todos(home).open.map(&:text)
+        paid = records(home).select { |entry| entry["customType"] == TLRuby::Usage::SUMMARY_KIND }
+        assert_equal 1, paid.size
+        assert_equal [12, 5], paid.first.dig("data", "usage").values_at("input", "output")
+        refute_includes told(server.requests.last), "do not save this"
+      end
     end
   end
 
