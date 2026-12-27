@@ -178,6 +178,8 @@ module TLRuby
           @plugins.each { |plugin| kernel.load(plugin) }
           kernel.registry.pi.fire("session_start") { { reason: "startup" } }
           resources = resources_of(config, choice)
+          pipeline = kernel.service("tools") #: Tools::Pipeline
+          pipeline.resources = resources
           setup = setup(choice, session, kernel, connection, chosen, custom, append, images)
           limits = @limits || config.limits
           retries = @retries || config.retry

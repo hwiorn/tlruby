@@ -473,6 +473,7 @@ module TLRuby
         @first = @messages.size
         @sent = nil
         @summarized = true
+        @pipeline.forget_notes
         @guard.summarized
       end
 
@@ -952,7 +953,15 @@ module TLRuby
         calls.each_with_index.map do |call, index|
           result = results.fetch(index)
           said = [@notes.advice(call, result, @messages), (warning if index == calls.size - 1)].compact
-          add(result_message(call, result, said), emit) #: LLM::ToolResultMessage
+          child = @pipeline.child_notes(result)
+          said << child if child
+          delivered = add(result_message(call, result, said), emit) #: LLM::ToolResultMessage
+          page = result.page
+          block = delivered.content.first
+          if page && !delivered.is_error && block.is_a?(LLM::Text) && Digest::SHA256.hexdigest(block.text) == page.text
+            @pipeline.history&.record(page)
+          end
+          delivered
         end
       end
 

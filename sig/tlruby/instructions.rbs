@@ -91,6 +91,8 @@ module TLRuby
       def self.clean: (String text) -> String
       def self.head: (String text, Integer bytes) -> String
 
+      @child_root: String?
+      def descendants: (String, String, Hash[String, String]) -> String?
       @notices: Array[String]
       @settings: Settings
       @left: Integer

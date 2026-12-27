@@ -54,6 +54,7 @@ module TLRuby
       def description: () -> String
       def parameters: () -> Hash[String, LLM::json]
       def changed_path: (Hash[String, LLM::json] arguments) -> nil
+      attr_writer history: FileHistory?
       def execute: (Hash[String, LLM::json] arguments, signal: _Signal?) ?{ (Result partial) -> void } -> Result
 
       def self.image_type: (String head) -> String?
@@ -65,7 +66,7 @@ module TLRuby
       def read: (String path, Integer? offset, Integer? limit, _Signal? signal) -> Result
       def image: (String path, String spelling, String type, _Signal? signal) -> Result
       def page: (String path, String spelling, Integer? offset, Integer? limit, _Signal? signal) -> Result
-      def scan: (String path, Lines lines, _Signal? signal) -> void
+      def scan: (String path, Lines lines, _Signal? signal) -> FileHistory::Revision?
       def note: (String spelling, Integer start, Integer? limit, Lines lines, Truncate::Truncation cut) -> String
     end
   end

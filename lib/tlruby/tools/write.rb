@@ -45,6 +45,9 @@ module TLRuby
 
       def name = "write"
 
+      # @dynamic history=
+      attr_writer :history
+
       def description = DESCRIPTION
 
       def parameters = PARAMETERS
@@ -55,7 +58,9 @@ module TLRuby
         path = arguments["path"].to_s
         content = arguments["content"].to_s
         change = Files.apart { put(path, Path.resolve(path, @cwd), content, signal) }
-        Result.text("Successfully wrote to #{path}", details: { bytesWritten: content.bytesize, **change })
+        result = Result.text("Successfully wrote to #{path}", details: { bytesWritten: content.bytesize, **change })
+        result.touched = Path.resolve(path, @cwd)
+        result
       end
 
       private
@@ -69,9 +74,12 @@ module TLRuby
         check(signal)
         make_folder(File.dirname(file))
         check(signal)
+        history = @history
+        guard = history.writing(file, FileHistory.current(file)) if history
         change = change_to(path, file, content)
         check(signal)
-        Files.write(file, content)
+        Files.write(file, content, guard)
+        history&.wrote(file, content)
         check(signal)
         change
       end

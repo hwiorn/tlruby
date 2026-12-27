@@ -6,6 +6,7 @@
 # Copyright (c) 2026 Earendil Inc. See NOTICE.
 
 require "async"
+require_relative "file_history"
 require "json"
 require_relative "../on_demand"
 require_relative "../llm/message"
@@ -15,6 +16,10 @@ require_relative "file_queue"
 module TLRuby
   module Tools
     class Result
+      # @dynamic page, page=
+      attr_accessor :page
+      # @dynamic touched, touched=
+      attr_accessor :touched
       # @dynamic content, details, is_error
       attr_reader :content, :details, :is_error
 
@@ -246,6 +251,31 @@ module TLRuby
         @events = events
         @files = FileQueue.new
         @policy = policy
+      end
+
+      # @dynamic history
+      attr_reader :history
+
+      # @dynamic resources=
+      attr_writer :resources
+
+      def child_notes(result)
+        path = result.touched
+        @resources&.child_notes(path, @shown) if path && !result.is_error
+      end
+
+      def forget_notes
+        @shown&.clear
+      end
+
+      def start_files
+        @shown = {} #: Hash[String, String]
+        history = @history = FileHistory.new
+        tools.each do |tool|
+          case tool
+          when Read, Write, Edit then tool.history = history
+          end
+        end
       end
 
       def tools = @registry.tools

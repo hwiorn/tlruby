@@ -22,6 +22,7 @@ module TLRuby
       def parameters: () -> Hash[String, LLM::json]
       def prepare_arguments: (Hash[String, LLM::json] arguments) -> Hash[String, LLM::json]
       def changed_path: (Hash[String, LLM::json] arguments) -> String
+      attr_writer history: FileHistory?
       def execute: (Hash[String, LLM::json] arguments, signal: _Signal?) ?{ (Result partial) -> void } -> Result
 
       private

@@ -22,6 +22,7 @@ module TLRuby
 
       def initialize: (Args args, config: Config, home: String, cwd: String, env: SkillSettings::_Env,
                        agent_dir: String?) -> void
+      def child_notes: (String, Hash[String, String]) -> String?
       def open: (screen: boolish) -> Array[String]
       def skills_off?: () -> bool
       def project?: (String path) -> bool

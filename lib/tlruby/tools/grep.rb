@@ -154,7 +154,9 @@ module TLRuby
                                   literal: literal, signal: signal)
           fallback.search(path, directory) { |file, number, text, match| matches.add(file, number, text, match) }
         end
-        matches.result
+        result = matches.result
+        result.touched = path
+        result
       end
 
       def ripgrep(rg, path, directory, matches, signal, pattern:, glob:, context:, ignore_case:, literal:)

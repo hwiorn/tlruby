@@ -189,6 +189,41 @@ module TLRuby
         end
       end
 
+      # Read only below the trusted working directory. Count imported files in
+      # the digest of the instruction that brought them into this conversation.
+      def descendants(cwd, path, shown)
+        root = File.realpath(cwd)
+        folder = File.realpath(path)
+        folder = File.dirname(folder) unless File.directory?(folder)
+        return unless within?(folder, root) && folder != root
+
+        @child_root = root
+        folders = [] #: Array[String]
+        until folder == root
+          folders << folder
+          folder = File.dirname(folder)
+        end
+        entries = folders.reverse.flat_map { |dir| folder_files(dir, root, nil) }.uniq(&:real)
+        @seen = entries.to_h { |entry| [entry.real, true] }
+        entries.each { |entry| follow(entry) }
+        # Large imports must not crowd out small nested rules. Presentation
+        # still follows the order of folders and the import graph.
+        entries.flat_map { |entry| flat(entry) }.sort_by(&:size).each { |entry| charge(entry) }
+        files = [] #: Array[[String, String, String]]
+        entries.each do |entry|
+          group = flat(entry).filter_map do |item|
+            text = item.included
+            [item.path, text, item.shown] if text
+          end #: Array[[String, String, String]]
+          digest = Digest::SHA256.hexdigest(JSON.generate(group))
+          next if shown[entry.real] == digest
+
+          shown[entry.real] = digest
+          files.concat(group)
+        end
+        section(files)
+      end
+
       def section(files)
         return if files.empty?
 
@@ -295,6 +330,9 @@ module TLRuby
       # that is not a regular file.
       def load(path, bound:, inside: bound, own: false, from: nil, depth: 0)
         opened(path) do |file, target|
+          root = @child_root
+          next refuse(path, from, "leads outside #{root}") if root && !within?(target, root)
+
           named = Settings::NAMES.include?(File.basename(target))
           outside = !within?(target, inside)
           # Only a link that lies in the folder may lead out of it.
@@ -413,7 +451,7 @@ module TLRuby
         while (from = queue.shift)
           targets(from).each do |path|
             child = import(path, from) or next
-            charge(child)
+            charge(child) unless @child_root
             from.children << child
             queue << child
           end

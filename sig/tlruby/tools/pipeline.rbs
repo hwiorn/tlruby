@@ -3,6 +3,8 @@ module TLRuby
     # What a tool answers with. +details+ is for the screen and the session,
     # not for the model, and each tool gives it its own shape.
     class Result
+      attr_accessor page: FileHistory::Page?
+      attr_accessor touched: String?
       attr_reader content: Array[LLM::input]
       attr_reader details: Hash[Symbol, untyped] # untyped: each tool has its own details
       attr_reader is_error: bool
@@ -121,6 +123,12 @@ module TLRuby
       @reporter: Reporter?
       @events: PiHooks
       @files: FileQueue
+      @shown: Hash[String, String]
+      attr_reader history: FileHistory?
+      attr_writer resources: CLI::Resources
+      def start_files: () -> void
+      def child_notes: (Result) -> String?
+      def forget_notes: () -> void
 
       def initialize: (_Registry registry, ?asker: _Asker?, ?reporter: Reporter?, ?events: PiHooks, ?policy: Policy?) -> void
       attr_reader policy: Policy?

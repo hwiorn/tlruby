@@ -144,6 +144,9 @@ module TLRuby
 
       def name = "read"
 
+      # @dynamic history=
+      attr_writer :history
+
       def description = DESCRIPTION
 
       def parameters = PARAMETERS
@@ -230,20 +233,28 @@ module TLRuby
         start = offset && offset > 1 ? offset - 1 : 0
         limit = 0 if limit && limit.negative?
         lines = Lines.new(start, limit && start + limit)
-        scan(path, lines, signal)
+        revision = scan(path, lines, signal)
         raise "Offset #{offset} is beyond end of file (#{lines.index} lines total)" if start >= lines.index
 
         total = lines.bytes.zero? ? 0 : lines.count - (lines.last_empty ? 1 : 0)
         cut = Truncate.head(lines.kept.join("\n"), total_lines: total, total_bytes: lines.bytes)
         details = {} #: Hash[Symbol, untyped] # untyped: see Result#details
         details[:truncation] = cut.to_h if cut.truncated
-        Result.text(note(spelling, start, limit, lines, cut), details: details)
+        text = note(spelling, start, limit, lines, cut)
+        result = Result.text(text, details: details)
+        result.touched = path
+        if revision && !cut.first_line_exceeds_limit && lines.count.positive?
+          last = start + (cut.truncated ? cut.output_lines : lines.count)
+          result.page = FileHistory::Page.new(path, revision, start, last, lines.index, Digest::SHA256.hexdigest(text))
+        end
+        result
       end
 
       # Reads a regular file up to its size when opened, so a growing one ends.
       # A file that reports no size is read to its end.
       def scan(path, lines, signal)
         File.open(path, "rb") do |file|
+          digest = Digest::SHA256.new if @history && file.stat.file?
           left = file.stat.file? && file.size.positive? ? file.size : nil
           loop do
             raise "Operation aborted" if signal&.aborted?
@@ -251,13 +262,15 @@ module TLRuby
             chunk = file.read(left ? [left, CHUNK_BYTES].min : CHUNK_BYTES)
             break if chunk.nil? || chunk.empty?
 
+            digest&.update(chunk)
             lines.feed(chunk)
             left -= chunk.bytesize if left
             # Lets the event loop's thread run between chunks.
             Thread.pass
           end
+          lines.finish
+          FileHistory.revision(file, digest.hexdigest) if digest
         end
-        lines.finish
       end
 
       # The text the model sees, with how to go on when the file has more.

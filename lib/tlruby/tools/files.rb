@@ -70,7 +70,7 @@ module TLRuby
       #
       # Not kept by a rename: extended attributes and access control lists.
       # Ruby's standard library cannot tell whether a file has any.
-      def self.write(path, content)
+      def self.write(path, content, guard = nil)
         operation = "open"
         begin
           target = File.realdirpath(path)
@@ -81,9 +81,10 @@ module TLRuby
 
           if stat && !stat.file?
             operation = "write"
+            guard&.call(nil)
             File.binwrite(target, content)
-          elsif !replace(target, content, stat) { operation = "write" }
-            overwrite(target, content) { operation = "write" }
+          elsif !replace(target, content, stat, guard) { operation = "write" }
+            overwrite(target, content, guard) { operation = "write" }
           end
         rescue SystemCallError => error
           raise failure(error, operation, path)
@@ -94,7 +95,7 @@ module TLRuby
       # nothing when that would not do: the file has other names, a new file
       # would have another owner or group, or its folder takes no new file.
       # +stat+ is nil for a file that is not there. Yields before writing.
-      def self.replace(target, content, stat)
+      def self.replace(target, content, stat, guard)
         return false if stat && stat.nlink > 1
 
         mode = stat && (stat.mode & 0o7777)
@@ -115,7 +116,12 @@ module TLRuby
           file.write(content)
           file.chmod(mode) if mode
           file.close
-          File.rename(copy, target)
+          guard&.call(nil)
+          if guard && !stat
+            File.link(copy, target)
+          else
+            File.rename(copy, target)
+          end
           true
         ensure
           file.close
@@ -133,11 +139,12 @@ module TLRuby
       # Not guaranteed, unlike with a rename: a killed process, a power loss or
       # an I/O error can leave old and new content mixed, and a copy-on-write
       # file system can run out of space while old content is written over.
-      def self.overwrite(target, content)
+      def self.overwrite(target, content, guard)
         File.open(target, File::WRONLY) do |file|
           file.binmode
           file.sync = true
           yield
+          guard&.call(file)
           Thread.handle_interrupt(Object => :never) { fill(file, content, file.size) }
         end
       end

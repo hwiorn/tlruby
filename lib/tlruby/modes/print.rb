@@ -54,6 +54,7 @@ module TLRuby
         history = session.resume
         session.start(provider: client.provider, model: model, thinking: setup.thinking, asked: setup.asked)
         pipeline = kernel.service("tools") #: Tools::Pipeline
+        pipeline.start_files
         compaction = setup.compaction
         todo = todo_guard(kernel, session, pipeline, setup.todo)
         agent = Agent::Loop.new(client: client, pipeline: pipeline, model: model, messages: history,

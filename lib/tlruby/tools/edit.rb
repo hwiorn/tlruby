@@ -61,6 +61,9 @@ module TLRuby
 
       def name = "edit"
 
+      # @dynamic history=
+      attr_writer :history
+
       def description = DESCRIPTION
 
       def parameters = PARAMETERS
@@ -122,20 +125,31 @@ module TLRuby
       def change(path, edits, signal)
         check(signal)
         shown, file = access(path)
+        history = @history
+        revision = FileHistory.current(file) if history
         content = read(file, shown)
+        raise FileHistory::REFUSED if revision && revision.digest != Digest::SHA256.hexdigest(content)
+        stale = history && revision && history.stale?(file, revision)
         check(signal)
         # The model does not write an invisible byte order mark in oldText.
         bom = content.start_with?(BOM) ? BOM : ""
         content = content.delete_prefix(BOM)
         normalized = EditDiff.normalize_to_lf(content)
+        if stale && edits.any? { |edit| !normalized.include?(EditDiff.normalize_to_lf(edit.fetch("oldText"))) }
+          raise FileHistory::REFUSED
+        end
         changed, replacements = EditDiff.apply(normalized, edits, shown)
         # Told before writing, so that nothing can fail after the write.
         details = EditDiff.describe(shown, normalized, changed)
         check(signal)
         changed = EditDiff.apply_to_original(content, replacements) unless content == normalized
-        Files.write(file, bom + changed)
+        Files.write(file, bom + changed, history&.confirm(file, revision))
+        history&.wrote(file, bom + changed) if history && revision && history.known?(file, revision)
         check(signal)
-        Result.text("Successfully replaced #{edits.size} block(s) in #{shown}.", details: details)
+        warning = stale ? " Warning: the file changed since it was read. Read it again before replacing it." : ""
+        result = Result.text("Successfully replaced #{edits.size} block(s) in #{shown}.#{warning}", details: details)
+        result.touched = file
+        result
       end
 
       # The spelling of +path+ that names a file this process may change, and

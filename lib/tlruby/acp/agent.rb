@@ -272,6 +272,8 @@ module TLRuby
         @system_prompt = prompt.text
         @compactor = TLRuby::Agent::Compactor.new(session: @store, settings: choice.compaction, reporter: @reporter,
                                                   events: @kernel.registry.pi)
+        pipeline.resources = @resources
+        pipeline.start_files
         @todo = keep_todo(choice.todo, pipeline)
         @thinking, asked = choice.thinking(link, chosen, used: @store.thinking, asked_before: @store.asked_thinking)
         @store.start(provider: @client.provider, model: @model, thinking: @thinking, asked: asked)

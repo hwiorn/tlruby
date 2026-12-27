@@ -1,0 +1,34 @@
+module TLRuby
+  module Tools
+    class FileHistory
+      REFUSED: String
+      class Revision < Data
+        attr_reader device: Integer
+        attr_reader inode: Integer
+        attr_reader digest: String
+        def self.new: (Integer, Integer, String) -> Revision
+      end
+      class Page < Data
+        attr_reader path: String
+        attr_reader revision: Revision
+        attr_reader first: Integer
+        attr_reader last: Integer
+        attr_reader total: Integer
+        attr_reader text: String
+        def self.new: (String, Revision, Integer, Integer, Integer, String) -> Page
+      end
+      type guard = ^(File?) -> void
+      @pages: Hash[String, Array[Page]]
+      @lock: Mutex
+      def initialize: () -> void
+      def self.revision: (File, String) -> Revision
+      def self.current: (String) -> Revision?
+      def record: (Page) -> void
+      def known?: (String, Revision) -> bool
+      def stale?: (String, Revision) -> bool
+      def writing: (String, Revision?) -> guard
+      def confirm: (String, Revision?) -> guard
+      def wrote: (String, String) -> void
+    end
+  end
+end

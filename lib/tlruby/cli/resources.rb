@@ -105,6 +105,17 @@ module TLRuby
         new
       end
 
+      def child_notes(path, shown)
+        return if @args.no_context_files? || !consent.first
+
+        notices = [] #: Array[String]
+        loader = SystemPrompt::Instructions.new(notices, @config.context_files)
+        notes = loader.descendants(@cwd, path, shown)
+        [notes, *notices].compact.join("\n").then { |text| text unless text.empty? }
+      rescue SystemCallError => error
+        "Warning: #{ResourceFiles.clean(error.message)}"
+      end
+
       private
 
       # Whether the project's skills and templates may be read again, and why
