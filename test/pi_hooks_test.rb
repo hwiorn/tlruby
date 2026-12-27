@@ -106,6 +106,18 @@ class PiHooksTest < Minitest::Test
     assert_equal ["hidden", "stop", "m"], [said(reply), reply.stop_reason, reply.model]
   end
 
+  def test_editing_a_task_fact_cannot_turn_it_into_a_user_submission
+    plugin("redact") do |context|
+      context.on("message_end") { |event| { message: event[:message].merge(content: "task details hidden") } }
+    end
+    fact = TLRuby::Note.about("Task #1: exit code 0")
+    edited = events.message_end(fact)
+    assert_instance_of TLRuby::Note, edited
+    assert_equal TLRuby::Note.wrap("task details hidden"), edited.content
+    assert_equal fact.timestamp, edited.timestamp
+    assert_equal "tlruby.note", edited.entry.fetch("customType")
+  end
+
   def test_a_replaced_tool_result_is_what_the_turn_end_shows
     ended = []
     plugin("redact") do |context|

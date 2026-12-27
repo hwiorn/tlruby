@@ -130,7 +130,10 @@ module TLRuby
 
     def user_submitted
       @timers&.submitted
+      return unless @blocked
+
       @blocked = false
+      changed # A blocked reactor was waiting without a deadline.
     end
 
     # The timer journal counts an unattended admission once for the batch,
