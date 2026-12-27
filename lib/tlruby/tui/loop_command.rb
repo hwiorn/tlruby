@@ -79,11 +79,18 @@ module TLRuby
 
       def self.state_path(host)
         session = host.session
-        id = session ? session.id : "default"
+        id = safe_id(session ? session.id : "default")
         path = session&.path
         return File.join(File.dirname(path), "#{id}.loop.json") if path
 
-        File.join(Dir.tmpdir, "tlruby-loop-#{id}.json")
+        dir = File.join(Dir.tmpdir, "tlruby-#{Process.uid}")
+        FileUtils.mkdir_p(dir, mode: 0o700)
+        File.join(dir, "loop-#{id}.json")
+      end
+
+      def self.safe_id(raw)
+        cleaned = raw.to_s.gsub(/[^A-Za-z0-9._-]/, "_").sub(/\A\.+/, "")
+        cleaned.empty? ? "default" : cleaned
       end
 
       def self.show_status(host)
@@ -127,7 +134,7 @@ module TLRuby
         File.write(path, JSON.generate(data))
       end
 
-      private_class_method :show_status, :stop_loop, :write_state
+      private_class_method :safe_id, :show_status, :stop_loop, :write_state
     end
   end
 end

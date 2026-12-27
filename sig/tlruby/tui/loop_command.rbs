@@ -12,6 +12,7 @@ module TLRuby
 
       private
 
+      def self.safe_id: (String raw) -> String
       def self.show_status: (_GoalHost host) -> void
       def self.stop_loop: (_GoalHost host) -> void
       def self.write_state: (String path, Hash[String, untyped] data) -> void # JSON state record

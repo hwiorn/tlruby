@@ -2,6 +2,7 @@
 
 require "fileutils"
 require "json"
+require "time"
 require "tmpdir"
 require_relative "../agent/goal"
 
@@ -25,11 +26,18 @@ module TLRuby
 
       def self.checkpoint_path(host)
         session = host.session
-        id = session ? session.id : "default"
+        id = safe_id(session ? session.id : "default")
         path = session&.path
         return File.join(File.dirname(path), "#{id}.goal.jsonl") if path
 
-        File.join(Dir.tmpdir, "tlruby-goal-#{id}.jsonl")
+        dir = File.join(Dir.tmpdir, "tlruby-#{Process.uid}")
+        FileUtils.mkdir_p(dir, mode: 0o700)
+        File.join(dir, "goal-#{id}.jsonl")
+      end
+
+      def self.safe_id(raw)
+        cleaned = raw.to_s.gsub(/[^A-Za-z0-9._-]/, "_").sub(/\A\.+/, "")
+        cleaned.empty? ? "default" : cleaned
       end
 
       def self.parse_options(text)
@@ -173,7 +181,7 @@ module TLRuby
         File.open(path, "a") { |f| f.puts(JSON.generate(record)) }
       end
 
-      private_class_method :start_goal, :show_status, :resume_goal, :stop_goal, :build_prompt, :last_objective, :append_record
+      private_class_method :start_goal, :show_status, :resume_goal, :stop_goal, :safe_id, :build_prompt, :last_objective, :append_record
     end
   end
 end
