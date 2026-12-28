@@ -246,12 +246,9 @@ module TLRuby
         end
       end
 
-      # What a tool was called with, cut so that its mark stays on the row.
+      # What a tool was called with, keeping its leading status mark on the left.
       def self.title_row(runs, width)
-        title, style = runs.fetch(0)
-        rest = runs.drop(1)
-        room = width - 1 - sum(rest.sum("") { |text, _| text }.grapheme_clusters)
-        [[" ", :text], [fit(title, at_least(room, 1)), style], *rest]
+        [[" ", :text], *fit_runs(runs, at_least(width - 1, 1))]
       end
 
       # The part of +runs+ in the columns of +range+. A wide character that lies
@@ -546,7 +543,9 @@ module TLRuby
                        when :failed then :error
                        else :tool
                        end
-          Scrollback::Line.new(runs: [[title, title_role], ["  ", :text], *counted, *marker], kind: :title)
+          runs = [*marker, [" ", :text], [title, title_role]]
+          runs.push(["  ", :text], *counted) unless counted.empty?
+          Scrollback::Line.new(runs: runs, kind: :title)
         end
 
         def moving?(at) = @effects.marker_moves?(@state, at: at, began: @began, ended: @ended)

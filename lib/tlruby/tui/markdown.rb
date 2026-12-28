@@ -19,7 +19,8 @@ module TLRuby
       RULE = /\A {0,3}(?:[-*_][ \t]*){3,}\z/
       TABLE_ROW = /\A\s*\|(.+)\|\s*\z/
       TABLE_SEP = /\A\s*\|(?:\s*:?-{2,}:?\s*\|)+\s*\z/
-      INLINE = /(`[^`]+`|\*\*[^*]+\*\*|__[^_]+__|~~[^~]+~~|\*[^*\n]+\*|(?<![A-Za-z0-9_])_[^_\n]+_(?![A-Za-z0-9_])|\[[^\]]+\]\([^)]+\))/
+      INLINE = /(`[^`\n]+`|\*\*(?:(?!\*\*).)+\*\*|__(?:(?!__).)+__|~~(?:(?!~~).)+~~|\*[^*\n]+\*|(?<![A-Za-z0-9_])_[^_\n]+_(?![A-Za-z0-9_])|\[[^\]]+\]\([^)]+\))/
+      CODE_TOKEN = /(#[^\n]*|\/\/[^\n]*|"(?:\\.|[^"\n])*"|'(?:\\.|[^'\n])*'|\b(?:def|class|module|end|if|elsif|else|unless|case|when|while|for|in|do|return|yield|require|require_relative|import|export|from|function|const|let|var|fn|pub|struct|enum|impl|match|async|await|try|catch|raise|true|false|nil|null|None|self|this)\b|\b\d+(?:\.\d+)?\b)/
 
       def initialize
         # The marks that opened the code block that is open.
@@ -42,7 +43,7 @@ module TLRuby
         elsif @diff
           return [[["  #{source}", diff_role(source, continued)]], 2]
         elsif @fence
-          return [[["  #{source}", :code]], 2]
+          return [[["  ", :text], *code_runs(source)], 2]
         end
 
         if source.match?(TABLE_SEP)
@@ -122,7 +123,28 @@ module TLRuby
       def heading_line(found)
         marks = found[1].to_s
         text = marks.size > 2 ? "#{marks} #{found[2]}" : found[2].to_s
-        [[[text, :heading]], 0]
+        [inline(text, default: :heading), 0]
+      end
+
+      def code_runs(source)
+        return [[source, :code]] if source.empty?
+
+        runs = [] #: Array[[String, Symbol]]
+        source.split(CODE_TOKEN).reject(&:empty?).each do |part|
+          role = if part.start_with?("#", "//")
+                   :dim
+                 elsif (part.start_with?('"') && part.end_with?('"')) || (part.start_with?("'") && part.end_with?("'"))
+                   :note
+                 elsif part.match?(/\A\d+(?:\.\d+)?\z/)
+                   :bullet
+                 elsif part.match?(CODE_TOKEN)
+                   :accent
+                 else
+                   :code
+                 end
+          runs << [part, role]
+        end
+        runs.empty? ? [[source, :code]] : runs
       end
 
       def item_line(found)
