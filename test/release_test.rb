@@ -257,7 +257,7 @@ class ReleaseWorkflowTest < Minitest::Test
     out, status = check_tag("v#{TLRuby::VERSION}")
 
     assert_predicate status, :success?, out
-    assert_equal [["version"], ["tests"], ["build"]], [needs("tests"), needs("build"), needs("publish")]
+    assert_equal [["version"], %w[version tests], ["build"]], [needs("tests"), needs("build"), needs("publish")]
   end
 
   def test_a_tag_that_is_not_the_version_stops_before_anything_is_tested_or_built
@@ -268,7 +268,7 @@ class ReleaseWorkflowTest < Minitest::Test
       assert_includes out, "the version of tlruby", tag
     end
     assert_equal ["version"], needs("tests")
-    assert_equal ["tests"], needs("build")
+    assert_equal %w[version tests], needs("build")
   end
 
   def test_a_commit_on_main_is_tested_and_releases_nothing
@@ -316,7 +316,7 @@ class ReleaseWorkflowTest < Minitest::Test
   def test_a_release_needs_every_test_job
     assert_equal "./.github/workflows/ci.yml", jobs("release").fetch("tests").fetch("uses")
     assert_includes triggers("ci").keys, "workflow_call"
-    assert_equal [["tests"], ["build"]], [needs("build"), needs("publish")]
+    assert_equal [%w[version tests], ["build"]], [needs("build"), needs("publish")]
     [*every_job.map(&:last), *every_step].each do |one|
       refute one.key?("continue-on-error"), one.inspect
       refute_match(/always\(\)|failure\(\)|cancelled\(\)/, one["if"].to_s)

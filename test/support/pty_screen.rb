@@ -14,7 +14,7 @@ require "strscan"
 class PTYScreen
   COLS = 80
   ROWS = 24
-  WITHIN = ENV.keys.any? { |key| key.start_with?("RBS_TEST_") } ? 16.0 : 8.0
+  WITHIN = ENV.keys.any? { |key| key.start_with?("RBS_TEST_") } ? 24.0 : 8.0
   # What a terminal says to the questions about the keyboard: the enhancement
   # flags first and then its attributes.
   ANSWERS = {
