@@ -670,4 +670,53 @@ class UxPolishTest < Minitest::Test
     assert_includes final_text, "│ Name       │ Val │"
     assert_includes final_text, "│ LongerName │  42 │"
   end
+
+  def test_active_user_processing_state_prompt_drag_and_file_drop_references
+    # 1. Active user message shows processing indicator & settles cleanly on finish_reply.
+    effects = TLRuby::TUI::Effects.new(TLRuby::TUI::Motion.new({}))
+    conv = TLRuby::TUI::Conversation.new(effects, mouse: true)
+    conv.transcript.said(:user, "질문 처리 테스트\n", processing: true)
+    active_text = conv.rows(80, 12).map { |r| r.map(&:first).join }.join("\n")
+    assert_includes active_text, "◈ processing…"
+
+    conv.transcript.said(:assistant, "답변 완료\n")
+    conv.transcript.finish_reply { "답변 완료" }
+    settled_text = conv.rows(80, 12).map { |r| r.map(&:first).join }.join("\n")
+    refute_includes settled_text, "◈ processing…"
+    assert_includes settled_text, "질문 처리 테스트"
+    assert_includes settled_text, "답변 완료"
+
+    # 2. Prompt box supports drag selection & cell highlight range.
+    editor = TLRuby::TUI::Editor.new
+    editor.resize(40, 10)
+    editor.replace("alpha beta gamma")
+    editor.window(4)
+    assert editor.drag_start(6, 0)
+    assert editor.drag_move(10, 0)
+    assert_equal [6, 10], editor.selected_cells(0)
+    assert_equal "beta", editor.drag_end
+
+    # 3. Codex-style drag-and-drop attaches both non-image files (as @ref) and images.
+    Dir.mktmpdir do |dir|
+      code_file = File.join(dir, "sample.rb")
+      spaced_file = File.join(dir, "my notes.md")
+      File.write(code_file, "puts 1\n")
+      File.write(spaced_file, "# hi\n")
+
+      dropped = TLRuby::TUI::Paste.dropped_paths("#{code_file}\nfile://#{spaced_file.gsub(" ", "%20")}", cwd: dir)
+      refute_nil dropped
+      assert_equal 2, dropped.size
+      assert_equal :file, dropped[0][0]
+      assert_equal "sample.rb", dropped[0][2]
+      assert_equal "my notes.md", dropped[1][2]
+
+      taken = TLRuby::TUI::Paste.load_dropped(dropped)
+      TLRuby::TUI::Paste.put(editor, taken)
+      editor.window(4)
+      assert_equal 2, editor.files.size
+      expanded = editor.expanded(editor.text)
+      assert_includes expanded, "@sample.rb"
+      assert_includes expanded, "@my notes.md"
+    end
+  end
 end

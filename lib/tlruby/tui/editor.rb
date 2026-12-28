@@ -98,6 +98,7 @@ module TLRuby
         # the kill ring and the history bring the same content back.
         @held = {} #: Hash[String, held]
         @pictures = [] #: Array[Paste::Picture]
+        @files = [] #: Array[Paste::FileRef]
         @undo = [] #: Array[[Array[String], Integer, Integer]]
         @kills = [] #: Array[String]
         # What the last edit was, for what is undone and killed together.
@@ -115,6 +116,9 @@ module TLRuby
         @page = 7
         @scroll_top = nil #: Integer?
         @last_window = 1
+        @drag_anchor = nil #: place?
+        @drag_head = nil #: place?
+        @dragging = false
         splice(Editor.normalize(text))
       end
 
@@ -281,9 +285,83 @@ module TLRuby
         @page = Cells.at_least((rows * 0.3).floor, 5)
       end
 
-      # The actual pictures in the current window, never typed lookalikes.
-      # @dynamic pictures
-      attr_reader :pictures
+      # The actual pictures and dropped file references in the current window.
+      # @dynamic pictures, files
+      attr_reader :pictures, :files
+
+      def dragging? = @dragging
+
+      def clear_selection
+        @drag_anchor = @drag_head = nil
+        @dragging = false
+      end
+
+      def drag_start(column, visual_row)
+        moved = click(column, visual_row)
+        @drag_anchor = [@row, @col]
+        @drag_head = [@row, @col]
+        @dragging = true
+        moved
+      end
+
+      def drag_move(column, visual_row)
+        return false unless @dragging
+
+        pos = position_at(column, visual_row) or return false
+        return false if pos == @drag_head
+
+        @drag_head = pos
+        @row, @col = pos
+        true
+      end
+
+      def drag_end
+        return nil unless @dragging
+
+        @dragging = false
+        selected = selected_text
+        clear_selection if selected.nil? || selected.empty?
+        selected
+      end
+
+      def selected_text
+        range = ordered_selection or return nil
+        (r0, c0), (r1, c1) = range
+        return nil if r0 == r1 && c0 == c1
+
+        names = @held.empty? ? {} : labels(text) #: Hash[String, String]
+        if r0 == r1
+          drawn(@lines.fetch(r0)[c0...c1].to_s, names)
+        else
+          parts = [drawn(@lines.fetch(r0)[c0..].to_s, names)]
+          ((r0 + 1)...r1).each { |r| parts << drawn(@lines.fetch(r), names) }
+          parts << drawn(@lines.fetch(r1)[0...c1].to_s, names)
+          parts.join("\n")
+        end
+      end
+
+      # Returns [from_cell, upto_cell] on rendered visual row +visual_idx+, or nil.
+      def selected_cells(visual_idx)
+        range = ordered_selection or return nil
+        slice = @last_slice or return nil
+        place = slice[visual_idx] or return nil
+        (r0, c0), (r1, c1) = range
+        return nil if r0 == r1 && c0 == c1
+
+        row_idx, wrap_idx = place
+        return nil if row_idx < r0 || row_idx > r1
+
+        row_text = @lines.fetch(row_idx)
+        span = wrap(row_text).fetch(wrap_idx)
+        sel_start = row_idx == r0 ? [c0, span.begin].max : span.begin
+        sel_end = row_idx == r1 ? [c1, span.end].min : span.end
+        return nil unless sel_start < sel_end
+
+        names = @held.empty? ? {} : labels(text) #: Hash[String, String]
+        left = row_text[span.begin...sel_start].to_s.grapheme_clusters.sum { |c| cells(c, names) }
+        wide = row_text[sel_start...sel_end].to_s.grapheme_clusters.sum { |c| cells(c, names) }
+        [left, left + wide]
+      end
 
       # Scrolls the prompt input viewport independently of the conversation
       # scrollback. Returns true when the visible range changed.
@@ -342,6 +420,7 @@ module TLRuby
         rows = [] #: Array[String]
         @last_slice = [] #: Array[place]
         @pictures.clear
+        @files.clear
         # Without a paste there is no mark to name, and the text is not joined.
         names = @held.empty? ? {} : labels(text) #: Hash[String, String]
         # @type var at: place?
@@ -351,8 +430,9 @@ module TLRuby
           raw = @lines.fetch(at[0])[wrap(@lines.fetch(at[0])).fetch(at[1])].to_s
           unless names.empty?
             raw.scan(MARKS).each do |mark|
-              picture = @held[mark.to_s]
-              @pictures << picture if picture.is_a?(Paste::Picture)
+              held = @held[mark.to_s]
+              @pictures << held if held.is_a?(Paste::Picture)
+              @files << held if held.is_a?(Paste::FileRef)
             end
           end
           rows << drawn(raw, names)
@@ -365,8 +445,19 @@ module TLRuby
       # Places the cursor at the cell (+column+, +visual_row+) inside the last
       # rendered input window.
       def click(column, visual_row)
+        pos = position_at(column, visual_row) or return false
+        @row, @col = pos
+        @scroll_top = nil
+        clear_selection
+        leave_history
+        true
+      end
+
+      private
+
+      def position_at(column, visual_row)
         slice = @last_slice
-        return false unless slice && !slice.empty?
+        return nil unless slice && !slice.empty?
 
         idx = visual_row.clamp(0, slice.size - 1)
         row_idx, wrap_idx = slice.fetch(idx)
@@ -383,14 +474,16 @@ module TLRuby
           used += w
           offset += cluster.length
         end
-        @row = row_idx
-        @col = offset.clamp(0, row_text.length)
-        @scroll_top = nil
-        leave_history
-        true
+        [row_idx, offset.clamp(0, row_text.length)]
       end
 
-      private
+      def ordered_selection
+        a = @drag_anchor
+        b = @drag_head
+        return nil unless a && b
+
+        (a <=> b).to_i <= 0 ? [a, b] : [b, a]
+      end
 
       def visual_rows
         rows = [] #: Array[place]
@@ -414,13 +507,15 @@ module TLRuby
         @last_slice = slice
         rows = [] #: Array[String]
         @pictures.clear
+        @files.clear
         names = @held.empty? ? {} : labels(text) #: Hash[String, String]
         slice.each do |row_idx, wrap_idx|
           raw = @lines.fetch(row_idx)[wrap(@lines.fetch(row_idx)).fetch(wrap_idx)].to_s
           unless names.empty?
             raw.scan(MARKS).each do |mark|
-              picture = @held[mark.to_s]
-              @pictures << picture if picture.is_a?(Paste::Picture)
+              held = @held[mark.to_s]
+              @pictures << held if held.is_a?(Paste::Picture)
+              @files << held if held.is_a?(Paste::FileRef)
             end
           end
           rows << drawn(raw, names)
@@ -445,6 +540,7 @@ module TLRuby
 
       # The start of an edit that is a step of its own.
       def change
+        clear_selection
         leave_history
         @last = nil
         save

@@ -793,6 +793,19 @@ module TLRuby
             handle_completion_mouse(row, action, event[:button])
             return
           end
+          if !@window && @editor.dragging? && %i[drag up].include?(action)
+            vrow = @content_top ? row.to_i - @content_top : 0
+            if action == :drag
+              @editor.scroll_view(-1) if @content_top && row && row < @content_top
+              @editor.scroll_view(1) if @content_top && @content_rows && row && row >= @content_top + @content_rows
+              changed(typed: true) if @editor.drag_move(event[:column].to_i, vrow)
+            else
+              selected = @editor.drag_end
+              copy(selected, nil, "Copied prompt selection") if selected && !selected.empty?
+              changed(typed: true)
+            end
+            return
+          end
           if !@window && row && @box_top && @box_bottom && row >= @box_top && row < @box_bottom
             if action == :scroll_up || action == :scroll_down
               step = event[:modifiers]&.include?(:alt) ? 5 : 2
@@ -801,7 +814,7 @@ module TLRuby
             elsif action == :down && event[:button] == :left
               @subagents.unfocus if @subagents.focused?
               vrow = @content_top ? row - @content_top : 0
-              changed(typed: true) if @editor.click(event[:column].to_i, vrow)
+              changed(typed: true) if @editor.drag_start(event[:column].to_i, vrow)
             end
             return
           elsif !@window && row && @box_top && row < @box_top && @subagents.viewing? &&
@@ -973,9 +986,18 @@ module TLRuby
         # Under a question, a list that takes text comes first.
         return if (over && write_listed(nil, line)) || @conversation.paste(line)
 
-        # The files a drop names are read beside the screen.
-        paths = Paste.image_paths(text)
-        return attach("Attaching the dropped files") { |cancel| Paste.load(paths, signal: cancel) } if paths && @task
+        # The files or images a drop names are attached as references / images.
+        dropped = Paste.dropped_paths(text, cwd: @cwd)
+        if dropped
+          if @task
+            return attach("Attaching the dropped files") { |cancel| Paste.load_dropped(dropped, signal: cancel) }
+          else
+            taken = Paste.load_dropped(dropped)
+            Paste.put(@editor, taken).each { |msg, kind| notice(msg, kind) }
+            @completion.update(@editor)
+            return
+          end
+        end
 
         insert_paste(text)
         @completion.update(@editor)
@@ -1538,7 +1560,7 @@ module TLRuby
         # The first message ends the banner's light.
         @banner&.sent
         text = words(message.content)
-        @transcript.said(:user, "#{text}\n")
+        @transcript.said(:user, "#{text}\n", processing: true)
       end
 
       def aside?(message) = message.is_a?(PiHooks::Values::CustomMessage) && !message.display
@@ -2006,20 +2028,24 @@ module TLRuby
         Ratatui::Line.new(spans)
       end
 
-      # Reserve a preview strip above the editor for attached images, with
-      # inline graphics thumbnails when the terminal supports them.
+      # Reserve a preview strip above the editor for attached files and images,
+      # with inline graphics thumbnails when the terminal supports them.
       def previews(frame, width, top)
         pictures = @editor.pictures
-        return top if top < 1 || width < 14 || @window || popup || pictures.empty?
+        files = @editor.files
+        return top if top < 1 || width < 14 || @window || popup || (pictures.empty? && files.empty?)
 
         runs = [[" ", :text], ["Attachments: ", :dim]] #: Array[Cells::run]
+        files.each do |ref|
+          runs << ["[file: #{ref.basename}] ", :accent]
+        end
         pictures.each_with_index do |_picture, i|
           runs << ["[image ##{i + 1}] ", :inline]
         end
         frame.render_widget(Cells.line(Cells.fit_runs(runs, width)), Ratatui::Rect.new(0, top - 1, width, 1))
 
         graphics = @screen&.graphics
-        return top - 1 if top < 6 || @screen&.primary? || !graphics&.supported?
+        return top - 1 if pictures.empty? || top < 6 || @screen&.primary? || !graphics&.supported?
 
         pictures.first((width / 14).clamp(1, 6)).each_with_index do |picture, i|
           graphics.show(:editor, i, picture.image, 1 + i * 14, top - 5, 12, 4)
@@ -2071,10 +2097,38 @@ module TLRuby
               Ratatui::Line.new([Ratatui::Span.styled("#{safe_text}#{" " * pad}", box_style)])
             end
           else
-            Cells.line([[text, :text]])
+            sel = @editor.selected_cells(idx)
+            if sel
+              Cells.line(highlight_cells(text, sel[0], sel[1]))
+            else
+              Cells.line([[text, :text]])
+            end
           end
         end
         [lines, cursor]
+      end
+
+      def highlight_cells(text, from_cell, upto_cell)
+        before = +""
+        mid = +""
+        after = +""
+        used = 0
+        text.each_grapheme_cluster do |cluster|
+          w = Cells.width(cluster)
+          if used + w <= from_cell
+            before << cluster
+          elsif used < upto_cell
+            mid << cluster
+          else
+            after << cluster
+          end
+          used += w
+        end
+        runs = [] #: Array[Cells::run]
+        runs << [before, :text] unless before.empty?
+        runs << [mid, :marked] unless mid.empty?
+        runs << [after, :text] unless after.empty?
+        runs.empty? ? [[text, :text]] : runs
       end
     end
   end

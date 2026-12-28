@@ -221,7 +221,8 @@ module TLRuby
       def self.layout(line, width, background = nil)
         inner = at_least(width - 2, 1)
         rows = case line.kind
-               when :user, :user_more then return user_rows(line.runs, inner, background)
+               when :user, :user_more then return user_rows(line.runs, inner, background, active: false)
+               when :user_active, :user_active_more then return user_rows(line.runs, inner, background, active: true)
                when :title then [title_row(line.runs, width)]
                when :preview then [[["   ", :text], *fit_runs(line.runs, at_least(width - 4, 1))]]
                when :diff then hanging(line.runs, inner).map { |row| [[" ", :text], *row] }
@@ -251,17 +252,33 @@ module TLRuby
       end
 
       # A message of the user: a bar beside it, or on a known background a band
-      # behind it.
-      def self.user_rows(runs, inner, background)
-        fill = background && :"user_#{background}"
-        wrap(runs, inner).map do |row|
-          next [["▌", :user_bar], *row] unless fill
+      # behind it. Active (processing) user messages get a warm ruby highlight
+      # rail and status badge until the assistant finishes replying.
+      def self.user_rows(runs, inner, background, active: false)
+        fill = background && (active ? :"user_active_#{background}" : :"user_#{background}")
+        bar_role = active ? :warning : :user_bar
+        wrapped = wrap(runs, inner)
+        wrapped.each_with_index.map do |row, idx|
+          unless fill
+            next [["▌", bar_role], *row, *(active && idx.zero? ? [["  ◈ processing…", :warning]] : [])]
+          end
 
-          used = sum(row.sum("") { |text, _| text }.grapheme_clusters)
+          surface = style(fill)
+          bar_style = style(bar_role)
+          bar_style = bar_style.bg(surface.bg) if surface.bg
+          badge_runs = if active && idx.zero?
+                         badge_style = style(:warning).add_modifier(:bold)
+                         badge_style = badge_style.bg(surface.bg) if surface.bg
+                         [["  ◈ processing…", badge_style]]
+                       else
+                         []
+                       end
+          used = sum(row.sum("") { |text, _| text }.grapheme_clusters) +
+                 badge_runs.sum { |text, _| sum(text.grapheme_clusters) }
           filled = row.map do |text, _|
             [text, fill] #: Cells::run
           end
-          [[" ", fill], *filled, [" " * at_least(inner - used + 1, 0), fill]]
+          [["▌", bar_style], [" ", fill], *filled, *badge_runs, [" " * at_least(inner - used, 0), fill]]
         end
       end
 
@@ -370,7 +387,7 @@ module TLRuby
         AUTO_FOLD_LINES = 20
         PREVIEW_LINES = 4
 
-        def initialize(kind, page, block)
+        def initialize(kind, page, block, processing: false)
           @kind = kind
           @page = page
           @block = block
@@ -382,8 +399,18 @@ module TLRuby
           @complete = 0
           @cut = false
           @folded = false
+          @processing = processing
           @override = nil #: bool?
           @markdown = Markdown.new
+        end
+
+        def processing? = @processing
+
+        def settle_processing!
+          return false unless @processing
+
+          @processing = false
+          true
         end
 
         def toggle_fold
@@ -563,7 +590,10 @@ module TLRuby
         end
 
         def render_document(source_lines, streaming:)
-          return source_lines.map { |piece| Scrollback::Line.new(runs: [[piece, :user]], kind: :user) } if @kind == :user
+          if @kind == :user
+            line_kind = @processing ? :user_active : :user
+            return source_lines.map { |piece| Scrollback::Line.new(runs: [[piece, :user]], kind: line_kind) }
+          end
 
           if %i[assistant thinking].include?(@kind)
             Markdown.render_lines(source_lines, streaming: streaming).map do |runs, indent|
@@ -578,7 +608,14 @@ module TLRuby
         # One line of +source+. A piece of a line that was cut says so, so that
         # copied text is not broken there.
         def line(source, markdown)
-          return Scrollback::Line.new(runs: [[source, :user]], kind: @cut ? :user_more : :user) if @kind == :user
+          if @kind == :user
+            line_kind = if @processing
+                          @cut ? :user_active_more : :user_active
+                        else
+                          @cut ? :user_more : :user
+                        end
+            return Scrollback::Line.new(runs: [[source, :user]], kind: line_kind)
+          end
 
           plain = [[source, @kind]] #: Array[Cells::run]
           runs, indent = if %i[assistant thinking].include?(@kind)
@@ -1036,7 +1073,7 @@ module TLRuby
         @shown = []
         @kinds.clear
         @entries.clear
-        @banner = @newest = @last_answer = nil
+        @banner = @newest = @last_answer = @active_user = nil
       end
 
       # Puts +banner+ and the line +hint+ where the first entry was, which
@@ -1100,10 +1137,21 @@ module TLRuby
       def repaint = @banner&.forget
 
       # Adds text of +kind+, to which more may be added when it is empty.
-      def said(kind, text = "")
+      def said(kind, text = "", processing: false)
         @before_next&.call
+        settle_active_user if kind == :user
         call = SkillCall.read(text.chomp) if kind == :user
-        call ? called(call, text) : words(kind, text)
+        entry = call ? called(call, text) : words(kind, text, processing: processing)
+        @active_user = entry if kind == :user && processing && entry.is_a?(Said)
+        entry
+      end
+
+      def settle_active_user
+        entry = @active_user or return
+        @active_user = nil
+        return unless entry.settle_processing!
+
+        @view.replace({ entry.block => entry }) { entry.lines }
       end
 
       # A line with a button that copies it, such as a command to run.
@@ -1142,6 +1190,7 @@ module TLRuby
       # and +source+ gives it as it was written.
       def finish_reply(&source)
         @before_next&.call
+        settle_active_user
         texts = @open.filter_map { |entry| entry if entry.is_a?(Said) }
         texts.each { |entry| close(entry) }
         answer = texts.find { |entry| entry.kind == :assistant && @view.lines_of(entry.block).positive? }
@@ -1157,6 +1206,7 @@ module TLRuby
       # goes on beside the run.
       def settle(going = nil)
         @before_next&.call
+        settle_active_user
         @open.dup.each { |entry| close(entry) unless entry.equal?(going) }
       end
 
@@ -1191,8 +1241,8 @@ module TLRuby
 
       private
 
-      def words(kind, text)
-        entry = Said.new(kind, self, @view.append([], open: true))
+      def words(kind, text, processing: false)
+        entry = Said.new(kind, self, @view.append([], open: true), processing: processing)
         @kinds << kind
         @open << entry
         @foldable << entry if kind == :thinking

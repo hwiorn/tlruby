@@ -65,6 +65,25 @@ module TLRuby
         end
       end
 
+      # A dropped non-image file or directory attached as a reference (@path).
+      class FileRef
+        # @dynamic path, display
+        attr_reader :path, :display
+
+        def initialize(path, display:)
+          @path = path
+          @display = display
+        end
+
+        def series = :file
+
+        def basename = File.basename(@path)
+
+        def label(_number) = "@#{@display}"
+
+        def expansion(_number) = "@#{@display}"
+      end
+
       # What was read for a paste: texts and pictures to put in, and what the
       # user is to be told, each with its kind.
       class Taken
@@ -131,6 +150,89 @@ module TLRuby
       rescue SystemCallError, ArgumentError
         # A path that cannot be looked at, or a home that is not known, is text.
         nil
+      end
+
+      # Detects dropped files/images (single or multi-line, quoted, escaped, or
+      # file:// URLs) when every token resolves to an existing path on disk.
+      def self.dropped_paths(text, cwd: Dir.pwd)
+        return if text.bytesize > PATHS_BYTES
+
+        given = CLI.text(text).strip
+        return if given.empty?
+
+        candidates = if given.include?("\n")
+                       given.each_line.map(&:strip).reject(&:empty?)
+                     else
+                       single = given[/\A(['"])(.*)\1\z/, 2] || given
+                       if single.match?(PATH_START) && existing_entry(single, cwd)
+                         [single]
+                       else
+                         words(given)
+                       end
+                     end
+        return if candidates.empty? || !candidates.all? { |word| word.match?(PATH_START) }
+
+        found = candidates.filter_map { |word| existing_entry(word, cwd) }
+        found if found.size == candidates.size
+      end
+
+      def self.existing_entry(word, cwd)
+        require_relative "../tools/path"
+        require_relative "../tools/read"
+        decoded = decode_file_uri(word)
+        path = Tools::Path.resolve(decoded, cwd)
+        return if path.include?("\0") || !File.exist?(path)
+
+        if File.file?(path)
+          type = Tools::Read.image_type(File.binread(path, Tools::Read::SNIFF_BYTES).to_s)
+          return [:image, path, type] if type
+        end
+        [:file, path, display_path(path, cwd)]
+      rescue SystemCallError, ArgumentError
+        nil
+      end
+
+      def self.decode_file_uri(word)
+        return word unless word.start_with?("file://")
+
+        raw = word.sub(%r{\Afile://(?:localhost)?}, "")
+        raw.gsub(/%([0-9A-Fa-f]{2})/) { Regexp.last_match(1).to_i(16).chr(Encoding::UTF_8) }
+      end
+
+      def self.display_path(path, cwd)
+        prefix = cwd.end_with?("/") ? cwd : "#{cwd}/"
+        path.start_with?(prefix) ? path.delete_prefix(prefix) : path
+      end
+
+      # Loads mixed dropped images and reference files into editor attachments.
+      def self.load_dropped(items, signal: nil)
+        pieces = [] #: Array[Picture | FileRef | String]
+        notices = [] #: Array[[String, Symbol]]
+        image_count = 0
+        file_count = 0
+        items.each_with_index do |(kind, path, extra), idx|
+          pieces << " " if idx.positive?
+          if kind == :image
+            prepared = prepare_file(path, extra, signal)
+            image = prepared&.image
+            if image
+              pieces << Picture.new(image, note: prepared&.note, path: path)
+              image_count += 1
+            else
+              pieces << path
+              notices << ["Could not attach #{CLI.text(path)}: #{prepared.note}", :error] if prepared
+            end
+          else
+            pieces << FileRef.new(path, display: extra.to_s)
+            file_count += 1
+          end
+        end
+        pieces << " " unless pieces.empty?
+        summary = [] #: Array[String]
+        summary << "#{image_count} image#{"s" unless image_count == 1}" if image_count.positive?
+        summary << "#{file_count} reference file#{"s" unless file_count == 1}" if file_count.positive?
+        notices << ["Attached #{summary.join(" and ")}", :note] unless summary.empty?
+        Taken.new(pieces, notices)
       end
 
       # The pictures of the files +paths+ names, as image_paths returns them. A
