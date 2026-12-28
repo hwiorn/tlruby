@@ -261,7 +261,7 @@ module TLRuby
         wrapped.each_with_index.map do |row, idx|
           unless fill
             lead = active ? [[" ", :text]] : [["▌", :user_bar]]
-            next [*lead, *row, *(badge && idx.zero? ? [["  ◈ processing…", :warning]] : [])]
+            next [*lead, *row, *(badge && idx.zero? ? [["  ◈processing…", :warning]] : [])]
           end
 
           surface = style(fill)
@@ -275,7 +275,7 @@ module TLRuby
           badge_runs = if badge && idx.zero?
                          badge_style = style(:warning).add_modifier(:bold)
                          badge_style = badge_style.bg(surface.bg) if surface.bg
-                         [["  ◈ processing…", badge_style]]
+                         [["  ◈processing…", badge_style]]
                        else
                          []
                        end
@@ -546,10 +546,10 @@ module TLRuby
 
           if @ended
             duration = Effects.format_duration(@ended - @began, precise: true)
-            "◇ Thought for #{duration}"
+            "◇Thought for #{duration}"
           elsif (now = @page.at)
             duration = Effects.format_duration(now - @began, precise: false)
-            "◇ Thinking #{duration}…"
+            "◇Thinking #{duration}…"
           end
         end
 
@@ -560,7 +560,7 @@ module TLRuby
           snippet = rows.first.to_s
           preview = snippet.empty? ? "" : " · #{Cells.fit(snippet, 48)}"
           hint = @page.expand_hint ? " · #{@page.expand_hint}" : ""
-          heading = thinking_heading || "◇ Thought"
+          heading = thinking_heading || "◇Thought"
           Scrollback::Line.new(
             runs: [[heading, :thinking], [" (#{count} #{unit}#{hint})#{preview}", :dim]],
             kind: :text

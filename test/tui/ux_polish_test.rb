@@ -48,7 +48,7 @@ class UxPolishTest < Minitest::Test
     tr.settle
 
     folded_rows = tr.shown(100, 20).map { |r| r.runs.map(&:first).join }
-    assert folded_rows.any? { |l| l.include?("◇ Thought") && l.include?("3 lines") }, "expected folded thinking: #{folded_rows.inspect}"
+    assert folded_rows.any? { |l| l.include?("◇Thought") && l.include?("3 lines") }, "expected folded thinking: #{folded_rows.inspect}"
     refute folded_rows.any? { |l| l.include?("second line of reasoning") }, "expected reasoning body hidden when folded"
 
     tr.toggle_expanded
@@ -57,7 +57,7 @@ class UxPolishTest < Minitest::Test
 
     tr.toggle_expanded
     refolded_rows = tr.shown(100, 20).map { |r| r.runs.map(&:first).join }
-    assert refolded_rows.any? { |l| l.include?("◇ Thought") }
+    assert refolded_rows.any? { |l| l.include?("◇Thought") }
     refute refolded_rows.any? { |l| l.include?("second line of reasoning") }
   end
 
@@ -677,14 +677,14 @@ class UxPolishTest < Minitest::Test
     conv = TLRuby::TUI::Conversation.new(effects, mouse: true)
     conv.transcript.said(:user, "질문 처리 테스트\n두 번째 줄\n세 번째 줄\n", processing: true)
     active_text = conv.rows(80, 12).map { |r| r.map(&:first).join }.join("\n")
-    assert_equal 1, active_text.scan("◈ processing…").size
+    assert_equal 1, active_text.scan("◈processing…").size
     assert_includes active_text, "두 번째 줄"
     assert_includes active_text, "세 번째 줄"
 
     conv.transcript.said(:assistant, "답변 완료\n")
     conv.transcript.finish_reply { "답변 완료" }
     settled_text = conv.rows(80, 12).map { |r| r.map(&:first).join }.join("\n")
-    refute_includes settled_text, "◈ processing…"
+    refute_includes settled_text, "◈processing…"
     assert_includes settled_text, "질문 처리 테스트"
     assert_includes settled_text, "답변 완료"
 
@@ -853,16 +853,16 @@ class UxPolishTest < Minitest::Test
     thinking = transcript.said(:thinking, began: 10.0)
     thinking.update("checking options\ncomparing paths")
     live_text = thinking.lines.map { |l| l.runs.map(&:first).join }.join("\n")
-    assert_includes live_text, "◇ Thinking 3s…"
+    assert_includes live_text, "◇Thinking 3s…"
 
     thinking.finalize("checking options\ncomparing paths", ended: 14.2)
     done_text = thinking.lines.map { |l| l.runs.map(&:first).join }.join("\n")
-    assert_includes done_text, "◇ Thought for 4.2s"
+    assert_includes done_text, "◇Thought for 4.2s"
 
     # Expanded thinking keeps the duration heading visible too.
     assert transcript.toggle_block(thinking.block)
     expanded_text = thinking.lines.map { |l| l.runs.map(&:first).join }.join("\n")
-    assert_includes expanded_text, "◇ Thought for 4.2s"
+    assert_includes expanded_text, "◇Thought for 4.2s"
 
     # 2. Tool header shows running seconds (integer) and completed duration (precise).
     tool = transcript.tool("bash", { "command" => "sleep 2" }, began: 20.0)
@@ -962,7 +962,7 @@ class UxPolishTest < Minitest::Test
     active_rows = TLRuby::TUI::Cells.user_rows([["hello", :text]], 40, :dark, active: true, badge: true)
     first_active = active_rows.first.map(&:first).join
     refute_includes first_active, "▌"
-    assert_includes first_active, "◈ processing…"
+    assert_includes first_active, "◈processing…"
     assert_equal :user_active_dark, active_rows.first.first.last
 
     active_plain = TLRuby::TUI::Cells.user_rows([["hello", :text]], 40, nil, active: true, badge: true)

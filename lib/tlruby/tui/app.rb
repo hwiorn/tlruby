@@ -1149,9 +1149,9 @@ module TLRuby
         policy = @live&.policy or return
         policy.bypass = !policy.bypass?
         if policy.bypass?
-          notice("◆ Bypass · calls run without asking", :accent)
+          notice("◆Bypass · calls run without asking", :accent)
         else
-          notice("◇ Guarded · asking before calls")
+          notice("◇Guarded · asking before calls")
         end
       end
 
@@ -1923,7 +1923,7 @@ module TLRuby
         state = shell_state
         label = Ratatui::Span.styled(ShellLine.label(state).to_s, shell_colour(state).add_modifier(:bold)) if state
         bypass = !state && @live&.policy&.bypass?
-        label ||= Ratatui::Span.styled("◆ bypass", STYLES.fetch(:warning).add_modifier(:bold)) if bypass
+        label ||= Ratatui::Span.styled("◆bypass", STYLES.fetch(:warning).add_modifier(:bold)) if bypass
         above, spans = running(width, at, label ? label.width + 2 : 0)
         return [above, spans] unless label
 
