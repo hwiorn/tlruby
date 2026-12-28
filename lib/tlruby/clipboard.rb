@@ -424,7 +424,7 @@ module TLRuby
     def run(argv, signal, input: nil, seconds: @seconds, bytes: @bytes, env: {})
       name = argv.first.to_s
       path = @which.call(name) or raise Broken, "#{name} is not installed"
-      program = Program.new([path, *argv.drop(1)], env: @env.merge(env), input: input, bytes: bytes)
+      program = Program.new([path, *argv.drop(1)], env: @env.merge(env).compact, input: input, bytes: bytes)
       thread = Thread.new do
         Thread.current.report_on_exception = false
         program.finish(seconds, signal)

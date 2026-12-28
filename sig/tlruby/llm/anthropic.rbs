@@ -39,6 +39,9 @@ module TLRuby
         @blocks: Hash[Integer, [Integer, content]]
         @started: bool
         @stopped: bool
+        @active_text: [Integer?, Text]?
+        @parsed_tool: [Integer, ToolCall]?
+        @text_parser: TextToolParser
 
         def initialize: (AssistantMessage message) { (Event) -> void } -> void
         def read: (Net::HTTPResponse response) -> void
@@ -54,6 +57,10 @@ module TLRuby
         def block_delta: (Integer index, Hash[String, untyped] delta) -> void # server JSON
         def append: (Integer? position, content block, String type, String piece) -> void
         def block_stop: (Integer index) -> void
+        def emit_parsed_text: (String piece) -> void
+        def start_parsed_tool: (String? id, String name) -> void
+        def delta_parsed_tool: (String json) -> void
+        def end_parsed_tool: () -> void
         def message_delta: (Hash[String, untyped] event) -> void # server JSON
         def stop: (Hash[String, untyped] delta) -> void # server JSON
         def fail_with: (String message) -> void

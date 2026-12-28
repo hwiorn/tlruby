@@ -36,6 +36,9 @@ module TLRuby
         @emit: ^(Event) -> void
         @items: Hash[Integer?, content]
         @calls: Array[ToolCall]
+        @active_text: Text?
+        @parsed_tool: ToolCall?
+        @text_parser: TextToolParser
         @ended: bool
 
         def initialize: (AssistantMessage message, ?openrouter: bool) { (Event event) -> void } -> void
@@ -53,6 +56,10 @@ module TLRuby
         def thought: (Thinking block, untyped item) -> void # a server's JSON
         def joined: (untyped parts) -> String # a server's JSON
         def written: (Text block, untyped item) -> void # a server's JSON
+        def emit_parsed_text: (String piece) -> void
+        def start_parsed_tool: (String? id, String name) -> void
+        def delta_parsed_tool: (String json) -> void
+        def end_parsed_tool: () -> void
         def called: (ToolCall block, untyped item) -> void # a server's JSON
         def ended: (untyped response) -> void # a server's JSON
         def stop: (String status, String? reason) -> void

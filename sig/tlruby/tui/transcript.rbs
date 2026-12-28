@@ -12,6 +12,7 @@ module TLRuby
 
     # Widths as ratatui counts them, and wrapping by them.
     module Cells
+      WIDE_TITLE: Integer
       type run = [String, Scrollback::style]
 
       self.@widths: Hash[String, Integer]
@@ -27,6 +28,7 @@ module TLRuby
       def self.line: (Array[run] runs) -> Ratatui::Line
       def self.style: (Scrollback::style value) -> Ratatui::Style
       def self.layout: (Scrollback::Line line, Integer width, ?Symbol? background) -> Array[Array[run]]
+      def self.fill_bg: (Array[run] row, Integer width, Ratatui::Style surface) -> Array[run]
       def self.user_rows: (Array[run] runs, Integer inner, Symbol? background) -> Array[Array[run]]
       def self.title_row: (Array[run] runs, Integer width) -> Array[run]
       def self.cut: (Array[run] runs, Range[Integer?] range) -> Array[run]
@@ -51,6 +53,7 @@ module TLRuby
         @text: String
         @complete: Integer
         @cut: bool
+        @folded: bool
         @markdown: Markdown
 
         attr_accessor block: Integer
@@ -149,7 +152,7 @@ module TLRuby
       @whole: bool
       @expanded: bool
       @expand_hint: String?
-      @foldable: Array[Tool | Called]
+      @foldable: Array[Tool | Called | Said]
       @effects: Effects
       @open: Array[Said | Tool]
       @moving: Array[Tool]
@@ -164,6 +167,7 @@ module TLRuby
       @kinds: Array[Symbol]
       @entries: Array[entry?]
       @attach: (^(Integer, Symbol, ^() -> String) -> void)?
+      @shift: (^(Integer) -> void)?
       @before_next: (^() -> void)?
 
       attr_reader view: Scrollback

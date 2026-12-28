@@ -198,22 +198,9 @@ module TUISession
 
     cols, rows = terminal_size(screen)
     before = window_rows(screen)
-    # Wait briefly so a mid-frame redraw is not captured as the baseline box.
-    screen.wait_until("the question never settled") do
-      current = window_rows(screen)
-      stable = current && current == before
-      before = current
-      stable
-    end
     begin
       screen.resize(cols, READING_ROWS)
-      shown = nil
-      screen.wait_until("the question never showed whole") do
-        current = window_rows(screen)
-        ready = current && !clipped?(screen) && current == shown
-        shown = current
-        ready
-      end
+      screen.wait_until("the question never showed whole") { window_rows(screen) && !clipped?(screen) }
       yield
     ensure
       screen.resize(cols, rows)
@@ -270,7 +257,7 @@ module TUISession
   def choice_named(row) = CHOICES.find { |choice| row == choice || row.start_with?("#{choice}  ") }
 
   # Whether the window of the question holds rows it does not show.
-  def clipped?(screen) = window_rows(screen)&.any? { |row| row.match?(/ [↑↓] more\z/) }
+  def clipped?(screen) = window_rows(screen)&.any? { |row| row.match?(/ [↑↓] more ?\z/) }
 
   # A PTY screen tells its size only through its grid.
   def terminal_size(screen)
@@ -334,8 +321,8 @@ module TUISession
     rule = rows[1 + body.size]
     assert rule && rule.match?(/\A─+(?: ↓ more )?─*\z/) && !clipped?(screen), "the call is not all shown:\n#{screen.text}"
     assert_choices(rows.drop(body.size + 2), screen)
-    wide = columns(rows.first).size - 2
-    [body.map { |row| row.delete_prefix(" ").sub(/ +\z/, "") }, wide]
+    wide = columns(rows.first).size - 4
+    [body.map { |row| row.delete_prefix("  ").sub(/ +\z/, "") }, wide]
   end
 
   def assert_choices(below, screen)

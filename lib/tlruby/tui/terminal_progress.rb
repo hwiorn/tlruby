@@ -147,6 +147,7 @@ module TLRuby
 
       def titled?(env)
         term = env["TERM"].to_s
+        return false if term == "dumb"
         return true if !term.empty? && TITLED.match?(term)
 
         NOTIFY_PROGRAMS.include?(env["TERM_PROGRAM"]) ||

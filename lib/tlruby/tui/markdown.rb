@@ -85,12 +85,13 @@ module TLRuby
         header = @table_rows.zero?
         @table_rows += 1
         style = header ? :heading : :text
-        runs = [["│ ", :dim]]
+        runs = [["│ ", :dim]] #: Array[Cells::run]
         cells.each_with_index do |cell, i|
           cell_runs = inline(cell, default: style)
           visible_w = cell_runs.sum { |t, _| Cells.of(t) }
-          widths[i] = [widths[i] || 0, visible_w, 3].max
-          pad = [widths[i] - visible_w, 0].max
+          target = [widths[i] || 0, visible_w, 3].max || 3
+          widths[i] = target
+          pad = [target - visible_w, 0].max || 0
           runs.concat(cell_runs)
           runs << [" " * pad, :text] if pad.positive?
           runs << [" │ ", :dim]

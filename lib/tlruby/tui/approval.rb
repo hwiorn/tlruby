@@ -199,7 +199,8 @@ module TLRuby
           full = width < NARROW || height < LOW
           wide = width
           inner = Cells.at_least(wide - 2, 0)
-          most = full ? height : Cells.at_least(height * 4 / 5, [height, CHROME + 4].min)
+          limit = height < CHROME + 4 ? height : CHROME + 4
+          most = full ? height : Cells.at_least(height * 4 / 5, limit)
           chrome = most > 3 ? 3 : 2
           foot = below_rule(inner, Cells.at_least(most - chrome, 0))
           room = Cells.at_least(most - chrome - foot.size, 0)

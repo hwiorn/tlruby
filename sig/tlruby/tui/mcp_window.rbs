@@ -59,6 +59,8 @@ module TLRuby
       def current: () -> MCP::Status?
       def show: (MCP::Status server) -> void
       def tool_items: (MCP::Status server) -> Array[Picker::Item]
+      def state_badge: (Symbol state) -> String
+      def source_label: (MCP::Status server) -> String
       def actions: (MCP::Status server) -> Array[Picker::Item]
       def act: (MCP::Status server, Symbol action) -> void
       def authorize: (MCP::Status server, Symbol action) -> void

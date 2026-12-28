@@ -261,7 +261,7 @@ class OpenAIResponsesTest < Minitest::Test
   def test_an_item_finished_without_being_added_still_starts_first
     _, events, = stream(FakeLLM.response(FakeLLM.message_item(0, "a").last(1)))
 
-    assert_equal ["start", "text_start", "text_end", "done"], types(events)
+    assert_equal ["start", "text_start", "text_delta", "text_end", "done"], types(events)
   end
 
   def test_an_incomplete_response_says_why

@@ -259,7 +259,7 @@ class KeybindingsTest < Minitest::Test
 
     # The keys are in a window, whose rows wrap between its sides.
     shown = box.rows.map { |row| row.strip.delete_prefix("│").delete_suffix("│").strip }.join(" ")
-    ["ctrl+x undo", "enter send", "shift+enter, ctrl+j new line", "alt+enter send after this run",
+    ["ctrl+x undo", "enter send", "shift+enter, ctrl+j new line", "alt+enter queue next cut after this run",
      "ctrl+r search history", "ctrl+v paste an image or text", "? show these keys", "ctrl+c clear",
      "ctrl+l choose a model"].each { |entry| assert_includes shown, entry }
     assert_equal "", box.text

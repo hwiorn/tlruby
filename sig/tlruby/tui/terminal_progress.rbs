@@ -19,20 +19,30 @@ module TLRuby
       OTHERS: Regexp
       BREAKS: Regexp
       HIDDEN: Regexp
+      NOTIFY_PROGRAMS: Array[String]
 
       @title: bool
       @progress: bool
+      @notify: bool
+      @osc777: bool
+      @osc9: bool
+      @tmux: bool
       @forgets: bool
       @ascii: bool
       @named: String?
       @state: String
+      @last_phase: Symbol?
       @told: Float
 
-      def initialize: (_Env env, ?title: bool, ?progress: bool) -> void
+      def initialize: (_Env env, ?title: bool, ?progress: bool, ?notify: bool) -> void
 
       def title?: () -> bool
 
       def progress?: () -> bool
+
+      def notify?: () -> bool
+
+      def alert: (Symbol? phase, folder: String, ?session: String?) -> String
 
       def show: (Symbol? phase, folder: String, at: Float, ?session: String?) -> String
 

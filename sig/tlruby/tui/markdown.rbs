@@ -6,21 +6,34 @@ module TLRuby
       FENCE: Regexp
       HEADING: Regexp
       ITEM: Regexp
+      QUOTE: Regexp
+      RULE: Regexp
+      TABLE_ROW: Regexp
+      TABLE_SEP: Regexp
+      INLINE: Regexp
+      CODE_TOKEN: Regexp
       CODE: Regexp
 
       @fence: String?
       @diff: [Symbol?, DiffView::left?]?
+      @table_widths: Array[Integer]?
+      @table_rows: Integer
 
       def initialize: () -> void
       def line: (String source, ?continued: bool) -> [Array[Cells::run], Integer]
 
       private
 
+      def reset_table: () -> void
+      def table_cells: (String inner) -> Array[String]
+      def table_separator_runs: (String source) -> Array[Cells::run]
+      def table_row_runs: (String inner) -> Array[Cells::run]
       def fence?: (String source) -> bool
       def diff_role: (String source, bool continued) -> Symbol
       def heading_line: (MatchData found) -> [Array[Cells::run], Integer]
+      def code_runs: (String source) -> Array[Cells::run]
       def item_line: (MatchData found) -> [Array[Cells::run], Integer]
-      def inline: (String text) -> Array[Cells::run]
+      def inline: (String text, ?default: Symbol) -> Array[Cells::run]
     end
   end
 end

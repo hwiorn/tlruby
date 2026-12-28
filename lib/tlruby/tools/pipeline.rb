@@ -13,6 +13,7 @@ require_relative "../llm/message"
 require_relative "../pi_hooks"
 require_relative "file_queue"
 require_relative "spill"
+require_relative "policy"
 
 module TLRuby
   module Tools
@@ -441,9 +442,10 @@ module TLRuby
 
         questions.each do |question|
           return refusal("Operation aborted") if signal&.aborted?
-          return refusal([question, Policy::UNASKED].join("\n")) unless @asker
+          asker = @asker
+          return refusal([question, Policy::UNASKED].join("\n")) unless asker
 
-          answer = @asker.call(question, call)
+          answer = asker.call(question, call)
           return refusal([question, answer].grep(String).join("\n")) unless answer == true
         end
         nil

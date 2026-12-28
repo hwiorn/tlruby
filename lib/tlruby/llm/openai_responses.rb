@@ -196,7 +196,8 @@ module TLRuby
             append(index, Thinking, event["delta"])
           when "response.reasoning_summary_part.done" then append(index, Thinking, "\n\n")
           when "response.output_text.delta", "response.refusal.delta"
-            @active_text = @items[index] if @items[index].is_a?(Text)
+            item = @items[index]
+            @active_text = item if item.is_a?(Text)
             @text_parser.push(event["delta"].to_s)
           when "response.function_call_arguments.delta" then append(index, ToolCall, event["delta"])
           when "response.function_call_arguments.done" then arguments(index, event["arguments"])

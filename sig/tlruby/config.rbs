@@ -110,6 +110,7 @@ module TLRuby
     attr_reader judge_model: String?
     attr_reader background: bool
     attr_reader sandbox: bool
+    attr_reader bypass_permissions: bool
     attr_reader notices: Array[String]
     attr_reader context_files: SystemPrompt::Instructions::Settings
     attr_reader catalog: Models::Catalog

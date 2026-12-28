@@ -15,12 +15,17 @@ module TLRuby
       GRANTS: Array[Picker::Item]
       ONCE_ONLY: Array[Picker::Item]
         UNSEEN: Regexp
+        META_LABELS: Array[String]
 
         @clock: ^() -> Float
         @since: Float?
         @dismissible: bool
 
         def self.text: (String question, LLM::ToolCall call) -> String
+        def self.rows: (String question, LLM::ToolCall call) -> Array[Array[Cells::run]]
+        def self.style_line: (String line, in_call: bool, ?arg_role: Symbol) -> [Array[Cells::run], Symbol]
+        def self.value_role_for: (String key, String val) -> Symbol
+        def self.highlight_escapes: (String text) -> Array[Cells::run]
         def self.exact: (LLM::ToolCall call) -> Array[String]
 
         # untyped: what a choice stands for
@@ -33,6 +38,8 @@ module TLRuby
 
         private
 
+        def docked_rule: (Integer width, ?String title, ?String? mark, ?role: Symbol) -> Array[Cells::run]
+        def pad_row: (Array[Cells::run] runs, Integer inner) -> Array[Cells::run]
         def hints: () -> Array[String]
       end
     end

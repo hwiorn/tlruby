@@ -125,9 +125,10 @@ module TLRuby
         @list.replace(ordered.map do |server|
           badge = state_badge(server.state)
           count = server.tools.size
-          marks = count.positive? ? ["#{count} #{count == 1 ? "tool" : "tools"}"] : []
+          marks = count.positive? ? ["#{count} #{count == 1 ? "tool" : "tools"}"] : [] #: Array[String]
+          marks.unshift(badge)
           Picker::Item.new(value: server.name, title: MCP::Redaction.text(server.name),
-                           lead: badge, marks: marks, description: source_label(server))
+                           marks: marks, description: source_label(server))
         end)
         if (server = current)
           show(server)
@@ -162,20 +163,21 @@ module TLRuby
 
       def priority(server)
         case server.state
-        when :connected then 0
+        when :failed, :untrusted then 0
         when :connecting then 1
-        when :disabled then 2
-        else 3
+        when :connected then 2
+        when :disabled then 3
+        else 0
         end
       end
 
       def state_badge(state)
         case state
-        when :connected then "● connected   "
-        when :connecting then "◐ connecting  "
-        when :disabled then "○ disabled    "
-        when :untrusted then "✗ untrusted   "
-        else "✗ failed      "
+        when :connected then "● connected"
+        when :connecting then "◐ connecting"
+        when :disabled then "○ disabled"
+        when :untrusted then "✗ untrusted"
+        else "✗ failed"
         end
       end
 

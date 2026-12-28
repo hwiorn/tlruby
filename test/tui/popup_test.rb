@@ -358,6 +358,8 @@ class PopupTest < Minitest::Test
 
   # What the screen asks its program about a project folder not yet decided on.
   Undecided = Struct.new(:answers) do
+    def policy = nil
+
     def trust_question = "/tmp/project"
 
     def answer_trust(yes)

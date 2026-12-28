@@ -8,9 +8,12 @@ module TLRuby
       @tokens: Usage::Tally
       @named: String
       @level: String?
+      @session: String?
 
       attr_reader named: String
       attr_reader level: String?
+
+      def session=: (String? value) -> String?
 
       def shown: () -> { folder: String, model: String, tokens: String? }
       def used: () -> Usage::Tally

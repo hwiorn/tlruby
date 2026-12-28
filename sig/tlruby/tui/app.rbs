@@ -68,6 +68,7 @@ module TLRuby
       @parts: Hash[Integer, Transcript::Said]
       @tools: Hash[String, Transcript::Tool]
       @busy: Hash[String, String]
+      @busy_details: Hash[String, String]
       @taking: bool
       @halted: bool
       @reading: Agent::Cancel?
@@ -242,7 +243,10 @@ module TLRuby
       def status_rows: (Integer width, Float at, Array[Ratatui::Span] lead) -> Array[Ratatui::Line]
       def freshen: (Ratatui::Frame frame, Integer width, Integer ending, Float at) -> void
       def box: (Ratatui::Frame frame, Integer width, Integer under) -> Integer
-      def previews: (Integer width, Integer top) -> Integer
+      def toggle_permission_mode: () -> void
+      def busy_phrase: () -> String
+      def tool_detail: (String name, untyped arguments) -> String?
+      def previews: (Ratatui::Frame frame, Integer width, Integer top) -> Integer
       def input_rows: (Integer width, Integer under) -> [Array[Ratatui::Line], [Integer, Integer]]
     end
   end

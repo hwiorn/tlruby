@@ -156,7 +156,8 @@ class ToolPipelineTest < Minitest::Test
   end
 
   def test_a_question_with_no_one_to_ask_is_denied
-    assert_refused pipeline(before: [hook([:ask, "Delete it?"])]).call(call), "Delete it?"
+    assert_refused pipeline(before: [hook([:ask, "Delete it?"])]).call(call),
+                   ["Delete it?", TLRuby::Tools::Policy::UNASKED].join("\n")
   end
 
   def test_an_unknown_verdict_denies_the_call

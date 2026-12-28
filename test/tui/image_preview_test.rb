@@ -228,7 +228,7 @@ class ImagePreviewTest < Minitest::Test
         screen.type(reply(request(screen), png(16, 16)))
         input_shows(screen, MARKER)
         screen.wait_until("no #{mode} placement", within: 2) { screen.placements.size == 1 }
-        assert_equal [[mode, 1, screen.row_of(MARKER) - 5]], screen.placements
+        assert_equal [[mode, 1, screen.row_of(MARKER) - 4]], screen.placements
         assert_equal [MARKER.length, screen.row_of(MARKER)], screen.cursor
         screen.key(:backspace)
         screen.wait_until("stale picture") { screen.placements.empty? }
@@ -242,7 +242,7 @@ class ImagePreviewTest < Minitest::Test
       ready(screen)
       screen.type(reply(request(screen), png(64, 64, noise: true)))
       screen.wait_until("missing placement") { screen.placements.size == 1 }
-      assert_equal [[:kitty, 1, screen.row_of(MARKER) - 5]], screen.placements
+      assert_equal [[:kitty, 1, screen.row_of(MARKER) - 4]], screen.placements
       screen.type("\x0c")
       screen.wait_until("stale picker overlay", within: 2) { screen.placements.empty? }
       screen.key(:esc)

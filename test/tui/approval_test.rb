@@ -75,8 +75,8 @@ class ApprovalTest < Minitest::Test
     assert_includes screen, "bash"
     assert_includes screen, "command: touch allowed"
     assert(@clocked.lines.any? { |line| line.include?("→ No") })
-    assert_includes screen, "Do not run it"
-    assert_includes screen, "Run this call once"
+    assert_includes screen, "Decline and continue"
+    assert_includes screen, "Allow this call once"
     assert_includes screen, "PgUp/PgDn scroll"
   end
 
@@ -740,9 +740,9 @@ class ApprovalDriverTest < Minitest::Test
 
     reading_whole(@screen) do
       ["command: : steer-unjudged-1000-2583651; echo partial-unjudged; echo up > ",
-       "started-unjudged; while [ ! -f go-unjudged ] && [ $SECONDS -lt 120 ];    ",
-       "do sleep 0.05; done; echo finished-unjudged"].each do |row|
-        assert_includes @screen.text, "│ #{row}"
+       "started-unjudged; while [ ! -f go-unjudged ] && [ $SECONDS -lt 120 ]; do ",
+       "sleep 0.05; done; echo finished-unjudged"].each do |row|
+        assert_includes @screen.text, "  #{row}"
       end
     end
     allow_once(@screen, STEERED)

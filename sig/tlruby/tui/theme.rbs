@@ -39,6 +39,12 @@ module TLRuby
       type block = Array[GemIcon::colour]
       DARK_RIBBON: Array[block]
       RIBBONS: Hash[Symbol?, Array[block]]
+      SURFACES: Hash[Symbol, [GemIcon::colour, GemIcon::colour]]
+      DARK_PILLS: Hash[Symbol, block]
+      PILLS: Hash[Symbol?, Hash[Symbol, block]]
+      BOLD_PILLS: Array[Symbol]
+      DARK_BOTTOM_WINE: Array[block]
+      BOTTOM_WINE: Hash[Symbol?, Array[block]]
       ALERT: block
       RAMP: Hash[Symbol?, Array[GemIcon::colour]]
       RAMP_ROLE: Regexp
@@ -61,6 +67,7 @@ module TLRuby
         private
 
         def toned: () -> Hash[Symbol, Ratatui::Style]
+        def surfaces: () -> Hash[Symbol, Ratatui::Style]
         def painted: (GemIcon::colour? front, ?GemIcon::colour? back) -> Ratatui::Style
         def at_depth: (GemIcon::colour parts) -> Ratatui::Color
         def share: (untyped role) -> Float? # untyped: what a plugin named

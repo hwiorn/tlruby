@@ -47,11 +47,15 @@ module TLRuby
       @confirm: (^(String, LLM::ToolCall, bool) -> answer)?
       @session_grants: Hash[[String, String], bool]
       @asking: Thread::Mutex
+      @bypass: bool
 
       attr_reader judge: Agent::Judge?
       attr_reader sandbox: Sandbox?
 
-      def initialize: (cwd: String, folder: String?, session_id: String | ^() -> String, ?judge: Agent::Judge?, ?sandbox: Sandbox?, ?confirm: (^(String, LLM::ToolCall, bool) -> answer)?) -> void
+      def bypass?: () -> bool
+      def bypass=: (bool value) -> bool
+
+      def initialize: (cwd: String, folder: String?, session_id: String | ^() -> String, ?judge: Agent::Judge?, ?sandbox: Sandbox?, ?confirm: (^(String, LLM::ToolCall, bool) -> answer)?, ?bypass: bool) -> void
       def permit: (LLM::ToolCall call, String? path, ?signal: _Signal?) -> (Permit | String)
       def forbidden?: (String? path) -> bool
       def holds?: (Permit permit) -> bool

@@ -38,6 +38,7 @@ module TLRuby
       def tasks: () -> Tasks?
 
       attr_reader mcp: MCP::Manager?
+      def policy: () -> Tools::Policy?
       def mcp_question: () -> String?
       def answer_mcp: (bool? yes) -> void
 

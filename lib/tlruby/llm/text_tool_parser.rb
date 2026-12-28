@@ -129,6 +129,7 @@ module TLRuby
         # Not a recognized tag: emit the trigger character and continue scanning.
         emit_text(@buf.byteslice(0, 1).to_s)
         @buf = +@buf.byteslice(1..).to_s
+        nil
       end
 
       def next_trigger_index
@@ -192,6 +193,7 @@ module TLRuby
         when "```tool_code"
           start_tool_block("```")
         end
+        nil
       end
 
       def step_message
@@ -358,17 +360,17 @@ module TLRuby
 
         # 1. DeepSeek marker format: function<｜tool▁sep｜>name\n```json\n{...}\n```
         if (m = stripped.match(/\A(?:function)?<｜tool▁sep｜>([^\s\n`]+)\s*(?:```(?:json)?\s*)?(\{.*\})\s*(?:```)?\z/m))
-          return [m[1], parse_json_args(m[2])]
+          return [m[1], parse_json_args(m[2].to_s)]
         end
 
         # 2. Gemma call:name{...}
         if (m = stripped.match(/\Acall:([a-zA-Z0-9_.-]+)(\{.*\})\z/m))
-          return [m[1], parse_gemma_object(m[2])]
+          return [m[1], parse_gemma_object(m[2].to_s)]
         end
 
         # 3. Llama <function=name>{...}</function>
         if (m = stripped.match(/\A<function=([^>\s]+)>(\{.*\})<\/function>\z/m))
-          return [m[1], parse_json_args(m[2])]
+          return [m[1], parse_json_args(m[2].to_s)]
         end
 
         # 4. JSON object inside <tool_call>...</tool_call> or <|python_tag|>...
@@ -385,34 +387,34 @@ module TLRuby
 
         # 5. Qwen3-Coder <function=name><parameter=key>val</parameter></function>
         if (m = stripped.match(/\A<function=([^>\s]+)>(.*)<\/function>\z/m))
-          args = {}
-          m[2].scan(%r{<parameter=([^>\s]+)>(.*?)</parameter>}m) do |key, val|
-            args[key] = coerce_value(val.strip)
+          args = {} #: Hash[String, untyped]
+          m[2].to_s.scan(%r{<parameter=([^>\s]+)>(.*?)</parameter>}m) do |key, val|
+            args[key.to_s] = coerce_value(val.to_s.strip)
           end
           return [m[1], args]
         end
 
         # 6. Pythonic call: name(k="v", n=42) (Llama <|python_tag|> / Gemma tool_code)
         if (m = stripped.match(/\A([a-zA-Z0-9_.-]+)\((.*)\)\z/m))
-          return [m[1], parse_python_kwargs(m[2])]
+          return [m[1], parse_python_kwargs(m[2].to_s)]
         end
 
         # 7. XML <name>tool</name><arg>val</arg>... (plus unclosed trailing tag if truncated)
-        name = nil
-        args = {}
+        name = nil #: String?
+        args = {} #: Hash[String, untyped]
         last_end = 0
         stripped.scan(%r{<([a-zA-Z0-9_.-]+)>(.*?)</\1>}m) do |tag, val|
           last_end = Regexp.last_match&.end(0) || last_end
           if tag == "name"
-            name = val.strip
+            name = val.to_s.strip
           else
-            args[tag] = coerce_value(val.strip)
+            args[tag.to_s] = coerce_value(val.to_s.strip)
           end
         end
         tail = stripped[last_end..].to_s
         if name && (m = tail.match(/\A\s*<([a-zA-Z0-9_.-]+)>(.+)\z/m))
-          tag = m[1]
-          args[tag] = coerce_value(m[2].strip) unless tag == "name"
+          tag = m[1].to_s
+          args[tag] = coerce_value(m[2].to_s.strip) unless tag == "name"
         end
         [name, args]
       end
@@ -433,14 +435,15 @@ module TLRuby
       end
 
       def parse_python_kwargs(text)
-        args = {}
+        args = {} #: Hash[String, untyped]
         text.scan(/([a-zA-Z0-9_]+)\s*=\s*("(?:\\.|[^"])*"|'(?:\\.|[^'])*'|\[[^\]]*\]|\{[^}]*\}|[^,\s)]+)/m) do |k, v|
-          val = if (v.start_with?('"') && v.end_with?('"')) || (v.start_with?("'") && v.end_with?("'"))
-                  v[1...-1].gsub('\\"', '"').gsub("\\'", "'")
+          raw = v.to_s
+          val = if (raw.start_with?('"') && raw.end_with?('"')) || (raw.start_with?("'") && raw.end_with?("'"))
+                  raw[1...-1].to_s.gsub('\\"', '"').gsub("\\'", "'")
                 else
-                  coerce_value(v)
+                  coerce_value(raw)
                 end
-          args[k] = val
+          args[k.to_s] = val
         end
         args
       end
@@ -479,7 +482,7 @@ module TLRuby
         return if text.empty?
 
         # Trim leading newlines immediately after suppressed wrapper tags when no text was emitted yet.
-        @on_text.call(text)
+        @on_text.call(text.dup)
       end
     end
   end
