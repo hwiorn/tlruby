@@ -85,7 +85,9 @@ module TLRuby
         action = event.fetch(:action)
         return turn(-1, event, now, areas) if action == :scroll_up
         return turn(1, event, now, areas) if action == :scroll_down
-        unless event[:button] == :left || (%i[drag up].include?(action) && (@selection.pressed? || @buttons.held?))
+        unless event[:button] == :left ||
+               (%i[drag up].include?(action) && (@selection.pressed? || @buttons.held?)) ||
+               (action == :up && (@on_indicator || @click_block))
           return
         end
 
@@ -168,7 +170,9 @@ module TLRuby
         end
         text = @selection.release
         return Result.new(kind: :copy, value: text) if text
-        return Result.new(kind: :toggle, value: clicked_block) if clicked_block && clicked_at == [column, row]
+        return Result.new(kind: :toggle, value: clicked_block) if clicked_block && clicked_at &&
+                                                                  clicked_at[1] == row &&
+                                                                  (clicked_at[0] - column).abs <= 1
 
         nil
       end

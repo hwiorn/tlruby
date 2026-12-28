@@ -154,6 +154,8 @@ module TLRuby
         y = height - tall
         content = body.zero? ? Array.new : @conversation.rows(across, body)
         @body = [x + 1, y + 1, inner, body]
+        @foot_top = y + 1 + body + (chrome == CHROME ? 1 : 0)
+        @foot_height = foot.size
         first = @view.shown.first
         above = !body.zero? && first && (first.line.positive? || first.row.positive?)
         below = !body.zero? && !@view.following?
@@ -479,6 +481,28 @@ module TLRuby
             return super
           end
           :handled
+        end
+
+        def mouse(event, now)
+          row = event[:row]
+          action = event[:action]
+          if row && @foot_top && @foot_height&.positive? && row >= @foot_top && row < @foot_top + @foot_height
+            if action == :scroll_up
+              @choices.perform("tui.select.up")
+              return Conversation::REDRAW
+            elsif action == :scroll_down
+              @choices.perform("tui.select.down")
+              return Conversation::REDRAW
+            elsif action == :down && event[:button] == :left
+              if @choices.click_row(row - @foot_top) == :chosen
+                @value = @choices.selected&.value
+                return :close
+              end
+            end
+            return nil
+          end
+
+          super
         end
 
         def closed = @answered.call(@value)

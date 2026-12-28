@@ -175,11 +175,33 @@ module TLRuby
         head = heading_rows
         shown, under = shares(head.size)
         rows = head.dup
-        rows << clip([["> ", :dim], [typed, :text]], @width) if search_row?
-        rows.concat(item_rows(shown, under))
+        @item_row_map = Array.new(head.size, nil) #: Array[Integer?]
+        if search_row?
+          rows << clip([["> ", :dim], [typed, :text]], @width)
+          @item_row_map << nil
+        end
+        item_lines, item_map = item_rows_with_map(shown, under)
+        rows.concat(item_lines)
+        @item_row_map.concat(item_map)
         status = status_row(shown)
-        rows << status if status
+        if status
+          rows << status
+          @item_row_map << nil
+        end
+        @item_row_map = @item_row_map.first(@height)
         rows.first(@height)
+      end
+
+      # Selects the item rendered at +row_offset+ (0-based in #rows) and returns
+      # :chosen when an item row was clicked.
+      def click_row(row_offset)
+        return nil unless @item_row_map && row_offset >= 0
+
+        idx = @item_row_map[row_offset]
+        return nil unless idx && idx < @matches.size
+
+        @selected = idx
+        :chosen
       end
 
       # Puts +items+ in place of those listed; the chosen one stays chosen.
@@ -273,17 +295,26 @@ module TLRuby
         lines.map { |line| [["    #{line}", :dim]] }
       end
 
-      def item_rows(shown, under)
-        return [clip([["  #{nothing}", :dim]], @width)] if @matches.empty?
+      def item_rows_with_map(shown, under)
+        return [[clip([["  #{nothing}", :dim]], @width)], [nil]] if @matches.empty?
 
         first = (@selected - (shown / 2)).clamp(0, Cells.at_least(@matches.size - shown, 0))
         visible = @matches[first, shown].to_a
         @page_widest = visible.map { |item, _| label_width(item) }.max.to_i
-        listed = visible.map.with_index(first) do |(item, found), place|
-          line = row(item, found, place == @selected)
-          place == @selected ? [line, *under.map { |runs| clip(runs, @width) }] : [line]
+        lines = [] #: Array[Array[run]]
+        map = [] #: Array[Integer?]
+        visible.each_with_index do |(item, found), offset|
+          place = first + offset
+          lines << row(item, found, place == @selected)
+          map << place
+          next unless place == @selected
+
+          under.each do |runs|
+            lines << clip(runs, @width)
+            map << nil
+          end
         end
-        listed.flat_map { |lines| lines }
+        [lines, map]
       ensure
         @page_widest = nil
       end

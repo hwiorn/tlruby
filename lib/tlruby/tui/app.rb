@@ -762,23 +762,50 @@ module TLRuby
       # A pointer that changes nothing draws nothing. A selection stays marked,
       # and nothing is added under it unless copying it went wrong.
       def point(event)
-        if !popup && !session_view && !@window && event[:type] == :mouse
+        if popup && event[:type] == :mouse
+          window = popup
+          res = window.mouse(event, now)
+          if res == :close
+            @popups.pop
+            attempt { window.closed }
+            popup&.shown_anew
+            changed(typed: true)
+          elsif res
+            take(res, nil)
+            changed(typed: true)
+          end
+          return
+        end
+
+        if !session_view && event[:type] == :mouse
           row = event[:row]
           action = event[:action]
-          if row && @subagent_top && @subagent_bottom && row >= @subagent_top && row < @subagent_bottom
+          if @window && row && @box_top && @box_bottom && row >= @box_top && row < @box_bottom
+            handle_window_mouse(row, action, event[:button])
+            return
+          end
+          if !@window && row && @subagent_top && @subagent_bottom && row >= @subagent_top && row < @subagent_bottom
             handle_subagent_mouse(row, action, event[:button])
             return
           end
-          if row && @box_top && @box_bottom && row >= @box_top && row < @box_bottom
+          if !@window && @completion.picker && row && @below_top && @below_rows&.positive? &&
+             row >= @below_top && row < @below_top + @below_rows
+            handle_completion_mouse(row, action, event[:button])
+            return
+          end
+          if !@window && row && @box_top && @box_bottom && row >= @box_top && row < @box_bottom
             if action == :scroll_up || action == :scroll_down
               step = event[:modifiers]&.include?(:alt) ? 5 : 2
               delta = action == :scroll_up ? -step : step
               changed(typed: true) if @editor.scroll_view(delta)
-              return
-            elsif action == :drag
-              return
+            elsif action == :down && event[:button] == :left
+              @subagents.unfocus if @subagents.focused?
+              vrow = @content_top ? row - @content_top : 0
+              changed(typed: true) if @editor.click(event[:column].to_i, vrow)
             end
-          elsif row && @box_top && row < @box_top && @subagents.viewing? && (action == :scroll_up || action == :scroll_down)
+            return
+          elsif !@window && row && @box_top && row < @box_top && @subagents.viewing? &&
+                (action == :scroll_up || action == :scroll_down)
             step = event[:modifiers]&.include?(:alt) ? 10 : 3
             @subagents.scroll_session(action == :scroll_up ? step : -step)
             changed(typed: true)
@@ -787,9 +814,42 @@ module TLRuby
             return
           end
         end
-        request = (popup || session_view || @conversation).mouse(event, now) or return
+        request = (session_view || @conversation).mouse(event, now) or return
         take(request, nil)
         changed(typed: true)
+      end
+
+      def handle_window_mouse(row, action, button)
+        window = @window or return
+        picker = window.picker
+        if action == :scroll_up && picker.respond_to?(:perform)
+          picker.perform("tui.select.up")
+          window.moved&.call(picker.selected&.value) if picker.respond_to?(:selected)
+          changed(typed: true)
+        elsif action == :scroll_down && picker.respond_to?(:perform)
+          picker.perform("tui.select.down")
+          window.moved&.call(picker.selected&.value) if picker.respond_to?(:selected)
+          changed(typed: true)
+        elsif action == :down && button == :left && @content_top && picker.respond_to?(:click_row)
+          if picker.click_row(row - @content_top) == :chosen
+            chosen(window)
+            changed(typed: true)
+          end
+        end
+      end
+
+      def handle_completion_mouse(row, action, button)
+        picker = @completion.picker or return
+        if action == :scroll_up
+          @completion.perform("tui.select.up", @editor)
+          changed(typed: true)
+        elsif action == :scroll_down
+          @completion.perform("tui.select.down", @editor)
+          changed(typed: true)
+        elsif action == :down && button == :left && picker.click_row(row - @below_top) == :chosen
+          @completion.perform("tui.select.confirm", @editor)
+          changed(typed: true)
+        end
       end
 
       def handle_subagent_mouse(row, action, button)
@@ -1879,6 +1939,10 @@ module TLRuby
         @box_top = top
         @box_bottom = under
         first = top + (ruled ? 1 : 0)
+        @content_top = first
+        @content_rows = lines.size
+        @below_top = under - below.size
+        @below_rows = below.size
         if ruled
           style = shell_style
           rule = style ? Ratatui::Line.new([Ratatui::Span.styled("─" * width, style)]) : Cells.line([["─" * width, :dim]])

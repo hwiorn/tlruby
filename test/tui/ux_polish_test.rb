@@ -571,4 +571,68 @@ class UxPolishTest < Minitest::Test
       assert_equal "수동 지정 타이틀", store.name
     end
   end
+
+  def test_mouse_basic_and_extended_protocols_and_full_click_support
+    # 1. Screen enables both basic (?1000/?1002) and extended (?1015/?1006) mouse protocols.
+    assert_includes TLRuby::TUI::Screen::MOUSE_ON, "\e[?1000h"
+    assert_includes TLRuby::TUI::Screen::MOUSE_ON, "\e[?1002h"
+    assert_includes TLRuby::TUI::Screen::MOUSE_ON, "\e[?1015h"
+    assert_includes TLRuby::TUI::Screen::MOUSE_ON, "\e[?1006h"
+    assert_includes TLRuby::TUI::Screen::MOUSE_OFF, "\e[?1006l"
+    assert_includes TLRuby::TUI::Screen::MOUSE_OFF, "\e[?1000l"
+
+    # 2. Editor click places cursor accurately (including Korean 2-cell width & multi-line).
+    editor = TLRuby::TUI::Editor.new
+    editor.resize(40, 10)
+    editor.replace("hello world\n가나다라")
+    editor.window(4)
+    assert editor.click(6, 0)
+    assert_equal [0, 6], editor.cursor
+    assert editor.click(4, 1) # "가나" = 4 cells -> col 2
+    assert_equal [1, 2], editor.cursor
+
+    # 3. Picker click_row selects exact item skipping heading & search rows.
+    items = [
+      TLRuby::TUI::Picker::Item.new(value: :a, title: "Alpha"),
+      TLRuby::TUI::Picker::Item.new(value: :b, title: "Beta"),
+      TLRuby::TUI::Picker::Item.new(value: :c, title: "Gamma")
+    ]
+    picker = TLRuby::TUI::Picker.new(items, heading: "Pick one", search: true)
+    picker.resize(40, 10)
+    picker.rows # row 0=heading, row 1=search, row 2=Alpha, row 3=Beta, row 4=Gamma
+    assert_nil picker.click_row(0)
+    assert_nil picker.click_row(1)
+    assert_equal :chosen, picker.click_row(3)
+    assert_equal :b, picker.selected.value
+
+    # 4. Popup::Question clicks confirm choice directly and wheel moves selection.
+    picked = nil
+    keys = TLRuby::TUI::Keybindings.new
+    effects = TLRuby::TUI::Effects.new(TLRuby::TUI::Motion.new({}))
+    q = TLRuby::TUI::Popup::Question.new(
+      "Approve?", "Run command?", items, safe: :a, keys: keys, effects: effects, mouse: true
+    ) { |v| picked = v }
+    t = Ratatui::Terminal.test(60, 20)
+    t.draw { |f| q.draw(f, 20) }
+    foot_top = q.instance_variable_get(:@foot_top)
+    refute_nil foot_top
+    res = q.mouse({ type: :mouse, action: :down, button: :left, column: 4, row: foot_top + 2, modifiers: [] }, 1.0)
+    assert_equal :close, res
+    q.closed
+    assert_equal :c, picked
+
+    # 5. Basic X10 release (button: nil) works for bottom indicator click.
+    sb = TLRuby::TUI::Scrollback.new(->(line, w) { TLRuby::TUI::Cells.layout(line, w, :dark) })
+    sb.append(Array.new(40) { |i| TLRuby::TUI::Scrollback::Line.new(runs: [["line #{i}", :text]], kind: :text) })
+    sb.resize(40, 10)
+    sb.page_up(10)
+    refute sb.following?
+    mouse = TLRuby::TUI::Mouse.new(sb, enabled: true, width: ->(c) { TLRuby::TUI::Cells.width(c) })
+    areas = TLRuby::TUI::Mouse::Areas.new(conversation: 10, columns: 40, indicator: [9, 20..38])
+    mouse.draw(sb.shown, areas)
+    mouse.handle({ type: :mouse, action: :down, button: :left, column: 25, row: 9, modifiers: [] }, 1.0)
+    res_up = mouse.handle({ type: :mouse, action: :up, button: nil, column: 25, row: 9, modifiers: [] }, 1.1)
+    refute_nil res_up
+    assert sb.following?
+  end
 end

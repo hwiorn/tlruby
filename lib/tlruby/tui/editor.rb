@@ -340,12 +340,14 @@ module TLRuby
           above += 1
         end
         rows = [] #: Array[String]
+        @last_slice = [] #: Array[place]
         @pictures.clear
         # Without a paste there is no mark to name, and the text is not joined.
         names = @held.empty? ? {} : labels(text) #: Hash[String, String]
         # @type var at: place?
         at = first
         while at && rows.size < most
+          @last_slice << at
           raw = @lines.fetch(at[0])[wrap(@lines.fetch(at[0])).fetch(at[1])].to_s
           unless names.empty?
             raw.scan(MARKS).each do |mark|
@@ -358,6 +360,34 @@ module TLRuby
         end
         start = wrap(line).fetch(cursor[1]).begin
         [rows, [line[start...@col].to_s.grapheme_clusters.sum { |cluster| cells(cluster, names) }, above]]
+      end
+
+      # Places the cursor at the cell (+column+, +visual_row+) inside the last
+      # rendered input window.
+      def click(column, visual_row)
+        slice = @last_slice
+        return false unless slice && !slice.empty?
+
+        idx = visual_row.clamp(0, slice.size - 1)
+        row_idx, wrap_idx = slice.fetch(idx)
+        row_text = @lines.fetch(row_idx)
+        span = wrap(row_text).fetch(wrap_idx)
+        names = @held.empty? ? {} : labels(text) #: Hash[String, String]
+        target = Cells.at_least(column.to_i, 0)
+        used = 0
+        offset = span.begin
+        row_text[span].to_s.each_grapheme_cluster do |cluster|
+          w = cells(cluster, names)
+          break if used + w > target
+
+          used += w
+          offset += cluster.length
+        end
+        @row = row_idx
+        @col = offset.clamp(0, row_text.length)
+        @scroll_top = nil
+        leave_history
+        true
       end
 
       private
@@ -381,6 +411,7 @@ module TLRuby
         top = (@scroll_top || 0).clamp(0, max_top)
         @scroll_top = top
         slice = all[top, most] || []
+        @last_slice = slice
         rows = [] #: Array[String]
         @pictures.clear
         names = @held.empty? ? {} : labels(text) #: Hash[String, String]
