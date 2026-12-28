@@ -389,8 +389,7 @@ class TimerLimitsEndToEndTest < Minitest::Test
   # The tenth and twentieth woken turns set a timer for later. The tenth also
   # starts a command, whose end wakes too; the nineteenth leaves a spare timer.
   def chain(wakes)
-    delay = ENV.keys.any? { |key| key.start_with?("RBS_TEST_") } ? 0.8 : 0.5
-    timers = [["LOOP-MARK", [10, 20].include?(wakes) ? 600 : delay]]
+    timers = [["LOOP-MARK", [10, 20].include?(wakes) ? 600 : 0.05]]
     timers << ["SPARE-MARK", 1300] if wakes == 19
     wanted = timers.map { |task, seconds| ["t-#{task}", "timer", { seconds: seconds, task: task }] }
     wanted << ["j1", "bash", { command: RELEASE, background: true }] if wakes == 10
