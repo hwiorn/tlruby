@@ -458,5 +458,19 @@ class TextToolParserTest < Minitest::Test
     assert_empty client.send(:items, [empty_msg], "deepseek-v4-1-flash-1017")
     loop_obj = TLRuby::Agent::Loop.allocate
     assert loop_obj.send(:empty_assistant_text?, empty_msg)
+
+    # 4. Trailing empty Text("") after ToolCall must NEVER wedge a message between
+    #    function_call and function_call_output (prevents gateway tool result loss).
+    trailing_empty = TLRuby::LLM::Text.new("")
+    call_x = TLRuby::LLM::ToolCall.new(id: "call_x|fc_1", name: "bash", arguments: { "command" => "pwd" })
+    turn_x = TLRuby::LLM::AssistantMessage.new(
+      content: [TLRuby::LLM::Text.new("Checking."), call_x, trailing_empty],
+      provider: "openai", model: "deepseek-v4-1-flash-1017", api: "openai-responses", stop_reason: "toolUse"
+    )
+    res_x = TLRuby::LLM::ToolResultMessage.new(
+      tool_call_id: "call_x|fc_1", tool_name: "bash", content: [TLRuby::LLM::Text.new("/work\n")], is_error: false
+    )
+    seq = client.send(:items, [turn_x, res_x], "deepseek-v4-1-flash-1017")
+    assert_equal %w[message function_call function_call_output], seq.map { |i| i[:type] }
   end
 end

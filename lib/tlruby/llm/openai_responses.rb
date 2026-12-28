@@ -105,18 +105,26 @@ module TLRuby
         other = turn.provider == provider && turn.api == API && turn.model != model
         texts = 0
         calls = 0
-        turn.content.filter_map do |block|
+        non_calls = [] #: Array[json]
+        tool_calls = [] #: Array[json]
+        turn.content.each do |block|
           case block
           when Text
             fallback = texts.zero? ? "msg_pi_#{number}" : "msg_pi_#{number}_#{texts}"
             texts += 1
-            said(block, fallback, seen_ids)
-          when Thinking then reasoning_item(block)
+            item = said(block, fallback, seen_ids)
+            non_calls << item if item
+          when Thinking
+            item = reasoning_item(block)
+            non_calls << item if item
           when ToolCall
             calls += 1
-            function_call(block, other, number, calls, seen_ids, seen_call_ids, pending_remaps)
+            tool_calls << function_call(block, other, number, calls, seen_ids, seen_call_ids, pending_remaps)
           end
         end
+        # Always keep function_call items at the end of an assistant turn so
+        # they stay strictly adjacent to the following function_call_output items.
+        non_calls + tool_calls
       end
 
       # The reasoning item as it came.
@@ -133,7 +141,7 @@ module TLRuby
         return nil if id == "msg_omnia_acp"
 
         cleaned = strip_acp_banners(clean(block.text))
-        return nil if (cleaned.empty? && block.text.match?(ACP_BANNER_LINE)) || cleaned.strip.match?(EMPTY_PLACEHOLDER)
+        return nil if cleaned.strip.empty? || cleaned.strip.match?(EMPTY_PLACEHOLDER)
 
         id = "msg_#{short_hash(id)}" if id.length > 64
         if seen_ids
