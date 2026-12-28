@@ -23,6 +23,7 @@ module TLRuby
         @tool_records = {} #: Hash[String, Hash[Symbol, untyped]]
         @tool_order = [] #: Array[String]
         @sent_messages = Hash.new { |h, k| h[k] = [] } #: Hash[String, Array[String]]
+        @dismissed = {} #: Hash[String, bool]
         @focused = false
         @viewing_id = nil #: String?
         @view_scroll = 0 # lines scrolled up from bottom of inline subagent view
@@ -38,6 +39,7 @@ module TLRuby
         @tool_records.clear
         @tool_order.clear
         @sent_messages.clear
+        @dismissed.clear
         @focused = false
         @viewing_id = nil
         @view_scroll = 0
@@ -118,6 +120,8 @@ module TLRuby
         children = @children_source&.call
         if children && children.respond_to?(:rows)
           children.rows.each do |row|
+            next if @dismissed[row.ticket_id]
+
             assignment = ChildRuby.sanitize(row.assignment.to_s)
             assignment = row.ticket_id if assignment.empty?
             seen_assignments[assignment] = true
@@ -142,6 +146,8 @@ module TLRuby
         end
 
         @tool_order.each do |id|
+          next if @dismissed[id]
+
           rec = @tool_records[id]
           next unless rec
 
@@ -332,6 +338,31 @@ module TLRuby
         false
       end
 
+      # Dismisses (closes) a subagent entry from the tray. If it is still
+      # running, attempts to stop it first.
+      def dismiss(id)
+        return false if id.nil? || id == MAIN_ID
+
+        entry = find(id)
+        return false unless entry
+
+        stop(id) if entry.state == :running || entry.state == :queued
+        @dismissed[id] = true
+        @tool_records.delete(id)
+        @tool_order.delete(id)
+        @sent_messages.delete(id)
+        leave_session! if @viewing_id == id
+        clamp_selection(selectable_items(entries).size)
+        true
+      end
+
+      # Dismisses every completed or failed (stale) subagent entry at once.
+      def dismiss_completed
+        done_ids = entries.reject { |e| e.state == :running || e.state == :queued }.map(&:id)
+        done_ids.each { |id| dismiss(id) }
+        done_ids.size
+      end
+
       # Inline conversation rows for the currently viewed subagent (replaces
       # the main conversation viewport cleanly without any overlay).
       def session_rows(width, height, at: nil, effects_enabled: true)
@@ -444,7 +475,11 @@ module TLRuby
         ruby = ChildRuby.new(effects_enabled: effects_enabled)
         selectable = selectable_items(list)
         title = " ◆Subagents (#{list.size}) "
-        hint = viewing? ? " ↑/↓ select · enter switch · esc main " : " ↑/↓ select · enter view · esc back "
+        hint = if viewing?
+                 " ↑/↓ switch · d close · c clear done · esc main "
+               else
+                 " ↑/↓ select · enter view · d close · c clear done · esc back "
+               end
         fill = Cells.at_least(width - Cells.of(title) - Cells.of(hint), 1)
         header = Cells.line(Cells.fit_runs([[title, :ruby_strong], ["─" * fill, :dim], [hint, :dim]], width))
 

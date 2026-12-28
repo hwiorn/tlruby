@@ -894,7 +894,23 @@ module TLRuby
           open_subagent_log(entry) if entry
         elsif typed == "x"
           entry = @subagents.selected_entry
-          @subagents.stop(entry.id) if entry
+          if entry && entry.id != SubagentTray::MAIN_ID
+            if entry.state == :running || entry.state == :queued
+              @subagents.stop(entry.id)
+            else
+              @subagents.dismiss(entry.id)
+              sync_subagent_status(now)
+            end
+          end
+        elsif typed == "d" || name == :delete || name == :backspace
+          entry = @subagents.selected_entry
+          if entry && entry.id != SubagentTray::MAIN_ID
+            @subagents.dismiss(entry.id)
+            sync_subagent_status(now)
+          end
+        elsif typed == "c"
+          @subagents.dismiss_completed
+          sync_subagent_status(now)
         else
           @subagents.blur!
         end

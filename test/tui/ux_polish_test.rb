@@ -1000,4 +1000,24 @@ class UxPolishTest < Minitest::Test
     refute tray.viewing?
     assert_equal 1, tray.rows(100, at: 13.0, effects_enabled: false).size
   end
+
+  def test_subagent_dismiss_and_clear_completed
+    tray = TLRuby::TUI::SubagentTray.new
+    tray.record_start("t1", { "assignment" => "done task" }, at: 1.0)
+    tray.record_end("t1", TLRuby::Tools::Result.text("ok"), false, at: 2.0)
+    tray.record_start("t2", { "assignment" => "failed task" }, at: 1.0)
+    tray.record_end("t2", TLRuby::Tools::Result.text("boom", is_error: true), true, at: 2.0)
+    tray.record_start("t3", { "assignment" => "running task" }, at: 1.0)
+
+    # Dismissing the currently viewed subagent returns to main.
+    assert tray.open_session("t1")
+    assert tray.dismiss("t1")
+    refute tray.viewing?
+    assert_equal %w[t2 t3], tray.entries.map(&:id)
+    refute tray.dismiss(TLRuby::TUI::SubagentTray::MAIN_ID)
+
+    # dismiss_completed removes only completed/failed entries, leaving running ones.
+    assert_equal 1, tray.dismiss_completed
+    assert_equal %w[t3], tray.entries.map(&:id)
+  end
 end
