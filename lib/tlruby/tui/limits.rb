@@ -78,7 +78,7 @@ module TLRuby
           activity_spans(form.with(before: nil), at, icon, timed: timed)
         end
         room = @status.room(width) - used
-        beside = said.find { |form| fits.call(form, room, false) }
+        beside = said.find { |form| fits.call(form, room, true) } || said.find { |form| fits.call(form, room, false) }
         return [[], shown.call(beside, room)] if beside
 
         # The key stands in the status row then: words of another key on their

@@ -162,8 +162,24 @@ module TLRuby
 
       read_error(errors, diagnostic)
       unless owner.status&.success?
-        reason = @event == "Stop" ? clean(diagnostic).slice(0, 1024) : ""
-        raise Invalid, "hook command failed: #{reason}"
+        # Some hooks (e.g. Claude/Omnia PreToolUse) emit structured JSON even on non-zero exit.
+        unless output.strip.empty?
+          begin
+            parsed = JSON.parse(output, allow_duplicate_key: false)
+            if parsed.is_a?(Hash)
+              # Omnia CLI environment errors (e.g. missing host session env var) should not hard-block normal tool calls.
+              return nil if parsed["schema_version"].to_s.start_with?("omnia.cli.error")
+
+              return verdict(output)
+            end
+          rescue JSON::ParserError
+            # Fall through to standard failure handling below.
+          end
+        end
+        reason = clean(diagnostic).slice(0, 1024).to_s
+        return nil if @event == "PreToolUse" && reason.include?("OMNIA_JEV_SESSION_STATE")
+
+        raise Invalid, reason.empty? ? "hook command failed" : "hook command failed: #{reason}"
       end
       verdict(output)
     end
@@ -193,13 +209,14 @@ module TLRuby
 
       answer = result["hookSpecificOutput"]
       if answer
-        allowed = %w[hookEventName permissionDecision permissionDecisionReason]
-        unless answer.is_a?(Hash) && (answer.keys - allowed).empty? &&
-               answer["hookEventName"] == @event && answer.fetch("permissionDecisionReason", "").is_a?(String)
+        unless answer.is_a?(Hash) &&
+               (answer["hookEventName"].nil? || answer["hookEventName"] == @event) &&
+               answer.fetch("permissionDecisionReason", "").is_a?(String)
           raise Invalid, "invalid hook verdict"
         end
         decision = answer["permissionDecision"]
         raw_reason = answer["permissionDecisionReason"].to_s
+        return nil if decision.nil? && result["continue"] != false
       elsif result.key?("decision") || result.key?("permissionDecision")
         decision = (result["permissionDecision"] || result["decision"]).to_s
         raw_reason = (result["permissionDecisionReason"] || result["reason"]).to_s

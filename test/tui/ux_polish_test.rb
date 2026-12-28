@@ -389,4 +389,34 @@ class UxPolishTest < Minitest::Test
     assert_includes entry.lines.join("\n"), "Found 2 issues"
     assert_includes entry.lines.join("\n"), "› focus on compaction"
   end
+
+  def test_elapsed_seconds_show_even_when_motion_is_off_and_narrow_picker_keeps_descriptions
+    # 1. Elapsed seconds still show when motion is "off" (e.g., Reduce Motion enabled).
+    motion = TLRuby::TUI::Motion.new({ "TERM" => "xterm-256color" }, strength: "off")
+    effects = TLRuby::TUI::Effects.new(motion)
+    activity = TLRuby::TUI::Effects::Activity.new(phase: :working, phrase: "Composing", key: "esc to interrupt",
+                                                  since: 10.0, changed: 10.0, before: nil, late: false)
+    spans = effects.frame(activity, at: 15.2, icon: false, timed: true)
+    assert_includes spans.map(&:content).join, "5s"
+
+    # 2. Narrow picker with long skill names still renders descriptions beside short commands.
+    app = TLRuby::TUI::App.new(cwd: Dir.pwd, model: "test-model", thinking: "off")
+    cmds = app.instance_variable_get(:@commands)
+    cmds.add("omnia-media-gen-video-production", description: "Produces multi-scene videos", source: :skill)
+    app.send(:key, "/", [])
+    rows = app.send(:suggestion_rows, 44, 15)
+    first_row = rows.first.spans.map(&:content).join
+    assert_includes first_row, "model"
+    assert_includes first_row, "Switch"
+
+    # 3. CommandHooks allows extended hookSpecificOutput fields and Policy plain commands allow git status.
+    require "tlruby/command_hooks"
+    require "tlruby/tools/policy"
+    hook = TLRuby::CommandHooks.new("PreToolUse", "true", 5, "*", Dir.pwd, "test")
+    json = JSON.generate({ "hookSpecificOutput" => { "hookEventName" => "PreToolUse", "permissionDecision" => "allow",
+                                                     "additionalContext" => "ok" } })
+    assert_nil hook.send(:verdict, json)
+    assert_match TLRuby::Tools::Policy::PLAIN_COMMAND, "git status"
+    assert_match TLRuby::Tools::Policy::PLAIN_COMMAND, "ls -la lib"
+  end
 end

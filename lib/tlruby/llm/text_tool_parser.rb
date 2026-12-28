@@ -17,16 +17,10 @@ module TLRuby
         <message>
         <tool>
         <tool_call>
-        <｜DSML｜function_calls>
-        <|DSML|function_calls>
-        <｜DSML｜invoke
-        <|DSML|invoke
-        <｜DSML｜function_results>
-        <|DSML|function_results>
-        <｜DSML｜result>
-        <|DSML|result>
-        <｜DSML｜error>
-        <|DSML|error>
+        <｜DSML｜
+        <|DSML|
+        </｜DSML｜
+        </|DSML|
         <｜tool▁calls▁begin｜>
         <｜tool▁call▁begin｜>
         <|tool_calls_section_begin|>
@@ -113,9 +107,13 @@ module TLRuby
       ] + ALWAYS_NOISE).uniq.freeze
 
       DSML_PIPE = "[｜|]"
-      INVOKE_RE = %r{<(?:(?:[｜|]DSML[｜|])|antml:)?invoke\s+name=["']([^"']+)["'][^>]*>(.*?)(?:</(?:(?:[｜|]DSML[｜|])|antml:)?invoke>|\z)}m
-      PARAM_RE = %r{<(?:(?:[｜|]DSML[｜|])|antml:)?parameter\s+name=["']([^"']+)["'](?:\s+string=["'](true|false)["'])?[^>]*>(.*?)</(?:(?:[｜|]DSML[｜|])|antml:)?parameter>}m
-      TRUNCATED_PARAM_RE = %r{<(?:(?:[｜|]DSML[｜|])|antml:)?parameter\s+name=["']([^"']+)["'](?:\s+string=["'](true|false)["'])?[^>]*>(.+)\z}m
+      DSML_PREFIX_RE = /(?:[｜|]DSML[｜|]\s*)/
+      INVOKE_RE = %r{<(?:(?:[｜|]DSML[｜|]\s*)|antml:)?invoke\s+name=["']([^"']+)["'][^>]*>(.*?)(?:</(?:(?:[｜|]DSML[｜|]\s*)|antml:)?invoke>|\z)}m
+      PARAM_RE = %r{<(?:(?:[｜|]DSML[｜|]\s*)|antml:)?parameter\s+name=["']([^"']+)["'](?:\s+string=["'](true|false)["'])?[^>]*>(.*?)</(?:(?:[｜|]DSML[｜|]\s*)|antml:)?parameter>}m
+      TRUNCATED_PARAM_RE = %r{<(?:(?:[｜|]DSML[｜|]\s*)|antml:)?parameter\s+name=["']([^"']+)["'](?:\s+string=["'](true|false)["'])?[^>]*>(.+)\z}m
+      DSML_CALLS_END_RE = %r{</[｜|]DSML[｜|]\s*(?:function_)?calls>}
+      DSML_INVOKE_END_RE = %r{</[｜|]DSML[｜|]\s*invoke>}
+      DSML_ORPHAN_END_RE = %r{</[｜|]DSML[｜|]\s*(?:invoke|(?:function_)?calls)>}
 
       attr_reader :tool_calls_count
 
@@ -131,6 +129,7 @@ module TLRuby
         @suppress_alt_ends = [] #: Array[String]
         @thinking_ends = [] #: Array[String]
         @tool_end = nil #: String?
+        @tool_end_re = nil #: Regexp?
         @tool_alt_ends = [] #: Array[String]
         @tool_multi = false
         @tool_include_end = false
@@ -228,12 +227,6 @@ module TLRuby
           start_suppress("</error>")
         when "<tool_response>"
           start_suppress("</tool_response>")
-        when "<｜DSML｜function_results>", "<|DSML|function_results>"
-          start_suppress("</｜DSML｜function_results>", alt_ends: ["</|DSML|function_results>"])
-        when "<｜DSML｜result>", "<|DSML|result>"
-          start_suppress("</｜DSML｜result>", alt_ends: ["</|DSML|result>"])
-        when "<｜DSML｜error>", "<|DSML|error>"
-          start_suppress("</｜DSML｜error>", alt_ends: ["</|DSML|error>"])
         when *SELF_CLOSING_NOISE
           @state = :text
         when "<｜tool▁calls▁begin｜>", "<|tool_calls_section_begin|>"
@@ -259,11 +252,17 @@ module TLRuby
           start_thinking(["</|think|>", "<|/think|>"])
         when "<|channel|>analysis<|message|>"
           start_thinking(["<|end|>", "<|start|>"])
-        when "<｜DSML｜function_calls>", "<|DSML|function_calls>"
-          start_tool_block("</｜DSML｜function_calls>", alt_ends: ["</|DSML|function_calls>"], multi: true)
-        when "<｜DSML｜invoke", "<|DSML|invoke"
-          @buf = +"#{tag}#{@buf}"
-          start_tool_block("</｜DSML｜invoke>", alt_ends: ["</|DSML|invoke>"])
+        when "<｜DSML｜", "<|DSML|"
+          return handle_dsml_open(tag)
+        when "</｜DSML｜", "</|DSML|"
+          # Stray closing DSML tag (e.g. "</｜DSML｜ invoke>", "</｜DSML｜ calls>"): wait for ">" and drop.
+          gt = @buf.byteindex(">")
+          unless gt
+            @buf = +"#{tag}#{@buf}"
+            return :wait
+          end
+          @buf = +@buf.byteslice((gt + 1)..).to_s
+          @state = :text
         when "<function_calls>"
           start_tool_block("</function_calls>", multi: true)
         when "<antml:function_calls>"
@@ -309,6 +308,40 @@ module TLRuby
           start_tool_block("<|eos|>", alt_ends: ["[TOOL_CALLS]", "</s>", "\n\n"], keep_end: ["[TOOL_CALLS]"])
         when "```tool_code"
           start_tool_block("```")
+        end
+        nil
+      end
+
+      def handle_dsml_open(tag)
+        # Wait until we have the DSML keyword and its delimiter (space, attribute, or '>').
+        unless @buf.match?(/\A\s*[a-zA-Z0-9_]+[\s>]/)
+          if @buf.match?(/\A\s*[a-zA-Z0-9_]*\z/)
+            @buf = +"#{tag}#{@buf}"
+            return :wait
+          end
+        end
+
+        if (m = @buf.match(/\A\s*(function_calls|calls)\s*>/))
+          @buf = +@buf.byteslice(m[0].bytesize..).to_s
+          start_tool_block(nil, multi: true, end_re: DSML_CALLS_END_RE)
+        elsif @buf.match?(/\A\s*invoke[\s>]/)
+          @buf = +"#{tag}#{@buf}"
+          start_tool_block(nil, end_re: DSML_INVOKE_END_RE)
+        elsif @buf.match?(/\A\s*parameter[\s>]/)
+          @buf = +"#{tag}#{@buf}"
+          start_tool_block(nil, multi: true, end_re: DSML_ORPHAN_END_RE)
+        elsif (m = @buf.match(/\A\s*(function_results|results|result|error)\s*>/))
+          kind = m[1]
+          @buf = +@buf.byteslice(m[0].bytesize..).to_s
+          start_suppress("</｜DSML｜#{kind}>", alt_ends: ["</｜DSML｜ #{kind}>", "</|DSML|#{kind}>", "</|DSML| #{kind}>"])
+        else
+          gt = @buf.byteindex(">")
+          unless gt
+            @buf = +"#{tag}#{@buf}"
+            return :wait
+          end
+          @buf = +@buf.byteslice((gt + 1)..).to_s
+          @state = :text
         end
         nil
       end
@@ -408,9 +441,10 @@ module TLRuby
         @buf = +@buf.byteslice(-keep, keep).to_s.scrub("") if keep.positive? && @buf.bytesize > keep
       end
 
-      def start_tool_block(end_tag, alt_ends: [], include_end: false, multi: false, keep_end: [])
+      def start_tool_block(end_tag, alt_ends: [], include_end: false, multi: false, keep_end: [], end_re: nil)
         @state = :tool
         @tool_end = end_tag
+        @tool_end_re = end_re
         @tool_alt_ends = alt_ends
         @tool_include_end = include_end
         @tool_keep_end = keep_end
@@ -421,23 +455,33 @@ module TLRuby
       end
 
       def step_tool
-        end_tag = @tool_end or return
+        end_tag = @tool_end
+        end_re = @tool_end_re
+        return unless end_tag || end_re
+
         try_start_tool_early unless @tool_multi
-        ends = [end_tag, *@tool_alt_ends]
         hit_idx = nil #: Integer?
+        hit_len = nil #: Integer?
         hit_tag = nil #: String?
+        if end_re && (m = @buf.match(end_re))
+          hit_idx = m.bytebegin(0)
+          hit_len = m[0].to_s.bytesize
+          hit_tag = m[0].to_s
+        end
+        ends = [end_tag, *@tool_alt_ends].compact
         ends.each do |candidate|
           pos = @buf.byteindex(candidate)
           if pos && (!hit_idx || pos < hit_idx)
             hit_idx = pos
+            hit_len = candidate.bytesize
             hit_tag = candidate
           end
         end
-        return unless hit_idx && hit_tag
+        return unless hit_idx && hit_len && hit_tag
 
-        take = @tool_include_end && hit_tag == "}" ? hit_idx + hit_tag.bytesize : hit_idx
+        take = @tool_include_end && hit_tag == "}" ? hit_idx + hit_len : hit_idx
         body = @buf.byteslice(0, take).to_s
-        rest_from = @tool_keep_end&.include?(hit_tag) ? hit_idx : hit_idx + hit_tag.bytesize
+        rest_from = @tool_keep_end&.include?(hit_tag) ? hit_idx : hit_idx + hit_len
         @buf = +@buf.byteslice(rest_from..).to_s
         finalize_tool(body: body, truncated: false)
         @saw_tool = true
@@ -456,7 +500,7 @@ module TLRuby
       end
 
       def extract_tool_name(body)
-        if (m = body.match(/<(?:(?:[｜|]DSML[｜|])|antml:)?invoke\s+name=["']([^"']+)["']/))
+        if (m = body.match(/<(?:(?:[｜|]DSML[｜|]\s*)|antml:)?invoke\s+name=["']([^"']+)["']/))
           return m[1]
         end
         if (m = body.match(%r{<name>\s*([^<\s]+)\s*</name>}m))
@@ -495,9 +539,11 @@ module TLRuby
       def finalize_tool(body: @buf, truncated: false)
         stripped = body.strip
 
-        # Handle DSML / Anthropic / MiniMax multi-invoke containers (<｜DSML｜invoke name="...">...).
-        if @tool_multi || stripped.match?(/<(?:(?:[｜|]DSML[｜|])|antml:)?invoke\s+name=/)
+        # Handle DSML / Anthropic / MiniMax multi-invoke containers (<｜DSML｜invoke name="...">...)
+        # as well as orphan DSML parameter blocks (<｜DSML｜ parameter name="...">...</｜DSML｜ parameter>).
+        if @tool_multi || stripped.match?(/<(?:(?:[｜|]DSML[｜|]\s*)|antml:)?(?:invoke|parameter)\s+name=/)
           invokes = parse_invoke_blocks(stripped)
+          invokes = parse_orphan_dsml_params(stripped) if invokes.empty?
           unless invokes.empty?
             invokes.each_with_index do |(inv_name, inv_args), idx|
               if idx.zero? && @tool_started
@@ -511,6 +557,7 @@ module TLRuby
             end
             return
           end
+          return if stripped.match?(/<[｜|]DSML[｜|]/)
         end
 
         # Handle [TOOL_CALLS] [...] JSON array OR Llama [fn1(k=v), fn2(k=v)] Pythonic list.
@@ -557,8 +604,32 @@ module TLRuby
         @tool_id = nil
         @tool_name = nil
         @tool_end = nil
+        @tool_end_re = nil
         @tool_alt_ends = []
         @tool_include_end = false
+      end
+
+      def parse_orphan_dsml_params(text)
+        args = {} #: Hash[String, untyped]
+        last_end = 0
+        text.scan(PARAM_RE) do |key, str_flag, val|
+          last_end = Regexp.last_match&.end(0) || last_end
+          args[key.to_s] = coerce_dsml_param(val.to_s, str_flag)
+        end
+        tail = text[last_end..].to_s
+        if (m = tail.match(TRUNCATED_PARAM_RE))
+          args[m[1].to_s] = coerce_dsml_param(m[3].to_s, m[2])
+        end
+        return [] if args.empty?
+
+        inferred = if args.key?("command") then "bash"
+                   elsif args.key?("path") && (args.key?("old_text") || args.key?("old_string") || args.key?("new_text")) then "edit"
+                   elsif args.key?("path") && args.key?("content") then "write"
+                   elsif args.key?("path") then "read"
+                   elsif args.key?("pattern") then "grep"
+                   elsif args.key?("assignment") then "subagent"
+                   end
+        inferred ? [[inferred, args]] : []
       end
 
       def parse_invoke_blocks(text)

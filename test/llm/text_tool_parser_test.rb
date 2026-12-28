@@ -296,4 +296,35 @@ class TextToolParserTest < Minitest::Test
     assert_in_delta 0.009, TLRuby::LLM::Usage.billed_from({ "is_byok" => true, "cost_details" => { "upstream_inference_cost" => 0.009 } }), 1e-6
     assert_in_delta 0.12, TLRuby::LLM::Usage.billed_from({ "cost" => { "total" => 0.12 } }), 1e-6
   end
+
+  def test_parses_spaced_dsml_and_orphan_parameter_blocks_from_real_sessions
+    # Exact pattern observed in real DeepSeek sessions: space after ｜DSML｜,
+    # missing opening invoke tag, and closing </｜DSML｜ invoke></｜DSML｜ calls>.
+    stream = <<~DSML
+      Checking dir.<｜DSML｜ parameter name="description" string="true">List dir</｜DSML｜ parameter>
+      <｜DSML｜ parameter name="command" string="true">ls -la</｜DSML｜ parameter>
+      </｜DSML｜ invoke>
+      </｜DSML｜ calls>
+    DSML
+    texts, tools, count = parse_stream(stream, slice_size: 4)
+    assert_equal 1, count
+    assert_equal "Checking dir.", texts.strip
+    assert_equal "bash", tools[0][:name]
+    assert_equal({ "description" => "List dir", "command" => "ls -la" }, JSON.parse(tools[0][:json]))
+
+    # Stray non-tool DSML parameter (e.g. name="message") must be suppressed, never leaked raw.
+    stray = 'Hi<｜DSML｜ parameter name="message" string="true">continue</｜DSML｜ parameter>'
+    texts2, _tools2, count2 = parse_stream(stray, slice_size: 3)
+    assert_equal 0, count2
+    assert_equal "Hi", texts2
+    refute_includes texts2, "DSML"
+
+    # Full spaced DSML calls + invoke
+    spaced = '<｜DSML｜ calls><｜DSML｜ invoke name="read"><｜DSML｜ parameter name="path" string="true">/x.rb</｜DSML｜ parameter></｜DSML｜ invoke></｜DSML｜ calls>'
+    texts3, tools3, count3 = parse_stream(spaced, slice_size: 3)
+    assert_equal 1, count3
+    assert_equal "", texts3
+    assert_equal "read", tools3[0][:name]
+    assert_equal({ "path" => "/x.rb" }, JSON.parse(tools3[0][:json]))
+  end
 end

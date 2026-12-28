@@ -295,10 +295,9 @@ module TLRuby
         [Ratatui::Span.styled(words, @quiet.fetch(activity.phase))]
       end
 
-      # The time the work has taken and the key that stops it. A still screen
-      # does not count the time, which it would not keep up to date.
+      # The time the work has taken and the key that stops it.
       def note(activity, at, timed)
-        counted = timed && moves?
+        counted = timed
         # Another key than that of the words on their way out waits for the new
         # ones.
         key = activity.key unless activity.late && moves? && at - activity.changed < CHANGE_SECONDS

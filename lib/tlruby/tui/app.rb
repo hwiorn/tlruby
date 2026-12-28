@@ -434,7 +434,8 @@ module TLRuby
       private
 
       def effect_due
-        @drawn + @motion.frame_seconds(@cost) if @shown < @effects.settles(@activity, @glow, @flashed)
+        return @drawn + @motion.frame_seconds(@cost) if @shown < @effects.settles(@activity, @glow, @flashed)
+        return @shown + 1.0 if @activity&.phase == :working
       end
 
       # The frame that takes the hint of a second press away, once.

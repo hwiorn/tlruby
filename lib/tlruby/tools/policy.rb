@@ -28,8 +28,9 @@ module TLRuby
 
       READ_ONLY = %w[ask find grep ls read todo].freeze
       WRITERS = %w[edit write].freeze
-      # Commands that change nothing, in the one form each is taken in.
-      PLAIN_COMMAND = %r{\A(?:pwd|true|ls(?: -[alh1]+)?|echo(?: [A-Za-z0-9_.,:=/-]+)*)\z}
+      # Commands that change nothing, in safe single-command forms without shell
+      # chaining, redirection, or command substitution.
+      PLAIN_COMMAND = %r{\A(?:pwd|true|whoami|date|uname(?: -[a-zA-Z]+)*|ls(?: [A-Za-z0-9_.,:@/+=-]+)*|echo(?: [A-Za-z0-9_.,:@/+=-]+)*|(?:cat|head|tail|wc|stat|file|which)(?: [A-Za-z0-9_.,:@/+=-]+)+|git (?:status|log|diff|branch|rev-parse|show)(?: [A-Za-z0-9_.,:@/+=^~-]+)*)\z}
       MCP_FILES = %w[mcp.json mcp-auth.json].flat_map { |name| [name, "#{name}.lock"] }.freeze
       OWN_FILES = (%w[settings.json permissions.json auth.json models.json trust.json executable-trust.json]
                    .flat_map { |name| [name, "#{name}.lock"] } + MCP_FILES).freeze
@@ -127,6 +128,8 @@ module TLRuby
         return false unless running && running.policy.equal?(self) && runs?(running.call, command)
 
         @asking.synchronize do
+          next true if @bypass && !running.signal&.aborted?
+
           launch = Bash.launch(command, @cwd)
           next false if !launch || running.signal&.aborted?
 
