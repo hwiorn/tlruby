@@ -1876,7 +1876,7 @@ module TLRuby
           steering = label == Waiting::STEERING
           rail_role = steering ? :warning : :muted
           badge_role = steering ? :queued_badge : :queued_next
-          body_role = steering ? :body : :dim
+          body_role = steering ? :muted : :dim
           body = @editor.shown(text).tr("\n", " ")
           runs = [[" ▎", rail_role], [" #{label} ", badge_role], [" #{body}", body_role]] #: Array[Cells::run]
           runs << [" · esc to edit", :dim] if idx == waiting_rows.size - 1
