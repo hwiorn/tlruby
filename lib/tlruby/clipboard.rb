@@ -319,6 +319,7 @@ module TLRuby
 
     # Puts +text+ in the clipboard. Answers nil when +signal+ was aborted.
     def write(text, signal: nil)
+      text = text.to_s.encode(Encoding::UTF_8, invalid: :replace, undef: :replace)
       reason = nil #: String?
       found = writers
       copied = found.any? do |argv, extra|
@@ -338,8 +339,8 @@ module TLRuby
     private
 
     def outcome(text, copied, none, reason)
-      sequence = osc52(text) if remote? || !copied
-      return Written.new(sequence: sequence) if copied || (sequence && remote?)
+      sequence = osc52(text) if remote? || herdr? || !copied
+      return Written.new(sequence: sequence) if copied || (sequence && (remote? || herdr?))
       return Written.new(sequence: sequence, note: NO_PROGRAM) if sequence && none
 
       reason ||= "the text is too large for the terminal (OSC 52)"
@@ -371,8 +372,10 @@ module TLRuby
 
     # Each command with the variables it needs.
     def writers
-      found = [] #: Array[[Array[String], Hash[String, String]]]
-      found << [["pbcopy"], { "LC_CTYPE" => "UTF-8" }] if mac? && program?("pbcopy")
+      found = [] #: Array[[Array[String], Hash[String, String?]]]
+      if mac? && program?("pbcopy")
+        found << [["pbcopy"], { "LC_ALL" => nil, "LC_CTYPE" => "UTF-8", "LANG" => "en_US.UTF-8" }]
+      end
       if wsl? && program?("powershell.exe")
         found << [["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", WINDOWS_WRITE], {}]
       end
@@ -399,6 +402,8 @@ module TLRuby
     def x11? = set?("DISPLAY")
 
     def remote? = %w[SSH_CONNECTION SSH_CLIENT SSH_TTY MOSH_CONNECTION].any? { |name| set?(name) }
+
+    def herdr? = set?("HERDR_ENV") || set?("HERDR_PANE_ID") || @env["TERM_PROGRAM"] == "herdr"
 
     def set?(name) = !@env[name].to_s.empty?
 

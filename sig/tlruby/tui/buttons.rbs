@@ -55,6 +55,7 @@ module TLRuby
       def initialize: (Scrollback scrollback, width: ^(String) -> Integer) -> void
       def define: (Symbol action, label: String, ?done: String, ?on: Array[Symbol]) -> void
       def attach: (Integer block, Symbol kind) { () -> String? } -> void
+      def shift: (Integer by) -> void
       def clear: () -> void
       def source: (Integer block) -> String?
       def placements: (Array[Scrollback::Place] rows, Integer columns) -> Array[Placement]

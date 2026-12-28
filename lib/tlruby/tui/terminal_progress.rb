@@ -29,7 +29,7 @@ module TLRuby
       # What is not seen and may turn the text around, but not the joiner of emoji.
       HIDDEN = /[\p{Cf}&&[^\u200D]]/
 
-      NOTIFY_PROGRAMS = %w[ghostty iTerm.app WezTerm Apple_Terminal vscode WarpTerminal].freeze
+      NOTIFY_PROGRAMS = %w[ghostty iTerm.app WezTerm Apple_Terminal vscode WarpTerminal herdr].freeze
 
       def initialize(env, title: true, progress: true, notify: true)
         @title = title && titled?(env)

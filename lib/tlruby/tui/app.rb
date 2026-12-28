@@ -697,6 +697,13 @@ module TLRuby
         return window_key(name, modifiers, typed) if @window && !PRESSED_TWICE.include?(action)
         return if suggestion_key?(name, modifiers) || conversed(name, modifiers, typed)
         return if key_taken?(name, modifiers)
+        if name == "c" && (modifiers.include?(:super) || (modifiers.include?(:ctrl) && modifiers.include?(:shift)))
+          if (selected = @conversation.selection_text)
+            copy(selected, nil, COPIED)
+            @conversation.dismiss
+            return
+          end
+        end
         if name == "b" && modifiers == [:ctrl]
           id = @busy.keys.reverse_each.find { |key| @busy[key] == "bash" }
           return if id && @live&.tasks&.promote(id)
@@ -997,8 +1004,14 @@ module TLRuby
         target.abort!
       end
 
-      # Ctrl+C clears the input box, and twice in a row quits.
+      # Ctrl+C copies an active selection, else clears the input box, and twice in a row quits.
       def clear
+        if (selected = @conversation.selection_text)
+          copy(selected, nil, COPIED)
+          @conversation.dismiss
+          return
+        end
+
         case @escape.clear_action(menu: menu_open? || @conversation.searching?, draft: @editor.text)
         when :quit then quit(0)
         when :close_menu then close_menu

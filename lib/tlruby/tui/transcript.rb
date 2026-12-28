@@ -761,11 +761,14 @@ module TLRuby
         @newest = nil #: (Said | Tool)?
         @last_answer = nil #: (^() -> String)?
         @attach = nil #: (^(Integer, Symbol, ^() -> String) -> void)?
+        @shift = nil #: (^(Integer) -> void)?
       end
 
       # Gives +block+ the number, the kind and the source of everything added
       # from now on that can be copied as a whole.
       def on_source(&block) = @attach = block
+
+      def on_shift(&block) = @shift = block
 
       # Runs +block+ before anything is added or closed, so that what still
       # waits to be shown of an earlier entry is there first.
@@ -842,7 +845,11 @@ module TLRuby
         later = [*@open, *@foldable, @newest].compact.uniq
         @newest = nil if @newest&.block == 0
         @view.replace_first(*opening)
-        later.each { |entry| entry.block += opening.size - 1 if entry.block.positive? }
+        by = opening.size - 1
+        if by.positive?
+          later.each { |entry| entry.block += by if entry.block.positive? }
+          @shift&.call(by)
+        end
         @kinds.unshift(:banner) if banner
         @entries.clear
       end

@@ -41,6 +41,16 @@ module TLRuby
         @blocks[block] = [kind, source]
       end
 
+      # Shifts block numbers after +by+ blocks are inserted at the front.
+      def shift(by)
+        return if by.zero? || @blocks.empty?
+
+        @blocks = @blocks.transform_keys { |block| block.positive? ? block + by : block }
+        @said = @said.transform_keys do |press|
+          press.block.positive? ? Press.new(block: press.block + by, action: press.action) : press
+        end
+      end
+
       # Forgets the blocks of a conversation that is gone.
       def clear
         @blocks.clear

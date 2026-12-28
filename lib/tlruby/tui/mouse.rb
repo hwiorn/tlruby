@@ -81,7 +81,9 @@ module TLRuby
         action = event.fetch(:action)
         return turn(-1, event, now, areas) if action == :scroll_up
         return turn(1, event, now, areas) if action == :scroll_down
-        return unless event[:button] == :left
+        unless event[:button] == :left || (%i[drag up].include?(action) && (@selection.pressed? || @buttons.held?))
+          return
+        end
 
         column = event.fetch(:column)
         row = event.fetch(:row)

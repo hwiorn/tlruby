@@ -145,6 +145,7 @@ module TLRuby
     def project_settings: () -> [record, String]
     def refused: (record found, String path) -> void
     def merge: (record mine, record theirs, String path) -> void
+    def herdr?: () -> bool
     def merge_context_files: (record? mine, record? theirs, String path) -> void
     def checked_motion: (Source source, record found) -> String?
     def checked_theme: (Source source, record found) -> String?

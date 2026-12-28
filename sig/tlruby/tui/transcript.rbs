@@ -171,6 +171,7 @@ module TLRuby
       def toggle_expanded: () -> void
       def initialize: (Effects effects, ?whole: bool) -> void
       def on_source: () { (Integer block, Symbol kind, ^() -> String source) -> void } -> void
+      def on_shift: () { (Integer by) -> void } -> void
       def before_next: () { () -> void } -> void
       def newest: () -> (Said | Tool)?
       def inline: (Integer width, bool primary, ?final: bool) { (Array[Array[Cells::run]] rows) -> void } -> bool

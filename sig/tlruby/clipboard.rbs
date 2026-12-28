@@ -6,7 +6,7 @@ module TLRuby
     end
 
     type content = Picture | Files | Copied | Failed
-    type way = [Array[String], Hash[String, String]]
+    type way = [Array[String], Hash[String, String?]]
 
     class Picture
       attr_reader data: String
@@ -123,10 +123,11 @@ module TLRuby
     def wayland?: () -> bool
     def x11?: () -> bool
     def remote?: () -> bool
+    def herdr?: () -> bool
     def set?: (String name) -> bool
     def program?: (String name) -> bool
     def installed: (String name) -> String?
-    def run: (Array[String] argv, Tools::_Signal? signal, ?input: String?, ?seconds: Numeric, ?bytes: Integer, ?env: Hash[String, String]) -> String
+    def run: (Array[String] argv, Tools::_Signal? signal, ?input: String?, ?seconds: Numeric, ?bytes: Integer, ?env: Hash[String, String?]) -> String
     def text_of: (String data) -> String
     def read_wayland: (Tools::_Signal? signal) -> content?
     def read_xclip: (Tools::_Signal? signal) -> content?

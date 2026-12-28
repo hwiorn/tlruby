@@ -59,6 +59,7 @@ module TLRuby
         @view = @transcript.view
         @mouse = Mouse.new(@view, width: ->(cluster) { Cells.width(cluster) }, enabled: mouse)
         @transcript.on_source { |block, kind, source| @mouse.buttons.attach(block, kind, &source) }
+        @transcript.on_shift { |by| @mouse.buttons.shift(by) }
         # The words looked for, or nil while the search box is closed.
         @query = nil #: String?
         @search = nil #: Search?
@@ -119,6 +120,9 @@ module TLRuby
       # Whether something is open over the conversation: the search box or a
       # selection.
       def open? = searching? || @mouse.selection.active?
+
+      # Currently drag-selected text, if any.
+      def selection_text = (@mouse.selection.text if @mouse.selection.active?)
 
       # Closes what is open, the search box first.
       def dismiss = searching? ? close_search : (REDRAW if @mouse.selection.clear)
@@ -196,6 +200,10 @@ module TLRuby
       end
 
       def copy_answer
+        if (selected = selection_text)
+          return Request.new(kind: :copy, value: selected)
+        end
+
         source = @transcript.last_answer
         return Request.new(kind: :copy, value: TUI.plain(source.call)) if source
 

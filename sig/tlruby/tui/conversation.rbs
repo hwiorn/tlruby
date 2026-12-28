@@ -39,6 +39,7 @@ module TLRuby
       def given: (Integer width, Integer height, ?at: Float?) -> { width: Integer, height: Integer, entries: Array[Transcript::entry], rows: Array[Array[Cells::run]], top_line: Integer, unseen: bool }
       def searching?: () -> bool
       def open?: () -> bool
+      def selection_text: () -> String?
       def dismiss: () -> Request?
       def paste: (String text) -> Request?
       def mouse: (Mouse::event event, Float now) -> Request?

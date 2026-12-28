@@ -604,7 +604,7 @@ module TLRuby
       @retry = retry_settings(lowered(section(mine, "retry"), section(theirs, "retry"), DEFAULT_RETRY))
       @limits = tightened(section(mine, "limits"), section(theirs, "limits"))
       @motion = theirs["motion"] || mine["motion"] || DEFAULT_MOTION
-      @mouse = theirs.fetch("mouse") { mine.fetch("mouse", true) }
+      @mouse = theirs.fetch("mouse") { mine.fetch("mouse", !herdr?) }
       @join_pasted_lines = theirs.fetch("joinPastedLines") { mine.fetch("joinPastedLines", true) }
       # The user's alone: what reads on their terminal is theirs to say.
       @theme = mine.fetch("theme", ThemeName::DEFAULT)
@@ -637,6 +637,10 @@ module TLRuby
     end
 
     # The files of other tools under the home folder are the user's to turn on.
+    def herdr?
+      @env["HERDR_ENV"] == "1" || !@env["HERDR_PANE_ID"].to_s.empty? || @env["TERM_PROGRAM"] == "herdr"
+    end
+
     def merge_context_files(mine, theirs, path)
       warn("#{path}: contextFiles.global cannot be set by a project; it is ignored") if theirs&.key?("global")
       home = @home unless @home.empty?
