@@ -55,7 +55,7 @@ end
 # A throwaway copy of the project, so a test can break it and run the real gates.
 class ProjectCopy
   ROOT = File.dirname(__dir__)
-  ENTRIES = %w[.bundle .github Gemfile Gemfile.lock LICENSE NOTICE README.md Steepfile bin docs/demo.gif docs/guide
+  ENTRIES = %w[.bundle .github Gemfile Gemfile.lock LICENSE NOTICE README.md Steepfile bench bin docs/demo.gif docs/guide
                exe lib npm script sig tlruby.gemspec].freeze
   # The copy must not inherit this process's bundle or runtime-check settings.
   # It keeps the guard of the tests against other machines.

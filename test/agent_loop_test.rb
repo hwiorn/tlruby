@@ -442,6 +442,8 @@ class AgentLoopTest < Minitest::Test
     size = 20_000
     turn = 0
     probe = Probe.new { |*| text_result("#{turn += 1}".rjust(size, "x")) }
+    skip "runtime RBS type checking adds allocation overhead" if ENV.keys.any? { |k| k.start_with?("RBS_TEST_") }
+
     kernel = TLRuby::Kernel.new
     [TLRuby::Tools::Pipeline::Plugin.new, ProbePlugin.new([probe], [])].each { |plugin| kernel.load(plugin) }
     agent = TLRuby::Agent::Loop.new(client: ScriptedClient.new(200), pipeline: kernel.service("tools"), model: MODEL)

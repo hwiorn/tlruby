@@ -346,7 +346,7 @@ class EffectsTest < Minitest::Test
     clocked.draw
     call = TLRuby::LLM::ToolCall.new(id: "c1", name: "bash", arguments: { "command" => "sleep 9" })
     asked = Thread.new { clocked.app.ask("Run this command?", call) }
-    Thread.pass until asked.status == "sleep"
+    sleep 0.005 until clocked.app.instance_variable_get(:@question) || !asked.alive?
     clocked.settle
     waiting = clocked.picture
 

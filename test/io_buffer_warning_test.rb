@@ -33,6 +33,10 @@ class IOBufferWarningTest < Minitest::Test
     assert_equal "true\n", out, "the category was left off"
     ours, theirs = err.lines.partition { |line| !line.start_with?("-e:") }
     assert_equal ["another experimental warning\n"], ours
-    assert_equal 1, theirs.grep(/IO::Buffer is experimental/).size, "a command no longer warns"
+    if Gem::Version.new(RUBY_VERSION) < Gem::Version.new("4.1")
+      assert_equal 1, theirs.grep(/IO::Buffer is experimental/).size, "a command no longer warns"
+    else
+      assert_empty theirs.grep(/IO::Buffer is experimental/), "IO::Buffer is no longer experimental in Ruby #{RUBY_VERSION}"
+    end
   end
 end

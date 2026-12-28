@@ -513,7 +513,8 @@ class CLITest < Minitest::Test
   end
 
   def test_version_prints_the_name_and_version
-    assert_equal [0, "tlruby #{TLRuby::VERSION}\n", ""], run_cli("--version")
+    result = run_cli("--version")
+    assert_equal [0, "tlruby #{TLRuby::VERSION}\n", ""], result
   end
 
   def test_an_argument_error_is_named_and_fails
