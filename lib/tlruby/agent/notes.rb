@@ -63,11 +63,13 @@ module TLRuby
 
       # +todo+ is the guard of the to-do list. Without +session+ nothing is said
       # of the session, neither its facts nor how its last run ended.
-      def initialize(pipeline:, todo: nil, session: nil, clock: -> { Time.now })
+      def initialize(pipeline:, todo: nil, session: nil, clock: -> { Time.now }, children: nil)
         @pipeline = pipeline
         @todo = todo
         @session = session
         @clock = clock
+        @children = children
+        @last_stale_remind_at = nil #: Time?
         start_run
       end
 
@@ -147,10 +149,11 @@ module TLRuby
         lines = work(list)
         branch = @session&.branch
         stale_prompts = (branch ? TLRuby::Todo.prompts_since_update(branch) : nil) || 0
-        now_time = Time.now
+        now_time = @clock.call
         updated_at = branch ? TLRuby::Todo.last_update_time(branch) : nil
         age_seconds = updated_at ? [now_time - updated_at, 0.0].max : 0.0
-        stale = !midway && !list.open.empty? && !list.paused && stale_prompts >= TLRuby::Todo::STALE_AFTER_PROMPTS
+        stale = !midway && !interrupted && !waiting_on_children? && !list.open.empty? && !list.paused &&
+                stale_prompts >= TLRuby::Todo::STALE_AFTER_PROMPTS
         previous = last_under(messages, WORK)
         already_warned_stale = previous&.include?(STALE_MARKER)
         last_reminded = @last_stale_remind_at || (branch ? last_stale_note_time(branch) : nil)
@@ -167,6 +170,16 @@ module TLRuby
 
         @last_stale_remind_at = now_time if should_warn_stale
         note
+      end
+
+      def waiting_on_children?
+        source = @children
+        return false unless source
+
+        rows = source.respond_to?(:rows) ? source.rows : []
+        rows.any? { |row| row.state == :running || row.state == :queued }
+      rescue StandardError
+        false
       end
 
       def last_stale_note_time(branch)

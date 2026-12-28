@@ -1034,4 +1034,25 @@ class UxPolishTest < Minitest::Test
     assert_equal 1, tray.dismiss_completed
     assert_equal %w[t3], tray.entries.map(&:id)
   end
+
+  def test_stale_todo_reminder_skips_when_waiting_on_background_subagents
+    store = TLRuby::Session::Store.memory(cwd: Dir.pwd)
+    board = TLRuby::Todo::Board.new
+    board.attach(store)
+    board.write([{ "text" => "review patch", "status" => "in_progress" }])
+    store.record(TLRuby::LLM::UserMessage.new(content: "follow-up 1"))
+    store.record(TLRuby::LLM::UserMessage.new(content: "follow-up 2"))
+
+    child_row = Struct.new(:state).new(:running)
+    active_children = Struct.new(:rows).new([child_row])
+    pipeline = Struct.new(:tools).new([TLRuby::Tools::Todo.new(board)])
+    guard = TLRuby::Agent::TodoGuard.new(board)
+    notes = TLRuby::Agent::Notes.new(pipeline: pipeline, todo: guard, session: store, children: active_children)
+
+    assert notes.waiting_on_children?
+    msg = TLRuby::LLM::UserMessage.new(content: "waiting")
+    prior_work = TLRuby::Note.about("Work is open. The to-do list:\n- #1 [in_progress] review patch")
+    note = notes.behind([msg], [prior_work], midway: false)
+    refute_includes note.content, TLRuby::Agent::Notes::STALE_MARKER if note
+  end
 end

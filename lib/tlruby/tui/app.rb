@@ -1746,9 +1746,17 @@ module TLRuby
         @tool_depth.delete(id)
         if was_subagent
           @subagents.record_end(id, result, failed, at: ended || now)
+          entry = @subagents.find(id, at: ended || now)
+          if ended
+            label = Cells.fit(entry&.assignment || "subagent", 48)
+            if failed
+              notice("✕ Subagent failed · #{label}", :error)
+            else
+              notice("◆Subagent done · #{label}", :note)
+            end
+          end
           session = @session
           if ended && session
-            entry = @subagents.find(id, at: ended)
             out_text = result && result.respond_to?(:content) && result.content.is_a?(Array) ?
                          result.content.filter_map { |b| b.text if b.is_a?(LLM::Text) }.join("\n") : result.to_s
             attempt(passing: Session::Error) do
