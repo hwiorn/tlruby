@@ -10,12 +10,7 @@ module Patience
   # sleep, or one that was never stopped would end in time by itself.
   FACTOR = 3
 
-  def self.patient(seconds, env = ENV)
-    return seconds unless env[SWITCH]
-
-    rbs = env.keys.any? { |key| key.start_with?("RBS_TEST_") }
-    seconds * (rbs ? FACTOR * 2 : FACTOR)
-  end
+  def self.patient(seconds, env = ENV) = env[SWITCH] ? seconds * FACTOR : seconds
 
   def patient(seconds) = Patience.patient(seconds)
 end
