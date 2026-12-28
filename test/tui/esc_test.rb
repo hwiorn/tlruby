@@ -780,7 +780,7 @@ class EscScreenTest < Minitest::Test
     clocked.app.instance_variable_set(:@running, true)
     call = TLRuby::LLM::ToolCall.new(id: "c1", name: "bash", arguments: { "command" => "ls" })
     asked = Thread.new { clocked.app.ask("Run this command?", call) }
-    Thread.pass until asked.status == "sleep"
+    sleep 0.005 until clocked.app.instance_variable_get(:@question) || !asked.alive?
     settled(clocked)
     key(clocked, :esc)
 
@@ -808,7 +808,7 @@ class EscScreenTest < Minitest::Test
     clocked.app.instance_variable_set(:@running, true)
     call = TLRuby::LLM::ToolCall.new(id: "c1", name: "bash", arguments: { "command" => "ls" })
     asked = Thread.new { clocked.app.ask("Run this command?", call) }
-    Thread.pass until asked.status == "sleep"
+    sleep 0.005 until clocked.app.instance_variable_get(:@question) || !asked.alive?
     settled(clocked)
 
     assert(clocked.lines.any? { |line| line.include?("Esc refuse") })
@@ -824,7 +824,7 @@ class EscScreenTest < Minitest::Test
     clocked.app.instance_variable_set(:@cancel, cancel)
     call = TLRuby::LLM::ToolCall.new(id: "c1", name: "bash", arguments: { "command" => "ls" })
     asked = Thread.new { clocked.app.ask("Run this command?", call) }
-    Thread.pass until asked.status == "sleep"
+    sleep 0.005 until clocked.app.instance_variable_get(:@question) || !asked.alive?
     cancel.abort!
 
     refute_equal true, asked.value

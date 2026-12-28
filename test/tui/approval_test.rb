@@ -33,7 +33,7 @@ class ApprovalTest < Minitest::Test
   def ask(command = "touch allowed", draw: true)
     call = TLRuby::LLM::ToolCall.new(id: "c1", name: "bash", arguments: { "command" => command })
     @asked = Thread.new { @clocked.app.ask(QUESTION, call) }
-    Thread.pass until @asked.status == "sleep"
+    sleep 0.005 until @clocked.app.instance_variable_get(:@question) || !@asked.alive?
     @clocked.draw if draw
   end
 
