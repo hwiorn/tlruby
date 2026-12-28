@@ -82,7 +82,14 @@ module TLRuby
           taken = lead.empty? ? 0 : Runs.cells(lead) + 3
           parts = fitting(given, taken)
           joined = parts.values.join("  ")
-          return [run(Cells.fit(joined, given.width), :dim)] if lead.empty?
+          if lead.empty?
+            shown = Cells.fit(joined, given.width)
+            if given.width >= TUI::StatusLine::WIDE_WIDTH
+              pad = Cells.at_least(given.width - Cells.of(shown), 0)
+              return [run("#{" " * pad}#{shown}", :dim)]
+            end
+            return [run(shown, :dim)]
+          end
 
           gap = Cells.at_least(given.width - taken - cells(parts) + 2, 0)
           rest = parts.empty? ? "" : "#{" " * gap}#{joined}"

@@ -773,4 +773,34 @@ class UxPolishTest < Minitest::Test
     laid = TLRuby::TUI::Cells.layout(more_line, 40, :dark)
     assert laid.first.all? { |_, style| style.is_a?(Ratatui::Style) && !style.bg.nil? }
   end
+
+  def test_wide_status_line_right_aligns_model_and_cache_steadily
+    status = TLRuby::TUI::StatusLine.new(cwd: "/tmp/project", model: "claude-opus-4-6", thinking: "high")
+    usage = TLRuby::LLM::Usage.new
+    usage.input = 12_000
+    usage.output = 800
+    usage.cache_read = 9500
+    status.add(usage)
+
+    width = 120
+    idle_text = status.line(width, []).spans.map(&:content).join
+    short_lead = [Ratatui::Span.raw("Thinking 2s")]
+    long_lead = [Ratatui::Span.raw("Running bash · echo hello_world")]
+    short_text = status.line(width, short_lead).spans.map(&:content).join
+    long_text = status.line(width, long_lead).spans.map(&:content).join
+
+    # All three rows span the full width and end with the exact same right-aligned suffix.
+    assert_equal width, TLRuby::TUI::Cells.of(idle_text)
+    assert_equal width, TLRuby::TUI::Cells.of(short_text)
+    assert_equal width, TLRuby::TUI::Cells.of(long_text)
+    assert idle_text.end_with?("R9.5k")
+    assert short_text.end_with?("R9.5k")
+    assert long_text.end_with?("R9.5k")
+    assert_equal idle_text.index("claude-opus-4-6"), short_text.index("claude-opus-4-6")
+    assert_equal idle_text.index("claude-opus-4-6"), long_text.index("claude-opus-4-6")
+
+    # On narrow screens, idle stays left-aligned as before.
+    narrow_idle = status.line(60, []).spans.map(&:content).join
+    refute narrow_idle.start_with?(" ")
+  end
 end

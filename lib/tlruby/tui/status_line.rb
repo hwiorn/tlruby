@@ -13,6 +13,8 @@ module TLRuby
     # default one, the model and its thinking level and the tokens used. There
     # is no price list yet, so no cost.
     class StatusLine
+      WIDE_WIDTH = 80
+
       def initialize(cwd:, model:, thinking:, home: nil, profile: nil)
         @folder = TUI.clean(cwd == home ? "~" : File.basename(cwd))
         @profile = TUI.clean("profile #{profile}") if profile
@@ -100,7 +102,14 @@ module TLRuby
 
           parts.delete(part) if parts.size > 1 || !lead.empty?
         end
-        return Cells.line([[Cells.fit(parts.values.join("  "), width), :dim]]) if lead.empty?
+        if lead.empty?
+          joined = Cells.fit(parts.values.join("  "), width)
+          if width >= WIDE_WIDTH
+            pad = Cells.at_least(width - Cells.of(joined), 0)
+            return Cells.line([["#{" " * pad}#{joined}", :dim]])
+          end
+          return Cells.line([[joined, :dim]])
+        end
 
         gap = Cells.at_least(width - taken - cells(parts) + 2, 0)
         rest = parts.empty? ? "" : "#{" " * gap}#{parts.values.join("  ")}"
