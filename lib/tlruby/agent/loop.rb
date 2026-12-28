@@ -568,7 +568,7 @@ module TLRuby
                         seconds: elapsed)
         verdict = @controller.decide(turn)
         if verdict.kind == :done && empty_reply_after_tool?(reply, said) && !signal&.aborted? &&
-           @empty_after_tool_retries < 2
+           @empty_after_tool_retries < 3
           @empty_after_tool_retries += 1
           @verification = "The previous tool result was returned, but your reply was empty. Continue from the tool result and complete the task."
           return conclude(Verdict.new(:continue, "retrying after empty reply following tool result"))
