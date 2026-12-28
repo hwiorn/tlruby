@@ -449,7 +449,8 @@ class ApprovalTest < Minitest::Test
 
   # A thread that died raises here, and is not waited for without end.
   def wait_for_the_question
-    Thread.pass while @asked.status == "run"
+    app = @clocked.app
+    sleep 0.005 until app.instance_variable_get(:@question) || !@asked.alive?
     @asked.value unless @asked.alive?
     @clocked.draw
   end

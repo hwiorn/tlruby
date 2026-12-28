@@ -60,8 +60,11 @@ jobs:
         run: brew install ripgrep fd
       # The temporary folder of macOS is behind a symbolic link, and the tests
       # compare the paths they make with the paths they get back.
+      # io-event's KQueue selector raises EINVAL when waiting on a macOS PTY fd.
       - if: runner.os == 'macOS'
-        run: echo "TMPDIR=$RUNNER_TEMP" >> "$GITHUB_ENV"
+        run: |
+          echo "TMPDIR=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          echo "IO_EVENT_SELECTOR=Select" >> "$GITHUB_ENV"
       - run: bin/check "$PART"
         env:
           PART: ${{ matrix.part }}

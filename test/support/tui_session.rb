@@ -207,7 +207,13 @@ module TUISession
     end
     begin
       screen.resize(cols, READING_ROWS)
-      screen.wait_until("the question never showed whole") { window_rows(screen) && !clipped?(screen) }
+      shown = nil
+      screen.wait_until("the question never showed whole") do
+        current = window_rows(screen)
+        ready = current && !clipped?(screen) && current == shown
+        shown = current
+        ready
+      end
       yield
     ensure
       screen.resize(cols, rows)
@@ -284,6 +290,7 @@ module TUISession
     _, tool, arguments = operation.is_a?(String) ? [nil, "bash", { command: operation }] : operation
     given = arguments.map { |name, value| "#{name}: #{value.is_a?(String) ? value : JSON.generate(value)}" }
     given << exact_line(arguments) if tool == "bash"
+    screen.wait_until("no one permission question") { window_rows(screen) }
     shown, wide = question_rows(screen)
     reason = wrapped(REASON, wide)
     from = shown.each_cons(reason.size).find_index(reason)

@@ -60,7 +60,9 @@ class ScreenTest < Minitest::Test
       begin
         assert closing.join(1.6), "closing blocked on output before restoring the tty"
         refute_predicate screen, :open?
-        assert_equal before, state.call
+        # macOS can flip PENDIN (0x20000000) in lflag when the PTY output queue fills.
+        normalize = ->(stty) { stty.sub(/(lflag=)([0-9a-f]+)/) { "#{Regexp.last_match(1)}#{(Regexp.last_match(2).to_i(16) & ~0x20000000).to_s(16)}" } }
+        assert_equal normalize.call(before), normalize.call(state.call)
         assert_raises(Errno::ECHILD) { Process.waitpid(decoder, Process::WNOHANG) }
       ensure
         nil while master.read_nonblock(4096, exception: false).is_a?(String)
