@@ -222,7 +222,8 @@ module TLRuby
         inner = at_least(width - 2, 1)
         rows = case line.kind
                when :user, :user_more then return user_rows(line.runs, inner, background, active: false)
-               when :user_active, :user_active_more then return user_rows(line.runs, inner, background, active: true)
+               when :user_active then return user_rows(line.runs, inner, background, active: true, badge: true)
+               when :user_active_more then return user_rows(line.runs, inner, background, active: true, badge: false)
                when :title then [title_row(line.runs, width)]
                when :preview then [[["   ", :text], *fit_runs(line.runs, at_least(width - 4, 1))]]
                when :diff then hanging(line.runs, inner).map { |row| [[" ", :text], *row] }
@@ -254,19 +255,19 @@ module TLRuby
       # A message of the user: a bar beside it, or on a known background a band
       # behind it. Active (processing) user messages get a warm ruby highlight
       # rail and status badge until the assistant finishes replying.
-      def self.user_rows(runs, inner, background, active: false)
+      def self.user_rows(runs, inner, background, active: false, badge: active)
         fill = background && (active ? :"user_active_#{background}" : :"user_#{background}")
         bar_role = active ? :warning : :user_bar
         wrapped = wrap(runs, inner)
         wrapped.each_with_index.map do |row, idx|
           unless fill
-            next [["▌", bar_role], *row, *(active && idx.zero? ? [["  ◈ processing…", :warning]] : [])]
+            next [["▌", bar_role], *row, *(badge && idx.zero? ? [["  ◈ processing…", :warning]] : [])]
           end
 
           surface = style(fill)
           bar_style = style(bar_role)
           bar_style = bar_style.bg(surface.bg) if surface.bg
-          badge_runs = if active && idx.zero?
+          badge_runs = if badge && idx.zero?
                          badge_style = style(:warning).add_modifier(:bold)
                          badge_style = badge_style.bg(surface.bg) if surface.bg
                          [["  ◈ processing…", badge_style]]
@@ -574,8 +575,10 @@ module TLRuby
 
         def render_document(source_lines, streaming:)
           if @kind == :user
-            line_kind = @processing ? :user_active : :user
-            return source_lines.map { |piece| Scrollback::Line.new(runs: [[piece, :user]], kind: line_kind) }
+            return source_lines.map.with_index do |piece, idx|
+              line_kind = @processing ? (idx.zero? ? :user_active : :user_active_more) : :user
+              Scrollback::Line.new(runs: [[piece, :user]], kind: line_kind)
+            end
           end
 
           if %i[assistant thinking].include?(@kind)
@@ -593,7 +596,7 @@ module TLRuby
         def line(source, markdown)
           if @kind == :user
             line_kind = if @processing
-                          @cut ? :user_active_more : :user_active
+                          @complete.zero? && !@cut ? :user_active : :user_active_more
                         else
                           @cut ? :user_more : :user
                         end

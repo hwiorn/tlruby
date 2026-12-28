@@ -672,12 +672,14 @@ class UxPolishTest < Minitest::Test
   end
 
   def test_active_user_processing_state_prompt_drag_and_file_drop_references
-    # 1. Active user message shows processing indicator & settles cleanly on finish_reply.
+    # 1. Active user message shows processing indicator ONCE (first line only) & settles cleanly on finish_reply.
     effects = TLRuby::TUI::Effects.new(TLRuby::TUI::Motion.new({}))
     conv = TLRuby::TUI::Conversation.new(effects, mouse: true)
-    conv.transcript.said(:user, "질문 처리 테스트\n", processing: true)
+    conv.transcript.said(:user, "질문 처리 테스트\n두 번째 줄\n세 번째 줄\n", processing: true)
     active_text = conv.rows(80, 12).map { |r| r.map(&:first).join }.join("\n")
-    assert_includes active_text, "◈ processing…"
+    assert_equal 1, active_text.scan("◈ processing…").size
+    assert_includes active_text, "두 번째 줄"
+    assert_includes active_text, "세 번째 줄"
 
     conv.transcript.said(:assistant, "답변 완료\n")
     conv.transcript.finish_reply { "답변 완료" }
