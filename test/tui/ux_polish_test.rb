@@ -968,4 +968,9 @@ class UxPolishTest < Minitest::Test
     active_plain = TLRuby::TUI::Cells.user_rows([["hello", :text]], 40, nil, active: true, badge: true)
     refute_includes active_plain.first.map(&:first).join, "▌"
   end
+
+  def test_gem_icon_small_uses_matching_geometric_diamond
+    assert_equal "◆", TLRuby::TUI::GemIcon::SMALL.symbol
+    assert_equal 1, Ratatui::Span.raw(TLRuby::TUI::GemIcon::SMALL.symbol).width
+  end
 end

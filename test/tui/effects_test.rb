@@ -146,13 +146,13 @@ class EffectsTest < Minitest::Test
   def test_a_tool_line_has_a_small_gem_of_its_own_and_not_the_ruby
     spans = effects.marker(:running, at: 1.0, began: 0.5, ended: nil)
 
-    assert_includes %w[♦ ✦], spans.first.content
+    assert_includes %w[◆ ✦], spans.first.content
     assert_equal 1, Ratatui::Span.raw(spans.first.content).width
     refute_includes shown(spans), "▀"
     assert_equal " running", shown(spans).delete_prefix(spans.first.content)
     assert_equal 1, words(spans, "running").map { |glyph| glyph.drop(1) }.uniq.size, "light passes over the word"
     assert_equal 1 + 1 + "running".size, effects.marker_width(:running)
-    %w[♦ ✦].each { |stone| assert_equal 1, Ratatui::Span.raw(stone).width, stone }
+    %w[◆ ✦].each { |stone| assert_equal 1, Ratatui::Span.raw(stone).width, stone }
   end
 
   # The small gem of a call that began at +began+, at +at+.
@@ -183,10 +183,10 @@ class EffectsTest < Minitest::Test
   def test_an_ended_tool_keeps_a_small_gem_in_the_colour_of_the_result
     done, failed = %i[done failed].map { |state| effects.marker(state, at: 9.0, began: 1.0, ended: 2.0) }
 
-    assert_equal %w[♦ ♦], [done.first.content, failed.first.content]
+    assert_equal %w[◆ ◆], [done.first.content, failed.first.content]
     colours([glyphs(done).first]).each { |red, green, _| assert_operator green, :>, red, "not emerald" }
     colours([glyphs(failed).first]).each { |red, green, blue| assert red > green && green > blue, "not amber" }
-    assert_equal ["♦ done", "♦ failed"], [shown(done), shown(failed)]
+    assert_equal ["◆ done", "◆ failed"], [shown(done), shown(failed)]
   end
 
   def test_the_small_gem_is_still_without_24_bit_colour_or_motion
@@ -194,7 +194,7 @@ class EffectsTest < Minitest::Test
       seen = (0...24).map { |number| glyphs(subject.marker(:running, at: number / 10.0, began: 0.0, ended: nil)) }
 
       assert_equal 1, seen.uniq.size, "the gem of a tool moves"
-      assert_equal "♦ running", seen.first.map(&:first).join
+      assert_equal "◆ running", seen.first.map(&:first).join
       refute subject.marker_moves?(:running, at: 1.0, began: 0.0, ended: nil)
     end
   end

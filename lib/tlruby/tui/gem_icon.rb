@@ -33,7 +33,7 @@ module TLRuby
       )
 
       SMALL = Stone.new(
-        symbol: "♦", spark: "✦", period: 2.4, sparkle: (1.2...1.38), **Theme::STONE.fetch(nil),
+        symbol: "◆", spark: "✦", period: 2.4, sparkle: (1.2...1.38), **Theme::STONE.fetch(nil),
         colors: { done: Theme::SUCCESS.fetch(nil), failed: Theme::WARNING.fetch(nil) }.freeze,
         plain_colors: Theme::STONE_PLAIN,
         # The golden ratio of the microseconds, so that calls begun together
