@@ -273,7 +273,7 @@ class ReleaseWorkflowTest < Minitest::Test
 
   def test_a_commit_on_main_is_tested_and_releases_nothing
     assert_equal({ "branches" => ["main"] }, triggers("ci").fetch("push"))
-    assert_equal ["push"], triggers("release").keys
+    assert_equal %w[push workflow_dispatch], triggers("release").keys.sort
     assert_equal({ "tags" => ["v*"] }, triggers("release").fetch("push"))
   end
 
