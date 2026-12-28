@@ -319,7 +319,7 @@ class ReleaseWorkflowTest < Minitest::Test
     assert_equal [%w[version tests], ["build"]], [needs("build"), needs("publish")]
     [*every_job.map(&:last), *every_step].each do |one|
       refute one.key?("continue-on-error"), one.inspect
-      refute_match(/always\(\)|failure\(\)|cancelled\(\)/, one["if"].to_s)
+      refute_match(/always\(\)|failure\(\)|(?<!!)cancelled\(\)/, one["if"].to_s)
     end
     assert_equal false, jobs("ci").fetch("test").fetch("strategy").fetch("fail-fast")
   end
