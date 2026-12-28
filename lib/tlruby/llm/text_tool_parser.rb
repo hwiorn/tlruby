@@ -325,7 +325,7 @@ module TLRuby
       end
 
       def step_thinking
-        first_chars = @thinking_ends.map { |t| t.byteslice(0, 1) }.uniq
+        first_chars = @thinking_ends.filter_map { |t| t.byteslice(0, 1) }.uniq
         idx = nil #: Integer?
         first_chars.each do |ch|
           pos = @buf.byteindex(ch)

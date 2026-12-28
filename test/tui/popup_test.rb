@@ -360,6 +360,8 @@ class PopupTest < Minitest::Test
   Undecided = Struct.new(:answers) do
     def policy = nil
 
+    def children = nil
+
     def trust_question = "/tmp/project"
 
     def answer_trust(yes)

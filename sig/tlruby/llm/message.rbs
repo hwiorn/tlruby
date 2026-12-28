@@ -74,6 +74,7 @@ module TLRuby
       def add: (Usage other) -> void
       def empty?: () -> bool
       def to_h: () -> Hash[Symbol, json]
+      def self.billed_from: (untyped sent) -> Float?
     end
 
     class UserMessage

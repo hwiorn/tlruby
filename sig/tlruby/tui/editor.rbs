@@ -39,6 +39,8 @@ module TLRuby
       @draft: [Array[String], Integer, Integer]?
       @width: Integer
       @page: Integer
+      @scroll_top: Integer?
+      @last_window: Integer
 
       def self.normalize: (String text) -> String
 
@@ -65,7 +67,11 @@ module TLRuby
       def submit: () -> String?
       def resize: (Integer width, ?Integer rows) -> void
       attr_reader pictures: Array[Paste::Picture]
-      def window: (Integer most) -> [Array[String], [Integer, Integer]]
+      def window: (Integer most) -> [Array[String], place?]
+      def scrolled_window: (Integer most) -> [Array[String], place?]
+      def at_bottom?: () -> bool
+      def scroll_view: (Integer delta) -> bool
+      def scroll_indicator: (?Integer most) -> [Integer, Integer, Integer]?
 
       private
 
@@ -125,6 +131,8 @@ module TLRuby
       def wrap: (String text) -> Array[Range[Integer]]
       def row_of: (Array[Range[Integer]] rows, Integer col) -> Integer
       def visual: () -> place
+      def visual_rows: () -> Array[place]
+      def default_top: (Array[place] all, Integer most) -> Integer
       def step: (place at, Integer direction) -> place?
       def move_rows: (Integer count) -> void
       def land: (place from, place to) -> void

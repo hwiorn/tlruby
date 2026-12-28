@@ -783,7 +783,8 @@ module TLRuby
       def handle_subagent_mouse(row, action, button)
         if action == :down && button == :left
           if @subagents.focused?
-            offset = row - @subagent_top - 1
+            top = @subagent_top or return
+            offset = row - top - 1
             if offset >= 0 && (entry = @subagents.select_visible_row(offset))
               open_subagent_log(entry)
             end
@@ -1150,9 +1151,12 @@ module TLRuby
               sort_out(text)
             elsif @subagents.send_message(text)
               entry = @subagents.viewing_entry(at: now)
-              attempt(passing: Session::Error) do
-                @session&.record_subagent(action: :steer, id: entry&.id || @subagents.viewing_id,
-                                          assignment: entry&.assignment, text: text)
+              id = entry&.id || @subagents.viewing_id
+              if id
+                attempt(passing: Session::Error) do
+                  @session&.record_subagent(action: :steer, id: id,
+                                            assignment: entry&.assignment, text: text)
+                end
               end
               changed(typed: true)
             end
@@ -1368,7 +1372,8 @@ module TLRuby
         @transcript.settle(@shell_tool)
         # A run that was cut off leaves nothing behind either.
         if cancel.aborted?
-          @outcome ||= %i[failed Interrupted]
+          outcome = [:failed, :Interrupted] #: [Symbol, Symbol]
+          @outcome ||= outcome
           give_back(@waiting.take_all(@agent))
         end
         @waiting.settle
@@ -1533,11 +1538,12 @@ module TLRuby
         @busy_details[id] = detail if detail
         if name == "subagent"
           @subagents.record_start(id, arguments, at: began || now)
-          if began && @session
-            args = arguments.is_a?(Hash) ? arguments : {}
+          session = @session
+          if began && session
+            args = arguments.is_a?(Hash) ? arguments : {} #: Hash[String, untyped]
             attempt(passing: Session::Error) do
-              @session.record_subagent(action: :start, id: id, assignment: args["assignment"].to_s,
-                                       model: args["model"], thinking: args["thinking"])
+              session.record_subagent(action: :start, id: id, assignment: args["assignment"].to_s,
+                                      model: args["model"], thinking: args["thinking"])
             end
           end
         end
@@ -1590,14 +1596,15 @@ module TLRuby
         @tool_depth.delete(id)
         if was_subagent
           @subagents.record_end(id, result, failed, at: ended || now)
-          if ended && @session
+          session = @session
+          if ended && session
             entry = @subagents.find(id, at: ended)
-            out_text = result.respond_to?(:content) && result.content.is_a?(Array) ?
-                         result.content.filter_map { |b| b.text if b.respond_to?(:text) }.join("\n") : result.to_s
+            out_text = result && result.respond_to?(:content) && result.content.is_a?(Array) ?
+                         result.content.filter_map { |b| b.text if b.is_a?(LLM::Text) }.join("\n") : result.to_s
             attempt(passing: Session::Error) do
-              @session.record_subagent(action: :end, id: id, assignment: entry&.assignment,
-                                       state: failed ? :failed : :completed, model: entry&.model,
-                                       thinking: entry&.thinking, text: out_text)
+              session.record_subagent(action: :end, id: id, assignment: entry&.assignment,
+                                      state: failed ? :failed : :completed, model: entry&.model,
+                                      thinking: entry&.thinking, text: out_text)
             end
           end
         end
@@ -1708,7 +1715,11 @@ module TLRuby
         end
         foot_top = height - foot_rows.size
         foot_rows.each_with_index { |row, y| frame.render_widget(row, Ratatui::Rect.new(0, foot_top + y, width, 1)) }
-        subagent_rows = @window ? [] : @subagents.rows(width, at: at, effects_enabled: @effects.moves?)
+        subagent_rows = if @window
+                          [] #: Array[Ratatui::Line]
+                        else
+                          @subagents.rows(width, at: at, effects_enabled: @effects.moves?)
+                        end
         under = Cells.at_least(foot_top - subagent_rows.size, 0)
         @subagent_top = subagent_rows.empty? ? nil : under
         @subagent_bottom = subagent_rows.empty? ? nil : foot_top
@@ -1825,7 +1836,7 @@ module TLRuby
         if ruled
           style = shell_style
           rule = style ? Ratatui::Line.new([Ratatui::Span.styled("─" * width, style)]) : Cells.line([["─" * width, :dim]])
-          top_rule = prompt_top_rule(width, style) || rule
+          top_rule = (style && prompt_top_rule(width, style)) || rule
           frame.render_widget(top_rule, Ratatui::Rect.new(0, top, width, 1))
           frame.render_widget(rule, Ratatui::Rect.new(0, first + lines.size, width, 1))
         end

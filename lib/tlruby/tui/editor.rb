@@ -304,11 +304,12 @@ module TLRuby
       # Returns [first_row, last_row, total_rows] (1-based) when the prompt has
       # more visual lines than fit in the input box, or nil otherwise.
       def scroll_indicator(most = @last_window)
-        if @scroll_top
+        scroll_top = @scroll_top
+        if scroll_top
           all = visual_rows
           return if all.size <= most
 
-          top = @scroll_top.clamp(0, all.size - most)
+          top = scroll_top.clamp(0, all.size - most)
           return [top + 1, top + most, all.size]
         end
 
@@ -397,7 +398,7 @@ module TLRuby
         cursor_row = slice.index(cursor)
         pos = if cursor_row
                 start = wrap(line).fetch(cursor[1]).begin
-                [line[start...@col].to_s.grapheme_clusters.sum { |cluster| cells(cluster, names) }, cursor_row]
+                [line[start...@col].to_s.grapheme_clusters.sum { |cluster| cells(cluster, names) }, cursor_row] #: place
               end
         [rows, pos]
       end

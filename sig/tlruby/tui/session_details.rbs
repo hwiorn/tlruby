@@ -69,6 +69,7 @@ module TLRuby
       def finish: () -> void
       def show: (Session::record entry) -> void
       def noted: (Session::record record) -> void
+      def custom_entry: (Session::record record) -> void
       # untyped in these: parsed JSON of any shape, checked before it is used.
       def message: (untyped said) -> void
       def summary: (String heading, untyped text) -> void # untyped: as read from a file

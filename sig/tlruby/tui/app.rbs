@@ -69,6 +69,11 @@ module TLRuby
       @tools: Hash[String, Transcript::Tool]
       @busy: Hash[String, String]
       @busy_details: Hash[String, String]
+      @tool_depth: Hash[String, Integer]
+      @box_bottom: Integer?
+      @subagent_top: Integer?
+      @subagent_bottom: Integer?
+      @subagents: SubagentTray
       @taking: bool
       @halted: bool
       @reading: Agent::Cancel?
@@ -228,7 +233,7 @@ module TLRuby
       def arrived: (Transcript::Said entry, String text, Float at) -> void
       def part: (Integer place, Symbol kind) -> Transcript::Said
       def outcome: (LLM::AssistantMessage message) -> void
-      def calling: (String id, String name, Hash[String, LLM::json]? arguments, ?began: Float?) -> void
+      def calling: (String id, String name, Hash[String, LLM::json]? arguments, ?began: Float?, ?parent_id: String?) -> void
       def partly: (String id, Tools::Result? result) -> void
       def called: (String id, Tools::Result? result, bool failed, ?ended: Float?) -> void
       def replay: (Array[Session::record] branch) -> void
@@ -244,10 +249,15 @@ module TLRuby
       def freshen: (Ratatui::Frame frame, Integer width, Integer ending, Float at) -> void
       def box: (Ratatui::Frame frame, Integer width, Integer under) -> Integer
       def toggle_permission_mode: () -> void
+      def handle_subagent_mouse: (Integer row, Symbol action, Symbol button) -> void
+      def subagent_tray_key: (Symbol | String name, Array[Symbol] modifiers, String? typed) -> void
+      def open_subagent_log: (SubagentTray::Entry? entry) -> void
+      def sync_subagent_status: (Float at) -> void
+      def prompt_top_rule: (Integer width, Ratatui::Style style) -> Ratatui::Line?
       def busy_phrase: () -> String
       def tool_detail: (String name, untyped arguments) -> String?
       def previews: (Ratatui::Frame frame, Integer width, Integer top) -> Integer
-      def input_rows: (Integer width, Integer under) -> [Array[Ratatui::Line], [Integer, Integer]]
+      def input_rows: (Integer width, Integer under) -> [Array[Ratatui::Line], Editor::place?]
     end
   end
 end

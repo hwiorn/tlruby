@@ -42,7 +42,7 @@ module TLRuby
         total = usage.cost&.fetch(:total, nil) || usage.billed
         if total
           @priced = true
-          @cost += total
+          @cost += total.is_a?(Float) ? total : Float(total.to_s)
         else
           @unpriced = true
         end

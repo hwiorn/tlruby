@@ -39,6 +39,7 @@ module TLRuby
 
       attr_reader mcp: MCP::Manager?
       def policy: () -> Tools::Policy?
+      def children: () -> Agent::Children?
       def mcp_question: () -> String?
       def answer_mcp: (bool? yes) -> void
 

@@ -129,7 +129,7 @@ module TLRuby
 
         compaction = branch.fetch(at)
         first_kept = compaction["firstKeptEntryId"]
-        kept = first_kept ? branch.take(at).drop_while { |entry| entry["id"] != first_kept } : []
+        kept = first_kept ? branch.take(at).drop_while { |entry| entry["id"] != first_kept } : [] #: Array[record]
         [compaction, *kept.reject { |entry| system?(entry) || entry["type"] == "compaction" }, *branch.drop(at + 1)]
       end
 

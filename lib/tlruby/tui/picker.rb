@@ -277,11 +277,15 @@ module TLRuby
         return [clip([["  #{nothing}", :dim]], @width)] if @matches.empty?
 
         first = (@selected - (shown / 2)).clamp(0, Cells.at_least(@matches.size - shown, 0))
-        listed = @matches[first, shown].to_a.map.with_index(first) do |(item, found), place|
+        visible = @matches[first, shown].to_a
+        @page_widest = visible.map { |item, _| label_width(item) }.max.to_i
+        listed = visible.map.with_index(first) do |(item, found), place|
           line = row(item, found, place == @selected)
           place == @selected ? [line, *under.map { |runs| clip(runs, @width) }] : [line]
         end
         listed.flat_map { |lines| lines }
+      ensure
+        @page_widest = nil
       end
 
       def nothing
@@ -323,10 +327,21 @@ module TLRuby
 
           padded(clip(label, wide - taken - 2), wide - taken) + description
         else
-          column = (@widest + 2).clamp(COLUMN.begin, COLUMN.end)
-          return clip(label, wide) unless @width > 40 && wide - column - 2 > 10
+          widest = @page_widest || @widest
+          two_fifths = wide * 2 / 5
+          cap = COLUMN.end < two_fifths ? COLUMN.end : two_fifths
+          floor = COLUMN.begin < cap ? COLUMN.begin : cap
+          column = (widest + 2).clamp(floor, cap > floor ? cap : floor)
+          desc_room = wide - column
+          if desc_room < 8
+            half = (wide / 2) - 2
+            label_w = cells(label)
+            column = (label_w < half ? label_w : half) + 2
+            desc_room = wide - column
+          end
+          return clip(label, wide) unless desc_room >= 6
 
-          padded(clip(label, column - 2), column) + clip(description, wide - column - 2)
+          padded(clip(label, column - 2), column) + clip(description, desc_room)
         end
       end
 

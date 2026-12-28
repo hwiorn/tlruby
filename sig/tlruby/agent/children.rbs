@@ -149,6 +149,7 @@ module TLRuby
       def self.inspect_recovery: (root_dir: String, parent_session_id: String, generation: Integer) -> RecoveryReport
 
       attr_reader budget: Budget
+      def journal_entries: (String ticket_id) -> Array[Session::record]
       attr_reader root_dir: String
 
       def initialize: (budget: Budget, root_dir: String, ?allowed_models: Array[String]?,

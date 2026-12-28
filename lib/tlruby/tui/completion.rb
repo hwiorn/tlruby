@@ -64,9 +64,18 @@ module TLRuby
         resize(width, room)
         listed = picker.rows
         about = picker.selected&.about
-        told = about && listed.size + Explanation::ROWS <= room
-        shown = told && about ? listed + Explanation.rows(about, width, said: picker.said?(about.text)) : listed
-        @tallest = Cells.at_least(@tallest, told ? listed.size + Explanation::ROWS : listed.size)
+        extra_room = room - listed.size
+        told = about && extra_room >= 2
+        explained = if told && about
+                      all_about = Explanation.rows(about, width, said: picker.said?(about.text))
+                      all_about.size <= extra_room ? all_about : all_about.first(extra_room)
+                    else
+                      [] #: Array[Array[Cells::run]]
+                    end
+        shown = listed + explained
+        cap = Explanation::ROWS < extra_room ? Explanation::ROWS : extra_room
+        target = told ? listed.size + cap : listed.size
+        @tallest = Cells.at_least(@tallest, target)
         shown + Array.new(Cells.at_least(@tallest.clamp(0, room) - shown.size, 0)) { [] }
       end
 

@@ -46,7 +46,7 @@ module TLRuby
       end
 
       def record_start(id, arguments, at: nil)
-        args = arguments.is_a?(Hash) ? arguments : {}
+        args = arguments.is_a?(Hash) ? arguments : {} #: Hash[String, untyped]
         assignment = ChildRuby.sanitize(args["assignment"].to_s)
         assignment = "subagent" if assignment.empty?
         @tool_order << id unless @tool_records.key?(id)
@@ -97,7 +97,7 @@ module TLRuby
         when "end"
           record_start(id, { "assignment" => data["assignment"], "model" => data["model"],
                              "thinking" => data["thinking"] }) unless @tool_records.key?(id)
-          rec = @tool_records[id]
+          rec = @tool_records[id] or return
           failed = data["state"].to_s == "failed"
           rec[:state] = failed ? :failed : :completed
           rec[:ended_at] = rec[:started_at]
@@ -106,7 +106,7 @@ module TLRuby
           rec[:lines] = ["Assignment: #{rec[:assignment]}", "", *text.lines(chomp: true)] unless text.empty?
         when "steer"
           text = data["text"].to_s.strip
-          @sent_messages[id] << text unless text.empty?
+          (@sent_messages[id] ||= []) << text unless text.empty?
         end
       end
 
@@ -121,7 +121,7 @@ module TLRuby
             assignment = ChildRuby.sanitize(row.assignment.to_s)
             assignment = row.ticket_id if assignment.empty?
             seen_assignments[assignment] = true
-            journal = children.respond_to?(:journal_entries) ? children.journal_entries(row.ticket_id) : []
+            journal = children.respond_to?(:journal_entries) ? children.journal_entries(row.ticket_id) : [] #: Array[Session::record]
             latest = journal.last
             status = latest && !latest["inFlightCommand"].to_s.empty? ? "Running: #{latest["inFlightCommand"]}" : nil
             status ||= row.reason.to_s unless row.reason.to_s.empty?
@@ -142,7 +142,9 @@ module TLRuby
         end
 
         @tool_order.each do |id|
-          rec = @tool_records[id] or next
+          rec = @tool_records[id]
+          next unless rec
+
           next if seen_assignments[rec[:assignment]]
 
           ended = rec[:ended_at] || now
@@ -172,9 +174,9 @@ module TLRuby
       end
 
       def viewing_entry(at: nil)
-        return unless @viewing_id
+        id = @viewing_id or return
 
-        find(@viewing_id, at: at)
+        find(id, at: at)
       end
 
       # Enters inline session view for +id+ and returns focus to the prompt box
@@ -197,7 +199,7 @@ module TLRuby
       def scroll_session(delta)
         return false unless @viewing_id
 
-        @view_scroll = [@view_scroll + delta, 0].max
+        @view_scroll = [@view_scroll + delta, 0].max || 0
         true
       end
 
@@ -212,7 +214,7 @@ module TLRuby
         clean = text.to_s.strip
         return false if clean.empty?
 
-        @sent_messages[id] << clean
+        (@sent_messages[id] ||= []) << clean
         @view_scroll = 0
         children = @children_source&.call
         if entry.ticket_id && children && children.respond_to?(:steer)
@@ -328,7 +330,10 @@ module TLRuby
         rule = [["─" * width, :dim]]
 
         body_height = Cells.at_least(height - 2, 0)
-        return [header, rule].first(height) if body_height.zero?
+        if body_height.zero?
+          top = [header, rule] #: Array[Array[Cells::run]]
+          return top.first(height)
+        end
 
         wrapped = [] #: Array[Array[Cells::run]]
         inner = Cells.at_least(width - 2, 1)
@@ -345,7 +350,7 @@ module TLRuby
         end_idx = wrapped.size - @view_scroll
         start_idx = Cells.at_least(end_idx - body_height, 0)
         visible = wrapped[start_idx...end_idx] || []
-        [header, rule, *visible]
+        [header, rule, *visible] #: Array[Array[Cells::run]]
       end
 
       # Renders either the compact 1-line strip (unfocused) or expanded list (focused).
@@ -368,7 +373,7 @@ module TLRuby
       end
 
       def sent_log_lines(id)
-        msgs = @sent_messages[id]
+        msgs = @sent_messages[id] || []
         return [] if msgs.empty?
 
         ["", *msgs.map { |m| "› #{m}" }]
@@ -383,7 +388,7 @@ module TLRuby
         @selected = @selected.clamp(0, size - 1)
         @scroll = @selected if @selected < @scroll
         @scroll = @selected - MAX_VISIBLE + 1 if @selected >= @scroll + MAX_VISIBLE
-        @scroll = @scroll.clamp(0, [size - MAX_VISIBLE, 0].max)
+        @scroll = @scroll.clamp(0, [size - MAX_VISIBLE, 0].max || 0)
       end
 
       def compact_rows(list, width, effects_enabled)

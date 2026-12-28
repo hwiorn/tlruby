@@ -102,6 +102,7 @@ module TLRuby
         ROW_CALL: Integer
 
         @whole: bool
+        @depth: Integer
         @name: String
         @arguments: Hash[String, LLM::json]
         @page: Transcript
@@ -116,7 +117,7 @@ module TLRuby
 
         attr_accessor block: Integer
 
-        def initialize: (String name, Hash[String, LLM::json] arguments, Transcript page, Effects effects, Integer block, ?began: Float?, ?whole: bool) -> void
+        def initialize: (String name, Hash[String, LLM::json] arguments, Transcript page, Effects effects, Integer block, ?began: Float?, ?whole: bool, ?depth: Integer) -> void
         def show: (Tools::Result result) -> void
         def finish: (Tools::Result result, bool failed, ?ended: Float?) -> void
         def lines: () -> Array[Scrollback::Line]
@@ -190,7 +191,7 @@ module TLRuby
       def repaint: () -> void
       def said: (Symbol kind, ?String text) -> Said
       def copyable: (String text) -> void
-      def tool: (String name, Hash[String, LLM::json] arguments, ?began: Float?) -> Tool
+      def tool: (String name, Hash[String, LLM::json] arguments, ?began: Float?, ?depth: Integer) -> Tool
       def write: (Said | Tool entry, Integer from, Array[Scrollback::Line] lines) -> void
       def finished: (Tool tool, Tools::Result result) -> void
       def finish_reply: () ?{ () -> String } -> void

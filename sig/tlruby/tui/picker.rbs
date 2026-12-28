@@ -64,6 +64,8 @@ module TLRuby
       def self.question: (String heading, Array[Item] choices, ?selected: Integer) -> Picker
       def self.yes_no: (String heading) -> Picker
 
+      @page_widest: Integer?
+
       def initialize: (?Array[Item] items, ?heading: String, ?search: bool, ?side: side, ?empty: String,
                        ?highlight: String, ?selected: Integer, ?most: Integer, ?loading: bool, ?note: String,
                        ?finder: _Matcher?, ?preview: (^(Item) -> Array[String]?)?) -> void

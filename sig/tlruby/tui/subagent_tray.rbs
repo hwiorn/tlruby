@@ -1,0 +1,79 @@
+module TLRuby
+  module TUI
+    class SubagentTray
+      MAX_VISIBLE: Integer
+      REFRESH: Float
+
+      class Entry < Data
+        attr_reader id: String
+        attr_reader assignment: String
+        attr_reader state: Symbol
+        attr_reader model: String?
+        attr_reader thinking: String?
+        attr_reader elapsed: Float
+        attr_reader tokens: Integer
+        attr_reader status: String
+        attr_reader ticket_id: String?
+        attr_reader lines: Array[String]
+
+        def self.new: (id: String, assignment: String, state: Symbol, model: String?, thinking: String?,
+                       elapsed: Float, tokens: Integer, status: String, ticket_id: String?, lines: Array[String]) -> Entry
+      end
+
+      @children_source: (^() -> Agent::Children?)?
+      @tool_records: Hash[String, Hash[Symbol, untyped]]
+      @tool_order: Array[String]
+      @sent_messages: Hash[String, Array[String]]
+      @focused: bool
+      @viewing_id: String?
+      @view_scroll: Integer
+      @selected: Integer
+      @scroll: Integer
+
+      attr_reader viewing_id: String?
+
+      def initialize: (?children: (^() -> Agent::Children?)?) -> void
+      def focused?: () -> bool
+      def viewing?: () -> bool
+      def clear: () -> void
+      def record_start: (String id, untyped arguments, ?at: Float?) -> void
+      def record_partial: (String id, untyped result) -> void
+      def record_end: (String id, untyped result, bool failed, ?at: Float?) -> void
+      def replay_event: (untyped data) -> void
+      def entries: (?at: Float?) -> Array[Entry]
+      def any?: () -> bool
+      def find: (String id, ?at: Float?) -> Entry?
+      def viewing_entry: (?at: Float?) -> Entry?
+      def open_session: (String id) -> bool
+      def leave_session!: () -> bool
+      def scroll_session: (Integer delta) -> bool
+      def scroll_session_bottom: () -> void
+      def send_message: (String text) -> bool
+      def status_context: (Entry entry, ?context_window: Integer?) -> String?
+      def due: (Float now) -> Float?
+      def focus!: () -> bool
+      def blur!: () -> bool
+      def move: (Integer delta) -> Symbol
+      def selected_entry: () -> Entry?
+      def select_visible_row: (Integer offset) -> Entry?
+      def stop: (String id) -> bool
+      def session_rows: (Integer width, Integer height, ?at: Float?, ?effects_enabled: bool) -> Array[Array[Cells::run]]
+      def rows: (Integer width, ?at: Float?, ?effects_enabled: bool) -> Array[Ratatui::Line]
+
+      private
+
+      def children: () -> Agent::Children?
+      def line_role: (String raw) -> Symbol
+      def sent_log_lines: (String id) -> Array[String]
+      def clamp_selection: (Integer size) -> void
+      def compact_rows: (Array[Entry] list, Integer width, bool effects_enabled) -> Array[Ratatui::Line]
+      def expanded_rows: (Array[Entry] list, Integer width, bool effects_enabled) -> Array[Ratatui::Line]
+      def format_journal_lines: (untyped row, untyped journal) -> Array[String]
+      def extract_result_text: (untyped result) -> String
+      def state_label: (Symbol state) -> String
+      def state_role: (Symbol state) -> Symbol
+      def format_elapsed: (Float seconds) -> String
+      def format_tokens: (Integer tokens) -> String
+    end
+  end
+end

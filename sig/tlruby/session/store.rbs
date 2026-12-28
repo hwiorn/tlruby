@@ -5,6 +5,8 @@ module TLRuby
       HEADER_LIMIT: Integer
       VERDICT: String
       ASKED_THINKING: String
+      SUBAGENT_EVENT: String
+      INTERRUPTED_EVENT: String
 
       @path: String?
       @warnings: Kernel::_Warnings
@@ -65,6 +67,8 @@ module TLRuby
       def last_prefix: () -> Hash[String, LLM::json]?
       def tool_started: (LLM::ToolCall call) -> void
       def keep_result: (LLM::ToolResultMessage message) -> void
+      def record_subagent: (action: String | Symbol, id: String, ?assignment: String?, ?state: (String | Symbol)?, ?model: String?, ?thinking: String?, ?text: String?, ?tokens: Integer?) -> nil
+      def record_interrupted: (?reason: String) -> nil
       def append: (*record entries, ?keep: bool) -> Array[record]
       def flush: () -> void
       def check_writable: () -> void

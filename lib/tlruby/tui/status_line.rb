@@ -89,9 +89,10 @@ module TLRuby
       # fits in +width+. The profile is never left out.
       def line(width, lead = [])
         taken = lead.empty? ? 0 : lead.sum(&:width) + 3
-        active_session = @override ? @override[:session] : @session
-        active_model = @override ? @override[:model] : @model
-        active_tokens = @override ? @override[:tokens] : tokens
+        override = @override
+        active_session = override ? override[:session] : @session
+        active_model = override ? override[:model] : @model
+        active_tokens = override ? override[:tokens] : tokens
         parts = { folder: @folder, session: active_session, profile: @profile,
                   model: active_model, tokens: active_tokens }.compact
         %i[session folder tokens model].each do |part|

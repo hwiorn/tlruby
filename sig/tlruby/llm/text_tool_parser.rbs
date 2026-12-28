@@ -7,17 +7,27 @@ module TLRuby
       TRIGGER_CHARS: String
       POST_TOOL_SUPPRESS: Array[String]
       SELF_CLOSING_NOISE: Array[String]
+      ALWAYS_NOISE: Array[String]
+      DSML_PIPE: String
+      INVOKE_RE: Regexp
+      PARAM_RE: Regexp
+      TRUNCATED_PARAM_RE: Regexp
 
       @on_text: ^(String) -> void
+      @on_thinking: (^(String) -> void)?
       @on_tool_start: ^(String?, String) -> void
       @on_tool_delta: ^(String) -> void
       @on_tool_end: ^() -> void
       @state: Symbol
       @buf: String
       @suppress_end: String?
+      @suppress_alt_ends: Array[String]
+      @thinking_ends: Array[String]
       @tool_end: String?
       @tool_alt_ends: Array[String]
       @tool_include_end: bool
+      @tool_keep_end: Array[String]
+      @tool_multi: bool
       @tool_started: bool
       @tool_id: String?
       @tool_name: String?
@@ -30,7 +40,8 @@ module TLRuby
         on_text: ^(String) -> void,
         on_tool_start: ^(String?, String) -> void,
         on_tool_delta: ^(String) -> void,
-        on_tool_end: ^() -> void
+        on_tool_end: ^() -> void,
+        ?on_thinking: (^(String) -> void)?
       ) -> void
 
       def push: (String?) -> void
@@ -44,13 +55,19 @@ module TLRuby
       def handle_open_tag: (String tag) -> (:wait | nil)
       def step_message: () -> void
       def step_suppress: () -> void
-      def start_tool_block: (String end_tag, ?alt_ends: Array[String], ?include_end: bool) -> void
+      def start_suppress: (String end_tag, ?alt_ends: Array[String]) -> void
+      def start_thinking: (Array[String] end_tags) -> void
+      def step_thinking: () -> void
+      def start_tool_block: (String end_tag, ?alt_ends: Array[String], ?include_end: bool, ?multi: bool, ?keep_end: Array[String]) -> void
       def step_tool: () -> void
       def try_start_tool_early: () -> void
       def extract_tool_name: (String body) -> String?
       def finalize_tool: (?body: String, ?truncated: bool) -> void
       def emit_complete_tool: (String name, Hash[String, untyped] args) -> void
       def parse_tool_body: (String body) -> [String?, Hash[String, untyped]]
+      def parse_invoke_blocks: (String text) -> Array[[String, Hash[String, untyped]]]
+      def coerce_dsml_param: (String raw, String? str_flag) -> untyped
+      def parse_python_call_list: (String text) -> Array[[String, Hash[String, untyped]]]
       def parse_json_array: (String text) -> Array[untyped]?
       def parse_gemma_object: (String text) -> Hash[String, untyped]
       def parse_python_kwargs: (String text) -> Hash[String, untyped]
@@ -58,6 +75,7 @@ module TLRuby
       def parse_json_args: (String text) -> Hash[String, untyped]
       def coerce_value: (String val) -> untyped
       def emit_text: (String text) -> void
+      def emit_thinking: (String text) -> void
     end
   end
 end

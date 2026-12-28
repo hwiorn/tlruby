@@ -256,7 +256,7 @@ module TLRuby
           run = [text.dup.freeze, :text] #: Runs::run
           [run.freeze].freeze
         end
-        Parts::InputGiven.new(width: width, height: height, rows: written.freeze, cursor: cursor.dup.freeze,
+        Parts::InputGiven.new(width: width, height: height, rows: written.freeze, cursor: (cursor || [0, 0]).dup.freeze,
                               text: @editor.text.dup.freeze)
       end
 
