@@ -36,7 +36,8 @@ module TLRuby
           store.id
         end
         Tools::Policy.new(cwd: @cwd, folder: @config.folder, session_id: current, judge: judge,
-                          sandbox: (Tools::Sandbox.new(cwd: @cwd) if @config.sandbox), confirm: confirm)
+                          sandbox: (Tools::Sandbox.new(cwd: @cwd) if @config.sandbox), confirm: confirm,
+                          bypass: @args.bypass? || @config.bypass_permissions)
       end
 
       # A --system-prompt or --append-system-prompt that names a file stands for

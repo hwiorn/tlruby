@@ -1,0 +1,23 @@
+# frozen_string_literal: true
+
+module TLRuby
+  module LLM
+    class TextToolParser
+      OPEN_TAGS: Array[String]
+      POST_TOOL_SUPPRESS: Array[String]
+      SELF_CLOSING_NOISE: Array[String]
+
+      attr_reader tool_calls_count: Integer
+
+      def initialize: (
+        on_text: ^(String) -> void,
+        on_tool_start: ^(String?, String) -> void,
+        on_tool_delta: ^(String) -> void,
+        on_tool_end: ^() -> void
+      ) -> void
+
+      def push: (String?) -> void
+      def finish: () -> void
+    end
+  end
+end

@@ -176,6 +176,14 @@ module TLRuby
           @emit = emit
           @items = {}
           @calls = []
+          @active_text = nil
+          @parsed_tool = nil
+          @text_parser = TextToolParser.new(
+            on_text: ->(piece) { emit_parsed_text(piece) },
+            on_tool_start: ->(id, name) { start_parsed_tool(id, name) },
+            on_tool_delta: ->(json) { delta_parsed_tool(json) },
+            on_tool_end: -> { end_parsed_tool }
+          )
           @ended = false
         end
 
@@ -187,7 +195,9 @@ module TLRuby
           when "response.reasoning_summary_text.delta", "response.reasoning_text.delta"
             append(index, Thinking, event["delta"])
           when "response.reasoning_summary_part.done" then append(index, Thinking, "\n\n")
-          when "response.output_text.delta", "response.refusal.delta" then append(index, Text, event["delta"])
+          when "response.output_text.delta", "response.refusal.delta"
+            @active_text = @items[index] if @items[index].is_a?(Text)
+            @text_parser.push(event["delta"].to_s)
           when "response.function_call_arguments.delta" then append(index, ToolCall, event["delta"])
           when "response.function_call_arguments.done" then arguments(index, event["arguments"])
           when "response.output_item.done" then done(index, event["item"])
@@ -274,9 +284,43 @@ module TLRuby
         def joined(parts) = (parts || []).map { |part| part["text"] }.join("\n\n")
 
         def written(block, item)
-          block.text = item["content"].map { |part| part[part["type"] == "output_text" ? "text" : "refusal"] }.join
+          @text_parser.finish
+          @active_text = nil
+          if block.text.empty? && @text_parser.tool_calls_count.zero?
+            raw = item["content"].map { |part| part[part["type"] == "output_text" ? "text" : "refusal"] }.join
+            @active_text = block
+            @text_parser.push(raw)
+            @text_parser.finish
+            @active_text = nil
+          end
           block.signature = JSON.generate({ v: 1, id: item["id"], phase: item["phase"] }.compact)
           emit("text_end", block, content: block.text)
+        end
+
+        def emit_parsed_text(piece)
+          block = @active_text or return
+          block.append(piece)
+          emit("text_delta", block, delta: piece)
+        end
+
+        def start_parsed_tool(id, name)
+          call = ToolCall.new(id: id.to_s, name: name)
+          @message.content << call
+          @parsed_tool = call
+          emit("toolcall_start", call)
+        end
+
+        def delta_parsed_tool(json)
+          call = @parsed_tool or return
+          call.append(json)
+          emit("toolcall_delta", call, delta: json)
+        end
+
+        def end_parsed_tool
+          call = @parsed_tool or return
+          @parsed_tool = nil
+          call.finish
+          emit("toolcall_end", call, tool_call: call)
         end
 
         def called(block, item)

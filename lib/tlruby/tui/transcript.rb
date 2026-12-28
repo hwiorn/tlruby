@@ -208,14 +208,27 @@ module TLRuby
       # terminal whose background is +background+.
       def self.layout(line, width, background = nil)
         inner = at_least(width - 2, 1)
-        case line.kind
-        when :user, :user_more then user_rows(line.runs, inner, background)
-        when :title then [title_row(line.runs, width)]
-        when :preview then [[["   ", :text], *fit_runs(line.runs, at_least(width - 4, 1))]]
-        when :diff then hanging(line.runs, inner).map { |row| [[" ", :text], *row] }
-        when :blank then [[]]
-        else wrap(line.runs, inner, indent: line.indent).map { |row| [[" ", :text], *row] }
-        end
+        rows = case line.kind
+               when :user, :user_more then return user_rows(line.runs, inner, background)
+               when :title then [title_row(line.runs, width)]
+               when :preview then [[["   ", :text], *fit_runs(line.runs, at_least(width - 4, 1))]]
+               when :diff then hanging(line.runs, inner).map { |row| [[" ", :text], *row] }
+               when :blank then return [[]]
+               else wrap(line.runs, inner, indent: line.indent).map { |row| [[" ", :text], *row] }
+               end
+        return rows unless background && %i[title preview diff output].include?(line.kind)
+
+        bg = STYLES.fetch(:"tool_#{background}").bg
+        return rows unless bg
+
+        rows.map { |row| fill_bg(row, width, bg) }
+      end
+
+      def self.fill_bg(row, width, bg)
+        used = sum(row.sum("") { |text, _| text }.grapheme_clusters)
+        styled = row.map { |text, role| [text, style(role).bg(bg)] }
+        pad = at_least(width - used, 0)
+        pad.positive? ? [*styled, [" " * pad, Ratatui::Style.new.bg(bg)]] : styled
       end
 
       # A message of the user: a bar beside it, or on a known background a band
@@ -528,7 +541,12 @@ module TLRuby
             style = span.style || STYLES.fetch(:text)
             [span.content, roles.fetch(style, style)] #: Cells::run
           end
-          Scrollback::Line.new(runs: [[title, :tool], ["  ", :text], *counted, *marker], kind: :title)
+          title_role = case @state
+                       when :running then :warning
+                       when :failed then :error
+                       else :tool
+                       end
+          Scrollback::Line.new(runs: [[title, title_role], ["  ", :text], *counted, *marker], kind: :title)
         end
 
         def moving?(at) = @effects.marker_moves?(@state, at: at, began: @began, ended: @ended)

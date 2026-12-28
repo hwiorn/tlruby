@@ -159,6 +159,7 @@ module TLRuby
             # What the user said: filled where the background is known, else
             # bold behind a bar.
             user_dark: plain.bg(Ratatui::Color.indexed(238)), user_light: plain.bg(Ratatui::Color.indexed(254)),
+            tool_dark: plain.bg(Ratatui::Color.indexed(235)), tool_light: plain.bg(Ratatui::Color.indexed(255)),
             user: bold, user_bar: plain.fg(Ratatui::Color.indexed(168)),
             thinking: dim.add_modifier(:italic),
             heading: bold.fg(:yellow),
@@ -167,6 +168,8 @@ module TLRuby
             tool: bold, output: plain.fg(:gray),
             note: plain.fg(:yellow),
             dim: dim, error: plain.fg(:red),
+            italic: plain.add_modifier(:italic),
+            strike: dim.add_modifier(:crossed_out),
             # In a list: the item chosen and what the typed text matched.
             selected: bold.fg(:cyan), match: plain.fg(:yellow),
             # What is laid over the conversation.
@@ -195,7 +198,7 @@ module TLRuby
         # The marks of calls, which are kept in the conversation by their role.
         def marks(styles)
           { mark_running: running, mark_done: finished(SUCCESS, :done), mark_failed: finished(WARNING, :failed),
-            word_running: styles.fetch(:dim), word_done: word(SUCCESS, styles.fetch(:dim)),
+            word_running: word(WARNING, styles.fetch(:note)), word_done: word(SUCCESS, styles.fetch(:dim)),
             word_failed: word(WARNING, styles.fetch(:error)) }
         end
 

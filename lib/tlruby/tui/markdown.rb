@@ -5,10 +5,9 @@ require_relative "diff_view"
 module TLRuby
   module TUI
     # The Markdown of an answer, one source line at a time, so that a line is
-    # read once while the answer streams. Only what code block is open is kept
-    # between lines. Headings, lists, code blocks and inline code are shown, and
-    # a block marked as a diff in its colours; anything else, tables too, as it
-    # is written.
+    # read once while the answer streams. Headings, lists, blockquotes,
+    # horizontal rules, code/diff blocks, inline formatting (code, bold, italic,
+    # strikethrough, links), and tables are rendered incrementally.
     class Markdown
       # A fence that opens a block marked as a diff.
       DIFF = /\A {0,3}(?:`{3,}|~{3,})[ \t]*(?:diff|patch)(?![[:alnum:]_-])/i
@@ -16,7 +15,11 @@ module TLRuby
       FENCE = /\A {0,3}(`{3,}|~{3,})(.*)/
       HEADING = /\A(\#{1,6})\s+(.*)/
       ITEM = /\A(\s*)([-*+]|\d{1,9}[.)])\s+(.*)/
-      CODE = /(`[^`]+`)/
+      QUOTE = /\A {0,3}>\s?(.*)/
+      RULE = /\A {0,3}(?:[-*_][ \t]*){3,}\z/
+      TABLE_ROW = /\A\s*\|(.+)\|\s*\z/
+      TABLE_SEP = /\A\s*\|(?:\s*:?-{2,}:?\s*\|)+\s*\z/
+      INLINE = /(`[^`]+`|\*\*[^*]+\*\*|__[^_]+__|~~[^~]+~~|\*[^*\n]+\*|(?<![A-Za-z0-9_])_[^_\n]+_(?![A-Za-z0-9_])|\[[^\]]+\]\([^)]+\))/
 
       def initialize
         # The marks that opened the code block that is open.
@@ -24,6 +27,8 @@ module TLRuby
         # In a block marked as a diff, the role of the last line and what its
         # hunk has still to show. Replaced, never changed, as a copy shares it.
         @diff = nil #: [Symbol?, DiffView::left?]?
+        @table_widths = nil #: Array[Integer]?
+        @table_rows = 0
       end
 
       # The runs of +source+, each a text and the name of its style, and how far
@@ -31,17 +36,67 @@ module TLRuby
       # line before was cut.
       def line(source, continued: false)
         if fence?(source)
+          reset_table
           @diff = ([nil, nil] if @fence && source.match?(DIFF))
-          [[[source, :dim]], 0]
-        elsif @diff then [[["  #{source}", diff_role(source, continued)]], 2]
-        elsif @fence then [[["  #{source}", :code]], 2]
-        elsif (heading = source.match(HEADING)) then heading_line(heading)
+          return [[[source, :dim]], 0]
+        elsif @diff
+          return [[["  #{source}", diff_role(source, continued)]], 2]
+        elsif @fence
+          return [[["  #{source}", :code]], 2]
+        end
+
+        if source.match?(TABLE_SEP)
+          return [table_separator_runs(source), 0]
+        elsif (row = source.match(TABLE_ROW))
+          return [table_row_runs(row[1].to_s), 0]
+        end
+
+        reset_table
+        if (heading = source.match(HEADING)) then heading_line(heading)
+        elsif source.match?(RULE) then [[["─" * 40, :dim]], 0]
+        elsif (quote = source.match(QUOTE)) then [[["│ ", :accent], *inline(quote[1].to_s, default: :dim)], 2]
         elsif (item = source.match(ITEM)) then item_line(item)
         else [inline(source), 0]
         end
       end
 
       private
+
+      def reset_table
+        @table_widths = nil
+        @table_rows = 0
+      end
+
+      def table_cells(inner)
+        inner.split("|", -1).map(&:strip)
+      end
+
+      def table_separator_runs(source)
+        cells = table_cells(source.strip.delete_prefix("|").delete_suffix("|"))
+        widths = (@table_widths ||= Array.new(cells.size, 3))
+        parts = cells.each_index.map { |i| "─" * (widths[i] || 3) }
+        [["├─#{parts.join("─┼─")}─┤", :dim]]
+      end
+
+      def table_row_runs(inner)
+        cells = table_cells(inner)
+        widths = (@table_widths ||= Array.new(cells.size, 0))
+        header = @table_rows.zero?
+        @table_rows += 1
+        style = header ? :heading : :text
+        runs = [["│ ", :dim]]
+        cells.each_with_index do |cell, i|
+          cell_runs = inline(cell, default: style)
+          visible_w = cell_runs.sum { |t, _| Cells.of(t) }
+          widths[i] = [widths[i] || 0, visible_w, 3].max
+          pad = [widths[i] - visible_w, 0].max
+          runs.concat(cell_runs)
+          runs << [" " * pad, :text] if pad.positive?
+          runs << [" │ ", :dim]
+        end
+        runs[-1] = [" │", :dim]
+        runs
+      end
 
       # Whether +source+ opens or closes a code block, which it then does. A
       # block is closed only by marks of the kind that opened it, at least as
@@ -76,10 +131,24 @@ module TLRuby
         [[[found[1].to_s, :text], [marker, :bullet], *inline(found[3].to_s)], lead.length]
       end
 
-      def inline(text)
-        text.split(CODE).reject(&:empty?).map do |part|
-          part.match?(/\A`[^`]+`\z/) ? [part[1...-1].to_s, :inline] : [part, :text]
+      def inline(text, default: :text)
+        runs = [] #: Array[[String, Symbol]]
+        text.split(INLINE).reject(&:empty?).each do |part|
+          if part.start_with?("`") && part.end_with?("`") && part.length >= 2
+            runs << [part[1...-1].to_s, :inline]
+          elsif (part.start_with?("**") && part.end_with?("**")) || (part.start_with?("__") && part.end_with?("__"))
+            runs << [part[2...-2].to_s, :strong]
+          elsif part.start_with?("~~") && part.end_with?("~~")
+            runs << [part[2...-2].to_s, :strike]
+          elsif (part.start_with?("*") && part.end_with?("*")) || (part.start_with?("_") && part.end_with?("_"))
+            runs << [part[1...-1].to_s, :italic]
+          elsif (m = part.match(/\A\[([^\]]+)\]\(([^)]+)\)\z/))
+            runs << [m[1].to_s, :inline] << [" (#{m[2]})", :dim]
+          else
+            runs << [part, default]
+          end
         end
+        runs.empty? ? [[text, default]] : runs
       end
     end
   end

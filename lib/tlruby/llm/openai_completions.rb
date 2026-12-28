@@ -6,6 +6,7 @@
 
 require "json"
 require "securerandom"
+require_relative "text_tool_parser"
 require "uri"
 require_relative "effort"
 require_relative "http"
@@ -359,6 +360,14 @@ module TLRuby
           @details = []
           @by_index = {}
           @by_id = {}
+          @closed_tools = {}
+          @parsed_tool = nil
+          @text_parser = TextToolParser.new(
+            on_text: ->(piece) { emit_text(piece) },
+            on_tool_start: ->(id, name) { start_parsed_tool(id, name) },
+            on_tool_delta: ->(json) { delta_parsed_tool(json) },
+            on_tool_end: -> { end_parsed_tool }
+          )
           @finished = false
         end
 
@@ -378,7 +387,11 @@ module TLRuby
         end
 
         def finish
-          @message.content.each { |block| close(block) }
+          @text_parser.finish
+          @message.content.each { |block| close(block) unless @closed_tools.key?(block) }
+          if @text_parser.tool_calls_count.positive? && %w[stop length].include?(@message.stop_reason)
+            @message.stop_reason = "toolUse"
+          end
           raise @message.error_message.to_s if @message.stop_reason == "error"
           raise "Stream ended without finish_reason" unless @finished
         end
@@ -440,9 +453,30 @@ module TLRuby
         def say(piece)
           return unless piece.is_a?(String) && !piece.empty?
 
+          @text_parser.push(piece)
+        end
+
+        def emit_text(piece)
           block = (@text ||= open(Text.new(""), "text_start"))
           block.append(piece)
           emit("text_delta", block, delta: piece)
+        end
+
+        def start_parsed_tool(id, name)
+          @parsed_tool = open(ToolCall.new(id: id.to_s, name: name), "toolcall_start")
+        end
+
+        def delta_parsed_tool(json)
+          block = @parsed_tool or return
+          block.append(json)
+          emit("toolcall_delta", block, delta: json)
+        end
+
+        def end_parsed_tool
+          block = @parsed_tool or return
+          @parsed_tool = nil
+          @closed_tools[block] = true
+          close(block)
         end
 
         # Pieces of one entry are joined; entries are told apart by their index.

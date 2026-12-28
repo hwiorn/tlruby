@@ -149,10 +149,10 @@ class SandboxE2eTest < Minitest::Test
   def drawn(selected, body: "Run this command?", choices: ["Once", "This session", "Always", "No"],
             status: "Waiting for your answer", above: "")
     rows = choices.map { |choice| boxed("#{choice == selected ? "→" : " "} #{choice}") }
-    [above, "╭─ Approve this call? ─╮", boxed(body), "├#{"─" * 22}┤", *rows, "╰#{"─" * 22}╯", status].join("\n")
+    [above, "── Approve this call? #{"─" * 10}", boxed(body), "─" * 32, *rows, "─" * 32, status].join("\n")
   end
 
-  def boxed(text) = "│ #{text.ljust(21)}│"
+  def boxed(text) = " #{text.ljust(30)} "
 
   def test_the_harness_does_not_take_a_status_repaint_for_a_closed_window
     screen = Frames.new([drawn("No", status: "Waiting"), drawn("No"), "DONE"], [])

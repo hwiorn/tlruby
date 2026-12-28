@@ -84,9 +84,13 @@ module TLRuby
       def draw(window)
         @screen.draw do |frame|
           width = frame.area.width
-          window.resize(width, frame.area.height)
-          window.rows.each_with_index do |runs, y|
-            frame.render_widget(Cells.line(runs), Ratatui::Rect.new(0, y, width, 1))
+          height = frame.area.height
+          window.resize(width, Cells.at_least(height - 1, 1))
+          rows = window.rows
+          top = Cells.at_least(height - rows.size, 0)
+          frame.render_widget(Cells.line([["─" * width, :dim]]), Ratatui::Rect.new(0, top - 1, width, 1)) if top.positive?
+          rows.each_with_index do |runs, idx|
+            frame.render_widget(Cells.line(runs), Ratatui::Rect.new(0, top + idx, width, 1))
           end
         end
       end

@@ -29,11 +29,14 @@ module TLRuby
                 "--no-tools" => :no_tools, "-nt" => :no_tools, "--no-builtin-tools" => :no_builtin_tools,
                 "-nbt" => :no_builtin_tools, "--no-skills" => :no_skills, "-ns" => :no_skills,
                 "--no-prompt-templates" => :no_prompt_templates, "-np" => :no_prompt_templates,
-                "--no-mcp" => :no_mcp, "--no-mods" => :no_mods, "--no-banner" => :no_banner }.freeze
+                "--no-mcp" => :no_mcp, "--no-mods" => :no_mods, "--no-banner" => :no_banner,
+                "-a" => :bypass, "--approve" => :bypass, "--bypass" => :bypass,
+                "--yes" => :bypass, "-y" => :bypass, "--no-ask" => :bypass,
+                "--dangerously-skip-permissions" => :bypass }.freeze
       # They turn off what tlruby does not load anyway.
       IGNORED = %w[--no-extensions -ne --no-themes].freeze
       LATER_WITH_VALUE = %w[--models -e --extension --skill --prompt-template --theme].freeze
-      LATER = %w[-a --approve --list-models].freeze
+      LATER = %w[--list-models].freeze
       SESSION_ID = /\A[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?\z/
 
       HELP = <<~TEXT
@@ -79,6 +82,7 @@ module TLRuby
           -nbt, --no-builtin-tools        Offer no built-in tools
           --no-mcp                        Do not start or connect to MCP servers
           -na, --no-approve               Ignore the project's .tlruby/settings.json
+          -a, --approve, --bypass, -y     Skip tool permission prompts (auto-approve calls)
           --offline                       Do nothing on the network besides asking the model
           --verbose                       Say which model, key source and instruction files are used
           -h, --help                      Show this help
@@ -155,6 +159,7 @@ module TLRuby
       def offline? = flag?(:offline)
       def verbose? = flag?(:verbose)
       def no_approve? = flag?(:no_approve)
+      def bypass? = flag?(:bypass)
       def no_mods? = flag?(:no_mods)
       def no_tools? = flag?(:no_tools)
       def no_mcp? = flag?(:no_mcp)

@@ -177,7 +177,7 @@ module TLRuby
     end
 
     def verdict(output)
-      return if output.empty? && @event == "SessionStart"
+      return if output.strip.empty?
 
       result = JSON.parse(output, allow_duplicate_key: false)
       raise Invalid, "invalid hook answer" unless result.is_a?(Hash)
@@ -189,18 +189,31 @@ module TLRuby
         raise Invalid, "invalid hook answer"
       end
 
+      return if result.empty?
+
       answer = result["hookSpecificOutput"]
-      allowed = %w[hookEventName permissionDecision permissionDecisionReason]
-      unless result.size == 1 && answer.is_a?(Hash) && (answer.keys - allowed).empty? &&
-             answer["hookEventName"] == @event && answer.fetch("permissionDecisionReason", "").is_a?(String)
+      if answer
+        allowed = %w[hookEventName permissionDecision permissionDecisionReason]
+        unless answer.is_a?(Hash) && (answer.keys - allowed).empty? &&
+               answer["hookEventName"] == @event && answer.fetch("permissionDecisionReason", "").is_a?(String)
+          raise Invalid, "invalid hook verdict"
+        end
+        decision = answer["permissionDecision"]
+        raw_reason = answer["permissionDecisionReason"].to_s
+      elsif result.key?("decision") || result.key?("permissionDecision")
+        decision = (result["permissionDecision"] || result["decision"]).to_s
+        raw_reason = (result["permissionDecisionReason"] || result["reason"]).to_s
+      else
+        return nil if result["continue"] == true
+
         raise Invalid, "invalid hook verdict"
       end
 
-      reason = clean(answer["permissionDecisionReason"].to_s)[0, 1024].to_s
-      case answer["permissionDecision"]
+      reason = clean(raw_reason)[0, 1024].to_s
+      case decision
       when "allow" then nil
       when "ask" then reason.empty? ? "A command hook asks for approval" : reason
-      when "deny" then raise Invalid, reason.empty? ? "hook denied" : reason
+      when "deny", "block" then raise Invalid, reason.empty? ? "hook denied" : reason
       else raise Invalid, "invalid hook verdict"
       end
     rescue JSON::ParserError

@@ -931,8 +931,18 @@ module TLRuby
         when "app.model.select" then attempt { open_models("") }
         when "app.model.cycleForward" then cycle_model(1)
         when "app.model.cycleBackward" then cycle_model(-1)
-        # A key of a list alone, as Tab, does nothing without one.
+        when "tui.input.tab" then toggle_permission_mode
         else @editor.perform(action) if Editor::ACTIONS.key?(action)
+        end
+      end
+
+      def toggle_permission_mode
+        policy = @live&.policy or return
+        policy.bypass = !policy.bypass?
+        if policy.bypass?
+          notice("Permission mode: bypass (auto-approve)", :accent)
+        else
+          notice("Permission mode: ask (approve calls)")
         end
       end
 
@@ -1501,6 +1511,8 @@ module TLRuby
       def lead(width, at)
         state = shell_state
         label = Ratatui::Span.styled(ShellLine.label(state).to_s, shell_colour(state).add_modifier(:bold)) if state
+        bypass = !state && @live&.policy&.bypass?
+        label ||= Ratatui::Span.styled("[bypass]", STYLES.fetch(:warning).add_modifier(:bold)) if bypass
         above, spans = running(width, at, label ? label.width + 2 : 0)
         return [above, spans] unless label
 
@@ -1555,22 +1567,30 @@ module TLRuby
           frame.render_widget(line, Ratatui::Rect.new(0, under - below.size + row, width, 1))
         end
         Inline.cursor(frame, cursor[0], first + cursor[1]) if cursor && !lines.empty? && !popup
-        previews(width, Cells.at_least(top, 0))
+        previews(frame, width, Cells.at_least(top, 0))
       end
 
-      # Reserve one strip above the editor, not part of scrollback.
-      def previews(width, top)
-        return top if top < 6 || width < 14 || @window || popup || @editor.pictures.empty?
+      # Reserve a preview strip above the editor for attached images, with
+      # inline graphics thumbnails when the terminal supports them.
+      def previews(frame, width, top)
+        pictures = @editor.pictures
+        return top if top < 1 || width < 14 || @window || popup || pictures.empty?
 
-        return top if @screen&.primary?
+        runs = [[" ", :text], ["Attachments: ", :dim]]
+        pictures.each_with_index do |picture, i|
+          img = picture.image
+          dims = img.respond_to?(:width) && img.width.to_i.positive? ? " #{img.width}x#{img.height}" : ""
+          runs << ["[image ##{i + 1}#{dims}] ", :inline]
+        end
+        frame.render_widget(Cells.line(Cells.fit_runs(runs, width)), Ratatui::Rect.new(0, top - 1, width, 1))
 
         graphics = @screen&.graphics
-        return top unless graphics&.supported?
+        return top - 1 if top < 6 || @screen&.primary? || !graphics&.supported?
 
-        @editor.pictures.first((width / 14).clamp(1, 6)).each_with_index do |picture, i|
-          graphics.show(:editor, i, picture.image, 1 + i * 14, top - 4, 12, 4)
+        pictures.first((width / 14).clamp(1, 6)).each_with_index do |picture, i|
+          graphics.show(:editor, i, picture.image, 1 + i * 14, top - 5, 12, 4)
         end
-        top - 4
+        top - 5
       end
 
       # What stands between the rules, and where the cursor is in it.

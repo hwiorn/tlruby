@@ -223,29 +223,33 @@ module TUISession
   # it, or nil when no whole window is drawn, or more than one title of it: a
   # quoted window is not told apart from the real one.
   def window_rows(screen)
-    rows = screen.lines.map { |row| columns(row) }
-    tops = rows.each_index.select { |at| rows[at].join.include?("╭─ Approve this call?") }
+    rows = screen.lines
+    tops = rows.each_index.select { |at| rows[at].start_with?("── Approve this call? ") }
     return unless tops.size == 1
 
     top = tops.first
-    left = rows[top].each_index.find { |at| rows[top].drop(at).join.start_with?("╭─ Approve this call?") }
-    width = rows[top].drop(left).index("╮") or return
-    bottom = rows.drop(top).index { |row| row[left] == "╰" } or return
-    rows[top, bottom + 1].map { |row| row[left, width + 1].join }
+    # The panel ends at the input box's top rule (a full-width "─" line) or the end of the screen.
+    below = rows.drop(top + 1)
+    rules = below.each_index.select { |at| below[at].match?(/\A─+(?: ↓ more )?─*\z/) }
+    return if rules.empty?
+
+    # Second rule after top is the input box's top rule (first is the divider above choices).
+    bottom = rules.size >= 2 ? rules[1] : below.size
+    rows[top, bottom + 1]
   end
 
   # The rows of the window above the rule that stands over its choices.
-  def asked_rows(screen) = window_rows(screen)&.drop(1)&.take_while { |row| !row.start_with?("├") }
+  def asked_rows(screen) = window_rows(screen)&.drop(1)&.take_while { |row| !row.match?(/\A─+(?: ↓ more )?─*\z/) }
 
   # The rows of the window under its one rule, where its choices and keys stand,
   # without the borders. None where there is no one window with one rule, so that
   # what the call or the transcript says is never read as a choice.
   def choice_rows(screen)
     rows = window_rows(screen) or return []
-    rules = rows.each_index.select { |at| rows[at].start_with?("├") }
-    return [] unless rules.size == 1
+    divider = rows.each_index.find { |at| at.positive? && rows[at].match?(/\A─+(?: ↓ more )?─*\z/) }
+    return [] unless divider
 
-    rows[(rules.first + 1)...-1].map { |row| row[1...-1].strip }
+    rows[(divider + 1)...-1].map(&:strip)
   end
 
   # The choices the window offers.
@@ -260,7 +264,7 @@ module TUISession
   def choice_named(row) = CHOICES.find { |choice| row == choice || row.start_with?("#{choice}  ") }
 
   # Whether the window of the question holds rows it does not show.
-  def clipped?(screen) = window_rows(screen)&.any? { |row| row.match?(/ [↑↓] more [╮┤]/) }
+  def clipped?(screen) = window_rows(screen)&.any? { |row| row.match?(/ [↑↓] more\z/) }
 
   # A PTY screen tells its size only through its grid.
   def terminal_size(screen)
@@ -317,21 +321,19 @@ module TUISession
   # padding, and the columns their text is wrapped to. The window has to show
   # all of them and the four choices of an ordinary question.
   def question_rows(screen)
-    rows = screen.lines.map { |row| columns(row) }
-    assert window_rows(screen), "no one permission question:\n#{screen.text}"
-    top = rows.index { |row| row.join.include?("╭─ Approve this call?") }
-    left = rows[top].each_index.find { |at| rows[top].drop(at).join.start_with?("╭─ Approve this call?") }
-    right = left + rows[top].drop(left).index("╮")
-    body = rows.drop(top + 1).take_while { |row| row[left] == "│" }
-    rule = rows[top + 1 + body.size]
-    assert rule && rule[left] == "├" && !clipped?(screen), "the call is not all shown:\n#{screen.text}"
-    assert_choices(rows.drop(top + body.size + 2), left, right, screen)
-    [body.map { |row| row[(left + 1)...right].join.delete_prefix(" ").sub(/ +\z/, "") }, right - left - 3]
+    rows = window_rows(screen)
+    assert rows, "no one permission question:\n#{screen.text}"
+    body = rows.drop(1).take_while { |row| !row.match?(/\A─+(?: ↓ more )?─*\z/) }
+    rule = rows[1 + body.size]
+    assert rule && rule.match?(/\A─+(?: ↓ more )?─*\z/) && !clipped?(screen), "the call is not all shown:\n#{screen.text}"
+    assert_choices(rows.drop(body.size + 2), screen)
+    wide = columns(rows.first).size - 2
+    [body.map { |row| row.delete_prefix(" ").sub(/ +\z/, "") }, wide]
   end
 
-  def assert_choices(below, left, right, screen)
-    offered = below.take_while { |row| row[left] == "│" }
-                   .map { |row| row[(left + 1)...right].join.sub("→", " ").strip }
+  def assert_choices(below, screen)
+    offered = below.take_while { |row| !row.match?(/\A─+\z/) }
+                   .map { |row| row.sub("→", " ").strip }
     named = offered.filter_map { |row| choice_named(row) }
     assert_equal CHOICES, named, "the question offers other choices:\n#{screen.text}"
   end

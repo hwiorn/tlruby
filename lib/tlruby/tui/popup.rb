@@ -128,21 +128,22 @@ module TLRuby
         :handled
       end
 
-      # Where the window stands on a screen of this size, and its rows.
+      # Where the window stands on a screen of this size, and its rows:
+      # docked at the bottom so the conversation above stays visible.
       def lay(width, height)
         full = width < NARROW || height < LOW
-        wide = full ? width : Popup.at_most(wanted, Popup.at_most(width - 4, MAX_WIDTH))
+        wide = width
         inner = Cells.at_least(wide - 2, 0)
-        most = full ? height : height * 4 / 5
+        most = full ? height : Cells.at_least(height * 4 / 5, [height, CHROME + 4].min)
         chrome = most > CHROME ? CHROME : CHROME - 1
         foot = below_rule(inner, Cells.at_least(most - chrome, 0))
         room = Cells.at_least(most - chrome - foot.size, 0)
         across = Cells.at_least(inner, 3)
         fit(across, room)
         body = full ? room : (@needed ||= needed(room))
-        tall = full ? height : chrome + body + foot.size
-        x = (width - wide) / 2
-        y = (height - tall) / 2
+        tall = Popup.at_most(chrome + body + foot.size, height)
+        x = 0
+        y = height - tall
         content = body.zero? ? Array.new : @conversation.rows(across, body)
         @body = [x + 1, y + 1, inner, body]
         first = @view.shown.first
@@ -406,9 +407,8 @@ module TLRuby
 
         # What of the line a window of this width shows: it reaches back from
         # the cursor as far as there is room, and then on.
-        def fit_line(width, height)
-          wide = width < NARROW || height < LOW ? width : Popup.at_most(WIDTH, width - 4)
-          room = Cells.at_least(wide - 4 - MARK.size, 1)
+        def fit_line(width, _height)
+          room = Cells.at_least(width - 4 - MARK.size, 1)
           text = @editor.text
           column = @editor.cursor.fetch(1)
           before = text[0, column].to_s.grapheme_clusters
@@ -446,7 +446,8 @@ module TLRuby
         # question was left. With +quits+, the keys that leave the program do so
         # from it.
         def initialize(title, text, choices, safe:, keys:, effects:, mouse: true, quits: false, &answered)
-          super(title, Popup.text(text), keys: keys, effects: effects, mouse: mouse, &nil)
+          rows = text.is_a?(Array) ? text : Popup.text(text)
+          super(title, rows, keys: keys, effects: effects, mouse: mouse, &nil)
           @quits = quits
           @choices = Picker.question("", choices)
           @choices.select(safe)

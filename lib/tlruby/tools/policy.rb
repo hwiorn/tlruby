@@ -50,16 +50,23 @@ module TLRuby
       # @dynamic judge, sandbox
       attr_reader :judge, :sandbox
 
+      def bypass? = @bypass
+
+      def bypass=(value)
+        @bypass = !!value
+      end
+
       # +folder+ is the user's agent folder. A nil +sandbox+ means the user
       # turned isolation off. +confirm+ answers :once, :session, :always or
       # :deny for a reason, the final call and whether only once is offered.
-      def initialize(cwd:, folder:, session_id:, judge: nil, sandbox: nil, confirm: nil)
+      def initialize(cwd:, folder:, session_id:, judge: nil, sandbox: nil, confirm: nil, bypass: false)
         @cwd = cwd
         @folder = folder
         @session_id = session_id
         @judge = judge
         @sandbox = sandbox
         @confirm = confirm
+        @bypass = bypass
         @session_grants = {} #: Hash[[String, String], bool]
         @asking = Thread::Mutex.new
       end
@@ -79,6 +86,8 @@ module TLRuby
 
         @asking.synchronize do
           launch = launch_of(call)
+          return permit.with(launch: launch) if @bypass
+
           decide(call, real, signal, once_only: !isolated) || permit.with(launch: launch)
         end
       end

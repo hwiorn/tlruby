@@ -20,6 +20,8 @@ module TLRuby
     class Live
       # @dynamic model, thinking, mcp
       attr_reader :model, :thinking, :mcp
+
+      def policy = @kernel.service("policy")
       # What the catalog knows of the model asked, nil when nothing.
       # @dynamic spec
       attr_reader :spec

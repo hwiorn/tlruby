@@ -41,6 +41,9 @@ module TLRuby
         # What shows nothing, or is lost where a row breaks.
         UNSEEN = /[\p{Space}\p{Cc}\p{Cf}]/
 
+        # Metadata labels shown in the approval panel.
+        META_LABELS = %w[Program Argument Executable\ file Working\ folder Scope Exact\ command].freeze
+
         # The plugin's +question+, the tool and all it was given. A control
         # character is shown by its number: it could hide what stands after it.
         def self.text(question, call)
@@ -49,6 +52,40 @@ module TLRuby
           end
           shown = [question, "", call.name, *given, *exact(call)].map { |part| CLI.text(part) }.join("\n")
           TUI.numbered(KeyMask::SHARED.conceal(shown))
+        end
+
+        # Styled runs for each line of the approval panel.
+        def self.rows(question, call)
+          lines = text(question, call).split("\n", -1)
+          tool_line = false
+          in_call = false
+          lines.map do |line|
+            if line.empty?
+              in_call = true
+              tool_line = true
+              next [[line, :text]]
+            end
+            if tool_line
+              tool_line = false
+              next [[line, :tool]]
+            end
+            style_line(line, in_call: in_call)
+          end
+        end
+
+        def self.style_line(line, in_call:)
+          if line.start_with?("Reason: ")
+            [["Reason: ", :warning], [line.delete_prefix("Reason: "), :text]]
+          elsif line.start_with?("Judge: ")
+            [["Judge: ", :note], [line.delete_prefix("Judge: "), :text]]
+          elsif (label = META_LABELS.find { |name| line.start_with?("#{name}: ") })
+            prefix = "#{label}: "
+            [[prefix, :dim], [line.delete_prefix(prefix), label == "Exact command" ? :inline : :text]]
+          elsif in_call && (colon = line.index(": "))
+            [[line[0, colon + 2].to_s, :accent], [line[(colon + 2)..].to_s, :text]]
+          else
+            [[line, :text]]
+          end
         end
 
         # The command of a bash call once more, as a JSON string with every
@@ -67,7 +104,7 @@ module TLRuby
         def initialize(question, call, clock:, keys:, effects:, mouse: true, choices: CHOICES, dismissible: false, &answered)
           @dismissible = dismissible
           # The last choice of each list refuses, and is the one chosen at first.
-          super("Approve this call?", Approval.text(question, call), choices, safe: choices.fetch(-1).value,
+          super("Approve this call?", Approval.rows(question, call), choices, safe: choices.fetch(-1).value,
                 keys: keys, effects: effects, mouse: mouse, &answered)
           @clock = clock
           # Since when the window is on the screen with nothing typed.
@@ -115,6 +152,55 @@ module TLRuby
         end
 
         private
+
+        # Docks the approval panel at the bottom (Pi-style) above the input box
+        # instead of floating in the middle of the conversation.
+        def lay(width, height)
+          full = width < NARROW || height < LOW
+          wide = width
+          inner = Cells.at_least(wide - 2, 0)
+          most = full ? height : Cells.at_least(height * 4 / 5, [height, CHROME + 4].min)
+          chrome = most > 3 ? 3 : 2
+          foot = below_rule(inner, Cells.at_least(most - chrome, 0))
+          room = Cells.at_least(most - chrome - foot.size, 0)
+          across = Cells.at_least(inner, 3)
+          fit(across, room)
+          body = @needed ||= needed(room)
+          tall = Popup.at_most(chrome + body + foot.size, height)
+          x = 0
+          y = height - tall
+          content = body.zero? ? Array.new : @conversation.rows(across, body)
+          @body = [1, y + 1, inner, body]
+          first = @view.shown.first
+          above = !body.zero? && first && (first.line.positive? || first.row.positive?)
+          below = !body.zero? && !@view.following?
+          rows = [
+            docked_rule(wide, @title, (" ↑ more " if above)),
+            *Array.new(body) { |row| pad_row(content[row] || [], inner) },
+            (docked_rule(wide, "", (" ↓ more " if below), role: :dim) if chrome == 3),
+            *foot.map { |runs| pad_row(runs, inner) },
+            pad_row(footer(inner), inner)
+          ].compact
+          [x, y, wide, tall, rows.first(tall)]
+        end
+
+        def docked_rule(width, title = "", mark = nil, role: :accent)
+          note = mark && cells([[mark, :note]]) <= width ? mark : ""
+          free = width - cells([[note, :note]])
+          runs = [] #: Array[Cells::run]
+          if !title.empty? && free > 6
+            shown = Cells.fit(title, free - 6)
+            runs.push(["── ", role], [shown, :accent_strong], [" ", role])
+            free -= Cells.sum(shown.grapheme_clusters) + 4
+          end
+          runs.push(["─" * Cells.at_least(free, 0), role], [note, :note])
+        end
+
+        def pad_row(runs, inner)
+          fitted = Cells.fit_runs(runs, inner)
+          rest = Cells.at_least(inner - cells(fitted), 0)
+          [[" ", :text], *fitted, [" " * (rest + 1), :text]]
+        end
 
         def hints
           scroll = hint("scroll", key_names("tui.altScreen.pageUp", "tui.altScreen.pageDown", joined: "/"))

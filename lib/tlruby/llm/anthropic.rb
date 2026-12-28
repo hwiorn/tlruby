@@ -12,6 +12,7 @@ require_relative "effort"
 require_relative "http"
 require_relative "message"
 require_relative "sse"
+require_relative "text_tool_parser"
 require_relative "transform"
 
 module TLRuby
@@ -96,6 +97,14 @@ module TLRuby
           @emit = emit
           @decoder = SSEDecoder.new
           @blocks = {}
+          @active_text = nil
+          @parsed_tool = nil
+          @text_parser = TextToolParser.new(
+            on_text: ->(piece) { emit_parsed_text(piece) },
+            on_tool_start: ->(id, name) { start_parsed_tool(id, name) },
+            on_tool_delta: ->(json) { delta_parsed_tool(json) },
+            on_tool_end: -> { end_parsed_tool }
+          )
           @started = false
           @stopped = false
         end
@@ -105,6 +114,10 @@ module TLRuby
             @decoder.push(chunk).each { |sse| dispatch(sse) }
           end
           @decoder.finish.each { |sse| dispatch(sse) }
+          @text_parser.finish
+          if @text_parser.tool_calls_count.positive? && %w[stop length].include?(@message.stop_reason)
+            @message.stop_reason = "toolUse"
+          end
           raise "Anthropic stream ended before message_stop" if @started && !@stopped
           raise "Anthropic stream ended without a stop reason" if @message.stop_reason == "pending"
           return unless @message.stop_reason == "error"
@@ -147,7 +160,12 @@ module TLRuby
 
         def block_start(index, block)
           case block["type"]
-          when "text" then open(index, Text.new(block["text"].to_s), "text_start")
+          when "text"
+            initial = block["text"].to_s
+            text_block = Text.new("")
+            open(index, text_block, "text_start")
+            @active_text = [@message.content.size - 1, text_block]
+            @text_parser.push(initial) unless initial.empty?
           when "thinking"
             thinking = Thinking.new(block["thinking"].to_s, signature: block["signature"].to_s)
             open(index, thinking, "thinking_start")
@@ -170,7 +188,11 @@ module TLRuby
         def block_delta(index, delta)
           position, block = @blocks[index]
           case delta["type"]
-          when "text_delta" then append(position, block, "text_delta", delta["text"]) if block.is_a?(Text)
+          when "text_delta"
+            if block.is_a?(Text)
+              @active_text = [position, block]
+              @text_parser.push(delta["text"].to_s)
+            end
           when "thinking_delta"
             append(position, block, "thinking_delta", delta["thinking"]) if block.is_a?(Thinking)
           when "input_json_delta"
@@ -188,12 +210,46 @@ module TLRuby
         def block_stop(index)
           position, block = @blocks.delete(index)
           case block
-          when Text then emit("text_end", content_index: position, content: block.text)
+          when Text
+            @text_parser.finish
+            @active_text = nil
+            emit("text_end", content_index: position, content: block.text)
           when Thinking then emit("thinking_end", content_index: position, content: block.thinking)
           when ToolCall
             block.finish
             emit("toolcall_end", content_index: position, tool_call: block)
           end
+        end
+
+        def emit_parsed_text(piece)
+          position, block = @active_text
+          return unless block
+
+          append(position, block, "text_delta", piece)
+        end
+
+        def start_parsed_tool(id, name)
+          call = ToolCall.new(id: id.to_s, name: name)
+          @message.content << call
+          position = @message.content.size - 1
+          @parsed_tool = [position, call]
+          emit("toolcall_start", content_index: position)
+        end
+
+        def delta_parsed_tool(json)
+          position, call = @parsed_tool
+          return unless call
+
+          append(position, call, "toolcall_delta", json)
+        end
+
+        def end_parsed_tool
+          position, call = @parsed_tool
+          return unless call
+
+          @parsed_tool = nil
+          call.finish
+          emit("toolcall_end", content_index: position, tool_call: call)
         end
 
         def message_delta(event)

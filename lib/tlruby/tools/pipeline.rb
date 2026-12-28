@@ -437,10 +437,13 @@ module TLRuby
       # nil when every question of a plugin was answered with yes. An asker that
       # refuses may say why.
       def ask(questions, call, signal)
+        return nil if @policy&.bypass?
+
         questions.each do |question|
           return refusal("Operation aborted") if signal&.aborted?
+          return refusal([question, Policy::UNASKED].join("\n")) unless @asker
 
-          answer = @asker&.call(question, call)
+          answer = @asker.call(question, call)
           return refusal([question, answer].grep(String).join("\n")) unless answer == true
         end
         nil

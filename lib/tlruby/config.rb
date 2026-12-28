@@ -189,7 +189,8 @@ module TLRuby
     # Settings that say where requests go, which key they carry, what is run or
     # where files are written.
     NOT_FOR_A_PROJECT = %w[providers apiKey baseUrl headers api authHeader shellPath shellCommandPrefix
-                           npmCommand httpProxy plugins hooks sessionDir disableAllHooks theme judgeModel sandbox background].freeze
+                           npmCommand httpProxy plugins hooks sessionDir disableAllHooks theme judgeModel
+                           sandbox background bypassPermissions].freeze
     # What the catalog does not take of a provider yet, beside what it names
     # itself.
     NOT_YET = %w[headers authHeader].freeze
@@ -238,7 +239,7 @@ module TLRuby
     # The model that judges undecided actions, and whether model commands are
     # confined; both the user's own to say.
     # @dynamic judge_model, sandbox, background
-    attr_reader :judge_model, :sandbox, :background
+    attr_reader :judge_model, :sandbox, :background, :bypass_permissions
     attr_reader :default_provider, :default_model, :default_thinking, :user_thinking, :default_tools,
                 :session_dir, :retry, :limits, :motion, :mouse, :join_pasted_lines, :notices, :context_files, :catalog,
                 :folder, :skill_settings, :project_skill_settings
@@ -460,6 +461,9 @@ module TLRuby
       # confined.
       source.invalid("sandbox must be true or false") unless [nil, true, false].include?(confined)
       settings["sandbox"] = confined unless confined.nil?
+      bypass = found["bypassPermissions"]
+      source.invalid("bypassPermissions must be true or false") unless [nil, true, false].include?(bypass)
+      settings["bypassPermissions"] = bypass unless bypass.nil?
       judge = found["judgeModel"]
       unless judge.nil? || (judge.is_a?(String) && judge.match?(%r{\A[^/\s]+/\S+\z}))
         source.invalid('judgeModel must be "provider/model"')
@@ -615,6 +619,7 @@ module TLRuby
       @judge_model = mine["judgeModel"]
       @sandbox = mine.fetch("sandbox", true)
       @background = mine.fetch("background", true)
+      @bypass_permissions = mine.fetch("bypassPermissions", false)
       folder = mine["sessionDir"]
       @session_dir = File.expand_path(folder.sub(%r{\A~(?=/|\z)}) { @home }, @cwd) if folder
       merge_context_files(mine["contextFiles"], theirs["contextFiles"], path)

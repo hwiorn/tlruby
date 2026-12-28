@@ -104,6 +104,7 @@ module TLRuby
         return unless screen&.open?
 
         bytes = @progress.show(@activity&.phase, folder: @cwd, session: @session&.name, at: at)
+        bytes += @progress.alert(@activity&.phase, folder: @cwd, session: @session&.name)
         # With the fiber blocking: in the reactor's way of writing, Ruby warns
         # about IO::Buffer on the screen.
         Fiber.blocking { screen.write(bytes) } unless bytes.empty?

@@ -29,20 +29,52 @@ module TLRuby
       # What is not seen and may turn the text around, but not the joiner of emoji.
       HIDDEN = /[\p{Cf}&&[^\u200D]]/
 
-      def initialize(env, title: true, progress: true)
+      NOTIFY_PROGRAMS = %w[ghostty iTerm.app WezTerm Apple_Terminal vscode WarpTerminal].freeze
+
+      def initialize(env, title: true, progress: true, notify: true)
         @title = title && titled?(env)
         @progress = progress && progressing?(env)
+        @notify = notify && titled?(env)
+        @osc777 = %w[ghostty WezTerm].include?(env["TERM_PROGRAM"]) || env["VTE_VERSION"].to_i >= 5000
+        @osc9 = env["TERM_PROGRAM"] == "iTerm.app" || env["LC_TERMINAL"] == "iTerm2"
         @forgets = %w[ghostty tmux].include?(env["TERM_PROGRAM"])
         # GNU screen cuts other letters into control bytes.
         @ascii = !present?(env["TMUX"]) && (present?(env["STY"]) || env["TERM"].to_s.start_with?("screen"))
         @named = nil #: String?
         @state = CLEAR
+        @last_phase = nil #: Symbol?
         @told = 0.0
       end
 
       def title? = @title
 
       def progress? = @progress
+
+      def notify? = @notify
+
+      # Terminal bell / desktop notification (OSC 9 / OSC 777) when a turn
+      # finishes, fails, or needs user input/approval.
+      def alert(phase, folder:, session: nil)
+        prev = @last_phase
+        @last_phase = phase
+        return "" unless @notify && phase != prev
+
+        message = case phase
+                  when :waiting then "Waiting for your answer"
+                  when :done then "Done" if prev == :working
+                  when :failed then "Failed" if prev == :working
+                  end
+        return "" unless message
+
+        title = named(session, folder)
+        if @osc777
+          "\a\e]777;notify;#{plain(title)};#{message}\a"
+        elsif @osc9
+          "\a\e]9;#{plain(title)}: #{message}\a"
+        else
+          "\a"
+        end
+      end
 
       # What to write for +phase+ of the activity at +at+: :working, :waiting,
       # :done, :failed or nil. The title names +session+ and the folder of +folder+.
@@ -112,9 +144,12 @@ module TLRuby
 
       def titled?(env)
         term = env["TERM"].to_s
-        return TITLED.match?(term) unless term.empty?
+        return true if !term.empty? && TITLED.match?(term)
 
-        present?(env["WT_SESSION"]) || env["ConEmuANSI"] == "ON"
+        NOTIFY_PROGRAMS.include?(env["TERM_PROGRAM"]) ||
+          present?(env["KITTY_WINDOW_ID"]) ||
+          present?(env["WT_SESSION"]) ||
+          env["ConEmuANSI"] == "ON"
       end
 
       def progressing?(env)
