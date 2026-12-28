@@ -220,7 +220,7 @@ module TLRuby
       private_constant :Anchor, :Block, :Segment, :NOT_BLANK
 
       # Grows with every change to the lines.
-      attr_reader :revision
+      attr_reader :revision, :width
 
       def initialize(layout)
         @layout = layout

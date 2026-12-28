@@ -754,4 +754,23 @@ class UxPolishTest < Minitest::Test
       end
     end
   end
+
+  def test_expanded_tool_avoids_duplicate_command_when_header_fits_and_fills_more_bg
+    effects = TLRuby::TUI::Effects.new(TLRuby::TUI::Motion.new({}))
+    conv = TLRuby::TUI::Conversation.new(effects, mouse: true)
+    cmd = "cd /Users/gglee/project && ls -la && echo hello_world_from_long_command"
+    conv.rows(200, 20)
+    tool = conv.transcript.tool("bash", { "command" => cmd })
+    tool.finish(TLRuby::Tools::Result.text("out_line\n"), false)
+    conv.transcript.toggle_block(tool.block) # expand
+
+    rendered = tool.lines.map { |l| l.runs.map(&:first).join }
+    occurrences = rendered.count { |line| line.include?(cmd) }
+    assert_equal 1, occurrences, "command fitting in header must not be duplicated in whole_call"
+
+    # Continuation :more rows keep uniform tool_dark background
+    more_line = TLRuby::TUI::Scrollback::Line.new(runs: [["continued", :output]], kind: :more, indent: 2)
+    laid = TLRuby::TUI::Cells.layout(more_line, 40, :dark)
+    assert laid.first.all? { |_, style| style.is_a?(Ratatui::Style) && !style.bg.nil? }
+  end
 end

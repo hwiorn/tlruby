@@ -229,7 +229,7 @@ module TLRuby
                when :blank then return [[]]
                else wrap(line.runs, inner, indent: line.indent).map { |row| [[" ", :text], *row] }
                end #: Array[Array[Cells::run]]
-        return rows unless background && %i[title preview diff output].include?(line.kind)
+        return rows unless background && %i[title preview diff output more].include?(line.kind)
 
         role = :"tool_#{background}"
         surface = STYLES.key?(role) ? STYLES.fetch(role) : nil
@@ -910,7 +910,9 @@ module TLRuby
         # something of it out. Every control character is there by its number.
         def whole_call
           text = TUI.clean(TUI.numbered(CLI.text(call))).rstrip
-          return [] if text == title && text.length <= ROW_CALL
+          width = @page.view.width.to_i
+          fits_header = text == title && !text.include?("\n") && Cells.of(title) + 14 <= [width, ROW_CALL].max
+          return [] if fits_header
 
           whole_lines(text.split("\n").map { |line| [line, :dim] })
         end
