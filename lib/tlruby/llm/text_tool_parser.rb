@@ -77,6 +77,11 @@ module TLRuby
       ].freeze
 
       TRIGGER_CHARS = "<[`c"
+      DYNAMIC_TOOL_OPEN_RE = %r{\A<tool[\s_-]+(command|commands|cmd|call|calls|use|uses)(?:\s[^>\n]*)?>}i
+      DYNAMIC_TOOL_CLOSE_RE = %r{</tool(?:[\s_-]+(?:command|commands|cmd|call|calls|use|uses))?\s*>}i
+      DYNAMIC_OUTPUT_OPEN_RE = %r{\A<tool[\s_-]+(?:output|outputs|result|results|response|responses)(?:\s[^>\n]*)?>}i
+      DYNAMIC_STRAY_CLOSE_RE = %r{\A</tool[\s_-]+(?:command|commands|cmd|call|calls|use|uses|output|outputs|result|results|response|responses)\s*>}i
+      DYNAMIC_TOOL_PREFIX_RE = %r{\A</?tool[\s_-][a-zA-Z0-9_\s="-]{0,40}\z}i
 
       POST_TOOL_SUPPRESS = %w[
         <result>
@@ -206,12 +211,34 @@ module TLRuby
           return
         end
 
+        dyn = try_dynamic_tool_tag
+        return dyn if dyn
+
         # If @buf is a strict prefix of any candidate tag, wait for more data.
-        return if candidates.any? { |tag| tag.start_with?(@buf) }
+        return if candidates.any? { |tag| tag.start_with?(@buf) } || @buf.match?(DYNAMIC_TOOL_PREFIX_RE)
 
         # Not a recognized tag: emit the trigger character and continue scanning.
         emit_text(@buf.byteslice(0, 1).to_s)
         @buf = +@buf.byteslice(1..).to_s
+        nil
+      end
+
+      def try_dynamic_tool_tag
+        if (m = @buf.match(DYNAMIC_TOOL_OPEN_RE))
+          @buf = +@buf.byteslice(m[0].to_s.bytesize..).to_s
+          kind = m[1].to_s.downcase
+          default = kind.start_with?("command", "cmd") ? "bash" : nil
+          @saw_tool = true
+          start_tool_block("</tool_command>", end_re: DYNAMIC_TOOL_CLOSE_RE, default_tool: default)
+          return :handled
+        elsif @saw_tool && (m = @buf.match(DYNAMIC_OUTPUT_OPEN_RE))
+          @buf = +@buf.byteslice(m[0].to_s.bytesize..).to_s
+          start_suppress("</tool_output>", alt_ends: ["</tool_outputs>", "</tool_result>", "</tool_response>"])
+          return :handled
+        elsif @saw_tool && (m = @buf.match(DYNAMIC_STRAY_CLOSE_RE))
+          @buf = +@buf.byteslice(m[0].to_s.bytesize..).to_s
+          return :handled
+        end
         nil
       end
 
@@ -290,9 +317,9 @@ module TLRuby
         when "<tool_call>"
           start_tool_block("</tool_call>")
         when "<tool_command>"
-          start_tool_block("</tool_command>", default_tool: "bash")
+          start_tool_block("</tool_command>", end_re: DYNAMIC_TOOL_CLOSE_RE, default_tool: "bash")
         when "<tool_use>"
-          start_tool_block("</tool_use>")
+          start_tool_block("</tool_use>", end_re: DYNAMIC_TOOL_CLOSE_RE)
         when "<｜tool▁call▁begin｜>"
           start_tool_block("<｜tool▁call▁end｜>")
         when "<|tool_call_begin|>"

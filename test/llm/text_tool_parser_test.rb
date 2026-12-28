@@ -367,6 +367,23 @@ class TextToolParserTest < Minitest::Test
     assert_equal "Run it.", texts_b
     assert_equal "bash", tools_b[0][:name]
     assert_equal({ "command" => "echo [ok]" }, JSON.parse(tools_b[0][:json]))
+
+    # Exact L938 pattern: mismatched open/close with space & plural (<tool commands>...</tool_commands>)
+    mismatched = "Checking wavs.\n<tool commands>\nls /Users/gglee/my-crust-assistant/.tlruby-voice/*.wav\n</tool_commands>"
+    texts_m, tools_m, count_m = parse_stream(mismatched, slice_size: 2)
+    assert_equal 1, count_m
+    assert_equal "Checking wavs.", texts_m.strip
+    refute_includes texts_m, "tool"
+    assert_equal "bash", tools_m[0][:name]
+    assert_equal({ "command" => "ls /Users/gglee/my-crust-assistant/.tlruby-voice/*.wav" }, JSON.parse(tools_m[0][:json]))
+
+    # Underscore plural & hyphen variants (<tool_commands>, <tool-cmd>)
+    plural = "<tool_commands>\npwd\n</tool_commands><tool-cmd>whoami</tool-cmd>"
+    texts_p, tools_p, count_p = parse_stream(plural, slice_size: 3)
+    assert_equal 2, count_p
+    assert_equal "", texts_p
+    assert_equal({ "command" => "pwd" }, JSON.parse(tools_p[0][:json]))
+    assert_equal({ "command" => "whoami" }, JSON.parse(tools_p[1][:json]))
   end
 
   def test_openai_responses_reply_flushes_tool_command_and_inline_thinking
