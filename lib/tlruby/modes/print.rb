@@ -144,7 +144,10 @@ module TLRuby
         prompts = content ? [LLM::UserMessage.new(content: content)] : [] #: Array[LLM::UserMessage]
         agent.run(prompts, signal: signal, not_before: not_before) do |event|
           said = event.message
-          session.record(said) if said && event.type == "message_end"
+          if said && event.type == "message_end"
+            session.record(said)
+            session.auto_name! if said.is_a?(LLM::UserMessage) || said.is_a?(LLM::AssistantMessage)
+          end
           # A reply that failed and is asked for again is left out. A wait
           # before the first request has none.
           session.omit_failed_reply if event.type == "auto_retry_start" || (said && event.type == "limit_wait_start")

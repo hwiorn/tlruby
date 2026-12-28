@@ -129,4 +129,84 @@ class SessionListTest < Minitest::Test
 
     assert_equal %w[now 1m 59m 1h 23h 1d 1w 4w 1mo 1y], ages
   end
+
+  def test_auto_name_persists_session_info_to_jsonl_and_respects_manual_rename
+    warnings = StringIO.new
+    store = TLRuby::Session::Store.create(@folder, cwd: "/work", warnings: warnings)
+    store.start(provider: "anthropic", model: "claude-opus-5-5")
+
+    # 1. First user message writes an auto session_info record to the JSONL file.
+    store.record(TLRuby::LLM::UserMessage.new(content: "보코더 mel 규약 점검해줘"))
+    written_name = store.auto_name!
+    assert_equal "보코더 mel 규약 점검해줘", written_name
+    assert store.auto_named?
+
+    path = store.path
+    lines = File.readlines(path, chomp: true).map { |l| JSON.parse(l) }
+    info = lines.reverse.find { |r| r["type"] == "session_info" }
+    refute_nil info
+    assert_equal "보코더 mel 규약 점검해줘", info["name"]
+    assert_equal true, info["auto"]
+    assert_equal "보코더 mel 규약 점검해줘", only.name
+
+    # 2. Accumulating messages refreshes the persisted session_info record.
+    store.record(TLRuby::LLM::UserMessage.new(content: "마크다운 펜스 렌더링 고쳐줘"))
+    refreshed = store.auto_name!
+    refute_equal written_name, refreshed
+    assert_includes refreshed, "·"
+    assert_equal refreshed, only.name
+
+    # 3. Reopening the session keeps auto_named? true and allows further refreshes.
+    store.close
+    reopened = TLRuby::Session::Store.open(path, cwd: "/work", warnings: warnings)
+    assert reopened.auto_named?
+    reopened.record(TLRuby::LLM::UserMessage.new(content: "VS16 잔상 제거"))
+    reopened.record(TLRuby::LLM::UserMessage.new(content: "세션 이름 JSONL 저장"))
+    fourth = reopened.auto_name!
+    assert_includes fourth, "→"
+    assert_equal fourth, only.name
+
+    # 4. Manual rename locks the session name even across reopen/resume.
+    reopened.rename("수동 지정 이름")
+    refute reopened.auto_named?
+    reopened.close
+
+    resumed = TLRuby::Session::Store.open(path, cwd: "/work", warnings: warnings)
+    refute resumed.auto_named?
+    4.times { |i| resumed.record(TLRuby::LLM::UserMessage.new(content: "추가 메시지 #{i + 1} 테스트")) }
+    assert_nil resumed.auto_name!
+    assert_equal "수동 지정 이름", resumed.name
+    assert_equal "수동 지정 이름", only.name
+  ensure
+    store&.close
+    reopened&.close
+    resumed&.close
+  end
+
+  def test_modes_print_ask_persists_session_info_without_manual_name
+    require "tlruby/modes/print"
+    warnings = StringIO.new
+    store = TLRuby::Session::Store.create(@folder, cwd: "/work", warnings: warnings)
+    store.start(provider: "anthropic", model: "claude-opus-5-5")
+
+    fake_agent = Object.new
+    def fake_agent.run(prompts, **_opts)
+      prompts.each { |m| yield TLRuby::Agent::Event.new(type: "message_end", message: m) }
+      reply = TLRuby::LLM::AssistantMessage.new(
+        content: [TLRuby::LLM::Text.new("완료했습니다.")],
+        provider: "anthropic", model: "claude-opus-5-5", stop_reason: "stop"
+      )
+      yield TLRuby::Agent::Event.new(type: "message_end", message: reply)
+    end
+
+    TLRuby::Modes::Print.ask(fake_agent, store, "세션 이름 자동 저장 테스트")
+    records = File.readlines(store.path, chomp: true).map { |l| JSON.parse(l) }
+    info = records.reverse.find { |r| r["type"] == "session_info" }
+    refute_nil info
+    assert_equal "세션 이름 자동 저장 테스트", info["name"]
+    assert_equal true, info["auto"]
+    assert_equal "세션 이름 자동 저장 테스트", only.name
+  ensure
+    store&.close
+  end
 end

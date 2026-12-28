@@ -553,7 +553,10 @@ module TLRuby
       end
 
       def record(message)
-        @store.record(message) if message
+        return unless message
+
+        @store.record(message)
+        @store.auto_name! if message.is_a?(LLM::UserMessage) || message.is_a?(LLM::AssistantMessage)
       end
 
       # ACP cannot take text back, so the client is told that what it was shown

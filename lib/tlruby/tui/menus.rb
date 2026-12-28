@@ -485,6 +485,8 @@ module TLRuby
 
       def take_up_session(session, agent, kept)
         @session = session
+        @auto_session_id = session.id
+        @auto_session_name = session.name
         @agent = agent
         @mend = false
         unsaved_lines = forget_conversation

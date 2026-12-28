@@ -268,9 +268,41 @@ module TLRuby
         nil
       end
 
+      AUTO_TITLE_THRESHOLDS = [1, 2, 4, 8, 12, 20].freeze
+      AUTO_TITLE_FILLER = /\A(?:continue|ok|okay|yes|no|y|n|go|proceed|계속|응|네|좋아|확인|진행|진행해|진행해줘|고마워)\z/i
+
       # Gives the session the name it is listed by.
       def rename(name)
         append({ "type" => "session_info", "name" => name })
+        nil
+      end
+
+      # Whether the current session_info record was generated automatically.
+      def auto_named?
+        latest = @entries.reverse_each.find { |one| one["type"] == "session_info" }
+        !latest.nil? && latest["auto"] == true
+      end
+
+      # Automatically generates and periodically updates a persisted
+      # session_info record as messages accumulate, without ever overwriting a
+      # name set explicitly via --name, /name, or the session menu.
+      def auto_name!
+        latest_info = @entries.reverse_each.find { |one| one["type"] == "session_info" }
+        return nil if latest_info && latest_info["auto"] != true
+
+        all_prompts, substantive = extract_title_prompts
+        prompts = substantive.empty? ? all_prompts : substantive
+        return nil if prompts.empty?
+
+        current = name
+        return nil if current && !AUTO_TITLE_THRESHOLDS.include?(prompts.size)
+
+        candidate = derive_auto_title(prompts)
+        return nil if candidate.empty? || candidate == current
+
+        append({ "type" => "session_info", "name" => candidate, "auto" => true })
+        candidate
+      rescue Error
         nil
       end
 
@@ -449,6 +481,92 @@ module TLRuby
         flush
       rescue Error
         nil
+      end
+
+      def extract_title_prompts
+        all = [] #: Array[String]
+        substantive = [] #: Array[String]
+        branch.each do |entry|
+          next unless entry["type"] == "message" && entry.dig("message", "role") == "user"
+
+          raw = title_entry_text(entry.dig("message", "content"))
+          cleaned = clean_title_prompt(raw)
+          next if cleaned.empty?
+
+          all << cleaned
+          substantive << cleaned if cleaned.length >= 3 && !cleaned.match?(AUTO_TITLE_FILLER)
+        end
+        [all, substantive]
+      end
+
+      def title_entry_text(content)
+        case content
+        when String then content
+        when Array
+          content.filter_map { |block| block["text"] if block.is_a?(Hash) && block["type"] == "text" }.join("\n")
+        else
+          ""
+        end
+      end
+
+      def clean_title_prompt(text)
+        stripped = text.to_s
+                       .gsub(/```[\s\S]*?```/, " ")
+                       .gsub(/<[^>]+>/, " ")
+                       .gsub(%r{https?://\S+}, " ")
+        lines = stripped.each_line.map(&:strip).reject do |line|
+          line.empty? || line.start_with?("[ACP]", "📊", "📦", "🫧", "/", "!")
+        end
+        lines.first.to_s.sub(/\A[#>*\-+\d.)\s]+/, "").gsub(/\s+/, " ").strip
+      end
+
+      def derive_auto_title(prompts)
+        first = prompts.first.to_s
+        latest = prompts.last.to_s
+        if prompts.size == 1 || latest == first
+          fit_auto_title(first, 36)
+        elsif prompts.size < 4
+          "#{fit_auto_title(first, 16)} · #{fit_auto_title(latest, 17)}"
+        else
+          "#{fit_auto_title(first, 14)} → #{fit_auto_title(latest, 19)}"
+        end
+      end
+
+      def fit_auto_title(text, max_cells)
+        return text if auto_title_width(text) <= max_cells
+
+        out = +""
+        used = 0
+        text.each_grapheme_cluster do |cluster|
+          w = auto_cluster_width(cluster)
+          break if used + w > max_cells - 1
+
+          out << cluster
+          used += w
+        end
+        "#{out.rstrip}…"
+      end
+
+      def auto_title_width(text)
+        return text.length if text.ascii_only?
+
+        text.each_grapheme_cluster.sum { |cluster| auto_cluster_width(cluster) }
+      end
+
+      def auto_cluster_width(cluster)
+        return 1 if cluster.bytesize == 1
+
+        ord = cluster.ord
+        return 0 if cluster.match?(/\A\p{Mn}\z/)
+        return 2 if ord >= 0x1F000 ||
+                    (ord >= 0xAC00 && ord <= 0xD7A3) ||
+                    (ord >= 0x1100 && ord <= 0x11FF) ||
+                    (ord >= 0x3130 && ord <= 0x318F) ||
+                    (ord >= 0x2E80 && ord <= 0x9FFF) ||
+                    (ord >= 0xF900 && ord <= 0xFAFF) ||
+                    (ord >= 0xFF00 && ord <= 0xFF60)
+
+        1
       end
 
       def take(path)
