@@ -72,11 +72,14 @@ module TLRuby
 
       def items(history, model)
         number = 0
+        seen_ids = {} #: Hash[String, true]
+        seen_call_ids = {} #: Hash[String, true]
+        pending_remaps = Hash.new { |h, k| h[k] = [] } #: Hash[String, Array[String]]
         history.flat_map do |message|
           made = case message
                  when UserMessage then [user(message)].compact
-                 when AssistantMessage then assistant(message, model, number)
-                 else [result(message)]
+                 when AssistantMessage then assistant(message, model, number, seen_ids, seen_call_ids, pending_remaps)
+                 else [result(message, pending_remaps)]
                  end
           number += 1 unless made.empty?
           made
@@ -97,18 +100,21 @@ module TLRuby
         end
       end
 
-      def assistant(turn, model, number)
+      def assistant(turn, model, number, seen_ids, seen_call_ids, pending_remaps)
         # An item id belongs to the model that made it.
         other = turn.provider == provider && turn.api == API && turn.model != model
         texts = 0
+        calls = 0
         turn.content.filter_map do |block|
           case block
           when Text
             fallback = texts.zero? ? "msg_pi_#{number}" : "msg_pi_#{number}_#{texts}"
             texts += 1
-            said(block, fallback)
+            said(block, fallback, seen_ids)
           when Thinking then reasoning_item(block)
-          when ToolCall then function_call(block, other)
+          when ToolCall
+            calls += 1
+            function_call(block, other, number, calls, seen_ids, seen_call_ids, pending_remaps)
           end
         end
       end
@@ -121,7 +127,7 @@ module TLRuby
 
       ACP_BANNER_LINE = /\A(?:📦|📊|🫧|📐|⏸)\s*\[ACP\][^\n]*\z/
 
-      def said(block, fallback)
+      def said(block, fallback, seen_ids = nil)
         id, phase = signed(block.signature.to_s, fallback)
         return nil if id == "msg_omnia_acp"
 
@@ -129,6 +135,11 @@ module TLRuby
         return nil if cleaned.empty? && block.text.match?(ACP_BANNER_LINE)
 
         id = "msg_#{short_hash(id)}" if id.length > 64
+        if seen_ids
+          id = fallback if seen_ids[id]
+          id = "msg_#{short_hash("#{id}_#{seen_ids.size}")}" if seen_ids[id]
+          seen_ids[id] = true
+        end
         none = [] #: Array[json]
         { type: "message", role: "assistant", status: "completed", id: id, phase: phase,
           content: [{ type: "output_text", text: cleaned, annotations: none }] }.compact
@@ -161,15 +172,28 @@ module TLRuby
         "call_missing"
       end
 
-      def function_call(call, other)
-        call_id = extract_call_id(call.id)
+      def function_call(call, other, number = 0, seq = 0, seen_ids = nil, seen_call_ids = nil, pending_remaps = nil)
+        base_call_id = extract_call_id(call.id)
+        call_id = base_call_id
+        if seen_call_ids
+          if seen_call_ids[call_id]
+            call_id = "#{base_call_id}_t#{number}_#{seq}"
+            call_id = "call_#{short_hash(call_id)}" if call_id.length > 64
+          end
+          seen_call_ids[call_id] = true
+          pending_remaps[call.id] << call_id if pending_remaps
+        end
         _, item = call.id.split("|", 2)
         item = nil if other || !item&.start_with?("fc_")
+        if item && seen_ids
+          item = nil if seen_ids[item]
+          seen_ids[item] = true if item
+        end
         { type: "function_call", id: item, call_id: call_id, name: call.name, status: "completed",
           arguments: JSON.generate(call.arguments) }.compact
       end
 
-      def result(result)
+      def result(result, pending_remaps = nil)
         text = clean(result.content.filter_map { |block| block.text if block.is_a?(Text) }.join("\n"))
         images = result.content.filter_map { |block| block if block.is_a?(Image) }
         said = text.strip.empty? ? nil : { type: "input_text", text: text }
@@ -177,7 +201,8 @@ module TLRuby
                  elsif said then text
                  else "(no tool output)"
                  end
-        { type: "function_call_output", call_id: extract_call_id(result.tool_call_id), output: output }
+        remapped = pending_remaps && !pending_remaps[result.tool_call_id].empty? ? pending_remaps[result.tool_call_id].shift : nil
+        { type: "function_call_output", call_id: remapped || extract_call_id(result.tool_call_id), output: output }
       end
 
       def tools(tools)
@@ -256,7 +281,6 @@ module TLRuby
           when "function_call"
             raw_call = item["call_id"].to_s
             raw_item = item["id"].to_s
-            raw_call = raw_item if raw_call.empty?
             raw_call = "call_#{SecureRandom.hex(8)}" if raw_call.empty?
             combined = raw_item.empty? ? raw_call : "#{raw_call}|#{raw_item}"
             call = ToolCall.new(id: combined, name: item["name"].to_s)

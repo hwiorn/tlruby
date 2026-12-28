@@ -405,23 +405,32 @@ class TextToolParserTest < Minitest::Test
     reply.event({ "type" => "response.completed", "response" => { "id" => "r1", "status" => "completed" } })
     reply.finish
     call = msg.content.find { |b| b.is_a?(TLRuby::LLM::ToolCall) }
-    assert_equal "fc_1|fc_1", call.id
+    assert_match(/\Acall_[0-9a-f]{16}\|fc_1\z/, call.id)
 
-    # 2. Existing saved sessions with broken "|fc_1" serialize with matching non-empty call_id "fc_1",
-    #    and msg_omnia_acp banner-only blocks are omitted from assistant history.
+    # 2. Existing saved sessions with multiple broken "|fc_1" & duplicate "msg_0" serialize with
+    #    globally unique matching call_ids and non-colliding item ids, and omit msg_omnia_acp.
     client = TLRuby::LLM::OpenAIResponses.new(http: nil, provider: "openai", api_key: "k")
-    broken_call = TLRuby::LLM::ToolCall.new(id: "|fc_1", name: "bash", arguments: { "command" => "date" })
+    broken_call1 = TLRuby::LLM::ToolCall.new(id: "|fc_1", name: "bash", arguments: { "command" => "date" })
+    broken_call2 = TLRuby::LLM::ToolCall.new(id: "|fc_1", name: "bash", arguments: { "command" => "pwd" })
     acp_only = TLRuby::LLM::Text.new("📦 [ACP] [launch] Gateway compacted\n📊 [ACP] [launch] Context: 68k")
     acp_only.signature = '{"v":1,"id":"msg_omnia_acp"}'
-    asst = TLRuby::LLM::AssistantMessage.new(content: [acp_only, broken_call], provider: "openai",
-                                             model: "deepseek-v4-1-flash-1017", api: "openai-responses", stop_reason: "toolUse")
-    res = TLRuby::LLM::ToolResultMessage.new(tool_call_id: "|fc_1", tool_name: "bash",
-                                             content: [TLRuby::LLM::Text.new("Mon Dec 28")], is_error: false)
-    serialized = client.send(:items, [asst, res], "deepseek-v4-1-flash-1017")
-    fc = serialized.find { |i| i[:type] == "function_call" }
-    fco = serialized.find { |i| i[:type] == "function_call_output" }
-    assert_equal "fc_1", fc[:call_id]
-    assert_equal "fc_1", fco[:call_id]
+    asst1 = TLRuby::LLM::AssistantMessage.new(content: [acp_only, broken_call1], provider: "openai",
+                                              model: "deepseek-v4-1-flash-1017", api: "openai-responses", stop_reason: "toolUse")
+    res1 = TLRuby::LLM::ToolResultMessage.new(tool_call_id: "|fc_1", tool_name: "bash",
+                                              content: [TLRuby::LLM::Text.new("Mon Dec 28")], is_error: false)
+    asst2 = TLRuby::LLM::AssistantMessage.new(content: [broken_call2], provider: "openai",
+                                              model: "deepseek-v4-1-flash-1017", api: "openai-responses", stop_reason: "toolUse")
+    res2 = TLRuby::LLM::ToolResultMessage.new(tool_call_id: "|fc_1", tool_name: "bash",
+                                              content: [TLRuby::LLM::Text.new("/work")], is_error: false)
+    serialized = client.send(:items, [asst1, res1, asst2, res2], "deepseek-v4-1-flash-1017")
+    fcs = serialized.select { |i| i[:type] == "function_call" }
+    fcos = serialized.select { |i| i[:type] == "function_call_output" }
+    assert_equal 2, fcs.size
+    assert_equal 2, fcos.size
+    refute_equal fcs[0][:call_id], fcs[1][:call_id]
+    assert_equal fcs[0][:call_id], fcos[0][:call_id]
+    assert_equal fcs[1][:call_id], fcos[1][:call_id]
+    assert_nil fcs[1][:id], "duplicate fc_1 item id should be omitted on second call"
     assert_nil serialized.find { |i| i[:type] == "message" }, "pure ACP gateway banner should not be sent back as assistant text"
   end
 end
