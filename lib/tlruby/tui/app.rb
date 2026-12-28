@@ -109,7 +109,7 @@ module TLRuby
       HELD = "Attaching… press esc to cancel"
       # What the status row says of a run that ended as its last answer did.
       OUTCOMES = { "stop" => %i[done Done], "error" => %i[failed Failed],
-                   "length" => %i[failed Failed] }.freeze #: Hash[String, [Symbol, Symbol]]
+                   "length" => %i[failed Failed], "aborted" => %i[failed Interrupted] }.freeze #: Hash[String, [Symbol, Symbol]]
       # What an App that is told nothing of its terminal knows of it.
       NO_ENVIRONMENT = { "TERM" => "dumb" }.freeze
 
@@ -187,6 +187,7 @@ module TLRuby
         @mcp_reconnects = {} #: Hash[String, Session::Store?]
         # The first row of the input box, or of what stands in its place.
         @box_top = nil #: Integer?
+        @box_bottom = nil #: Integer?
         @live = nil #: CLI::Live?
         @unpicked = false
         @sessions = nil #: Array[Session::List::Info]?
@@ -733,6 +734,20 @@ module TLRuby
       # A pointer that changes nothing draws nothing. A selection stays marked,
       # and nothing is added under it unless copying it went wrong.
       def point(event)
+        if !popup && !session_view && !@window && event[:type] == :mouse
+          row = event[:row]
+          action = event[:action]
+          if row && @box_top && @box_bottom && row >= @box_top && row < @box_bottom
+            if action == :scroll_up || action == :scroll_down
+              step = event[:modifiers]&.include?(:alt) ? 5 : 2
+              delta = action == :scroll_up ? -step : step
+              changed(typed: true) if @editor.scroll_view(delta)
+            end
+            return
+          elsif row && @box_bottom && row >= @box_bottom && (action == :scroll_up || action == :scroll_down)
+            return
+          end
+        end
         request = (popup || session_view || @conversation).mouse(event, now) or return
         take(request, nil)
         changed(typed: true)
@@ -1238,7 +1253,10 @@ module TLRuby
         drop_summary
         @transcript.settle(@shell_tool)
         # A run that was cut off leaves nothing behind either.
-        give_back(@waiting.take_all(@agent)) if cancel.aborted?
+        if cancel.aborted?
+          @outcome ||= %i[failed Interrupted]
+          give_back(@waiting.take_all(@agent))
+        end
         @waiting.settle
         flush_shell unless @mend
         changed
@@ -1283,7 +1301,9 @@ module TLRuby
       end
 
       def stopped(cancel, verdict)
-        if cancel.aborted? then notice("Operation aborted", :error)
+        if cancel.aborted?
+          @outcome = %i[failed Interrupted]
+          notice("✕ Interrupted · Operation aborted", :warning)
         elsif verdict && (verdict.kind == :limit || @agent&.paused&.limit?) then notice(verdict.reason, :error)
         elsif (halt = @agent&.halt) then notice(halt, :error)
         end
@@ -1472,7 +1492,7 @@ module TLRuby
 
       def recall(message)
         message.content.each { |block| calling(block.id, block.name, block.arguments) if block.is_a?(LLM::ToolCall) }
-        notice("Operation aborted", :error) if message.stop_reason == "aborted"
+        notice("✕ Interrupted · Operation aborted", :warning) if message.stop_reason == "aborted"
       end
 
       # The list of sessions while one of its views takes the whole screen.
@@ -1506,6 +1526,7 @@ module TLRuby
         end
         under = height - foot_rows.size
         foot_rows.each_with_index { |row, y| frame.render_widget(row, Ratatui::Rect.new(0, under + y, width, 1)) }
+        @box_bottom = under
         bottom = @box_top = box(frame, width, under)
         unless @popups.empty?
           popup_tall = @popups.map { |window| window.height_for(width, bottom) }.max.to_i
@@ -1518,10 +1539,12 @@ module TLRuby
         width = draw_side(frame, width, bottom)
         waiting_rows = @waiting.rows
         queued = waiting_rows.each_with_index.map do |(label, text), idx|
-          role = label == Waiting::STEERING ? :ruby_strong : :muted
-          body_role = label == Waiting::STEERING ? :text : :dim
+          steering = label == Waiting::STEERING
+          rail_role = steering ? :warning : :muted
+          badge_role = steering ? :queued_badge : :queued_next
+          body_role = steering ? :body : :dim
           body = @editor.shown(text).tr("\n", " ")
-          runs = [[" ", :text], ["#{label}: ", role], [body, body_role]] #: Array[Cells::run]
+          runs = [[" ▎", rail_role], [" #{label} ", badge_role], [" #{body}", body_role]] #: Array[Cells::run]
           runs << [" · esc to edit", :dim] if idx == waiting_rows.size - 1
           Cells.line(Cells.fit_runs(runs, width))
         end
@@ -1614,7 +1637,9 @@ module TLRuby
         if ruled
           style = shell_style
           rule = style ? Ratatui::Line.new([Ratatui::Span.styled("─" * width, style)]) : Cells.line([["─" * width, :dim]])
-          [top, first + lines.size].each { |y| frame.render_widget(rule, Ratatui::Rect.new(0, y, width, 1)) }
+          top_rule = prompt_top_rule(width, style) || rule
+          frame.render_widget(top_rule, Ratatui::Rect.new(0, top, width, 1))
+          frame.render_widget(rule, Ratatui::Rect.new(0, first + lines.size, width, 1))
         end
         lines.each_with_index { |line, row| frame.render_widget(line, Ratatui::Rect.new(0, first + row, width, 1)) }
         below.each_with_index do |line, row|
@@ -1622,6 +1647,23 @@ module TLRuby
         end
         Inline.cursor(frame, cursor[0], first + cursor[1]) if cursor && !lines.empty? && !popup
         previews(frame, width, Cells.at_least(top, 0))
+      end
+
+      def prompt_top_rule(width, style)
+        return if @window
+
+        pos = @editor.scroll_indicator or return
+        tag = " ↑↓ #{pos[0]}–#{pos[1]}/#{pos[2]} "
+        tag_width = Cells.of(tag)
+        return if width < tag_width + 4
+
+        left = "─" * (width - tag_width - 2)
+        if style
+          Ratatui::Line.new([Ratatui::Span.styled(left, style), Ratatui::Span.styled(tag, STYLES.fetch(:muted)),
+                             Ratatui::Span.styled("──", style)])
+        else
+          Cells.line([[left, :dim], [tag, :muted], ["──", :dim]])
+        end
       end
 
       # Reserve a preview strip above the editor for attached images, with

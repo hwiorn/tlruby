@@ -113,6 +113,8 @@ module TLRuby
         # Pi's sizes before it has drawn.
         @width = 79
         @page = 7
+        @scroll_top = nil #: Integer?
+        @last_window = 1
         splice(Editor.normalize(text))
       end
 
@@ -131,6 +133,7 @@ module TLRuby
       def after_backslash? = @col.positive? && line[@col - 1] == "\\"
 
       def perform(action)
+        @scroll_top = nil
         name = ACTIONS.fetch(action)
         jump = name == :jump_forward || name == :jump_backward
         waiting = @jump
@@ -144,6 +147,7 @@ module TLRuby
         return jump(character) if @jump
         return if character.match?(MARKS)
 
+        @scroll_top = nil
         leave_history
         save if character.match?(SPACE) || @last != :type
         @last = :type
@@ -171,6 +175,7 @@ module TLRuby
       # Puts in pasted texts and pasted things, a space between them, as one
       # step.
       def put(pieces)
+        @scroll_top = nil
         @jump = nil
         change
         pieces.each_with_index do |piece, index|
@@ -239,6 +244,7 @@ module TLRuby
 
       # All of the text, with the cursor at its end.
       def replace(text)
+        @scroll_top = nil
         text = own(text)
         leave_history
         @last = nil
@@ -258,6 +264,7 @@ module TLRuby
         end
 
         sent = History.trim(text)
+        @scroll_top = nil
         @lines = [""]
         move_to(0, 0)
         @undo.clear
@@ -276,9 +283,52 @@ module TLRuby
       # @dynamic pictures
       attr_reader :pictures
 
+      # Scrolls the prompt input viewport independently of the conversation
+      # scrollback. Returns true when the visible range changed.
+      def scroll_view(delta)
+        most = @last_window
+        all = visual_rows
+        max_top = all.size - most
+        return false unless max_top.positive?
+
+        current = @scroll_top || default_top(all, most)
+        next_top = (current + delta).clamp(0, max_top)
+        return false if !@scroll_top.nil? && next_top == current
+
+        @scroll_top = next_top
+        true
+      end
+
+      # Returns [first_row, last_row, total_rows] (1-based) when the prompt has
+      # more visual lines than fit in the input box, or nil otherwise.
+      def scroll_indicator(most = @last_window)
+        if @scroll_top
+          all = visual_rows
+          return if all.size <= most
+
+          top = @scroll_top.clamp(0, all.size - most)
+          return [top + 1, top + most, all.size]
+        end
+
+        if @lines.size > most
+          last = (@row + 1).clamp(most, @lines.size)
+          first = Cells.at_least(last - most + 1, 1)
+          return [first, last, @lines.size]
+        end
+
+        all = visual_rows
+        return if all.size <= most
+
+        top = default_top(all, most).clamp(0, all.size - most)
+        [top + 1, top + most, all.size]
+      end
+
       # At most +most+ rows that end at the cursor's, or start the text, and the
       # cursor's cell and row in them.
       def window(most)
+        @last_window = most
+        return scrolled_window(most) if @scroll_top
+
         cursor = visual
         first = cursor
         above = 0
@@ -308,6 +358,47 @@ module TLRuby
       end
 
       private
+
+      def visual_rows
+        rows = [] #: Array[place]
+        @lines.each_with_index do |row_text, row_idx|
+          wrap(row_text).each_index { |wrap_idx| rows << [row_idx, wrap_idx] }
+        end
+        rows
+      end
+
+      def default_top(all, most)
+        cursor_idx = all.index(visual) || 0
+        Cells.at_least(cursor_idx - (most - 1), 0)
+      end
+
+      def scrolled_window(most)
+        all = visual_rows
+        max_top = Cells.at_least(all.size - most, 0)
+        top = (@scroll_top || 0).clamp(0, max_top)
+        @scroll_top = top
+        slice = all[top, most] || []
+        rows = [] #: Array[String]
+        @pictures.clear
+        names = @held.empty? ? {} : labels(text) #: Hash[String, String]
+        slice.each do |row_idx, wrap_idx|
+          raw = @lines.fetch(row_idx)[wrap(@lines.fetch(row_idx)).fetch(wrap_idx)].to_s
+          unless names.empty?
+            raw.scan(MARKS).each do |mark|
+              picture = @held[mark.to_s]
+              @pictures << picture if picture.is_a?(Paste::Picture)
+            end
+          end
+          rows << drawn(raw, names)
+        end
+        cursor = visual
+        cursor_row = slice.index(cursor)
+        pos = if cursor_row
+                start = wrap(line).fetch(cursor[1]).begin
+                [line[start...@col].to_s.grapheme_clusters.sum { |cluster| cells(cluster, names) }, cursor_row]
+              end
+        [rows, pos]
+      end
 
       def line = @lines.fetch(@row)
 

@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require_relative "../test_helper"
+
 require "minitest/autorun"
 require "tlruby"
 require "tlruby/tui/conversation"
@@ -34,8 +36,8 @@ class UxPolishTest < Minitest::Test
     assert_includes rows[2], ["◈", :stone]
     assert_includes rows[3], ["◆", :ruby]
 
-    assert_equal "◈ Recut", TLRuby::TUI::Waiting::STEERING
-    assert_equal "◇ Next cut", TLRuby::TUI::Waiting::FOLLOW_UP
+    assert_equal "◈ Queued", TLRuby::TUI::Waiting::STEERING
+    assert_equal "◇ Queued (next)", TLRuby::TUI::Waiting::FOLLOW_UP
   end
 
   def test_thinking_is_folded_by_default_and_toggles_with_expand
@@ -198,5 +200,51 @@ class UxPolishTest < Minitest::Test
     app.send(:perform, "tui.editor.cursorUp", :up, [])
     refute waiting.queued?
     assert_equal "edit via up", editor.text
+  end
+
+  def test_interrupted_outcome_is_recorded_and_reported
+    assert_equal %i[failed Interrupted], TLRuby::TUI::App::OUTCOMES["aborted"]
+
+    app = TLRuby::TUI::App.new(cwd: Dir.pwd, model: "test-model", thinking: "off")
+    cancel = TLRuby::Agent::Cancel.new
+    cancel.abort!
+    app.send(:stopped, cancel, nil)
+
+    assert_equal %i[failed Interrupted], app.instance_variable_get(:@outcome)
+    assert_equal [:failed, "Interrupted", nil], app.send(:doing)
+  end
+
+  def test_mouse_wheel_scrolls_prompt_editor_and_scrollback_separately
+    app = TLRuby::TUI::App.new(cwd: Dir.pwd, model: "test-model", thinking: "off")
+    editor = app.instance_variable_get(:@editor)
+    editor.resize(40, 20)
+    editor.replace((1..15).map { |i| "prompt line #{i}" }.join("\n"))
+    rows, _cursor = editor.window(5)
+    assert_equal "prompt line 15", rows.last
+
+    app.instance_variable_set(:@box_top, 18)
+    app.instance_variable_set(:@box_bottom, 25)
+
+    # Scrolling wheel inside prompt box (row 20) scrolls editor upward without scrolling conversation.
+    conv = app.instance_variable_get(:@conversation)
+    conv_mouse_called = false
+    conv.define_singleton_method(:mouse) { |_ev, _now| conv_mouse_called = true; nil }
+
+    app.send(:point, { type: :mouse, action: :scroll_up, row: 20, column: 5, modifiers: [] })
+    refute conv_mouse_called, "Wheel inside prompt input box should not scroll conversation scrollback"
+    scrolled_rows, _ = editor.window(5)
+    assert_equal "prompt line 13", scrolled_rows.last
+    assert_equal [9, 13, 15], editor.scroll_indicator(5)
+
+    # Scrolling wheel above prompt box (row 5) routes to conversation scrollback only.
+    app.send(:point, { type: :mouse, action: :scroll_up, row: 5, column: 5, modifiers: [] })
+    assert conv_mouse_called, "Wheel above prompt input box should scroll conversation scrollback"
+    still_rows, _ = editor.window(5)
+    assert_equal "prompt line 13", still_rows.last
+
+    # Typing resets prompt viewport back to the cursor line.
+    editor.type("!")
+    after_type, _ = editor.window(5)
+    assert_equal "prompt line 15!", after_type.last
   end
 end
