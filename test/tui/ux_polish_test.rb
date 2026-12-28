@@ -1140,4 +1140,48 @@ class UxPolishTest < Minitest::Test
       refute reloader.quarantined?(file)
     end
   end
+
+  def test_model_question_wraps_long_options_supports_multi_select_and_notes
+    require "tlruby/tui/model_question"
+    TLRuby::TUI::Theme.use(TLRuby::TUI::Theme.of(:dark, :truecolor))
+    long_opt = "첫 번째 옵션은 아주 긴 설명 문장을 포함하고 있어서 한 줄에 다 들어가지 않고 여러 줄로 자연스럽게 줄바꿈되어야 합니다"
+    second_opt = "두 번째 옵션입니다"
+    answered = nil
+    keys = TLRuby::TUI::Keybindings.new
+    effects = TLRuby::TUI::Effects.new(TLRuby::TUI::Motion.new({ "COLORTERM" => "truecolor" }))
+    q = TLRuby::TUI::Popup::ModelQuestion.new(
+      "어떤 방식을 적용할까요?",
+      [long_opt, second_opt],
+      false,
+      keys: keys,
+      effects: effects,
+      mouse: true
+    ) { |val| answered = val }
+
+    # 1. Long option wraps across multiple lines without ellipsis truncation.
+    rows = q.send(:below_rule, 40, 20)
+    joined = rows.map { |r| r.map(&:first).join }.join("\n")
+    refute_includes joined, "…"
+    assert_includes joined, "자연스럽게"
+    assert_includes joined, "줄바꿈되어야 합니다"
+    assert_includes joined, "Add note"
+    assert_includes joined, "Type an answer"
+    assert_operator rows.size, :>, 4
+
+    # 2. Space enables multi-select even when originally single-select.
+    q.instance_variable_set(:@drawn, true)
+    assert_equal :handled, q.key(:space, [], " ")
+    assert_equal :handled, q.key(:down, [], nil)
+    assert_equal :handled, q.key(:space, [], " ")
+
+    # 3. `n` opens inline note editor; Enter saves note and returns to choices.
+    assert_equal :handled, q.key("n", [], "n")
+    "우선 로컬에서만 테스트".each_grapheme_cluster { |ch| q.key(ch, [], ch) }
+    assert_equal :handled, q.key(:enter, [], nil)
+
+    # 4. Confirming returns all checked options plus the attached note.
+    assert_equal :close, q.key(:enter, [], nil)
+    q.closed
+    assert_equal [long_opt, second_opt, "Note: 우선 로컬에서만 테스트"], answered
+  end
 end
