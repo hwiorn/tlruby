@@ -62,4 +62,44 @@ class MarkdownFenceTest < Minitest::Test
     refute_includes close_text, "```"
     assert_includes close_text, "╰"
   end
+
+  def test_unlabeled_fence_uses_code_label_and_language_syntax_highlighting
+    markdown = TLRuby::TUI::Markdown.new
+    open_runs, _ = markdown.line("```")
+    assert_equal "code", open_runs[1].first
+    assert_equal :accent, open_runs[1].last
+    assert_includes open_runs.map(&:first).join, "╭─ code"
+
+    # Generic / shell code highlights commands, env assignments, flags, vars, and numbers.
+    shell_runs, _ = markdown.line("W=/tmp/a.wav; python -I run.py $W 11025 # note")
+    by_text = shell_runs.to_h
+    assert_equal :accent, by_text["W"]
+    assert_equal :inline, by_text["-I"]
+    assert_equal :accent, by_text["$W"]
+    assert_equal :warning, by_text["11025"]
+    assert_equal :dim, by_text["# note"]
+    markdown.line("```")
+
+    # Ruby code highlights keywords, strings, symbols, constants, and numbers.
+    markdown.line("```ruby")
+    rb_runs, _ = markdown.line('def greet(name = "ruby"); TLRuby::VERSION; :ok; 42; end')
+    rb_map = rb_runs.to_h
+    assert_equal :ruby, rb_map["def"]
+    assert_equal :added, rb_map['"ruby"']
+    assert_equal :accent, rb_map["TLRuby"]
+    assert_equal :accent, rb_map[":ok"]
+    assert_equal :warning, rb_map["42"]
+    assert_equal :ruby, rb_map["end"]
+    markdown.line("```")
+
+    # JSON highlights keys vs string/number/boolean values.
+    markdown.line("```json")
+    json_runs, _ = markdown.line('{"name": "tlruby", "count": 3, "ok": true}')
+    json_map = json_runs.to_h
+    assert_equal :inline, json_map['"name"']
+    assert_equal :added, json_map['"tlruby"']
+    assert_equal :warning, json_map["3"]
+    assert_equal :warning, json_map["true"]
+    markdown.line("```")
+  end
 end

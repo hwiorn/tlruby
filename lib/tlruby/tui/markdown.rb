@@ -20,7 +20,36 @@ module TLRuby
       TABLE_ROW = /\A\s*\|(.+)\|\s*\z/
       TABLE_SEP = /\A\s*\|(?:\s*:?-{2,}:?\s*\|)+\s*\z/
       INLINE = /(`[^`\n]+`|\*\*(?:(?!\*\*).)+\*\*|__(?:(?!__).)+__|~~(?:(?!~~).)+~~|\*[^*\n]+\*|(?<![A-Za-z0-9_])_[^_\n]+_(?![A-Za-z0-9_])|\[[^\]]+\]\([^)]+\))/
-      CODE_TOKEN = /(#[^\n]*|\/\/[^\n]*|"(?:\\.|[^"\n])*"|'(?:\\.|[^'\n])*'|\b(?:def|class|module|end|if|elsif|else|unless|case|when|while|for|in|do|return|yield|require|require_relative|import|export|from|function|const|let|var|fn|pub|struct|enum|impl|match|async|await|try|catch|raise|true|false|nil|null|None|self|this)\b|\b\d+(?:\.\d+)?\b)/
+      KEYWORDS_BY_LANG = {
+        ruby: %w[def class module end if elsif else unless case when while until for in do return yield break next
+                 begin rescue ensure raise require require_relative include extend attr_reader attr_writer
+                 attr_accessor private protected public self super lambda proc],
+        python: %w[def class if elif else for while in return yield break continue try except finally raise with as
+                   import from pass lambda async await global nonlocal assert del and or not is self],
+        js: %w[function const let var class extends constructor if else switch case default for while do in of return
+               break continue try catch finally throw new typeof instanceof import export from async await this super
+               interface type enum implements readonly],
+        systems: %w[fn pub struct enum impl trait match mod use crate where let mut const static ref if else loop while
+                    for in return break continue async await unsafe type func package chan go defer select range
+                    switch case default int char void auto template namespace typename virtual override class public
+                    private protected],
+        shell: %w[if then else elif fi for while do done case esac in function export local readonly unset return exit
+                  cd echo printf set source eval exec shift trap test],
+        sql: %w[SELECT FROM WHERE INSERT INTO VALUES UPDATE SET DELETE CREATE ALTER DROP TABLE INDEX VIEW JOIN LEFT
+                RIGHT INNER OUTER ON GROUP BY ORDER ASC DESC HAVING LIMIT OFFSET AS DISTINCT UNION ALL AND OR NOT IN
+                IS NULL CASE WHEN THEN ELSE END],
+        generic: %w[def class module end if elsif elif else unless switch case when while for in do return yield
+                    require require_relative import export from function const let var fn pub struct enum impl match
+                    async await try catch except finally raise throw new cd export echo]
+      }.freeze
+      BOOLEANS = /\A(?:true|false|nil|null|None|True|False|undefined|NaN|NULL)\z/
+      NUMBER = /\A(?:0[xX][0-9a-fA-F_]+|\d+(?:\.\d+)?)\z/
+      FLAG = /\A--?[A-Za-z][A-Za-z0-9_-]*\z/
+      SHELL_VAR = /\A\$(?:\{[A-Za-z_][A-Za-z0-9_]*\}|[A-Za-z_][A-Za-z0-9_]*|[0-9?*@#$-])\z/
+      ASSIGN_VAR = /\A[A-Za-z_][A-Za-z0-9_]*\z/
+      SYMBOL_OR_AT = /\A(?::[A-Za-z_][A-Za-z0-9_?!]*|@@?[A-Za-z_][A-Za-z0-9_]*)\z/
+      CONSTANT = /\A[A-Z][A-Za-z0-9_]+\z/
+      CODE_SCAN = /(#[^\n]*|\/\/[^\n]*|--[ \t][^\n]*|"(?:\\.|[^"\n])*"(?=\s*:)|"(?:\\.|[^"\n])*"|'(?:\\.|[^'\n])*'|`(?:\\.|[^`\n])*`|\$\{[A-Za-z_][A-Za-z0-9_]*\}|\$[A-Za-z_][A-Za-z0-9_]*|\$[0-9?*@#$-]|(?<![A-Za-z0-9_])--?[A-Za-z][A-Za-z0-9_-]*|(?<![A-Za-z0-9_]):[A-Za-z_][A-Za-z0-9_?!]*|@@?[A-Za-z_][A-Za-z0-9_]*|\b[A-Za-z_][A-Za-z0-9_]*(?==)|\b0[xX][0-9a-fA-F_]+\b|\b\d+(?:\.\d+)?\b|\b[A-Za-z_][A-Za-z0-9_]*\b)/
 
       def initialize
         # The marks that opened the code block that is open.
@@ -123,12 +152,9 @@ module TLRuby
 
       def fence_border_runs
         if @fence
-          if @fence_lang
-            tail = "─" * [24 - @fence_lang.length, 4].max
-            [["╭─ ", :dim], [@fence_lang, :accent], [" #{tail}", :dim]]
-          else
-            [["╭────────────────────────────", :dim]]
-          end
+          label = @fence_lang || "code"
+          tail = "─" * [24 - label.length, 4].max
+          [["╭─ ", :dim], [label, :accent], [" #{tail}", :dim]]
         else
           [["╰────────────────────────────", :dim]]
         end
@@ -151,22 +177,83 @@ module TLRuby
       def code_runs(source)
         return [[source, :code]] if source.empty?
 
-        runs = [] #: Array[[String, Symbol]]
-        source.split(CODE_TOKEN).reject(&:empty?).each do |part|
-          role = if part.start_with?("#", "//")
-                   :dim
-                 elsif (part.start_with?('"') && part.end_with?('"')) || (part.start_with?("'") && part.end_with?("'"))
-                   :note
-                 elsif part.match?(/\A\d+(?:\.\d+)?\z/)
-                   :bullet
-                 elsif part.match?(CODE_TOKEN)
-                   :accent
-                 else
-                   :code
-                 end
-          runs << [part, role]
+        lang = code_language
+        if lang == :yaml && (m = source.match(/\A(\s*)([A-Za-z0-9_.-]+)(:)(\s*)(.*)\z/))
+          runs = [] #: Array[[String, Symbol]]
+          runs << [m[1].to_s, :code] unless m[1].to_s.empty?
+          runs << [m[2].to_s, :inline]
+          runs << [m[3].to_s, :dim]
+          runs << [m[4].to_s, :code] unless m[4].to_s.empty?
+          runs.concat(tokenize_code(m[5].to_s, lang)) unless m[5].to_s.empty?
+          return runs
         end
+
+        tokenize_code(source, lang)
+      end
+
+      def code_language
+        case @fence_lang&.downcase
+        when "rb", "ruby" then :ruby
+        when "py", "python" then :python
+        when "js", "jsx", "ts", "tsx", "javascript", "typescript" then :js
+        when "sh", "bash", "zsh", "shell" then :shell
+        when "json", "jsonc", "jsonl" then :json
+        when "yml", "yaml", "toml" then :yaml
+        when "sql" then :sql
+        when "rs", "rust", "go", "c", "cpp", "c++", "h", "hpp", "java", "swift", "kt", "kotlin" then :systems
+        else :generic
+        end
+      end
+
+      def tokenize_code(source, lang)
+        keywords = KEYWORDS_BY_LANG.fetch(lang, KEYWORDS_BY_LANG[:generic])
+        runs = [] #: Array[[String, Symbol]]
+        pos = 0
+        source.scan(CODE_SCAN) do
+          match = Regexp.last_match
+          next unless match
+
+          head = match.begin(0)
+          runs << [source[pos...head].to_s, :code] if head > pos
+          token = match[0].to_s
+          after = source[match.end(0)..].to_s
+          runs << [token, code_token_role(token, after, lang, keywords)]
+          pos = match.end(0)
+        end
+        runs << [source[pos..].to_s, :code] if pos < source.length
         runs.empty? ? [[source, :code]] : runs
+      end
+
+      def code_token_role(token, after, lang, keywords)
+        return :dim if comment_token?(token, lang)
+        return :inline if token.start_with?('"') && token.end_with?('"') && after.match?(/\A\s*:/)
+        return :added if string_token?(token)
+        return :warning if token.match?(NUMBER) || token.match?(BOOLEANS)
+        return :accent if token.match?(SHELL_VAR) || token.match?(SYMBOL_OR_AT)
+        return :accent if token.match?(ASSIGN_VAR) && after.start_with?("=") && !after.start_with?("==")
+        return :inline if token.match?(FLAG)
+        return :ruby if keyword_token?(token, lang, keywords)
+        return :accent if token.match?(CONSTANT)
+
+        :code
+      end
+
+      def comment_token?(token, lang)
+        return true if token.start_with?("//")
+        return true if token.start_with?("#") && !%i[js systems sql json].include?(lang)
+        return true if lang == :sql && token.start_with?("--")
+
+        false
+      end
+
+      def string_token?(token)
+        (token.start_with?('"') && token.end_with?('"')) ||
+          (token.start_with?("'") && token.end_with?("'")) ||
+          (token.start_with?("`") && token.end_with?("`"))
+      end
+
+      def keyword_token?(token, lang, keywords)
+        lang == :sql ? keywords.include?(token.upcase) : keywords.include?(token)
       end
 
       def item_line(found)
