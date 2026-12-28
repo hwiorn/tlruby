@@ -203,6 +203,7 @@ class JobDeliveryTest < Minitest::Test
       assert_equal 3, server.requests.size, "a paused limit was restarted"
       screen.key(:esc)
       screen.wait_until("the wait was not stopped") { !screen.lines.join("\n").include?("esc to stop waiting") }
+      screen.wait_for("Operation aborted", "the aborted wait never settled")
       send_line(screen, "fresh")
       answered(screen, "fresh-done", within: 15)
       assert_equal 4, server.requests.size

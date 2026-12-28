@@ -89,14 +89,18 @@ class TimerLimitsEndToEndTest < Minitest::Test
 
   # allium:bounded-unattended-task-wakes
   def test_the_twenty_first_unattended_turn_is_blocked_and_disclosed
-    grant_chain("ONE-MARK" => 0.05, "TWO-MARK" => 0.05, "LOOP-MARK" => 0.05)
+    # Keep the timer delay long enough that it never fires mid-turn before the
+    # loop reaches tasks.claim(automatic: ...), which would claim it with
+    # automatic: false and inflate the turn count on busy CI runners.
+    delay = ENV.keys.any? { |key| key.start_with?("RBS_TEST_") } ? 0.8 : 0.5
+    grant_chain("ONE-MARK" => delay, "TWO-MARK" => delay, "LOOP-MARK" => delay)
     turns = 0
     model = lambda do |request|
       next says("armed") if tool_result?(request)
 
       turns += 1
       # The first turn is the user's; the twenty-first is the twentieth wake.
-      turns == 21 ? arm(["ONE-MARK", 0.05], ["TWO-MARK", 0.05]) : arm(["LOOP-MARK", 0.05])
+      turns == 21 ? arm(["ONE-MARK", delay], ["TWO-MARK", delay]) : arm(["LOOP-MARK", delay])
     end
     with_screen(model, cols: 100, rows: 40) do |screen, server, _|
       ready(screen)
@@ -385,7 +389,8 @@ class TimerLimitsEndToEndTest < Minitest::Test
   # The tenth and twentieth woken turns set a timer for later. The tenth also
   # starts a command, whose end wakes too; the nineteenth leaves a spare timer.
   def chain(wakes)
-    timers = [["LOOP-MARK", [10, 20].include?(wakes) ? 600 : 0.05]]
+    delay = ENV.keys.any? { |key| key.start_with?("RBS_TEST_") } ? 0.8 : 0.5
+    timers = [["LOOP-MARK", [10, 20].include?(wakes) ? 600 : delay]]
     timers << ["SPARE-MARK", 1300] if wakes == 19
     wanted = timers.map { |task, seconds| ["t-#{task}", "timer", { seconds: seconds, task: task }] }
     wanted << ["j1", "bash", { command: RELEASE, background: true }] if wakes == 10

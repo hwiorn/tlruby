@@ -198,13 +198,24 @@ module TUISession
 
     cols, rows = terminal_size(screen)
     before = window_rows(screen)
+    # Wait briefly so a mid-frame redraw is not captured as the baseline box.
+    screen.wait_until("the question never settled") do
+      current = window_rows(screen)
+      stable = current && current == before
+      before = current
+      stable
+    end
     begin
       screen.resize(cols, READING_ROWS)
       screen.wait_until("the question never showed whole") { window_rows(screen) && !clipped?(screen) }
       yield
     ensure
       screen.resize(cols, rows)
-      screen.wait_until("the question did not come back as it was") { window_rows(screen) == before }
+      begin
+        screen.wait_until("the question did not come back as it was") { window_rows(screen) == before }
+      rescue Minitest::Assertion => error
+        raise Minitest::Assertion, "#{error.message}\nbefore: #{before.inspect}\nafter: #{window_rows(screen).inspect}"
+      end
     end
   end
 
