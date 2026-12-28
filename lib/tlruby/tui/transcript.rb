@@ -725,8 +725,9 @@ module TLRuby
         PIECE_LENGTH = 2000
         ROW_CALL = 60
 
-        # @dynamic block, block=
+        # @dynamic block, block=, name, override
         attr_accessor :block
+        attr_reader :name, :override
 
         # +began+ is when the call was seen to start, nil for one that is read
         # from a saved conversation. With +whole+, all of the output is shown.
@@ -1010,6 +1011,7 @@ module TLRuby
       BANNER_ROOM = 1000
       CROWDED_BLOCKS = 8
       CROWDED_FOLDABLES = 4
+      TOOL_RUN_COLLAPSE = 3
 
       # The rows of the conversation, for what moves over it, selects and
       # searches in it.
@@ -1293,6 +1295,7 @@ module TLRuby
           @shown = @shown.drop_while { |row| row.line < @view.sealed }
         end
         animate(width, at) if at
+        @shown = collapse_tool_runs(@shown) unless @whole || @expanded
         @banner&.forget unless @shown.any? { |row| row.line.zero? }
         @shown
       end
@@ -1360,6 +1363,75 @@ module TLRuby
 
         @view.close(entry.block)
         true
+      end
+
+      # Collapses runs of 3+ consecutive closed tool blocks into a single
+      # summary row plus the latest tool in the run (non-destructive; Ctrl+O
+      # expands everything immediately).
+      def collapse_tool_runs(rows)
+        return rows if rows.empty?
+
+        line_to_tool = {} #: Hash[Integer, Tool]
+        @foldable.each do |entry|
+          next unless entry.is_a?(Tool)
+
+          first = @view.line_of(entry.block, 0)
+          count = @view.lines_of(entry.block)
+          next unless first && count.positive?
+
+          first.upto(first + count - 1) { |line_idx| line_to_tool[line_idx] = entry }
+        end
+        return rows if line_to_tool.empty?
+
+        out = [] #: Array[Scrollback::Shown]
+        i = 0
+        while i < rows.size
+          first_row = rows[i]
+          first_tool = line_to_tool[first_row.line]
+          unless first_tool && closed_collapsible_tool?(first_tool)
+            out << first_row
+            i += 1
+            next
+          end
+
+          run_tools = [first_tool]
+          run_tool_blocks = { first_tool.block => true }
+          run_start = i
+          j = i
+          while j < rows.size
+            row = rows[j]
+            tool = line_to_tool[row.line]
+            break unless tool && closed_collapsible_tool?(tool)
+
+            unless run_tool_blocks[tool.block]
+              run_tools << tool
+              run_tool_blocks[tool.block] = true
+            end
+            j += 1
+          end
+
+          if run_tools.size >= TOOL_RUN_COLLAPSE
+            hidden = run_tools[0...-1]
+            last_block = run_tools.last.block
+            counts = Hash.new(0)
+            hidden.each { |t| counts[t.name] += 1 }
+            tally = counts.map { |name, n| n > 1 ? "#{name} ×#{n}" : name }.join(", ")
+            summary_text = "#{hidden.size} tools called (#{tally})"
+            out << first_row.with(runs: [[" ", :text], ["▸", :dim], [summary_text, :dim]])
+            (run_start...j).each do |k|
+              row = rows[k]
+              out << row if line_to_tool[row.line]&.block == last_block
+            end
+          else
+            out.concat(rows[run_start...j])
+          end
+          i = j
+        end
+        out
+      end
+
+      def closed_collapsible_tool?(tool)
+        !@open.include?(tool) && tool.override != true
       end
 
       def attach(block, kind, &source) = @attach&.call(block, kind, source)

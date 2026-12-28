@@ -1234,4 +1234,27 @@ class UxPolishTest < Minitest::Test
     plain = "plain text without box drawing"
     assert_equal plain, TLRuby::TUI::Markdown.to_markdown(plain)
   end
+
+  def test_consecutive_completed_tools_collapse_into_summary_row
+    effects = TLRuby::TUI::Effects.new(TLRuby::TUI::Motion.new({ "COLORTERM" => "truecolor" }))
+    transcript = TLRuby::TUI::Transcript.new(effects)
+
+    %w[read read grep bash].each_with_index do |name, i|
+      args = name == "bash" ? { "command" => "echo done" } : { "path" => "file#{i}.rb" }
+      tool = transcript.tool(name, args, began: 10.0 + i)
+      tool.finish(TLRuby::Tools::Result.text("output #{i}"), false, ended: 10.5 + i)
+    end
+
+    collapsed = transcript.shown(100, 30, at: 15.0).map { |r| r.runs.map(&:first).join }.join("\n")
+    assert_includes collapsed, "▸3 tools called (read ×2, grep)"
+    assert_includes collapsed, "echo done"
+
+    # Ctrl+O (toggle_expanded) restores all individual tools immediately.
+    transcript.toggle_expanded
+    expanded = transcript.shown(100, 30, at: 15.0).map { |r| r.runs.map(&:first).join }.join("\n")
+    refute_includes expanded, "tools called ("
+    assert_includes expanded, "file0.rb"
+    assert_includes expanded, "file1.rb"
+    assert_includes expanded, "file2.rb"
+  end
 end
