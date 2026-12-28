@@ -19,6 +19,8 @@ module TLRuby
       RULE = /\A {0,3}(?:[-*_][ \t]*){3,}\z/
       TABLE_ROW = /\A\s*\|(.+)\|\s*\z/
       TABLE_SEP = /\A\s*\|(?:\s*:?-{2,}:?\s*\|)+\s*\z/
+      TABLE_PARTIAL_SEP = /\A\s*\|[\s:|-]+\z/
+      TABLE_PARTIAL = /\A\s*\|(.*)\z/
       INLINE = /(`[^`\n]+`|\*\*(?:(?!\*\*).)+\*\*|__(?:(?!__).)+__|~~(?:(?!~~).)+~~|\*[^*\n]+\*|(?<![A-Za-z0-9_])_[^_\n]+_(?![A-Za-z0-9_])|\[[^\]]+\]\([^)]+\))/
       KEYWORDS_BY_LANG = {
         ruby: %w[def class module end if elsif else unless case when while until for in do return yield break next
@@ -50,6 +52,169 @@ module TLRuby
       SYMBOL_OR_AT = /\A(?::[A-Za-z_][A-Za-z0-9_?!]*|@@?[A-Za-z_][A-Za-z0-9_]*)\z/
       CONSTANT = /\A[A-Z][A-Za-z0-9_]+\z/
       CODE_SCAN = /(#[^\n]*|\/\/[^\n]*|--[ \t][^\n]*|"(?:\\.|[^"\n])*"(?=\s*:)|"(?:\\.|[^"\n])*"|'(?:\\.|[^'\n])*'|`(?:\\.|[^`\n])*`|\$\{[A-Za-z_][A-Za-z0-9_]*\}|\$[A-Za-z_][A-Za-z0-9_]*|\$[0-9?*@#$-]|(?<![A-Za-z0-9_])--?[A-Za-z][A-Za-z0-9_-]*|(?<![A-Za-z0-9_]):[A-Za-z_][A-Za-z0-9_?!]*|@@?[A-Za-z_][A-Za-z0-9_]*|\b[A-Za-z_][A-Za-z0-9_]*(?==)|\b0[xX][0-9a-fA-F_]+\b|\b\d+(?:\.\d+)?\b|\b[A-Za-z_][A-Za-z0-9_]*\b)/
+
+      # Renders a sequence of source lines into [[runs, indent], ...], laying out
+      # contiguous Markdown tables with unified column widths, alignments, and
+      # crisp box borders. When +streaming+ is true, an in-flight table at the
+      # end of +source_lines+ renders progressively (including a partial trailing
+      # row) without closing the bottom border until the table completes.
+      def self.render_lines(source_lines, streaming: false)
+        markdown = new
+        out = [] #: Array[[Array[Cells::run], Integer]]
+        i = 0
+        total = source_lines.size
+        while i < total
+          src = source_lines[i].to_s
+          if !markdown.in_fence? && table_start?(source_lines, i, streaming: streaming)
+            block = [] #: Array[String]
+            while i < total
+              cur = source_lines[i].to_s
+              last_line = i == total - 1
+              break unless table_member?(cur, streaming: streaming && last_line)
+
+              block << cur
+              i += 1
+            end
+            open_end = streaming && i == total
+            out.concat(render_table_block(block, markdown, open_end: open_end))
+          else
+            out << markdown.line(src)
+            i += 1
+          end
+        end
+        out
+      end
+
+      def self.table_start?(lines, idx, streaming:)
+        line = lines[idx].to_s
+        return true if line.match?(TABLE_ROW)
+        return false unless streaming && idx == lines.size - 1
+
+        line.match?(/\A\s*\|[^|\n]*\|/)
+      end
+
+      def self.table_member?(line, streaming:)
+        return true if line.match?(TABLE_SEP) || line.match?(TABLE_ROW)
+        return false unless streaming
+
+        line.match?(TABLE_PARTIAL)
+      end
+
+      def self.render_table_block(block, markdown, open_end:)
+        parsed = block.map.with_index do |raw, idx|
+          last_streaming = open_end && idx == block.size - 1
+          if raw.match?(TABLE_SEP) || (last_streaming && raw.match?(TABLE_PARTIAL_SEP))
+            [:sep, parse_table_alignments(raw)]
+          else
+            [:row, split_table_cells(raw)]
+          end
+        end
+
+        cols = parsed.map { |_, data| data.size }.max.to_i
+        cols = 1 if cols < 1
+        aligns = Array.new(cols, :left)
+        parsed.each do |kind, data|
+          next unless kind == :sep
+
+          data.each_with_index { |a, c| aligns[c] = a if c < cols }
+        end
+
+        widths = Array.new(cols, 3)
+        rendered_rows = [] #: Array[[Symbol, Array[Array[Cells::run]]?]]
+        seen_data = 0
+        parsed.each do |kind, data|
+          if kind == :sep
+            rendered_rows << [:sep, nil]
+            next
+          end
+          style = seen_data.zero? ? :heading : :text
+          seen_data += 1
+          cell_runs_list = Array.new(cols) do |c|
+            cell_text = data[c].to_s
+            runs = markdown.send(:inline, cell_text, default: style)
+            w = runs.sum { |t, _| display_width(t) }
+            widths[c] = w if w > widths[c]
+            runs
+          end
+          rendered_rows << [:row, cell_runs_list]
+        end
+
+        result = [] #: Array[[Array[Cells::run], Integer]]
+        top_parts = widths.map { |w| "─" * w }
+        result << [[["┌─#{top_parts.join("─┬─")}─┐", :dim]], 0]
+
+        rendered_rows.each do |kind, cell_runs_list|
+          if kind == :sep
+            mid_parts = widths.map { |w| "─" * w }
+            result << [[["├─#{mid_parts.join("─┼─")}─┤", :dim]], 0]
+            next
+          end
+          runs = [["│ ", :dim]] #: Array[Cells::run]
+          cell_runs_list.each_with_index do |cell_runs, c|
+            w = cell_runs.sum { |t, _| display_width(t) }
+            pad = [widths[c] - w, 0].max.to_i
+            case aligns[c]
+            when :right
+              runs << [" " * pad, :text] if pad.positive?
+              runs.concat(cell_runs)
+            when :center
+              left_pad = pad / 2
+              right_pad = pad - left_pad
+              runs << [" " * left_pad, :text] if left_pad.positive?
+              runs.concat(cell_runs)
+              runs << [" " * right_pad, :text] if right_pad.positive?
+            else
+              runs.concat(cell_runs)
+              runs << [" " * pad, :text] if pad.positive?
+            end
+            runs << [" │ ", :dim]
+          end
+          runs[-1] = [" │", :dim]
+          result << [runs, 0]
+        end
+
+        unless open_end
+          bot_parts = widths.map { |w| "─" * w }
+          result << [[["└─#{bot_parts.join("─┴─")}─┘", :dim]], 0]
+        end
+        result
+      end
+
+      def self.split_table_cells(raw)
+        inner = raw.strip.delete_prefix("|").sub(/\|\z/, "")
+        inner.split(/(?<!\\)\|/, -1).map { |c| c.gsub('\|', "|").strip }
+      end
+
+      def self.parse_table_alignments(raw)
+        split_table_cells(raw).map do |cell|
+          left = cell.start_with?(":")
+          right = cell.end_with?(":")
+          if left && right then :center
+          elsif right then :right
+          else :left
+          end
+        end
+      end
+
+      def self.display_width(text)
+        return Cells.of(text) if defined?(Cells)
+        return text.length if text.ascii_only?
+
+        text.each_grapheme_cluster.sum do |cluster|
+          next 1 if cluster.bytesize == 1
+
+          ord = cluster.ord
+          if cluster.match?(/\A\p{Mn}\z/) then 0
+          elsif ord >= 0x1F000 || (ord >= 0xAC00 && ord <= 0xD7A3) || (ord >= 0x2E80 && ord <= 0x9FFF) ||
+                (ord >= 0xFF00 && ord <= 0xFF60)
+            2
+          else
+            1
+          end
+        end
+      end
+
+      def in_fence? = !@fence.nil?
 
       def initialize
         # The marks that opened the code block that is open.

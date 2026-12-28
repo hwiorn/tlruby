@@ -1560,6 +1560,7 @@ module TLRuby
         when LLM::AssistantMessage
           take_back_changed(message)
           said(message)
+          finalize_said(message)
           # What can be copied is the answer as the model wrote it.
           @transcript.finish_reply do
             message.content.filter_map { |block| block.text if block.is_a?(LLM::Text) }.join.strip
@@ -1603,6 +1604,20 @@ module TLRuby
           case block
           when LLM::Text then take_in(part(place, :assistant), block.text, live: live, growing: growing)
           when LLM::Thinking then take_in(part(place, :thinking), block.thinking, live: live, growing: growing)
+          end
+        end
+      end
+
+      def finalize_said(message)
+        return unless message.is_a?(LLM::AssistantMessage)
+
+        message.content.each_with_index do |block, place|
+          entry = @parts[place]
+          next unless entry
+
+          case block
+          when LLM::Text then entry.finalize(block.text)
+          when LLM::Thinking then entry.finalize(block.thinking)
           end
         end
       end

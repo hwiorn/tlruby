@@ -412,17 +412,16 @@ module TLRuby
             @page.crowded? && cleaned(@text).split("\n", -1).size > AUTO_FOLD_LINES
         end
 
-        # Full or folded lines of this entry, used when toggling Ctrl+O or
-        # clicking a foldable block.
+        # Full or folded lines of this entry, used when toggling Ctrl+O,
+        # clicking a foldable block, or replacing a completed stream in-place.
         def lines
           return [] if @text.empty?
           return [Scrollback::Line.new(kind: :blank), folded_thinking] if @kind == :thinking && folded?
 
-          markdown = Markdown.new
           raw = cleaned(@text)
           all = raw.split("\n", -1)
           if @kind == :assistant && folded?
-            shown = all.first(PREVIEW_LINES).map { |piece| line(piece, markdown) }
+            shown = render_document(all.first(PREVIEW_LINES), streaming: false)
             hidden = all.size - PREVIEW_LINES
             footer = Scrollback::Line.new(
               runs: [["▸ … (#{hidden} more lines · click to expand)", :dim]], kind: :note
@@ -430,7 +429,7 @@ module TLRuby
             return [Scrollback::Line.new(kind: :blank), *shown, footer]
           end
 
-          made = all.map { |piece| line(piece, markdown) }
+          made = render_document(all, streaming: false)
           [Scrollback::Line.new(kind: :blank), *made]
         end
 
@@ -443,6 +442,29 @@ module TLRuby
           @text = text
           write
           added
+        end
+
+        # Replaces the streamed block in-place with the finalized full message
+        # once the response completes, cleanly aligning tables and fences.
+        def finalize(text)
+          @text = text.to_s
+          @seen = @text.bytesize
+          @tail.clear
+          @complete = 0
+          @cut = false
+          @markdown = Markdown.new
+          return @page.write(self, 0, []) if @text.empty?
+
+          if @kind == :thinking && folded?
+            @folded = true
+            return if @text.strip.empty?
+
+            @page.write(self, 0, [Scrollback::Line.new(kind: :blank), folded_thinking])
+            return
+          end
+
+          @folded = false
+          @page.write(self, 0, lines)
         end
 
         # Whether +text+ begins with all that was read, so that the rest of it
@@ -469,6 +491,14 @@ module TLRuby
           if @folded
             @folded = false
             @page.write(self, 0, lines)
+            return
+          end
+
+          if @kind == :assistant && streaming_table?
+            raw = cleaned(@text)
+            all = raw.split("\n", -1)
+            made = render_document(all, streaming: true)
+            @page.write(self, 0, [Scrollback::Line.new(kind: :blank), *made])
             return
           end
 
@@ -526,6 +556,23 @@ module TLRuby
           cut = LINE_BYTES
           cut -= 1 while cut > 1 && (@tail.getbyte(cut).to_i & 0xC0) == 0x80
           cut
+        end
+
+        def streaming_table?
+          @text.include?("|") && @text.match?(/^\s*\|/)
+        end
+
+        def render_document(source_lines, streaming:)
+          return source_lines.map { |piece| Scrollback::Line.new(runs: [[piece, :user]], kind: :user) } if @kind == :user
+
+          if %i[assistant thinking].include?(@kind)
+            Markdown.render_lines(source_lines, streaming: streaming).map do |runs, indent|
+              styled = @kind == :thinking ? runs.map { |t, _| [t, :thinking] } : runs
+              Scrollback::Line.new(runs: styled, kind: :text, indent: indent)
+            end
+          else
+            source_lines.map { |piece| Scrollback::Line.new(runs: [[piece, @kind]], kind: :text) }
+          end
         end
 
         # One line of +source+. A piece of a line that was cut says so, so that

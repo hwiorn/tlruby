@@ -635,4 +635,39 @@ class UxPolishTest < Minitest::Test
     refute_nil res_up
     assert sb.following?
   end
+
+  def test_streamed_table_draws_progressively_and_replaces_in_place_on_finalize
+    effects = TLRuby::TUI::Effects.new(TLRuby::TUI::Motion.new({}))
+    conv = TLRuby::TUI::Conversation.new(effects, mouse: true)
+    entry = conv.transcript.said(:assistant)
+
+    # Stream chunk by chunk: table grows progressively without closing bottom border
+    chunks = [
+      "Result:\n| Name | Val |\n",
+      "| --- | ---: |\n",
+      "| A | 1 |\n",
+      "| LongerName | 42"
+    ]
+    buf = +""
+    chunks.each do |c|
+      buf << c
+      entry.update(buf.dup)
+    end
+
+    streaming_text = conv.rows(80, 20).map { |r| r.map(&:first).join }.join("\n")
+    assert_includes streaming_text, "┌─"
+    assert_includes streaming_text, "LongerName"
+    refute_includes streaming_text, "└─"
+
+    # Final completed message replaces the streamed block in-place cleanly
+    final_msg = "Result:\n| Name | Val |\n| --- | ---: |\n| A | 1 |\n| LongerName | 42 |\n"
+    entry.finalize(final_msg)
+    conv.transcript.finish_reply { final_msg }
+
+    final_text = conv.rows(80, 20).map { |r| r.map(&:first).join }.join("\n")
+    assert_includes final_text, "┌─"
+    assert_includes final_text, "└─"
+    assert_includes final_text, "│ Name       │ Val │"
+    assert_includes final_text, "│ LongerName │  42 │"
+  end
 end

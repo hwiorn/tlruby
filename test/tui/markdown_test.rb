@@ -102,4 +102,36 @@ class MarkdownFenceTest < Minitest::Test
     assert_equal :warning, json_map["true"]
     markdown.line("```")
   end
+
+  def test_progressive_and_finalized_table_rendering_with_alignment
+    # Step 1: Streaming partial table (header + sep + partial row) draws open box borders progressively
+    partial = [
+      "| Model | Score |",
+      "| :--- | ---: |",
+      "| DeepSeek | 9"
+    ]
+    live_rows = TLRuby::TUI::Markdown.render_lines(partial, streaming: true).map { |runs, _| runs.map(&:first).join }
+    assert_equal 4, live_rows.size
+    assert live_rows[0].start_with?("┌─")
+    assert_includes live_rows[1], "│ Model    │ Score │"
+    assert live_rows[2].start_with?("├─")
+    assert_includes live_rows[3], "│ DeepSeek │     9 │"
+    refute live_rows.last.start_with?("└─"), "streaming table stays open until completed"
+
+    # Step 2: Finalized table widens all columns uniformly and closes bottom border
+    full = [
+      "| Model | Score |",
+      "| :--- | ---: |",
+      "| DeepSeek | 98 |",
+      "| Claude Opus | 100 |"
+    ]
+    final_rows = TLRuby::TUI::Markdown.render_lines(full, streaming: false).map { |runs, _| runs.map(&:first).join }
+    assert_equal 6, final_rows.size
+    assert_equal final_rows[0].length, final_rows[2].length
+    assert_equal final_rows[0].length, final_rows[5].length
+    assert final_rows[0].start_with?("┌─")
+    assert final_rows[5].start_with?("└─")
+    assert_includes final_rows[1], "│ Model       │ Score │"
+    assert_includes final_rows[4], "│ Claude Opus │   100 │"
+  end
 end
