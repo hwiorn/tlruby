@@ -4,6 +4,7 @@
 # and openai-responses-shared.ts at 9d2e941), MIT License, Copyright (c) 2026
 # Earendil Inc. See NOTICE.
 
+require "securerandom"
 require_relative "openai_completions"
 
 module TLRuby
@@ -118,12 +119,25 @@ module TLRuby
         JSON.parse(signature) unless signature.empty?
       end
 
+      ACP_BANNER_LINE = /\A(?:📦|📊|🫧|📐|⏸)\s*\[ACP\][^\n]*\z/
+
       def said(block, fallback)
         id, phase = signed(block.signature.to_s, fallback)
+        return nil if id == "msg_omnia_acp"
+
+        cleaned = strip_acp_banners(clean(block.text))
+        return nil if cleaned.empty? && block.text.match?(ACP_BANNER_LINE)
+
         id = "msg_#{short_hash(id)}" if id.length > 64
         none = [] #: Array[json]
         { type: "message", role: "assistant", status: "completed", id: id, phase: phase,
-          content: [{ type: "output_text", text: clean(block.text), annotations: none }] }.compact
+          content: [{ type: "output_text", text: cleaned, annotations: none }] }.compact
+      end
+
+      def strip_acp_banners(text)
+        return text unless text.include?("[ACP]")
+
+        text.each_line.reject { |line| line.strip.match?(ACP_BANNER_LINE) }.join.sub(/\A\n+/, "")
       end
 
       # The id and phase in a textSignature: Pi's JSON, or a bare id.
@@ -139,10 +153,19 @@ module TLRuby
         [signature, nil]
       end
 
+      def extract_call_id(id)
+        call_id, item = id.to_s.split("|", 2)
+        return call_id unless call_id.nil? || call_id.empty?
+        return item unless item.nil? || item.empty?
+
+        "call_missing"
+      end
+
       def function_call(call, other)
-        call_id, item = call.id.split("|", 2)
+        call_id = extract_call_id(call.id)
+        _, item = call.id.split("|", 2)
         item = nil if other || !item&.start_with?("fc_")
-        { type: "function_call", id: item, call_id: call_id.to_s, name: call.name, status: "completed",
+        { type: "function_call", id: item, call_id: call_id, name: call.name, status: "completed",
           arguments: JSON.generate(call.arguments) }.compact
       end
 
@@ -154,7 +177,7 @@ module TLRuby
                  elsif said then text
                  else "(no tool output)"
                  end
-        { type: "function_call_output", call_id: result.tool_call_id.split("|", 2).first.to_s, output: output }
+        { type: "function_call_output", call_id: extract_call_id(result.tool_call_id), output: output }
       end
 
       def tools(tools)
@@ -231,7 +254,12 @@ module TLRuby
             @item_tools_before = @text_parser.tool_calls_count
             open(index, Text.new(""), "text_start")
           when "function_call"
-            call = ToolCall.new(id: "#{item["call_id"]}|#{item["id"]}", name: item["name"].to_s)
+            raw_call = item["call_id"].to_s
+            raw_item = item["id"].to_s
+            raw_call = raw_item if raw_call.empty?
+            raw_call = "call_#{SecureRandom.hex(8)}" if raw_call.empty?
+            combined = raw_item.empty? ? raw_call : "#{raw_call}|#{raw_item}"
+            call = ToolCall.new(id: combined, name: item["name"].to_s)
             arguments = item["arguments"].to_s
             call.append(arguments) unless arguments.empty?
             @calls << call

@@ -232,6 +232,7 @@ module TLRuby
           @paused = nil
           @declined = false
           @verification_attempts = 0
+          @empty_after_tool_retries = 0
           @verification = nil
           @stalls = 0
           metered do
@@ -566,6 +567,13 @@ module TLRuby
                         queued: queued, cancelled: signal&.aborted? == true, prompted: prompted, spent: @run_spent,
                         seconds: elapsed)
         verdict = @controller.decide(turn)
+        if verdict.kind == :done && empty_reply_after_tool?(reply, said) && !signal&.aborted? &&
+           @empty_after_tool_retries < 2
+          @empty_after_tool_retries += 1
+          @verification = "The previous tool result was returned, but your reply was empty. Continue from the tool result and complete the task."
+          return conclude(Verdict.new(:continue, "retrying after empty reply following tool result"))
+        end
+        @empty_after_tool_retries = 0 unless said.empty? && empty_assistant_text?(reply)
         if verdict.kind == :done
           begin
             @events.command("agent_end", "Stop", signal: signal,
@@ -579,6 +587,22 @@ module TLRuby
           end
         end
         conclude(verdict)
+      end
+
+      ACP_STATUS_LINE = /\A(?:📦|📊|🫧|📐|⏸)\s*\[ACP\][^\n]*\z/
+
+      def empty_reply_after_tool?(reply, said)
+        return false unless said.empty? && reply.stop_reason == "stop"
+        return false unless empty_assistant_text?(reply)
+
+        idx = @messages.rindex(reply)
+        idx && idx.positive? && @messages[idx - 1].is_a?(LLM::ToolResultMessage)
+      end
+
+      def empty_assistant_text?(reply)
+        text = reply.content.filter_map { |b| b.text if b.is_a?(LLM::Text) }.join("\n")
+        cleaned = text.each_line.reject { |l| l.strip.empty? || l.strip.match?(ACP_STATUS_LINE) }.join.strip
+        cleaned.empty?
       end
 
       # A verdict that cannot be recorded never counts as done.
