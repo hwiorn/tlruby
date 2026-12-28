@@ -126,13 +126,14 @@ module TLRuby
       end
 
       ACP_BANNER_LINE = /\A(?:📦|📊|🫧|📐|⏸)\s*\[ACP\][^\n]*\z/
+      EMPTY_PLACEHOLDER = /\A(?:\(empty\)|\[empty\]|<empty>|\(no output\)|\(no content\)|\(none\))\z/i
 
       def said(block, fallback, seen_ids = nil)
         id, phase = signed(block.signature.to_s, fallback)
         return nil if id == "msg_omnia_acp"
 
         cleaned = strip_acp_banners(clean(block.text))
-        return nil if cleaned.empty? && block.text.match?(ACP_BANNER_LINE)
+        return nil if (cleaned.empty? && block.text.match?(ACP_BANNER_LINE)) || cleaned.strip.match?(EMPTY_PLACEHOLDER)
 
         id = "msg_#{short_hash(id)}" if id.length > 64
         if seen_ids

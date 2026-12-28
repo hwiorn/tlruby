@@ -449,5 +449,14 @@ class TextToolParserTest < Minitest::Test
     assert_equal fcs[1][:call_id], fcos[1][:call_id]
     assert_nil fcs[1][:id], "duplicate fc_1 item id should be omitted on second call"
     assert_nil serialized.find { |i| i[:type] == "message" }, "pure ACP gateway banner should not be sent back as assistant text"
+
+    # 3. Placeholder "(empty)" after ACP banner is treated as empty in Agent::Loop and omitted from history.
+    require "tlruby/agent/loop"
+    empty_txt = TLRuby::LLM::Text.new("📦 [ACP] [launch] Gateway compacted\n\n(empty)")
+    empty_msg = TLRuby::LLM::AssistantMessage.new(content: [empty_txt], provider: "openai",
+                                                  model: "deepseek-v4-1-flash-1017", api: "openai-responses", stop_reason: "stop")
+    assert_empty client.send(:items, [empty_msg], "deepseek-v4-1-flash-1017")
+    loop_obj = TLRuby::Agent::Loop.allocate
+    assert loop_obj.send(:empty_assistant_text?, empty_msg)
   end
 end

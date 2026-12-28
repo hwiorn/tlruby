@@ -590,6 +590,7 @@ module TLRuby
       end
 
       ACP_STATUS_LINE = /\A(?:📦|📊|🫧|📐|⏸)\s*\[ACP\][^\n]*\z/
+      EMPTY_PLACEHOLDER = /\A(?:\(empty\)|\[empty\]|<empty>|\(no output\)|\(no content\)|\(none\)|null|nil|…+|\.{1,3})\z/i
 
       def empty_reply_after_tool?(reply, said)
         return false unless said.empty? && reply.stop_reason == "stop"
@@ -602,7 +603,7 @@ module TLRuby
       def empty_assistant_text?(reply)
         text = reply.content.filter_map { |b| b.text if b.is_a?(LLM::Text) }.join("\n")
         cleaned = text.each_line.reject { |l| l.strip.empty? || l.strip.match?(ACP_STATUS_LINE) }.join.strip
-        cleaned.empty?
+        cleaned.empty? || cleaned.match?(EMPTY_PLACEHOLDER)
       end
 
       # A verdict that cannot be recorded never counts as done.
