@@ -46,7 +46,7 @@ class UxPolishTest < Minitest::Test
     tr.settle
 
     folded_rows = tr.shown(100, 20).map { |r| r.runs.map(&:first).join }
-    assert folded_rows.any? { |l| l.include?("▸ Thinking") && l.include?("3 lines") }, "expected folded thinking: #{folded_rows.inspect}"
+    assert folded_rows.any? { |l| l.include?("◇ Thought") && l.include?("3 lines") }, "expected folded thinking: #{folded_rows.inspect}"
     refute folded_rows.any? { |l| l.include?("second line of reasoning") }, "expected reasoning body hidden when folded"
 
     tr.toggle_expanded
@@ -55,7 +55,7 @@ class UxPolishTest < Minitest::Test
 
     tr.toggle_expanded
     refolded_rows = tr.shown(100, 20).map { |r| r.runs.map(&:first).join }
-    assert refolded_rows.any? { |l| l.include?("▸ Thinking") }
+    assert refolded_rows.any? { |l| l.include?("◇ Thought") }
     refute refolded_rows.any? { |l| l.include?("second line of reasoning") }
   end
 

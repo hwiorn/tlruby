@@ -72,7 +72,7 @@ module TLRuby
       # at the edge. +highlight+ marks what the caller has searched for itself
       # in a list without a search of its own. +empty+ is said of a list that
       # holds nothing, and +note+ under the list.
-      def initialize(items = [], heading: "", search: true, side: :column, empty: "Nothing to choose",
+      def initialize(items = [], heading: "", search: true, side: :column, empty: "Nothing here",
                      highlight: "", selected: 0, most: MOST, loading: false, note: "", finder: nil, preview: nil)
         @all = items.dup
         @heading = TUI.clean(heading)

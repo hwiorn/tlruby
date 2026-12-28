@@ -29,6 +29,7 @@ module TLRuby
         @parts = {}
         @tools.clear
         @busy.clear
+        @busy_details.clear
         @status.reset
         @history.clear
         @paced = @glowing = nil
@@ -62,7 +63,7 @@ module TLRuby
         return if draft.strip.empty?
 
         @history.add(draft)
-        notice("What was in the input box is in the input history")
+        notice("Draft kept in input history")
       end
 
       private

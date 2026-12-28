@@ -24,17 +24,17 @@ module TLRuby
         QUIET = 0.5
         ANSWERING = ["tui.select.up", "tui.select.down", "tui.select.confirm", *CLOSING].freeze
         CHOICES = [
-          Picker::Item.new(value: true, title: "Yes", description: "Run this call once"),
-          Picker::Item.new(value: false, title: "No", description: "Do not run it; the run goes on")
+          Picker::Item.new(value: true, title: "Yes", description: "Allow this call once"),
+          Picker::Item.new(value: false, title: "No", description: "Decline and continue")
         ].freeze
 
         # What the user may answer to a call that needs permission.
-        ONCE = Picker::Item.new(value: :once, title: "Once", description: "Run this call now")
-        REFUSAL = Picker::Item.new(value: :deny, title: "No", description: "Do not run it; the run goes on")
+        ONCE = Picker::Item.new(value: :once, title: "Once", description: "Allow this call once")
+        REFUSAL = Picker::Item.new(value: :deny, title: "No", description: "Decline and continue")
         GRANTS = [
           ONCE,
-          Picker::Item.new(value: :session, title: "This session", description: "The same call until you leave"),
-          Picker::Item.new(value: :always, title: "Always", description: "The same call, saved in your settings"),
+          Picker::Item.new(value: :session, title: "This session", description: "Allow for this session"),
+          Picker::Item.new(value: :always, title: "Always", description: "Always allow and remember"),
           REFUSAL
         ].freeze
         ONCE_ONLY = [ONCE, REFUSAL].freeze

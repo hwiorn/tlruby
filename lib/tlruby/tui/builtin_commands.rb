@@ -38,31 +38,31 @@ module TLRuby
       end
 
       def register
-        add("model", "Choose the model to talk to", hint: "<provider/model>",
-                                                    completions: ->(typed) { models(typed) }) { |term| model(term) }
-        plain("tree", "Go to another branch of this conversation") { @host.open_branches }
-        add("thinking", "Set how much the model thinks before it answers", hint: "<level>",
-                                              completions: ->(typed) { levels(typed) }) { |word| thinking(word) }
+        add("model", "Switch model", hint: "<provider/model>",
+                                     completions: ->(typed) { models(typed) }) { |term| model(term) }
+        plain("tree", "Browse conversation branches") { @host.open_branches }
+        add("thinking", "Set reasoning depth", hint: "<level>",
+                                               completions: ->(typed) { levels(typed) }) { |word| thinking(word) }
         add("export", ExportCommand::DESCRIPTION, hint: "<path>") { |path| ExportCommand.run(path, @host) }
-        plain("copy", "Copy the model's last answer to the clipboard") { copy }
-        add("name", "Give this session a name, shown in the list of /resume") { |name| rename(name) }
-        plain("usage", "Show tokens, cost and how full the context is") { show("Usage", usage_report) }
-        plain("status", "Show version, model, session and context files") { show("Status", status_report) }
-        plain("skills", "List the skills, switch them on or off, or delete them") { @host.open_skills }
-        plain("hooks", "Show the hooks and where they come from") { @host.open_hooks }
-        add("mcp", "Show MCP servers and their tools", hint: "reconnect <server>") { |args| @host.open_mcp(args) }
-        add("theme", "Choose the colours of the screen", hint: "<theme>",
-                                                         completions: ->(typed) { themes(typed) }) do |name|
+        plain("copy", "Copy last response") { copy }
+        add("name", "Name this session") { |name| rename(name) }
+        plain("usage", "View tokens, cost, and context") { show("Usage", usage_report) }
+        plain("status", "View session and runtime status") { show("Status", status_report) }
+        plain("skills", "Manage skills") { @host.open_skills }
+        plain("hooks", "Inspect active hooks") { @host.open_hooks }
+        add("mcp", "Manage MCP servers and tools", hint: "reconnect <server>") { |args| @host.open_mcp(args) }
+        add("theme", "Switch color theme", hint: "<theme>",
+                                           completions: ->(typed) { themes(typed) }) do |name|
           @host.open_theme(name)
         end
-        plain("fork", "Start a new session from one of your earlier messages") { @host.open_forks }
-        plain("rewind", "Go back to before an earlier message of yours") { @host.open_rewind }
-        plain("new", "Start a new session") { @host.new_session }
-        add("compact", "Summarize older messages to free room in the context") do |instructions|
+        plain("fork", "Branch into a new session") { @host.open_forks }
+        plain("rewind", "Rewind to an earlier turn") { @host.open_rewind }
+        plain("new", "Start a fresh session") { @host.new_session }
+        add("compact", "Distill context to free space") do |instructions|
           whole_host.compact(instructions.empty? ? nil : instructions)
         end
-        add("resume", "Open an earlier session and go on with it", hint: "<session>",
-                                                                  completions: ->(typed) { sessions(typed) }) do |named|
+        add("resume", "Resume a previous session", hint: "<session>",
+                                                   completions: ->(typed) { sessions(typed) }) do |named|
           named.empty? ? @host.open_sessions : @host.resume_session(named)
         end
         plain("tasks", "Inspect and stop commands and timers") { whole_host.open_tasks }
@@ -147,7 +147,7 @@ module TLRuby
 
       def copy
         text = last_answer(@host.session.branch)
-        return @host.notice("No agent messages to copy yet.", :error) unless text
+        return @host.notice("Nothing to copy yet.", :error) unless text
 
         # The host says how it went, once the clipboard has answered.
         whole_host.copy(text)

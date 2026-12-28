@@ -12,7 +12,7 @@ module TLRuby
     # is the gem of the item in progress, which +lines+ takes from the caller
     # because it moves with time.
     module TodoPanel
-      TITLE = "To-do"
+      TITLE = "◆ To-do"
       STONE = "◈"
       MARKS = { "pending" => "◇", "in_progress" => STONE, "completed" => "◆", "cancelled" => "✕" }.freeze
 
@@ -46,7 +46,7 @@ module TLRuby
 
       def self.header(list)
         standing = " · paused" if list.paused
-        [[TITLE, :tool], ["  #{list.open.size} left · #{list.done}/#{list.total} done#{standing}", :dim]]
+        [[TITLE, :ruby_strong], ["  #{list.open.size} left · #{list.done}/#{list.total} cut#{standing}", :dim]]
       end
 
       # +slots+ rows of items that include the current one and say how many are

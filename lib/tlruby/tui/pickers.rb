@@ -14,8 +14,8 @@ module TLRuby
     # what is then taken up.
     module Pickers
       # What each theme is, in the list of them.
-      THEMES = { "system" => "Follow the terminal", "light" => "For a light background",
-                 "dark" => "For a dark background" }.freeze
+      THEMES = { "system" => "Match terminal", "light" => "Light ground",
+                 "dark" => "Dark ground" }.freeze
 
       # A model that can be chosen.
       class Model
@@ -34,7 +34,7 @@ module TLRuby
         items = (first + rest).map do |model|
           Picker::Item.new(value: model, title: model.id, description: model.provider,
                            search: "#{model.provider}/#{model.id} #{model.id}",
-                           marks: same?(model, current) ? ["✓"] : [])
+                           marks: same?(model, current) ? ["◆"] : [])
         end
         picker = Picker.new(items, heading: "Select model", empty: "No models")
         picker.type(query) unless query.empty?
@@ -43,21 +43,21 @@ module TLRuby
 
       # What each thinking level means.
       THINKING = {
-        "off" => "Answers without thinking first",
-        "minimal" => "The least thinking, for the fastest answers",
-        "low" => "A little thinking, for simple tasks",
-        "medium" => "A balance of speed and care",
-        "high" => "Thinks longer, for harder problems",
-        "xhigh" => "Thinks even longer, so answers come later",
-        "max" => "As much thinking as the model allows"
+        "off" => "Direct response, no reasoning",
+        "minimal" => "Lightest touch, fastest response",
+        "low" => "Brief reasoning for clear tasks",
+        "medium" => "Balanced pace and depth",
+        "high" => "Deeper reasoning for harder cuts",
+        "xhigh" => "Extended reasoning for complex work",
+        "max" => "Full reasoning depth"
       }.freeze
 
       def self.thinking(levels, current: nil)
         items = levels.map do |level|
           Picker::Item.new(value: level, title: level, description: THINKING.fetch(level, ""),
-                           marks: level == current ? ["✓"] : [])
+                           marks: level == current ? ["◆"] : [])
         end
-        Picker.new(items, heading: "Thinking level", search: false, selected: levels.index(current) || 0)
+        Picker.new(items, heading: "Reasoning depth", search: false, selected: levels.index(current) || 0)
       end
 
       # The themes of /theme, +current+ marked and chosen at first.
@@ -68,7 +68,7 @@ module TLRuby
       def self.theme_items(current)
         ThemeName::ALL.map do |name|
           Picker::Item.new(value: name, title: name, description: THEMES.fetch(name),
-                           marks: name == current ? ["✓"] : [])
+                           marks: name == current ? ["◆"] : [])
         end
       end
 
@@ -76,10 +76,10 @@ module TLRuby
       # first. The value of an item is an entry's id.
       def self.branches(rows)
         items = rows.map do |row|
-          Picker::Item.new(value: row.id, title: row.text, lead: "#{row.lead}#{"• " if row.on_path}")
+          Picker::Item.new(value: row.id, title: row.text, lead: "#{row.lead}#{"◆ " if row.on_path}")
         end
         at = rows.rindex(&:on_path) || 0
-        Picker.new(items, heading: "Session tree", empty: "No entries found", selected: at)
+        Picker.new(items, heading: "Session tree", empty: "No branches yet", selected: at)
       end
 
       # The user's +messages+, as [id, text] pairs, to fork from; the newest is
@@ -87,17 +87,17 @@ module TLRuby
       def self.forks(messages)
         items = messages.map.with_index(1) do |(id, text), number|
           Picker::Item.new(value: id, title: text, search: text,
-                           description: "Message #{number} of #{messages.size}")
+                           description: "Turn #{number} of #{messages.size}")
         end
-        Picker.new(items, heading: "Fork from message", side: :right, empty: "No messages to fork from",
+        Picker.new(items, heading: "Branch from turn", side: :right, empty: "No turns to branch from",
                           selected: Cells.at_least(items.size - 1, 0))
       end
 
       # The user's messages to go back to, +messages+ the newest first.
       def self.rewind(messages)
         items = messages.map { |id, text| Picker::Item.new(value: id, title: Picker.line(text), search: text) }
-        Picker.new(items, heading: "Rewind to before a message", empty: "No message to rewind to",
-                          note: "Files on disk are not changed.")
+        Picker.new(items, heading: "Rewind turn", empty: "No turns to rewind",
+                          note: "Files on disk remain untouched.")
       end
 
       # How much of an earlier input its row shows: more than any screen is wide,
@@ -113,7 +113,7 @@ module TLRuby
           row = text[0, SHOWN_OF_INPUT].to_s.gsub("\n", " ⏎ ")
           Picker::Item.new(value: entry, title: Picker.line(row), search: text)
         end
-        Picker.new(items, heading: "Search history", empty: "No earlier input")
+        Picker.new(items, heading: "Search history", empty: "No history yet")
       end
 
       # The model +by+ places from +current+, around the ends.

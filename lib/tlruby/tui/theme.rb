@@ -73,7 +73,7 @@ module TLRuby
       LIGHT = { heading: [94, :magenta], bullet: [24, :blue], code: [22, :green], inline: [24, :blue],
                 output: [239, :dark_gray], note: [94, :magenta], dim: [241, :dark_gray],
                 thinking: [241, :dark_gray], error: [124, :red], user_bar: [88, :red], selected: [24, :blue],
-                match: [94, :magenta], button: [241, :dark_gray], copied: [22, :green] }
+                match: [94, :magenta], button: [241, :dark_gray], copied: [22, :green], strike: [241, :dark_gray] }
               .freeze #: Hash[Symbol, [Integer, Symbol]]
       # The one letters and the marks on a light ground, out of 256.
       LIGHT_PLAIN = { red: 88, green: 29, yellow: 94, dark_gray: 241 }.freeze
@@ -111,6 +111,34 @@ module TLRuby
                 .freeze #: Hash[Symbol?, Array[Array[Array[Integer]]]]
       # The role :alert, a block of what runs low, as [words, ground].
       ALERT = [[0x26, 0x10, 0x04], [0xE8, 0xA8, 0x48]].freeze
+      # Warm ruby-tinted surfaces for user messages and tool blocks, replacing
+      # cold gray bands with harmonized [words, ground] pairs.
+      SURFACES = {
+        user_dark: [[0xF4, 0xE4, 0xE8], [0x3A, 0x16, 0x22]],
+        user_light: [[0x2A, 0x1A, 0x1E], [0xF4, 0xE2, 0xE7]],
+        tool_dark: [[0xD8, 0xCC, 0xD0], [0x20, 0x14, 0x18]],
+        tool_light: [[0x2A, 0x1A, 0x1E], [0xF9, 0xF1, 0xF3]]
+      }.freeze #: Hash[Symbol, [Array[Integer], Array[Integer]]]
+      # Interactive pills and highlights (search bar, selection, active match,
+      # and bottom hints), each as [words, ground]. On sixteen colours they fall
+      # back to reversed styling.
+      DARK_PILLS = {
+        bar: [[0xFA, 0xDC, 0xE2], [0x56, 0x12, 0x26]],
+        marked: [[0xFF, 0xEC, 0xF0], [0x6E, 0x16, 0x30]],
+        current: [[0xFF, 0xF5, 0xF8], [0xA8, 0x1E, 0x3C]],
+        hint: [[0xFF, 0xE8, 0xEC], [0x66, 0x10, 0x28]]
+      }.freeze
+      PILLS = {
+        dark: DARK_PILLS,
+        nil => DARK_PILLS,
+        light: {
+          bar: [[0x3E, 0x04, 0x14], [0xF0, 0xCC, 0xD4]],
+          marked: [[0x3E, 0x04, 0x14], [0xEB, 0xB8, 0xC4]],
+          current: [[0xFF, 0xF5, 0xF7], [0xA8, 0x24, 0x3F]],
+          hint: [[0xFF, 0xF5, 0xF7], [0x8A, 0x10, 0x30]]
+        }
+      }.freeze #: Hash[Symbol?, Hash[Symbol, [Array[Integer], Array[Integer]]]]
+      BOLD_PILLS = %i[current hint].freeze
       # Ruby wine shades for the ↓ Bottom pill, deepening with scroll height.
       DARK_BOTTOM_WINE = [
         [[0xF8, 0xB8, 0xC0], [0x38, 0x0E, 0x1A]],
@@ -153,7 +181,7 @@ module TLRuby
           styles = base
           styles = styles.merge(lightened(styles)) if ground == :light
           styles = styles.merge(band(styles, terminal))
-          @roles = styles.merge(marks(styles), shell, toned).freeze
+          @roles = styles.merge(marks(styles), shell, toned, surfaces).freeze
           @ramps = {} #: Hash[Symbol, Ratatui::Style]
         end
 
@@ -193,7 +221,7 @@ module TLRuby
             selected: bold.fg(:cyan), match: plain.fg(:yellow),
             # What is laid over the conversation.
             marked: plain.add_modifier(:reversed), found: plain.add_modifier(:underlined),
-            current: bold.add_modifier(:reversed),
+            current: bold.add_modifier(:reversed), hint: bold.add_modifier(:reversed),
             button: dim, copied: plain.fg(:green), bar: plain.add_modifier(:reversed) }
         end
 
@@ -267,6 +295,18 @@ module TLRuby
           words = %i[added removed].to_h { |name| [:"#{name}_word", tones.fetch(name).add_modifier(:reversed)] }
           tones.merge(strong, words, blocks, bottoms, alert: painted(ALERT.fetch(0), ALERT.fetch(1)),
                                       strong: Ratatui::Style.new.add_modifier(:bold))
+        end
+
+        def surfaces
+          return {} if @depth == :basic
+
+          bands = SURFACES.transform_values { |(front, back)| painted(front, back) }
+          pills = PILLS.fetch(@ground).to_h do |role, (front, back)|
+            style = painted(front, back)
+            style = style.add_modifier(:bold) if BOLD_PILLS.include?(role)
+            [role, style]
+          end
+          bands.merge(pills)
         end
 
         # Words of +front+ on +back+, each [red, green, blue] or nil for the

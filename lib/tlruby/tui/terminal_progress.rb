@@ -61,9 +61,9 @@ module TLRuby
         return "" unless @notify && phase != prev
 
         message = case phase
-                  when :waiting then "Waiting for your answer"
+                  when :waiting then "Awaiting approval"
                   when :done then "Done" if prev == :working
-                  when :failed then "Failed" if prev == :working
+                  when :failed then "Stopped with an issue" if prev == :working
                   end
         return "" unless message
 

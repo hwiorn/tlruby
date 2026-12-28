@@ -105,10 +105,8 @@ module TLRuby
       EMPTY_ONLY = %w[app.exit app.help.show].freeze
       # The keys whose second press does something the first did not.
       PRESSED_TWICE = %w[app.interrupt app.clear].freeze
-      # What the bottom row says of a second press: seen without colour too.
-      HINT_STYLE = Ratatui::Style.new.add_modifier(:bold).add_modifier(:reversed)
-      COPIED = "Copied last agent message to clipboard"
-      HELD = "Wait for the attachment, or press esc to cancel it"
+      COPIED = "Copied to clipboard"
+      HELD = "Attaching… press esc to cancel"
       # What the status row says of a run that ended as its last answer did.
       OUTCOMES = { "stop" => %i[done Done], "error" => %i[failed Failed],
                    "length" => %i[failed Failed] }.freeze #: Hash[String, [Symbol, Symbol]]
@@ -404,7 +402,7 @@ module TLRuby
           holding_notices { render(frame, began) }
           draw_popups(frame)
           if @screen&.recovering? && frame.area.height.positive? && frame.area.width.positive?
-            hint = Ratatui::Line.new([Ratatui::Span.styled(" Ctrl+G to resume typing ", HINT_STYLE)])
+            hint = Ratatui::Line.new([Ratatui::Span.styled(" Ctrl+G to resume typing ", STYLES.fetch(:hint))])
             frame.render_widget(hint, Ratatui::Rect.new(0, frame.area.height - 1, frame.area.width, 1))
           end
         end
@@ -476,15 +474,15 @@ module TLRuby
 
       # The phase, the words and the key that stops it, or nil with nothing to say.
       def doing
-        return [:waiting, "Waiting for your answer", nil] if @question
+        return [:waiting, "Awaiting approval", nil] if @question
         return [:working, @reading_says.to_s, "esc to cancel"] if @reading
-        return [:working, "Running your command", "esc to stop"] if shell_running? && !@running
+        return [:working, "Running shell", "esc to stop"] if shell_running? && !@running
         waiting = waiting_row
         return waiting if waiting
 
-        return [:working, "Summarizing the conversation", "esc to cancel"] if @summarizing
+        return [:working, "Distilling context", "esc to cancel"] if @summarizing
         return [:working, busy_phrase, "esc to interrupt"] unless @busy.empty?
-        return [:working, @writing ? "Writing" : "Thinking", "esc to interrupt"] if @running
+        return [:working, @writing ? "Composing" : "Thinking", "esc to interrupt"] if @running
 
         phase, word = @outcome
         [phase, word.to_s, nil] if phase
@@ -948,9 +946,9 @@ module TLRuby
         policy = @live&.policy or return
         policy.bypass = !policy.bypass?
         if policy.bypass?
-          notice("Permission mode: bypass (auto-approve)", :accent)
+          notice("◆ Bypass · calls run without asking", :accent)
         else
-          notice("Permission mode: ask (approve calls)")
+          notice("◇ Guarded · asking before calls")
         end
       end
 
@@ -1548,7 +1546,7 @@ module TLRuby
 
         room = Cells.at_least(width - 2, 0)
         text = forms.find { |form| Cells.sum(form.grapheme_clusters) <= room } || Cells.fit(forms.last.to_s, room)
-        hint = Ratatui::Span.styled(" #{text} ", HINT_STYLE)
+        hint = Ratatui::Span.styled(" #{text} ", STYLES.fetch(:hint))
         return [Ratatui::Line.new([hint])] if lead.empty?
 
         beside = [Ratatui::Span.raw(" "), *lead, Ratatui::Span.raw("  "), hint]
@@ -1563,7 +1561,7 @@ module TLRuby
         state = shell_state
         label = Ratatui::Span.styled(ShellLine.label(state).to_s, shell_colour(state).add_modifier(:bold)) if state
         bypass = !state && @live&.policy&.bypass?
-        label ||= Ratatui::Span.styled("[bypass]", STYLES.fetch(:warning).add_modifier(:bold)) if bypass
+        label ||= Ratatui::Span.styled("◆ bypass", STYLES.fetch(:warning).add_modifier(:bold)) if bypass
         above, spans = running(width, at, label ? label.width + 2 : 0)
         return [above, spans] unless label
 

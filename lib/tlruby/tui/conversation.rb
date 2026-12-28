@@ -207,7 +207,7 @@ module TLRuby
         source = @transcript.last_answer
         return Request.new(kind: :copy, value: TUI.plain(source.call)) if source
 
-        @transcript.said(:error, "No agent messages to copy yet.\n")
+        @transcript.said(:error, "Nothing to copy yet.\n")
         REDRAW
       end
 
@@ -308,7 +308,7 @@ module TLRuby
       # What the mark may say, the fullest first. Without the mouse it is a hint,
       # and keeps the key longest.
       def bottom_texts(keys)
-        words = @view.unseen? ? "New messages" : "Bottom"
+        words = @view.unseen? ? "New" : "Latest"
         key = keys.name_of("tui.altScreen.bottom")
         return [" ↓ #{words} ", " ↓ "] unless key
 

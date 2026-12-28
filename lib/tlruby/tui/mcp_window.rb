@@ -14,7 +14,7 @@ module TLRuby
       class Panel < Popup
         def initialize(window, keys:, effects:, mouse:)
           @window = window
-          super("MCP servers", Popup.text("Tool changes take effect with your next message."),
+          super("MCP servers", Popup.text("Changes apply on the next turn."),
                 keys: keys, effects: effects, mouse: mouse)
         end
 

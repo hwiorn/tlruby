@@ -270,7 +270,10 @@ class ThemeColourTest < Minitest::Test
             user_bar: "168", button: "DarkGray", copied: "Green" }
 
     assert_equal had, had.keys.to_h { [_1, roles.fetch(_1).fg.to_s] }
-    assert_equal %w[238 254], %i[user_dark user_light].map { roles.fetch(_1).bg.to_s }
+    assert_equal %w[#3A1622 #F4E2E7], %i[user_dark user_light].map { roles.fetch(_1).bg.to_s }
+    assert_equal %w[#F4E4E8 #2A1A1E], %i[user_dark user_light].map { roles.fetch(_1).fg.to_s }
+    assert_equal %w[#201418 #F9F1F3], %i[tool_dark tool_light].map { roles.fetch(_1).bg.to_s }
+    assert_equal %w[#561226 #6E1630 #A81E3C #661028], %i[bar marked current hint].map { roles.fetch(_1).bg.to_s }
   end
 
   # ledger: REQ-THEME-1 "16색 터미널"
@@ -375,15 +378,15 @@ class ThemeAppTest < Minitest::Test
     assert_includes screen_text(clocked), "▌a question"
   end
 
-  # A band in the other theme's colour carries words of a colour of its own.
+  # A band in either theme carries its harmonized foreground and background.
   def test_a_theme_against_the_terminal_colours_the_words_of_the_band
     light = scene(themed("light", fgbg: "15;0")).cells_of("a question")[0]
     dark = scene(themed("dark", fgbg: "0;15")).cells_of("a question")[0]
     agreeing = scene(themed("light", fgbg: "0;15")).cells_of("a question")[0]
 
-    assert_equal %w[235 254], light[1..2]
-    assert_equal %w[255 238], dark[1..2]
-    assert_equal ["Reset", "254"], agreeing[1..2]
+    assert_equal %w[#2A1A1E #F4E2E7], light[1..2]
+    assert_equal %w[#F4E4E8 #3A1622], dark[1..2]
+    assert_equal %w[#2A1A1E #F4E2E7], agreeing[1..2]
   end
 
   def test_all_colours_change_together_and_look_as_one_born_in_that_theme
@@ -432,7 +435,7 @@ class ThemeAppTest < Minitest::Test
   # with the theme in the frame that shows the change.
   def test_the_status_area_changes_with_the_theme_in_the_same_frame
     clocked, kernel = with_status_area(themed_app: ->(registry) { themed(fgbg: "15;0", registry: registry) })
-    colours = -> { [clocked.cells_of("◆")[0][1], clocked.cells_of("$0.42")[0][2]] }
+    colours = -> { [clocked.cells_of("◆ claude")[0][1], clocked.cells_of("$0.42")[0][2]] }
     dark = %w[#D36275 #921230]
     light = %w[#A8243F #E8A0AC]
     assert_equal dark, colours.()
@@ -597,7 +600,7 @@ class ThemeCommandTest < Minitest::Test
   def test_the_list_marks_the_theme_in_use_and_starts_on_it
     clocked = themed("dark")
     open_list(clocked)
-    marked = listed(clocked).grep(/✓/)
+    marked = listed(clocked).grep(/◆/)
 
     assert_equal 1, marked.size, screen_text(clocked)
     assert_match(/→.*dark/, marked.first)

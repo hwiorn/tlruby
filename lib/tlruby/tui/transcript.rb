@@ -218,15 +218,21 @@ module TLRuby
                end
         return rows unless background && %i[title preview diff output].include?(line.kind)
 
-        bg = STYLES.fetch(:"tool_#{background}").bg
-        return rows unless bg
+        surface = STYLES.fetch(:"tool_#{background}")
+        return rows unless surface.bg
 
-        rows.map { |row| fill_bg(row, width, bg) }
+        rows.map { |row| fill_bg(row, width, surface) }
       end
 
-      def self.fill_bg(row, width, bg)
+      def self.fill_bg(row, width, surface)
+        bg = surface.bg
+        fg = surface.fg
         used = sum(row.sum("") { |text, _| text }.grapheme_clusters)
-        styled = row.map { |text, role| [text, style(role).bg(bg)] }
+        styled = row.map do |text, role|
+          cell = style(role)
+          cell = cell.fg(fg) if cell.fg.nil? && fg
+          [text, cell.bg(bg)]
+        end
         pad = at_least(width - used, 0)
         pad.positive? ? [*styled, [" " * pad, Ratatui::Style.new.bg(bg)]] : styled
       end
@@ -432,7 +438,7 @@ module TLRuby
           preview = snippet.empty? ? "" : " · #{Cells.fit(snippet, 48)}"
           hint = @page.expand_hint ? " · #{@page.expand_hint}" : ""
           Scrollback::Line.new(
-            runs: [["▸ Thinking", :thinking], [" (#{count} #{unit}#{hint})#{preview}", :dim]],
+            runs: [["◇ Thought", :thinking], [" (#{count} #{unit}#{hint})#{preview}", :dim]],
             kind: :text
           )
         end
