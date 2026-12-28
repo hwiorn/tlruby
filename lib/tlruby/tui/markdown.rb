@@ -43,7 +43,7 @@ module TLRuby
         elsif @diff
           return [[["  #{source}", diff_role(source, continued)]], 2]
         elsif @fence
-          return [[["  ", :text], *code_runs(source)], 2]
+          return [[["  ", :code], *code_runs(source)], 2]
         end
 
         if source.match?(TABLE_SEP)
@@ -156,22 +156,36 @@ module TLRuby
 
       def inline(text, default: :text)
         runs = [] #: Array[[String, Symbol]]
-        text.split(INLINE).reject(&:empty?).each do |part|
+        text.split(INLINE).reject(&:empty?).each_with_index do |part, idx|
           if part.start_with?("`") && part.end_with?("`") && part.length >= 2
             runs << [part[1...-1].to_s, :inline]
           elsif (part.start_with?("**") && part.end_with?("**")) || (part.start_with?("__") && part.end_with?("__"))
-            runs << [part[2...-2].to_s, :strong]
+            runs << [collapse_prose_spaces(part[2...-2].to_s, keep_indent: false), :strong]
           elsif part.start_with?("~~") && part.end_with?("~~")
-            runs << [part[2...-2].to_s, :strike]
+            runs << [collapse_prose_spaces(part[2...-2].to_s, keep_indent: false), :strike]
           elsif (part.start_with?("*") && part.end_with?("*")) || (part.start_with?("_") && part.end_with?("_"))
-            runs << [part[1...-1].to_s, :italic]
+            runs << [collapse_prose_spaces(part[1...-1].to_s, keep_indent: false), :italic]
           elsif (m = part.match(/\A\[([^\]]+)\]\(([^)]+)\)\z/))
-            runs << [m[1].to_s, :inline] << [" (#{m[2]})", :dim]
+            runs << [collapse_prose_spaces(m[1].to_s, keep_indent: false), :inline] << [" (#{m[2]})", :dim]
           else
-            runs << [part, default]
+            runs << [collapse_prose_spaces(part, keep_indent: idx.zero?), default]
           end
         end
-        runs.empty? ? [[text, default]] : runs
+        runs.empty? ? [[collapse_prose_spaces(text, keep_indent: true), default]] : runs
+      end
+
+      # Collapses upstream double-space prose glitches (standard Markdown prose
+      # spacing) while preserving leading indentation and all code spans/blocks.
+      def collapse_prose_spaces(str, keep_indent:)
+        return str unless str.include?("  ")
+
+        if keep_indent
+          lead = str[/\A +/].to_s
+          rest = str.byteslice(lead.bytesize..).to_s
+          "#{lead}#{rest.gsub(/ {2,}/, " ")}"
+        else
+          str.gsub(/ {2,}/, " ")
+        end
       end
     end
   end

@@ -37,4 +37,20 @@ class MarkdownFenceTest < Minitest::Test
     assert_equal :dim, copy.line("````").first.first.last
     assert_equal :code, markdown.line("still inside").first.first.last
   end
+
+  def test_collapses_prose_double_spaces_while_preserving_code_and_indentation
+    markdown = TLRuby::TUI::Markdown.new
+    prose = "`voc_try.wav`의  되읽기가  원문과  비슷하면  보코더와  `mel  spec`  규약은  맞는  것이고"
+    runs, _ = markdown.line(prose)
+    rendered = runs.map(&:first).join
+    assert_equal "voc_try.wav의 되읽기가 원문과 비슷하면 보코더와 mel  spec 규약은 맞는 것이고", rendered
+
+    # Leading indentation and fenced code blocks keep exact spacing.
+    indented, _ = markdown.line("    두  칸  들여쓰기")
+    assert_equal "    두 칸 들여쓰기", indented.map(&:first).join
+
+    markdown.line("```ruby")
+    code_runs, _ = markdown.line("a  =  1")
+    assert_equal "  a  =  1", code_runs.map(&:first).join
+  end
 end
