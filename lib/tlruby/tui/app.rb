@@ -1898,10 +1898,9 @@ module TLRuby
         waiting_rows = @waiting.rows
         queued = waiting_rows.each_with_index.map do |(label, text), idx|
           steering = label == Waiting::STEERING
-          rail_role = steering ? :warning : :muted
           body_role = steering ? :muted : :dim
           body = @editor.shown(text).tr("\n", " ")
-          runs = [["▌", rail_role], [" #{body}", body_role]] #: Array[Cells::run]
+          runs = [[" #{body}", body_role]] #: Array[Cells::run]
           runs << [" · esc to edit", :dim] if idx == waiting_rows.size - 1
           Cells.line(Cells.fit_runs(runs, width))
         end

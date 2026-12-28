@@ -263,8 +263,14 @@ module TLRuby
         # The marks of calls, which are kept in the conversation by their role.
         def marks(styles)
           { mark_running: running, mark_done: finished(SUCCESS, :done), mark_failed: finished(WARNING, :failed),
-            word_running: word(WARNING, styles.fetch(:note)), word_done: word(SUCCESS, styles.fetch(:dim)),
+            word_running: pill_word(WARNING, :yellow), word_done: pill_word(SUCCESS, :green),
             word_failed: word(WARNING, styles.fetch(:error)) }
+        end
+
+        def pill_word(colours, fallback_bg)
+          fg = @depth == :truecolor ? Ratatui::Color.rgb(0x12, 0x10, 0x11) : :black
+          bg = @depth == :truecolor ? rgb(colours.fetch(@ground)) : plain(fallback_bg)
+          Ratatui::Style.new.fg(fg).bg(bg)
         end
 
         def running

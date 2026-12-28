@@ -183,10 +183,13 @@ class EffectsTest < Minitest::Test
   def test_an_ended_tool_keeps_a_small_gem_in_the_colour_of_the_result
     done, failed = %i[done failed].map { |state| effects.marker(state, at: 9.0, began: 1.0, ended: 2.0) }
 
-    assert_equal %w[◆ ◆], [done.first.content, failed.first.content]
-    colours([glyphs(done).first]).each { |red, green, _| assert_operator green, :>, red, "not emerald" }
-    colours([glyphs(failed).first]).each { |red, green, blue| assert red > green && green > blue, "not amber" }
-    assert_equal ["◆done", "◆failed"], [shown(done), shown(failed)]
+    assert_equal ["done", "◆"], [done.first.content, failed.first.content]
+    bg = done.first.style.bg.to_s
+    assert_match(/\A#[0-9a-f]{6}\z/i, bg)
+    red, green, _ = bg[1..].scan(/../).map { |pair| pair.to_i(16) }
+    assert_operator green, :>, red, "done bg not emerald"
+    colours([glyphs(failed).first]).each { |r, g, b| assert r > g && g > b, "not amber" }
+    assert_equal ["done", "◆failed"], [shown(done), shown(failed)]
   end
 
   def test_the_small_gem_is_still_without_24_bit_colour_or_motion

@@ -260,17 +260,17 @@ module TLRuby
         wrapped = wrap(runs, inner)
         wrapped.each_with_index.map do |row, idx|
           unless fill
-            lead = active ? [[" ", :text]] : [["▌", :user_bar]]
+            lead = active ? [["▌", :warning]] : [[" ", :text]]
             next [*lead, *row, *(badge && idx.zero? ? [["  ◈processing…", :warning]] : [])]
           end
 
           surface = style(fill)
           lead = if active
-                   [[" ", fill]]
-                 else
-                   bar_style = style(:user_bar)
+                   bar_style = style(:warning)
                    bar_style = bar_style.bg(surface.bg) if surface.bg
                    [["▌", bar_style]]
+                 else
+                   [[" ", fill]]
                  end
           badge_runs = if badge && idx.zero?
                          badge_style = style(:warning).add_modifier(:bold)

@@ -99,14 +99,15 @@ module TLRuby
                 else
                   small(state, live, began)
                 end
-        built = [stone, Ratatui::Span.styled(WORDS.fetch(state), age ? flash(state, age) : @quiet.fetch(state))]
+        word = Ratatui::Span.styled(WORDS.fetch(state), age ? flash(state, age) : @quiet.fetch(state))
+        built = state == :done ? [word] : [stone, word]
         plugins = @plugins
         return built unless plugins && tool
 
         plugins.plugin_marker(built, state, at: at, began: began, ended: ended, tool: tool)
       end
 
-      def marker_width(state) = WORDS.fetch(state).size + 1
+      def marker_width(state) = state == :done ? WORDS.fetch(state).size : WORDS.fetch(state).size + 1
 
       # The gem of the to-do item in progress, as a running call's; still with
       # a nil +at+ or where nothing moves.

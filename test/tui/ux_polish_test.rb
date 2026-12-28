@@ -971,16 +971,26 @@ class UxPolishTest < Minitest::Test
     assert_equal expected_names, pipeline.tools.map(&:name)
   end
 
-  def test_processing_user_row_omits_orange_block_and_queued_row_uses_block_without_label
+  def test_processing_user_row_shows_orange_block_and_settled_omits_it
     TLRuby::TUI::Theme.use(TLRuby::TUI::Theme.of(:dark, :truecolor))
     active_rows = TLRuby::TUI::Cells.user_rows([["hello", :text]], 40, :dark, active: true, badge: true)
     first_active = active_rows.first.map(&:first).join
-    refute_includes first_active, "▌"
+    assert_includes first_active, "▌"
     assert_includes first_active, "◈processing…"
-    assert_equal :user_active_dark, active_rows.first.first.last
 
-    active_plain = TLRuby::TUI::Cells.user_rows([["hello", :text]], 40, nil, active: true, badge: true)
-    refute_includes active_plain.first.map(&:first).join, "▌"
+    settled_rows = TLRuby::TUI::Cells.user_rows([["hello", :text]], 40, :dark, active: false, badge: false)
+    refute_includes settled_rows.first.map(&:first).join, "▌"
+
+    settled_plain = TLRuby::TUI::Cells.user_rows([["hello", :text]], 40, nil, active: false, badge: false)
+    refute_includes settled_plain.first.map(&:first).join, "▌"
+
+    effects = TLRuby::TUI::Effects.new(TLRuby::TUI::Motion.new({ "COLORTERM" => "truecolor" }))
+    done_marker = effects.marker(:done, at: nil, began: nil, ended: nil)
+    assert_equal ["done"], done_marker.map(&:content)
+    assert_equal 4, effects.marker_width(:done)
+    assert_equal "◆running", effects.marker(:running, at: nil, began: nil, ended: nil).map(&:content).join
+    refute_nil TLRuby::TUI::Theme.fetch(:word_done).bg
+    refute_nil TLRuby::TUI::Theme.fetch(:word_running).bg
   end
 
   def test_gem_icon_small_uses_matching_geometric_diamond
