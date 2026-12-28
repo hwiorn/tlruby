@@ -973,4 +973,31 @@ class UxPolishTest < Minitest::Test
     assert_equal "◆", TLRuby::TUI::GemIcon::SMALL.symbol
     assert_equal 1, Ratatui::Span.raw(TLRuby::TUI::GemIcon::SMALL.symbol).width
   end
+
+  def test_subagent_tray_stays_expanded_while_viewing_and_includes_main_row
+    TLRuby::TUI::Theme.use(TLRuby::TUI::Theme.of(:dark, :truecolor))
+    tray = TLRuby::TUI::SubagentTray.new
+    tray.record_start("t1", { "assignment" => "investigate cache", "model" => "MiniMax-M3.1-Flash" }, at: 10.0)
+
+    # Collapsed 1-line strip in main session.
+    main_rows = tray.rows(100, at: 11.0, effects_enabled: false)
+    assert_equal 1, main_rows.size
+
+    # Entering a subagent keeps the tray expanded and puts Main at row 0.
+    assert tray.open_session("t1")
+    assert tray.viewing?
+    viewing_rows = tray.rows(100, at: 12.0, effects_enabled: false)
+    assert_operator viewing_rows.size, :>=, 3
+    viewing_text = viewing_rows.map { |line| line.spans.map(&:content).join }.join("\n")
+    assert_includes viewing_text, "◆Main"
+    assert_includes viewing_text, "investigate cache"
+
+    # Selecting row 0 (Main) returns to main session and collapses the tray again.
+    main_entry = tray.select_visible_row(0)
+    assert_equal TLRuby::TUI::SubagentTray::MAIN_ID, main_entry.id
+    refute tray.stop(main_entry.id)
+    assert tray.open_session(main_entry.id)
+    refute tray.viewing?
+    assert_equal 1, tray.rows(100, at: 13.0, effects_enabled: false).size
+  end
 end

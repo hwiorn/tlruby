@@ -867,7 +867,7 @@ module TLRuby
 
       def handle_subagent_mouse(row, action, button)
         if action == :down && button == :left
-          if @subagents.focused?
+          if @subagents.focused? || @subagents.viewing?
             top = @subagent_top or return
             offset = row - top - 1
             if offset >= 0 && (entry = @subagents.select_visible_row(offset))

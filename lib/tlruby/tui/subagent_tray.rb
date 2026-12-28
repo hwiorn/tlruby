@@ -181,7 +181,26 @@ module TLRuby
 
       # Enters inline session view for +id+ and returns focus to the prompt box
       # so the user can type messages directly to this subagent.
+      MAIN_ID = "__main__"
+      MAIN_ENTRY = Entry.new(
+        id: MAIN_ID,
+        assignment: "Main",
+        state: :completed,
+        model: nil,
+        thinking: nil,
+        elapsed: 0.0,
+        tokens: 0,
+        status: "return to main session",
+        ticket_id: nil,
+        lines: []
+      )
+
       def open_session(id)
+        if id == MAIN_ID
+          leave_session!
+          return true
+        end
+
         entry = find(id) or return false
         @viewing_id = entry.id
         @view_scroll = 0
@@ -193,6 +212,7 @@ module TLRuby
         was = !@viewing_id.nil?
         @viewing_id = nil
         @view_scroll = 0
+        @selected = 0 if was
         @focused = false if was
         was
       end
@@ -270,38 +290,40 @@ module TLRuby
 
       # Moves selection by +delta+. Returns :blur if moving up past row 0.
       def move(delta)
-        list = entries
-        return :blur if list.empty?
+        items = selectable_items(entries)
+        return :blur if items.empty?
 
         if delta.negative? && @selected <= 0
           @focused = false
           return :blur
         end
 
-        @selected = (@selected + delta).clamp(0, list.size - 1)
-        clamp_selection(list.size)
+        @selected = (@selected + delta).clamp(0, items.size - 1)
+        clamp_selection(items.size)
         :moved
       end
 
       def selected_entry
-        list = entries
-        return if list.empty?
+        items = selectable_items(entries)
+        return if items.empty?
 
-        list[@selected.clamp(0, list.size - 1)]
+        items[@selected.clamp(0, items.size - 1)]
       end
 
       def select_visible_row(offset)
-        list = entries
-        return if list.empty?
+        items = selectable_items(entries)
+        return if items.empty?
 
         idx = @scroll + offset
-        return unless idx >= 0 && idx < list.size
+        return unless idx >= 0 && idx < items.size
 
         @selected = idx
-        list[idx]
+        items[idx]
       end
 
       def stop(id)
+        return false if id == MAIN_ID
+
         children = @children_source&.call
         return false unless children && children.respond_to?(:stop)
 
@@ -414,31 +436,46 @@ module TLRuby
         [Cells.line(Cells.fit_runs(runs, width))]
       end
 
+      def selectable_items(list)
+        viewing? && !list.empty? ? [MAIN_ENTRY, *list] : list
+      end
+
       def expanded_rows(list, width, effects_enabled)
         ruby = ChildRuby.new(effects_enabled: effects_enabled)
-        title = " ◆ Subagents (#{list.size}) "
-        hint = " ↑/↓ select · enter view · esc back "
+        selectable = selectable_items(list)
+        title = " ◆Subagents (#{list.size}) "
+        hint = viewing? ? " ↑/↓ select · enter switch · esc main " : " ↑/↓ select · enter view · esc back "
         fill = Cells.at_least(width - Cells.of(title) - Cells.of(hint), 1)
         header = Cells.line(Cells.fit_runs([[title, :ruby_strong], ["─" * fill, :dim], [hint, :dim]], width))
 
-        visible = list[@scroll, MAX_VISIBLE] || []
+        visible = selectable[@scroll, MAX_VISIBLE] || []
         items = visible.each_with_index.map do |entry, offset|
-          chosen = (@scroll + offset) == @selected
+          chosen = @focused && (@scroll + offset) == @selected
+          is_main = entry.id == MAIN_ID
           viewing = entry.id == @viewing_id
-          frame = ruby.frame(state: entry.state, elapsed: entry.elapsed)
           prefix = chosen ? " → " : (viewing ? " ◆ " : "   ")
-          name_role = chosen ? :selected : (viewing ? :ruby_strong : :body)
-          meta = [] #: Array[String]
-          meta << entry.model if entry.model && !entry.model.empty?
-          meta << format_elapsed(entry.elapsed)
-          meta << format_tokens(entry.tokens) if entry.tokens.positive?
-          meta << entry.status unless entry.status.empty?
-          runs = [
-            [prefix, chosen ? :selected : :dim],
-            ["#{frame.glyph} ", state_role(entry.state)],
-            [Cells.fit(entry.assignment, 32), name_role],
-            [" · #{meta.join(" · ")}", :dim]
-          ] #: Array[Cells::run]
+          name_role = chosen ? :selected : (viewing || is_main ? :ruby_strong : :body)
+          if is_main
+            runs = [
+              [prefix, chosen ? :selected : :dim],
+              ["◆", :ruby_strong],
+              ["Main", name_role],
+              [" · #{entry.status}", :dim]
+            ] #: Array[Cells::run]
+          else
+            frame = ruby.frame(state: entry.state, elapsed: entry.elapsed)
+            meta = [] #: Array[String]
+            meta << entry.model if entry.model && !entry.model.empty?
+            meta << format_elapsed(entry.elapsed)
+            meta << format_tokens(entry.tokens) if entry.tokens.positive?
+            meta << entry.status unless entry.status.empty?
+            runs = [
+              [prefix, chosen ? :selected : :dim],
+              [frame.glyph, state_role(entry.state)],
+              [Cells.fit(entry.assignment, 32), name_role],
+              [" · #{meta.join(" · ")}", :dim]
+            ] #: Array[Cells::run]
+          end
           Cells.line(Cells.fit_runs(runs, width))
         end
         [header, *items]
