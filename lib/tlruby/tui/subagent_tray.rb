@@ -193,6 +193,7 @@ module TLRuby
         was = !@viewing_id.nil?
         @viewing_id = nil
         @view_scroll = 0
+        @focused = false if was
         was
       end
 
@@ -353,12 +354,13 @@ module TLRuby
         [header, rule, *visible] #: Array[Array[Cells::run]]
       end
 
-      # Renders either the compact 1-line strip (unfocused) or expanded list (focused).
+      # Renders the expanded list while focused or viewing a subagent inline,
+      # and collapses to the compact 1-line strip when back in the main session.
       def rows(width, at: nil, effects_enabled: true)
         list = entries(at: at)
         return [] if list.empty?
 
-        @focused ? expanded_rows(list, width, effects_enabled) : compact_rows(list, width, effects_enabled)
+        (@focused || viewing?) ? expanded_rows(list, width, effects_enabled) : compact_rows(list, width, effects_enabled)
       end
 
       private
