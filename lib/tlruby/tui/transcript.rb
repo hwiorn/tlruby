@@ -228,7 +228,12 @@ module TLRuby
                when :preview then [[["   ", :text], *fit_runs(line.runs, at_least(width - 4, 1))]]
                when :diff then hanging(line.runs, inner).map { |row| [[" ", :text], *row] }
                when :blank then return [[]]
-               else wrap(line.runs, inner, indent: line.indent).map { |row| [[" ", :text], *row] }
+               else
+                 if table_or_border_row?(line.runs)
+                   [[[" ", :text], *fit_runs(line.runs, inner)]]
+                 else
+                   wrap(line.runs, inner, indent: line.indent).map { |row| [[" ", :text], *row] }
+                 end
                end #: Array[Array[Cells::run]]
         return rows unless background && %i[title preview diff output more].include?(line.kind)
 
@@ -237,6 +242,17 @@ module TLRuby
         return rows unless surface&.bg
 
         rows.map { |row| fill_bg(row, width, surface) }
+      end
+
+      def self.table_or_border_row?(runs)
+        return false if runs.empty?
+
+        first = runs.first&.first.to_s
+        last = runs.last&.first.to_s
+        return true if first.start_with?("┌─", "├─", "└─", "╭─", "╰─")
+        return true if first.start_with?("│ ") && last.end_with?(" │")
+
+        false
       end
 
       def self.fill_bg(row, width, surface)

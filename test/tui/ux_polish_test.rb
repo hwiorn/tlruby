@@ -1184,4 +1184,26 @@ class UxPolishTest < Minitest::Test
     q.closed
     assert_equal [long_opt, second_opt, "Note: 우선 로컬에서만 테스트"], answered
   end
+
+  def test_table_rows_clip_cleanly_instead_of_wrapping_on_resize
+    source = [
+      "| 컬럼 이름 | 아주 긴 설명 내용입니다 | 비고 |",
+      "| --- | --- | --- |",
+      "| alpha | resize test with wide content across cells | ok |"
+    ]
+    rendered = TLRuby::TUI::Markdown.render_lines(source)
+    scroll_lines = rendered.map { |runs, indent| TLRuby::TUI::Scrollback::Line.new(runs: runs, indent: indent) }
+
+    # Narrow terminal (32 cols): every table row stays strictly 1 visual line (never wrapped/scrambled).
+    narrow_rows = scroll_lines.flat_map { |line| TLRuby::TUI::Cells.layout(line, 32) }
+    assert_equal scroll_lines.size, narrow_rows.size
+    narrow_rows.each do |row|
+      assert_operator TLRuby::TUI::Cells.of(row.map(&:first).join), :<=, 32
+    end
+
+    # Widening back (120 cols) restores the complete unclipped table intact.
+    wide_rows = scroll_lines.flat_map { |line| TLRuby::TUI::Cells.layout(line, 120) }
+    wide_text = wide_rows.map { |row| row.map(&:first).join }.join("\n")
+    assert_includes wide_text, "resize test with wide content across cells"
+  end
 end
