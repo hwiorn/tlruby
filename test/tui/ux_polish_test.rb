@@ -915,4 +915,21 @@ class UxPolishTest < Minitest::Test
     reopened.mark(2, "completed")
     refute reopened.stale?
   end
+
+  def test_nested_and_multi_backtick_inline_code_rendering
+    cases = [
+      ["**`bottom_non_empty_lines(n)`**", [["bottom_non_empty_lines(n)", :inline]]],
+      ["*`bottom_non_empty_lines(n)`*", [["bottom_non_empty_lines(n)", :inline]]],
+      ["~~`bottom_non_empty_lines(n)`~~", [["bottom_non_empty_lines(n)", :inline]]],
+      ["[`bottom_non_empty_lines(n)`](file:///a.rb)",
+       [["bottom_non_empty_lines(n)", :inline], [" (file:///a.rb)", :dim]]],
+      ["**이것은 `bottom_non_empty_lines(n)` 함수입니다**",
+       [["이것은 ", :strong], ["bottom_non_empty_lines(n)", :inline], [" 함수입니다", :strong]]],
+      ["`` `bottom_non_empty_lines(n)` ``", [["`bottom_non_empty_lines(n)`", :inline]]]
+    ]
+    cases.each do |input, expected|
+      runs, _indent = TLRuby::TUI::Markdown.render_lines([input]).first
+      assert_equal expected, runs, "input: #{input}"
+    end
+  end
 end

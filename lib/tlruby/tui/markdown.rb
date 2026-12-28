@@ -21,7 +21,7 @@ module TLRuby
       TABLE_SEP = /\A\s*\|(?:\s*:?-{2,}:?\s*\|)+\s*\z/
       TABLE_PARTIAL_SEP = /\A\s*\|[\s:|-]+\z/
       TABLE_PARTIAL = /\A\s*\|(.*)\z/
-      INLINE = /(`[^`\n]+`|\*\*(?:(?!\*\*).)+\*\*|__(?:(?!__).)+__|~~(?:(?!~~).)+~~|\*[^*\n]+\*|(?<![A-Za-z0-9_])_[^_\n]+_(?![A-Za-z0-9_])|\[[^\]]+\]\([^)]+\))/
+      INLINE = /((`{2,})(?:(?!(?<!`)\2(?!`)).)+?\2|`[^`\n]+`|\*\*(?:(?!\*\*).)+\*\*|__(?:(?!__).)+__|~~(?:(?!~~).)+~~|\*[^*\n]+\*|(?<![A-Za-z0-9_])_[^_\n]+_(?![A-Za-z0-9_])|\[[^\]]+\]\([^)]+\))/
       KEYWORDS_BY_LANG = {
         ruby: %w[def class module end if elsif else unless case when while until for in do return yield break next
                  begin rescue ensure raise require require_relative include extend attr_reader attr_writer
@@ -427,24 +427,54 @@ module TLRuby
         [[[found[1].to_s, :text], [marker, :bullet], *inline(found[3].to_s)], lead.length]
       end
 
-      def inline(text, default: :text)
+      def inline(text, default: :text, depth: 0)
+        return [[collapse_prose_spaces(text, keep_indent: depth.zero?), default]] if text.empty? || depth >= 4
+
         runs = [] #: Array[[String, Symbol]]
-        text.split(INLINE).reject(&:empty?).each_with_index do |part, idx|
-          if part.start_with?("`") && part.end_with?("`") && part.length >= 2
-            runs << [part[1...-1].to_s, :inline]
-          elsif (part.start_with?("**") && part.end_with?("**")) || (part.start_with?("__") && part.end_with?("__"))
-            runs << [collapse_prose_spaces(part[2...-2].to_s, keep_indent: false), :strong]
-          elsif part.start_with?("~~") && part.end_with?("~~")
-            runs << [collapse_prose_spaces(part[2...-2].to_s, keep_indent: false), :strike]
-          elsif (part.start_with?("*") && part.end_with?("*")) || (part.start_with?("_") && part.end_with?("_"))
-            runs << [collapse_prose_spaces(part[1...-1].to_s, keep_indent: false), :italic]
-          elsif (m = part.match(/\A\[([^\]]+)\]\(([^)]+)\)\z/))
-            runs << [collapse_prose_spaces(m[1].to_s, keep_indent: false), :inline] << [" (#{m[2]})", :dim]
-          else
-            runs << [collapse_prose_spaces(part, keep_indent: idx.zero?), default]
+        pos = 0
+        text.scan(INLINE) do
+          match = Regexp.last_match
+          next unless match
+
+          head = match.begin(0)
+          if head > pos
+            plain = text[pos...head].to_s
+            runs << [collapse_prose_spaces(plain, keep_indent: pos.zero? && depth.zero?), default]
           end
+          part = match[0].to_s
+          runs.concat(inline_part(part, depth: depth))
+          pos = match.end(0)
         end
-        runs.empty? ? [[collapse_prose_spaces(text, keep_indent: true), default]] : runs
+        if pos < text.length
+          tail = text[pos..].to_s
+          runs << [collapse_prose_spaces(tail, keep_indent: pos.zero? && depth.zero?), default]
+        end
+        runs.empty? ? [[collapse_prose_spaces(text, keep_indent: depth.zero?), default]] : runs
+      end
+
+      def inline_part(part, depth:)
+        if (code = inline_code_span(part))
+          [[code, :inline]]
+        elsif (part.start_with?("**") && part.end_with?("**")) || (part.start_with?("__") && part.end_with?("__"))
+          inline(part[2...-2].to_s, default: :strong, depth: depth + 1)
+        elsif part.start_with?("~~") && part.end_with?("~~")
+          inline(part[2...-2].to_s, default: :strike, depth: depth + 1)
+        elsif (part.start_with?("*") && part.end_with?("*")) || (part.start_with?("_") && part.end_with?("_"))
+          inline(part[1...-1].to_s, default: :italic, depth: depth + 1)
+        elsif (m = part.match(/\A\[([^\]]+)\]\(([^)]+)\)\z/))
+          [*inline(m[1].to_s, default: :inline, depth: depth + 1), [" (#{m[2]})", :dim]]
+        else
+          [[collapse_prose_spaces(part, keep_indent: false), :text]]
+        end
+      end
+
+      def inline_code_span(part)
+        m = part.match(/\A(`+)(.+)\1\z/) or return nil
+        ticks = m[1].to_s
+        inner = m[2].to_s
+        return nil unless part.start_with?(ticks) && part.end_with?(ticks) && part.length > ticks.length * 2
+
+        inner.length >= 2 && inner.start_with?(" ") && inner.end_with?(" ") && inner.strip != "" ? inner[1...-1].to_s : inner
       end
 
       # Collapses upstream double-space prose glitches (standard Markdown prose
