@@ -105,6 +105,9 @@ module TLRuby
       # Whether anything is still to be sent after the run.
       def pending? = !@lined.empty? || !@follow_ups.empty?
 
+      # Whether any queued steering or follow-up messages wait to be sent.
+      def queued? = !@steering.empty? || !@follow_ups.empty?
+
       # What the loop was given and no request has carried goes next.
       def requeue(agent) = @lined.unshift(*untaken(agent))
 
@@ -114,12 +117,16 @@ module TLRuby
       # Takes back what was queued while a run was going: what steers it and no
       # request has carried, and what follows it.
       def take_queued(agent)
-        taken = agent.unqueue.map do |message|
-          content = message.content #: Array[LLM::Text | LLM::Image]
-          at = @steering.index { |held, _| held.equal?(content) }
-          @steering.delete_at(at) if at
-          content
-        end
+        taken = if agent
+                  agent.unqueue.map do |message|
+                    content = message.content #: Array[LLM::Text | LLM::Image]
+                    at = @steering.index { |held, _| held.equal?(content) }
+                    @steering.delete_at(at) if at
+                    content
+                  end
+                else
+                  (@steering.slice!(0, @steering.size) || []).map(&:first)
+                end
         [*taken, *@follow_ups.slice!(0, @follow_ups.size)].map { as_typed(_1) }
       end
 

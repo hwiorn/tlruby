@@ -14,19 +14,21 @@ module TLRuby
     class Escape
       # What is going on when the key comes.
       class State
-        # @dynamic menu, subagent, compacting, retrying, working, draft, branches
-        attr_reader :menu, :subagent, :compacting, :retrying, :working, :draft, :branches
+        # @dynamic menu, subagent, compacting, retrying, working, queued, draft, branches
+        attr_reader :menu, :subagent, :compacting, :retrying, :working, :queued, :draft, :branches
 
         # +menu+ is any open list, question or search, +subagent+ a subagent's
-        # conversation being looked at, +draft+ the text of the input box, and
-        # +branches+ whether there is a list of branches to open.
-        def initialize(menu: false, subagent: false, compacting: false, retrying: false, working: false, draft: "",
-                       branches: false)
+        # conversation being looked at, +queued+ whether queued messages wait to
+        # be sent, +draft+ the text of the input box, and +branches+ whether
+        # there is a list of branches to open.
+        def initialize(menu: false, subagent: false, compacting: false, retrying: false, working: false,
+                       queued: false, draft: "", branches: false)
           @menu = menu
           @subagent = subagent
           @compacting = compacting
           @retrying = retrying
           @working = working
+          @queued = queued
           @draft = draft
           @branches = branches
         end
@@ -172,9 +174,9 @@ module TLRuby
         end
       end
 
-      # :close_menu, :leave_subagent, :cancel_compaction, :cancel_retry,
-      # :interrupt, :clear_draft, :open_branches, the first presses of the last
-      # two :hint_clear and :hint_branches, or :ignore.
+      # :close_menu, :leave_subagent, :dequeue, :cancel_compaction,
+      # :cancel_retry, :interrupt, :clear_draft, :open_branches, the first
+      # presses of the last two :hint_clear and :hint_branches, or :ignore.
       def next_action(state)
         at = pressed_at
         note = live(at)
@@ -182,6 +184,7 @@ module TLRuby
         return :close_menu if state.menu
         return :leave_subagent if state.subagent
         return :ignore if settling?(at)
+        return :dequeue if state.queued
 
         stop = stopping(state)
         return pair(note, state, at) unless stop

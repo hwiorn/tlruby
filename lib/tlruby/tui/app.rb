@@ -938,6 +938,8 @@ module TLRuby
         when "app.model.cycleForward" then cycle_model(1)
         when "app.model.cycleBackward" then cycle_model(-1)
         when "tui.input.tab" then toggle_permission_mode
+        when "tui.editor.cursorUp"
+          @editor.empty? && @waiting.queued? ? dequeue : @editor.perform(action)
         else @editor.perform(action) if Editor::ACTIONS.key?(action)
         end
       end
@@ -974,11 +976,12 @@ module TLRuby
         return Escape.clear_draft(@editor, @history) if idle_shell_draft?
 
         going_on = Escape::State.new(menu: menu_open? || @conversation.open?, retrying: @retrying,
-                                     compacting: @summarizing,
+                                     compacting: @summarizing, queued: @waiting.queued?,
                                      working: @running || !@reading.nil? || shell_running?, draft: @editor.text,
                                      branches: true)
         case @escape.next_action(going_on)
         when :close_menu then close_menu
+        when :dequeue then dequeue
         when :open_branches then attempt { open_branches }
         when :cancel_compaction, :cancel_retry, :interrupt then stop_one
         when :clear_draft then Escape.clear_draft(@editor, @history)
@@ -1183,10 +1186,9 @@ module TLRuby
         sort_out(text, waits: true)
       end
 
-      # Takes back what waits to be sent, as Pi does.
+      # Takes back what waits to be sent into the input box for editing.
       def dequeue
-        agent = @agent or return
-        taken = @waiting.take_queued(agent)
+        taken = @waiting.take_queued(@agent)
         return notice("No queued messages to restore") if taken.empty?
 
         give_back(taken)
@@ -1514,11 +1516,14 @@ module TLRuby
         bottom -= draw_places(frame, width, bottom)
         bottom -= draw_todo(frame, width, bottom, at)
         width = draw_side(frame, width, bottom)
-        queued = @waiting.rows.map do |label, text|
+        waiting_rows = @waiting.rows
+        queued = waiting_rows.each_with_index.map do |(label, text), idx|
           role = label == Waiting::STEERING ? :ruby_strong : :muted
           body_role = label == Waiting::STEERING ? :text : :dim
           body = @editor.shown(text).tr("\n", " ")
-          Cells.line(Cells.fit_runs([[" ", :text], ["#{label}: ", role], [body, body_role]], width))
+          runs = [[" ", :text], ["#{label}: ", role], [body, body_role]] #: Array[Cells::run]
+          runs << [" · esc to edit", :dim] if idx == waiting_rows.size - 1
+          Cells.line(Cells.fit_runs(runs, width))
         end
         room = Cells.at_least(bottom - queued.size, 0)
         replaced = replaced_conversation(width, room, at)
@@ -1625,11 +1630,9 @@ module TLRuby
         pictures = @editor.pictures
         return top if top < 1 || width < 14 || @window || popup || pictures.empty?
 
-        runs = [[" ", :text], ["Attachments: ", :dim]]
-        pictures.each_with_index do |picture, i|
-          img = picture.image
-          dims = img.respond_to?(:width) && img.width.to_i.positive? ? " #{img.width}x#{img.height}" : ""
-          runs << ["[image ##{i + 1}#{dims}] ", :inline]
+        runs = [[" ", :text], ["Attachments: ", :dim]] #: Array[Cells::run]
+        pictures.each_with_index do |_picture, i|
+          runs << ["[image ##{i + 1}] ", :inline]
         end
         frame.render_widget(Cells.line(Cells.fit_runs(runs, width)), Ratatui::Rect.new(0, top - 1, width, 1))
 

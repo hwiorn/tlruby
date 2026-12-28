@@ -215,23 +215,24 @@ module TLRuby
                when :diff then hanging(line.runs, inner).map { |row| [[" ", :text], *row] }
                when :blank then return [[]]
                else wrap(line.runs, inner, indent: line.indent).map { |row| [[" ", :text], *row] }
-               end
+               end #: Array[Array[Cells::run]]
         return rows unless background && %i[title preview diff output].include?(line.kind)
 
-        surface = STYLES.fetch(:"tool_#{background}")
-        return rows unless surface.bg
+        role = :"tool_#{background}"
+        surface = STYLES.key?(role) ? STYLES.fetch(role) : nil
+        return rows unless surface&.bg
 
         rows.map { |row| fill_bg(row, width, surface) }
       end
 
       def self.fill_bg(row, width, surface)
-        bg = surface.bg
+        bg = surface.bg or return row
         fg = surface.fg
         used = sum(row.sum("") { |text, _| text }.grapheme_clusters)
         styled = row.map do |text, role|
           cell = style(role)
           cell = cell.fg(fg) if cell.fg.nil? && fg
-          [text, cell.bg(bg)]
+          [text, cell.bg(bg)] #: Cells::run
         end
         pad = at_least(width - used, 0)
         pad.positive? ? [*styled, [" " * pad, Ratatui::Style.new.bg(bg)]] : styled
@@ -268,13 +269,13 @@ module TLRuby
 
         removed = rest.index { |_, role| role == :removed }
         if removed
-          counted = rest[1..removed] || []
-          marker = rest[(removed + 2)..] || []
+          counted = rest[1..removed] || [] #: Array[Cells::run]
+          marker = rest[(removed + 2)..] || [] #: Array[Cells::run]
         else
-          counted = []
-          marker = rest.drop(1)
+          counted = [] #: Array[Cells::run]
+          marker = rest.drop(1) #: Array[Cells::run]
         end
-        assembled = marker.empty? ? [[title, style]] : [*marker, [" ", :text], [title, style]]
+        assembled = marker.empty? ? [[title, style]] : [*marker, [" ", :text], [title, style]] #: Array[Cells::run]
         assembled.push(["  ", :text], *counted) unless counted.empty?
         [[" ", :text], *fit_runs(assembled, at_least(width - 1, 1))]
       end

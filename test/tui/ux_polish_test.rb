@@ -164,4 +164,39 @@ class UxPolishTest < Minitest::Test
     assert rendered[2].start_with?("◆ ")
     assert rendered[3].start_with?("✕ ")
   end
+
+  def test_esc_and_up_pull_queued_messages_into_editor_without_aborting_first
+    escape = TLRuby::TUI::Escape.new(clock: -> { 10.0 })
+    assert_equal :close_menu, escape.next_action(TLRuby::TUI::Escape::State.new(menu: true, queued: true, working: true))
+    assert_equal :dequeue, escape.next_action(TLRuby::TUI::Escape::State.new(queued: true, working: true))
+    # Immediately after dequeuing, a second Esc with no queued items interrupts right away.
+    assert_equal :interrupt, escape.next_action(TLRuby::TUI::Escape::State.new(queued: false, working: true))
+
+    app = TLRuby::TUI::App.new(cwd: Dir.pwd, model: "test-model", thinking: "off")
+    waiting = app.instance_variable_get(:@waiting)
+    editor = app.instance_variable_get(:@editor)
+    cancel = TLRuby::Agent::Cancel.new
+    app.instance_variable_set(:@running, true)
+    app.instance_variable_set(:@cancel, cancel)
+
+    waiting.follow("first queued note")
+    waiting.follow("second queued note")
+    editor.replace("current draft")
+
+    app.send(:interrupt)
+    refute cancel.aborted?, "First Esc with queued messages should pull them to editor without aborting run"
+    refute waiting.queued?
+    assert_equal "first queued note\n\nsecond queued note\n\ncurrent draft", editor.text
+
+    # Second Esc now aborts the running turn.
+    app.send(:interrupt)
+    assert cancel.aborted?, "Second Esc after queue is empty should abort the running turn"
+
+    # Up arrow on an empty editor also pulls queued messages for editing.
+    editor.replace("")
+    waiting.follow("edit via up")
+    app.send(:perform, "tui.editor.cursorUp", :up, [])
+    refute waiting.queued?
+    assert_equal "edit via up", editor.text
+  end
 end

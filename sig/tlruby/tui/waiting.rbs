@@ -30,9 +30,10 @@ module TLRuby
       def steer: (Agent::Loop agent, Array[LLM::Text | LLM::Image] content, String marked) -> void
       def sent: (String | Array[LLM::Text | LLM::Image] content) -> bool
       def pending?: () -> bool
+      def queued?: () -> bool
       def requeue: (Agent::Loop agent) -> void
       def line_after: (Agent::Loop agent) -> void
-      def take_queued: (Agent::Loop agent) -> Array[String | Array[LLM::Text | LLM::Image]]
+      def take_queued: (Agent::Loop? agent) -> Array[String | Array[LLM::Text | LLM::Image]]
       def take_all: (Agent::Loop? agent) -> Array[String | Array[LLM::Text | LLM::Image]]
       def as_typed: (String | Array[LLM::Text | LLM::Image] content) -> (String | Array[LLM::Text | LLM::Image])
       def rows: () -> Array[[String, String]]

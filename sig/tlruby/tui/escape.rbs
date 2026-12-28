@@ -12,11 +12,12 @@ module TLRuby
         attr_reader compacting: bool
         attr_reader retrying: bool
         attr_reader working: bool
+        attr_reader queued: bool
         attr_reader draft: String
         attr_reader branches: bool
 
         def initialize: (?menu: bool, ?subagent: bool, ?compacting: bool, ?retrying: bool, ?working: bool,
-                         ?draft: String, ?branches: bool) -> void
+                         ?queued: bool, ?draft: String, ?branches: bool) -> void
       end
 
       class Restored
@@ -37,8 +38,8 @@ module TLRuby
 
       type offer = :quit | :clear_draft | :open_branches
 
-      type action = :close_menu | :leave_subagent | :cancel_compaction | :cancel_retry | :interrupt | :clear_draft
-                  | :open_branches | :hint_clear | :hint_branches | :ignore
+      type action = :close_menu | :leave_subagent | :dequeue | :cancel_compaction | :cancel_retry | :interrupt
+                  | :clear_draft | :open_branches | :hint_clear | :hint_branches | :ignore
 
       TWICE_SECONDS: Float
       QUIT_SECONDS: Float

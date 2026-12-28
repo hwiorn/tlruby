@@ -298,7 +298,10 @@ module TLRuby
         end
 
         def surfaces
-          return {} if @depth == :basic
+          if @depth == :basic
+            empty = {} #: Hash[Symbol, Ratatui::Style]
+            return empty
+          end
 
           bands = SURFACES.transform_values { |(front, back)| painted(front, back) }
           pills = PILLS.fetch(@ground).to_h do |role, (front, back)|
