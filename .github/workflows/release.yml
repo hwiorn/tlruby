@@ -1,5 +1,11 @@
 name: Release
 'on':
+  workflow_dispatch:
+    inputs:
+      publish_tag:
+        description: Build and publish an existing release tag (skips CI matrix)
+        required: false
+        type: string
   push:
     tags: ['v*']
 
@@ -26,19 +32,24 @@ jobs:
         with:
           ruby-version: '4.0'
       - name: The tag is the version
+        env:
+          RELEASE_TAG: ${{ inputs.publish_tag }}
         run: |
+          tag="${RELEASE_TAG:-$GITHUB_REF_NAME}"
           version=$(ruby -e 'print Gem::Specification.load("tlruby.gemspec").version')
-          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+          if [ "$tag" != "v$version" ]; then
             echo "::error::the tag is not v$version, the version of tlruby"
             exit 1
           fi
 
   tests:
     needs: version
+    if: inputs.publish_tag == ''
     uses: ./.github/workflows/ci.yml
 
   build:
-    needs: tests
+    needs: [version, tests]
+    if: ${{ !cancelled() && needs.version.result == 'success' && (needs.tests.result == 'success' || (github.event_name == 'workflow_dispatch' && inputs.publish_tag != '')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
@@ -89,8 +100,9 @@ jobs:
           FILES: release
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ inputs.publish_tag }}
         run: |
-          tag="$GITHUB_REF_NAME"
+          tag="${RELEASE_TAG:-$GITHUB_REF_NAME}"
           version="${tag#v}"
           files=("SHA256SUMS" "tlruby-$version.gem" "tlruby-$version.tgz")
           (cd "$FILES" && sha256sum -c SHA256SUMS)
@@ -134,8 +146,10 @@ jobs:
       - name: Push gem to RubyGems
         env:
           FILES: release
+          RELEASE_TAG: ${{ inputs.publish_tag }}
         run: |
-          version="${GITHUB_REF_NAME#v}"
+          tag="${RELEASE_TAG:-$GITHUB_REF_NAME}"
+          version="${tag#v}"
           gem_file="$FILES/tlruby-$version.gem"
           (cd "$FILES" && sha256sum -c SHA256SUMS)
           status=$(curl -sS -o /dev/null -w "%{http_code}" "https://rubygems.org/api/v1/versions/tlruby.json")
