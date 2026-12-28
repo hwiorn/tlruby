@@ -229,7 +229,8 @@ class ImagePreviewTest < Minitest::Test
         input_shows(screen, MARKER)
         screen.wait_until("no #{mode} placement", within: 2) { screen.placements.size == 1 }
         assert_equal [[mode, 1, screen.row_of(MARKER) - 4]], screen.placements
-        assert_equal [MARKER.length, screen.row_of(MARKER)], screen.cursor
+        input_row = screen.lines.rindex { |line| line.include?(MARKER) }
+        assert_equal [MARKER.length, input_row], screen.cursor
         screen.key(:backspace)
         screen.wait_until("stale picture") { screen.placements.empty? }
         quit(screen)
