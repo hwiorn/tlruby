@@ -243,10 +243,10 @@ module TLRuby
         runs = [[ends[0].to_s, :accent]] #: Array[Cells::run]
         if !title.empty? && free > 4
           shown = Cells.fit(title, free - 4)
-          runs.push(["─ ", :accent], [shown, :accent_strong], [" ", :accent])
+          runs.push(["─ ", :accent], [shown, :ruby_strong], [" ", :accent])
           free -= Cells.sum(shown.grapheme_clusters) + 3
         end
-        runs.push(["─" * free, :accent], [note, :note], [ends[1].to_s, :accent])
+        runs.push(["━" * free, :accent], [note, :note], [ends[1].to_s, :accent])
       end
 
       # A row of the window between its sides, filled so that nothing of what is

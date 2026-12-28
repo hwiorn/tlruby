@@ -261,10 +261,12 @@ module TLRuby
         wrapped.each_with_index.map do |row, idx|
           unless fill
             lead = active ? [["▌", :warning]] : [[" ", :text]]
-            next [*lead, *row, *(badge && idx.zero? ? [["  ◈processing…", :warning]] : [])]
+            bold_row = row.map { |text, _| [text, :user] }
+            next [*lead, *bold_row, *(badge && idx.zero? ? [["  ◈processing…", :warning]] : [])]
           end
 
           surface = style(fill)
+          text_style = surface.add_modifier(:bold)
           lead = if active
                    bar_style = style(:warning)
                    bar_style = bar_style.bg(surface.bg) if surface.bg
@@ -282,7 +284,7 @@ module TLRuby
           used = sum(row.sum("") { |text, _| text }.grapheme_clusters) +
                  badge_runs.sum { |text, _| sum(text.grapheme_clusters) }
           filled = row.map do |text, _|
-            [text, fill] #: Cells::run
+            [text, text_style] #: Cells::run
           end
           [*lead, [" ", fill], *filled, *badge_runs, [" " * at_least(inner - used, 0), fill]]
         end

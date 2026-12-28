@@ -1907,8 +1907,10 @@ module TLRuby
         room = Cells.at_least(bottom - queued.size, 0)
         subagent_view = @subagents.viewing? ? @subagents.session_rows(width, room, at: at, effects_enabled: @effects.moves?) : nil
         replaced = subagent_view || replaced_conversation(width, room, at)
-        # While a question waits the calls above it stand still.
+        # While a question waits the calls above it stand still and dim so the
+        # active question stands out clearly.
         said = replaced || @conversation.rows(width, room, at: (at unless @question))
+        said = said.map { |runs| runs.map { |text, _| [text, :dim] } } if @question
         rows = said.map { |runs| Cells.line(runs) } + queued
         shown = rows.last(bottom)
         @screen&.inline&.gap(shown.size, bottom) unless popup || replaced || width != area.width
