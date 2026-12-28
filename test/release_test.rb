@@ -328,10 +328,15 @@ class ReleaseWorkflowTest < Minitest::Test
     %w[ci release].each { |name| assert_equal({ "contents" => "read" }, workflow(name).fetch("permissions"), name) }
     writing = every_job.select { |_, job| job.fetch("permissions", {}).value?("write") }
 
-    assert_equal ["release/publish"], writing.map(&:first)
+    assert_equal %w[release/publish release/publish_rubygems], writing.map(&:first).sort
     assert_equal({ "contents" => "write" }, jobs("release").fetch("publish").fetch("permissions"))
-    # The job that may write runs nothing of the repository.
-    refute(jobs("release").fetch("publish").fetch("steps").any? { |step| step["uses"].to_s.include?("checkout") })
+    assert_equal({ "contents" => "read", "id-token" => "write" },
+                 jobs("release").fetch("publish_rubygems").fetch("permissions"))
+    assert_equal "release", jobs("release").fetch("publish_rubygems").fetch("environment")
+    # The jobs that may write run nothing of the repository.
+    %w[publish publish_rubygems].each do |job_name|
+      refute(jobs("release").fetch(job_name).fetch("steps").any? { |step| step["uses"].to_s.include?("checkout") })
+    end
   end
 
   def test_every_action_is_pinned_to_a_commit_with_its_version_beside_it
@@ -351,7 +356,8 @@ class ReleaseWorkflowTest < Minitest::Test
     text = text_of("ci") + text_of("release")
     tokens = every_step.filter_map { |step| step.dig("env", "GH_TOKEN") }
 
-    refute_match(/secrets|NPM_TOKEN|RUBYGEMS|GEM_HOST|id-token|registry-url|npm publish|gem push/, text)
+    refute_match(/secrets|NPM_TOKEN|RUBYGEMS|GEM_HOST|registry-url|npm publish/, text)
+    refute_match(/id-token|gem push/, text_of("ci"))
     assert_equal ["${{ github.token }}"], tokens
   end
 
