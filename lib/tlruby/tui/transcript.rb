@@ -355,6 +355,9 @@ module TLRuby
         attr_accessor :block
         attr_reader :kind
 
+        AUTO_FOLD_LINES = 20
+        PREVIEW_LINES = 4
+
         def initialize(kind, page, block)
           @kind = kind
           @page = page
@@ -367,18 +370,55 @@ module TLRuby
           @complete = 0
           @cut = false
           @folded = false
+          @override = nil #: bool?
           @markdown = Markdown.new
         end
 
-        # Full or folded lines of this entry, used when toggling Ctrl+O on
-        # thinking blocks.
+        def toggle_fold
+          @override = folded?
+        end
+
+        def clear_override
+          @override = nil
+        end
+
+        def foldable?
+          return true if @kind == :thinking
+          return false unless @kind == :assistant && !@text.empty?
+
+          cleaned(@text).split("\n", -1).size > AUTO_FOLD_LINES
+        end
+
+        def folded?
+          if @kind == :thinking
+            return @override.nil? ? !@page.expanded? : !@override
+          end
+          return false unless @kind == :assistant && !@text.empty?
+          return !@override unless @override.nil?
+
+          !@page.expanded? && !@page.open_entry?(self) && !@page.newest?(self) &&
+            @page.crowded? && cleaned(@text).split("\n", -1).size > AUTO_FOLD_LINES
+        end
+
+        # Full or folded lines of this entry, used when toggling Ctrl+O or
+        # clicking a foldable block.
         def lines
           return [] if @text.empty?
-          return [Scrollback::Line.new(kind: :blank), folded_thinking] if @kind == :thinking && !@page.expanded?
+          return [Scrollback::Line.new(kind: :blank), folded_thinking] if @kind == :thinking && folded?
 
           markdown = Markdown.new
           raw = cleaned(@text)
-          made = raw.split("\n", -1).map { |piece| line(piece, markdown) }
+          all = raw.split("\n", -1)
+          if @kind == :assistant && folded?
+            shown = all.first(PREVIEW_LINES).map { |piece| line(piece, markdown) }
+            hidden = all.size - PREVIEW_LINES
+            footer = Scrollback::Line.new(
+              runs: [["▸ … (#{hidden} more lines · click to expand)", :dim]], kind: :note
+            )
+            return [Scrollback::Line.new(kind: :blank), *shown, footer]
+          end
+
+          made = all.map { |piece| line(piece, markdown) }
           [Scrollback::Line.new(kind: :blank), *made]
         end
 
@@ -566,6 +606,7 @@ module TLRuby
           @began = began
           @ended = nil #: Float?
           @depth = depth.to_i
+          @override = nil #: bool?
           @state = :running
           # What the tool said, and how many lines its diff adds and removes.
           @result = nil #: Tools::Result?
@@ -585,12 +626,26 @@ module TLRuby
           @page.finished(self, result)
         end
 
+        def toggle_fold
+          @override = !all?
+        end
+
+        def clear_override
+          @override = nil
+        end
+
+        def foldable? = true
+
         # What is kept is still; the row that says how the call stands is made
         # anew while it moves.
         def lines
           rows = change
           # The row over the output counts the lines, so they are counted first.
           @counts = rows && DiffView.counts(rows)
+          if collapsed?
+            return [Scrollback::Line.new(kind: :blank), header(nil), *plugin_lines]
+          end
+
           said = rows ? diff_lines(rows) : output_lines
           call = all? ? whole_call : [] #: Array[Scrollback::Line]
           [Scrollback::Line.new(kind: :blank), header(nil), *call, *said, *plugin_lines]
@@ -612,7 +667,12 @@ module TLRuby
                        when :failed then :error
                        else :tool
                        end
-          label = @depth.positive? ? "#{"  " * (@depth - 1)}└─ #{title}" : title
+          chevron = if @state == :running then ""
+                    elsif collapsed? then "▸ "
+                    elsif @override == true then "▾ "
+                    else ""
+                    end
+          label = @depth.positive? ? "#{"  " * (@depth - 1)}└─ #{chevron}#{title}" : "#{chevron}#{title}"
           Scrollback::Line.new(runs: [[label, title_role], ["  ", :text], *counted, *marker], kind: :title)
         end
 
@@ -623,7 +683,14 @@ module TLRuby
 
         private
 
-        def all? = @whole || @page.expanded?
+        def all? = @override.nil? ? (@whole || @page.expanded?) : @override
+
+        def collapsed?
+          return false if @override == true || @whole || @page.expanded? || @state == :running
+          return true if @override == false
+
+          @page.crowded? && !@page.newest?(self)
+        end
 
         def counted
           added, removed = @counts
@@ -683,7 +750,7 @@ module TLRuby
 
         def note(hidden)
           kind = all? ? :output : :preview
-          text = "#{"  " if all?}... (#{hidden} more lines)"
+          text = all? ? "  ... (#{hidden} more lines)" : "▸ ... (#{hidden} more lines · click to expand)"
           Scrollback::Line.new(runs: [[text, all? ? :dim : :output]], kind: kind)
         end
 
@@ -786,6 +853,8 @@ module TLRuby
 
       # The room a banner gets when the view is not at the end, which is all.
       BANNER_ROOM = 1000
+      CROWDED_BLOCKS = 8
+      CROWDED_FOLDABLES = 4
 
       # The rows of the conversation, for what moves over it, selects and
       # searches in it.
@@ -798,6 +867,14 @@ module TLRuby
 
       # Whether all of each tool output and called skill is shown.
       def expanded? = @whole || @expanded
+
+      # Whether the conversation is long enough to auto-fold older tool outputs
+      # and lengthy assistant messages by default.
+      def crowded? = !@whole && !@expanded && (@kinds.size >= CROWDED_BLOCKS || @foldable.size >= CROWDED_FOLDABLES)
+
+      def open_entry?(entry) = @open.include?(entry)
+
+      def newest?(entry) = @newest.equal?(entry)
 
       # What a folded skill says of the key that opens it, nil for nothing.
       # @dynamic expand_hint, expand_hint=
@@ -927,8 +1004,36 @@ module TLRuby
       # read stays where it is.
       def toggle_expanded
         @expanded = !@expanded
+        @foldable.each { |entry| entry.clear_override if entry.respond_to?(:clear_override) }
         foldable = @foldable.to_h { |entry| [entry.block, entry] }
         @view.replace(foldable) { |block| foldable.fetch(block).lines }
+      end
+
+      # Toggles one foldable block (tool result, thinking block, or long
+      # assistant message) when clicked with the mouse.
+      def toggle_block(block_index)
+        entry = @foldable.find { |item| item.block == block_index }
+        return false unless entry && entry.respond_to?(:toggle_fold)
+        return false if entry.respond_to?(:foldable?) && !entry.foldable?
+
+        entry.toggle_fold
+        @view.replace({ block_index => entry }) { entry.lines }
+        true
+      end
+
+      # Auto-folds older completed tools and long messages once the conversation
+      # grows crowded.
+      def compact_older_foldables
+        return unless crowded?
+
+        targets = {} #: Hash[Integer, Tool | Said]
+        @foldable.each do |entry|
+          next if entry.equal?(@newest) || @open.include?(entry)
+          next unless entry.is_a?(Tool) || (entry.is_a?(Said) && entry.kind == :assistant && entry.foldable?)
+
+          targets[entry.block] = entry
+        end
+        @view.replace(targets) { |block| targets.fetch(block).lines } unless targets.empty?
       end
 
       # Draws everything anew. Colours are chosen as the rows are laid out, so
@@ -971,6 +1076,7 @@ module TLRuby
         return unless close(tool)
 
         attach(tool.block, :tool) { result.content.filter_map { |block| block.text if block.is_a?(LLM::Text) }.join("\n") }
+        compact_older_foldables
       end
 
       # The answer of the model has ended: its text does not change any more,
@@ -980,6 +1086,8 @@ module TLRuby
         texts = @open.filter_map { |entry| entry if entry.is_a?(Said) }
         texts.each { |entry| close(entry) }
         answer = texts.find { |entry| entry.kind == :assistant && @view.lines_of(entry.block).positive? }
+        @foldable << answer if answer && !@foldable.include?(answer)
+        compact_older_foldables
         return unless answer && source
 
         @last_answer = source

@@ -174,7 +174,10 @@ class UxPolishTest < Minitest::Test
     # Immediately after dequeuing, a second Esc with no queued items interrupts right away.
     assert_equal :interrupt, escape.next_action(TLRuby::TUI::Escape::State.new(queued: false, working: true))
 
-    app = TLRuby::TUI::App.new(cwd: Dir.pwd, model: "test-model", thinking: "off")
+    motion = TLRuby::TUI::Motion.new({ "COLORTERM" => "truecolor" })
+    motion.background = :dark
+    TLRuby::TUI::Theme.use(TLRuby::TUI::Theme.of(:dark, :truecolor))
+    app = TLRuby::TUI::App.new(cwd: Dir.pwd, model: "test-model", thinking: "off", motion: motion)
     waiting = app.instance_variable_get(:@waiting)
     editor = app.instance_variable_get(:@editor)
     cancel = TLRuby::Agent::Cancel.new
@@ -205,7 +208,10 @@ class UxPolishTest < Minitest::Test
   def test_interrupted_outcome_is_recorded_and_reported
     assert_equal %i[failed Interrupted], TLRuby::TUI::App::OUTCOMES["aborted"]
 
-    app = TLRuby::TUI::App.new(cwd: Dir.pwd, model: "test-model", thinking: "off")
+    motion = TLRuby::TUI::Motion.new({ "COLORTERM" => "truecolor" })
+    motion.background = :dark
+    TLRuby::TUI::Theme.use(TLRuby::TUI::Theme.of(:dark, :truecolor))
+    app = TLRuby::TUI::App.new(cwd: Dir.pwd, model: "test-model", thinking: "off", motion: motion)
     cancel = TLRuby::Agent::Cancel.new
     cancel.abort!
     app.send(:stopped, cancel, nil)
@@ -215,7 +221,10 @@ class UxPolishTest < Minitest::Test
   end
 
   def test_mouse_wheel_scrolls_prompt_editor_and_scrollback_separately
-    app = TLRuby::TUI::App.new(cwd: Dir.pwd, model: "test-model", thinking: "off")
+    motion = TLRuby::TUI::Motion.new({ "COLORTERM" => "truecolor" })
+    motion.background = :dark
+    TLRuby::TUI::Theme.use(TLRuby::TUI::Theme.of(:dark, :truecolor))
+    app = TLRuby::TUI::App.new(cwd: Dir.pwd, model: "test-model", thinking: "off", motion: motion)
     editor = app.instance_variable_get(:@editor)
     editor.resize(40, 20)
     editor.replace((1..15).map { |i| "prompt line #{i}" }.join("\n"))
@@ -316,7 +325,10 @@ class UxPolishTest < Minitest::Test
   end
 
   def test_parallel_and_nested_tools_and_protocol_cost_in_status_line
-    app = TLRuby::TUI::App.new(cwd: Dir.pwd, model: "test-model", thinking: "off")
+    motion = TLRuby::TUI::Motion.new({ "COLORTERM" => "truecolor" })
+    motion.background = :dark
+    TLRuby::TUI::Theme.use(TLRuby::TUI::Theme.of(:dark, :truecolor))
+    app = TLRuby::TUI::App.new(cwd: Dir.pwd, model: "test-model", thinking: "off", motion: motion)
     app.send(:calling, "p1", "read", { "path" => "/tmp/a.rb" })
     app.send(:calling, "p2", "grep", { "pattern" => "foo" })
     assert_equal "Running 2 tools · read, grep", app.send(:busy_phrase)
@@ -380,7 +392,10 @@ class UxPolishTest < Minitest::Test
     assert_includes compactions.first["summary"], "Latest summary"
 
     # 4. App#replay restores subagents, steering messages, and compaction summary cleanly.
-    app = TLRuby::TUI::App.new(cwd: Dir.pwd, model: "test-model", thinking: "off")
+    motion = TLRuby::TUI::Motion.new({ "COLORTERM" => "truecolor" })
+    motion.background = :dark
+    TLRuby::TUI::Theme.use(TLRuby::TUI::Theme.of(:dark, :truecolor))
+    app = TLRuby::TUI::App.new(cwd: Dir.pwd, model: "test-model", thinking: "off", motion: motion)
     app.send(:replay, store.branch)
     tray = app.instance_variable_get(:@subagents)
     entry = tray.find("sub-log-1")
@@ -400,7 +415,10 @@ class UxPolishTest < Minitest::Test
     assert_includes spans.map(&:content).join, "5s"
 
     # 2. Narrow picker with long skill names still renders descriptions beside short commands.
-    app = TLRuby::TUI::App.new(cwd: Dir.pwd, model: "test-model", thinking: "off")
+    motion = TLRuby::TUI::Motion.new({ "COLORTERM" => "truecolor" })
+    motion.background = :dark
+    TLRuby::TUI::Theme.use(TLRuby::TUI::Theme.of(:dark, :truecolor))
+    app = TLRuby::TUI::App.new(cwd: Dir.pwd, model: "test-model", thinking: "off", motion: motion)
     cmds = app.instance_variable_get(:@commands)
     cmds.add("omnia-media-gen-video-production", description: "Produces multi-scene videos", source: :skill)
     app.send(:key, "/", [])
@@ -418,5 +436,81 @@ class UxPolishTest < Minitest::Test
     assert_nil hook.send(:verdict, json)
     assert_match TLRuby::Tools::Policy::PLAIN_COMMAND, "git status"
     assert_match TLRuby::Tools::Policy::PLAIN_COMMAND, "ls -la lib"
+  end
+
+  def test_wine_shell_prompt_mouse_scroll_boundary_and_click_auto_fold
+    # 1. Shell (!) and private shell (!!) use ruby wine prompt box & top badge.
+    dark = TLRuby::TUI::Theme.of(:dark, :truecolor)
+    assert_equal "#561226", dark.fetch(:shell_box).bg.to_s
+    assert_equal "#421222", dark.fetch(:private_shell_box).bg.to_s
+
+    motion = TLRuby::TUI::Motion.new({ "COLORTERM" => "truecolor" })
+    motion.background = :dark
+    TLRuby::TUI::Theme.use(TLRuby::TUI::Theme.of(:dark, :truecolor))
+    app = TLRuby::TUI::App.new(cwd: Dir.pwd, model: "test-model", thinking: "off", motion: motion)
+    editor = app.instance_variable_get(:@editor)
+    editor.replace("!ls -la")
+    lines, _ = app.send(:input_rows, 50, 20)
+    assert_equal 50, lines.first.spans.first.content.length
+    assert_equal "#561226", lines.first.spans.first.style.bg.to_s
+    rule = app.send(:prompt_top_rule, 50, app.send(:shell_style))
+    assert_includes rule.spans.map(&:content).join, "◈ Shell"
+
+    # Normal overflowing prompt also gets the scroll indicator on top rule (style = nil).
+    editor.replace((1..12).map { |i| "line #{i}" }.join("\n"))
+    app.send(:input_rows, 50, 20)
+    normal_rule = app.send(:prompt_top_rule, 50, nil)
+    refute_nil normal_rule
+    assert_includes normal_rule.spans.map(&:content).join, "↑↓"
+
+    # 2. Mouse wheel below conversation area does NOT scroll conversation scrollback.
+    scrollback = TLRuby::TUI::Scrollback.new(->(line, _w) { [line.runs] })
+    30.times { |i| scrollback.append([TLRuby::TUI::Scrollback::Line.new(runs: [["row #{i}", :text]])]) }
+    scrollback.resize(40, 10)
+    scrollback.shown
+    mouse = TLRuby::TUI::Mouse.new(scrollback, width: 40, enabled: true)
+    areas = TLRuby::TUI::Mouse::Areas.new(conversation: 10, columns: 40)
+    mouse.draw(scrollback.shown, areas)
+    assert_nil mouse.handle({ type: :mouse, action: :scroll_up, row: 14, column: 5, modifiers: [] }, 1.0)
+
+    # 3. Tool results & long messages auto-fold when crowded and toggle on mouse click.
+    effects = TLRuby::TUI::Effects.new(TLRuby::TUI::Motion.new({ "COLORTERM" => "truecolor" }))
+    transcript = TLRuby::TUI::Transcript.new(effects)
+    conv = TLRuby::TUI::Conversation.new(transcript, mouse: true)
+
+    tools = []
+    5.times do |i|
+      t = transcript.tool("bash", { "command" => "echo #{i}" })
+      t.finish(TLRuby::Tools::Result.text((1..12).map { |n| "out #{i}-#{n}" }.join("\n")), false)
+      tools << t
+    end
+    # Older completed tool auto-collapsed to header when crowded.
+    assert transcript.crowded?
+    first_tool = tools.first
+    collapsed_text = first_tool.lines.map { |l| l.runs.map(&:first).join }.join("\n")
+    assert_includes collapsed_text, "▸ "
+    refute_includes collapsed_text, "out 0-12"
+
+    # Clicking the tool block expands it; clicking again folds it back.
+    assert transcript.toggle_block(first_tool.block)
+    expanded_text = first_tool.lines.map { |l| l.runs.map(&:first).join }.join("\n")
+    assert_includes expanded_text, "▾ "
+    assert_includes expanded_text, "out 0-12"
+
+    assert transcript.toggle_block(first_tool.block)
+    refolded_text = first_tool.lines.map { |l| l.runs.map(&:first).join }.join("\n")
+    refute_includes refolded_text, "out 0-12"
+
+    # Clean click through Mouse/Conversation toggles the clicked block.
+    conv.rows(80, 20)
+    conv_mouse = conv.instance_variable_get(:@mouse)
+    rows_places = conv_mouse.instance_variable_get(:@rows)
+    target_row = rows_places.index { |p| p.block == first_tool.block }
+    if target_row
+      conv.mouse({ type: :mouse, action: :down, button: :left, row: target_row, column: 2, modifiers: [] }, 2.0)
+      res = conv.mouse({ type: :mouse, action: :up, button: :left, row: target_row, column: 2, modifiers: [] }, 2.1)
+      refute_nil res
+      assert_includes first_tool.lines.map { |l| l.runs.map(&:first).join }.join("\n"), "out 0-12"
+    end
   end
 end

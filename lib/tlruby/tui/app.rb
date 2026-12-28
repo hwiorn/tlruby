@@ -1726,7 +1726,8 @@ module TLRuby
         @subagent_bottom = subagent_rows.empty? ? nil : foot_top
         subagent_rows.each_with_index { |row, y| frame.render_widget(row, Ratatui::Rect.new(0, under + y, width, 1)) }
         @box_bottom = under
-        bottom = @box_top = box(frame, width, under)
+        bottom = box(frame, width, under)
+        @box_top ||= bottom
         unless @popups.empty?
           popup_tall = @popups.map { |window| window.height_for(width, bottom) }.max.to_i
           bottom = Cells.at_least(bottom - popup_tall, 0)
@@ -1809,6 +1810,11 @@ module TLRuby
 
       def shell_colour(state) = STYLES.fetch(state)
 
+      def shell_box_style
+        state = shell_state
+        state && STYLES.fetch(:"#{state}_box")
+      end
+
       # Keeps the newest characters of the answer that is arriving bright for a
       # moment. Its rows end at row +ending+.
       def freshen(frame, width, ending, at)
@@ -1833,11 +1839,13 @@ module TLRuby
         lines = lines.last(room)
         below = suggestion_rows(width, room - lines.size)
         top = under - below.size - lines.size - (ruled ? 2 : 0)
+        @box_top = top
+        @box_bottom = under
         first = top + (ruled ? 1 : 0)
         if ruled
           style = shell_style
           rule = style ? Ratatui::Line.new([Ratatui::Span.styled("─" * width, style)]) : Cells.line([["─" * width, :dim]])
-          top_rule = (style && prompt_top_rule(width, style)) || rule
+          top_rule = prompt_top_rule(width, style) || rule
           frame.render_widget(top_rule, Ratatui::Rect.new(0, top, width, 1))
           frame.render_widget(rule, Ratatui::Rect.new(0, first + lines.size, width, 1))
         end
@@ -1852,18 +1860,34 @@ module TLRuby
       def prompt_top_rule(width, style)
         return if @window
 
-        pos = @editor.scroll_indicator or return
-        tag = " ↑↓ #{pos[0]}–#{pos[1]}/#{pos[2]} "
-        tag_width = Cells.of(tag)
-        return if width < tag_width + 4
+        state = shell_state
+        badge = case state
+                when :shell then " ◈ Shell "
+                when :private_shell then " ◇ Private shell "
+                end
+        pos = @editor.scroll_indicator
+        tag = pos ? " ↑↓ #{pos[0]}–#{pos[1]}/#{pos[2]} " : nil
+        return unless badge || tag
 
-        left = "─" * (width - tag_width - 2)
-        if style
-          Ratatui::Line.new([Ratatui::Span.styled(left, style), Ratatui::Span.styled(tag, STYLES.fetch(:muted)),
-                             Ratatui::Span.styled("──", style)])
+        badge_w = badge ? Cells.of(badge) : 0
+        tag_w = tag ? Cells.of(tag) : 0
+        return if width < badge_w + tag_w + 4
+
+        rule_style = style || STYLES.fetch(:dim)
+        spans = [] #: Array[Ratatui::Span]
+        if badge
+          spans << Ratatui::Span.styled("──", rule_style)
+          spans << Ratatui::Span.styled(badge, STYLES.fetch(:"#{state}_box").add_modifier(:bold))
+          fill = width - 2 - badge_w - (tag ? tag_w + 2 : 0)
         else
-          Cells.line([[left, :dim], [tag, :muted], ["──", :dim]])
+          fill = width - tag_w - 2
         end
+        spans << Ratatui::Span.styled("─" * Cells.at_least(fill, 0), rule_style)
+        if tag
+          spans << Ratatui::Span.styled(tag, STYLES.fetch(:muted))
+          spans << Ratatui::Span.styled("──", rule_style)
+        end
+        Ratatui::Line.new(spans)
       end
 
       # Reserve a preview strip above the editor for attached images, with
@@ -1908,9 +1932,14 @@ module TLRuby
         most = (under / 3).clamp(1, 8)
         @editor.resize(width, under + 1)
         rows, cursor = @editor.window(most)
-        style = shell_style
+        box_style = shell_box_style
         lines = rows.map do |text|
-          style ? Ratatui::Line.new([Ratatui::Span.styled(text, style)]) : Cells.line([[text, :text]])
+          if box_style
+            pad = Cells.at_least(width - Cells.of(text), 0)
+            Ratatui::Line.new([Ratatui::Span.styled("#{text}#{" " * pad}", box_style)])
+          else
+            Cells.line([[text, :text]])
+          end
         end
         [lines, cursor]
       end

@@ -43,6 +43,8 @@ module TLRuby
         @areas = nil
         @lines = 0
         @on_indicator = false
+        @click_at = nil #: [Integer, Integer]?
+        @click_block = nil #: Integer?
       end
 
       def enabled? = @enabled
@@ -54,6 +56,8 @@ module TLRuby
         @rows = []
         @lines = 0
         @on_indicator = false
+        @click_at = nil
+        @click_block = nil
       end
 
       # What to draw over the +shown+ rows. They are remembered: the pointer is
@@ -116,6 +120,7 @@ module TLRuby
 
       def turn(way, event, now, areas)
         return Result.new(kind: :list_scroll, value: way) if areas.list&.cover?(event.fetch(:row))
+        return unless event.fetch(:row) < areas.conversation
 
         lines = @wheel.turn(way, now)
         lines *= ALT_LINES if event.fetch(:modifiers).include?(:alt)
@@ -124,6 +129,8 @@ module TLRuby
       end
 
       def down(column, row, now, areas)
+        @click_at = nil
+        @click_block = nil
         @on_indicator = indicator?(column, row, areas)
         return if @on_indicator
 
@@ -135,10 +142,19 @@ module TLRuby
         return (REDRAW if @selection.clear) if @buttons.press(column, row)
         return unless row < areas.conversation
 
+        place = @rows[row]
+        if place
+          @click_at = [column, row]
+          @click_block = place.block
+        end
         REDRAW if @selection.press(column, row, now, @rows, areas.conversation)
       end
 
       def up(column, row, areas)
+        clicked_at = @click_at
+        clicked_block = @click_block
+        @click_at = nil
+        @click_block = nil
         if @on_indicator
           @on_indicator = false
           return unless indicator?(column, row, areas)
@@ -151,7 +167,10 @@ module TLRuby
           return press && Result.new(kind: :press, value: press)
         end
         text = @selection.release
-        Result.new(kind: :copy, value: text) if text
+        return Result.new(kind: :copy, value: text) if text
+        return Result.new(kind: :toggle, value: clicked_block) if clicked_block && clicked_at == [column, row]
+
+        nil
       end
 
       def indicator?(column, row, areas)

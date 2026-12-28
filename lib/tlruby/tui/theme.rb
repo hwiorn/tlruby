@@ -60,13 +60,13 @@ module TLRuby
       CUT_PLAIN = { working: :red, done: :green, failed: :yellow, waiting: :dark_gray }.freeze
       STONE_PLAIN = { running: :red, done: :green, failed: :yellow }.freeze
       # The input box while it holds a shell line, the one the model is told and
-      # the private one: in 24 bits and out of 256.
-      SHELL = { dark: { shell: [[86, 194, 236], 81], private_shell: [[112, 146, 166], 68] },
-                light: { shell: [[0, 102, 153], 24], private_shell: [[82, 118, 138], 60] },
-                nil => { shell: [[18, 136, 196], 32], private_shell: [[104, 128, 144], 66] } }
+      # the private one: ruby wine tones in 24 bits and out of 256.
+      SHELL = { dark: { shell: [[236, 126, 152], 211], private_shell: [[206, 132, 152], 174] },
+                light: { shell: [[138, 16, 48], 89], private_shell: [[116, 38, 60], 89] },
+                nil => { shell: [[214, 92, 114], 168], private_shell: [[176, 86, 110], 132] } }
               .freeze #: Hash[Symbol?, Hash[Symbol, [Array[Integer], Integer]]]
       # The same by name on sixteen colours and a light ground.
-      SHELL_NAMED = { shell: :blue, private_shell: :dark_gray }.freeze
+      SHELL_NAMED = { shell: :magenta, private_shell: :red }.freeze
 
       # What differs on a light ground: the number among the 256 colours, and
       # the name among the sixteen. Yellow is not read on white.
@@ -128,7 +128,9 @@ module TLRuby
         current: [[0xFF, 0xF5, 0xF8], [0xA8, 0x1E, 0x3C]],
         hint: [[0xFF, 0xE8, 0xEC], [0x66, 0x10, 0x28]],
         queued_badge: [[0xFA, 0xDF, 0xB8], [0x46, 0x2D, 0x12]],
-        queued_next: [[0xE8, 0xD4, 0xDC], [0x36, 0x24, 0x2C]]
+        queued_next: [[0xE8, 0xD4, 0xDC], [0x36, 0x24, 0x2C]],
+        shell_box: [[0xFC, 0xE6, 0xEC], [0x56, 0x12, 0x26]],
+        private_shell_box: [[0xEC, 0xD4, 0xDC], [0x42, 0x12, 0x22]]
       }.freeze
       PILLS = {
         dark: DARK_PILLS,
@@ -139,7 +141,9 @@ module TLRuby
           current: [[0xFF, 0xF5, 0xF7], [0xA8, 0x24, 0x3F]],
           hint: [[0xFF, 0xF5, 0xF7], [0x8A, 0x10, 0x30]],
           queued_badge: [[0x5C, 0x34, 0x00], [0xFA, 0xE8, 0xC8]],
-          queued_next: [[0x4A, 0x2A, 0x36], [0xEE, 0xDF, 0xE5]]
+          queued_next: [[0x4A, 0x2A, 0x36], [0xEE, 0xDF, 0xE5]],
+          shell_box: [[0x3E, 0x04, 0x14], [0xF5, 0xD6, 0xDF]],
+          private_shell_box: [[0x3E, 0x04, 0x14], [0xF0, 0xDC, 0xE2]]
         }
       }.freeze #: Hash[Symbol?, Hash[Symbol, [Array[Integer], Array[Integer]]]]
       BOLD_PILLS = %i[current hint queued_badge].freeze
@@ -227,6 +231,7 @@ module TLRuby
             marked: plain.add_modifier(:reversed), found: plain.add_modifier(:underlined),
             current: bold.add_modifier(:reversed), hint: bold.add_modifier(:reversed),
             queued_badge: bold.add_modifier(:reversed), queued_next: plain.add_modifier(:reversed),
+            shell_box: plain, private_shell_box: plain,
             button: dim, copied: plain.fg(:green), bar: plain.add_modifier(:reversed) }
         end
 
