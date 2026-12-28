@@ -898,18 +898,21 @@ class UxPolishTest < Minitest::Test
     header = TLRuby::TUI::TodoPanel.rows(reopened.list, width: 80, room: 6, stale: reopened.stale?).first.map(&:first).join
     assert_includes header, "· stale"
 
-    # Notes#behind must NOT suppress the reminder when the list is stale, even if
-    # the previous WORK note in history matches the open items.
+    # Notes#behind sends the stale reconciliation reminder ONCE (when the model
+    # has not yet been warned about the stale list), then stays quiet on later
+    # turns to avoid wasting tokens.
     pipeline = Struct.new(:tools).new([TLRuby::Tools::Todo.new(reopened)])
     guard = TLRuby::Agent::TodoGuard.new(reopened)
     notes = TLRuby::Agent::Notes.new(pipeline: pipeline, todo: guard, session: store)
     msg = TLRuby::LLM::UserMessage.new(content: "continue")
-    first_note = notes.behind([msg], [], midway: false)
+    prior_work = TLRuby::Note.about("Work is open. The to-do list:\n- #2 [in_progress] second step")
+    first_note = notes.behind([msg], [prior_work], midway: false)
     refute_nil first_note
     assert_includes first_note.content, "not been updated for 2 user prompts"
-    second_note = notes.behind([msg], [first_note], midway: false)
-    refute_nil second_note
-    assert_includes second_note.content, "Reconcile it now with the todo tool"
+    assert_includes first_note.content, TLRuby::Agent::Notes::STALE_MARKER
+
+    # Once the stale warning is already in history, do not repeat it every turn.
+    assert_nil notes.behind([msg], [prior_work, first_note], midway: false)
 
     # Updating the list clears the stale flag immediately.
     reopened.mark(2, "completed")
