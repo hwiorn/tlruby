@@ -82,6 +82,8 @@ module TLRuby
         @agent = nil #: Agent::Loop?
         @gate = LLM::Limit::Gate.new
         files = choice.file_plugins
+        require_relative "../hot_reload"
+        @hot_reload = HotReload.new(on_notify: ->(msg) { @notice&.call(msg) })
         if files && !args.no_approve?
           require_relative "../project_code"
           @project_code = ProjectCode.new(cwd: @cwd, home: home, folder: agent, files: files, kernel: kernel,
@@ -99,6 +101,16 @@ module TLRuby
           return @project_question if @project_question
         end
         mcp_question
+      end
+
+      def hot_reload_check!
+        refreshed = false
+        if @choice.file_plugins
+          refreshed = @hot_reload.guard("live_plugins") { @choice.file_plugins.refresh }
+          refresh_executables if refreshed
+        end
+        result = @hot_reload.check!
+        refreshed || !result.reloaded.empty?
       end
 
       def answer_executable(yes)

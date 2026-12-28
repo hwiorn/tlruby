@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "digest"
+require_relative "hot_reload"
 
 module TLRuby
   # A DSL file evaluates to a plugin. No global registration survives a session.
@@ -32,19 +33,22 @@ module TLRuby
       @loaded = {} #: Hash[String, [String, String]]
       @failed = {} #: Hash[String, [String, String?]]
       @warned = {} #: Hash[String, String]
+      @reloader = HotReload.new(on_notify: ->(msg) { @choice.say("Warning: #{msg}") })
       # Plugins supplied by the caller have already registered their tools.
       # Only built-ins belong to the fixed table in CLI::Choice#tools.
       @existing = Config::TOOLS
     end
 
     def refresh
-      before = @loaded.dup
-      files = discover
-      (@failed.keys - files).each { |path| @failed.delete(path) }
-      (@loaded.keys - files).reverse_each { |path| retire(path) }
-      files.each { |path| update(path) }
-      offer
-      before != @loaded
+      @reloader.guard("file_plugins") do
+        before = @loaded.dup
+        files = discover
+        (@failed.keys - files).each { |path| @failed.delete(path) }
+        (@loaded.keys - files).reverse_each { |path| retire(path) }
+        files.each { |path| update(path) }
+        offer
+        before != @loaded
+      end
     end
 
     def offer

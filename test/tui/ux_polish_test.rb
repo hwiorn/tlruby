@@ -1092,4 +1092,52 @@ class UxPolishTest < Minitest::Test
     tray.record_partial("s2", TLRuby::Tools::Result.text(phrase * 4), at: 15.0)
     assert_equal "Doom-loop", tray.entries(at: 16.0).find { |e| e.id == "s2" }.status
   end
+
+  def test_hot_reload_reloads_changes_gates_syntax_and_breaks_loops
+    require "tmpdir"
+    require "tlruby/hot_reload"
+
+    Dir.mktmpdir do |dir|
+      file = File.join(dir, "sample.rb")
+      File.write(file, "VALUE = 1\n")
+      reloaded_sources = []
+      notices = []
+      reloader = TLRuby::HotReload.new(
+        roots: [dir],
+        min_interval: 0.0,
+        window_seconds: 10.0,
+        max_reloads: 3,
+        max_total_reloads: 10,
+        cooldown_seconds: 30.0,
+        on_notify: ->(msg) { notices << msg },
+        loader: ->(_path, src) { reloaded_sources << src }
+      )
+
+      # Baseline scan records initial digest without reloading.
+      assert_empty reloader.check!(now: 1.0, force: true).reloaded
+
+      # Syntax error is quarantined without invoking loader or crashing.
+      File.write(file, "def broken(\n")
+      bad = reloader.check!(now: 2.0, force: true)
+      assert_equal [file], bad.failed
+      assert_empty reloaded_sources
+      # Same broken digest is skipped on subsequent checks.
+      assert_empty reloader.check!(now: 3.0, force: true).failed
+
+      # Valid edits reload up to max_reloads (3), then 4th edit trips the circuit breaker.
+      3.times do |i|
+        File.write(file, "VALUE = #{i + 2}\n")
+        assert_equal [file], reloader.check!(now: 4.0 + i, force: true).reloaded
+      end
+      File.write(file, "VALUE = 99\n")
+      tripped = reloader.check!(now: 7.0, force: true)
+      assert_equal [file], tripped.quarantined
+      assert reloader.quarantined?(file)
+      assert notices.any? { |n| n.include?("quarantined") }
+
+      # After reset!, manual recovery works again.
+      reloader.reset!
+      refute reloader.quarantined?(file)
+    end
+  end
 end
