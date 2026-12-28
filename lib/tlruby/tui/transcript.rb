@@ -11,6 +11,7 @@ require_relative "../llm/message"
 require_relative "../key_mask"
 require_relative "../modes/print"
 require_relative "../skill_call"
+require_relative "../claude_markup"
 require_relative "diff_view"
 require_relative "markdown"
 require_relative "scrollback_places"
@@ -627,10 +628,17 @@ module TLRuby
 
         def render_document(source_lines, streaming:)
           if @kind == :user
-            return source_lines.map.with_index do |piece, idx|
+            cleaned_lines = ClaudeMarkup.strip(source_lines.join("\n")).split("\n", -1)
+            cleaned_lines = source_lines if cleaned_lines.empty? && source_lines.any? { |l| !l.strip.empty? }
+            return cleaned_lines.map.with_index do |piece, idx|
               line_kind = @processing ? (idx.zero? ? :user_active : :user_active_more) : :user
               Scrollback::Line.new(runs: [[piece, :user]], kind: line_kind)
             end
+          end
+
+          if @kind == :assistant
+            joined = ClaudeMarkup.strip(source_lines.join("\n"))
+            source_lines = joined.split("\n", -1) unless joined == source_lines.join("\n")
           end
 
           if %i[assistant thinking].include?(@kind)

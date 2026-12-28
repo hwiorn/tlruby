@@ -1257,4 +1257,36 @@ class UxPolishTest < Minitest::Test
     assert_includes expanded, "file1.rb"
     assert_includes expanded, "file2.rb"
   end
+
+  def test_claude_session_markup_is_stripped_and_summarized_outside_code_fences
+    require "tlruby/claude_markup"
+    raw = <<~TEXT
+      <system-reminder>
+      internal reminder that should not appear
+      </system-reminder>
+      <command-name>/review</command-name>
+      <command-args>HEAD~1</command-args>
+      <task-notification>
+      <task-id>bg-123</task-id>
+      <status>completed</status>
+      <summary>Build finished cleanly</summary>
+      <output-file>/tmp/out.log</output-file>
+      </task-notification>
+      <local-command-stdout>OK</local-command-stdout>
+      ```xml
+      <system-reminder>keep literal inside code fence</system-reminder>
+      ```
+    TEXT
+
+    cleaned = TLRuby::ClaudeMarkup.strip(raw)
+    refute_includes cleaned, "internal reminder"
+    refute_includes cleaned, "<task-notification>"
+    refute_includes cleaned, "bg-123"
+    refute_includes cleaned, "/tmp/out.log"
+    refute_includes cleaned, "<command-name>"
+    assert_includes cleaned, "/review HEAD~1"
+    assert_includes cleaned, "[task completed: Build finished cleanly]"
+    assert_includes cleaned, "OK"
+    assert_includes cleaned, "<system-reminder>keep literal inside code fence</system-reminder>"
+  end
 end
