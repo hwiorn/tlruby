@@ -932,4 +932,28 @@ class UxPolishTest < Minitest::Test
       assert_equal expected, runs, "input: #{input}"
     end
   end
+
+  def test_tool_lists_are_sorted_deterministically_for_prompt_caching
+    require "tlruby/llm/anthropic"
+    require "tlruby/llm/openai_responses"
+    require "tlruby/llm/openai_completions"
+    fake = Struct.new(:name, :description, :parameters)
+    unsorted = [fake.new("mcp__z__run", "z", {}), fake.new("read", "r", {}), fake.new("bash", "b", {}),
+                fake.new("mcp__a__ping", "a", {})]
+    expected_names = %w[bash mcp__a__ping mcp__z__run read]
+
+    anthropic_tools = TLRuby::LLM::Anthropic::Payload.send(:tools, unsorted)
+    assert_equal expected_names, anthropic_tools.map { |t| t[:name] }
+    assert_equal [nil, nil, nil, { type: "ephemeral" }],
+                 anthropic_tools.map { |t| t[:cache_control] }
+
+    responses = TLRuby::LLM::OpenAIResponses.allocate
+    assert_equal expected_names, responses.send(:tools, unsorted).map { |t| t[:name] }
+
+    completions = TLRuby::LLM::OpenAICompletions.allocate
+    assert_equal expected_names, completions.send(:tools, unsorted).map { |t| t[:function][:name] }
+
+    pipeline = TLRuby::Tools::Pipeline.new(Struct.new(:tools).new(unsorted))
+    assert_equal expected_names, pipeline.tools.map(&:name)
+  end
 end

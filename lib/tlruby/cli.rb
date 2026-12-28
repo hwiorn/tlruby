@@ -34,7 +34,7 @@ module TLRuby
           @names = names
         end
 
-        def tools = @context.tools.select { |tool| @names.include?(tool.name) }
+        def tools = @context.tools.select { |tool| @names.include?(tool.name) }.sort_by(&:name)
 
         def hooks(event) = @context.hooks(event)
       end

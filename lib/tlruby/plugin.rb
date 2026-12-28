@@ -43,7 +43,7 @@ module TLRuby
       end
 
       # Everything registered so far, by any plugin, for whoever runs tools.
-      def tools = @tools.values
+      def tools = @tools.values.sort_by(&:name)
 
       # A copy, so a hook may load or unload plugins.
       def hooks(event) = @registry.hooks.observers(event)

@@ -65,7 +65,7 @@ module TLRuby
       @services[name]
     end
 
-    def tools = @tools.values
+    def tools = @tools.values.sort_by(&:name)
 
     def plugins = @loaded.keys
 

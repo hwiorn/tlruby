@@ -304,7 +304,7 @@ module TLRuby
         end
       end
 
-      def tools = @registry.tools
+      def tools = @registry.tools.sort_by(&:name)
 
       def call(tool_call, signal: nil, &on_update)
         prepared = prepare(tool_call, signal: signal)

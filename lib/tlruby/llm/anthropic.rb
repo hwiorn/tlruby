@@ -438,9 +438,10 @@ module TLRuby
         end
 
         def self.tools(tools)
-          tools.map.with_index(1) do |tool, number|
+          ordered = tools.sort_by(&:name)
+          ordered.map.with_index(1) do |tool, number|
             { name: tool.name, description: tool.description, eager_input_streaming: true,
-              input_schema: tool.parameters, cache_control: number == tools.size ? CACHE : nil }.compact
+              input_schema: tool.parameters, cache_control: number == ordered.size ? CACHE : nil }.compact
           end
         end
 

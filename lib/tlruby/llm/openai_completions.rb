@@ -324,7 +324,7 @@ module TLRuby
       end
 
       def tools(tools)
-        tools.map do |tool|
+        tools.sort_by(&:name).map do |tool|
           { type: "function",
             function: { name: tool.name, description: tool.description, parameters: tool.parameters } }
         end

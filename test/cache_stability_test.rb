@@ -293,8 +293,8 @@ class CacheStabilityProtocolsTest < Minitest::Test
         out, err, = tlruby_in(api, url, home, "-p", "바꿔", "--session", session_files(home).fetch(0),
                               command: SEARCH_TOOLS)
 
-        assert_equal ["둘\n", "Prompt cache: the tool list changed (added grep, find, ls; removed read, bash, edit, " \
-                              "write, ask, timer, subagent, ptc, todo), so this request cannot reuse the cache.\n"], [out, err], api
+        assert_equal ["둘\n", "Prompt cache: the tool list changed (added find, grep, ls; removed ask, bash, edit, " \
+                              "ptc, read, subagent, timer, todo, write), so this request cannot reuse the cache.\n"], [out, err], api
       end
     end
   end
