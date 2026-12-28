@@ -803,4 +803,34 @@ class UxPolishTest < Minitest::Test
     narrow_idle = status.line(60, []).spans.map(&:content).join
     refute narrow_idle.start_with?(" ")
   end
+
+  def test_assistant_messages_never_fold_or_toggle_on_click_while_tools_and_thinking_do
+    effects = TLRuby::TUI::Effects.new(TLRuby::TUI::Motion.new({}))
+    transcript = TLRuby::TUI::Transcript.new(effects)
+
+    # Long assistant message (30 lines) must NEVER be foldable or folded, even when crowded.
+    assistant = transcript.said(:assistant)
+    long_text = (1..30).map { |i| "Assistant line #{i}" }.join("\n")
+    assistant.update(long_text)
+    transcript.finish_reply { long_text }
+
+    4.times do |i|
+      t = transcript.tool("bash", { "command" => "echo #{i}" })
+      t.finish(TLRuby::Tools::Result.text((1..12).map { |n| "out #{i}-#{n}" }.join("\n")), false)
+    end
+
+    assert transcript.crowded?
+    refute assistant.foldable?, "Assistant messages must not be foldable"
+    refute assistant.folded?, "Assistant messages must not auto-fold when crowded"
+    refute transcript.toggle_block(assistant.block), "Clicking/dragging an assistant message must not collapse it"
+    assert_includes assistant.lines.map { |l| l.runs.map(&:first).join }.join("\n"), "Assistant line 30"
+
+    # Thinking blocks remain foldable and toggleable.
+    thinking = transcript.said(:thinking)
+    thinking.update("step 1\nstep 2")
+    assert thinking.foldable?
+    assert thinking.folded?
+    assert transcript.toggle_block(thinking.block)
+    refute thinking.folded?
+  end
 end

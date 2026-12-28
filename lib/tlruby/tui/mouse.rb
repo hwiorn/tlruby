@@ -170,9 +170,7 @@ module TLRuby
         end
         text = @selection.release
         return Result.new(kind: :copy, value: text) if text
-        return Result.new(kind: :toggle, value: clicked_block) if clicked_block && clicked_at &&
-                                                                  clicked_at[1] == row &&
-                                                                  (clicked_at[0] - column).abs <= 1
+        return Result.new(kind: :toggle, value: clicked_block) if clicked_block && clicked_at == [column, row]
 
         nil
       end

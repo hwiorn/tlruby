@@ -422,21 +422,13 @@ module TLRuby
         end
 
         def foldable?
-          return true if @kind == :thinking
-          return false unless @kind == :assistant && !@text.empty?
-
-          cleaned(@text).split("\n", -1).size > AUTO_FOLD_LINES
+          @kind == :thinking
         end
 
         def folded?
-          if @kind == :thinking
-            return @override.nil? ? !@page.expanded? : !@override
-          end
-          return false unless @kind == :assistant && !@text.empty?
-          return !@override unless @override.nil?
+          return false unless @kind == :thinking
 
-          !@page.expanded? && !@page.open_entry?(self) && !@page.newest?(self) &&
-            @page.crowded? && cleaned(@text).split("\n", -1).size > AUTO_FOLD_LINES
+          @override.nil? ? !@page.expanded? : !@override
         end
 
         # Full or folded lines of this entry, used when toggling Ctrl+O,
@@ -447,15 +439,6 @@ module TLRuby
 
           raw = cleaned(@text)
           all = raw.split("\n", -1)
-          if @kind == :assistant && folded?
-            shown = render_document(all.first(PREVIEW_LINES), streaming: false)
-            hidden = all.size - PREVIEW_LINES
-            footer = Scrollback::Line.new(
-              runs: [["▸ … (#{hidden} more lines · click to expand)", :dim]], kind: :note
-            )
-            return [Scrollback::Line.new(kind: :blank), *shown, footer]
-          end
-
           made = render_document(all, streaming: false)
           [Scrollback::Line.new(kind: :blank), *made]
         end
@@ -1119,15 +1102,15 @@ module TLRuby
         true
       end
 
-      # Auto-folds older completed tools and long messages once the conversation
-      # grows crowded.
+      # Auto-folds older completed tools once the conversation grows crowded.
+      # Assistant messages are never auto-folded or click-collapsed.
       def compact_older_foldables
         return unless crowded?
 
         targets = {} #: Hash[Integer, Tool | Said]
         @foldable.each do |entry|
           next if entry.equal?(@newest) || @open.include?(entry)
-          next unless entry.is_a?(Tool) || (entry.is_a?(Said) && entry.kind == :assistant && entry.foldable?)
+          next unless entry.is_a?(Tool)
 
           targets[entry.block] = entry
         end
@@ -1196,7 +1179,6 @@ module TLRuby
         texts = @open.filter_map { |entry| entry if entry.is_a?(Said) }
         texts.each { |entry| close(entry) }
         answer = texts.find { |entry| entry.kind == :assistant && @view.lines_of(entry.block).positive? }
-        @foldable << answer if answer && !@foldable.include?(answer)
         compact_older_foldables
         return unless answer && source
 
