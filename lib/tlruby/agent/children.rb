@@ -248,6 +248,9 @@ module TLRuby
         []
       end
 
+      # @dynamic default_model
+      attr_accessor :default_model
+
       def initialize(budget:, root_dir:, allowed_models: nil, default_model: "anthropic/claude-sonnet-4-5",
                      max_result_bytes: 16_384)
         @budget = budget

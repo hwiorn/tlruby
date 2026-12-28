@@ -132,7 +132,7 @@ module TLRuby
           choice.say_stand_in(chosen, other) unless other == chosen
           chosen = other
         end
-        provider, = chosen
+        provider, model_id = chosen
         # A key command is run at the start only when a message may follow.
         needed = !@notices.nil? || !prompts.empty?
         spec = choice.spec(chosen)
@@ -153,11 +153,13 @@ module TLRuby
         responder = ->(question, options, many) { @app&.ask_model(question, options, many) } if @notices
         notice = ->(text) { choice.say(text) }
         policy = ->(made) { choice.policy(made, session: session, notice: notice, confirm: confirm) }
+        default_subagent_model = config.default_model || (model_id && !model_id.empty? ? "#{provider}/#{model_id}" : nil)
         kernel = CLI.boot(choice.environment(provider, connection), warnings: @err, tools: names,
                                                                      provider: provider, asker: asker,
                                                                      images: !spec || spec.images?,
                                                                      reporter: @reporter, policy: policy,
-                                                                     responder: responder)
+                                                                     responder: responder,
+                                                                     default_model: default_subagent_model)
         begin
           if kernel.plugins.include?("timer")
             tasks = kernel.service("tasks") #: Tasks
@@ -538,7 +540,7 @@ module TLRuby
     # kernel, whoever permits the model's calls. Loaded here, so `--version`
     # needs none of it.
     def self.boot(env, warnings:, tools: DEFAULT_TOOLS, provider: "anthropic", cwd: Dir.pwd, asker: nil,
-                  images: true, reporter: nil, policy: nil, responder: nil)
+                  images: true, reporter: nil, policy: nil, responder: nil, default_model: nil)
       require_relative "tools/pipeline"
       # In the order the tools are registered and offered.
       %w[read bash edit write grep find ls ask timer subagent ptc].each { |tool| require_relative "tools/#{tool}" }
@@ -553,7 +555,8 @@ module TLRuby
       kernel.load(ChosenTools.new(tools, asker: asker, reporter: reporter, policy: guard))
       outside = ->(command) { guard.outside(command) } if guard
       budget = Agent::Budget.new
-      children = Agent::Children.new(budget: budget, root_dir: cwd)
+      fallback_model = default_model && !default_model.empty? ? default_model : "anthropic/claude-sonnet-4-5"
+      children = Agent::Children.new(budget: budget, root_dir: cwd, default_model: fallback_model)
       child_runner = lambda do |ticket|
         require "async"
         llm = kernel.service("llm") #: Modes::Print::_Provided

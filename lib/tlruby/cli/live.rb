@@ -176,6 +176,9 @@ module TLRuby
         Fiber.blocking { take(model, spec, client, level_for(spec, connection), connection.key_source) }
         change
         @session.change_model(provider: model.provider, model: model.id, thinking: @thinking)
+        if !@config.default_model && @kernel.service?("children")
+          @kernel.service("children").default_model = "#{model.provider}/#{model.id}"
+        end
         tell_selected(before, source)
       end
 
