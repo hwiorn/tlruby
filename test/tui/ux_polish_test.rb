@@ -1288,5 +1288,21 @@ class UxPolishTest < Minitest::Test
     assert_includes cleaned, "[task completed: Build finished cleanly]"
     assert_includes cleaned, "OK"
     assert_includes cleaned, "<system-reminder>keep literal inside code fence</system-reminder>"
+
+    # Codex + AGY session markup cleanup.
+    cross_raw = <<~TEXT
+      <collaboration_mode>default</collaboration_mode>
+      <environment_context><timezone>Asia/Seoul</timezone></environment_context>
+      <codex_internal_context>hidden</codex_internal_context>
+      <USER_REQUEST>
+      실제 사용자 요청 내용
+      </USER_REQUEST>
+      <ADDITIONAL_METADATA>
+      timestamp: 2026-12-29
+      </ADDITIONAL_METADATA>
+      <SYSTEM_MESSAGE>background task finished</SYSTEM_MESSAGE>
+    TEXT
+    cross_cleaned = TLRuby::ClaudeMarkup.strip(cross_raw)
+    assert_equal "실제 사용자 요청 내용", cross_cleaned
   end
 end

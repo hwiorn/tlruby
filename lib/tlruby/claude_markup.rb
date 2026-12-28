@@ -1,9 +1,8 @@
 # frozen_string_literal: true
 
 module TLRuby
-  # Strips and simplifies Claude Code session XML markup tags that commonly leak
-  # into resumed or handed-off transcripts (e.g. <system-reminder>,
-  # <task-notification>, <command-name>, <local-command-stdout>, <ide_*>, etc.).
+  # Strips and simplifies Claude Code, Codex, and AGY session XML markup tags
+  # that commonly leak into resumed or handed-off transcripts.
   module ClaudeMarkup
     NOISE_BLOCK_RE = %r{
       <(?:
@@ -12,16 +11,44 @@ module TLRuby
         ide_opened_file |
         ide_selection |
         user-prompt-submit-hook |
-        command-message
+        command-message |
+        collaboration_mode |
+        hook_prompt |
+        command_sessions |
+        codex_internal_context |
+        skills_instructions |
+        environment_context |
+        user_instructions |
+        workspace_roots |
+        turn_aborted |
+        ADDITIONAL_METADATA |
+        SYSTEM_MESSAGE |
+        USER_SETTINGS_CHANGE |
+        CONTEXT_SUMMARY
       )(?:\s[^>]*)?>.*?</(?:
         system-reminder |
         local-command-caveat |
         ide_opened_file |
         ide_selection |
         user-prompt-submit-hook |
-        command-message
+        command-message |
+        collaboration_mode |
+        hook_prompt |
+        command_sessions |
+        codex_internal_context |
+        skills_instructions |
+        environment_context |
+        user_instructions |
+        workspace_roots |
+        turn_aborted |
+        ADDITIONAL_METADATA |
+        SYSTEM_MESSAGE |
+        USER_SETTINGS_CHANGE |
+        CONTEXT_SUMMARY
       )>
     }mix
+
+    UNWRAP_BLOCK_RE = %r{<USER_REQUEST(?:\s[^>]*)?>(.*?)</USER_REQUEST>}mi
 
     TASK_NOTIFICATION_RE = %r{<task-notification(?:\s[^>]*)?>(.*?)</task-notification>}mi
     COMMAND_NAME_RE = %r{<command-name(?:\s[^>]*)?>(.*?)</command-name>(?:\s*<command-args(?:\s[^>]*)?>(.*?)</command-args>)?}mi
@@ -46,7 +73,21 @@ module TLRuby
       local-command-caveat |
       ide_opened_file |
       ide_selection |
-      user-prompt-submit-hook
+      user-prompt-submit-hook |
+      collaboration_mode |
+      hook_prompt |
+      command_sessions |
+      codex_internal_context |
+      skills_instructions |
+      environment_context |
+      user_instructions |
+      workspace_roots |
+      turn_aborted |
+      USER_REQUEST |
+      ADDITIONAL_METADATA |
+      SYSTEM_MESSAGE |
+      USER_SETTINGS_CHANGE |
+      CONTEXT_SUMMARY
     )(?:\s[^>]*)?>}ix
 
     # Cleans Claude session markup from +text+, preserving content inside fenced
@@ -69,6 +110,7 @@ module TLRuby
       return text unless text.include?("<")
 
       out = text.gsub(NOISE_BLOCK_RE, "")
+      out = out.gsub(UNWRAP_BLOCK_RE) { Regexp.last_match(1).to_s.strip }
       out = out.gsub(TASK_NOTIFICATION_RE) do
         body = Regexp.last_match(1).to_s
         summary = extract_tag(body, "summary")
