@@ -1173,9 +1173,11 @@ module TLRuby
       # read stays where it is.
       def toggle_expanded
         @expanded = !@expanded
+        @tool_group_signature = nil
         @foldable.each { |entry| entry.clear_override if entry.respond_to?(:clear_override) }
         foldable = @foldable.to_h { |entry| [entry.block, entry] }
         @view.replace(foldable) { |block| foldable.fetch(block).lines }
+        sync_tool_groups unless @whole || @expanded
       end
 
       # Toggles one foldable block (tool result, thinking block, or long
@@ -1187,6 +1189,7 @@ module TLRuby
 
         entry.toggle_fold
         @view.replace({ block_index => entry }) { entry.lines }
+        sync_tool_groups unless @whole || @expanded
         true
       end
 
@@ -1297,13 +1300,13 @@ module TLRuby
       def shown(width, height, at: nil)
         @at = at
         @height = height
+        sync_tool_groups unless @whole || @expanded
         @view.resize(width, height)
         @shown = @view.shown
         if @primary && (@printed.positive? || @offset.positive?)
           @shown = @shown.drop_while { |row| row.line < @view.sealed }
         end
         animate(width, at) if at
-        @shown = collapse_tool_runs(@shown) unless @whole || @expanded
         @banner&.forget unless @shown.any? { |row| row.line.zero? }
         @shown
       end
@@ -1373,69 +1376,59 @@ module TLRuby
         true
       end
 
-      # Collapses runs of 3+ consecutive closed tool blocks into a single
-      # summary row plus the latest tool in the run (non-destructive; Ctrl+O
-      # expands everything immediately).
-      def collapse_tool_runs(rows)
-        return rows if rows.empty?
+      # Collapses runs of 3+ consecutive closed tool blocks directly in
+      # Scrollback::View so scroll offsets, heights, and mouse hit-testing
+      # always match the rendered rows without jumping or rolling up.
+      def sync_tool_groups
+        return if @whole || @expanded
 
-        line_to_tool = {} #: Hash[Integer, Tool]
+        tools_by_block = {} #: Hash[Integer, Tool]
         @foldable.each do |entry|
-          next unless entry.is_a?(Tool)
-
-          first = @view.line_of(entry.block, 0)
-          count = @view.lines_of(entry.block)
-          next unless first && count.positive?
-
-          first.upto(first + count - 1) { |line_idx| line_to_tool[line_idx] = entry }
+          tools_by_block[entry.block] = entry if entry.is_a?(Tool)
         end
-        return rows if line_to_tool.empty?
+        return if tools_by_block.empty?
 
-        out = [] #: Array[Scrollback::Shown]
-        i = 0
-        while i < rows.size
-          first_row = rows[i]
-          first_tool = line_to_tool[first_row.line]
-          unless first_tool && closed_collapsible_tool?(first_tool)
-            out << first_row
-            i += 1
+        signature = [] #: Array[Array[Integer]]
+        replacements = {} #: Hash[Integer, Array[Scrollback::Line]]
+        block = 0
+        total = @kinds.size
+        while block < total
+          tool = tools_by_block[block]
+          unless @kinds[block] == :tool && tool && closed_collapsible_tool?(tool)
+            block += 1
             next
           end
 
-          run_tools = [first_tool]
-          run_tool_blocks = { first_tool.block => true }
-          run_start = i
-          j = i
-          while j < rows.size
-            row = rows[j]
-            tool = line_to_tool[row.line]
-            break unless tool && closed_collapsible_tool?(tool)
+          run = [tool]
+          cursor = block + 1
+          while cursor < total
+            next_tool = tools_by_block[cursor]
+            break unless @kinds[cursor] == :tool && next_tool && closed_collapsible_tool?(next_tool)
 
-            unless run_tool_blocks[tool.block]
-              run_tools << tool
-              run_tool_blocks[tool.block] = true
-            end
-            j += 1
+            run << next_tool
+            cursor += 1
           end
 
-          if run_tools.size >= TOOL_RUN_COLLAPSE
-            hidden = run_tools[0...-1]
-            last_block = run_tools.last.block
+          if run.size >= TOOL_RUN_COLLAPSE
+            hidden = run[0...-1]
             counts = Hash.new(0)
             hidden.each { |t| counts[t.name] += 1 }
             tally = counts.map { |name, n| n > 1 ? "#{name} ×#{n}" : name }.join(", ")
             summary_text = "#{hidden.size} tools called (#{tally})"
-            out << first_row.with(runs: [[" ", :text], ["▸", :dim], [summary_text, :dim]])
-            (run_start...j).each do |k|
-              row = rows[k]
-              out << row if line_to_tool[row.line]&.block == last_block
-            end
-          else
-            out.concat(rows[run_start...j])
+            signature << run.map(&:block)
+            replacements[hidden.first.block] = [
+              Scrollback::Line.new(runs: [["▸", :dim], [summary_text, :dim]], kind: :text)
+            ]
+            hidden[1..].each { |t| replacements[t.block] = [] }
+            replacements[run.last.block] = run.last.lines
           end
-          i = j
+          block = cursor
         end
-        out
+
+        return if signature == @tool_group_signature
+
+        @tool_group_signature = signature
+        @view.replace(replacements) { |idx| replacements.fetch(idx) } unless replacements.empty?
       end
 
       def closed_collapsible_tool?(tool)
