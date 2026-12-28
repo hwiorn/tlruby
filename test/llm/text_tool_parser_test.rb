@@ -327,4 +327,45 @@ class TextToolParserTest < Minitest::Test
     assert_equal "read", tools3[0][:name]
     assert_equal({ "path" => "/x.rb" }, JSON.parse(tools3[0][:json]))
   end
+
+  def test_parses_tool_command_and_tool_use_blocks_from_real_sessions
+    # Exact pattern observed in DeepSeek session log: <tool_command>\ntrue\n</tool_command>
+    stream = "Checking...\n<tool_command>\ntrue\n</tool_command>\n<tool_output>ok</tool_output>"
+    texts, tools, count = parse_stream(stream, slice_size: 4)
+    assert_equal 1, count
+    assert_equal "Checking...", texts.strip
+    refute_includes texts, "tool_command"
+    refute_includes texts, "tool_output"
+    assert_equal "bash", tools[0][:name]
+    assert_equal({ "command" => "true" }, JSON.parse(tools[0][:json]))
+
+    # Multi-line shell command with quotes/parens/flags inside <tool_command>
+    sh = "<tool_command>\npython3 -c 'print(1)' | grep -E '1'\n</tool_command>"
+    texts_sh, tools_sh, count_sh = parse_stream(sh, slice_size: 5)
+    assert_equal 1, count_sh
+    assert_equal "", texts_sh
+    assert_equal "bash", tools_sh[0][:name]
+    assert_equal({ "command" => "python3 -c 'print(1)' | grep -E '1'" }, JSON.parse(tools_sh[0][:json]))
+
+    # JSON tool call inside <tool_command> or <tool_use>
+    json_cmd = '<tool_command>{"name":"read","arguments":{"path":"a.rb"}}</tool_command>'
+    _, tools_j, count_j = parse_stream(json_cmd, slice_size: 6)
+    assert_equal 1, count_j
+    assert_equal "read", tools_j[0][:name]
+    assert_equal({ "path" => "a.rb" }, JSON.parse(tools_j[0][:json]))
+
+    xml_use = '<tool_use>{"name":"bash","input":{"command":"pwd"}}</tool_use>'
+    _, tools_u, count_u = parse_stream(xml_use, slice_size: 5)
+    assert_equal 1, count_u
+    assert_equal "bash", tools_u[0][:name]
+    assert_equal({ "command" => "pwd" }, JSON.parse(tools_u[0][:json]))
+
+    # Bracketed [tool_use Bash {"command":"..."}] imitated from compacted logs
+    bracket = 'Run it.[tool_use Bash {"command":"echo [ok]"}]'
+    texts_b, tools_b, count_b = parse_stream(bracket, slice_size: 4)
+    assert_equal 1, count_b
+    assert_equal "Run it.", texts_b
+    assert_equal "bash", tools_b[0][:name]
+    assert_equal({ "command" => "echo [ok]" }, JSON.parse(tools_b[0][:json]))
+  end
 end

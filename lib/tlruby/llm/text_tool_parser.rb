@@ -17,6 +17,8 @@ module TLRuby
         <message>
         <tool>
         <tool_call>
+        <tool_command>
+        <tool_use>
         <｜DSML｜
         <|DSML|
         </｜DSML｜
@@ -46,6 +48,7 @@ module TLRuby
         <|think|>
         [THINK]
         [TOOL_CALLS]
+        \[tool_use
         ```tool_code
         call:
       ].freeze
@@ -79,8 +82,12 @@ module TLRuby
         <result>
         <error>
         <tool_response>
+        <tool_output>
         </tool>
         </tool_call>
+        </tool_command>
+        </tool_use>
+        </tool_output>
         </seed:tool_call>
         </message>
         </function_calls>
@@ -95,6 +102,9 @@ module TLRuby
       SELF_CLOSING_NOISE = (%w[
         </tool>
         </tool_call>
+        </tool_command>
+        </tool_use>
+        </tool_output>
         </seed:tool_call>
         </message>
         </function_calls>
@@ -227,6 +237,8 @@ module TLRuby
           start_suppress("</error>")
         when "<tool_response>"
           start_suppress("</tool_response>")
+        when "<tool_output>"
+          start_suppress("</tool_output>")
         when *SELF_CLOSING_NOISE
           @state = :text
         when "<｜tool▁calls▁begin｜>", "<|tool_calls_section_begin|>"
@@ -277,6 +289,10 @@ module TLRuby
           start_tool_block("</tool>")
         when "<tool_call>"
           start_tool_block("</tool_call>")
+        when "<tool_command>"
+          start_tool_block("</tool_command>", default_tool: "bash")
+        when "<tool_use>"
+          start_tool_block("</tool_use>")
         when "<｜tool▁call▁begin｜>"
           start_tool_block("<｜tool▁call▁end｜>")
         when "<|tool_call_begin|>"
@@ -306,6 +322,15 @@ module TLRuby
           start_tool_block("</function>")
         when "[TOOL_CALLS]"
           start_tool_block("<|eos|>", alt_ends: ["[TOOL_CALLS]", "</s>", "\n\n"], keep_end: ["[TOOL_CALLS]"])
+        when "[tool_use"
+          if @buf.match?(/\A\s+[a-zA-Z0-9_.-]+\s+\{/)
+            start_tool_block("}]", alt_ends: ["\n\n"], include_end: true)
+          elsif @buf.match?(/\A(?:\s+[a-zA-Z0-9_.-]*\s*)?\z/)
+            @buf = +"[tool_use#{@buf}"
+            return :wait
+          else
+            emit_text("[tool_use")
+          end
         when "```tool_code"
           start_tool_block("```")
         end
@@ -441,7 +466,8 @@ module TLRuby
         @buf = +@buf.byteslice(-keep, keep).to_s.scrub("") if keep.positive? && @buf.bytesize > keep
       end
 
-      def start_tool_block(end_tag, alt_ends: [], include_end: false, multi: false, keep_end: [], end_re: nil)
+      def start_tool_block(end_tag, alt_ends: [], include_end: false, multi: false, keep_end: [], end_re: nil,
+                           default_tool: nil)
         @state = :tool
         @tool_end = end_tag
         @tool_end_re = end_re
@@ -449,6 +475,7 @@ module TLRuby
         @tool_include_end = include_end
         @tool_keep_end = keep_end
         @tool_multi = multi
+        @tool_default = default_tool
         @tool_started = false
         @tool_id = "call_#{SecureRandom.hex(12)}"
         @tool_name = nil
@@ -459,7 +486,7 @@ module TLRuby
         end_re = @tool_end_re
         return unless end_tag || end_re
 
-        try_start_tool_early unless @tool_multi
+        try_start_tool_early unless @tool_multi || @tool_default
         hit_idx = nil #: Integer?
         hit_len = nil #: Integer?
         hit_tag = nil #: String?
@@ -479,7 +506,13 @@ module TLRuby
         end
         return unless hit_idx && hit_len && hit_tag
 
-        take = @tool_include_end && hit_tag == "}" ? hit_idx + hit_len : hit_idx
+        take = if @tool_include_end && hit_tag == "}"
+                 hit_idx + hit_len
+               elsif @tool_include_end && hit_tag == "}]"
+                 hit_idx + 1
+               else
+                 hit_idx
+               end
         body = @buf.byteslice(0, take).to_s
         rest_from = @tool_keep_end&.include?(hit_tag) ? hit_idx : hit_idx + hit_len
         @buf = +@buf.byteslice(rest_from..).to_s
@@ -584,7 +617,11 @@ module TLRuby
           end
         end
 
-        name, args = parse_tool_body(body)
+        if @tool_default == "bash"
+          name, args = parse_tool_command_body(stripped)
+        else
+          name, args = parse_tool_body(body)
+        end
         name ||= @tool_name
         return unless name && !name.empty?
 
@@ -601,6 +638,7 @@ module TLRuby
       ensure
         @tool_started = false
         @tool_multi = false
+        @tool_default = nil
         @tool_id = nil
         @tool_name = nil
         @tool_end = nil
@@ -678,6 +716,38 @@ module TLRuby
         @tool_calls_count += 1
       end
 
+      TOOL_ALIASES = {
+        "Bash" => "bash",
+        "Read" => "read",
+        "Write" => "write",
+        "Edit" => "edit",
+        "Grep" => "grep",
+        "Glob" => "find"
+      }.freeze
+
+      def parse_tool_command_body(stripped)
+        return [nil, {}] if stripped.empty?
+
+        if stripped.start_with?("{")
+          parsed = parse_json_object(stripped)
+          if parsed && (parsed["name"] || parsed.dig("function", "name"))
+            n = (parsed["name"] || parsed.dig("function", "name")).to_s
+            a = parsed["arguments"] || parsed["parameters"] || parsed["input"] ||
+                parsed.dig("function", "arguments") || {}
+            a = parse_json_args(a) if a.is_a?(String)
+            return [normalize_tool_alias(n), a.is_a?(Hash) ? a : {}]
+          end
+        elsif stripped.match?(%r{\A<name>\s*[^<\s]+\s*</name>}m)
+          n, a = parse_tool_body(stripped)
+          return [normalize_tool_alias(n), a] if n && !n.empty?
+        end
+        ["bash", { "command" => stripped }]
+      end
+
+      def normalize_tool_alias(name)
+        TOOL_ALIASES.fetch(name.to_s, name.to_s)
+      end
+
       def parse_tool_body(body)
         stripped = body.strip
 
@@ -703,6 +773,11 @@ module TLRuby
         # 0d. Mistral / Devstral v11+: name[ARGS]{...}
         if (m = stripped.match(/\A([a-zA-Z0-9_.-]+)\[ARGS\]\s*(.*)\z/m))
           return [m[1], parse_json_args(m[2].to_s)]
+        end
+
+        # 0e. Bracketed tool_use: Name {...} (e.g. [tool_use Bash {"command":"..."}])
+        if (m = stripped.match(/\A([a-zA-Z0-9_.-]+)\s+(\{.*\})\z/m))
+          return [normalize_tool_alias(m[1].to_s), parse_json_args(m[2].to_s)]
         end
 
         # 1. DeepSeek marker format: function<｜tool▁sep｜>name\n```json\n{...}\n```
