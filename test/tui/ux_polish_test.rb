@@ -1206,4 +1206,27 @@ class UxPolishTest < Minitest::Test
     wide_text = wide_rows.map { |row| row.map(&:first).join }.join("\n")
     assert_includes wide_text, "resize test with wide content across cells"
   end
+
+  def test_copying_rendered_tables_and_code_fences_converts_to_markdown
+    rendered_table = [
+      "┌───────┬────────┐",
+      "│ name  │ value  │",
+      "├───────┼────────┤",
+      "│ alpha │ 123    │",
+      "└───────┴────────┘"
+    ].join("\n")
+    expected_table = "| name | value |\n| --- | --- |\n| alpha | 123 |"
+    assert_equal expected_table, TLRuby::TUI::Markdown.to_markdown(rendered_table)
+
+    rendered_code = [
+      "╭─ ruby ────────────────",
+      "│ puts \"hi\"",
+      "╰───────────────────────"
+    ].join("\n")
+    expected_code = "```ruby\nputs \"hi\"\n```"
+    assert_equal expected_code, TLRuby::TUI::Markdown.to_markdown(rendered_code)
+
+    plain = "plain text without box drawing"
+    assert_equal plain, TLRuby::TUI::Markdown.to_markdown(plain)
+  end
 end

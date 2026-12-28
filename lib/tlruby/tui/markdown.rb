@@ -196,6 +196,44 @@ module TLRuby
         end
       end
 
+      # Converts copied screen-rendered box tables and code fences back into
+      # clean Markdown format. Leaves plain text and already-Markdown text as-is.
+      def self.to_markdown(text)
+        return text if text.nil? || text.empty?
+        return text unless text.match?(/[┌├└╭╰│]/)
+
+        lines = text.split("\n", -1)
+        out = [] #: Array[String]
+        in_fence = false
+        lines.each do |raw|
+          trimmed = raw.strip
+          if !in_fence && (m = trimmed.match(/\A╭─\s*([A-Za-z0-9_+.#-]*)\s*─*\z/))
+            lang = m[1].to_s
+            lang = "" if lang == "code"
+            out << "```#{lang}"
+            in_fence = true
+          elsif in_fence && trimmed.match?(/\A╰─+\z/)
+            out << "```"
+            in_fence = false
+          elsif in_fence && raw.match?(/\A\s*│ ?/)
+            out << raw.sub(/\A\s*│ ?/, "")
+          elsif !in_fence && trimmed.match?(/\A┌[─┬]+┐\z/)
+            next
+          elsif !in_fence && trimmed.match?(/\A└[─┴]+┘\z/)
+            next
+          elsif !in_fence && trimmed.match?(/\A├[─┼]+┤\z/)
+            cols = trimmed.count("┼") + 1
+            out << "| #{Array.new(cols, "---").join(" | ")} |"
+          elsif !in_fence && trimmed.start_with?("│") && trimmed.end_with?("│") && trimmed.length >= 2
+            cells = trimmed[1...-1].to_s.split("│", -1).map(&:strip)
+            out << "| #{cells.join(" | ")} |"
+          else
+            out << raw
+          end
+        end
+        out.join("\n")
+      end
+
       def self.display_width(text)
         return Cells.of(text) if defined?(Cells)
         return text.length if text.ascii_only?

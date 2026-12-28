@@ -367,10 +367,11 @@ module TLRuby
       # matters, so one that still runs is ended. How it went is said on the
       # button of +press+; without one, +said+ tells of success.
       def copy(text, press = nil, said = COPIED)
+        payload = Markdown.to_markdown(text)
         @copying&.abort!
         cancel = @copying = Agent::Cancel.new
         @copier = Thread.new do
-          written = @clipboard.write(text, signal: cancel)
+          written = @clipboard.write(payload, signal: cancel)
           if written
             @copied << [written, press, said]
             @wake << true
