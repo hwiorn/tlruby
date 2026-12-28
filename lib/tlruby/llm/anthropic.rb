@@ -99,8 +99,10 @@ module TLRuby
           @blocks = {}
           @active_text = nil
           @parsed_tool = nil
+          @parsed_thinking = nil
           @text_parser = TextToolParser.new(
             on_text: ->(piece) { emit_parsed_text(piece) },
+            on_thinking: ->(piece) { emit_parsed_thinking(piece) },
             on_tool_start: ->(id, name) { start_parsed_tool(id, name) },
             on_tool_delta: ->(json) { delta_parsed_tool(json) },
             on_tool_end: -> { end_parsed_tool }
@@ -115,6 +117,7 @@ module TLRuby
           end
           @decoder.finish.each { |sse| dispatch(sse) }
           @text_parser.finish
+          end_parsed_thinking
           if @text_parser.tool_calls_count.positive? && %w[stop length].include?(@message.stop_reason)
             @message.stop_reason = "toolUse"
           end
@@ -212,6 +215,7 @@ module TLRuby
           case block
           when Text
             @text_parser.finish
+            end_parsed_thinking
             @active_text = nil
             emit("text_end", content_index: position, content: block.text)
           when Thinking then emit("thinking_end", content_index: position, content: block.thinking)
@@ -222,13 +226,36 @@ module TLRuby
         end
 
         def emit_parsed_text(piece)
+          end_parsed_thinking
           position, block = @active_text
           return unless block
 
           append(position, block, "text_delta", piece)
         end
 
+        def emit_parsed_thinking(piece)
+          entry = @parsed_thinking
+          unless entry
+            block = Thinking.new("")
+            @message.content << block
+            position = @message.content.size - 1
+            entry = [position, block]
+            @parsed_thinking = entry
+            emit("thinking_start", content_index: position)
+          end
+          append(entry[0], entry[1], "thinking_delta", piece)
+        end
+
+        def end_parsed_thinking
+          position, block = @parsed_thinking
+          return unless block
+
+          @parsed_thinking = nil
+          emit("thinking_end", content_index: position, content: block.thinking)
+        end
+
         def start_parsed_tool(id, name)
+          end_parsed_thinking
           call = ToolCall.new(id: id.to_s, name: name)
           @message.content << call
           position = @message.content.size - 1

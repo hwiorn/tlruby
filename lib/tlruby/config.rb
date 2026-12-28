@@ -604,7 +604,7 @@ module TLRuby
       @retry = retry_settings(lowered(section(mine, "retry"), section(theirs, "retry"), DEFAULT_RETRY))
       @limits = tightened(section(mine, "limits"), section(theirs, "limits"))
       @motion = theirs["motion"] || mine["motion"] || DEFAULT_MOTION
-      @mouse = theirs.fetch("mouse") { mine.fetch("mouse", !herdr?) }
+      @mouse = theirs.fetch("mouse") { mine.fetch("mouse", true) }
       @join_pasted_lines = theirs.fetch("joinPastedLines") { mine.fetch("joinPastedLines", true) }
       # The user's alone: what reads on their terminal is theirs to say.
       @theme = mine.fetch("theme", ThemeName::DEFAULT)

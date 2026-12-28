@@ -13,20 +13,20 @@ require "tlruby/tui/motion"
 require "tlruby/tui/terminal_progress"
 
 class HerdrCopyTest < Minitest::Test
-  def test_config_disables_mouse_capture_by_default_in_herdr_unless_explicit
+  def test_config_enables_mouse_by_default_in_herdr_and_honors_explicit_false
     Dir.mktmpdir do |dir|
       plain = TLRuby::Config.load(home: dir, cwd: dir, env: {}, folder: dir)
       assert_equal true, plain.mouse
 
       in_herdr = TLRuby::Config.load(home: dir, cwd: dir, env: { "HERDR_ENV" => "1" }, folder: dir)
-      assert_equal false, in_herdr.mouse
+      assert_equal true, in_herdr.mouse
 
       by_term = TLRuby::Config.load(home: dir, cwd: dir, env: { "TERM_PROGRAM" => "herdr" }, folder: dir)
-      assert_equal false, by_term.mouse
+      assert_equal true, by_term.mouse
 
-      File.write(File.join(dir, "settings.json"), '{"mouse": true}')
-      explicit = TLRuby::Config.load(home: dir, cwd: dir, env: { "HERDR_ENV" => "1" }, folder: dir)
-      assert_equal true, explicit.mouse
+      File.write(File.join(dir, "settings.json"), '{"mouse": false}')
+      explicit_off = TLRuby::Config.load(home: dir, cwd: dir, env: { "HERDR_ENV" => "1" }, folder: dir)
+      assert_equal false, explicit_off.mouse
     end
   end
 

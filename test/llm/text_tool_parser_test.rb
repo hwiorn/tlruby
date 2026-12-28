@@ -368,4 +368,28 @@ class TextToolParserTest < Minitest::Test
     assert_equal "bash", tools_b[0][:name]
     assert_equal({ "command" => "echo [ok]" }, JSON.parse(tools_b[0][:json]))
   end
+
+  def test_openai_responses_reply_flushes_tool_command_and_inline_thinking
+    require "tlruby/llm/openai_responses"
+    msg = TLRuby::LLM::AssistantMessage.new(provider: "openai", model: "deepseek-v4-1-flash-1017", api: "openai-responses")
+    events = []
+    reply = TLRuby::LLM::OpenAIResponses::Reply.new(msg) { |e| events << e }
+
+    # Stream arrives with <think> and <tool_command>, and response.completed arrives without output_item.done
+    reply.event({ "type" => "response.output_item.added", "output_index" => 0, "item" => { "type" => "message", "id" => "m1" } })
+    "<think>checking</think>Running.\n<tool_command>\ntrue\n</tool_command>".chars.each_slice(5) do |chunk|
+      reply.event({ "type" => "response.output_text.delta", "output_index" => 0, "delta" => chunk.join })
+    end
+    reply.event({ "type" => "response.completed", "response" => { "id" => "r1", "status" => "completed" } })
+    reply.finish
+
+    assert_equal "toolUse", msg.stop_reason
+    thinking = msg.content.find { |b| b.is_a?(TLRuby::LLM::Thinking) }
+    tool = msg.content.find { |b| b.is_a?(TLRuby::LLM::ToolCall) }
+    refute_nil thinking
+    assert_equal "checking", thinking.thinking
+    refute_nil tool
+    assert_equal "bash", tool.name
+    assert_equal({ "command" => "true" }, tool.arguments)
+  end
 end

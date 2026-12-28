@@ -178,8 +178,11 @@ module TLRuby
           @calls = []
           @active_text = nil
           @parsed_tool = nil
+          @parsed_thinking = nil
+          @item_tools_before = 0
           @text_parser = TextToolParser.new(
             on_text: ->(piece) { emit_parsed_text(piece) },
+            on_thinking: ->(piece) { emit_parsed_thinking(piece) },
             on_tool_start: ->(id, name) { start_parsed_tool(id, name) },
             on_tool_delta: ->(json) { delta_parsed_tool(json) },
             on_tool_end: -> { end_parsed_tool }
@@ -197,7 +200,8 @@ module TLRuby
           when "response.reasoning_summary_part.done" then append(index, Thinking, "\n\n")
           when "response.output_text.delta", "response.refusal.delta"
             item = @items[index]
-            @active_text = item if item.is_a?(Text)
+            item = open(index, Text.new(""), "text_start") unless item.is_a?(Text)
+            @active_text = item
             @text_parser.push(event["delta"].to_s)
           when "response.function_call_arguments.delta" then append(index, ToolCall, event["delta"])
           when "response.function_call_arguments.done" then arguments(index, event["arguments"])
@@ -223,7 +227,9 @@ module TLRuby
         def add(index, item)
           case item["type"]
           when "reasoning" then open(index, Thinking.new(""), "thinking_start")
-          when "message" then open(index, Text.new(""), "text_start")
+          when "message"
+            @item_tools_before = @text_parser.tool_calls_count
+            open(index, Text.new(""), "text_start")
           when "function_call"
             call = ToolCall.new(id: "#{item["call_id"]}|#{item["id"]}", name: item["name"].to_s)
             arguments = item["arguments"].to_s
@@ -286,12 +292,14 @@ module TLRuby
 
         def written(block, item)
           @text_parser.finish
+          end_parsed_thinking
           @active_text = nil
-          if block.text.empty? && @text_parser.tool_calls_count.zero?
+          if block.text.empty? && (@text_parser.tool_calls_count - @item_tools_before).zero?
             raw = item["content"].map { |part| part[part["type"] == "output_text" ? "text" : "refusal"] }.join
             @active_text = block
             @text_parser.push(raw)
             @text_parser.finish
+            end_parsed_thinking
             @active_text = nil
           end
           block.signature = JSON.generate({ v: 1, id: item["id"], phase: item["phase"] }.compact)
@@ -299,12 +307,32 @@ module TLRuby
         end
 
         def emit_parsed_text(piece)
+          end_parsed_thinking
           block = @active_text or return
           block.append(piece)
           emit("text_delta", block, delta: piece)
         end
 
+        def emit_parsed_thinking(piece)
+          block = @parsed_thinking
+          unless block
+            block = Thinking.new("")
+            @message.content << block
+            @parsed_thinking = block
+            emit("thinking_start", block)
+          end
+          block.append(piece)
+          emit("thinking_delta", block, delta: piece)
+        end
+
+        def end_parsed_thinking
+          block = @parsed_thinking or return
+          @parsed_thinking = nil
+          emit("thinking_end", block, content: block.thinking)
+        end
+
         def start_parsed_tool(id, name)
+          end_parsed_thinking
           call = ToolCall.new(id: id.to_s, name: name)
           @message.content << call
           @parsed_tool = call
@@ -333,6 +361,8 @@ module TLRuby
         end
 
         def ended(response)
+          @text_parser.finish
+          end_parsed_thinking
           @ended = true
           @message.response_id = response["id"] if response["id"]
           response["output"]&.each { |item| encrypted(item) }

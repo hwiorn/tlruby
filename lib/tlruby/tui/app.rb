@@ -774,8 +774,10 @@ module TLRuby
               step = event[:modifiers]&.include?(:alt) ? 5 : 2
               delta = action == :scroll_up ? -step : step
               changed(typed: true) if @editor.scroll_view(delta)
+              return
+            elsif action == :drag
+              return
             end
-            return
           elsif row && @box_top && row < @box_top && @subagents.viewing? && (action == :scroll_up || action == :scroll_down)
             step = event[:modifiers]&.include?(:alt) ? 10 : 3
             @subagents.scroll_session(action == :scroll_up ? step : -step)
@@ -1759,6 +1761,7 @@ module TLRuby
         @subagent_top = subagent_rows.empty? ? nil : under
         @subagent_bottom = subagent_rows.empty? ? nil : foot_top
         subagent_rows.each_with_index { |row, y| frame.render_widget(row, Ratatui::Rect.new(0, under + y, width, 1)) }
+        @box_top = nil
         @box_bottom = under
         bottom = box(frame, width, under)
         @box_top ||= bottom
