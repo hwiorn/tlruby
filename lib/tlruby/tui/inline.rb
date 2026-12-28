@@ -171,7 +171,7 @@ module TLRuby
         output = +blank
         rows.each do |runs|
           runs.each do |text, style|
-            output << pen(Cells.style(style)) << text.gsub(/[\x00-\x1f\u007f-\u009f]/, "")
+            output << pen(Cells.style(style)) << Cells.terminal_text(text).gsub(/[\x00-\x1f\u007f-\u009f]/, "")
           end
           output << RESET << "\r\n"
           if output.bytesize >= 32_768

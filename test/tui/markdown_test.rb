@@ -49,8 +49,17 @@ class MarkdownFenceTest < Minitest::Test
     indented, _ = markdown.line("    두  칸  들여쓰기")
     assert_equal "    두 칸 들여쓰기", indented.map(&:first).join
 
-    markdown.line("```ruby")
+    open_runs, _ = markdown.line("```ruby")
+    open_text = open_runs.map(&:first).join
+    refute_includes open_text, "```"
+    assert_includes open_text, "╭─ ruby"
+
     code_runs, _ = markdown.line("a  =  1")
-    assert_equal "  a  =  1", code_runs.map(&:first).join
+    assert_equal "│ a  =  1", code_runs.map(&:first).join
+
+    close_runs, _ = markdown.line("```")
+    close_text = close_runs.map(&:first).join
+    refute_includes close_text, "```"
+    assert_includes close_text, "╰"
   end
 end

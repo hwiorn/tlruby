@@ -130,7 +130,9 @@ module TLRuby
         queued_badge: [[0xFA, 0xDF, 0xB8], [0x46, 0x2D, 0x12]],
         queued_next: [[0xE8, 0xD4, 0xDC], [0x36, 0x24, 0x2C]],
         shell_box: [[0xFC, 0xE6, 0xEC], [0x56, 0x12, 0x26]],
-        private_shell_box: [[0xEC, 0xD4, 0xDC], [0x42, 0x12, 0x22]]
+        private_shell_box: [[0xEC, 0xD4, 0xDC], [0x42, 0x12, 0x22]],
+        shell_sigil: [[0xFF, 0xE6, 0x9A], [0x8B, 0x1E, 0x3F]],
+        private_shell_sigil: [[0xF8, 0xD8, 0xE4], [0x6E, 0x1A, 0x38]]
       }.freeze
       PILLS = {
         dark: DARK_PILLS,
@@ -143,10 +145,12 @@ module TLRuby
           queued_badge: [[0x5C, 0x34, 0x00], [0xFA, 0xE8, 0xC8]],
           queued_next: [[0x4A, 0x2A, 0x36], [0xEE, 0xDF, 0xE5]],
           shell_box: [[0x3E, 0x04, 0x14], [0xF5, 0xD6, 0xDF]],
-          private_shell_box: [[0x3E, 0x04, 0x14], [0xF0, 0xDC, 0xE2]]
+          private_shell_box: [[0x3E, 0x04, 0x14], [0xF0, 0xDC, 0xE2]],
+          shell_sigil: [[0xFF, 0xF8, 0xFA], [0x9E, 0x1B, 0x42]],
+          private_shell_sigil: [[0xFF, 0xF5, 0xF8], [0x74, 0x20, 0x40]]
         }
       }.freeze #: Hash[Symbol?, Hash[Symbol, [Array[Integer], Array[Integer]]]]
-      BOLD_PILLS = %i[current hint queued_badge].freeze
+      BOLD_PILLS = %i[current hint queued_badge shell_sigil private_shell_sigil].freeze
       # Ruby wine shades for the ↓ Bottom pill, deepening with scroll height.
       DARK_BOTTOM_WINE = [
         [[0xF8, 0xB8, 0xC0], [0x38, 0x0E, 0x1A]],
@@ -232,6 +236,7 @@ module TLRuby
             current: bold.add_modifier(:reversed), hint: bold.add_modifier(:reversed),
             queued_badge: bold.add_modifier(:reversed), queued_next: plain.add_modifier(:reversed),
             shell_box: plain, private_shell_box: plain,
+            shell_sigil: bold, private_shell_sigil: bold,
             button: dim, copied: plain.fg(:green), bar: plain.add_modifier(:reversed) }
         end
 

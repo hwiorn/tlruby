@@ -25,6 +25,7 @@ module TLRuby
       def initialize
         # The marks that opened the code block that is open.
         @fence = nil #: String?
+        @fence_lang = nil #: String?
         # In a block marked as a diff, the role of the last line and what its
         # hunk has still to show. Replaced, never changed, as a copy shares it.
         @diff = nil #: [Symbol?, DiffView::left?]?
@@ -39,11 +40,11 @@ module TLRuby
         if fence?(source)
           reset_table
           @diff = ([nil, nil] if @fence && source.match?(DIFF))
-          return [[[source, :dim]], 0]
+          return [fence_border_runs, 0]
         elsif @diff
           return [[["  #{source}", diff_role(source, continued)]], 2]
         elsif @fence
-          return [[["  ", :code], *code_runs(source)], 2]
+          return [[["│ ", :code], *code_runs(source)], 2]
         end
 
         if source.match?(TABLE_SEP)
@@ -109,8 +110,28 @@ module TLRuby
         open = @fence
         return false if open && !(marks.start_with?(open) && found[2].to_s.strip.empty?)
 
-        @fence = (marks unless open)
+        if open
+          @fence = nil
+          @fence_lang = nil
+        else
+          @fence = marks
+          lang = found[2].to_s.strip.split(/\s+/).first.to_s
+          @fence_lang = lang.empty? ? nil : lang
+        end
         true
+      end
+
+      def fence_border_runs
+        if @fence
+          if @fence_lang
+            tail = "─" * [24 - @fence_lang.length, 4].max
+            [["╭─ ", :dim], [@fence_lang, :accent], [" #{tail}", :dim]]
+          else
+            [["╭────────────────────────────", :dim]]
+          end
+        else
+          [["╰────────────────────────────", :dim]]
+        end
       end
 
       def diff_role(source, continued)

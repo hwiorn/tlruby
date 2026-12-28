@@ -233,6 +233,9 @@ module TLRuby
         @screen = nil #: Screen?
         @agent = nil #: Agent::Loop?
         @session = nil #: Session::Store?
+        @auto_session_name = nil #: String?
+        @auto_session_id = nil #: String?
+        @clear_next_frame = false
         @cancel = nil #: Agent::Cancel?
         @run = nil #: Async::Task?
         @failure = nil #: StandardError?
@@ -404,6 +407,10 @@ module TLRuby
         count_down
         session_view&.tick(began)
         reveal_paced(began)
+        if @clear_next_frame
+          @clear_next_frame = false
+          @screen&.clear
+        end
         terminal.draw(synchronized: true) do |frame|
           holding_notices { render(frame, began) }
           draw_popups(frame)
@@ -1495,7 +1502,101 @@ module TLRuby
           @writing = false
           @status.add(message.usage)
           outcome(message)
+          @clear_next_frame = true
+          auto_name_session
         end
+      end
+
+      AUTO_TITLE_THRESHOLDS = [1, 2, 4, 8, 12, 20].freeze
+      AUTO_TITLE_FILLER = /\A(?:continue|ok|okay|yes|no|y|n|go|proceed|계속|응|네|좋아|확인|진행|진행해|진행해줘|고마워)\z/i
+
+      # Automatically names and refreshes the session title as messages
+      # accumulate, without ever overwriting a title set manually via /name.
+      def auto_name_session
+        store = @session
+        return unless store
+
+        if @auto_session_id != store.id
+          @auto_session_id = store.id
+          @auto_session_name = nil
+        end
+
+        current = store.name
+        return if current && current != @auto_session_name
+
+        prompts = extract_session_prompts(store)
+        return if prompts.empty?
+        return if current && !AUTO_TITLE_THRESHOLDS.include?(prompts.size)
+
+        candidate = derive_session_title(prompts)
+        return if candidate.empty? || candidate == current
+
+        store.rename(candidate)
+        @auto_session_name = candidate
+        session_named(candidate)
+      rescue StandardError
+        nil
+      end
+
+      def extract_session_prompts(store)
+        store.branch.filter_map do |entry|
+          next unless entry["type"] == "message" && entry.dig("message", "role") == "user"
+
+          raw = user_entry_text(entry.dig("message", "content"))
+          cleaned = sanitize_title_prompt(raw)
+          cleaned unless cleaned.empty?
+        end
+      end
+
+      def user_entry_text(content)
+        case content
+        when String then content
+        when Array
+          content.filter_map { |block| block["text"] if block.is_a?(Hash) && block["type"] == "text" }.join("\n")
+        else
+          ""
+        end
+      end
+
+      def sanitize_title_prompt(text)
+        stripped = text.to_s
+                       .gsub(/```[\s\S]*?```/, " ")
+                       .gsub(/<[^>]+>/, " ")
+                       .gsub(%r{https?://\S+}, " ")
+        lines = stripped.each_line.map(&:strip).reject do |line|
+          line.empty? || line.start_with?("[ACP]", "📊", "📦", "🫧", "/", "!")
+        end
+        first = lines.first.to_s.sub(/\A[#>*\-+\d.)\s]+/, "").gsub(/\s+/, " ").strip
+        return "" if first.length < 3 || first.match?(AUTO_TITLE_FILLER)
+
+        first
+      end
+
+      def derive_session_title(prompts)
+        first = prompts.first.to_s
+        latest = prompts.last.to_s
+        if prompts.size == 1 || latest == first
+          fit_title(first, 36)
+        elsif prompts.size < 4
+          "#{fit_title(first, 16)} · #{fit_title(latest, 17)}"
+        else
+          "#{fit_title(first, 14)} → #{fit_title(latest, 19)}"
+        end
+      end
+
+      def fit_title(text, max_cells)
+        return text if Cells.of(text) <= max_cells
+
+        out = +""
+        used = 0
+        text.each_grapheme_cluster do |cluster|
+          w = Cells.width(cluster)
+          break if used + w > max_cells - 1
+
+          out << cluster
+          used += w
+        end
+        "#{out.rstrip}…"
       end
 
       # +live+ says that the message is arriving now.
@@ -1862,8 +1963,8 @@ module TLRuby
 
         state = shell_state
         badge = case state
-                when :shell then " ◈ Shell "
-                when :private_shell then " ◇ Private shell "
+                when :shell then " ◈ ! Shell "
+                when :private_shell then " ◇ !! Private shell "
                 end
         pos = @editor.scroll_indicator
         tag = pos ? " ↑↓ #{pos[0]}–#{pos[1]}/#{pos[2]} " : nil
@@ -1932,11 +2033,28 @@ module TLRuby
         most = (under / 3).clamp(1, 8)
         @editor.resize(width, under + 1)
         rows, cursor = @editor.window(most)
+        state = shell_state
         box_style = shell_box_style
-        lines = rows.map do |text|
+        sigil_style = state ? STYLES.fetch(:"#{state}_sigil") : nil
+        pos = @editor.scroll_indicator
+        at_top = pos.nil? || pos[0] == 1
+        lines = rows.each_with_index.map do |text, idx|
           if box_style
-            pad = Cells.at_least(width - Cells.of(text), 0)
-            Ratatui::Line.new([Ratatui::Span.styled("#{text}#{" " * pad}", box_style)])
+            safe_text = Cells.terminal_text(text)
+            pad = Cells.at_least(width - Cells.of(safe_text), 0)
+            if idx.zero? && at_top && (match = ShellLine::LEAD.match(safe_text))
+              lead = match[0].to_s
+              indent = lead[/\A\s*/].to_s
+              bangs = lead.delete_prefix(indent)
+              rest = safe_text.byteslice(lead.bytesize..).to_s
+              spans = [] #: Array[Ratatui::Span]
+              spans << Ratatui::Span.styled(indent, box_style) unless indent.empty?
+              spans << Ratatui::Span.styled(bangs, sigil_style)
+              spans << Ratatui::Span.styled("#{rest}#{" " * pad}", box_style)
+              Ratatui::Line.new(spans)
+            else
+              Ratatui::Line.new([Ratatui::Span.styled("#{safe_text}#{" " * pad}", box_style)])
+            end
           else
             Cells.line([[text, :text]])
           end

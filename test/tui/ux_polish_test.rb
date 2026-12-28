@@ -451,10 +451,19 @@ class UxPolishTest < Minitest::Test
     editor = app.instance_variable_get(:@editor)
     editor.replace("!ls -la")
     lines, _ = app.send(:input_rows, 50, 20)
-    assert_equal 50, lines.first.spans.first.content.length
-    assert_equal "#561226", lines.first.spans.first.style.bg.to_s
+    assert_equal 50, lines.first.spans.sum { |s| s.content.length }
+    assert_equal "!", lines.first.spans.first.content
+    assert_equal "#8B1E3F", lines.first.spans.first.style.bg.to_s
+    assert_equal "#561226", lines.first.spans[1].style.bg.to_s
     rule = app.send(:prompt_top_rule, 50, app.send(:shell_style))
-    assert_includes rule.spans.map(&:content).join, "◈ Shell"
+    assert_includes rule.spans.map(&:content).join, "◈ ! Shell"
+
+    # Private shell (!!) also highlights the leading sigil distinctly.
+    editor.replace("!!pwd")
+    priv_lines, _ = app.send(:input_rows, 50, 20)
+    assert_equal "!!", priv_lines.first.spans.first.content
+    assert_equal "#6E1A38", priv_lines.first.spans.first.style.bg.to_s
+    assert_equal "#421222", priv_lines.first.spans[1].style.bg.to_s
 
     # Normal overflowing prompt also gets the scroll indicator on top rule (style = nil).
     editor.replace((1..12).map { |i| "line #{i}" }.join("\n"))
@@ -511,6 +520,55 @@ class UxPolishTest < Minitest::Test
       res = conv.mouse({ type: :mouse, action: :up, button: :left, row: target_row, column: 2, modifiers: [] }, 2.1)
       refute_nil res
       assert_includes first_tool.lines.map { |l| l.runs.map(&:first).join }.join("\n"), "out 0-12"
+    end
+  end
+
+  def test_vs16_normalization_prevents_ghost_drift_and_auto_session_title_updates
+    # 1. Standalone VS16 (⚙️ / 🛠️ / ⚠️) normalized to deterministic 1-cell width while preserving ZWJ/keycap.
+    assert_equal "⚙", TLRuby::TUI::Cells.terminal_text("⚙️")
+    assert_equal 1, TLRuby::TUI::Cells.width("⚙️")
+    assert_equal "🛠", TLRuby::TUI::Cells.terminal_text("🛠️")
+    assert_equal 1, TLRuby::TUI::Cells.width("🛠️")
+    assert_equal "🏳️‍🌈", TLRuby::TUI::Cells.terminal_text("🏳️‍🌈")
+    assert_equal 2, TLRuby::TUI::Cells.width("🏳️‍🌈")
+    assert_equal "1️⃣", TLRuby::TUI::Cells.terminal_text("1️⃣")
+    rendered = TLRuby::TUI::Cells.line([["📊 [ACP] · 🛠️ Tool · ⚙️ SysPrompt", :dim]])
+    refute_includes rendered.spans.first.content, "\uFE0F"
+
+    # 2. Auto session title generation & updates as messages accumulate, respecting manual /name.
+    Dir.mktmpdir do |dir|
+      store = TLRuby::Session::Store.memory(cwd: dir)
+      motion = TLRuby::TUI::Motion.new({ "COLORTERM" => "truecolor" })
+      app = TLRuby::TUI::App.new(cwd: dir, model: "test-model", thinking: "off", motion: motion)
+      app.instance_variable_set(:@session, store)
+
+      store.append({ "type" => "message", "message" => { "role" => "user", "content" => "보코더 mel 규약 점검해줘" } })
+      app.send(:auto_name_session)
+      first_title = store.name
+      assert_equal "보코더 mel 규약 점검해줘", first_title
+
+      store.append({ "type" => "message", "message" => { "role" => "user", "content" => "계속" } })
+      store.append({ "type" => "message", "message" => { "role" => "user", "content" => "마크다운 코드 펜스 렌더링 고쳐줘" } })
+      app.send(:auto_name_session)
+      second_title = store.name
+      refute_equal first_title, second_title
+      assert_includes second_title, "·"
+
+      # 4 substantive prompts refresh the title with opening -> latest focus.
+      store.append({ "type" => "message", "message" => { "role" => "user", "content" => "VS16 이모지 잔상 제거" } })
+      store.append({ "type" => "message", "message" => { "role" => "user", "content" => "세션 타이틀 자동 업데이트 추가" } })
+      app.send(:auto_name_session)
+      fourth_title = store.name
+      refute_equal second_title, fourth_title
+      assert_includes fourth_title, "→"
+
+      # Manual /name must never be overwritten by subsequent auto-naming.
+      store.rename("수동 지정 타이틀")
+      4.times do |i|
+        store.append({ "type" => "message", "message" => { "role" => "user", "content" => "추가 요청 #{i + 1} 상세 내용" } })
+      end
+      app.send(:auto_name_session)
+      assert_equal "수동 지정 타이틀", store.name
     end
   end
 end

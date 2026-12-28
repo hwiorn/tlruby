@@ -209,6 +209,15 @@ module TLRuby
         @log&.note("screen", "could not write terminal control") unless @close_deadline
       end
 
+      # Forces a full terminal repaint on the next frame to eliminate any stale
+      # diff cells left by terminal/unicode width mismatches.
+      def clear
+        return unless open?
+        return if @inline
+
+        @terminal&.clear
+      end
+
       # One synchronized frame, or nothing while the terminal is lent.
       def draw(synchronized: true)
         return unless open?

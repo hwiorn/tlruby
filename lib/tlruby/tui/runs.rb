@@ -12,7 +12,7 @@ module TLRuby
       EMPTY = [] #: Array[bot]
       EMPTY.freeze
 
-      def self.cells(row) = row.sum { |text, _| Ratatui::Span.raw(text).width }
+      def self.cells(row) = row.sum { |text, _| Ratatui::Span.raw(Cells.terminal_text(text)).width }
 
       # What is wrong with +rows+ for a place of +width+ by +room+, or nil.
       def self.problem(rows, width, room)
@@ -60,7 +60,7 @@ module TLRuby
       # The row as ratatui draws it.
       def self.line(row)
         Ratatui::Line.new(row.map do |text, style|
-          Ratatui::Span.styled(text, style.is_a?(Ratatui::Style) ? style : STYLES.fetch(style))
+          Ratatui::Span.styled(Cells.terminal_text(text), style.is_a?(Ratatui::Style) ? style : STYLES.fetch(style))
         end)
       end
     end

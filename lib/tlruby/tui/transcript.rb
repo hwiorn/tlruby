@@ -81,20 +81,32 @@ module TLRuby
 
     # Widths as ratatui counts them, and wrapping by them.
     module Cells
+      # Standalone variation selectors (U+FE0E/U+FE0F) outside ZWJ or keycap
+      # sequences make Ratatui's unicode-width (2) disagree with terminal
+      # emulators (1) on symbols like ⚙️/🛠️/⚠️, leaving un-erased ghost cells.
+      UNSAFE_VS = /[\uFE0E\uFE0F](?![\u200D\u20E3])/
+
       @widths = {} #: Hash[String, Integer]
+
+      def self.terminal_text(text)
+        return text if text.ascii_only? || !text.match?(UNSAFE_VS)
+
+        text.gsub(UNSAFE_VS, "")
+      end
 
       # The cells one grapheme cluster takes.
       def self.width(cluster)
         return 1 if cluster.bytesize == 1
         return cluster.length if cluster.ascii_only?
 
-        if cluster.length == 1
-          ord = cluster.ord
+        normalized = terminal_text(cluster)
+        if normalized.length == 1
+          ord = normalized.ord
           return 2 if (ord >= 0xAC00 && ord <= 0xD7A3) || (ord >= 0x4E00 && ord <= 0x9FFF)
         end
 
         @widths.clear if @widths.size > 10_000
-        @widths[cluster] ||= Ratatui::Span.raw(cluster).width
+        @widths[normalized] ||= Ratatui::Span.raw(normalized).width
       end
 
       def self.sum(clusters) = clusters.sum { |cluster| width(cluster) }
@@ -194,7 +206,7 @@ module TLRuby
       # One row of the screen from runs of text and their styles, each by name or
       # as it is.
       def self.line(runs)
-        Ratatui::Line.new(runs.map { |text, style| Ratatui::Span.styled(text, self.style(style)) })
+        Ratatui::Line.new(runs.map { |text, style| Ratatui::Span.styled(terminal_text(text), self.style(style)) })
       end
 
       def self.style(value)
