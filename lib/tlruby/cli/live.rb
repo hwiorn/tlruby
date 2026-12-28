@@ -21,7 +21,11 @@ module TLRuby
       # @dynamic model, thinking, mcp
       attr_reader :model, :thinking, :mcp
 
-      def policy = @kernel.service("policy")
+      def policy
+        @kernel.service("policy")
+      rescue Kernel::PluginError
+        nil
+      end
       # What the catalog knows of the model asked, nil when nothing.
       # @dynamic spec
       attr_reader :spec
