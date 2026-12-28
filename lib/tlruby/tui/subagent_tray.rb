@@ -489,7 +489,7 @@ module TLRuby
       def expanded_rows(list, width, effects_enabled)
         ruby = ChildRuby.new(effects_enabled: effects_enabled)
         selectable = selectable_items(list)
-        title = " ◆Subagents (#{list.size}) "
+        title = " ◆ Subagents (#{list.size}) "
         hint = if viewing?
                  " ↑/↓ switch · d close · c clear done · esc main "
                else
@@ -509,7 +509,7 @@ module TLRuby
             runs = [
               [prefix, chosen ? :selected : :dim],
               ["◆", :ruby_strong],
-              ["Main", name_role],
+              [" Main", name_role],
               [" · #{entry.status}", :dim]
             ] #: Array[Cells::run]
           else
@@ -521,7 +521,7 @@ module TLRuby
             meta << entry.status unless entry.status.empty?
             runs = [
               [prefix, chosen ? :selected : :dim],
-              [frame.glyph, state_role(entry.state)],
+              ["#{frame.glyph} ", state_role(entry.state)],
               [Cells.fit(entry.assignment, 32), name_role],
               [" · #{meta.join(" · ")}", :dim]
             ] #: Array[Cells::run]

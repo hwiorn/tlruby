@@ -1003,7 +1003,7 @@ class UxPolishTest < Minitest::Test
     viewing_rows = tray.rows(100, at: 12.0, effects_enabled: false)
     assert_operator viewing_rows.size, :>=, 3
     viewing_text = viewing_rows.map { |line| line.spans.map(&:content).join }.join("\n")
-    assert_includes viewing_text, "◆Main"
+    assert_includes viewing_text, "◆ Main"
     assert_includes viewing_text, "investigate cache"
 
     # Selecting row 0 (Main) returns to main session and collapses the tray again.

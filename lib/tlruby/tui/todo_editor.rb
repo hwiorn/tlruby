@@ -11,7 +11,7 @@ module TLRuby
     # takes effect at once. The list may change under it, the model writing
     # too, so the Picker is rebuilt when it did and keeps its item by id.
     class TodoEditor
-      HEADING = "◆To-do"
+      HEADING = "◆ To-do"
       HINT = "space cycle · a add · e edit · d delete · K/J move · esc close"
       EMPTY = "No stones yet — press a to add one"
       KEYS = { " " => :cycle, "a" => :add, "e" => :edit, "d" => :remove, "K" => :up, "J" => :down }.freeze

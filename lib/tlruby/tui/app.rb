@@ -1752,7 +1752,7 @@ module TLRuby
             if failed
               notice("✕ Subagent failed · #{label}", :error)
             else
-              notice("◆Subagent done · #{label}", :note)
+              notice("◆ Subagent done · #{label}", :note)
             end
           end
           session = @session
