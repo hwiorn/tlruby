@@ -287,8 +287,22 @@ module TLRuby
         columns = Cells.sum(text.grapheme_clusters)
         middle = (width - columns) / 2
         left = middle + columns > room ? room - columns : middle
-        put(rows, row, left, [[text, :bar]])
+        put(rows, row, left, [[text, bottom_wine_role]])
         @mouse.indicate(row, left...(left + columns))
+      end
+
+      def bottom_wine_role
+        last_shown = @view.shown.last&.line || (@view.size - 1)
+        lines_below = [@view.size - 1 - last_shown, 0].max
+        level = case lines_below
+                when 0..15 then 1
+                when 16..50 then 2
+                when 51..140 then 3
+                when 141..320 then 4
+                else 5
+                end
+        level = 4 if @view.unseen? && level < 4
+        :"bottom_wine_#{level}"
       end
 
       # What the mark may say, the fullest first. Without the mouse it is a hint,

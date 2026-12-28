@@ -13,8 +13,8 @@ module TLRuby
     # because it moves with time.
     module TodoPanel
       TITLE = "To-do"
-      STONE = "♦"
-      MARKS = { "pending" => "○", "in_progress" => STONE, "completed" => "✓", "cancelled" => "✗" }.freeze
+      STONE = "◈"
+      MARKS = { "pending" => "◇", "in_progress" => STONE, "completed" => "◆", "cancelled" => "✕" }.freeze
 
       # At most +room+ rows of at most +width+ cells; none when every item is
       # finished.
@@ -84,7 +84,8 @@ module TLRuby
       def self.current_style(item)
         case item.status
         when "in_progress" then :stone
-        when "pending" then :text
+        when "completed" then :ruby
+        when "pending" then :muted
         else :dim
         end
       end

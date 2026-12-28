@@ -64,6 +64,7 @@ module TLRuby
       def step_to: (Symbol direction) -> Request
       def reveal_first: (Search search) -> void
       def mark_bottom: (Array[Array[Cells::run]] rows, Integer width, Array[Buttons::Placement] buttons) -> void
+      def bottom_wine_role: () -> Symbol
       def bottom_texts: (Keybindings keys) -> Array[String]
       def found: (Array[Array[Cells::run]] rows, Array[Scrollback::Shown] shown) -> void
       def search_box: (Array[Array[Cells::run]] rows, Integer width) -> void

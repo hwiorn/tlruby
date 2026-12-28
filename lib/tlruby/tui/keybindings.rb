@@ -127,8 +127,8 @@ module TLRuby
       # How the view of the keys names what each does.
       HELP = {
         "Send" => { "tui.input.submit" => "send", "tui.input.newLine" => "new line",
-                    "app.message.followUp" => "send after this run",
-                    "app.message.dequeue" => "take back what waits" },
+                    "app.message.followUp" => "queue next cut after this run",
+                    "app.message.dequeue" => "take back queued cuts" },
         "Input" => { "tui.editor.historyPrevious" => "older input", "tui.editor.historyNext" => "newer input",
                      "app.history.search" => "search history", "app.editor.external" => "external editor",
                      "app.clipboard.pasteImage" => "paste an image or text",
@@ -156,7 +156,7 @@ module TLRuby
         "Conversation" => { "tui.altScreen.pageUp" => "scroll up", "tui.altScreen.pageDown" => "scroll down",
                             "tui.altScreen.top" => "to the start", "tui.altScreen.bottom" => "to the end",
                             "tui.altScreen.search" => "search", "app.message.copy" => "copy the last answer",
-                            "app.tools.expand" => "open or close tool output" },
+                            "app.tools.expand" => "open or close thinking and tool output" },
         "Run" => { "app.interrupt" => "stop the run", "app.clear" => "clear, twice quits",
                    "app.exit" => "quit when empty", "app.suspend" => "suspend",
                    "app.model.select" => "choose a model", "app.model.cycleForward" => "next model",

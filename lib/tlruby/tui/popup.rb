@@ -49,6 +49,13 @@ module TLRuby
         @body = [0, 0, 0, 0]
       end
 
+      # How many rows the docked window takes within +width+ by +height+.
+      def height_for(width, height)
+        return 0 if width.zero? || height.zero?
+
+        lay(width, height)[3]
+      end
+
       # Draws the window over what is on +frame+, within its first +height+ rows.
       def draw(frame, height)
         width = frame.area.width
@@ -555,8 +562,9 @@ module TLRuby
       def draw_popups(frame)
         return if @popups.empty?
 
-        # A question that waits where the input box is stays in sight under them.
-        height = (@question && @box_top) || frame.area.height
+        # Dock popups in the reserved band above the input box so they push the
+        # conversation up instead of overlaying it.
+        height = @box_top || frame.area.height
         @popups.each { |window| window.draw(frame, height) }
       end
     end

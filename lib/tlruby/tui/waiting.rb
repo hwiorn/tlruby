@@ -11,8 +11,8 @@ module TLRuby
     # drops any of it, so that every way out of a run takes all of it back from
     # here.
     class Waiting
-      STEERING = "Steering"
-      FOLLOW_UP = "Follow-up"
+      STEERING = "◈ Recut"
+      FOLLOW_UP = "◇ Next cut"
 
       # The text of +content+, or +content+ when it is one.
       def self.words(content)

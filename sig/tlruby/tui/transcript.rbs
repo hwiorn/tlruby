@@ -62,9 +62,12 @@ module TLRuby
         def clear: () -> void
         def last: (Integer width, Integer count, ?Float? at) -> Array[Ratatui::Line]
 
+        def lines: () -> Array[Scrollback::Line]
+
         private
 
         def write: () -> void
+        def folded_thinking: () -> Scrollback::Line
         def complete: () -> Array[Scrollback::Line]
         def cleaned: (String source) -> String
         def line_end: () -> Integer?

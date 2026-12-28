@@ -1,0 +1,108 @@
+# frozen_string_literal: true
+
+require "minitest/autorun"
+require "tlruby/tui/conversation"
+require "tlruby/tui/effects"
+require "tlruby/tui/keybindings"
+require "tlruby/tui/motion"
+require "tlruby/tui/popup"
+require "tlruby/tui/theme"
+require "tlruby/tui/todo_panel"
+require "tlruby/tui/transcript"
+require "tlruby/tui/waiting"
+
+class UxPolishTest < Minitest::Test
+  def setup
+    @effects = TLRuby::TUI::Effects.new(TLRuby::TUI::Motion.new({}))
+  end
+
+  def test_ruby_cutting_todo_marks_and_steering_labels
+    assert_equal "◇", TLRuby::TUI::TodoPanel::MARKS["pending"]
+    assert_equal "◈", TLRuby::TUI::TodoPanel::MARKS["in_progress"]
+    assert_equal "◆", TLRuby::TUI::TodoPanel::MARKS["completed"]
+    assert_equal "✕", TLRuby::TUI::TodoPanel::MARKS["cancelled"]
+
+    item_cls = Struct.new(:status, :text)
+    list = Struct.new(:items, :open, :done, :total, :paused, :current).new(
+      [item_cls.new("pending", "raw"), item_cls.new("in_progress", "cutting"), item_cls.new("completed", "gem")],
+      [item_cls.new("pending", "raw"), item_cls.new("in_progress", "cutting")],
+      1, 3, false, item_cls.new("in_progress", "cutting")
+    )
+    rows = TLRuby::TUI::TodoPanel.rows(list, width: 60, room: 5)
+    assert_includes rows[1], ["◇", :muted]
+    assert_includes rows[2], ["◈", :stone]
+    assert_includes rows[3], ["◆", :ruby]
+
+    assert_equal "◈ Recut", TLRuby::TUI::Waiting::STEERING
+    assert_equal "◇ Next cut", TLRuby::TUI::Waiting::FOLLOW_UP
+  end
+
+  def test_thinking_is_folded_by_default_and_toggles_with_expand
+    tr = TLRuby::TUI::Transcript.new(@effects)
+    tr.expand_hint = "Ctrl+O"
+    entry = tr.said(:thinking, "")
+    entry.update("first line of reasoning\nsecond line of reasoning\nthird line")
+    tr.settle
+
+    folded_rows = tr.shown(100, 20).map { |r| r.runs.map(&:first).join }
+    assert folded_rows.any? { |l| l.include?("▸ Thinking") && l.include?("3 lines") }, "expected folded thinking: #{folded_rows.inspect}"
+    refute folded_rows.any? { |l| l.include?("second line of reasoning") }, "expected reasoning body hidden when folded"
+
+    tr.toggle_expanded
+    opened_rows = tr.shown(100, 20).map { |r| r.runs.map(&:first).join }
+    assert opened_rows.any? { |l| l.include?("second line of reasoning") }, "expected expanded thinking: #{opened_rows.inspect}"
+
+    tr.toggle_expanded
+    refolded_rows = tr.shown(100, 20).map { |r| r.runs.map(&:first).join }
+    assert refolded_rows.any? { |l| l.include?("▸ Thinking") }
+    refute refolded_rows.any? { |l| l.include?("second line of reasoning") }
+  end
+
+  def test_popup_reports_reserved_height_for_push_up_layout
+    keys = TLRuby::TUI::Keybindings.new({})
+    popup = TLRuby::TUI::Popup::Question.new(
+      "Question",
+      "Line 1\nLine 2",
+      [TLRuby::TUI::Picker::Item.new(value: :a, title: "Yes"),
+       TLRuby::TUI::Picker::Item.new(value: :b, title: "No")],
+      safe: :b, keys: keys, effects: @effects
+    ) {}
+
+    tall = popup.height_for(80, 24)
+    assert_operator tall, :>, 0
+    assert_operator tall, :<=, 24
+  end
+
+  def test_bottom_wine_shades_deepen_with_scroll_height
+    theme = TLRuby::TUI::Theme.of(:dark, :truecolor)
+    (1..5).each { |n| assert theme.key?(:"bottom_wine_#{n}"), "missing :bottom_wine_#{n}" }
+
+    keys = TLRuby::TUI::Keybindings.new({})
+    conv = TLRuby::TUI::Conversation.new(@effects, mouse: true, keys: keys)
+    400.times { |i| conv.transcript.said(:assistant, "line #{i}\n") }
+    conv.rows(80, 10)
+
+    # Scroll up slightly -> shallow wine
+    conv.transcript.view.page_up(10)
+    rows_shallow = conv.rows(80, 10)
+    shallow_role = rows_shallow.last.find { |t, _| t.include?("↓") }&.last
+    assert_equal :bottom_wine_1, shallow_role
+
+    # Scroll to very top -> deepest wine
+    conv.transcript.view.top
+    rows_deep = conv.rows(80, 10)
+    deep_role = rows_deep.last.find { |t, _| t.include?("↓") }&.last
+    assert_equal :bottom_wine_5, deep_role
+  end
+
+  def test_tool_title_row_is_responsive_between_narrow_and_wide
+    runs = [["$ echo hello world", :warning], ["  ", :text], ["◈", :mark_running], [" running", :word_running]]
+
+    narrow = TLRuby::TUI::Cells.title_row(runs, 50).map(&:first).join
+    assert narrow.start_with?(" $ echo hello"), "narrow screen should keep title left: #{narrow.inspect}"
+    assert narrow.end_with?("◈ running"), "narrow screen should put status at right end: #{narrow.inspect}"
+
+    wide = TLRuby::TUI::Cells.title_row(runs, 120).map(&:first).join
+    assert wide.start_with?(" ◈ running $ echo hello world"), "wide screen should put status on left: #{wide.inspect}"
+  end
+end

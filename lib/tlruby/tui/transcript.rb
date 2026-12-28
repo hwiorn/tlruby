@@ -246,9 +246,31 @@ module TLRuby
         end
       end
 
-      # What a tool was called with, keeping its leading status mark on the left.
+      # Narrow/mobile screens place tool status at the end of the row; wide
+      # screens move it to the left margin beside the tool name.
+      WIDE_TITLE = 80
+
+      # What a tool was called with, placing its status marker on the right on
+      # narrow screens and on the left on wide screens.
       def self.title_row(runs, width)
-        [[" ", :text], *fit_runs(runs, at_least(width - 1, 1))]
+        title, style = runs.fetch(0)
+        rest = runs.drop(1)
+        if width < WIDE_TITLE || rest.empty?
+          room = width - 1 - sum(rest.sum("") { |text, _| text }.grapheme_clusters)
+          return [[" ", :text], [fit(title, at_least(room, 1)), style], *rest]
+        end
+
+        removed = rest.index { |_, role| role == :removed }
+        if removed
+          counted = rest[1..removed] || []
+          marker = rest[(removed + 2)..] || []
+        else
+          counted = []
+          marker = rest.drop(1)
+        end
+        assembled = marker.empty? ? [[title, style]] : [*marker, [" ", :text], [title, style]]
+        assembled.push(["  ", :text], *counted) unless counted.empty?
+        [[" ", :text], *fit_runs(assembled, at_least(width - 1, 1))]
       end
 
       # The part of +runs+ in the columns of +range+. A wide character that lies
@@ -337,7 +359,20 @@ module TLRuby
           # it had no end.
           @complete = 0
           @cut = false
+          @folded = false
           @markdown = Markdown.new
+        end
+
+        # Full or folded lines of this entry, used when toggling Ctrl+O on
+        # thinking blocks.
+        def lines
+          return [] if @text.empty?
+          return [Scrollback::Line.new(kind: :blank), folded_thinking] if @kind == :thinking && !@page.expanded?
+
+          markdown = Markdown.new
+          raw = cleaned(@text)
+          made = raw.split("\n", -1).map { |piece| line(piece, markdown) }
+          [Scrollback::Line.new(kind: :blank), *made]
         end
 
         # Takes the whole text so far, of which only what is new is read, and
@@ -365,6 +400,19 @@ module TLRuby
 
         # Gives the scrollback the lines that are new and the one with no end.
         def write
+          if @kind == :thinking && !@page.expanded?
+            @folded = true
+            return if @text.strip.empty?
+
+            @page.write(self, 0, [Scrollback::Line.new(kind: :blank), folded_thinking])
+            return
+          end
+          if @folded
+            @folded = false
+            @page.write(self, 0, lines)
+            return
+          end
+
           # The block starts with an empty line, which sets it apart.
           written = @complete.zero? ? 0 : @complete + 1
           made = complete
@@ -374,6 +422,19 @@ module TLRuby
 
           made.unshift(Scrollback::Line.new(kind: :blank)) if written.zero?
           @page.write(self, written, made + rest)
+        end
+
+        def folded_thinking
+          rows = cleaned(@text).split("\n").map(&:strip).reject(&:empty?)
+          count = [rows.size, 1].max
+          unit = count == 1 ? "line" : "lines"
+          snippet = rows.first.to_s
+          preview = snippet.empty? ? "" : " · #{Cells.fit(snippet, 48)}"
+          hint = @page.expand_hint ? " · #{@page.expand_hint}" : ""
+          Scrollback::Line.new(
+            runs: [["▸ Thinking", :thinking], [" (#{count} #{unit}#{hint})#{preview}", :dim]],
+            kind: :text
+          )
         end
 
         # The lines that have their end by now.
@@ -543,9 +604,7 @@ module TLRuby
                        when :failed then :error
                        else :tool
                        end
-          runs = [*marker, [" ", :text], [title, title_role]]
-          runs.push(["  ", :text], *counted) unless counted.empty?
-          Scrollback::Line.new(runs: runs, kind: :title)
+          Scrollback::Line.new(runs: [[title, title_role], ["  ", :text], *counted, *marker], kind: :title)
         end
 
         def moving?(at) = @effects.marker_moves?(@state, at: at, began: @began, ended: @ended)
@@ -959,6 +1018,7 @@ module TLRuby
         entry = Said.new(kind, self, @view.append([], open: true))
         @kinds << kind
         @open << entry
+        @foldable << entry if kind == :thinking
         @newest = entry
         return entry if text.empty?
 

@@ -1478,13 +1478,21 @@ module TLRuby
         under = height - foot_rows.size
         foot_rows.each_with_index { |row, y| frame.render_widget(row, Ratatui::Rect.new(0, under + y, width, 1)) }
         bottom = @box_top = box(frame, width, under)
+        unless @popups.empty?
+          popup_tall = @popups.map { |window| window.height_for(width, bottom) }.max.to_i
+          bottom = Cells.at_least(bottom - popup_tall, 0)
+        end
         banner = @banner
         banner.height = height if banner
         bottom -= draw_places(frame, width, bottom)
         bottom -= draw_todo(frame, width, bottom, at)
         width = draw_side(frame, width, bottom)
-        waiting = @waiting.rows.map { |label, text| " #{label}: #{@editor.shown(text)}" }
-        queued = waiting.map { |text| Cells.line([[Cells.fit(text.tr("\n", " "), width), :dim]]) }
+        queued = @waiting.rows.map do |label, text|
+          role = label == Waiting::STEERING ? :ruby_strong : :muted
+          body_role = label == Waiting::STEERING ? :text : :dim
+          body = @editor.shown(text).tr("\n", " ")
+          Cells.line(Cells.fit_runs([[" ", :text], ["#{label}: ", role], [body, body_role]], width))
+        end
         room = Cells.at_least(bottom - queued.size, 0)
         replaced = replaced_conversation(width, room, at)
         # While a question waits the calls above it stand still.

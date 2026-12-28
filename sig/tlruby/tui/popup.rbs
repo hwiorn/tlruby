@@ -28,6 +28,7 @@ module TLRuby
       @body: [Integer, Integer, Integer, Integer]
 
       def initialize: (String title, Array[Array[Cells::run]] rows, keys: Keybindings, effects: Effects, ?mouse: bool) -> void
+      def height_for: (Integer width, Integer height) -> Integer
       def draw: (Ratatui::Frame frame, Integer height) -> void
       def key: (Symbol | String name, Array[Symbol] modifiers, String? typed) -> (:close | :handled | :quit | :box)
       def mouse: (Mouse::event event, Float now) -> Conversation::Request?

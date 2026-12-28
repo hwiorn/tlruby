@@ -111,6 +111,25 @@ module TLRuby
                 .freeze #: Hash[Symbol?, Array[Array[Array[Integer]]]]
       # The role :alert, a block of what runs low, as [words, ground].
       ALERT = [[0x26, 0x10, 0x04], [0xE8, 0xA8, 0x48]].freeze
+      # Ruby wine shades for the ↓ Bottom pill, deepening with scroll height.
+      DARK_BOTTOM_WINE = [
+        [[0xF8, 0xB8, 0xC0], [0x38, 0x0E, 0x1A]],
+        [[0xFA, 0xC8, 0xD0], [0x56, 0x0E, 0x22]],
+        [[0xFF, 0xE0, 0xE6], [0x7C, 0x10, 0x2C]],
+        [[0xFF, 0xEC, 0xF0], [0x9C, 0x14, 0x34]],
+        [[0xFF, 0xF5, 0xF8], [0xBA, 0x18, 0x3E]]
+      ].freeze
+      BOTTOM_WINE = {
+        dark: DARK_BOTTOM_WINE,
+        nil => DARK_BOTTOM_WINE,
+        light: [
+          [[0x66, 0x08, 0x20], [0xFA, 0xE4, 0xE8]],
+          [[0x5C, 0x06, 0x1C], [0xF0, 0xC0, 0xCA]],
+          [[0xFF, 0xF0, 0xF4], [0xB0, 0x2A, 0x44]],
+          [[0xFF, 0xF2, 0xF5], [0x8A, 0x12, 0x2E]],
+          [[0xFF, 0xF8, 0xFA], [0x66, 0x08, 0x20]]
+        ]
+      }.freeze #: Hash[Symbol?, Array[Array[Array[Integer]]]]
       # The shades a bar runs along from left to right, for the roles
       # :ramp_AT_of_LAST, the colour AT steps of LAST along.
       RAMP = { dark: [[0x66, 0x08, 0x20], [0x92, 0x12, 0x30], [0xCC, 0x4A, 0x60], [0xF8, 0xB8, 0xC0]],
@@ -239,9 +258,14 @@ module TLRuby
           blocks = RIBBONS.fetch(@ground).each_with_index.to_h do |(front, back), at|
             [:"ribbon_#{at + 1}", painted(front, back)]
           end
+          bottoms = BOTTOM_WINE.fetch(@ground).each_with_index.to_h do |(front, back), at|
+            style = @depth == :basic ? Ratatui::Style.new.add_modifier(:reversed) : painted(front, back)
+            style = style.add_modifier(:bold) if at >= 3
+            [:"bottom_wine_#{at + 1}", style]
+          end
           # The words that changed within an added or a removed line.
           words = %i[added removed].to_h { |name| [:"#{name}_word", tones.fetch(name).add_modifier(:reversed)] }
-          tones.merge(strong, words, blocks, alert: painted(ALERT.fetch(0), ALERT.fetch(1)),
+          tones.merge(strong, words, blocks, bottoms, alert: painted(ALERT.fetch(0), ALERT.fetch(1)),
                                       strong: Ratatui::Style.new.add_modifier(:bold))
         end
 
