@@ -257,16 +257,21 @@ module TLRuby
       # rail and status badge until the assistant finishes replying.
       def self.user_rows(runs, inner, background, active: false, badge: active)
         fill = background && (active ? :"user_active_#{background}" : :"user_#{background}")
-        bar_role = active ? :warning : :user_bar
         wrapped = wrap(runs, inner)
         wrapped.each_with_index.map do |row, idx|
           unless fill
-            next [["▌", bar_role], *row, *(badge && idx.zero? ? [["  ◈ processing…", :warning]] : [])]
+            lead = active ? [[" ", :text]] : [["▌", :user_bar]]
+            next [*lead, *row, *(badge && idx.zero? ? [["  ◈ processing…", :warning]] : [])]
           end
 
           surface = style(fill)
-          bar_style = style(bar_role)
-          bar_style = bar_style.bg(surface.bg) if surface.bg
+          lead = if active
+                   [[" ", fill]]
+                 else
+                   bar_style = style(:user_bar)
+                   bar_style = bar_style.bg(surface.bg) if surface.bg
+                   [["▌", bar_style]]
+                 end
           badge_runs = if badge && idx.zero?
                          badge_style = style(:warning).add_modifier(:bold)
                          badge_style = badge_style.bg(surface.bg) if surface.bg
@@ -279,7 +284,7 @@ module TLRuby
           filled = row.map do |text, _|
             [text, fill] #: Cells::run
           end
-          [["▌", bar_style], [" ", fill], *filled, *badge_runs, [" " * at_least(inner - used, 0), fill]]
+          [*lead, [" ", fill], *filled, *badge_runs, [" " * at_least(inner - used, 0), fill]]
         end
       end
 

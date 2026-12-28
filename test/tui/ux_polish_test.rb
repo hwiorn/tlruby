@@ -956,4 +956,16 @@ class UxPolishTest < Minitest::Test
     pipeline = TLRuby::Tools::Pipeline.new(Struct.new(:tools).new(unsorted))
     assert_equal expected_names, pipeline.tools.map(&:name)
   end
+
+  def test_processing_user_row_omits_orange_block_and_queued_row_uses_block_without_label
+    TLRuby::TUI::Theme.use(TLRuby::TUI::Theme.of(:dark, :truecolor))
+    active_rows = TLRuby::TUI::Cells.user_rows([["hello", :text]], 40, :dark, active: true, badge: true)
+    first_active = active_rows.first.map(&:first).join
+    refute_includes first_active, "▌"
+    assert_includes first_active, "◈ processing…"
+    assert_equal :user_active_dark, active_rows.first.first.last
+
+    active_plain = TLRuby::TUI::Cells.user_rows([["hello", :text]], 40, nil, active: true, badge: true)
+    refute_includes active_plain.first.map(&:first).join, "▌"
+  end
 end
