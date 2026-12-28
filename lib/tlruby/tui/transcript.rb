@@ -218,12 +218,12 @@ module TLRuby
 
       # The rows of one line of the conversation +width+ cells across, on a
       # terminal whose background is +background+.
-      def self.layout(line, width, background = nil)
+      def self.layout(line, width, background = nil, at: nil)
         inner = at_least(width - 2, 1)
         rows = case line.kind
-               when :user, :user_more then return user_rows(line.runs, inner, background, active: false)
-               when :user_active then return user_rows(line.runs, inner, background, active: true, badge: true)
-               when :user_active_more then return user_rows(line.runs, inner, background, active: true, badge: false)
+               when :user, :user_more then return user_rows(line.runs, inner, background, active: false, at: at)
+               when :user_active then return user_rows(line.runs, inner, background, active: true, badge: true, at: at)
+               when :user_active_more then return user_rows(line.runs, inner, background, active: true, badge: false, at: at)
                when :title then [title_row(line.runs, width)]
                when :preview then [[["   ", :text], *fit_runs(line.runs, at_least(width - 4, 1))]]
                when :diff then hanging(line.runs, inner).map { |row| [[" ", :text], *row] }
@@ -269,16 +269,19 @@ module TLRuby
       end
 
       # A message of the user: a bar beside it, or on a known background a band
-      # behind it. Active (processing) user messages get a warm ruby highlight
-      # rail and status badge until the assistant finishes replying.
-      def self.user_rows(runs, inner, background, active: false, badge: active)
+      # behind it. Active (processing) user messages get a warm ruby highlight,
+      # an orange rail, and a gently blinking gem bullet until the reply ends.
+      def self.user_rows(runs, inner, background, active: false, badge: active, at: nil)
         fill = background && (active ? :"user_active_#{background}" : :"user_#{background}")
+        clock = at || (badge ? Process.clock_gettime(Process::CLOCK_MONOTONIC) : 0.0)
+        pulse_on = ((clock / 0.7).floor % 2).zero?
+        gem_glyph = pulse_on ? "◈" : "◇"
         wrapped = wrap(runs, inner)
         wrapped.each_with_index.map do |row, idx|
           unless fill
             lead = active ? [["▌", :warning]] : [[" ", :text]]
             bold_row = row.map { |text, _| [text, :user] }
-            next [*lead, *bold_row, *(badge && idx.zero? ? [["  ◈processing…", :warning]] : [])]
+            next [*lead, *bold_row, *(badge && idx.zero? ? [["  #{gem_glyph}", :warning]] : [])]
           end
 
           surface = style(fill)
@@ -291,9 +294,10 @@ module TLRuby
                    [[" ", fill]]
                  end
           badge_runs = if badge && idx.zero?
-                         badge_style = style(:warning).add_modifier(:bold)
+                         badge_style = style(pulse_on ? :warning : :dim)
+                         badge_style = badge_style.add_modifier(:bold) if pulse_on
                          badge_style = badge_style.bg(surface.bg) if surface.bg
-                         [["  ◈processing…", badge_style]]
+                         [["  #{gem_glyph}", badge_style]]
                        else
                          []
                        end
@@ -1377,7 +1381,7 @@ module TLRuby
       def layout(line, width)
         return picture(width) if line.kind == :banner
 
-        Cells.layout(line, width, @effects.background)
+        Cells.layout(line, width, @effects.background, at: @at)
       end
 
       # The rows of the banner, in the room that the lines after it leave.

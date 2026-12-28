@@ -677,14 +677,15 @@ class UxPolishTest < Minitest::Test
     conv = TLRuby::TUI::Conversation.new(effects, mouse: true)
     conv.transcript.said(:user, "질문 처리 테스트\n두 번째 줄\n세 번째 줄\n", processing: true)
     active_text = conv.rows(80, 12).map { |r| r.map(&:first).join }.join("\n")
-    assert_equal 1, active_text.scan("◈processing…").size
+    assert_equal 1, active_text.scan(/[◈◇]/).size
+    refute_includes active_text, "processing"
     assert_includes active_text, "두 번째 줄"
     assert_includes active_text, "세 번째 줄"
 
     conv.transcript.said(:assistant, "답변 완료\n")
     conv.transcript.finish_reply { "답변 완료" }
     settled_text = conv.rows(80, 12).map { |r| r.map(&:first).join }.join("\n")
-    refute_includes settled_text, "◈processing…"
+    refute_match(/[◈◇]/, settled_text)
     assert_includes settled_text, "질문 처리 테스트"
     assert_includes settled_text, "답변 완료"
 
@@ -973,10 +974,14 @@ class UxPolishTest < Minitest::Test
 
   def test_processing_user_row_shows_orange_block_and_settled_omits_it
     TLRuby::TUI::Theme.use(TLRuby::TUI::Theme.of(:dark, :truecolor))
-    active_rows = TLRuby::TUI::Cells.user_rows([["hello", :text]], 40, :dark, active: true, badge: true)
+    active_rows = TLRuby::TUI::Cells.user_rows([["hello", :text]], 40, :dark, active: true, badge: true, at: 0.0)
     first_active = active_rows.first.map(&:first).join
     assert_includes first_active, "▌"
-    assert_includes first_active, "◈processing…"
+    assert_includes first_active, "◈"
+    refute_includes first_active, "processing"
+
+    pulsed_rows = TLRuby::TUI::Cells.user_rows([["hello", :text]], 40, :dark, active: true, badge: true, at: 0.8)
+    assert_includes pulsed_rows.first.map(&:first).join, "◇"
 
     settled_rows = TLRuby::TUI::Cells.user_rows([["hello", :text]], 40, :dark, active: false, badge: false)
     refute_includes settled_rows.first.map(&:first).join, "▌"
