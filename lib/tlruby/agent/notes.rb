@@ -44,6 +44,12 @@ module TLRuby
       INTERRUPTED = "The user interrupted the last run. A command or edit may have run only partly, and an " \
                     "unfinished reply is not shown. Check the current state first. Do what the new message asks; " \
                     "take up the old task only if it says so."
+      STALE = ->(count) do
+        "This to-do list has not been updated for #{count} user prompts " \
+          "(it may be stale from an earlier run or session). " \
+          "Reconcile it now with the todo tool: mark finished items completed, " \
+          "drop obsolete items as cancelled, or update the active item before continuing."
+      end
       # Event: a second edit of a file failed with no read of it in between.
       # Once until it is read or an edit of it goes through.
       REREAD = "This edit has failed twice. Read the part to change again and copy oldText from what read shows."
@@ -137,9 +143,12 @@ module TLRuby
         return (Note.about(INTERRUPTED) if interrupted) unless list && (midway || !list.open.empty?)
 
         lines = work(list)
+        stale_prompts = (@session ? TLRuby::Todo.prompts_since_update(@session.branch) : nil) || 0
+        stale = !midway && !list.open.empty? && !list.paused && stale_prompts >= TLRuby::Todo::STALE_AFTER_PROMPTS
+        lines += [STALE.call(stale_prompts)] if stale
         lines += [INTERRUPTED_TOO] if interrupted
         note = Note.about(*lines)
-        note unless !interrupted && last_under(messages, WORK) == note.content
+        note unless !interrupted && !stale && last_under(messages, WORK) == note.content
       end
 
       # What goes under the result of +call+, nil for most.

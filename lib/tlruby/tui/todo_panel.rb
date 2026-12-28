@@ -18,10 +18,10 @@ module TLRuby
 
       # At most +room+ rows of at most +width+ cells; none when every item is
       # finished.
-      def self.rows(list, width:, room:, collapsed: false)
+      def self.rows(list, width:, room:, collapsed: false, stale: false)
         return [] if width < 1 || room < 1 || list.open.empty?
 
-        head = header(list)
+        head = header(list, stale: stale)
         current = list.current
         if (collapsed || room == 1) && current
           return [cut([*head, [" · ", :dim], [MARKS.fetch(current.status), current_style(current)],
@@ -44,8 +44,10 @@ module TLRuby
         end
       end
 
-      def self.header(list)
-        standing = " · paused" if list.paused
+      def self.header(list, stale: false)
+        standing = if list.paused then " · paused"
+                   elsif stale then " · stale"
+                   end
         [[TITLE, :ruby_strong], ["  #{list.open.size} left · #{list.done}/#{list.total} cut#{standing}", :dim]]
       end
 

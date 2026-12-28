@@ -872,4 +872,47 @@ class UxPolishTest < Minitest::Test
     tool.finish(TLRuby::Tools::Result.text("ok"), false, ended: 22.3)
     assert_includes tool.header(23.0).runs.map(&:first).join, "done 2.3s"
   end
+
+  def test_stale_todo_is_detected_flagged_in_panel_and_resurfaced_to_model
+    store = TLRuby::Session::Store.memory(cwd: Dir.pwd)
+    board = TLRuby::Todo::Board.new
+    board.attach(store)
+    board.write([
+      { "text" => "first step", "status" => "completed" },
+      { "text" => "second step", "status" => "in_progress" }
+    ])
+    assert_equal 0, TLRuby::Todo.prompts_since_update(store.branch)
+    refute board.stale?
+
+    # Two user prompts without updating the list (ignoring system-note wrappers).
+    store.record(TLRuby::LLM::UserMessage.new(content: "first follow-up"))
+    store.record(TLRuby::Note.about("Work is open"))
+    store.record(TLRuby::LLM::UserMessage.new(content: "second follow-up"))
+    assert_equal 2, TLRuby::Todo.prompts_since_update(store.branch)
+
+    # Reopening the session detects the stale list and flags TodoPanel header.
+    reopened = TLRuby::Todo::Board.new
+    reopened.attach(store)
+    assert reopened.stale?
+    assert_equal 2, reopened.stale_prompts
+    header = TLRuby::TUI::TodoPanel.rows(reopened.list, width: 80, room: 6, stale: reopened.stale?).first.map(&:first).join
+    assert_includes header, "· stale"
+
+    # Notes#behind must NOT suppress the reminder when the list is stale, even if
+    # the previous WORK note in history matches the open items.
+    pipeline = Struct.new(:tools).new([TLRuby::Tools::Todo.new(reopened)])
+    guard = TLRuby::Agent::TodoGuard.new(reopened)
+    notes = TLRuby::Agent::Notes.new(pipeline: pipeline, todo: guard, session: store)
+    msg = TLRuby::LLM::UserMessage.new(content: "continue")
+    first_note = notes.behind([msg], [], midway: false)
+    refute_nil first_note
+    assert_includes first_note.content, "not been updated for 2 user prompts"
+    second_note = notes.behind([msg], [first_note], midway: false)
+    refute_nil second_note
+    assert_includes second_note.content, "Reconcile it now with the todo tool"
+
+    # Updating the list clears the stale flag immediately.
+    reopened.mark(2, "completed")
+    refute reopened.stale?
+  end
 end

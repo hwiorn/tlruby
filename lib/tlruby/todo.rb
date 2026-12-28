@@ -21,6 +21,8 @@ module TLRuby
     MAX_TEXT = 200
     # How many items a message names before it only counts them.
     NAMED = 30
+    # After this many user prompts with no update, an open list is treated as stale.
+    STALE_AFTER_PROMPTS = 2
     ESCAPES = /\e(?:\[[0-?]*[ -\/]*[@-~]|\][^\a\e]*(?:\a|\e\\)?|.)/
     # Control characters and those that turn the direction of the text around.
     UNPRINTABLE = /[\p{Cc}\u2028\u2029\u202A-\u202E\u2066-\u2069]+/
@@ -36,6 +38,22 @@ module TLRuby
         return false if entry["type"] == "message" && entry.dig("message", "role") == "user"
       end
       false
+    end
+
+    # Number of user prompts recorded in +branch+ since the last todo list
+    # update, or nil when no todo entry exists.
+    def self.prompts_since_update(branch)
+      prompts = 0
+      branch.reverse_each do |entry|
+        return prompts if entry["customType"] == KIND && entry["type"] == "custom"
+        next unless entry["type"] == "message" && entry.dig("message", "role") == "user"
+
+        content = entry.dig("message", "content")
+        next if content.is_a?(String) && (Note.note?(content) || Notice.notice?(content))
+
+        prompts += 1
+      end
+      nil
     end
 
     def self.lines(items, most: MAX_ITEMS)
@@ -480,17 +498,20 @@ module TLRuby
     # The list in use. A change is recorded before it takes effect: one that
     # cannot be recorded raises and leaves the list as it was.
     class Board
-      # @dynamic list, revision
-      attr_reader :list, :revision
+      # @dynamic list, revision, stale_prompts
+      attr_reader :list, :revision, :stale_prompts
 
       # Records nothing until it is attached to a session.
       def initialize
         @list = List.new
         @keep = nil #: (^(Hash[String, LLM::json]) -> void)?
         @revision = 0
+        @stale_prompts = 0
         @watchers = [] #: Array[^(List) -> void]
         @lock = Thread::Mutex.new
       end
+
+      def stale? = !@list.open.empty? && !@list.paused && @stale_prompts >= STALE_AFTER_PROMPTS
 
       # Takes up the list of +session+ and records every change there.
       def attach(session)
@@ -503,7 +524,11 @@ module TLRuby
       def restore(branch)
         entry = branch.reverse_each.find { |one| one["type"] == "custom" && one["customType"] == KIND }
         list = List.from(entry && entry["data"])
-        @lock.synchronize { show(list) }
+        age = Todo.prompts_since_update(branch).to_i
+        @lock.synchronize do
+          @stale_prompts = age
+          show(list)
+        end
         announce(list)
       end
 
@@ -562,6 +587,7 @@ module TLRuby
           next if after.equal?(before)
 
           @keep&.call(after.record)
+          @stale_prompts = 0
           show(after)
         end
         announce(after) unless after.equal?(before)

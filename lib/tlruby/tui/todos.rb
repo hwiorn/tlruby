@@ -60,8 +60,9 @@ module TLRuby
         return 0 if @window || @live&.todo_panel? == false
 
         room = Cells.at_least(bottom / 2, 0)
-        rows = TodoPanel.rows(todo_board.list, width: width, room: room < TODO_ROWS ? room : TODO_ROWS,
-                                               collapsed: @todo_folded)
+        board = todo_board
+        rows = TodoPanel.rows(board.list, width: width, room: room < TODO_ROWS ? room : TODO_ROWS,
+                                          collapsed: @todo_folded, stale: board.stale?)
         return 0 if rows.empty?
 
         # The gem of the item in progress turns while the run does.
