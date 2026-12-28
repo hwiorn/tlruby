@@ -719,4 +719,39 @@ class UxPolishTest < Minitest::Test
       assert_includes expanded, "@my notes.md"
     end
   end
+
+  def test_omnia_bypass_permissions_env_flows_through_config_choice_and_policy
+    require "tlruby/cli/args"
+    require "tlruby/cli/choice"
+    require "tlruby/config"
+    require "tlruby/tools/policy"
+
+    Dir.mktmpdir do |dir|
+      cfg_env = TLRuby::Config.load(home: dir, cwd: dir, env: { "OMNIA_TLRUBY_BYPASS_PERMISSIONS" => "1" }, folder: dir)
+      assert_equal true, cfg_env.bypass_permissions
+
+      File.write(File.join(dir, "settings.json"), '{"bypassPermissions": true}')
+      cfg_file = TLRuby::Config.load(home: dir, cwd: dir, env: {}, folder: dir)
+      assert_equal true, cfg_file.bypass_permissions
+
+      cfg_override_off = TLRuby::Config.load(home: dir, cwd: dir, env: { "OMNIA_TLRUBY_BYPASS_PERMISSIONS" => "0" }, folder: dir)
+      assert_equal false, cfg_override_off.bypass_permissions
+
+      args = TLRuby::CLI::Args.parse([])
+      choice = TLRuby::CLI::Choice.new(args, config: cfg_env, cwd: dir, tools: [], warnings: StringIO.new)
+      policy = choice.policy(Object.new, session: nil, notice: ->(_) {}, confirm: nil)
+      assert_equal true, policy.bypass?
+
+      prev = ENV["OMNIA_TLRUBY_BYPASS_PERMISSIONS"]
+      begin
+        ENV["OMNIA_TLRUBY_BYPASS_PERMISSIONS"] = "1"
+        direct = TLRuby::Tools::Policy.new(cwd: dir, folder: dir, session_id: -> { "s1" })
+        assert_equal true, direct.bypass?
+        explicit_off = TLRuby::Tools::Policy.new(cwd: dir, folder: dir, session_id: -> { "s1" }, bypass: false)
+        assert_equal false, explicit_off.bypass?
+      ensure
+        ENV["OMNIA_TLRUBY_BYPASS_PERMISSIONS"] = prev
+      end
+    end
+  end
 end

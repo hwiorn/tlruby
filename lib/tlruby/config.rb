@@ -619,7 +619,12 @@ module TLRuby
       @judge_model = mine["judgeModel"]
       @sandbox = mine.fetch("sandbox", true)
       @background = mine.fetch("background", true)
-      @bypass_permissions = mine.fetch("bypassPermissions", false)
+      env_bypass = @env["OMNIA_TLRUBY_BYPASS_PERMISSIONS"] || @env["TLRUBY_BYPASS_PERMISSIONS"]
+      @bypass_permissions = if !env_bypass.nil? && !env_bypass.to_s.strip.empty?
+                              %w[1 true yes on].include?(env_bypass.to_s.strip.downcase)
+                            else
+                              mine.fetch("bypassPermissions", false)
+                            end
       folder = mine["sessionDir"]
       @session_dir = File.expand_path(folder.sub(%r{\A~(?=/|\z)}) { @home }, @cwd) if folder
       merge_context_files(mine["contextFiles"], theirs["contextFiles"], path)

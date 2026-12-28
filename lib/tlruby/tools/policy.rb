@@ -60,14 +60,19 @@ module TLRuby
       # +folder+ is the user's agent folder. A nil +sandbox+ means the user
       # turned isolation off. +confirm+ answers :once, :session, :always or
       # :deny for a reason, the final call and whether only once is offered.
-      def initialize(cwd:, folder:, session_id:, judge: nil, sandbox: nil, confirm: nil, bypass: false)
+      def initialize(cwd:, folder:, session_id:, judge: nil, sandbox: nil, confirm: nil, bypass: nil)
         @cwd = cwd
         @folder = folder
         @session_id = session_id
         @judge = judge
         @sandbox = sandbox
         @confirm = confirm
-        @bypass = bypass
+        @bypass = if bypass.nil?
+                    env_val = ENV["OMNIA_TLRUBY_BYPASS_PERMISSIONS"] || ENV["TLRUBY_BYPASS_PERMISSIONS"]
+                    %w[1 true yes on].include?(env_val.to_s.strip.downcase)
+                  else
+                    !!bypass
+                  end
         @session_grants = {} #: Hash[[String, String], bool]
         @asking = Thread::Mutex.new
       end
