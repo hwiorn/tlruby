@@ -45,8 +45,9 @@ module TLRuby
                     "unfinished reply is not shown. Check the current state first. Do what the new message asks; " \
                     "take up the old task only if it says so."
       STALE_MARKER = "Reconcile it now with the todo tool:"
-      STALE = ->(count) do
-        "This to-do list has not been updated for #{count} user prompts " \
+      STALE = ->(count, minutes = nil) do
+        span = minutes && minutes >= 1 ? " (#{minutes}m unchanged)" : ""
+        "This to-do list has not been updated for #{count} user prompts#{span} " \
           "(it may be stale from an earlier run or session). " \
           "#{STALE_MARKER} mark finished items completed, " \
           "drop obsolete items as cancelled, or update the active item before continuing."
@@ -144,17 +145,43 @@ module TLRuby
         return (Note.about(INTERRUPTED) if interrupted) unless list && (midway || !list.open.empty?)
 
         lines = work(list)
-        stale_prompts = (@session ? TLRuby::Todo.prompts_since_update(@session.branch) : nil) || 0
+        branch = @session&.branch
+        stale_prompts = (branch ? TLRuby::Todo.prompts_since_update(branch) : nil) || 0
+        now_time = Time.now
+        updated_at = branch ? TLRuby::Todo.last_update_time(branch) : nil
+        age_seconds = updated_at ? [now_time - updated_at, 0.0].max : 0.0
         stale = !midway && !list.open.empty? && !list.paused && stale_prompts >= TLRuby::Todo::STALE_AFTER_PROMPTS
         previous = last_under(messages, WORK)
         already_warned_stale = previous&.include?(STALE_MARKER)
-        lines += [STALE.call(stale_prompts)] if stale
+        last_reminded = @last_stale_remind_at || (branch ? last_stale_note_time(branch) : nil)
+        due_periodic = already_warned_stale &&
+                       age_seconds >= TLRuby::Todo::STALE_REMIND_INTERVAL &&
+                       (!last_reminded || (now_time - last_reminded) >= TLRuby::Todo::STALE_REMIND_INTERVAL)
+        should_warn_stale = stale && (!already_warned_stale || due_periodic)
+        minutes = (age_seconds / 60).floor if age_seconds >= 60
+        lines += [STALE.call(stale_prompts, minutes)] if should_warn_stale
         lines += [INTERRUPTED_TOO] if interrupted
         note = Note.about(*lines)
-        return nil if !interrupted && previous == note.content
-        return nil if !interrupted && stale && already_warned_stale
+        return nil if !interrupted && !due_periodic && previous == note.content
+        return nil if !interrupted && stale && already_warned_stale && !due_periodic
 
+        @last_stale_remind_at = now_time if should_warn_stale
         note
+      end
+
+      def last_stale_note_time(branch)
+        entry = branch.reverse_each.find do |one|
+          next false unless one["type"] == "message"
+
+          content = one.dig("message", "content")
+          content.is_a?(String) && content.include?(STALE_MARKER)
+        end
+        raw = entry && entry["timestamp"]
+        return nil unless raw.is_a?(String) && !raw.empty?
+
+        Time.parse(raw)
+      rescue ArgumentError
+        nil
       end
 
       # What goes under the result of +call+, nil for most.

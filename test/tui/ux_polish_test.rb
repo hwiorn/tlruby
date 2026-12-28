@@ -911,8 +911,19 @@ class UxPolishTest < Minitest::Test
     assert_includes first_note.content, "not been updated for 2 user prompts"
     assert_includes first_note.content, TLRuby::Agent::Notes::STALE_MARKER
 
-    # Once the stale warning is already in history, do not repeat it every turn.
+    # Once the stale warning is already in history, do not repeat it within 15 minutes.
     assert_nil notes.behind([msg], [prior_work, first_note], midway: false)
+
+    # After 15 minutes with no todo update, send a periodic reminder again.
+    old_ts = (Time.now - (TLRuby::Todo::STALE_REMIND_INTERVAL + 60)).utc.iso8601
+    store.entries.each do |entry|
+      entry["timestamp"] = old_ts if entry["customType"] == TLRuby::Todo::KIND
+    end
+    notes.instance_variable_set(:@last_stale_remind_at, Time.now - (TLRuby::Todo::STALE_REMIND_INTERVAL + 60))
+    periodic = notes.behind([msg], [prior_work, first_note], midway: false)
+    refute_nil periodic
+    assert_includes periodic.content, TLRuby::Agent::Notes::STALE_MARKER
+    assert_includes periodic.content, "unchanged)"
 
     # Updating the list clears the stale flag immediately.
     reopened.mark(2, "completed")

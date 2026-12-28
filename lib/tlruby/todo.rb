@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require "time"
 require_relative "note"
 require_relative "session/entry"
 
@@ -23,6 +24,8 @@ module TLRuby
     NAMED = 30
     # After this many user prompts with no update, an open list is treated as stale.
     STALE_AFTER_PROMPTS = 2
+    # Minimum interval between repeated stale to-do reminders (15 minutes = 4/hour).
+    STALE_REMIND_INTERVAL = 15 * 60
     ESCAPES = /\e(?:\[[0-?]*[ -\/]*[@-~]|\][^\a\e]*(?:\a|\e\\)?|.)/
     # Control characters and those that turn the direction of the text around.
     UNPRINTABLE = /[\p{Cc}\u2028\u2029\u202A-\u202E\u2066-\u2069]+/
@@ -53,6 +56,17 @@ module TLRuby
 
         prompts += 1
       end
+      nil
+    end
+
+    # Time of the most recent todo list entry in +branch+, or nil if absent/unparseable.
+    def self.last_update_time(branch)
+      entry = branch.reverse_each.find { |one| one["customType"] == KIND && one["type"] == "custom" }
+      raw = entry && entry["timestamp"]
+      return nil unless raw.is_a?(String) && !raw.empty?
+
+      Time.parse(raw)
+    rescue ArgumentError
       nil
     end
 
