@@ -725,6 +725,7 @@ module TLRuby
           given = @arguments
           case @name
           when "bash" then "$ #{KeyMask::SHARED.conceal(given["command"].to_s)}"
+          when "subagent" then "subagent #{KeyMask::SHARED.conceal(given["assignment"].to_s)}".rstrip
           when "timer" then "timer #{KeyMask::SHARED.conceal(JSON.generate(given, max_nesting: false))}"
           when "read", "write", "edit", "ls" then "#{@name} #{given["path"]}"
           when "grep", "find" then "#{@name} #{given["pattern"]} #{given["path"]}".rstrip

@@ -7,7 +7,7 @@ module TLRuby
     # Renders immutable committed task-graph snapshots with motion + marks,
     # sanitized labels, cell clipping, static fallback and zero idle redraws.
     class GraphView
-      SPIN = ["◐", "◓", "◑", "◒"].freeze
+      SPIN = ["◈", "◆", "◈", "◇"].freeze
 
       Item = Data.define(:id, :title, :state, :depends_on)
       Snapshot = Data.define(:nodes, :visible, :paused)
@@ -29,10 +29,10 @@ module TLRuby
         spin_idx = @effects_enabled ? ((elapsed / @period).floor % SPIN.size) : 0
         snapshot.nodes.map do |node|
           mark = case node.state
-                 when :verified then "✓"
-                 when :running then @effects_enabled ? SPIN.fetch(spin_idx) : "▶"
-                 when :failed then "✗"
-                 else "○"
+                 when :verified, :completed then "◆"
+                 when :running then @effects_enabled ? SPIN.fetch(spin_idx) : "◈"
+                 when :failed, :cancelled then "✕"
+                 else "◇"
                  end
           deps = node.depends_on.empty? ? "" : " <- #{node.depends_on.join(",")}"
           clean_title = ChildRuby.sanitize(node.title)

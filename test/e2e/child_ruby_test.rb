@@ -50,7 +50,10 @@ class ChildRubyE2ETest < Minitest::Test
     fallback = TLRuby::TUI::ChildRuby.new(graphics_supported: false, effects_enabled: false)
     f = fallback.frame(state: :running, elapsed: 0.0)
     assert_equal :glyph, f.kind
-    assert_equal "◆", f.glyph
+    assert_equal "◈", f.glyph
+    assert_equal "◇", fallback.frame(state: :queued, elapsed: 0.0).glyph
+    assert_equal "◆", fallback.frame(state: :completed, elapsed: 0.0).glyph
+    assert_equal "✕", fallback.frame(state: :failed, elapsed: 0.0).glyph
   end
 
   def test_child_ruby_frames_are_shared_and_idle_updates_stop

@@ -100,7 +100,7 @@ module TLRuby
           end
           chosen = row.key == @selection
           selected = lines.size if chosen
-          mark = row.key.kind == :child ? "#{ChildRuby.new(effects_enabled: true).frame(state: row.state, elapsed: row.elapsed).glyph} " : ""
+          mark = "#{ChildRuby.new(effects_enabled: true).frame(state: row.state, elapsed: row.elapsed).glyph} "
           prefix = "#{chosen ? "→" : " "} #{mark}##{row.key.number} #{row.key.kind} #{TasksWindow.status(row)}"
           lines << Cells.fit(Picker.line("#{prefix} · #{row.label}"), @columns)
         end

@@ -15,7 +15,7 @@ class GraphViewE2ETest < Minitest::Test
     view = TLRuby::TUI::GraphView.new(effects_enabled: true)
     l0 = view.render(snap, width: 40, elapsed: 0.0)
     l1 = view.render(snap, width: 40, elapsed: 0.5)
-    assert_includes l0[0], "✓"
+    assert_includes l0[0], "◆"
     assert_includes l0[1], "<- n1"
     refute_equal l0[1], l1[1]
     assert view.needs_redraw?(snap)
@@ -66,8 +66,8 @@ class GraphViewE2ETest < Minitest::Test
     l1 = still.render(snap, width: 40, elapsed: 0.9)
     assert_equal l0, l1
     refute still.needs_redraw?(snap)
-    assert_includes l0[0], "✓"
-    assert_includes l0[1], "▶"
-    assert_includes l0[2], "✗"
+    assert_includes l0[0], "◆"
+    assert_includes l0[1], "◈"
+    assert_includes l0[2], "✕"
   end
 end

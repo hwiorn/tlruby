@@ -5,7 +5,8 @@ module TLRuby
     # Wine-red ruby indicator for subagents in status rows and Alt+A task lists.
     # Uses graphics protocol frames when supported and safe pulsing glyphs as fallback.
     class ChildRuby
-      GLYPHS = ["◆", "◈", "◇", "◈"].freeze
+      # Stone-to-ruby progression: ◇ (uncut/queued) -> ◈ (cutting/running) -> ◆ (cut ruby/done) / ✕ (failed/stopped).
+      GLYPHS = ["◈", "◆", "◈", "◇"].freeze
       MAX_FRAMES = 8
 
       Frame = Data.define(:kind, :glyph, :color, :label, :frame_index)
@@ -26,27 +27,27 @@ module TLRuby
       def frame_count = @graphics_supported ? MAX_FRAMES : GLYPHS.size
 
       def frame(state:, elapsed:)
-        running = state == :running || state == :queued
         kind = @graphics_supported ? :graphics : :glyph
-        if running
+        if state == :running || state == :stopping
           idx = @effects_enabled ? ((elapsed / @period).floor % frame_count) : 0
           glyph = GLYPHS.fetch(idx % GLYPHS.size)
           @placements += 1 if @graphics_supported
           return Frame.new(kind: kind, glyph: glyph, color: :wine, label: state.to_s, frame_index: idx)
         end
 
-        color = case state
-                when :completed then :ok
-                when :failed then :error
-                else :muted
-                end
-        Frame.new(kind: kind, glyph: "◆", color: color, label: state.to_s, frame_index: 0)
+        glyph, color = case state
+                       when :queued, :waiting, :pending then ["◇", :muted]
+                       when :completed, :done, :verified then ["◆", :ok]
+                       when :failed then ["✕", :error]
+                       else ["✕", :muted]
+                       end
+        Frame.new(kind: kind, glyph: glyph, color: color, label: state.to_s, frame_index: 0)
       end
 
       def needs_redraw?(states:)
         return false unless @effects_enabled
 
-        states.any? { |s| s == :running || s == :queued }
+        states.any? { |s| s == :running || s == :stopping }
       end
 
       def release_all

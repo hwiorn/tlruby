@@ -141,4 +141,27 @@ class UxPolishTest < Minitest::Test
     assert_equal ["Exact command: ", :muted], exact_row.first
     assert exact_row.any? { |text, role| text == "\\u0020" && role == :warning }, "expected escaped space highlighted in warning"
   end
+
+  def test_subagent_child_ruby_and_graph_view_follow_ruby_cutting_glyphs
+    ruby_ind = TLRuby::TUI::ChildRuby.new(graphics_supported: false, effects_enabled: false)
+    assert_equal "◇", ruby_ind.frame(state: :queued, elapsed: 0.0).glyph
+    assert_equal "◈", ruby_ind.frame(state: :running, elapsed: 0.0).glyph
+    assert_equal "◆", ruby_ind.frame(state: :completed, elapsed: 0.0).glyph
+    assert_equal "✕", ruby_ind.frame(state: :failed, elapsed: 0.0).glyph
+
+    snap = TLRuby::TUI::GraphView::Snapshot.new(
+      nodes: [
+        TLRuby::TUI::GraphView::Item.new(id: "s1", title: "Wait", state: :pending, depends_on: []),
+        TLRuby::TUI::GraphView::Item.new(id: "s2", title: "Work", state: :running, depends_on: ["s1"]),
+        TLRuby::TUI::GraphView::Item.new(id: "s3", title: "Done", state: :verified, depends_on: ["s2"]),
+        TLRuby::TUI::GraphView::Item.new(id: "s4", title: "Fail", state: :failed, depends_on: ["s2"])
+      ],
+      visible: true, paused: false
+    )
+    rendered = TLRuby::TUI::GraphView.new(effects_enabled: false).render(snap, width: 50, elapsed: 0.0)
+    assert rendered[0].start_with?("◇ ")
+    assert rendered[1].start_with?("◈ ")
+    assert rendered[2].start_with?("◆ ")
+    assert rendered[3].start_with?("✕ ")
+  end
 end
