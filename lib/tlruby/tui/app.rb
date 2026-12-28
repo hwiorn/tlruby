@@ -36,6 +36,7 @@ require_relative "menus"
 require_relative "motion"
 require_relative "paced"
 require_relative "plugged"
+require_relative "subagent_tray"
 require_relative "popup"
 require_relative "screen"
 require_relative "session_actions"
@@ -164,6 +165,7 @@ module TLRuby
         # The entries of the answer being received, by the place of the block.
         @parts = {} #: Hash[Integer, Transcript::Said]
         @tools = {} #: Hash[String, Transcript::Tool]
+        @tool_depth = {} #: Hash[String, Integer]
         @busy = {} #: Hash[String, String]
         @busy_details = {} #: Hash[String, String]
         @waiting = Waiting.new
@@ -188,6 +190,9 @@ module TLRuby
         # The first row of the input box, or of what stands in its place.
         @box_top = nil #: Integer?
         @box_bottom = nil #: Integer?
+        @subagent_top = nil #: Integer?
+        @subagent_bottom = nil #: Integer?
+        @subagents = SubagentTray.new(children: -> { @live&.children })
         @live = nil #: CLI::Live?
         @unpicked = false
         @sessions = nil #: Array[Session::List::Info]?
@@ -422,7 +427,7 @@ module TLRuby
         return @drawn + (@typed ? Motion::FRAME_SECONDS : @motion.change_seconds) if @dirty
 
         [effect_due, paced_due, banner_due, hint_due, countdown_due, progress_due, plugged_due, @escape.waits_until,
-         @conversation.due(now), session_view&.due(now),
+         @conversation.due(now), @subagents.due(now), session_view&.due(now),
          popup&.due(now)].compact.min
       end
 
@@ -695,6 +700,7 @@ module TLRuby
         listed = window && window.picker.is_a?(TodoEditor)
         return todo_key(name, modifiers, typed) if listed && !PRESSED_TWICE.include?(action)
         return window_key(name, modifiers, typed) if @window && !PRESSED_TWICE.include?(action)
+        return subagent_tray_key(name, modifiers, typed) if @subagents.focused? && !PRESSED_TWICE.include?(action)
         return if suggestion_key?(name, modifiers) || conversed(name, modifiers, typed)
         return if key_taken?(name, modifiers)
         if name == "c" && (modifiers.include?(:super) || (modifiers.include?(:ctrl) && modifiers.include?(:shift)))
@@ -721,6 +727,18 @@ module TLRuby
       # copying.
       def conversed(name, modifiers, typed)
         actions = @keys.actions(name, modifiers, key_place)
+        if @subagents.viewing? && !typed
+          if actions.include?("tui.altScreen.pageUp")
+            @subagents.scroll_session(10)
+            return true
+          elsif actions.include?("tui.altScreen.pageDown")
+            @subagents.scroll_session(-10)
+            return true
+          elsif actions.include?("tui.altScreen.bottom")
+            @subagents.scroll_session_bottom
+            return true
+          end
+        end
         screen = @screen
         if screen && screen.primary? && !typed && actions.intersect?(Conversation::SCROLLING.keys + ["tui.altScreen.search"])
           screen.viewer = true
@@ -737,12 +755,21 @@ module TLRuby
         if !popup && !session_view && !@window && event[:type] == :mouse
           row = event[:row]
           action = event[:action]
+          if row && @subagent_top && @subagent_bottom && row >= @subagent_top && row < @subagent_bottom
+            handle_subagent_mouse(row, action, event[:button])
+            return
+          end
           if row && @box_top && @box_bottom && row >= @box_top && row < @box_bottom
             if action == :scroll_up || action == :scroll_down
               step = event[:modifiers]&.include?(:alt) ? 5 : 2
               delta = action == :scroll_up ? -step : step
               changed(typed: true) if @editor.scroll_view(delta)
             end
+            return
+          elsif row && @box_top && row < @box_top && @subagents.viewing? && (action == :scroll_up || action == :scroll_down)
+            step = event[:modifiers]&.include?(:alt) ? 10 : 3
+            @subagents.scroll_session(action == :scroll_up ? step : -step)
+            changed(typed: true)
             return
           elsif row && @box_bottom && row >= @box_bottom && (action == :scroll_up || action == :scroll_down)
             return
@@ -751,6 +778,63 @@ module TLRuby
         request = (popup || session_view || @conversation).mouse(event, now) or return
         take(request, nil)
         changed(typed: true)
+      end
+
+      def handle_subagent_mouse(row, action, button)
+        if action == :down && button == :left
+          if @subagents.focused?
+            offset = row - @subagent_top - 1
+            if offset >= 0 && (entry = @subagents.select_visible_row(offset))
+              open_subagent_log(entry)
+            end
+          else
+            @subagents.focus!
+          end
+          changed(typed: true)
+        elsif @subagents.focused? && (action == :scroll_up || action == :scroll_down)
+          @subagents.move(action == :scroll_up ? -1 : 1)
+          changed(typed: true)
+        end
+      end
+
+      def subagent_tray_key(name, modifiers, typed)
+        action = bound(name, modifiers)
+        if action == "tui.editor.cursorUp" || name == :up || typed == "k"
+          @subagents.move(-1)
+        elsif action == "tui.editor.cursorDown" || name == :down || typed == "j"
+          @subagents.move(1)
+        elsif action == "tui.input.submit" || name == :enter || typed == " "
+          entry = @subagents.selected_entry
+          open_subagent_log(entry) if entry
+        elsif typed == "x"
+          entry = @subagents.selected_entry
+          @subagents.stop(entry.id) if entry
+        else
+          @subagents.blur!
+        end
+      end
+
+      def open_subagent_log(entry)
+        return unless entry
+
+        @subagents.open_session(entry.id)
+        sync_subagent_status(now)
+      end
+
+      def sync_subagent_status(at)
+        entry = @subagents.viewing_entry(at: at)
+        unless entry
+          @status.clear_override
+          return
+        end
+
+        ctx_win = @live&.spec&.context_window
+        @status.override(
+          model: entry.model,
+          thinking: entry.thinking,
+          context: @subagents.status_context(entry, context_window: ctx_win),
+          session: "sub:#{entry.id.to_s.slice(0, 8)}"
+        )
       end
 
       def take(request, said)
@@ -947,7 +1031,12 @@ module TLRuby
         when "app.history.search" then open_history
         when "app.clipboard.pasteImage" then paste_clipboard
         when "app.todo.toggle" then toggle_todo
-        when "app.children.list" then open_tasks(filter: :children)
+        when "app.children.list"
+          if @subagents.any?
+            @subagents.focused? ? open_subagent_log(@subagents.selected_entry) : @subagents.focus!
+          else
+            open_tasks(filter: :children)
+          end
         when "app.help.show" then show_hotkeys
         when "app.model.select" then attempt { open_models("") }
         when "app.model.cycleForward" then cycle_model(1)
@@ -955,6 +1044,8 @@ module TLRuby
         when "tui.input.tab" then toggle_permission_mode
         when "tui.editor.cursorUp"
           @editor.empty? && @waiting.queued? ? dequeue : @editor.perform(action)
+        when "tui.editor.cursorDown"
+          @editor.at_bottom? && @subagents.any? ? @subagents.focus! : @editor.perform(action)
         else @editor.perform(action) if Editor::ACTIONS.key?(action)
         end
       end
@@ -989,13 +1080,19 @@ module TLRuby
         end
         # With nothing to stop, Esc leaves the shell by clearing the box, as Pi.
         return Escape.clear_draft(@editor, @history) if idle_shell_draft?
+        return @subagents.blur! if @subagents.focused? && !menu_open? && !@conversation.open?
 
-        going_on = Escape::State.new(menu: menu_open? || @conversation.open?, retrying: @retrying,
+        going_on = Escape::State.new(menu: menu_open? || @conversation.open?,
+                                     subagent: @subagents.viewing?,
+                                     retrying: @retrying,
                                      compacting: @summarizing, queued: @waiting.queued?,
                                      working: @running || !@reading.nil? || shell_running?, draft: @editor.text,
                                      branches: true)
         case @escape.next_action(going_on)
         when :close_menu then close_menu
+        when :leave_subagent
+          @subagents.leave_session!
+          @status.clear_override
         when :dequeue then dequeue
         when :open_branches then attempt { open_branches }
         when :cancel_compaction, :cancel_retry, :interrupt then stop_one
@@ -1045,6 +1142,18 @@ module TLRuby
       end
 
       def submit
+        if @subagents.viewing?
+          text = @editor.submit
+          @completion.close
+          if text && !text.empty?
+            if text.start_with?("/")
+              sort_out(text)
+            elsif @subagents.send_message(text)
+              changed(typed: true)
+            end
+          end
+          return
+        end
         return unless @agent
         return if held_back?(@editor.text)
 
@@ -1411,12 +1520,17 @@ module TLRuby
       end
 
       # +began+ and +ended+ are nil for a call read from a saved conversation.
-      def calling(id, name, arguments, began: nil)
+      def calling(id, name, arguments, began: nil, parent_id: nil)
         @writing = false
         @busy[id] = name
         detail = tool_detail(name, arguments)
         @busy_details[id] = detail if detail
-        @tools[id] = @transcript.tool(name, arguments || {}, began: began)
+        @subagents.record_start(id, arguments, at: began || now) if name == "subagent"
+        return if @tools.key?(id)
+
+        depth = parent_id ? (@tool_depth[parent_id].to_i + 1) : 0
+        @tool_depth[id] = depth
+        @tools[id] = @transcript.tool(name, arguments || {}, began: began, depth: depth)
       end
 
       def busy_phrase
@@ -1427,7 +1541,13 @@ module TLRuby
         end
 
         names = @busy.values.uniq
-        names.size == 1 ? "Running #{names.first} (#{@busy.size})" : "Running #{names.join(", ")}"
+        if names.size == 1
+          details = @busy.keys.filter_map { |k| @busy_details[k] }.first(2)
+          summary = details.empty? ? nil : details.join(", ")
+          return summary ? "Running #{@busy.size} #{names.first} · #{Cells.fit(summary, 42)}" : "Running #{@busy.size} #{names.first}"
+        end
+
+        "Running #{@busy.size} tools · #{names.join(", ")}"
       end
 
       def tool_detail(name, arguments)
@@ -1444,12 +1564,16 @@ module TLRuby
       end
 
       def partly(id, result)
+        @subagents.record_partial(id, result) if @busy[id] == "subagent" && result
         @tools[id]&.show(result) if result
       end
 
       def called(id, result, failed, ended: nil)
+        was_subagent = @busy[id] == "subagent"
         @busy.delete(id)
         @busy_details.delete(id)
+        @tool_depth.delete(id)
+        @subagents.record_end(id, result, failed, at: ended || now) if was_subagent
         tool = @tools.delete(id)
         return unless tool && result
 
@@ -1519,13 +1643,19 @@ module TLRuby
 
         @size = [width, height]
         @status.session = @session&.name || @session&.id&.slice(0, 8)
+        sync_subagent_status(at)
         foot_rows = foot(width, at).last(height)
         if @screen&.inline&.viewer?
           hint = Cells.line([[" History · Esc to return", :dim]])
           foot_rows = [hint, *foot_rows].first(height)
         end
-        under = height - foot_rows.size
-        foot_rows.each_with_index { |row, y| frame.render_widget(row, Ratatui::Rect.new(0, under + y, width, 1)) }
+        foot_top = height - foot_rows.size
+        foot_rows.each_with_index { |row, y| frame.render_widget(row, Ratatui::Rect.new(0, foot_top + y, width, 1)) }
+        subagent_rows = @window ? [] : @subagents.rows(width, at: at, effects_enabled: @effects.moves?)
+        under = Cells.at_least(foot_top - subagent_rows.size, 0)
+        @subagent_top = subagent_rows.empty? ? nil : under
+        @subagent_bottom = subagent_rows.empty? ? nil : foot_top
+        subagent_rows.each_with_index { |row, y| frame.render_widget(row, Ratatui::Rect.new(0, under + y, width, 1)) }
         @box_bottom = under
         bottom = @box_top = box(frame, width, under)
         unless @popups.empty?
@@ -1549,7 +1679,8 @@ module TLRuby
           Cells.line(Cells.fit_runs(runs, width))
         end
         room = Cells.at_least(bottom - queued.size, 0)
-        replaced = replaced_conversation(width, room, at)
+        subagent_view = @subagents.viewing? ? @subagents.session_rows(width, room, at: at, effects_enabled: @effects.moves?) : nil
+        replaced = subagent_view || replaced_conversation(width, room, at)
         # While a question waits the calls above it stand still.
         said = replaced || @conversation.rows(width, room, at: (at unless @question))
         rows = said.map { |runs| Cells.line(runs) } + queued
@@ -1645,7 +1776,7 @@ module TLRuby
         below.each_with_index do |line, row|
           frame.render_widget(line, Ratatui::Rect.new(0, under - below.size + row, width, 1))
         end
-        Inline.cursor(frame, cursor[0], first + cursor[1]) if cursor && !lines.empty? && !popup
+        Inline.cursor(frame, cursor[0], first + cursor[1]) if cursor && !lines.empty? && !popup && !@subagents.focused?
         previews(frame, width, Cells.at_least(top, 0))
       end
 

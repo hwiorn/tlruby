@@ -28,8 +28,11 @@ module TLRuby
         @banner = @user = @outcome = @sessions = nil
         @parts = {}
         @tools.clear
+        @tool_depth.clear
         @busy.clear
         @busy_details.clear
+        @subagents.clear
+        @status.clear_override
         @status.reset
         @history.clear
         @paced = @glowing = nil

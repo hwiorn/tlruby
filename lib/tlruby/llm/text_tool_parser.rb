@@ -6,25 +6,77 @@ require_relative "message"
 
 module TLRuby
   module LLM
-    # Incrementally extracts tool calls embedded in plain text streams (e.g.,
-    # DeepSeek/Qwen XML or marker-based tool calls), strips protocol wrapper
-    # tags (<version>, <message>, <tool>, <tool_call>), and suppresses
-    # hallucinated <result>/<error> blocks that follow a tool call.
+    # Incrementally extracts tool calls and inline thinking blocks embedded in
+    # plain text streams (DeepSeek DSML / V3 markers, Qwen, Llama, Gemma,
+    # Mistral, GLM, Kimi-K2, MiniMax, OpenAI Harmony, Anthropic XML), strips
+    # protocol wrapper and model special tokens, and suppresses hallucinated
+    # <result>/<error> blocks that follow a tool call.
     class TextToolParser
       OPEN_TAGS = %w[
         <version>
         <message>
         <tool>
         <tool_call>
+        <｜DSML｜function_calls>
+        <|DSML|function_calls>
+        <｜DSML｜invoke
+        <|DSML|invoke
+        <｜DSML｜function_results>
+        <|DSML|function_results>
+        <｜DSML｜result>
+        <|DSML|result>
+        <｜DSML｜error>
+        <|DSML|error>
         <｜tool▁calls▁begin｜>
         <｜tool▁call▁begin｜>
+        <|tool_calls_section_begin|>
+        <|tool_call_begin|>
+        <|tool_call|>
         <|python_tag|>
         <|tool_call>
+        <|channel|>analysis<|message|>
+        <|channel|>commentary
+        <|channel|>final<|message|>
         <start_of_turn>call:
+        <function_calls>
+        <antml:function_calls>
+        <minimax:tool_call>
+        <seed:tool_call>
         <function=
+        <think>
+        <thought>
+        <seed:think>
+        <｜thought｜>
+        <｜think｜>
+        <|thought|>
+        <|think|>
+        [THINK]
         [TOOL_CALLS]
         ```tool_code
         call:
+      ].freeze
+
+      ALWAYS_NOISE = %w[
+        <｜begin▁of▁sentence｜>
+        <｜end▁of▁sentence｜>
+        <｜User｜>
+        <｜Assistant｜>
+        <｜tool▁calls▁end｜>
+        <｜tool▁outputs▁begin｜>
+        <｜tool▁outputs▁end｜>
+        <｜tool▁output▁begin｜>
+        <｜tool▁output▁end｜>
+        </｜DSML｜function_calls>
+        </|DSML|function_calls>
+        </｜DSML｜invoke>
+        </|DSML|invoke>
+        </｜DSML｜parameter>
+        </|DSML|parameter>
+        <|tool_calls_section_end|>
+        <|start|>assistant
+        <|return|>
+        <|end|>
+        <|end_of_text|>
       ].freeze
 
       TRIGGER_CHARS = "<[`c"
@@ -32,37 +84,56 @@ module TLRuby
       POST_TOOL_SUPPRESS = %w[
         <result>
         <error>
+        <tool_response>
         </tool>
         </tool_call>
+        </seed:tool_call>
         </message>
+        </function_calls>
+        </antml:function_calls>
+        </minimax:tool_call>
         <｜tool▁calls▁end｜>
         <|eom_id|>
         <|eot_id|>
         <end_of_turn>
       ].freeze
 
-      SELF_CLOSING_NOISE = %w[
+      SELF_CLOSING_NOISE = (%w[
         </tool>
         </tool_call>
+        </seed:tool_call>
         </message>
+        </function_calls>
+        </antml:function_calls>
+        </minimax:tool_call>
         <｜tool▁calls▁end｜>
         <|eom_id|>
         <|eot_id|>
         <end_of_turn>
-      ].freeze
+      ] + ALWAYS_NOISE).uniq.freeze
+
+      DSML_PIPE = "[｜|]"
+      INVOKE_RE = %r{<(?:(?:[｜|]DSML[｜|])|antml:)?invoke\s+name=["']([^"']+)["'][^>]*>(.*?)(?:</(?:(?:[｜|]DSML[｜|])|antml:)?invoke>|\z)}m
+      PARAM_RE = %r{<(?:(?:[｜|]DSML[｜|])|antml:)?parameter\s+name=["']([^"']+)["'](?:\s+string=["'](true|false)["'])?[^>]*>(.*?)</(?:(?:[｜|]DSML[｜|])|antml:)?parameter>}m
+      TRUNCATED_PARAM_RE = %r{<(?:(?:[｜|]DSML[｜|])|antml:)?parameter\s+name=["']([^"']+)["'](?:\s+string=["'](true|false)["'])?[^>]*>(.+)\z}m
 
       attr_reader :tool_calls_count
 
-      def initialize(on_text:, on_tool_start:, on_tool_delta:, on_tool_end:)
+      def initialize(on_text:, on_tool_start:, on_tool_delta:, on_tool_end:, on_thinking: nil)
         @on_text = on_text
+        @on_thinking = on_thinking
         @on_tool_start = on_tool_start
         @on_tool_delta = on_tool_delta
         @on_tool_end = on_tool_end
         @state = :text #: Symbol
         @buf = +""
         @suppress_end = nil #: String?
+        @suppress_alt_ends = [] #: Array[String]
+        @thinking_ends = [] #: Array[String]
         @tool_end = nil #: String?
         @tool_alt_ends = [] #: Array[String]
+        @tool_multi = false
+        @tool_include_end = false
         @tool_started = false
         @tool_id = nil #: String?
         @tool_name = nil #: String?
@@ -81,6 +152,8 @@ module TLRuby
         case @state
         when :text, :message
           emit_text(@buf) unless @buf.empty?
+        when :thinking
+          emit_thinking(@buf) unless @buf.empty?
         when :tool
           finalize_tool(truncated: true)
         end
@@ -96,6 +169,7 @@ module TLRuby
           when :text
             break if step_text == :wait
           when :message then step_message
+          when :thinking then step_thinking
           when :suppress then step_suppress
           when :tool then step_tool
           end
@@ -116,7 +190,7 @@ module TLRuby
           @buf = +@buf.byteslice(idx..).to_s
         end
 
-        candidates = @saw_tool ? OPEN_TAGS + POST_TOOL_SUPPRESS : OPEN_TAGS
+        candidates = @saw_tool ? OPEN_TAGS + ALWAYS_NOISE + POST_TOOL_SUPPRESS : OPEN_TAGS + ALWAYS_NOISE
         matched = candidates.find { |tag| @buf.start_with?(tag) }
         if matched
           return :wait if handle_open_tag(matched) == :wait
@@ -145,28 +219,71 @@ module TLRuby
         @buf = +@buf.byteslice(tag.bytesize..).to_s
         case tag
         when "<version>"
-          @state = :suppress
-          @suppress_end = "</version>"
+          start_suppress("</version>")
         when "<message>"
           @state = :message
         when "<result>"
-          @state = :suppress
-          @suppress_end = "</result>"
+          start_suppress("</result>")
         when "<error>"
-          @state = :suppress
-          @suppress_end = "</error>"
+          start_suppress("</error>")
+        when "<tool_response>"
+          start_suppress("</tool_response>")
+        when "<｜DSML｜function_results>", "<|DSML|function_results>"
+          start_suppress("</｜DSML｜function_results>", alt_ends: ["</|DSML|function_results>"])
+        when "<｜DSML｜result>", "<|DSML|result>"
+          start_suppress("</｜DSML｜result>", alt_ends: ["</|DSML|result>"])
+        when "<｜DSML｜error>", "<|DSML|error>"
+          start_suppress("</｜DSML｜error>", alt_ends: ["</|DSML|error>"])
         when *SELF_CLOSING_NOISE
-          # Stray closing tag after a tool call: discard and stay in :text.
           @state = :text
-        when "<｜tool▁calls▁begin｜>"
+        when "<｜tool▁calls▁begin｜>", "<|tool_calls_section_begin|>"
           @saw_tool = true
           @state = :text
+        when "<|channel|>final<|message|>"
+          @state = :text
+        when "<think>"
+          start_thinking(["</think>"])
+        when "<thought>"
+          start_thinking(["</thought>"])
+        when "<seed:think>"
+          start_thinking(["</seed:think>"])
+        when "[THINK]"
+          start_thinking(["[/THINK]"])
+        when "<｜thought｜>"
+          start_thinking(["</｜thought｜>", "<｜/thought｜>"])
+        when "<｜think｜>"
+          start_thinking(["</｜think｜>", "<｜/think｜>"])
+        when "<|thought|>"
+          start_thinking(["</|thought|>", "<|/thought|>"])
+        when "<|think|>"
+          start_thinking(["</|think|>", "<|/think|>"])
+        when "<|channel|>analysis<|message|>"
+          start_thinking(["<|end|>", "<|start|>"])
+        when "<｜DSML｜function_calls>", "<|DSML|function_calls>"
+          start_tool_block("</｜DSML｜function_calls>", alt_ends: ["</|DSML|function_calls>"], multi: true)
+        when "<｜DSML｜invoke", "<|DSML|invoke"
+          @buf = +"#{tag}#{@buf}"
+          start_tool_block("</｜DSML｜invoke>", alt_ends: ["</|DSML|invoke>"])
+        when "<function_calls>"
+          start_tool_block("</function_calls>", multi: true)
+        when "<antml:function_calls>"
+          start_tool_block("</antml:function_calls>", multi: true)
+        when "<minimax:tool_call>"
+          start_tool_block("</minimax:tool_call>", multi: true)
+        when "<seed:tool_call>"
+          start_tool_block("</seed:tool_call>")
+        when "<|tool_call|>"
+          start_tool_block("<|end_of_text|>", alt_ends: ["</|tool_call|>", "\n\n"])
         when "<tool>"
           start_tool_block("</tool>")
         when "<tool_call>"
           start_tool_block("</tool_call>")
         when "<｜tool▁call▁begin｜>"
           start_tool_block("<｜tool▁call▁end｜>")
+        when "<|tool_call_begin|>"
+          start_tool_block("<|tool_call_end|>")
+        when "<|channel|>commentary"
+          start_tool_block("<|call|>", alt_ends: ["<|end|>"])
         when "<|python_tag|>"
           start_tool_block("<|eom_id|>", alt_ends: ["<|eot_id|>"])
         when "<|tool_call>"
@@ -189,11 +306,55 @@ module TLRuby
           @buf = +"<function=#{@buf}"
           start_tool_block("</function>")
         when "[TOOL_CALLS]"
-          start_tool_block("<|eos|>", alt_ends: ["\n\n"])
+          start_tool_block("<|eos|>", alt_ends: ["[TOOL_CALLS]", "</s>", "\n\n"], keep_end: ["[TOOL_CALLS]"])
         when "```tool_code"
           start_tool_block("```")
         end
         nil
+      end
+
+      def start_suppress(end_tag, alt_ends: [])
+        @state = :suppress
+        @suppress_end = end_tag
+        @suppress_alt_ends = alt_ends
+      end
+
+      def start_thinking(end_tags)
+        @state = :thinking
+        @thinking_ends = end_tags
+      end
+
+      def step_thinking
+        first_chars = @thinking_ends.map { |t| t.byteslice(0, 1) }.uniq
+        idx = nil #: Integer?
+        first_chars.each do |ch|
+          pos = @buf.byteindex(ch)
+          idx = pos if pos && (!idx || pos < idx)
+        end
+        unless idx
+          emit_thinking(@buf)
+          @buf.clear
+          return
+        end
+
+        if idx.positive?
+          emit_thinking(@buf.byteslice(0, idx).to_s)
+          @buf = +@buf.byteslice(idx..).to_s
+        end
+
+        matched = @thinking_ends.find { |tag| @buf.start_with?(tag) }
+        if matched
+          # Keep <|start|> in buffer if it starts a new Harmony block.
+          @buf = +@buf.byteslice(matched.bytesize..).to_s unless matched == "<|start|>"
+          @thinking_ends = []
+          @state = :text
+          return
+        end
+
+        return if @thinking_ends.any? { |tag| tag.start_with?(@buf) }
+
+        emit_thinking(@buf.byteslice(0, 1).to_s)
+        @buf = +@buf.byteslice(1..).to_s
       end
 
       def step_message
@@ -224,24 +385,36 @@ module TLRuby
 
       def step_suppress
         end_tag = @suppress_end or return
-        idx = @buf.byteindex(end_tag)
-        if idx
-          @buf = +@buf.byteslice((idx + end_tag.bytesize)..).to_s
+        ends = [end_tag, *@suppress_alt_ends]
+        hit_idx = nil #: Integer?
+        hit_tag = nil #: String?
+        ends.each do |candidate|
+          pos = @buf.byteindex(candidate)
+          if pos && (!hit_idx || pos < hit_idx)
+            hit_idx = pos
+            hit_tag = candidate
+          end
+        end
+        if hit_idx && hit_tag
+          @buf = +@buf.byteslice((hit_idx + hit_tag.bytesize)..).to_s
           @suppress_end = nil
+          @suppress_alt_ends = []
           @state = :text
           return
         end
 
-        # Keep only enough tail that could be a partial prefix of end_tag.
-        keep = end_tag.bytesize - 1
-        @buf = +@buf.byteslice(-keep, keep).to_s.scrub("") if @buf.bytesize > keep
+        # Keep only enough tail that could be a partial prefix of any end tag.
+        keep = ends.map(&:bytesize).max.to_i - 1
+        @buf = +@buf.byteslice(-keep, keep).to_s.scrub("") if keep.positive? && @buf.bytesize > keep
       end
 
-      def start_tool_block(end_tag, alt_ends: [], include_end: false)
+      def start_tool_block(end_tag, alt_ends: [], include_end: false, multi: false, keep_end: [])
         @state = :tool
         @tool_end = end_tag
         @tool_alt_ends = alt_ends
         @tool_include_end = include_end
+        @tool_keep_end = keep_end
+        @tool_multi = multi
         @tool_started = false
         @tool_id = "call_#{SecureRandom.hex(12)}"
         @tool_name = nil
@@ -249,7 +422,7 @@ module TLRuby
 
       def step_tool
         end_tag = @tool_end or return
-        try_start_tool_early
+        try_start_tool_early unless @tool_multi
         ends = [end_tag, *@tool_alt_ends]
         hit_idx = nil #: Integer?
         hit_tag = nil #: String?
@@ -264,7 +437,8 @@ module TLRuby
 
         take = @tool_include_end && hit_tag == "}" ? hit_idx + hit_tag.bytesize : hit_idx
         body = @buf.byteslice(0, take).to_s
-        @buf = +@buf.byteslice((hit_idx + hit_tag.bytesize)..).to_s
+        rest_from = @tool_keep_end&.include?(hit_tag) ? hit_idx : hit_idx + hit_tag.bytesize
+        @buf = +@buf.byteslice(rest_from..).to_s
         finalize_tool(body: body, truncated: false)
         @saw_tool = true
         @state = :text
@@ -282,16 +456,31 @@ module TLRuby
       end
 
       def extract_tool_name(body)
+        if (m = body.match(/<(?:(?:[｜|]DSML[｜|])|antml:)?invoke\s+name=["']([^"']+)["']/))
+          return m[1]
+        end
         if (m = body.match(%r{<name>\s*([^<\s]+)\s*</name>}m))
           return m[1]
         end
         if (m = body.match(/<function=([^>\s]+)>/))
           return m[1]
         end
+        if (m = body.match(/\A\s*([a-zA-Z0-9_.-]+)\[ARGS\]/))
+          return m[1]
+        end
+        if (m = body.match(/\A\s*([a-zA-Z0-9_.-]+)\s*<arg_key>/))
+          return m[1]
+        end
+        if (m = body.match(/\A\s*(?:functions\.)?([a-zA-Z0-9_.-]+?)(?::\d+)?<\|tool_call_argument_begin\|>/))
+          return m[1]
+        end
+        if (m = body.match(/\bto=(?:functions\.)?([a-zA-Z0-9_.-]+)(?=[\s<])/))
+          return m[1]
+        end
         if (m = body.match(/"name"\s*:\s*"([^"]+)"/))
           return m[1]
         end
-        if (m = body.match(/function<｜tool▁sep｜>([^\s\n`]+)/))
+        if (m = body.match(/function<｜tool▁sep｜>([^\s\n`]+)(?=[\s\n`])/))
           return m[1]
         end
         if (m = body.match(/\A\s*call:([a-zA-Z0-9_.-]+)\{/))
@@ -304,8 +493,27 @@ module TLRuby
       end
 
       def finalize_tool(body: @buf, truncated: false)
-        # Handle [TOOL_CALLS] [...] JSON array with multiple calls.
         stripped = body.strip
+
+        # Handle DSML / Anthropic / MiniMax multi-invoke containers (<｜DSML｜invoke name="...">...).
+        if @tool_multi || stripped.match?(/<(?:(?:[｜|]DSML[｜|])|antml:)?invoke\s+name=/)
+          invokes = parse_invoke_blocks(stripped)
+          unless invokes.empty?
+            invokes.each_with_index do |(inv_name, inv_args), idx|
+              if idx.zero? && @tool_started
+                json = JSON.generate(inv_args)
+                @on_tool_delta.call(json) unless json.empty?
+                @on_tool_end.call
+                @tool_calls_count += 1
+              else
+                emit_complete_tool(inv_name, inv_args)
+              end
+            end
+            return
+          end
+        end
+
+        # Handle [TOOL_CALLS] [...] JSON array OR Llama [fn1(k=v), fn2(k=v)] Pythonic list.
         if stripped.start_with?("[")
           calls = parse_json_array(stripped)
           if calls
@@ -319,6 +527,12 @@ module TLRuby
               a = parse_json_args(a) if a.is_a?(String)
               emit_complete_tool(n, a.is_a?(Hash) ? a : {})
             end
+            return
+          end
+
+          py_calls = parse_python_call_list(stripped)
+          unless py_calls.empty?
+            py_calls.each { |n, a| emit_complete_tool(n, a) }
             return
           end
         end
@@ -339,11 +553,49 @@ module TLRuby
         @tool_calls_count += 1
       ensure
         @tool_started = false
+        @tool_multi = false
         @tool_id = nil
         @tool_name = nil
         @tool_end = nil
         @tool_alt_ends = []
         @tool_include_end = false
+      end
+
+      def parse_invoke_blocks(text)
+        calls = [] #: Array[[String, Hash[String, untyped]]]
+        text.scan(INVOKE_RE) do |name, inner|
+          tool_name = name.to_s.strip
+          next if tool_name.empty?
+
+          args = {} #: Hash[String, untyped]
+          inner_str = inner.to_s
+          last_end = 0
+          inner_str.scan(PARAM_RE) do |key, str_flag, val|
+            last_end = Regexp.last_match&.end(0) || last_end
+            args[key.to_s] = coerce_dsml_param(val.to_s, str_flag)
+          end
+          tail = inner_str[last_end..].to_s
+          if (m = tail.match(TRUNCATED_PARAM_RE))
+            args[m[1].to_s] = coerce_dsml_param(m[3].to_s, m[2])
+          end
+          calls << [tool_name, args]
+        end
+        calls
+      end
+
+      def coerce_dsml_param(raw, str_flag)
+        return raw if str_flag == "true"
+
+        trimmed = raw.strip
+        if str_flag == "false"
+          begin
+            return JSON.parse(trimmed)
+          rescue JSON::ParserError
+            repaired = ToolJSON.partial(trimmed)
+            return repaired if repaired.is_a?(Hash) && !repaired.empty?
+          end
+        end
+        coerce_value(trimmed)
       end
 
       def emit_complete_tool(name, args)
@@ -357,6 +609,30 @@ module TLRuby
 
       def parse_tool_body(body)
         stripped = body.strip
+
+        # 0a. Kimi-K2: functions.name:0<|tool_call_argument_begin|>{...}
+        if (m = stripped.match(/\A(?:functions\.)?([a-zA-Z0-9_.-]+?)(?::\d+)?<\|tool_call_argument_begin\|>(.*)\z/m))
+          return [m[1], parse_json_args(m[2].to_s)]
+        end
+
+        # 0b. OpenAI Harmony commentary: to=functions.name ... <|message|>{...}
+        if (m = stripped.match(/\bto=(?:functions\.)?([a-zA-Z0-9_.-]+).*?<\|message\|>(.*)\z/m))
+          return [m[1], parse_json_args(m[2].to_s)]
+        end
+
+        # 0c. GLM-4.5/4.7: name<arg_key>k</arg_key><arg_value>v</arg_value>
+        if (m = stripped.match(/\A([a-zA-Z0-9_.-]+)\s*(<arg_key>.*)\z/m))
+          args = {} #: Hash[String, untyped]
+          m[2].to_s.scan(%r{<arg_key>(.*?)</arg_key>\s*<arg_value>(.*?)</arg_value>}m) do |k, v|
+            args[k.to_s.strip] = coerce_value(v.to_s.strip)
+          end
+          return [m[1], args]
+        end
+
+        # 0d. Mistral / Devstral v11+: name[ARGS]{...}
+        if (m = stripped.match(/\A([a-zA-Z0-9_.-]+)\[ARGS\]\s*(.*)\z/m))
+          return [m[1], parse_json_args(m[2].to_s)]
+        end
 
         # 1. DeepSeek marker format: function<｜tool▁sep｜>name\n```json\n{...}\n```
         if (m = stripped.match(/\A(?:function)?<｜tool▁sep｜>([^\s\n`]+)\s*(?:```(?:json)?\s*)?(\{.*\})\s*(?:```)?\z/m))
@@ -434,6 +710,17 @@ module TLRuby
         parse_json_args(normalized)
       end
 
+      def parse_python_call_list(text)
+        inner = text.strip
+        return [] unless inner.start_with?("[") && inner.end_with?("]")
+
+        calls = [] #: Array[[String, Hash[String, untyped]]]
+        inner[1...-1].to_s.scan(/([a-zA-Z0-9_.-]+)\(([^)]*)\)/m) do |name, kwargs|
+          calls << [name.to_s, parse_python_kwargs(kwargs.to_s)]
+        end
+        calls
+      end
+
       def parse_python_kwargs(text)
         args = {} #: Hash[String, untyped]
         text.scan(/([a-zA-Z0-9_]+)\s*=\s*("(?:\\.|[^"])*"|'(?:\\.|[^'])*'|\[[^\]]*\]|\{[^}]*\}|[^,\s)]+)/m) do |k, v|
@@ -483,6 +770,12 @@ module TLRuby
 
         # Trim leading newlines immediately after suppressed wrapper tags when no text was emitted yet.
         @on_text.call(text.dup)
+      end
+
+      def emit_thinking(text)
+        return if text.empty?
+
+        @on_thinking&.call(text.dup)
       end
     end
   end

@@ -122,6 +122,8 @@ module TLRuby
 
       def empty? = @lines.size == 1 && line.empty?
 
+      def at_bottom? = step(visual, 1).nil?
+
       def cursor = [@row, @col]
 
       def jumping? = !@jump.nil?

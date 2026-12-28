@@ -39,9 +39,13 @@ module TLRuby
         @output += usage.output
         @cache_read += usage.cache_read
         @cache_write += usage.cache_write
-        usage.cost ? @priced = true : @unpriced = true
-        total = usage.cost&.fetch(:total, 0) || 0 #: Float | Integer
-        @cost += total
+        total = usage.cost&.fetch(:total, nil) || usage.billed
+        if total
+          @priced = true
+          @cost += total
+        else
+          @unpriced = true
+        end
         @estimated ||= usage.estimated == true
       end
 

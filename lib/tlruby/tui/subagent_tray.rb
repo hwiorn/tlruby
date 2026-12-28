@@ -1,0 +1,473 @@
+# frozen_string_literal: true
+
+require_relative "child_ruby"
+require_relative "transcript"
+
+module TLRuby
+  module TUI
+    # Claude Code-style bottom subagent strip & inline session switcher (no
+    # overlay). Selecting a subagent switches the main conversation viewport
+    # inline to that subagent's live session log while keeping the prompt input
+    # box live for steering messages and updating the footer's model & context.
+    class SubagentTray
+      MAX_VISIBLE = 5
+      REFRESH = 0.25
+
+      Entry = Data.define(:id, :assignment, :state, :model, :thinking, :elapsed, :tokens, :status, :ticket_id, :lines)
+
+      # @dynamic viewing_id
+      attr_reader :viewing_id
+
+      def initialize(children: nil)
+        @children_source = children
+        @tool_records = {} #: Hash[String, Hash[Symbol, untyped]]
+        @tool_order = [] #: Array[String]
+        @sent_messages = Hash.new { |h, k| h[k] = [] } #: Hash[String, Array[String]]
+        @focused = false
+        @viewing_id = nil #: String?
+        @view_scroll = 0 # lines scrolled up from bottom of inline subagent view
+        @selected = 0
+        @scroll = 0
+      end
+
+      def focused? = @focused
+
+      def viewing? = !@viewing_id.nil?
+
+      def clear
+        @tool_records.clear
+        @tool_order.clear
+        @sent_messages.clear
+        @focused = false
+        @viewing_id = nil
+        @view_scroll = 0
+        @selected = 0
+        @scroll = 0
+      end
+
+      def record_start(id, arguments, at: nil)
+        args = arguments.is_a?(Hash) ? arguments : {}
+        assignment = ChildRuby.sanitize(args["assignment"].to_s)
+        assignment = "subagent" if assignment.empty?
+        @tool_order << id unless @tool_records.key?(id)
+        @tool_records[id] = {
+          id: id,
+          assignment: assignment,
+          model: args["model"].is_a?(String) ? args["model"] : nil,
+          thinking: args["thinking"].is_a?(String) ? args["thinking"] : nil,
+          state: :running,
+          started_at: at || Process.clock_gettime(Process::CLOCK_MONOTONIC),
+          ended_at: nil,
+          status: "Running",
+          lines: ["Assignment: #{assignment}"]
+        }
+      end
+
+      def record_partial(id, result)
+        rec = @tool_records[id] or return
+        text = extract_result_text(result)
+        return if text.empty?
+
+        rec[:lines] = ["Assignment: #{rec[:assignment]}", "", *text.lines(chomp: true)]
+      end
+
+      def record_end(id, result, failed, at: nil)
+        rec = @tool_records[id] or return
+        rec[:state] = failed ? :failed : :completed
+        rec[:ended_at] = at || Process.clock_gettime(Process::CLOCK_MONOTONIC)
+        rec[:status] = failed ? "Failed" : "Done"
+        text = extract_result_text(result)
+        return if text.empty?
+
+        rec[:lines] = ["Assignment: #{rec[:assignment]}", "", *text.lines(chomp: true)]
+      end
+
+      def entries(at: nil)
+        now = at || Process.clock_gettime(Process::CLOCK_MONOTONIC)
+        list = [] #: Array[Entry]
+        seen_assignments = {} #: Hash[String, bool]
+
+        children = @children_source&.call
+        if children && children.respond_to?(:rows)
+          children.rows.each do |row|
+            assignment = ChildRuby.sanitize(row.assignment.to_s)
+            assignment = row.ticket_id if assignment.empty?
+            seen_assignments[assignment] = true
+            journal = children.respond_to?(:journal_entries) ? children.journal_entries(row.ticket_id) : []
+            latest = journal.last
+            status = latest && !latest["inFlightCommand"].to_s.empty? ? "Running: #{latest["inFlightCommand"]}" : nil
+            status ||= row.reason.to_s unless row.reason.to_s.empty?
+            status ||= state_label(row.state)
+            list << Entry.new(
+              id: row.ticket_id,
+              assignment: assignment,
+              state: row.state,
+              model: row.effective_model,
+              thinking: row.respond_to?(:thinking) ? row.thinking : nil,
+              elapsed: row.elapsed.to_f,
+              tokens: row.tokens.to_i,
+              status: ChildRuby.sanitize(status),
+              ticket_id: row.ticket_id,
+              lines: format_journal_lines(row, journal) + sent_log_lines(row.ticket_id)
+            )
+          end
+        end
+
+        @tool_order.each do |id|
+          rec = @tool_records[id] or next
+          next if seen_assignments[rec[:assignment]]
+
+          ended = rec[:ended_at] || now
+          elapsed = [ended - rec[:started_at], 0.0].max
+          list << Entry.new(
+            id: id,
+            assignment: rec[:assignment],
+            state: rec[:state],
+            model: rec[:model],
+            thinking: rec[:thinking],
+            elapsed: elapsed,
+            tokens: 0,
+            status: rec[:status].to_s,
+            ticket_id: nil,
+            lines: rec[:lines] + sent_log_lines(id)
+          )
+        end
+
+        clamp_selection(list.size)
+        list
+      end
+
+      def any? = !entries.empty?
+
+      def find(id, at: nil)
+        entries(at: at).find { |e| e.id == id }
+      end
+
+      def viewing_entry(at: nil)
+        return unless @viewing_id
+
+        find(@viewing_id, at: at)
+      end
+
+      # Enters inline session view for +id+ and returns focus to the prompt box
+      # so the user can type messages directly to this subagent.
+      def open_session(id)
+        entry = find(id) or return false
+        @viewing_id = entry.id
+        @view_scroll = 0
+        @focused = false
+        true
+      end
+
+      def leave_session!
+        was = !@viewing_id.nil?
+        @viewing_id = nil
+        @view_scroll = 0
+        was
+      end
+
+      def scroll_session(delta)
+        return false unless @viewing_id
+
+        @view_scroll = [@view_scroll + delta, 0].max
+        true
+      end
+
+      def scroll_session_bottom
+        @view_scroll = 0
+      end
+
+      # Routes a prompt message typed while viewing a subagent inline.
+      def send_message(text)
+        id = @viewing_id or return false
+        entry = find(id) or return false
+        clean = text.to_s.strip
+        return false if clean.empty?
+
+        @sent_messages[id] << clean
+        @view_scroll = 0
+        children = @children_source&.call
+        if entry.ticket_id && children && children.respond_to?(:steer)
+          begin
+            children.steer(entry.ticket_id, clean)
+          rescue StandardError
+            # Completed or unsteerable ticket: still recorded in the inline log.
+          end
+        end
+        true
+      end
+
+      # Context summary string for the bottom status line while viewing a subagent.
+      def status_context(entry, context_window: nil)
+        return unless entry
+
+        parts = [] #: Array[String]
+        if entry.tokens.positive?
+          tok = format_tokens(entry.tokens)
+          if context_window && context_window.positive?
+            pct = ((entry.tokens.to_f / context_window) * 100).round
+            parts << "#{tok} (#{pct}% ctx)"
+          else
+            parts << tok
+          end
+        end
+        parts << format_elapsed(entry.elapsed)
+        parts.join(" · ")
+      end
+
+      def due(now)
+        entry = viewing_entry(at: now)
+        return unless entry && (entry.state == :running || entry.state == :queued)
+
+        now + REFRESH
+      end
+
+      def focus!
+        list = entries
+        return false if list.empty?
+
+        @focused = true
+        clamp_selection(list.size)
+        true
+      end
+
+      def blur!
+        was = @focused
+        @focused = false
+        was
+      end
+
+      # Moves selection by +delta+. Returns :blur if moving up past row 0.
+      def move(delta)
+        list = entries
+        return :blur if list.empty?
+
+        if delta.negative? && @selected <= 0
+          @focused = false
+          return :blur
+        end
+
+        @selected = (@selected + delta).clamp(0, list.size - 1)
+        clamp_selection(list.size)
+        :moved
+      end
+
+      def selected_entry
+        list = entries
+        return if list.empty?
+
+        list[@selected.clamp(0, list.size - 1)]
+      end
+
+      def select_visible_row(offset)
+        list = entries
+        return if list.empty?
+
+        idx = @scroll + offset
+        return unless idx >= 0 && idx < list.size
+
+        @selected = idx
+        list[idx]
+      end
+
+      def stop(id)
+        children = @children_source&.call
+        return false unless children && children.respond_to?(:stop)
+
+        children.stop(id)
+      rescue StandardError
+        false
+      end
+
+      # Inline conversation rows for the currently viewed subagent (replaces
+      # the main conversation viewport cleanly without any overlay).
+      def session_rows(width, height, at: nil, effects_enabled: true)
+        entry = viewing_entry(at: at)
+        return [] unless entry && height.positive?
+
+        ruby = ChildRuby.new(effects_enabled: effects_enabled)
+        glyph = ruby.frame(state: entry.state, elapsed: entry.elapsed).glyph
+        meta = [state_label(entry.state)]
+        meta << entry.model if entry.model && !entry.model.empty?
+        meta << format_elapsed(entry.elapsed)
+        meta << format_tokens(entry.tokens) if entry.tokens.positive?
+
+        header = Cells.fit_runs([
+          [" #{glyph} ", state_role(entry.state)],
+          [Cells.fit(entry.assignment, Cells.at_least(width - 42, 16)), :ruby_strong],
+          [" · #{meta.join(" · ")} · esc main", :dim]
+        ], width)
+        rule = [["─" * width, :dim]]
+
+        body_height = Cells.at_least(height - 2, 0)
+        return [header, rule].first(height) if body_height.zero?
+
+        wrapped = [] #: Array[Array[Cells::run]]
+        inner = Cells.at_least(width - 2, 1)
+        entry.lines.each do |raw|
+          role = line_role(raw)
+          Cells.wrap([[raw, role]], inner).each do |wrow|
+            wrapped << [[" ", :text], *wrow]
+          end
+        end
+        wrapped << [[" ", :text], ["(waiting for output…)", :dim]] if wrapped.empty?
+
+        max_scroll = Cells.at_least(wrapped.size - body_height, 0)
+        @view_scroll = @view_scroll.clamp(0, max_scroll)
+        end_idx = wrapped.size - @view_scroll
+        start_idx = Cells.at_least(end_idx - body_height, 0)
+        visible = wrapped[start_idx...end_idx] || []
+        [header, rule, *visible]
+      end
+
+      # Renders either the compact 1-line strip (unfocused) or expanded list (focused).
+      def rows(width, at: nil, effects_enabled: true)
+        list = entries(at: at)
+        return [] if list.empty?
+
+        @focused ? expanded_rows(list, width, effects_enabled) : compact_rows(list, width, effects_enabled)
+      end
+
+      private
+
+      def line_role(raw)
+        return :accent_strong if raw.start_with?("› ")
+        return :muted if raw.start_with?("Assignment:", "  files:")
+        return :warning if raw.include?("reason:") || raw.start_with?("[") && raw.include?("failed")
+        return :ruby_strong if raw.start_with?("[")
+
+        :body
+      end
+
+      def sent_log_lines(id)
+        msgs = @sent_messages[id]
+        return [] if msgs.empty?
+
+        ["", *msgs.map { |m| "› #{m}" }]
+      end
+
+      def clamp_selection(size)
+        if size.zero?
+          @selected = @scroll = 0
+          @focused = false
+          return
+        end
+        @selected = @selected.clamp(0, size - 1)
+        @scroll = @selected if @selected < @scroll
+        @scroll = @selected - MAX_VISIBLE + 1 if @selected >= @scroll + MAX_VISIBLE
+        @scroll = @scroll.clamp(0, [size - MAX_VISIBLE, 0].max)
+      end
+
+      def compact_rows(list, width, effects_enabled)
+        ruby = ChildRuby.new(effects_enabled: effects_enabled)
+        running = list.count { |e| e.state == :running || e.state == :queued }
+        lead_glyph = running.positive? ? "◈" : "◆"
+        lead_role = running.positive? ? :ruby_strong : :added
+        count_word = list.size == 1 ? "1 subagent" : "#{list.size} subagents"
+
+        runs = [[" ", :text], ["#{lead_glyph} #{count_word}", lead_role]] #: Array[Cells::run]
+        list.first(3).each do |entry|
+          frame = ruby.frame(state: entry.state, elapsed: entry.elapsed)
+          active_view = entry.id == @viewing_id
+          runs << [" · ", :dim]
+          runs << ["#{frame.glyph} ", state_role(entry.state)]
+          runs << [Cells.fit(entry.assignment, 24), active_view ? :selected : (entry.state == :running ? :body : :muted)]
+        end
+        runs << [" · +#{list.size - 3}", :dim] if list.size > 3
+        hint = viewing? ? " · esc main · ↓ switch" : " · ↓ inspect"
+        runs << [hint, :dim]
+        [Cells.line(Cells.fit_runs(runs, width))]
+      end
+
+      def expanded_rows(list, width, effects_enabled)
+        ruby = ChildRuby.new(effects_enabled: effects_enabled)
+        title = " ◆ Subagents (#{list.size}) "
+        hint = " ↑/↓ select · enter view · esc back "
+        fill = Cells.at_least(width - Cells.of(title) - Cells.of(hint), 1)
+        header = Cells.line(Cells.fit_runs([[title, :ruby_strong], ["─" * fill, :dim], [hint, :dim]], width))
+
+        visible = list[@scroll, MAX_VISIBLE] || []
+        items = visible.each_with_index.map do |entry, offset|
+          chosen = (@scroll + offset) == @selected
+          viewing = entry.id == @viewing_id
+          frame = ruby.frame(state: entry.state, elapsed: entry.elapsed)
+          prefix = chosen ? " → " : (viewing ? " ◆ " : "   ")
+          name_role = chosen ? :selected : (viewing ? :ruby_strong : :body)
+          meta = [] #: Array[String]
+          meta << entry.model if entry.model && !entry.model.empty?
+          meta << format_elapsed(entry.elapsed)
+          meta << format_tokens(entry.tokens) if entry.tokens.positive?
+          meta << entry.status unless entry.status.empty?
+          runs = [
+            [prefix, chosen ? :selected : :dim],
+            ["#{frame.glyph} ", state_role(entry.state)],
+            [Cells.fit(entry.assignment, 32), name_role],
+            [" · #{meta.join(" · ")}", :dim]
+          ] #: Array[Cells::run]
+          Cells.line(Cells.fit_runs(runs, width))
+        end
+        [header, *items]
+      end
+
+      def format_journal_lines(row, journal)
+        return ["Assignment: #{ChildRuby.sanitize(row.assignment.to_s)}", "", "(waiting for log entries…)"] if journal.empty?
+
+        out = ["Assignment: #{ChildRuby.sanitize(row.assignment.to_s)}", ""]
+        journal.each_with_index do |rec, idx|
+          st = rec["state"].to_s
+          parts = ["[#{idx + 1}] #{st}"]
+          parts << "cmd: #{rec["inFlightCommand"]}" unless rec["inFlightCommand"].to_s.empty?
+          parts << "reason: #{rec["reason"]}" unless rec["reason"].to_s.empty?
+          out << parts.join(" · ")
+          if rec["changedPaths"].is_a?(Array) && !rec["changedPaths"].empty?
+            out << "  files: #{rec["changedPaths"].join(", ")}"
+          end
+          text = rec["text"].to_s.strip
+          unless text.empty?
+            text.lines(chomp: true).each { |line| out << "  #{line}" }
+          end
+        end
+        out
+      end
+
+      def extract_result_text(result)
+        return "" unless result
+
+        if result.respond_to?(:content) && result.content.is_a?(Array)
+          result.content.filter_map { |b| b.text if b.respond_to?(:text) }.join("\n")
+        else
+          result.to_s
+        end
+      end
+
+      def state_label(state)
+        case state
+        when :queued, :pending then "Queued"
+        when :running, :working then "Running"
+        when :completed, :done, :verified then "Done"
+        when :failed then "Failed"
+        when :cancelled, :interrupted then "Stopped"
+        else state.to_s.capitalize
+        end
+      end
+
+      def state_role(state)
+        case state
+        when :running, :working then :ruby_strong
+        when :completed, :done, :verified then :added
+        when :failed, :cancelled, :interrupted then :warning
+        else :muted
+        end
+      end
+
+      def format_elapsed(seconds)
+        secs = seconds.to_f
+        secs < 60 ? "#{secs.round(1)}s" : "#{(secs / 60).floor}m#{(secs % 60).round}s"
+      end
+
+      def format_tokens(tokens)
+        tokens >= 1000 ? "#{(tokens / 1000.0).round(1)}k tok" : "#{tokens} tok"
+      end
+    end
+  end
+end

@@ -556,7 +556,7 @@ module TLRuby
 
         # +began+ is when the call was seen to start, nil for one that is read
         # from a saved conversation. With +whole+, all of the output is shown.
-        def initialize(name, arguments, page, effects, block, began: nil, whole: false)
+        def initialize(name, arguments, page, effects, block, began: nil, whole: false, depth: 0)
           @whole = whole
           @name = name
           @arguments = arguments
@@ -565,6 +565,7 @@ module TLRuby
           @block = block
           @began = began
           @ended = nil #: Float?
+          @depth = depth.to_i
           @state = :running
           # What the tool said, and how many lines its diff adds and removes.
           @result = nil #: Tools::Result?
@@ -611,7 +612,8 @@ module TLRuby
                        when :failed then :error
                        else :tool
                        end
-          Scrollback::Line.new(runs: [[title, title_role], ["  ", :text], *counted, *marker], kind: :title)
+          label = @depth.positive? ? "#{"  " * (@depth - 1)}└─ #{title}" : title
+          Scrollback::Line.new(runs: [[label, title_role], ["  ", :text], *counted, *marker], kind: :title)
         end
 
         def moving?(at) = @effects.marker_moves?(@state, at: at, began: @began, ended: @ended)
@@ -946,10 +948,10 @@ module TLRuby
         attach(entry.block, :tool) { text }
       end
 
-      def tool(name, arguments, began: nil)
+      def tool(name, arguments, began: nil, depth: 0)
         @before_next&.call
         block = @view.append([], open: true)
-        entry = Tool.new(name, arguments, self, @effects, block, began: began, whole: @whole)
+        entry = Tool.new(name, arguments, self, @effects, block, began: began, whole: @whole, depth: depth)
         @kinds << :tool
         @open << entry
         @foldable << entry

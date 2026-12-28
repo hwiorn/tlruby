@@ -26,6 +26,12 @@ module TLRuby
       rescue Kernel::PluginError
         nil
       end
+
+      def children
+        @kernel.service("children")
+      rescue Kernel::PluginError
+        nil
+      end
       # What the catalog knows of the model asked, nil when nothing.
       # @dynamic spec
       attr_reader :spec

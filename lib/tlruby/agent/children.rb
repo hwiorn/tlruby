@@ -242,6 +242,12 @@ module TLRuby
       # @dynamic budget, root_dir
       attr_reader :budget, :root_dir
 
+      def journal_entries(ticket_id)
+        Children.open_child_journal(root_dir: @root_dir, ticket_id: ticket_id)
+      rescue UntrustedSession
+        []
+      end
+
       def initialize(budget:, root_dir:, allowed_models: nil, default_model: "anthropic/claude-sonnet-4-5",
                      max_result_bytes: 16_384)
         @budget = budget

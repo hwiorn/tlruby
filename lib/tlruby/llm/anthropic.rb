@@ -280,6 +280,7 @@ module TLRuby
         def usage(sent)
           counts = Usage.counted(sent)
           usage = @message.usage
+          usage.billed = Usage.billed_from(sent) || usage.billed
           usage.input = counts["input_tokens"] || usage.input
           usage.output = counts["output_tokens"] || usage.output
           usage.cache_read = counts["cache_read_input_tokens"] || usage.cache_read

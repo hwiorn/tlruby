@@ -382,7 +382,7 @@ module TLRuby
           read = details["cached_tokens"] || 0
           write = details["cache_write_tokens"] || 0
           usage = @message.usage
-          usage.billed = (OpenRouter.charged(sent) if @openrouter) || usage.billed
+          usage.billed = (OpenRouter.charged(sent) if @openrouter) || Usage.billed_from(sent) || usage.billed
           usage.input = [0, (counts["input_tokens"] || 0) - read - write].max
           usage.output = counts["output_tokens"] || 0
           usage.cache_read = read

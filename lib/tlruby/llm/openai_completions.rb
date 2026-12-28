@@ -364,6 +364,7 @@ module TLRuby
           @parsed_tool = nil
           @text_parser = TextToolParser.new(
             on_text: ->(piece) { emit_text(piece) },
+            on_thinking: ->(piece) { emit_thinking(piece) },
             on_tool_start: ->(id, name) { start_parsed_tool(id, name) },
             on_tool_delta: ->(json) { delta_parsed_tool(json) },
             on_tool_end: -> { end_parsed_tool }
@@ -413,7 +414,7 @@ module TLRuby
           read = details["cached_tokens"] || counts["prompt_cache_hit_tokens"] || counts["cached_tokens"] || 0
           write = details["cache_write_tokens"] || 0
           usage = @message.usage
-          usage.billed = (OpenRouter.charged(sent) if @openrouter) || usage.billed
+          usage.billed = (OpenRouter.charged(sent) if @openrouter) || Usage.billed_from(sent) || usage.billed
           usage.input = [0, (counts["prompt_tokens"] || 0) - read - write].max
           usage.output = counts["completion_tokens"] || 0
           usage.cache_read = read
@@ -464,6 +465,14 @@ module TLRuby
 
         def start_parsed_tool(id, name)
           @parsed_tool = open(ToolCall.new(id: id.to_s, name: name), "toolcall_start")
+        end
+
+        def emit_thinking(piece)
+          return if piece.empty?
+
+          block = @thinking ||= open(Thinking.new(""), "thinking_start")
+          block.thinking << piece
+          emit("thinking_delta", block, delta: piece)
         end
 
         def delta_parsed_tool(json)

@@ -146,4 +146,154 @@ class TextToolParserTest < Minitest::Test
     assert_equal "call: please check\n", texts3
     assert_equal({ "path" => "/tmp/bare.md" }, JSON.parse(tools3[0][:json]))
   end
+
+  def test_parses_deepseek_dsml_fullwidth_and_ascii_and_truncated
+    dsml = <<~DSML
+      Checking files.<｜DSML｜function_calls>
+      <｜DSML｜invoke name="read">
+      <｜DSML｜parameter name="path" string="true">/Users/gglee/app.rb</｜DSML｜parameter>
+      <｜DSML｜parameter name="limit" string="false">40</｜DSML｜parameter>
+      </｜DSML｜invoke>
+      <｜DSML｜invoke name="grep">
+      <｜DSML｜parameter name="pattern" string="true">1234</｜DSML｜parameter>
+      <｜DSML｜parameter name="recursive" string="false">true</｜DSML｜parameter>
+      </｜DSML｜invoke>
+      </｜DSML｜function_calls><｜DSML｜function_results>ignored</｜DSML｜function_results><｜end▁of▁sentence｜>
+    DSML
+
+    texts, tools, count = parse_stream(dsml, slice_size: 4)
+    assert_equal 2, count
+    assert_equal "Checking files.", texts.strip
+    assert_equal "read", tools[0][:name]
+    assert_equal({ "path" => "/Users/gglee/app.rb", "limit" => 40 }, JSON.parse(tools[0][:json]))
+    assert_equal "grep", tools[1][:name]
+    assert_equal({ "pattern" => "1234", "recursive" => true }, JSON.parse(tools[1][:json]))
+
+    # ASCII pipe DSML + truncated mid-parameter recovery
+    trunc = '<|DSML|function_calls><|DSML|invoke name="bash"><|DSML|parameter name="command" string="true">ls -la'
+    texts2, tools2, count2 = parse_stream(trunc, slice_size: 5)
+    assert_equal 1, count2
+    assert_equal "", texts2
+    assert_equal "bash", tools2[0][:name]
+    assert_equal({ "command" => "ls -la" }, JSON.parse(tools2[0][:json]))
+  end
+
+  def test_parses_glm_kimi_minimax_harmony_and_inline_thinking
+    # GLM-4.5/4.7
+    glm = "<tool_call>read<arg_key>path</arg_key><arg_value>/tmp/glm.rb</arg_value><arg_key>limit</arg_key><arg_value>20</arg_value></tool_call>"
+    _, tools_g, count_g = parse_stream(glm, slice_size: 3)
+    assert_equal 1, count_g
+    assert_equal "read", tools_g[0][:name]
+    assert_equal({ "path" => "/tmp/glm.rb", "limit" => 20 }, JSON.parse(tools_g[0][:json]))
+
+    # Kimi-K2
+    kimi = '<|tool_calls_section_begin|><|tool_call_begin|>functions.bash:0<|tool_call_argument_begin|>{"command":"pwd"}<|tool_call_end|><|tool_calls_section_end|>'
+    _, tools_k, count_k = parse_stream(kimi, slice_size: 4)
+    assert_equal 1, count_k
+    assert_equal "bash", tools_k[0][:name]
+    assert_equal({ "command" => "pwd" }, JSON.parse(tools_k[0][:json]))
+
+    # MiniMax
+    mm = '<minimax:tool_call><invoke name="ls"><parameter name="path">/tmp</parameter></invoke></minimax:tool_call>'
+    _, tools_m, count_m = parse_stream(mm, slice_size: 5)
+    assert_equal 1, count_m
+    assert_equal "ls", tools_m[0][:name]
+    assert_equal({ "path" => "/tmp" }, JSON.parse(tools_m[0][:json]))
+
+    # OpenAI Harmony + inline thinking callback
+    think_buf = +""
+    text_buf = +""
+    harmony_tools = []
+    parser = TLRuby::LLM::TextToolParser.new(
+      on_text: ->(t) { text_buf << t },
+      on_thinking: ->(t) { think_buf << t },
+      on_tool_start: ->(_id, name) { harmony_tools << { name: name, json: +"" } },
+      on_tool_delta: ->(j) { harmony_tools.last[:json] << j },
+      on_tool_end: -> {}
+    )
+    stream = '<|channel|>analysis<|message|>plan step<|end|>' \
+             '<|channel|>commentary to=functions.bash <|constrain|>json<|message|>{"command":"echo ok"}<|call|>' \
+             '<|channel|>final<|message|>All set!<|end|>'
+    stream.chars.each_slice(3) { |s| parser.push(s.join) }
+    parser.finish
+    assert_equal "plan step", think_buf
+    assert_equal "All set!", text_buf
+    assert_equal 1, parser.tool_calls_count
+    assert_equal "bash", harmony_tools[0][:name]
+    assert_equal({ "command" => "echo ok" }, JSON.parse(harmony_tools[0][:json]))
+
+    # Inline <think> / <｜thought｜> tags
+    think2 = +""
+    text2 = +""
+    p2 = TLRuby::LLM::TextToolParser.new(
+      on_text: ->(t) { text2 << t },
+      on_thinking: ->(t) { think2 << t },
+      on_tool_start: ->(_id, _name) {},
+      on_tool_delta: ->(_j) {},
+      on_tool_end: -> {}
+    )
+    "<think>deep check</think>Answer<｜thought｜>extra</｜thought｜>!".chars.each_slice(2) { |s| p2.push(s.join) }
+    p2.finish
+    assert_equal "deep checkextra", think2
+    assert_equal "Answer!", text2
+  end
+
+  def test_parses_mistral_devstral_seed_granite_llama_list_and_protocol_cost
+    # Mistral / Devstral v11+ [TOOL_CALLS]name[ARGS]{...} + [THINK]...[/THINK]
+    think_m = +""
+    text_m = +""
+    m_tools = []
+    pm = TLRuby::LLM::TextToolParser.new(
+      on_text: ->(t) { text_m << t },
+      on_thinking: ->(t) { think_m << t },
+      on_tool_start: ->(_id, name) { m_tools << { name: name, json: +"" } },
+      on_tool_delta: ->(j) { m_tools.last[:json] << j },
+      on_tool_end: -> {}
+    )
+    mistral = '[THINK]inspect[/THINK][TOOL_CALLS]read[ARGS]{"path":"/a.rb"}[TOOL_CALLS]bash[ARGS]{"command":"ls"}'
+    mistral.chars.each_slice(4) { |s| pm.push(s.join) }
+    pm.finish
+    assert_equal "inspect", think_m
+    assert_equal 2, pm.tool_calls_count
+    assert_equal "read", m_tools[0][:name]
+    assert_equal({ "path" => "/a.rb" }, JSON.parse(m_tools[0][:json]))
+    assert_equal "bash", m_tools[1][:name]
+    assert_equal({ "command" => "ls" }, JSON.parse(m_tools[1][:json]))
+
+    # ByteDance Seed-OSS <seed:think> + <seed:tool_call>
+    think_s = +""
+    s_tools = []
+    ps = TLRuby::LLM::TextToolParser.new(
+      on_text: ->(_t) {},
+      on_thinking: ->(t) { think_s << t },
+      on_tool_start: ->(_id, name) { s_tools << { name: name, json: +"" } },
+      on_tool_delta: ->(j) { s_tools.last[:json] << j },
+      on_tool_end: -> {}
+    )
+    seed = "<seed:think>step</seed:think><seed:tool_call><function=grep><parameter=pattern>foo</parameter></function></seed:tool_call>"
+    seed.chars.each_slice(5) { |s| ps.push(s.join) }
+    ps.finish
+    assert_equal "step", think_s
+    assert_equal 1, ps.tool_calls_count
+    assert_equal "grep", s_tools[0][:name]
+    assert_equal({ "pattern" => "foo" }, JSON.parse(s_tools[0][:json]))
+
+    # IBM Granite <|tool_call|>
+    _, g_tools, g_count = parse_stream('<|tool_call|>[{"name":"ls","arguments":{"path":"/tmp"}}]<|end_of_text|>', slice_size: 4)
+    assert_equal 1, g_count
+    assert_equal "ls", g_tools[0][:name]
+    assert_equal({ "path" => "/tmp" }, JSON.parse(g_tools[0][:json]))
+
+    # Llama Pythonic multi-call list [fn1(k=v), fn2(k=v)]
+    _, l_tools, l_count = parse_stream('<|python_tag|>[read(path="/a"), bash(command="pwd")]<|eom_id|>', slice_size: 4)
+    assert_equal 2, l_count
+    assert_equal "read", l_tools[0][:name]
+    assert_equal "bash", l_tools[1][:name]
+
+    # Protocol token cost extraction across OpenRouter / LiteLLM / BYOK / generic fields
+    assert_in_delta 0.0042, TLRuby::LLM::Usage.billed_from({ "cost" => 0.0042 }), 1e-6
+    assert_in_delta 0.015, TLRuby::LLM::Usage.billed_from({ "total_cost" => 0.015 }), 1e-6
+    assert_in_delta 0.009, TLRuby::LLM::Usage.billed_from({ "is_byok" => true, "cost_details" => { "upstream_inference_cost" => 0.009 } }), 1e-6
+    assert_in_delta 0.12, TLRuby::LLM::Usage.billed_from({ "cost" => { "total" => 0.12 } }), 1e-6
+  end
 end

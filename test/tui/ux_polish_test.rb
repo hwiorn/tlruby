@@ -117,7 +117,7 @@ class UxPolishTest < Minitest::Test
     assert_equal [phrase, "Running bash"], app.send(:wait_words, phrase)
 
     app.send(:calling, "c2", "bash", { "command" => "ls -la" })
-    assert_equal "Running bash (2)", app.send(:busy_phrase)
+    assert_match(/\ARunning 2 bash · /, app.send(:busy_phrase))
 
     app.send(:called, "c1", nil, false)
     assert_equal "Running bash · ls -la", app.send(:busy_phrase)
@@ -246,5 +246,95 @@ class UxPolishTest < Minitest::Test
     editor.type("!")
     after_type, _ = editor.window(5)
     assert_equal "prompt line 15!", after_type.last
+  end
+
+  def test_bottom_subagent_tray_inline_session_steering_and_status_sync
+    steered = []
+    fake_children = Object.new
+    fake_row = Struct.new(:ticket_id, :state, :assignment, :effective_model, :thinking, :elapsed, :tokens, :reason)
+                     .new("t-sub1", :running, "Refactor DSML parser", "deepseek/deepseek-v3.2", "high", 12.4, 4200, nil)
+    fake_children.define_singleton_method(:rows) { [fake_row] }
+    fake_children.define_singleton_method(:journal_entries) do |_id|
+      [{ "state" => "running", "inFlightCommand" => "ruby test.rb", "text" => "step 1: parsed DSML" }]
+    end
+    fake_children.define_singleton_method(:steer) { |id, msg| steered << [id, msg] }
+
+    app = TLRuby::TUI::App.new(cwd: Dir.pwd, model: "claude-opus-4-6", thinking: "medium")
+    tray = TLRuby::TUI::SubagentTray.new(children: -> { fake_children })
+    app.instance_variable_set(:@subagents, tray)
+    assert tray.any?
+    refute tray.focused?
+    refute tray.viewing?
+
+    compact = tray.rows(100, effects_enabled: false)
+    assert_equal 1, compact.size
+    compact_text = compact.first.spans.map(&:content).join
+    assert_includes compact_text, "1 subagent"
+    assert_includes compact_text, "Refactor DSML parser"
+    assert_includes compact_text, "↓ inspect"
+
+    # Pressing Down at the bottom of the prompt moves focus down into the subagent tray.
+    app.send(:perform, "tui.editor.cursorDown", :down, [])
+    assert tray.focused?
+    expanded = tray.rows(100, effects_enabled: false)
+    assert_equal 2, expanded.size
+    assert_includes expanded.first.spans.map(&:content).join, "Subagents (1)"
+    assert_includes expanded[1].spans.map(&:content).join, "deepseek/deepseek-v3.2"
+
+    # Pressing Enter opens the subagent session INLINE (NO overlay popup!) and returns focus to prompt.
+    app.send(:subagent_tray_key, :enter, [], nil)
+    assert_nil app.send(:popup), "Subagent view must be inline (Claude style), not an overlay popup"
+    assert tray.viewing?
+    refute tray.focused?, "Focus should return to prompt box so user can type to the subagent"
+
+    # Footer status line updates to the selected subagent's model and context/tokens.
+    status = app.instance_variable_get(:@status)
+    footer_text = status.line(120).spans.map(&:content).join
+    assert_includes footer_text, "deepseek/deepseek-v3.2"
+    assert_includes footer_text, "4.2k tok"
+
+    # Inline session view renders live journal entries.
+    inline_text = tray.session_rows(100, 10, effects_enabled: false).map { |r| r.map(&:first).join }.join("\n")
+    assert_includes inline_text, "Refactor DSML parser"
+    assert_includes inline_text, "step 1: parsed DSML"
+
+    # Typing in the prompt box while viewing a subagent steers that subagent directly!
+    editor = app.instance_variable_get(:@editor)
+    editor.replace("also check ASCII DSML pipe")
+    app.send(:submit)
+    assert_equal [["t-sub1", "also check ASCII DSML pipe"]], steered
+    assert_equal "", editor.text
+    inline_after = tray.session_rows(100, 12, effects_enabled: false).map { |r| r.map(&:first).join }.join("\n")
+    assert_includes inline_after, "› also check ASCII DSML pipe"
+
+    # Pressing Esc leaves inline subagent view back to main session and restores parent model.
+    app.send(:interrupt)
+    refute tray.viewing?
+    restored_footer = status.line(120).spans.map(&:content).join
+    assert_includes restored_footer, "claude-opus-4-6"
+    refute_includes restored_footer, "deepseek/deepseek-v3.2"
+  end
+
+  def test_parallel_and_nested_tools_and_protocol_cost_in_status_line
+    app = TLRuby::TUI::App.new(cwd: Dir.pwd, model: "test-model", thinking: "off")
+    app.send(:calling, "p1", "read", { "path" => "/tmp/a.rb" })
+    app.send(:calling, "p2", "grep", { "pattern" => "foo" })
+    assert_equal "Running 2 tools · read, grep", app.send(:busy_phrase)
+
+    # Nested tool call under p1 gets tree indentation (└─).
+    app.send(:calling, "c1", "bash", { "command" => "ls" }, parent_id: "p1")
+    nested_tool = app.instance_variable_get(:@tools)["c1"]
+    header_text = nested_tool.header(nil).runs.map(&:first).join
+    assert_includes header_text, "└─ "
+
+    # Protocol-reported billed cost displays cleanly in the footer StatusLine.
+    usage = TLRuby::LLM::Usage.new
+    usage.input = 1500
+    usage.output = 300
+    usage.billed = 0.0042
+    status = app.instance_variable_get(:@status)
+    status.add(usage)
+    line_text = status.line(120).spans.map(&:content).join
+    assert_includes line_text, "$0.0042"
   end
 end

@@ -148,6 +148,25 @@ module TLRuby
         end
       end
 
+      # Extracts protocol-reported dollar cost from a provider's usage payload
+      # (OpenRouter, LiteLLM, Anthropic/OpenAI-compatible billing proxies, etc.).
+      def self.billed_from(sent)
+        return unless sent.is_a?(Hash)
+
+        raw = if sent["is_byok"] == true
+                sent.dig("cost_details", "upstream_inference_cost")
+              end
+        raw ||= begin
+          c = sent["cost"]
+          c.is_a?(Hash) ? (c["total"] || c["total_cost"]) : c
+        end
+        raw ||= sent["total_cost"] || sent["cost_usd"] || sent["total_cost_usd"] ||
+                sent.dig("cost_details", "total") || sent.dig("cost_details", "upstream_inference_cost") ||
+                sent["estimated_cost"]
+        value = raw.is_a?(String) && raw.match?(/\A\d+(?:\.\d+)?\z/) ? raw.to_f : raw
+        value.to_f if value.is_a?(Numeric) && value.finite? && value >= 0
+      end
+
       # Sets +cost+: what the provider charged, else the listed price of the
       # tokens by +spec+; with neither it stays unknown. The parts are those of
       # the listed price, and a charged total is marked, both as in Pi.

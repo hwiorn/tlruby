@@ -17,8 +17,28 @@ module TLRuby
         @folder = TUI.clean(cwd == home ? "~" : File.basename(cwd))
         @profile = TUI.clean("profile #{profile}") if profile
         @session = nil #: String?
+        @override = nil #: Hash[Symbol, String?]?
         show(model: model, thinking: thinking)
         @tokens = Usage::Tally.new
+      end
+
+      # Temporarily displays a selected subagent's model, thinking, context, and
+      # session label in the footer without losing the parent session's totals.
+      def override(model: nil, thinking: nil, context: nil, session: nil)
+        model_label = if model && !model.empty?
+                        TUI.clean(thinking && !thinking.empty? ? "#{model} · #{thinking}" : model)
+                      else
+                        @model
+                      end
+        @override = {
+          session: session && !session.empty? ? TUI.clean(session) : @session,
+          model: model_label,
+          tokens: context && !context.empty? ? TUI.clean(context) : tokens
+        }
+      end
+
+      def clear_override
+        @override = nil
       end
 
       def session=(name)
@@ -69,7 +89,11 @@ module TLRuby
       # fits in +width+. The profile is never left out.
       def line(width, lead = [])
         taken = lead.empty? ? 0 : lead.sum(&:width) + 3
-        parts = { folder: @folder, session: @session, profile: @profile, model: @model, tokens: tokens }.compact
+        active_session = @override ? @override[:session] : @session
+        active_model = @override ? @override[:model] : @model
+        active_tokens = @override ? @override[:tokens] : tokens
+        parts = { folder: @folder, session: active_session, profile: @profile,
+                  model: active_model, tokens: active_tokens }.compact
         %i[session folder tokens model].each do |part|
           break if taken + cells(parts) <= width
 
@@ -87,12 +111,19 @@ module TLRuby
       def cells(parts) = Cells.sum(parts.values.join("  ").grapheme_clusters)
 
       def tokens
-        cost = format("$%.3f", @tokens.cost) if @tokens.cost.positive?
+        cost = format_cost(@tokens.cost) if @tokens.cost.positive?
         return cost if @tokens.input.zero? && @tokens.output.zero?
 
         shown = { "↑" => @tokens.input, "↓" => @tokens.output, "R" => @tokens.cache_read, "W" => @tokens.cache_write }
         counts = shown.filter_map { |mark, count| "#{mark}#{short(count)}" if count.positive? }
         [*counts, cost].compact.join(" ")
+      end
+
+      def format_cost(amount)
+        return format("$%.4f", amount) if amount < 0.01
+        return format("$%.3f", amount) if amount < 1.0
+
+        format("$%.2f", amount)
       end
 
       def short(count)
