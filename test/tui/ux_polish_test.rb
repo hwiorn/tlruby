@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "minitest/autorun"
+require "tlruby"
 require "tlruby/tui/conversation"
 require "tlruby/tui/effects"
 require "tlruby/tui/keybindings"
@@ -104,5 +105,19 @@ class UxPolishTest < Minitest::Test
 
     wide = TLRuby::TUI::Cells.title_row(runs, 120).map(&:first).join
     assert wide.start_with?(" ◈ running $ echo hello world"), "wide screen should put status on left: #{wide.inspect}"
+  end
+
+  def test_running_status_includes_tool_command_detail_and_shortens_on_narrow
+    app = TLRuby::TUI::App.new(cwd: Dir.pwd, model: "test/m", thinking: nil, keys: TLRuby::TUI::Keybindings.new({}))
+    app.send(:calling, "c1", "bash", { "command" => "git grep -l 'f0_hz' HEAD -- scripts" })
+    phrase = app.send(:busy_phrase)
+    assert_equal "Running bash · git grep -l 'f0_hz' HEAD -- scripts", phrase
+    assert_equal [phrase, "Running bash"], app.send(:wait_words, phrase)
+
+    app.send(:calling, "c2", "bash", { "command" => "ls -la" })
+    assert_equal "Running bash (2)", app.send(:busy_phrase)
+
+    app.send(:called, "c1", nil, false)
+    assert_equal "Running bash · ls -la", app.send(:busy_phrase)
   end
 end

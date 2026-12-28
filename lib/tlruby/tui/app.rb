@@ -167,6 +167,7 @@ module TLRuby
         @parts = {} #: Hash[Integer, Transcript::Said]
         @tools = {} #: Hash[String, Transcript::Tool]
         @busy = {} #: Hash[String, String]
+        @busy_details = {} #: Hash[String, String]
         @waiting = Waiting.new
         # Whether the loop takes a message now, which is while it runs or a
         # summary is made, and whether this run stopped, so that what waits goes
@@ -482,7 +483,7 @@ module TLRuby
         return waiting if waiting
 
         return [:working, "Summarizing the conversation", "esc to cancel"] if @summarizing
-        return [:working, "Running #{@busy.values.uniq.join(", ")}", "esc to interrupt"] unless @busy.empty?
+        return [:working, busy_phrase, "esc to interrupt"] unless @busy.empty?
         return [:working, @writing ? "Writing" : "Thinking", "esc to interrupt"] if @running
 
         phase, word = @outcome
@@ -1393,7 +1394,33 @@ module TLRuby
       def calling(id, name, arguments, began: nil)
         @writing = false
         @busy[id] = name
+        detail = tool_detail(name, arguments)
+        @busy_details[id] = detail if detail
         @tools[id] = @transcript.tool(name, arguments || {}, began: began)
+      end
+
+      def busy_phrase
+        if @busy.size == 1
+          id, name = @busy.first
+          detail = @busy_details[id]
+          return detail && !detail.empty? ? "Running #{name} · #{detail}" : "Running #{name}"
+        end
+
+        names = @busy.values.uniq
+        names.size == 1 ? "Running #{names.first} (#{@busy.size})" : "Running #{names.join(", ")}"
+      end
+
+      def tool_detail(name, arguments)
+        return unless arguments.is_a?(Hash)
+
+        raw = case name
+              when "bash" then KeyMask::SHARED.conceal(arguments["command"].to_s)
+              when "read", "write", "edit", "ls" then arguments["path"].to_s
+              when "grep", "find" then [arguments["pattern"], arguments["path"]].compact.map(&:to_s).reject(&:empty?).join(" ")
+              else arguments.values.find { |v| v.is_a?(String) && !v.strip.empty? }.to_s
+              end
+        line = TUI.clean(raw).lines(chomp: true).map(&:strip).reject(&:empty?).first.to_s.gsub(/\s+/, " ")
+        Cells.fit(line, 48) unless line.empty?
       end
 
       def partly(id, result)
@@ -1402,6 +1429,7 @@ module TLRuby
 
       def called(id, result, failed, ended: nil)
         @busy.delete(id)
+        @busy_details.delete(id)
         tool = @tools.delete(id)
         return unless tool && result
 
@@ -1424,6 +1452,7 @@ module TLRuby
           Session::Entry.context([entry, *edits]).first.each { |said| replayed(said, entry.dig("message", "details")) }
         end
         @busy.clear
+        @busy_details.clear
         # How a run of the saved conversation ended is no news.
         @outcome = nil
       end

@@ -91,6 +91,10 @@ module TLRuby
 
       # What the row of a wait may say, the fullest first.
       def wait_words(phrase)
+        if phrase.start_with?("Running ") && phrase.include?(" · ")
+          return [phrase, phrase.split(" · ", 2).first.to_s]
+        end
+
         reset = phrase.delete_prefix("Usage limit reached. ")
         return [phrase] if reset == phrase
 
