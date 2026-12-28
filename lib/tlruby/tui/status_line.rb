@@ -16,8 +16,14 @@ module TLRuby
       def initialize(cwd:, model:, thinking:, home: nil, profile: nil)
         @folder = TUI.clean(cwd == home ? "~" : File.basename(cwd))
         @profile = TUI.clean("profile #{profile}") if profile
+        @session = nil #: String?
         show(model: model, thinking: thinking)
         @tokens = Usage::Tally.new
+      end
+
+      def session=(name)
+        clean = name && !name.to_s.strip.empty? ? TUI.clean(name.to_s.strip) : nil
+        @session = clean
       end
 
       # The model and its thinking level, each alone.
@@ -63,8 +69,8 @@ module TLRuby
       # fits in +width+. The profile is never left out.
       def line(width, lead = [])
         taken = lead.empty? ? 0 : lead.sum(&:width) + 3
-        parts = { folder: @folder, profile: @profile, model: @model, tokens: tokens }.compact
-        %i[folder tokens model].each do |part|
+        parts = { folder: @folder, session: @session, profile: @profile, model: @model, tokens: tokens }.compact
+        %i[session folder tokens model].each do |part|
           break if taken + cells(parts) <= width
 
           parts.delete(part) if parts.size > 1 || !lead.empty?

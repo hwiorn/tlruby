@@ -1456,6 +1456,7 @@ module TLRuby
         return full_view(frame, view) if view
 
         @size = [width, height]
+        @status.session = @session&.name || @session&.id&.slice(0, 8)
         foot_rows = foot(width, at).last(height)
         if @screen&.inline&.viewer?
           hint = Cells.line([[" History · Esc to return", :dim]])

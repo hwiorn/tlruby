@@ -37,6 +37,7 @@ module TLRuby
         @notify = notify && titled?(env)
         @osc777 = %w[ghostty WezTerm].include?(env["TERM_PROGRAM"]) || env["VTE_VERSION"].to_i >= 5000
         @osc9 = env["TERM_PROGRAM"] == "iTerm.app" || env["LC_TERMINAL"] == "iTerm2"
+        @tmux = present?(env["TMUX"])
         @forgets = %w[ghostty tmux].include?(env["TERM_PROGRAM"])
         # GNU screen cuts other letters into control bytes.
         @ascii = !present?(env["TMUX"]) && (present?(env["STY"]) || env["TERM"].to_s.start_with?("screen"))
@@ -104,7 +105,9 @@ module TLRuby
 
         save = SAVE unless @named
         @named = name
-        "#{save}\e]0;#{name}\a"
+        seq = +"#{save}\e]0;#{name}\a"
+        seq << "\e]2;#{name}\a\ePtmux;\e\e]0;#{name}\a\e\\" if @tmux
+        seq
       end
 
       def reported(phase, at)
