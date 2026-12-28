@@ -120,4 +120,25 @@ class UxPolishTest < Minitest::Test
     app.send(:called, "c1", nil, false)
     assert_equal "Running bash · ls -la", app.send(:busy_phrase)
   end
+
+  def test_approval_rows_applies_semantic_colors
+    call = TLRuby::LLM::ToolCall.new(
+      id: "a1", name: "bash",
+      arguments: { "command" => "echo hi\nls -la", "timeout" => 30 }
+    )
+    question = "Reason: this call can change files.\nProgram: \"/bin/bash\"\nWorking folder: /tmp/proj\nScope: this call."
+    rows = TLRuby::TUI::Popup::Approval.rows(question, call)
+
+    assert_equal [["Reason: ", :warning_strong], ["this call can change files.", :warning]], rows[0]
+    assert_equal [["Program: ", :muted], ["\"/bin/bash\"", :inline]], rows[1]
+    assert_equal [["Working folder: ", :muted], ["/tmp/proj", :bullet]], rows[2]
+    assert_equal [["Scope: ", :muted], ["this call.", :dim]], rows[3]
+    assert_equal [["bash", :ruby_strong]], rows[5]
+    assert_equal [["command: ", :accent_strong], ["echo hi", :code]], rows[6]
+    assert_equal [["ls -la", :code]], rows[7]
+    assert_equal [["timeout: ", :accent_strong], ["30", :bullet]], rows[8]
+    exact_row = rows[9]
+    assert_equal ["Exact command: ", :muted], exact_row.first
+    assert exact_row.any? { |text, role| text == "\\u0020" && role == :warning }, "expected escaped space highlighted in warning"
+  end
 end

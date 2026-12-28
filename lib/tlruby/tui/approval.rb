@@ -59,32 +59,72 @@ module TLRuby
           lines = text(question, call).split("\n", -1)
           tool_line = false
           in_call = false
+          arg_role = :body
           lines.map do |line|
             if line.empty?
               in_call = true
               tool_line = true
+              arg_role = :body
               next [[line, :text]]
             end
             if tool_line
               tool_line = false
-              next [[line, :tool]]
+              next [[line, :ruby_strong]]
             end
-            style_line(line, in_call: in_call)
+            runs, next_role = style_line(line, in_call: in_call, arg_role: arg_role)
+            arg_role = next_role
+            runs
           end
         end
 
-        def self.style_line(line, in_call:)
+        def self.style_line(line, in_call:, arg_role: :body)
           if line.start_with?("Reason: ")
-            [["Reason: ", :warning], [line.delete_prefix("Reason: "), :text]]
+            [[["Reason: ", :warning_strong], [line.delete_prefix("Reason: "), :warning]], :body]
           elsif line.start_with?("Judge: ")
-            [["Judge: ", :note], [line.delete_prefix("Judge: "), :text]]
+            [[["Judge: ", :note], [line.delete_prefix("Judge: "), :body]], :body]
+          elsif line.start_with?("Exact command: ")
+            val = line.delete_prefix("Exact command: ")
+            [[["Exact command: ", :muted], *highlight_escapes(val)], :body]
           elsif (label = META_LABELS.find { |name| line.start_with?("#{name}: ") })
             prefix = "#{label}: "
-            [[prefix, :dim], [line.delete_prefix(prefix), label == "Exact command" ? :inline : :text]]
+            val_role = case label
+                       when "Program", "Executable file" then :inline
+                       when "Argument" then :code
+                       when "Working folder" then :bullet
+                       when "Scope" then :dim
+                       else :body
+                       end
+            [[[prefix, :muted], [line.delete_prefix(prefix), val_role]], :body]
           elsif in_call && (colon = line.index(": "))
-            [[line[0, colon + 2].to_s, :accent], [line[(colon + 2)..].to_s, :text]]
+            key = line[0, colon].to_s
+            val = line[(colon + 2)..].to_s
+            val_role = value_role_for(key, val)
+            [[["#{key}: ", :accent_strong], [val, val_role]], val_role]
+          elsif in_call
+            [[[line, arg_role]], arg_role]
           else
-            [[line, :text]]
+            [[[line, :body]], :body]
+          end
+        end
+
+        def self.value_role_for(key, val)
+          case key
+          when "command" then :code
+          when "path", "file_path", "cwd" then :inline
+          when "old_string", "oldText" then :removed
+          when "new_string", "newText" then :added
+          else
+            val.match?(/\A(?:-?\d+(?:\.\d+)?|true|false|null)\z/) ? :bullet : :body
+          end
+        end
+
+        def self.highlight_escapes(text)
+          parts = text.split(/(\\u[0-9a-fA-F]{4}|<U\+[0-9A-F]{4,6}>)/).reject(&:empty?)
+          return [[text, :dim]] if parts.empty?
+
+          parts.map do |part|
+            role = part.match?(/\A(?:\\u[0-9a-fA-F]{4}|<U\+[0-9A-F]{4,6}>)\z/) ? :warning : :dim
+            [part, role]
           end
         end
 
@@ -175,7 +215,7 @@ module TLRuby
           above = !body.zero? && first && (first.line.positive? || first.row.positive?)
           below = !body.zero? && !@view.following?
           rows = [
-            docked_rule(wide, @title, (" ↑ more " if above)),
+            docked_rule(wide, @title, (" ↑ more " if above), role: :ruby),
             *Array.new(body) { |row| pad_row(content[row] || [], inner) },
             (docked_rule(wide, "", (" ↓ more " if below), role: :dim) if chrome == 3),
             *foot.map { |runs| pad_row(runs, inner) },
@@ -190,7 +230,8 @@ module TLRuby
           runs = [] #: Array[Cells::run]
           if !title.empty? && free > 6
             shown = Cells.fit(title, free - 6)
-            runs.push(["── ", role], [shown, :accent_strong], [" ", role])
+            title_role = role == :ruby ? :ruby_strong : :accent_strong
+            runs.push(["── ", role], [shown, title_role], [" ", role])
             free -= Cells.sum(shown.grapheme_clusters) + 4
           end
           runs.push(["─" * Cells.at_least(free, 0), role], [note, :note])
