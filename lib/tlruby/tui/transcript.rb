@@ -388,7 +388,7 @@ module TLRuby
         AUTO_FOLD_LINES = 20
         PREVIEW_LINES = 4
 
-        def initialize(kind, page, block, processing: false)
+        def initialize(kind, page, block, processing: false, began: nil)
           @kind = kind
           @page = page
           @block = block
@@ -401,8 +401,16 @@ module TLRuby
           @cut = false
           @folded = false
           @processing = processing
+          @began = began
+          @ended = nil #: Float?
           @override = nil #: bool?
           @markdown = Markdown.new
+        end
+
+        attr_reader :began, :ended
+
+        def finish_at(at)
+          @ended ||= at if at && @began
         end
 
         def processing? = @processing
@@ -441,6 +449,9 @@ module TLRuby
           raw = cleaned(@text)
           all = raw.split("\n", -1)
           made = render_document(all, streaming: false)
+          if @kind == :thinking && (label = thinking_heading)
+            made.unshift(Scrollback::Line.new(runs: [[label, :thinking]], kind: :text))
+          end
           [Scrollback::Line.new(kind: :blank), *made]
         end
 
@@ -457,7 +468,8 @@ module TLRuby
 
         # Replaces the streamed block in-place with the finalized full message
         # once the response completes, cleanly aligning tables and fences.
-        def finalize(text)
+        def finalize(text, ended: nil)
+          @ended = ended if ended && @began
           @text = text.to_s
           @seen = @text.bytesize
           @tail.clear
@@ -524,6 +536,18 @@ module TLRuby
           @page.write(self, written, made + rest)
         end
 
+        def thinking_heading
+          return nil unless @began
+
+          if @ended
+            duration = Effects.format_duration(@ended - @began, precise: true)
+            "◇ Thought for #{duration}"
+          elsif (now = @page.at)
+            duration = Effects.format_duration(now - @began, precise: false)
+            "◇ Thinking #{duration}…"
+          end
+        end
+
         def folded_thinking
           rows = cleaned(@text).split("\n").map(&:strip).reject(&:empty?)
           count = [rows.size, 1].max
@@ -531,8 +555,9 @@ module TLRuby
           snippet = rows.first.to_s
           preview = snippet.empty? ? "" : " · #{Cells.fit(snippet, 48)}"
           hint = @page.expand_hint ? " · #{@page.expand_hint}" : ""
+          heading = thinking_heading || "◇ Thought"
           Scrollback::Line.new(
-            runs: [["◇ Thought", :thinking], [" (#{count} #{unit}#{hint})#{preview}", :dim]],
+            runs: [[heading, :thinking], [" (#{count} #{unit}#{hint})#{preview}", :dim]],
             kind: :text
           )
         end
@@ -755,10 +780,29 @@ module TLRuby
                     else ""
                     end
           label = @depth.positive? ? "#{"  " * (@depth - 1)}└─ #{chevron}#{title}" : "#{chevron}#{title}"
-          Scrollback::Line.new(runs: [[label, title_role], ["  ", :text], *counted, *marker], kind: :title)
+          elapsed = elapsed_run(at)
+          Scrollback::Line.new(runs: [[label, title_role], ["  ", :text], *counted, *marker, *elapsed], kind: :title)
         end
 
-        def moving?(at) = @effects.marker_moves?(@state, at: at, began: @began, ended: @ended)
+        def elapsed_run(at)
+          return [] unless @began
+
+          span = if @state == :running
+                   at ? at - @began : nil
+                 elsif @ended
+                   @ended - @began
+                 end
+          return [] unless span
+          return [] if @state == :running && span < 1.0
+          return [] if @state != :running && span < 0.1
+
+          text = Effects.format_duration(span, precise: @state != :running)
+          text ? [[" #{text}", :dim]] : []
+        end
+
+        def moving?(at)
+          (@effects.moves? && @state == :running && !@began.nil?) || @effects.marker_moves?(@state, at: at, began: @began, ended: @ended)
+        end
 
         # Whether nothing about it will change from +at+ on.
         def still?(at) = @state != :running && !moving?(at)
@@ -949,6 +993,10 @@ module TLRuby
       # @dynamic last_answer
       attr_reader :last_answer
 
+      # The clock time passed to the most recent #shown call, if any.
+      # @dynamic at
+      attr_reader :at
+
       # Whether all of each tool output and called skill is shown.
       def expanded? = @whole || @expanded
 
@@ -1125,11 +1173,11 @@ module TLRuby
       def repaint = @banner&.forget
 
       # Adds text of +kind+, to which more may be added when it is empty.
-      def said(kind, text = "", processing: false)
+      def said(kind, text = "", processing: false, began: nil)
         @before_next&.call
         settle_active_user if kind == :user
         call = SkillCall.read(text.chomp) if kind == :user
-        entry = call ? called(call, text) : words(kind, text, processing: processing)
+        entry = call ? called(call, text) : words(kind, text, processing: processing, began: began)
         @active_user = entry if kind == :user && processing && entry.is_a?(Said)
         entry
       end
@@ -1180,7 +1228,10 @@ module TLRuby
         @before_next&.call
         settle_active_user
         texts = @open.filter_map { |entry| entry if entry.is_a?(Said) }
-        texts.each { |entry| close(entry) }
+        texts.each do |entry|
+          entry.finish_at(@at) if entry.kind == :thinking
+          close(entry)
+        end
         answer = texts.find { |entry| entry.kind == :assistant && @view.lines_of(entry.block).positive? }
         compact_older_foldables
         return unless answer && source
@@ -1228,8 +1279,8 @@ module TLRuby
 
       private
 
-      def words(kind, text, processing: false)
-        entry = Said.new(kind, self, @view.append([], open: true), processing: processing)
+      def words(kind, text, processing: false, began: nil)
+        entry = Said.new(kind, self, @view.append([], open: true), processing: processing, began: began)
         @kinds << kind
         @open << entry
         @foldable << entry if kind == :thinking

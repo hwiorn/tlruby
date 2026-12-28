@@ -1639,7 +1639,7 @@ module TLRuby
 
           case block
           when LLM::Text then entry.finalize(block.text)
-          when LLM::Thinking then entry.finalize(block.thinking)
+          when LLM::Thinking then entry.finalize(block.thinking, ended: now)
           end
         end
       end
@@ -1654,7 +1654,7 @@ module TLRuby
         @glow << [at, count]
       end
 
-      def part(place, kind) = @parts[place] ||= @transcript.said(kind)
+      def part(place, kind) = @parts[place] ||= @transcript.said(kind, began: (kind == :thinking ? now : nil))
 
       def outcome(message)
         @outcome = OUTCOMES[message.stop_reason]

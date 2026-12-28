@@ -807,7 +807,7 @@ class UxPolishTest < Minitest::Test
   end
 
   def test_assistant_messages_never_fold_or_toggle_on_click_while_tools_and_thinking_do
-    effects = TLRuby::TUI::Effects.new(TLRuby::TUI::Motion.new({}))
+    effects = TLRuby::TUI::Effects.new(TLRuby::TUI::Motion.new({ "TERM" => "xterm-256color" }))
     transcript = TLRuby::TUI::Transcript.new(effects)
 
     # Long assistant message (30 lines) must NEVER be foldable or folded, even when crowded.
@@ -834,5 +834,42 @@ class UxPolishTest < Minitest::Test
     assert thinking.folded?
     assert transcript.toggle_block(thinking.block)
     refute thinking.folded?
+  end
+
+  def test_thinking_and_tool_elapsed_time_displays
+    assert_equal "0.4s", TLRuby::TUI::Effects.format_duration(0.42, precise: true)
+    assert_equal "4s", TLRuby::TUI::Effects.format_duration(4.0, precise: true)
+    assert_equal "4.2s", TLRuby::TUI::Effects.format_duration(4.2, precise: true)
+    assert_equal "12s", TLRuby::TUI::Effects.format_duration(12.4, precise: true)
+    assert_equal "1m 05s", TLRuby::TUI::Effects.format_duration(65.0, precise: true)
+    assert_equal "5s", TLRuby::TUI::Effects.format_duration(5.9, precise: false)
+    assert_equal "1m 05s", TLRuby::TUI::Effects.format_duration(65.9, precise: false)
+
+    effects = TLRuby::TUI::Effects.new(TLRuby::TUI::Motion.new({ "TERM" => "xterm-256color" }))
+    transcript = TLRuby::TUI::Transcript.new(effects)
+
+    # 1. Thinking shows live elapsed time while streaming, then "Thought for Xs" when finalized.
+    transcript.shown(100, 24, at: 13.4)
+    thinking = transcript.said(:thinking, began: 10.0)
+    thinking.update("checking options\ncomparing paths")
+    live_text = thinking.lines.map { |l| l.runs.map(&:first).join }.join("\n")
+    assert_includes live_text, "◇ Thinking 3s…"
+
+    thinking.finalize("checking options\ncomparing paths", ended: 14.2)
+    done_text = thinking.lines.map { |l| l.runs.map(&:first).join }.join("\n")
+    assert_includes done_text, "◇ Thought for 4.2s"
+
+    # Expanded thinking keeps the duration heading visible too.
+    assert transcript.toggle_block(thinking.block)
+    expanded_text = thinking.lines.map { |l| l.runs.map(&:first).join }.join("\n")
+    assert_includes expanded_text, "◇ Thought for 4.2s"
+
+    # 2. Tool header shows running seconds (integer) and completed duration (precise).
+    tool = transcript.tool("bash", { "command" => "sleep 2" }, began: 20.0)
+    assert tool.moving?(21.5)
+    assert_includes tool.header(24.8).runs.map(&:first).join, "running 4s"
+
+    tool.finish(TLRuby::Tools::Result.text("ok"), false, ended: 22.3)
+    assert_includes tool.header(23.0).runs.map(&:first).join, "done 2.3s"
   end
 end

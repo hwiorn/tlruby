@@ -312,10 +312,24 @@ module TLRuby
         [Ratatui::Span.styled(" #{said}", STYLES.fetch(:dim))]
       end
 
-      def elapsed(seconds)
-        whole = seconds.to_i
-        whole < 60 ? "#{whole}s" : format("%<minutes>dm %<seconds>02ds", minutes: whole / 60, seconds: whole % 60)
+      def self.format_duration(seconds, precise: false)
+        return nil unless seconds
+
+        value = [seconds.to_f, 0.0].max
+        if precise && value < 10.0
+          rounded = value.round(1)
+          return "#{rounded.to_i}s" if (rounded * 10).round % 10 == 0
+
+          return format("%.1fs", rounded)
+        end
+
+        whole = precise ? value.round : value.to_i
+        return "#{whole}s" if whole < 60
+
+        format("%<minutes>dm %<seconds>02ds", minutes: whole / 60, seconds: whole % 60)
       end
+
+      def elapsed(seconds) = self.class.format_duration(seconds, precise: false).to_s
 
       # +text+ with a colour for each character, +seconds+ into the work.
       def waved(text, seconds)
