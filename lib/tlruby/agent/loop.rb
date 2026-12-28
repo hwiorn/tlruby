@@ -7,6 +7,7 @@ require "async"
 require "async/barrier"
 require "async/semaphore"
 require_relative "cancel"
+require_relative "doom_loop"
 require_relative "controller"
 require_relative "events"
 require_relative "../llm/limit"
@@ -662,6 +663,7 @@ module TLRuby
                                        signal: deadline(signal), retries: retries)
             retries.listener = @events.response_listener
             retries.rewriter = @events.header_rewriter
+            doom = DoomLoop.new
             reply = ask(client, request, signal) do |event|
               case event.type
               when "start"
@@ -669,8 +671,20 @@ module TLRuby
                 emit.call(Event.new(type: "message_start", message: event.message))
               when "done", "error" then next
               else
-                emit.call(Event.new(type: "message_update", message: event.message, assistant_event: event)) if started
+                case event.type
+                when "thinking_delta" then doom.feed_thinking(event.delta)
+                when "text_delta" then doom.feed_text(event.delta)
+                when "toolcall_start", "toolcall_delta" then doom.feed_tool_call
+                end
+                if doom.tripped?
+                  signal.abort! if signal.is_a?(Cancel)
+                else
+                  emit.call(Event.new(type: "message_update", message: event.message, assistant_event: event)) if started
+                end
               end
+            end
+            if doom.tripped?
+              reply = failed(reply, "Doom-loop detected: #{doom.verdict.reason}")
             end
             account(request, reply)
           # A guarding hook on what is sent failed, so nothing is sent.

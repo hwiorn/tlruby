@@ -1055,4 +1055,31 @@ class UxPolishTest < Minitest::Test
     note = notes.behind([msg], [prior_work], midway: false)
     refute_includes note.content, TLRuby::Agent::Notes::STALE_MARKER if note
   end
+
+  def test_doom_loop_detects_repetition_and_runaway_thinking_and_subagent_staleness
+    require "tlruby/agent/doom_loop"
+
+    # 1. Repeated thinking phrase loop (common in quantized models).
+    doom = TLRuby::Agent::DoomLoop.new(repeat_count: 4, check_interval: 10)
+    phrase = "Let me reconsider this step again. "
+    4.times { doom.feed_thinking(phrase) }
+    assert doom.tripped?
+    assert_equal :repetition, doom.verdict.kind
+    assert_includes doom.verdict.reason, "thinking loop"
+
+    # 2. Runaway thinking without output or tool calls.
+    thinking_only = TLRuby::Agent::DoomLoop.new(max_thinking_chars: 200)
+    thinking_only.feed_thinking("x" * 200)
+    assert thinking_only.tripped?
+    assert_equal :runaway_thinking, thinking_only.verdict.kind
+
+    # 3. SubagentTray marks idle running subagent as stale and repeated output as doom-loop.
+    tray = TLRuby::TUI::SubagentTray.new
+    tray.record_start("s1", { "assignment" => "idle worker" }, at: 10.0)
+    assert_includes tray.entries(at: 200.0).first.status, "Stale"
+
+    tray.record_start("s2", { "assignment" => "looping worker" }, at: 10.0)
+    tray.record_partial("s2", TLRuby::Tools::Result.text(phrase * 4), at: 15.0)
+    assert_equal "Doom-loop", tray.entries(at: 16.0).find { |e| e.id == "s2" }.status
+  end
 end

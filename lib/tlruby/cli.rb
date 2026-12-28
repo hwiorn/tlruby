@@ -559,21 +559,38 @@ module TLRuby
       children = Agent::Children.new(budget: budget, root_dir: cwd, default_model: fallback_model)
       child_runner = lambda do |ticket|
         require "async"
+        require_relative "agent/doom_loop"
         llm = kernel.service("llm") #: Modes::Print::_Provided
         model_id = ticket.effective_model.split("/", 2).last || ticket.effective_model
+        doom = Agent::DoomLoop.new
+        cancel = Agent::Cancel.new
         request = LLM::Request.new(
           model: model_id,
           messages: [LLM::UserMessage.new(content: ticket.assignment)],
           system_prompt: "Complete the assigned subtask concisely.",
-          tools: []
+          tools: [],
+          signal: cancel
         )
-        reply = Sync { llm.stream(request) }
+        reply = Sync do
+          llm.stream(request) do |event|
+            case event.type
+            when "thinking_delta" then doom.feed_thinking(event.delta)
+            when "text_delta" then doom.feed_text(event.delta)
+            when "toolcall_start", "toolcall_delta" then doom.feed_tool_call
+            end
+            cancel.abort! if doom.tripped?
+          end
+        end
         text = reply.content.filter_map { |b| b.text if b.is_a?(LLM::Text) }.join
-        if reply.stop_reason == "error" || reply.stop_reason == "aborted"
+        tokens = reply.usage.input + reply.usage.output + reply.usage.cache_read + reply.usage.cache_write
+        if doom.tripped?
+          Agent::Children::Outcome.new(state: :failed, text: text,
+                                       reason: "Doom-loop detected: #{doom.verdict.reason}", tokens: tokens)
+        elsif reply.stop_reason == "error" || reply.stop_reason == "aborted"
           Agent::Children::Outcome.new(state: :failed, text: text, reason: reply.error_message || reply.stop_reason,
-                                       tokens: (reply.usage.input + reply.usage.output + reply.usage.cache_read + reply.usage.cache_write))
+                                       tokens: tokens)
         else
-          Agent::Children::Outcome.new(state: :completed, text: text, tokens: (reply.usage.input + reply.usage.output + reply.usage.cache_read + reply.usage.cache_write))
+          Agent::Children::Outcome.new(state: :completed, text: text, tokens: tokens)
         end
       end
       ptc_broker = lambda do |tool_name, tool_args|

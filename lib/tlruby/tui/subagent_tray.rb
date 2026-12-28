@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require_relative "../agent/doom_loop"
 require_relative "child_ruby"
 require_relative "transcript"
 
@@ -12,6 +13,7 @@ module TLRuby
     class SubagentTray
       MAX_VISIBLE = 5
       REFRESH = 0.25
+      STALE_AFTER_SECONDS = 180
 
       Entry = Data.define(:id, :assignment, :state, :model, :thinking, :elapsed, :tokens, :status, :ticket_id, :lines)
 
@@ -52,21 +54,24 @@ module TLRuby
         assignment = ChildRuby.sanitize(args["assignment"].to_s)
         assignment = "subagent" if assignment.empty?
         @tool_order << id unless @tool_records.key?(id)
+        now_at = at || Process.clock_gettime(Process::CLOCK_MONOTONIC)
         @tool_records[id] = {
           id: id,
           assignment: assignment,
           model: args["model"].is_a?(String) ? args["model"] : nil,
           thinking: args["thinking"].is_a?(String) ? args["thinking"] : nil,
           state: :running,
-          started_at: at || Process.clock_gettime(Process::CLOCK_MONOTONIC),
+          started_at: now_at,
+          last_activity_at: now_at,
           ended_at: nil,
           status: "Running",
           lines: ["Assignment: #{assignment}"]
         }
       end
 
-      def record_partial(id, result)
+      def record_partial(id, result, at: nil)
         rec = @tool_records[id] or return
+        rec[:last_activity_at] = at || Process.clock_gettime(Process::CLOCK_MONOTONIC)
         text = extract_result_text(result)
         return if text.empty?
 
@@ -155,6 +160,16 @@ module TLRuby
 
           ended = rec[:ended_at] || now
           elapsed = [ended - rec[:started_at], 0.0].max
+          status = rec[:status].to_s
+          if rec[:state] == :running || rec[:state] == :queued
+            idle = [now - (rec[:last_activity_at] || rec[:started_at]), 0.0].max
+            joined = rec[:lines].join("\n")
+            if Agent::DoomLoop.repeated?(joined)
+              status = "Doom-loop"
+            elsif idle >= STALE_AFTER_SECONDS
+              status = "Stale (#{(idle / 60).floor}m idle)"
+            end
+          end
           list << Entry.new(
             id: id,
             assignment: rec[:assignment],
@@ -163,7 +178,7 @@ module TLRuby
             thinking: rec[:thinking],
             elapsed: elapsed,
             tokens: 0,
-            status: rec[:status].to_s,
+            status: status,
             ticket_id: nil,
             lines: rec[:lines] + sent_log_lines(id)
           )
