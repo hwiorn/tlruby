@@ -1,7 +1,7 @@
 #!/usr/bin/env ruby
 # frozen_string_literal: true
 
-# Usage: bin/test [--ruby=PATH] [--rbs] [--exclude=NAME] [--only=NAME] [--spare=FILE] [files]
+# Usage: bin/test [--ruby=PATH] [--rbs] [--exclude=NAME] [--only=NAME] [--spare=FILE] [--jobs=N] [files]
 # Runs the given test files (default: test/**/*_test.rb), each in a process of
 # its own, in two lanes one after the other. First, WIDE_PROCESSES at a time,
 # the tests of the longest files that judge no time (bin/test_lanes.rb says
@@ -44,8 +44,17 @@ Job = Struct.new(:file, :share, :timed)
 runtime_check = !ARGV.delete("--rbs").nil?
 excluded, rest = ARGV.partition { |argument| argument.start_with?("--exclude=") }
 chosen, rest = rest.partition { |argument| argument.start_with?("--only=") }
-spares, names = rest.partition { |argument| argument.start_with?("--spare=") }
+spares, rest = rest.partition { |argument| argument.start_with?("--spare=") }
 spare = spares.last&.delete_prefix("--spare=")
+jobs_args, names = rest.partition { |argument| argument.start_with?("--jobs=") }
+job_limit = jobs_args.last&.delete_prefix("--jobs=")
+if job_limit
+  abort "bin/test: invalid --jobs value: #{job_limit}" unless job_limit.match?(/\A[1-9]\d*\z/)
+
+  job_limit = job_limit.to_i
+end
+max_processes = job_limit || MAX_PROCESSES
+wide_processes = job_limit || WIDE_PROCESSES
 # What Minitest is told in each file's process.
 options = excluded.flat_map { |argument| ["--exclude", argument.delete_prefix("--exclude=")] }
 options.push("--name", chosen.last.delete_prefix("--only=")) unless chosen.empty?
@@ -153,8 +162,8 @@ counts_per_file = Dir.mktmpdir("tlruby-test") do |folder|
     untimed_jobs.concat(wide)
     [timed]
   end
-  results += lane.call(untimed_jobs, WIDE_PROCESSES)
-  results += lane.call(timed_jobs, MAX_PROCESSES, own.empty? ? spare : freed)
+  results += lane.call(untimed_jobs, wide_processes)
+  results += lane.call(timed_jobs, max_processes, job_limit ? nil : (own.empty? ? spare : freed))
 
   problems = shared.filter_map do |file, jobs|
     wrong = uncovered.call(file, results.select { |job, _| jobs.include?(job) })

@@ -481,10 +481,12 @@ class RuntimeTypeCheckTest < Minitest::Test
       others.each { |path| copy.write(path, File.read(File.join(ProjectCopy::ROOT, path))) }
       files = TestLanes.parts(others).fetch(part)
       # The run around this one says when its other files are done, and this one may then take their places.
+      # Screen tests each spawn the real program on a pseudo terminal; capping them under the runtime check
+      # keeps shared CI runners from starving them into timeouts.
       freed = ENV["TLRUBY_TEST_FREED"]
-      spare = ("--spare=#{freed}" if freed)
+      limits = part == :screens ? ["--jobs=2"] : [("--spare=#{freed}" if freed)].compact
       elapsed = seconds do
-        output, status = copy.run("bin/test", "--rbs", *spare, "test/sample_test.rb", *files)
+        output, status = copy.run("bin/test", "--rbs", *limits, "test/sample_test.rb", *files)
         assert_predicate status, :success?, output
         # The run inside shows its output only when it fails, and what it left out has to be in the log.
         puts output.lines.grep(/left out \(/)
