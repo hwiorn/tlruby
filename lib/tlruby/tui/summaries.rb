@@ -69,7 +69,21 @@ module TLRuby
 
       # Where a summary replaced what is above, when a session is shown again.
       def summarized_note(entry)
-        notice("Summarized the conversation here, about #{entry["tokensBefore"]} tokens before")
+        before = entry["tokensBefore"]
+        after = entry.dig("details", "tokensAfter")
+        headline = if before && after
+                     "◆ Context distilled · #{before} → #{after} tokens"
+                   elsif before
+                     "◆ Context distilled · about #{before} tokens before"
+                   else
+                     "◆ Context distilled"
+                   end
+        notice(headline)
+        text = entry["summary"].to_s.strip
+        return if text.empty?
+
+        preview = text.lines(chomp: true).map(&:strip).reject(&:empty?).first(3).join(" / ")
+        @transcript.said(:dim, "  #{Cells.fit(preview, 140)}\n") unless preview.empty?
       end
     end
   end

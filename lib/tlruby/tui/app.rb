@@ -1149,6 +1149,11 @@ module TLRuby
             if text.start_with?("/")
               sort_out(text)
             elsif @subagents.send_message(text)
+              entry = @subagents.viewing_entry(at: now)
+              attempt(passing: Session::Error) do
+                @session&.record_subagent(action: :steer, id: entry&.id || @subagents.viewing_id,
+                                          assignment: entry&.assignment, text: text)
+              end
               changed(typed: true)
             end
           end
@@ -1412,6 +1417,7 @@ module TLRuby
       def stopped(cancel, verdict)
         if cancel.aborted?
           @outcome = %i[failed Interrupted]
+          attempt(passing: Session::Error) { @session&.record_interrupted(reason: "Operation aborted") }
           notice("✕ Interrupted · Operation aborted", :warning)
         elsif verdict && (verdict.kind == :limit || @agent&.paused&.limit?) then notice(verdict.reason, :error)
         elsif (halt = @agent&.halt) then notice(halt, :error)
@@ -1525,7 +1531,16 @@ module TLRuby
         @busy[id] = name
         detail = tool_detail(name, arguments)
         @busy_details[id] = detail if detail
-        @subagents.record_start(id, arguments, at: began || now) if name == "subagent"
+        if name == "subagent"
+          @subagents.record_start(id, arguments, at: began || now)
+          if began && @session
+            args = arguments.is_a?(Hash) ? arguments : {}
+            attempt(passing: Session::Error) do
+              @session.record_subagent(action: :start, id: id, assignment: args["assignment"].to_s,
+                                       model: args["model"], thinking: args["thinking"])
+            end
+          end
+        end
         return if @tools.key?(id)
 
         depth = parent_id ? (@tool_depth[parent_id].to_i + 1) : 0
@@ -1573,7 +1588,19 @@ module TLRuby
         @busy.delete(id)
         @busy_details.delete(id)
         @tool_depth.delete(id)
-        @subagents.record_end(id, result, failed, at: ended || now) if was_subagent
+        if was_subagent
+          @subagents.record_end(id, result, failed, at: ended || now)
+          if ended && @session
+            entry = @subagents.find(id, at: ended)
+            out_text = result.respond_to?(:content) && result.content.is_a?(Array) ?
+                         result.content.filter_map { |b| b.text if b.respond_to?(:text) }.join("\n") : result.to_s
+            attempt(passing: Session::Error) do
+              @session.record_subagent(action: :end, id: id, assignment: entry&.assignment,
+                                       state: failed ? :failed : :completed, model: entry&.model,
+                                       thinking: entry&.thinking, text: out_text)
+            end
+          end
+        end
         tool = @tools.delete(id)
         return unless tool && result
 
@@ -1586,17 +1613,47 @@ module TLRuby
       # for the model is shown too.
       def replay(branch)
         edits = branch.select { |entry| entry["type"] == "context_edit" }
+        last_aborted = false
         branch.each do |entry|
-          next summarized_note(entry) if entry["type"] == "compaction"
+          if entry["type"] == "compaction"
+            @transcript.settle
+            @tools.clear
+            @tool_depth.clear
+            @busy.clear
+            @busy_details.clear
+            summarized_note(entry)
+            last_aborted = false
+            next
+          end
+
+          if entry["type"] == "custom"
+            case entry["customType"]
+            when Session::Store::SUBAGENT_EVENT
+              @subagents.replay_event(entry["data"])
+            when Session::Store::INTERRUPTED_EVENT
+              reason = entry.dig("data", "reason") || "Operation aborted"
+              notice("✕ Interrupted · #{reason}", :warning) unless last_aborted
+              last_aborted = true
+            end
+            next
+          end
 
           execution = ShellLine::Execution.read(entry["message"]) if entry["type"] == "message"
-          next show_shell(execution) if execution
+          if execution
+            show_shell(execution)
+            last_aborted = false
+            next
+          end
 
           # The context leaves out the details of a result, which the screen draws.
-          Session::Entry.context([entry, *edits]).first.each { |said| replayed(said, entry.dig("message", "details")) }
+          Session::Entry.context([entry, *edits]).first.each do |said|
+            replayed(said, entry.dig("message", "details"))
+            last_aborted = said.is_a?(LLM::AssistantMessage) && said.stop_reason == "aborted"
+          end
         end
         @busy.clear
         @busy_details.clear
+        @tool_depth.clear
         # How a run of the saved conversation ended is no news.
         @outcome = nil
       end

@@ -82,6 +82,34 @@ module TLRuby
         rec[:lines] = ["Assignment: #{rec[:assignment]}", "", *text.lines(chomp: true)]
       end
 
+      # Replays a persisted `tlruby.subagent` custom session entry so the bottom
+      # subagent tray and inline session logs survive session resume.
+      def replay_event(data)
+        return unless data.is_a?(Hash)
+
+        id = data["id"].to_s
+        return if id.empty?
+
+        case data["action"].to_s
+        when "start"
+          record_start(id, { "assignment" => data["assignment"], "model" => data["model"],
+                             "thinking" => data["thinking"] })
+        when "end"
+          record_start(id, { "assignment" => data["assignment"], "model" => data["model"],
+                             "thinking" => data["thinking"] }) unless @tool_records.key?(id)
+          rec = @tool_records[id]
+          failed = data["state"].to_s == "failed"
+          rec[:state] = failed ? :failed : :completed
+          rec[:ended_at] = rec[:started_at]
+          rec[:status] = failed ? "Failed" : "Done"
+          text = data["text"].to_s
+          rec[:lines] = ["Assignment: #{rec[:assignment]}", "", *text.lines(chomp: true)] unless text.empty?
+        when "steer"
+          text = data["text"].to_s.strip
+          @sent_messages[id] << text unless text.empty?
+        end
+      end
+
       def entries(at: nil)
         now = at || Process.clock_gettime(Process::CLOCK_MONOTONIC)
         list = [] #: Array[Entry]

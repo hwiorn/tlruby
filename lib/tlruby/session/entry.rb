@@ -128,8 +128,9 @@ module TLRuby
         return branch unless at
 
         compaction = branch.fetch(at)
-        kept = branch.take(at).drop_while { |entry| entry["id"] != compaction["firstKeptEntryId"] }
-        [compaction, *kept.reject { |entry| system?(entry) }, *branch.drop(at + 1)]
+        first_kept = compaction["firstKeptEntryId"]
+        kept = first_kept ? branch.take(at).drop_while { |entry| entry["id"] != first_kept } : []
+        [compaction, *kept.reject { |entry| system?(entry) || entry["type"] == "compaction" }, *branch.drop(at + 1)]
       end
 
       def self.system?(entry)
@@ -279,6 +280,7 @@ module TLRuby
         usage.cache_write = write || 0
         usage.cache_write_1h = long
         usage.cost = Usage.cost_said(counts["cost"])
+        usage.billed = LLM::Usage.billed_from(counts)
         usage.reasoning = reasoning
       end
 

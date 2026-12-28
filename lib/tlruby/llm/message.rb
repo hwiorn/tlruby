@@ -194,9 +194,10 @@ module TLRuby
       def empty? = !billed && [input, output, cache_read, cache_write].all?(&:zero?)
 
       def to_h
+        effective_cost = cost || (billed ? NO_COST.merge(total: billed, totalFromProvider: true) : NO_COST)
         { input: input, output: output, cacheRead: cache_read, cacheWrite: cache_write, cacheWrite1h: cache_write_1h,
           reasoning: reasoning, estimated: estimated, totalTokens: input + output + cache_read + cache_write,
-          cost: cost || NO_COST }.compact
+          cost: effective_cost }.compact
       end
     end
 

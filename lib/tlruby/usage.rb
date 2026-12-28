@@ -239,6 +239,7 @@ module TLRuby
       usage.cache_write = said["cacheWrite"].to_i
       usage.estimated = said["estimated"] == true
       usage.cost = cost_said(said["cost"])
+      usage.billed = LLM::Usage.billed_from(said)
       usage
     end
 

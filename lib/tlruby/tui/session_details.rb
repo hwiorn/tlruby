@@ -221,9 +221,35 @@ module TLRuby
       def show(record)
         case record["type"]
         when "message" then message(record["message"])
-        when "compaction" then summary("── Summarized here ──", record["summary"])
+        when "compaction"
+          before = record["tokensBefore"]
+          after = record.dig("details", "tokensAfter")
+          detail = if before && after then " (#{before} → #{after} tokens)"
+                   elsif before then " (#{before} tokens before)"
+                   else ""
+                   end
+          summary("── ◆ Context distilled#{detail} ──", record["summary"])
         when "branch_summary" then summary("── Summary of another branch ──", record["summary"])
         when "custom_message" then noted(record)
+        when "custom" then custom_entry(record)
+        end
+      end
+
+      def custom_entry(record)
+        data = record["data"]
+        return unless data.is_a?(Hash)
+
+        case record["customType"]
+        when Session::Store::SUBAGENT_EVENT
+          action = data["action"].to_s
+          label = data["assignment"].to_s
+          case action
+          when "start" then say(:dim, "◈ Subagent started: #{label}")
+          when "end" then say(:dim, "◆ Subagent #{data["state"]}: #{label}")
+          when "steer" then say(:note, "› [subagent] #{data["text"]}")
+          end
+        when Session::Store::INTERRUPTED_EVENT
+          say(:error, "✕ Interrupted · #{data["reason"] || "Operation aborted"}")
         end
       end
 

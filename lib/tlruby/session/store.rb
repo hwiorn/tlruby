@@ -32,6 +32,9 @@ module TLRuby
       VERDICT = "tlruby.verdict"
       # The custom entry that keeps the level the user asked for by name.
       ASKED_THINKING = "tlruby.thinking"
+      # Custom entries that preserve subagent activity/steering and interrupts.
+      SUBAGENT_EVENT = "tlruby.subagent"
+      INTERRUPTED_EVENT = "tlruby.interrupted"
 
       # @dynamic path, header, entries
       attr_reader :path, :header, :entries
@@ -346,6 +349,21 @@ module TLRuby
 
       def tool_started(call)
         append(Entry.custom(Entry::TOOL_START, { "toolCallId" => call.id, "toolName" => call.name }), keep: false)
+        nil
+      end
+
+      def record_subagent(action:, id:, assignment: nil, state: nil, model: nil, thinking: nil, text: nil, tokens: nil)
+        data = {
+          "action" => action.to_s, "id" => id.to_s, "assignment" => assignment,
+          "state" => state&.to_s, "model" => model, "thinking" => thinking,
+          "text" => text, "tokens" => tokens
+        }.compact
+        append(Entry.custom(SUBAGENT_EVENT, data), keep: false)
+        nil
+      end
+
+      def record_interrupted(reason: "Operation aborted")
+        append(Entry.custom(INTERRUPTED_EVENT, { "reason" => reason.to_s }), keep: false)
         nil
       end
 

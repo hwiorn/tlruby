@@ -337,4 +337,56 @@ class UxPolishTest < Minitest::Test
     line_text = status.line(120).spans.map(&:content).join
     assert_includes line_text, "$0.0042"
   end
+
+  def test_session_log_persists_subagent_interrupt_billed_cost_and_compaction
+    store = TLRuby::Session::Store.memory(cwd: Dir.pwd)
+
+    # 1. Protocol billed cost persists in Usage#to_h and restores via Entry.count_usage / Usage.of_entries.
+    reply = TLRuby::LLM::AssistantMessage.new(
+      content: [TLRuby::LLM::Text.new("hello")],
+      api: "openai-completions", provider: "custom", model: "deepseek-v3.2",
+      stop_reason: "stop"
+    )
+    reply.usage.input = 1000
+    reply.usage.output = 250
+    reply.usage.billed = 0.0075
+    store.record(TLRuby::LLM::UserMessage.new(content: "hi"))
+    store.record(reply)
+
+    tally = TLRuby::Usage.of_entries(store.entries)
+    assert_in_delta 0.0075, tally.cost, 1e-6
+
+    # 2. Subagent lifecycle + steering + interrupt events persist in session JSONL & replay cleanly.
+    store.record_subagent(action: :start, id: "sub-log-1", assignment: "Inspect logs", model: "deepseek-v3.2")
+    store.record_subagent(action: :steer, id: "sub-log-1", assignment: "Inspect logs", text: "focus on compaction")
+    store.record_subagent(action: :end, id: "sub-log-1", assignment: "Inspect logs", state: :completed,
+                          model: "deepseek-v3.2", text: "Found 2 issues")
+    store.record_interrupted(reason: "Operation aborted")
+
+    # 3. Multiple compactions: Entry.context_entries keeps only the latest compaction summary (no stale duplicates).
+    first_id = store.entries.first["id"]
+    store.append({ "type" => "compaction", "summary" => "Old summary", "firstKeptEntryId" => first_id,
+                   "tokensBefore" => 50_000, "details" => { "tokensAfter" => 8000 } })
+    store.record(TLRuby::LLM::UserMessage.new(content: "after first compaction"))
+    kept_id = store.entries.last["id"]
+    store.append({ "type" => "compaction", "summary" => "Latest summary\nKey decision kept",
+                   "firstKeptEntryId" => kept_id,
+                   "tokensBefore" => 90_000, "details" => { "tokensAfter" => 12_000 } })
+    store.record(TLRuby::LLM::UserMessage.new(content: "continue work"))
+
+    ctx_entries = TLRuby::Session::Entry.context_entries(store.branch)
+    compactions = ctx_entries.select { |e| e["type"] == "compaction" }
+    assert_equal 1, compactions.size
+    assert_includes compactions.first["summary"], "Latest summary"
+
+    # 4. App#replay restores subagents, steering messages, and compaction summary cleanly.
+    app = TLRuby::TUI::App.new(cwd: Dir.pwd, model: "test-model", thinking: "off")
+    app.send(:replay, store.branch)
+    tray = app.instance_variable_get(:@subagents)
+    entry = tray.find("sub-log-1")
+    refute_nil entry
+    assert_equal :completed, entry.state
+    assert_includes entry.lines.join("\n"), "Found 2 issues"
+    assert_includes entry.lines.join("\n"), "› focus on compaction"
+  end
 end

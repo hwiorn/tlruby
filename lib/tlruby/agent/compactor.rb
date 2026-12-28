@@ -204,7 +204,8 @@ module TLRuby
           return @session.append(Session::Entry.custom(Usage::SUMMARY_KIND, paid.merge("usage" => usage.to_h)))
         end
 
-        @session.append(entry.merge("usage" => usage.to_h, "details" => entry["details"].merge(paid)))
+        extra = paid.merge("tokensAfter" => result.tokens_after).compact
+        @session.append(entry.merge("usage" => usage.to_h, "details" => entry["details"].merge(extra)))
       end
 
       # A summary has to leave half a reserve below the mark it was made at, or
