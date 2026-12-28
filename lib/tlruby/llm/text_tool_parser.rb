@@ -19,6 +19,8 @@ module TLRuby
         <tool_call>
         <tool_command>
         <tool_use>
+        <content>
+        <parameter
         <｜DSML｜
         <|DSML|
         </｜DSML｜
@@ -320,6 +322,10 @@ module TLRuby
           start_tool_block("</tool_command>", end_re: DYNAMIC_TOOL_CLOSE_RE, default_tool: "bash")
         when "<tool_use>"
           start_tool_block("</tool_use>", end_re: DYNAMIC_TOOL_CLOSE_RE)
+        when "<content>"
+          return handle_content_open
+        when "<parameter"
+          return handle_bare_parameter_open
         when "<｜tool▁call▁begin｜>"
           start_tool_block("<｜tool▁call▁end｜>")
         when "<|tool_call_begin|>"
@@ -361,6 +367,43 @@ module TLRuby
         when "```tool_code"
           start_tool_block("```")
         end
+        nil
+      end
+
+      def handle_content_open
+        stripped = @buf.lstrip
+        if stripped.empty?
+          @buf = +"<content>#{@buf}"
+          return :wait
+        end
+        if stripped.match?(/\A<(?:(?:[｜|]DSML[｜|]\s*)|antml:)?(?:invoke|parameter)\b/i)
+          @saw_tool = true
+          start_tool_block("</content>", multi: true, alt_ends: ["</invoke>", "</function_calls>", "</tool_call>"])
+          return :handled
+        end
+        prefix = "<"
+        if stripped.start_with?(prefix) &&
+           %w[<parameter <invoke <｜DSML｜ <|DSML| <antml:invoke <antml:parameter].any? { |t| t.start_with?(stripped) }
+          @buf = +"<content>#{@buf}"
+          return :wait
+        end
+        emit_text("<content>")
+        nil
+      end
+
+      def handle_bare_parameter_open
+        if @buf.match?(/\A\s+name=["']/)
+          @buf = +"<parameter#{@buf}"
+          @saw_tool = true
+          start_tool_block("</content>", multi: true, alt_ends: ["</invoke>", "</function_calls>", "</tool_call>"])
+          return :handled
+        end
+        rest = @buf.lstrip
+        if rest.empty? || (@buf.match?(/\A\s/) && (%w[name=" name='].any? { |p| p.start_with?(rest) }))
+          @buf = +"<parameter#{@buf}"
+          return :wait
+        end
+        emit_text("<parameter")
         nil
       end
 

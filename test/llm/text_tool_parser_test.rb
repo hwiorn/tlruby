@@ -384,6 +384,34 @@ class TextToolParserTest < Minitest::Test
     assert_equal "", texts_p
     assert_equal({ "command" => "pwd" }, JSON.parse(tools_p[0][:json]))
     assert_equal({ "command" => "whoami" }, JSON.parse(tools_p[1][:json]))
+
+    # Exact L1119 pattern: <content> wrapper with truncated <parameter name="command">
+    content_stream = <<~XML
+      <content>
+      <parameter name="description">Check whether go2rtc is installed and running</parameter>
+      <parameter name="command">command -v go2rtc; ls -d ~/go2rtc ~/.config/go2rtc /opt/homebrew/opt/go2rtc 2>/dev/null; brew list --versions go2rtc 2>/dev/null; ps -ax -o pid,etime,command | grep -i '[g]o2rtc' | head -5
+    XML
+    texts_c, tools_c, count_c = parse_stream(content_stream, slice_size: 3)
+    assert_equal 1, count_c
+    assert_equal "", texts_c
+    assert_equal "bash", tools_c[0][:name]
+    parsed_c = JSON.parse(tools_c[0][:json])
+    assert_equal "Check whether go2rtc is installed and running", parsed_c["description"]
+    assert_includes parsed_c["command"], "command -v go2rtc"
+
+    # Normal <content> text without <parameter>/<invoke> passes through untouched
+    plain_content = "<content>hello world</content>"
+    texts_plain, _tools_plain, count_plain = parse_stream(plain_content, slice_size: 4)
+    assert_equal 0, count_plain
+    assert_equal plain_content, texts_plain
+
+    # Bare <parameter name="..."> without <content> wrapper also parses as a tool call
+    bare_param = "<parameter name=\"path\">/tmp/test.rb</parameter>"
+    texts_bp, tools_bp, count_bp = parse_stream(bare_param, slice_size: 4)
+    assert_equal 1, count_bp
+    assert_equal "", texts_bp
+    assert_equal "read", tools_bp[0][:name]
+    assert_equal({ "path" => "/tmp/test.rb" }, JSON.parse(tools_bp[0][:json]))
   end
 
   def test_openai_responses_reply_flushes_tool_command_and_inline_thinking
