@@ -55,14 +55,17 @@ class ModelsTest < Minitest::Test
                  cost.transform_values { |value| value.round(6) })
   end
 
-  def test_the_openai_models_with_a_long_context_price_are_capped_at_the_short_one
+  def test_the_openai_models_with_a_long_context_price_keep_their_full_context_window
     found = listed("openai", "gpt-5.4")
 
     assert_equal "openai-responses", found.api
-    assert_equal 272_000, found.context_window
+    assert_equal 1_050_000, found.context_window
     assert_equal 128_000, found.max_tokens
     assert_equal "none", found.effort("off")
     assert_equal %w[off low medium high xhigh], found.thinking_levels
+
+    astra = listed("openai", "gpt-6.3-astra")
+    assert_equal 1_050_000, astra.context_window
   end
 
   def test_every_record_has_what_callers_ask_for

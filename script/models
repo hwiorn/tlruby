@@ -15,6 +15,10 @@ require "json"
 PROVIDERS = { "anthropic" => "anthropic-messages", "openai" => "openai-responses" }.freeze
 FIELDS = %w[id name api contextWindow maxTokens input reasoning thinkingLevelMap cost compat].freeze
 COMPAT = %w[forceAdaptiveThinking].freeze
+# Upstream pi-ai caps OpenAI models with long-context pricing tiers at the
+# 272k short-context tier threshold. Keep the real 1.05M context window while
+# preserving the cost.tiers breakpoint for accurate billing.
+OPENAI_CONTEXT_WINDOW = 1_050_000
 
 pi, commit, out = ARGV
 abort "Usage: script/models PI_AI_DIR COMMIT [OUT_DIR]" unless pi && commit
@@ -32,6 +36,11 @@ PROVIDERS.each do |provider, api|
   models = read(File.join(data, "#{provider}.json")).fetch(api).values.select { _1["type"] == "chat" }
   records = models.sort_by { _1.fetch("id") }.map do |model|
     record = model.slice(*FIELDS)
+    tiers = record.dig("cost", "tiers")
+    if provider == "openai" && record["contextWindow"] == 272_000 &&
+       tiers.is_a?(Array) && tiers.any? { _1["inputTokensAbove"] == 272_000 }
+      record["contextWindow"] = OPENAI_CONTEXT_WINDOW
+    end
     compat = record.delete("compat").to_h.slice(*COMPAT)
     compat.empty? ? record : record.merge("compat" => compat)
   end

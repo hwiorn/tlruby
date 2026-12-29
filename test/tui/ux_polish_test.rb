@@ -1457,4 +1457,25 @@ class UxPolishTest < Minitest::Test
     fork_picker = TLRuby::TUI::Pickers.forks([["id-1", raw_skill]])
     assert_equal ["[skill] guard off"], fork_picker.items.map(&:title)
   end
+
+  def test_rewind_restores_skill_invocation_syntax_to_editor
+    require "tlruby/skill_call"
+
+    motion = TLRuby::TUI::Motion.new({ "COLORTERM" => "truecolor" })
+    motion.background = :dark
+    TLRuby::TUI::Theme.use(TLRuby::TUI::Theme.of(:dark, :truecolor))
+    app = TLRuby::TUI::App.new(cwd: Dir.pwd, model: "test-model", thinking: "off", motion: motion)
+    raw_skill = "#{TLRuby::SkillCall.block("guard", "/tmp/skills/guard/SKILL.md", "line 1\nline 2\nline 3")}\n\noff"
+
+    fake_live = Object.new
+    def fake_live.go_back(_leaf) = [nil, [], nil]
+    def fake_live.templates = nil
+    app.instance_variable_set(:@live, fake_live)
+    app.define_singleton_method(:leave_run) {}
+    app.define_singleton_method(:take_up_session) { |*, **| }
+    app.define_singleton_method(:tell_moved) { |*| }
+
+    app.send(:move_back, nil, nil, raw_skill, rewinding: true)
+    assert_equal "/guard off", app.instance_variable_get(:@editor).text
+  end
 end

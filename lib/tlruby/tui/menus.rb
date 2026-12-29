@@ -6,6 +6,7 @@
 
 require_relative "../note"
 require_relative "../session/branches"
+require_relative "../skill_call"
 require_relative "completion"
 require_relative "escape"
 require_relative "picker"
@@ -479,7 +480,7 @@ module TLRuby
         # /rewind is asked for the message in the box; the tree keeps a draft.
         if said && (rewinding || draft.strip.empty?)
           shelve(draft)
-          @editor.replace(said)
+          @editor.replace(SkillCall.read(said)&.typed(long_only) || said)
         end
         notice("Navigated to selected point")
       end
