@@ -535,6 +535,7 @@ module TLRuby
             @watch&.stop
             @reading&.abort!
             stop_run(task)
+            @live&.children&.cancel_all(reason: "quit")
             @live&.tasks&.close
             finish_shell(task)
             @shell&.close

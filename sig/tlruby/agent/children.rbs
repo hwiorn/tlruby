@@ -163,6 +163,7 @@ module TLRuby
       def await_all: (Array[Ticket] tickets, ?yielding_ticket: Ticket?) -> Array[Outcome]
       def cancel_generation: (Integer generation, ?reason: String) -> void
       def stop: (String ticket_id, ?reason: String) -> bool
+      def cancel_all: (?reason: String) -> Integer
       def steer: (String ticket_id, String message) -> bool
       def queued_count: () -> Integer
       def rows: () -> Array[Row]

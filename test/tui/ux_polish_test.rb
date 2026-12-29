@@ -1524,4 +1524,31 @@ class UxPolishTest < Minitest::Test
     settled_frame = transcript.shown(100, 30, at: 13.0).map { |r| r.runs.map(&:first).join }.join("\n")
     assert_includes settled_frame, "  └─ ▸ 2 tools called (read ×2)"
   end
+
+  def test_children_cancel_all_cancels_every_running_subagent_on_shutdown
+    require "tlruby/agent/budget"
+    require "tlruby/agent/children"
+
+    budget = TLRuby::Agent::Budget.new
+    children = TLRuby::Agent::Children.new(budget: budget, root_dir: Dir.pwd, default_model: "openai/gpt-5.4")
+    started = Queue.new
+    runner = lambda do |ticket|
+      started << true
+      sleep 0.01 until ticket.cancelled?
+      TLRuby::Agent::Children::Outcome.new(state: :failed, text: "cancelled", reason: ticket.cancel_reason)
+    end
+    t1 = children.submit(assignment: "task 1", parent_session_id: "s1", generation: 1, turn: 1, call_ordinal: 1,
+                         caller_id: "main", runner: runner)
+    t2 = children.submit(assignment: "task 2", parent_session_id: "s1", generation: 1, turn: 1, call_ordinal: 2,
+                         caller_id: "main", runner: runner)
+    2.times { started.pop }
+
+    count = children.cancel_all(reason: "quit")
+    assert_equal 2, count
+    assert t1.cancelled?
+    assert t2.cancelled?
+    assert_equal "quit", t1.cancel_reason
+    assert_equal "quit", t2.cancel_reason
+    children.await_all([t1, t2])
+  end
 end

@@ -342,6 +342,15 @@ module TLRuby
         true
       end
 
+      def cancel_all(reason: "shutdown")
+        targets = @lock.synchronize do
+          @closed_generations.default = reason
+          @tickets.select { |t| t.outcome.nil? }
+        end
+        targets.each { |t| t.cancel!(reason) }
+        targets.size
+      end
+
       def steer(ticket_id, message)
         t = @lock.synchronize { @by_id[ticket_id] }
         return false unless t && !t.outcome

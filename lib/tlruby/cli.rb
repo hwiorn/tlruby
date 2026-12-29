@@ -221,6 +221,8 @@ module TLRuby
         ensure
           @mcp&.drain_warnings&.each { |line| choice.say(line) }
           @mcp&.close
+          children = kernel.service("children") if kernel.plugins.include?("subagent")
+          children.cancel_all(reason: "quit") if children.is_a?(Agent::Children)
           kernel.registry.pi.fire("session_shutdown") { { reason: "quit" } }
           kernel.plugins.reverse_each { |plugin| kernel.unload(plugin) }
         end
