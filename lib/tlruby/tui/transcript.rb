@@ -284,8 +284,9 @@ module TLRuby
       # behind it. Active (processing) user messages get a warm ruby highlight,
       # an orange rail, and a gently blinking gem bullet until the reply ends.
       def self.user_rows(runs, inner, background, active: false, badge: active, at: nil)
+        show_gem = active && badge
         fill = background && (active ? :"user_active_#{background}" : :"user_#{background}")
-        clock = at || (badge ? Process.clock_gettime(Process::CLOCK_MONOTONIC) : 0.0)
+        clock = at || (show_gem ? Process.clock_gettime(Process::CLOCK_MONOTONIC) : 0.0)
         pulse_on = ((clock / 0.7).floor % 2).zero?
         gem_glyph = pulse_on ? "◈" : "◇"
         wrapped = wrap(runs, inner)
@@ -293,7 +294,7 @@ module TLRuby
           unless fill
             lead = active ? [["▌", :warning]] : [[" ", :text]]
             bold_row = row.map { |text, _| [text, :user] }
-            next [*lead, *bold_row, *(badge && idx.zero? ? [["  #{gem_glyph}", :warning]] : [])]
+            next [*lead, *bold_row, *(show_gem && idx.zero? ? [["  #{gem_glyph}", :ruby_strong]] : [])]
           end
 
           surface = style(fill)
@@ -305,9 +306,8 @@ module TLRuby
                  else
                    [[" ", fill]]
                  end
-          badge_runs = if badge && idx.zero?
-                         badge_style = style(pulse_on ? :warning : :dim)
-                         badge_style = badge_style.add_modifier(:bold) if pulse_on
+          badge_runs = if show_gem && idx.zero?
+                         badge_style = style(pulse_on ? :ruby_strong : :ruby)
                          badge_style = badge_style.bg(surface.bg) if surface.bg
                          [["  #{gem_glyph}", badge_style]]
                        else
@@ -1265,16 +1265,25 @@ module TLRuby
         settle_active_user if kind == :user
         call = SkillCall.read(text.chomp) if kind == :user
         entry = call ? called(call, text) : words(kind, text, processing: processing, began: began)
-        @active_user = entry if kind == :user && processing && entry.is_a?(Said)
+        if kind == :user && processing && entry.is_a?(Said)
+          @active_user = entry
+          (@active_users ||= []) << entry
+        end
         entry
       end
 
       def settle_active_user
-        entry = @active_user or return
+        list = @active_users || []
+        list << @active_user if @active_user && !list.include?(@active_user)
         @active_user = nil
-        return unless entry.settle_processing!
+        @active_users = []
+        return if list.empty?
 
-        @view.replace({ entry.block => entry }) { entry.lines }
+        changed_blocks = {} #: Hash[Integer, Said]
+        list.each do |entry|
+          changed_blocks[entry.block] = entry if entry.settle_processing!
+        end
+        @view.replace(changed_blocks) { |block| changed_blocks.fetch(block).lines } unless changed_blocks.empty?
       end
 
       # A line with a button that copies it, such as a command to run.
