@@ -34,6 +34,7 @@ module TLRuby
       def self.unfinished: (Array[LLM::message] messages) -> Array[LLM::ToolCall]
       def self.interrupted:(LLM::ToolCall call, Array[record] branch) -> LLM::ToolResultMessage
       def self.context_entries: (Array[record] branch) -> Array[record]
+      def self.doom_loop?: (record entry) -> bool
 
       private
 

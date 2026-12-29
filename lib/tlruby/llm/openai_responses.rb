@@ -190,7 +190,10 @@ module TLRuby
             call_id = "call_#{short_hash(call_id)}" if call_id.length > 64
           end
           seen_call_ids[call_id] = true
-          pending_remaps[call.id] << call_id if pending_remaps
+          if pending_remaps
+            bucket = pending_remaps[call.id] ||= [] #: Array[String]
+            bucket << call_id
+          end
         end
         _, item = call.id.split("|", 2)
         item = nil if other || !item&.start_with?("fc_")
@@ -210,7 +213,8 @@ module TLRuby
                  elsif said then text
                  else "(no tool output)"
                  end
-        remapped = pending_remaps && !pending_remaps[result.tool_call_id].empty? ? pending_remaps[result.tool_call_id].shift : nil
+        remapped_list = pending_remaps && pending_remaps[result.tool_call_id]
+        remapped = remapped_list && !remapped_list.empty? ? remapped_list.shift : nil
         { type: "function_call_output", call_id: remapped || extract_call_id(result.tool_call_id), output: output }
       end
 
@@ -258,7 +262,7 @@ module TLRuby
           when "response.output_text.delta", "response.refusal.delta"
             item = @items[index]
             item = open(index, Text.new(""), "text_start") unless item.is_a?(Text)
-            @active_text = item
+            @active_text = item if item.is_a?(Text)
             @text_parser.push(event["delta"].to_s)
           when "response.function_call_arguments.delta" then append(index, ToolCall, event["delta"])
           when "response.function_call_arguments.done" then arguments(index, event["arguments"])

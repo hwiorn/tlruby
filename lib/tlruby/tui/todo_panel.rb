@@ -60,7 +60,7 @@ module TLRuby
           return [*items.map { |one| item(one) }, [["  ▾ show less", :dim]]]
         end
 
-        shown = items.first([slots - 1, 1].max).map { |one| item(one) }
+        shown = items.first([slots - 1, 1].max.to_i).map { |one| item(one) }
         hidden = items.size - shown.size
         tail = hidden.positive? ? "  ▾ #{hidden} more (click to collapse)" : "  ▾ show less"
         [*shown, [[tail, :dim]]]

@@ -94,6 +94,7 @@ module TLRuby
       end
 
       def self.table_member?(line, streaming:)
+        return false unless line
         return true if line.match?(TABLE_SEP) || line.match?(TABLE_ROW)
         return false unless streaming
 
@@ -150,9 +151,9 @@ module TLRuby
             next
           end
           runs = [["│ ", :dim]] #: Array[Cells::run]
-          cell_runs_list.each_with_index do |cell_runs, c|
+          Array(cell_runs_list).each_with_index do |cell_runs, c|
             w = cell_runs.sum { |t, _| display_width(t) }
-            pad = [widths[c] - w, 0].max.to_i
+            pad = [widths[c].to_i - w, 0].max.to_i
             case aligns[c]
             when :right
               runs << [" " * pad, :text] if pad.positive?
@@ -199,7 +200,7 @@ module TLRuby
       # Converts copied screen-rendered box tables and code fences back into
       # clean Markdown format. Leaves plain text and already-Markdown text as-is.
       def self.to_markdown(text)
-        return text if text.nil? || text.empty?
+        return text.to_s if text.nil? || text.empty?
         return text unless text.match?(/[┌├└╭╰│]/)
 
         lines = text.split("\n", -1)
@@ -356,7 +357,7 @@ module TLRuby
       def fence_border_runs
         if @fence
           label = @fence_lang || "code"
-          tail = "─" * [24 - label.length, 4].max
+          tail = "─" * [24 - label.length, 4].max.to_i
           [["╭─ ", :dim], [label, :accent], [" #{tail}", :dim]]
         else
           [["╰────────────────────────────", :dim]]
@@ -382,7 +383,7 @@ module TLRuby
 
         lang = code_language
         if lang == :yaml && (m = source.match(/\A(\s*)([A-Za-z0-9_.-]+)(:)(\s*)(.*)\z/))
-          runs = [] #: Array[[String, Symbol]]
+          runs = [] #: Array[Cells::run]
           runs << [m[1].to_s, :code] unless m[1].to_s.empty?
           runs << [m[2].to_s, :inline]
           runs << [m[3].to_s, :dim]
@@ -409,7 +410,7 @@ module TLRuby
       end
 
       def tokenize_code(source, lang)
-        keywords = KEYWORDS_BY_LANG.fetch(lang, KEYWORDS_BY_LANG[:generic])
+        keywords = KEYWORDS_BY_LANG.fetch(lang, KEYWORDS_BY_LANG.fetch(:generic))
         runs = [] #: Array[[String, Symbol]]
         pos = 0
         source.scan(CODE_SCAN) do
@@ -417,11 +418,14 @@ module TLRuby
           next unless match
 
           head = match.begin(0)
+          tail = match.end(0)
+          next unless head && tail
+
           runs << [source[pos...head].to_s, :code] if head > pos
           token = match[0].to_s
-          after = source[match.end(0)..].to_s
+          after = source[tail..].to_s
           runs << [token, code_token_role(token, after, lang, keywords)]
-          pos = match.end(0)
+          pos = tail
         end
         runs << [source[pos..].to_s, :code] if pos < source.length
         runs.empty? ? [[source, :code]] : runs
@@ -468,20 +472,23 @@ module TLRuby
       def inline(text, default: :text, depth: 0)
         return [[collapse_prose_spaces(text, keep_indent: depth.zero?), default]] if text.empty? || depth >= 4
 
-        runs = [] #: Array[[String, Symbol]]
+        runs = [] #: Array[Cells::run]
         pos = 0
         text.scan(INLINE) do
           match = Regexp.last_match
           next unless match
 
           head = match.begin(0)
+          tail = match.end(0)
+          next unless head && tail
+
           if head > pos
             plain = text[pos...head].to_s
             runs << [collapse_prose_spaces(plain, keep_indent: pos.zero? && depth.zero?), default]
           end
           part = match[0].to_s
           runs.concat(inline_part(part, depth: depth))
-          pos = match.end(0)
+          pos = tail
         end
         if pos < text.length
           tail = text[pos..].to_s

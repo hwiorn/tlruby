@@ -2,7 +2,7 @@ module TLRuby
   module TUI
     # What a paste becomes, and what is sent for it.
     module Paste
-      type piece = Picture | String
+      type piece = Picture | FileRef | String
       type notice = [String, Symbol]
       type found = [String, String]
 
@@ -33,6 +33,17 @@ module TLRuby
         def expansion: (Integer number) -> String
       end
 
+      class FileRef
+        attr_reader path: String
+        attr_reader display: String
+
+        def initialize: (String path, display: String) -> void
+        def series: () -> Symbol
+        def basename: () -> String
+        def label: (Integer _number) -> String
+        def expansion: (Integer _number) -> String
+      end
+
       class Taken
         attr_reader pieces: Array[piece]
         attr_reader notices: Array[notice]
@@ -43,6 +54,11 @@ module TLRuby
       def self.clean: (String text) -> String
       def self.fold: (String text) -> Folded?
       def self.image_paths: (String text) -> Array[found]?
+      def self.dropped_paths: (String text, ?cwd: String) -> Array[[Symbol, String, String?]]?
+      def self.load_dropped: (Array[[Symbol, String, String?]] items, ?signal: Tools::_Signal?) -> Taken
+      def self.existing_entry: (String raw, String cwd) -> [Symbol, String, String?]?
+      def self.decode_file_uri: (String uri) -> String?
+      def self.display_path: (String path, String cwd) -> String
       def self.words: (String line) -> Array[String]
       def self.images_at: (Array[String] words) -> Array[found]?
       def self.image_at: (String word) -> found?

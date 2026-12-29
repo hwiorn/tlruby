@@ -6,6 +6,10 @@ module TLRuby
       TOLD_OF_CHANGES: String
       REMINDED: String
 
+      @todo_expanded: bool
+      @todo_top: Integer?
+      @todo_bottom: Integer?
+
       def todo_board: () -> TLRuby::Todo::Board
       def open_todos: (TodoEditor editor) -> void
 
@@ -13,6 +17,8 @@ module TLRuby
 
       def watch_todo: () -> (^() -> void)
       def toggle_todo: () -> void
+      def toggle_todo_expanded: () -> void
+      def handle_todo_mouse: (Integer _row, Symbol action, Symbol? button) -> void
       def todo_key: (Symbol | String name, Array[Symbol] modifiers, String? typed) -> void
       def todo_back?: () -> bool
       def draw_todo: (Ratatui::Frame frame, Integer width, Integer bottom, Float at) -> Integer

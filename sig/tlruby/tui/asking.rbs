@@ -8,6 +8,8 @@ module TLRuby
       @input: IO
       @signals: IO
       @keys: Keybindings
+      @last_top: Integer?
+      @last_rows: Integer?
 
       def self.open: [T] (Screen screen, IO input, keys: Keybindings) { (Asking) -> T } -> T
       def initialize: (Screen screen, IO input, IO signals, Keybindings keys) -> void

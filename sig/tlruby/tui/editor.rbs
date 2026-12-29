@@ -10,7 +10,7 @@ module TLRuby
       SPACE: Regexp
       CJK: Regexp
       # What a mark stands for.
-      type held = Paste::Folded | Paste::Picture
+      type held = Paste::Folded | Paste::Picture | Paste::FileRef
 
       MARKS: Regexp
       FIRST_MARK: Integer
@@ -41,6 +41,11 @@ module TLRuby
       @page: Integer
       @scroll_top: Integer?
       @last_window: Integer
+      @last_slice: Array[place]?
+      @files: Array[Paste::FileRef]
+      @drag_anchor: place?
+      @drag_head: place?
+      @dragging: bool
 
       def self.normalize: (String text) -> String
 
@@ -67,6 +72,17 @@ module TLRuby
       def submit: () -> String?
       def resize: (Integer width, ?Integer rows) -> void
       attr_reader pictures: Array[Paste::Picture]
+      attr_reader files: Array[Paste::FileRef]
+      def dragging?: () -> bool
+      def clear_selection: () -> void
+      def drag_start: (Integer column, Integer visual_row) -> bool
+      def drag_move: (Integer column, Integer visual_row) -> bool
+      def drag_end: () -> String?
+      def selected_text: () -> String?
+      def selected_cells: (Integer visual_idx) -> [Integer, Integer]?
+      def click: (Integer column, Integer visual_row) -> bool
+      def position_at: (Integer column, Integer visual_row) -> place?
+      def ordered_selection: () -> [place, place]?
       def window: (Integer most) -> [Array[String], place?]
       def scrolled_window: (Integer most) -> [Array[String], place?]
       def at_bottom?: () -> bool

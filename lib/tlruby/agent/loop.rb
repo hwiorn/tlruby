@@ -598,7 +598,7 @@ module TLRuby
         return false unless empty_assistant_text?(reply)
 
         idx = @messages.rindex(reply)
-        idx && idx.positive? && @messages[idx - 1].is_a?(LLM::ToolResultMessage)
+        !!(idx && idx.positive? && @messages[idx - 1].is_a?(LLM::ToolResultMessage))
       end
 
       def empty_assistant_text?(reply)
@@ -676,16 +676,16 @@ module TLRuby
                 when "text_delta" then doom.feed_text(event.delta)
                 when "toolcall_start", "toolcall_delta" then doom.feed_tool_call
                 end
-                if doom.tripped?
-                  signal.abort! if signal.is_a?(Cancel)
+                if (verdict = doom.verdict)
+                  signal.abort! if signal.is_a?(Cancel) # steep:ignore NoMethod
                 else
                   emit.call(Event.new(type: "message_update", message: event.message, assistant_event: event)) if started
                 end
               end
             end
-            if doom.tripped?
+            if (verdict = doom.verdict)
               reply.stop_reason = "aborted"
-              reply.error_message = "Interrupted: doom-loop detected (#{doom.verdict.reason})"
+              reply.error_message = "Interrupted: doom-loop detected (#{verdict.reason})"
             end
             account(request, reply)
           # A guarding hook on what is sent failed, so nothing is sent.

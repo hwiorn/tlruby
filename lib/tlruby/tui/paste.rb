@@ -180,7 +180,7 @@ module TLRuby
         require_relative "../tools/path"
         require_relative "../tools/read"
         decoded = decode_file_uri(word)
-        path = Tools::Path.resolve(decoded, cwd)
+        path = Tools::Path.resolve(decoded.to_s, cwd)
         return if path.include?("\0") || !File.exist?(path)
 
         if File.file?(path)
@@ -196,7 +196,7 @@ module TLRuby
         return word unless word.start_with?("file://")
 
         raw = word.sub(%r{\Afile://(?:localhost)?}, "")
-        raw.gsub(/%([0-9A-Fa-f]{2})/) { Regexp.last_match(1).to_i(16).chr(Encoding::UTF_8) }
+        raw.gsub(/%([0-9A-Fa-f]{2})/) { Regexp.last_match(1).to_s.to_i(16).chr(Encoding::UTF_8) }
       end
 
       def self.display_path(path, cwd)
@@ -213,7 +213,7 @@ module TLRuby
         items.each_with_index do |(kind, path, extra), idx|
           pieces << " " if idx.positive?
           if kind == :image
-            prepared = prepare_file(path, extra, signal)
+            prepared = prepare_file(path, extra.to_s, signal)
             image = prepared&.image
             if image
               pieces << Picture.new(image, note: prepared&.note, path: path)
@@ -239,7 +239,7 @@ module TLRuby
       # file that cannot be sent leaves its path, and so do all when +signal+
       # was aborted.
       def self.load(paths, signal: nil)
-        pieces = [] #: Array[Picture | String]
+        pieces = [] #: Array[piece]
         notices = [] #: Array[[String, Symbol]]
         paths.each do |path, type|
           prepared = prepare_file(path, type, signal)
@@ -298,7 +298,7 @@ module TLRuby
           return Taken.new([], [["Clipboard file path contains control characters", :error]])
         end
 
-        pieces = [] #: Array[Picture | String]
+        pieces = [] #: Array[piece]
         notices = [] #: Array[[String, Symbol]]
         paths.each do |path|
           image = image_at(path) if File.absolute_path?(path)

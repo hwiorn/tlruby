@@ -1,0 +1,57 @@
+module TLRuby
+  module Agent
+    class DoomLoop
+      MAX_WINDOW: Integer
+      MIN_UNIT: Integer
+      MAX_UNIT: Integer
+      REPEAT_COUNT: Integer
+      CHECK_INTERVAL: Integer
+      MAX_THINKING_CHARS: Integer
+      LINE_LOOP_MIN_LINES: Integer
+      LINE_LOOP_MIN_REPEATS: Integer
+      LINE_LOOP_MAX_UNIQUE_RATIO: Float
+      LINE_LOOP_MIN_TOP_TWO: Integer
+      LINE_LOOP_MAX_LINE_LENGTH: Integer
+      TABLE_PREFIXES: Array[String]
+      STRUCTURAL_LINE: Regexp
+
+      class Verdict < Data
+        attr_reader kind: Symbol
+        attr_reader reason: String
+        def self.new: (kind: Symbol, reason: String) -> instance
+      end
+
+      @repeat_count: Integer
+      @max_thinking_chars: Integer
+      @check_interval: Integer
+      @thinking: String
+      @text: String
+      @thinking_chars: Integer
+      @text_chars: Integer
+      @saw_tool_call: bool
+      @since_check: Integer
+      @verdict: Verdict?
+
+      attr_reader verdict: Verdict?
+
+      def initialize: (?repeat_count: Integer, ?max_thinking_chars: Integer, ?check_interval: Integer) -> void
+      def tripped?: () -> bool
+      def reset!: () -> void
+      def feed_thinking: (String? delta) -> Verdict?
+      def feed_text: (String? delta) -> Verdict?
+      def feed_tool_call: () -> void
+
+      def self.repeated?: (String? text, ?repeat_count: Integer) -> bool
+      def self.table_line?: (String line) -> bool
+      def self.without_table_lines: (String window) -> String
+      def self.find_line_loop: (String window) -> [String, Integer, Integer]?
+      def self.find_repeat: (String window, Integer repeat_count) -> Integer?
+
+      private
+
+      def append_window: (String buffer, String chunk) -> void
+      def check_window: (Symbol kind, String buffer) -> Verdict?
+      def trip: (Symbol kind, String reason) -> Verdict
+    end
+  end
+end

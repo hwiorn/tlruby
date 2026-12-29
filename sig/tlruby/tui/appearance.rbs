@@ -7,6 +7,7 @@ module TLRuby
       @motion: Motion
       @name: String
       @flag: bool
+      @session_only: bool
       @file: String?
       @preview: String?
       @how: Symbol?
@@ -17,7 +18,7 @@ module TLRuby
       def initialize: (Motion motion, ?Theme::Choice choice) -> void
       def heard: (Symbol ground, Symbol how) -> void
       def preview: (String? name) -> void
-      def choose: (String name) -> String?
+      def choose: (String name, ?persist: bool) -> String?
       def report: () -> String
 
       private

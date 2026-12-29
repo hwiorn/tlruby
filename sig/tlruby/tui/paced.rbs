@@ -16,6 +16,7 @@ module TLRuby
       def reveal_paced: (Float at) -> void
       def paced_due: () -> Float?
       def tell_terminal: (Float at) -> void
+      def notify_terminal: (String message) -> void
       def progress_due: () -> Float?
     end
   end

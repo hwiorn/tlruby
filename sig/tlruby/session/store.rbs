@@ -7,6 +7,8 @@ module TLRuby
       ASKED_THINKING: String
       SUBAGENT_EVENT: String
       INTERRUPTED_EVENT: String
+      AUTO_TITLE_THRESHOLDS: Array[Integer]
+      AUTO_TITLE_FILLER: Regexp
 
       @path: String?
       @warnings: Kernel::_Warnings
@@ -58,6 +60,8 @@ module TLRuby
       def change_model: (provider: String, model: String, thinking: String?) -> void
       def rename: (String name) -> void
       def name: () -> String?
+      def auto_name!: () -> String?
+      def auto_named?: () -> bool
       @named: [Integer, String?]?
       @branch: [[Integer, String?], Array[record]]?
       def omit_failed_reply: () -> void
@@ -94,6 +98,13 @@ module TLRuby
       def sync_folder: (String folder) -> void
       def notify: (String message) -> void
       def cannot_save: (String? path, SystemCallError error) -> Error
+      def extract_title_prompts: () -> [Array[String], Array[String]]
+      def derive_auto_title: (Array[String] prompts) -> String
+      def title_entry_text: (untyped content) -> String
+      def clean_title_prompt: (String? text) -> String
+      def fit_auto_title: (String text, Integer max_cells) -> String
+      def auto_title_width: (String text) -> Integer
+      def auto_cluster_width: (String cluster) -> Integer
     end
 
     class Plugin

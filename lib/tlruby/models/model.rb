@@ -54,9 +54,15 @@ module TLRuby
 
       def pdf? = input.include?("pdf")
 
-      def attachment? = @attachment.nil? ? images? : @attachment
+      def attachment?
+        val = @attachment
+        val.nil? ? images? : val
+      end
 
-      def tool_call? = @tool_call.nil? ? true : @tool_call
+      def tool_call?
+        val = @tool_call
+        val.nil? ? true : val
+      end
 
       def reasoning? = @reasoning
 

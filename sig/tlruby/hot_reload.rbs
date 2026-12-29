@@ -1,0 +1,58 @@
+module TLRuby
+  class HotReload
+    MIN_CHECK_INTERVAL: Float
+    WINDOW_SECONDS: Float
+    MAX_RELOADS_PER_WINDOW: Integer
+    MAX_TOTAL_RELOADS_PER_WINDOW: Integer
+    COOLDOWN_SECONDS: Float
+
+    class Result < Data
+      attr_reader reloaded: Array[String]
+      attr_reader failed: Array[String]
+      attr_reader quarantined: Array[String]
+      attr_reader paused: bool
+      attr_reader skipped: bool
+      def self.new: (reloaded: Array[String], failed: Array[String], quarantined: Array[String], paused: bool, skipped: bool) -> instance
+    end
+
+    @roots: Array[String]
+    @on_notify: (^(String) -> untyped)?
+    @min_interval: Float
+    @window_seconds: Float
+    @max_reloads: Integer
+    @max_total_reloads: Integer
+    @cooldown_seconds: Float
+    @loader: (^(String, String) -> untyped)?
+    @digests: Hash[String, String]
+    @failed_digests: Hash[String, String]
+    @reload_history: Hash[String, Array[Float]]
+    @total_history: Array[Float]
+    @quarantined_files: Hash[String, String]
+    @paused_until: Float?
+    @last_check_at: Float?
+    @reloading: bool
+    @lock: Mutex
+
+    attr_reader quarantined_files: Hash[String, String]
+
+    def initialize: (?roots: Array[String], ?on_notify: (^(String) -> untyped)?, ?min_interval: Float,
+                     ?window_seconds: Float, ?max_reloads: Integer, ?max_total_reloads: Integer,
+                     ?cooldown_seconds: Float, ?loader: (^(String, String) -> untyped)?) -> void
+    def paused?: (?now: Float) -> bool
+    def quarantined?: (String path) -> bool
+    def reset!: () -> void
+    def guard: [T] (String key, ?now: Float) { () -> T } -> (T | false)
+    def check!: (?now: Float, ?force: bool) -> Result
+
+    private
+
+    def discover_files: () -> Array[String]
+    def reload_one: (String path, Float now) -> Symbol
+    def record_reload: (String key, Float now) -> void
+    def tripped_file?: (String key, Float now) -> bool
+    def tripped_global?: (Float now) -> bool
+    def notify: (String message) -> void
+    def empty_result: (?paused: bool, ?skipped: bool) -> Result
+    def monotonic_now: () -> Float
+  end
+end

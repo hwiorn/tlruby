@@ -2,6 +2,7 @@ module TLRuby
   module TUI
     # One row: what is running, the folder, the model and the tokens used.
     class StatusLine
+      WIDE_WIDTH: Integer
       @folder: String
       @profile: String?
       @model: String

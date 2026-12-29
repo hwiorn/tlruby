@@ -4,6 +4,8 @@ module TLRuby
       API: String
       ENCRYPTED: Array[String]
       PHASES: Array[String]
+      ACP_BANNER_LINE: Regexp
+      EMPTY_PLACEHOLDER: Regexp
 
       def api: () -> String
 
@@ -19,12 +21,14 @@ module TLRuby
       def items: (Array[message] history, String model) -> Array[json]
       def user: (UserMessage turn) -> Hash[Symbol, json]?
       def part: (input block) -> Hash[Symbol, json]
-      def assistant: (AssistantMessage turn, String model, Integer number) -> Array[json]
+      def assistant: (AssistantMessage turn, String model, Integer number, Hash[String, bool] seen_ids, Hash[String, bool] seen_call_ids, Hash[String, Array[String]] pending_remaps) -> Array[json]
       def reasoning_item: (Thinking block) -> json
-      def said: (Text block, String fallback) -> Hash[Symbol, json]
+      def said: (Text block, String fallback, ?Hash[String, bool]? seen_ids) -> Hash[Symbol, json]?
+      def strip_acp_banners: (String text) -> String
       def signed: (String signature, String fallback) -> [String, String?]
-      def function_call: (ToolCall call, bool other) -> Hash[Symbol, json]
-      def result: (ToolResultMessage result) -> Hash[Symbol, json]
+      def extract_call_id: (String id) -> String
+      def function_call: (ToolCall call, bool other, ?Integer number, ?Integer seq, ?Hash[String, bool]? seen_ids, ?Hash[String, bool]? seen_call_ids, ?Hash[String, Array[String]]? pending_remaps) -> Hash[Symbol, json]
+      def result: (ToolResultMessage result, ?Hash[String, Array[String]]? pending_remaps) -> Hash[Symbol, json]
       def tools: (Array[TLRuby::Plugin::_Tool] tools) -> Array[Hash[Symbol, json]]
 
       class Reply
@@ -38,6 +42,8 @@ module TLRuby
         @calls: Array[ToolCall]
         @active_text: Text?
         @parsed_tool: ToolCall?
+        @parsed_thinking: Thinking?
+        @item_tools_before: Integer
         @text_parser: TextToolParser
         @ended: bool
 
@@ -57,6 +63,8 @@ module TLRuby
         def joined: (untyped parts) -> String # a server's JSON
         def written: (Text block, untyped item) -> void # a server's JSON
         def emit_parsed_text: (String piece) -> void
+        def emit_parsed_thinking: (String piece) -> void
+        def end_parsed_thinking: () -> void
         def start_parsed_tool: (String? id, String name) -> void
         def delta_parsed_tool: (String json) -> void
         def end_parsed_tool: () -> void

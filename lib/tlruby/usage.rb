@@ -41,7 +41,7 @@ module TLRuby
         @cache_write += usage.cache_write
         cost_hash = usage.cost
         priced_cost = cost_hash && (cost_hash[:totalFromProvider] == true || cost_hash[:total].to_f.positive?)
-        total = priced_cost ? cost_hash[:total] : usage.billed
+        total = cost_hash && priced_cost ? cost_hash[:total] : usage.billed
         if total
           @priced = true
           @cost += total.is_a?(Float) ? total : Float(total.to_s)

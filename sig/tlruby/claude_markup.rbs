@@ -1,0 +1,17 @@
+module TLRuby
+  module ClaudeMarkup
+    NOISE_BLOCK_RE: Regexp
+    UNWRAP_BLOCK_RE: Regexp
+    TASK_NOTIFICATION_RE: Regexp
+    COMMAND_NAME_RE: Regexp
+    COMMAND_ARGS_RE: Regexp
+    LOCAL_CMD_OUT_RE: Regexp
+    STRAY_META_BLOCK_RE: Regexp
+    STRAY_TAG_RE: Regexp
+
+    def self.strip: (String text) -> String
+                  | (nil text) -> nil
+    def self.clean_segment: (String text) -> String
+    def self.extract_tag: (String body, String name) -> String?
+  end
+end

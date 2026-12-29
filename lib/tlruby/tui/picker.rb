@@ -296,7 +296,11 @@ module TLRuby
       end
 
       def item_rows_with_map(shown, under)
-        return [[clip([["  #{nothing}", :dim]], @width)], [nil]] if @matches.empty?
+        if @matches.empty?
+          empty_rows = [clip([["  #{nothing}", :dim]], @width)] #: Array[Array[run]]
+          empty_map = [nil] #: Array[Integer?]
+          return [empty_rows, empty_map]
+        end
 
         first = (@selected - (shown / 2)).clamp(0, Cells.at_least(@matches.size - shown, 0))
         visible = @matches[first, shown].to_a
@@ -314,7 +318,8 @@ module TLRuby
             map << nil
           end
         end
-        [lines, map]
+        result = [lines, map] #: [Array[Array[run]], Array[Integer?]]
+        result
       ensure
         @page_widest = nil
       end

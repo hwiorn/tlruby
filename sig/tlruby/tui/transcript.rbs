@@ -13,6 +13,7 @@ module TLRuby
     # Widths as ratatui counts them, and wrapping by them.
     module Cells
       WIDE_TITLE: Integer
+      UNSAFE_VS: Regexp
       type run = [String, Scrollback::style]
 
       self.@widths: Hash[String, Integer]
@@ -27,9 +28,11 @@ module TLRuby
       def self.hanging: (Array[run] runs, Integer wide) -> Array[Array[run]]
       def self.line: (Array[run] runs) -> Ratatui::Line
       def self.style: (Scrollback::style value) -> Ratatui::Style
-      def self.layout: (Scrollback::Line line, Integer width, ?Symbol? background) -> Array[Array[run]]
+      def self.terminal_text: (String text) -> String
+      def self.table_or_border_row?: (Array[run] runs) -> bool
+      def self.layout: (Scrollback::Line line, Integer width, ?Symbol? background, ?at: Float?) -> Array[Array[run]]
       def self.fill_bg: (Array[run] row, Integer width, Ratatui::Style surface) -> Array[run]
-      def self.user_rows: (Array[run] runs, Integer inner, Symbol? background) -> Array[Array[run]]
+      def self.user_rows: (Array[run] runs, Integer inner, Symbol? background, ?active: bool, ?badge: bool, ?at: Float?) -> Array[Array[run]]
       def self.title_row: (Array[run] runs, Integer width) -> Array[run]
       def self.cut: (Array[run] runs, Range[Integer?] range) -> Array[run]
       def self.wrap: (Array[run] runs, Integer wide, ?indent: Integer) -> Array[Array[run]]
@@ -46,6 +49,8 @@ module TLRuby
       # Text of one kind, which may still be coming.
       class Said
         LINE_BYTES: Integer
+        AUTO_FOLD_LINES: Integer
+        PREVIEW_LINES: Integer
 
         @page: Transcript
         @tail: String
@@ -54,13 +59,26 @@ module TLRuby
         @complete: Integer
         @cut: bool
         @folded: bool
+        @processing: bool
+        @began: Float?
+        @ended: Float?
+        @override: bool?
         @markdown: Markdown
 
         attr_accessor block: Integer
         attr_reader kind: Symbol
+        attr_reader override: bool?
 
-        def initialize: (Symbol kind, Transcript page, Integer block) -> void
+        def initialize: (Symbol kind, Transcript page, Integer block, ?processing: bool, ?began: Float?) -> void
         def update: (String text) -> String
+        def finalize: (String text, ?ended: Float?) -> void
+        def finish_at: (Float? at) -> void
+        def processing?: () -> bool
+        def settle_processing!: () -> bool
+        def toggle_fold: () -> void
+        def clear_override: () -> void
+        def foldable?: () -> bool
+        def folded?: () -> bool
         def continued_by?: (String? text) -> bool
         def clear: () -> void
         def last: (Integer width, Integer count, ?Float? at) -> Array[Ratatui::Line]
@@ -71,6 +89,9 @@ module TLRuby
 
         def write: () -> void
         def folded_thinking: () -> Scrollback::Line
+        def thinking_heading: () -> String?
+        def streaming_table?: () -> bool
+        def render_document: (Array[String] source_lines, streaming: bool) -> Array[Scrollback::Line]
         def complete: () -> Array[Scrollback::Line]
         def cleaned: (String source) -> String
         def line_end: () -> Integer?
@@ -80,12 +101,23 @@ module TLRuby
       # A skill that was called, folded into one line.
       class Called < Said
         @call: SkillCall
+        @override: bool?
+
+        attr_reader call: SkillCall
+        attr_reader override: bool?
 
         def initialize: (SkillCall call, Transcript page, Integer block) -> void
+        def name: () -> String
+        def rest: () -> String?
+        def foldable?: () -> bool
+        def toggle_fold: () -> void
+        def clear_override: () -> void
+        def opened?: () -> bool
         def lines: () -> Array[Scrollback::Line]
 
         private
 
+        def label_runs: (String chevron) -> Array[Cells::run]
         def folded: () -> Scrollback::Line
         def opened: () -> Array[Scrollback::Line]
         def read: (String line, Markdown markdown) -> Array[Scrollback::Line]
@@ -114,8 +146,11 @@ module TLRuby
         @counts: [Integer, Integer]?
         @title: String?
         @shown_to_plugins: ToolShown?
+        @override: bool?
 
         attr_accessor block: Integer
+        attr_reader name: String
+        attr_reader override: bool?
 
         def initialize: (String name, Hash[String, LLM::json] arguments, Transcript page, Effects effects, Integer block, ?began: Float?, ?whole: bool, ?depth: Integer) -> void
         def show: (Tools::Result result) -> void
@@ -124,6 +159,11 @@ module TLRuby
         def header: (Float? at) -> Scrollback::Line
         def moving?: (Float at) -> bool
         def still?: (Float at) -> bool
+        def toggle_fold: () -> void
+        def clear_override: () -> void
+        def foldable?: () -> bool
+        def collapsed?: () -> bool
+        def elapsed_run: (Float? at) -> Array[Cells::run]
 
         private
 
@@ -149,6 +189,10 @@ module TLRuby
       type entry = [Symbol, String]
 
       BANNER_ROOM: Integer
+      CROWDED_BLOCKS: Integer
+      CROWDED_FOLDABLES: Integer
+      TOOL_RUN_COLLAPSE: Integer
+      SKILL_RUN_COLLAPSE: Integer
 
       @whole: bool
       @expanded: bool
@@ -162,6 +206,10 @@ module TLRuby
       @at: Float?
       @banner: Logo::Banner?
       @newest: (Said | Tool)?
+      @active_user: Said?
+      @active_users: Array[Said]
+      @tool_group_signature: Array[Array[Integer]]?
+      @skill_group_signature: Array[Array[Integer]]?
       @offset: Integer
       @printed: Integer
       @primary: bool
@@ -173,10 +221,16 @@ module TLRuby
 
       attr_reader view: Scrollback
       attr_reader last_answer: (^() -> String)?
+      attr_reader at: Float?
 
       def expanded?: () -> bool
+      def crowded?: () -> bool
+      def open_entry?: (Said | Tool entry) -> bool
+      def newest?: (Said | Tool entry) -> bool
       attr_accessor expand_hint: String?
       def toggle_expanded: () -> void
+      def toggle_block: (Integer block_index) -> bool
+      def compact_older_foldables: () -> void
       def initialize: (Effects effects, ?whole: bool) -> void
       def on_source: () { (Integer block, Symbol kind, ^() -> String source) -> void } -> void
       def on_shift: () { (Integer by) -> void } -> void
@@ -189,12 +243,14 @@ module TLRuby
       def clear: () -> void
       def open_with: (Logo::Banner? banner, String hint) -> void
       def repaint: () -> void
-      def said: (Symbol kind, ?String text) -> Said
+      def said: (Symbol kind, ?String text, ?processing: bool, ?began: Float?) -> Said
+      def settle_active_user: () -> void
       def copyable: (String text) -> void
       def tool: (String name, Hash[String, LLM::json] arguments, ?began: Float?, ?depth: Integer) -> Tool
       def write: (Said | Tool entry, Integer from, Array[Scrollback::Line] lines) -> void
       def finished: (Tool tool, Tools::Result result) -> void
       def finish_reply: () ?{ () -> String } -> void
+      def user_block_line: (String text, ?from_end_index: Integer?) -> Integer?
       def settle: (?Tool? going) -> void
       def shown: (Integer width, Integer height, ?at: Float?) -> Array[Scrollback::Shown]
       def rows_of: (Said | Tool entry, Integer count) -> Array[Ratatui::Line]
@@ -202,11 +258,15 @@ module TLRuby
 
       private
 
-      def words: (Symbol kind, String text) -> Said
+      def words: (Symbol kind, String text, ?processing: bool, ?began: Float?) -> Said
+      def normalize_markdown_whitespace: (String text) -> String
       def called: (SkillCall call, String text) -> Said
       def open_block?: (Integer block) -> bool
       def read: (Integer block) -> entry?
       def close: (Said | Tool entry) -> bool
+      def sync_tool_groups: () -> void
+      def closed_collapsible_tool?: (Tool tool) -> bool
+      def sync_skill_groups: () -> void
       def attach: (Integer block, Symbol kind) { () -> String } -> void
       def animate: (Integer width, Float at) -> void
       def layout: (Scrollback::Line line, Integer width) -> Array[Array[Cells::run]]

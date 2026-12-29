@@ -33,6 +33,7 @@ module TLRuby
       def resume_session: (String named) -> void
       def sessions: () -> Array[Session::List::Info]
       def open_tasks: (?filter: Symbol?) -> void
+      def schedule_timer: (Integer | Float seconds, String task) -> Integer?
       def open_sessions: () -> void
       def open_forks: () -> void
       def open_branches: () -> void

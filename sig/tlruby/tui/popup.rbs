@@ -26,12 +26,14 @@ module TLRuby
       @drawn: bool
       # The column and row of the content on the screen, and its size.
       @body: [Integer, Integer, Integer, Integer]
+      @foot_top: Integer
+      @foot_height: Integer
 
       def initialize: (String title, Array[Array[Cells::run]] rows, keys: Keybindings, effects: Effects, ?mouse: bool) -> void
       def height_for: (Integer width, Integer height) -> Integer
       def draw: (Ratatui::Frame frame, Integer height) -> void
       def key: (Symbol | String name, Array[Symbol] modifiers, String? typed) -> (:close | :handled | :quit | :box)
-      def mouse: (Mouse::event event, Float now) -> Conversation::Request?
+      def mouse: (Mouse::event event, Float now) -> (Conversation::Request | :close | nil)
       def paste: (String text) -> void
       def tick: (Float now) -> bool
       def due: (Float now) -> Float?

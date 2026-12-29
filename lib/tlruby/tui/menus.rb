@@ -193,9 +193,11 @@ module TLRuby
         entries = said.reverse
         preview = lambda do |id|
           pos = entries.index { |eid, _| eid == id }
-          text = pos ? entries[pos][1] : nil
-          @rewind_line = text ? @transcript.user_block_line(text, from_end_index: pos) : nil
-          @transcript.view.reveal(@rewind_line, 0) if @rewind_line
+          entry = pos ? entries[pos] : nil
+          text = entry ? entry[1] : nil
+          line = text ? @transcript.user_block_line(text, from_end_index: pos) : nil
+          @rewind_line = line
+          @transcript.view.reveal(line, 0) if line
           changed
         end
         clear_preview = lambda do
@@ -209,7 +211,8 @@ module TLRuby
 
           take_back(going, typed, current)
         end
-        preview.call(entries.first[0]) unless entries.empty?
+        first_entry = entries.first
+        preview.call(first_entry[0]) if first_entry
       end
 
       def about = @live&.about

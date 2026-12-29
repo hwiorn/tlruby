@@ -1,0 +1,14 @@
+module TLRuby
+  module TUI
+    module TimerCommand
+      DESCRIPTION: String
+      MIN_SECONDS: Integer
+      MAX_SECONDS: Integer
+      DURATION_PATTERN: Regexp
+
+      def self.parse_duration: (String? token, ?min_seconds: Integer, ?max_seconds: Integer) -> [Integer, String]?
+      def self.parse: (String text) -> [Integer, String, String]?
+      def self.run: (String argument, untyped host) -> untyped
+    end
+  end
+end

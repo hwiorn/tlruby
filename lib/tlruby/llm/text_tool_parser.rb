@@ -417,7 +417,7 @@ module TLRuby
         end
 
         if (m = @buf.match(/\A\s*(function_calls|calls)\s*>/))
-          @buf = +@buf.byteslice(m[0].bytesize..).to_s
+          @buf = +@buf.byteslice(m[0].to_s.bytesize..).to_s
           start_tool_block(nil, multi: true, end_re: DSML_CALLS_END_RE)
         elsif @buf.match?(/\A\s*invoke[\s>]/)
           @buf = +"#{tag}#{@buf}"
@@ -427,7 +427,7 @@ module TLRuby
           start_tool_block(nil, multi: true, end_re: DSML_ORPHAN_END_RE)
         elsif (m = @buf.match(/\A\s*(function_results|results|result|error)\s*>/))
           kind = m[1]
-          @buf = +@buf.byteslice(m[0].bytesize..).to_s
+          @buf = +@buf.byteslice(m[0].to_s.bytesize..).to_s
           start_suppress("</｜DSML｜#{kind}>", alt_ends: ["</｜DSML｜ #{kind}>", "</|DSML|#{kind}>", "</|DSML| #{kind}>"])
         else
           gt = @buf.byteindex(">")

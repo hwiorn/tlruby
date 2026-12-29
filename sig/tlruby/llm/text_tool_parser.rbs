@@ -5,13 +5,23 @@ module TLRuby
     class TextToolParser
       OPEN_TAGS: Array[String]
       TRIGGER_CHARS: String
+      DYNAMIC_TOOL_OPEN_RE: Regexp
+      DYNAMIC_TOOL_CLOSE_RE: Regexp
+      DYNAMIC_OUTPUT_OPEN_RE: Regexp
+      DYNAMIC_STRAY_CLOSE_RE: Regexp
+      DYNAMIC_TOOL_PREFIX_RE: Regexp
       POST_TOOL_SUPPRESS: Array[String]
       SELF_CLOSING_NOISE: Array[String]
       ALWAYS_NOISE: Array[String]
       DSML_PIPE: String
+      DSML_PREFIX_RE: Regexp
       INVOKE_RE: Regexp
       PARAM_RE: Regexp
       TRUNCATED_PARAM_RE: Regexp
+      DSML_CALLS_END_RE: Regexp
+      DSML_INVOKE_END_RE: Regexp
+      DSML_ORPHAN_END_RE: Regexp
+      TOOL_ALIASES: Hash[String, String]
 
       @on_text: ^(String) -> void
       @on_thinking: (^(String) -> void)?
@@ -24,10 +34,13 @@ module TLRuby
       @suppress_alt_ends: Array[String]
       @thinking_ends: Array[String]
       @tool_end: String?
+      @tool_end_re: Regexp?
       @tool_alt_ends: Array[String]
       @tool_include_end: bool
       @tool_keep_end: Array[String]
       @tool_multi: bool
+      @tool_default: String?
+      @tool_name_hint: String?
       @tool_started: bool
       @tool_id: String?
       @tool_name: String?
@@ -50,21 +63,28 @@ module TLRuby
       private
 
       def process: () -> void
-      def step_text: () -> (:wait | nil)
+      def step_text: () -> (:wait | Symbol | nil)
+      def try_dynamic_tool_tag: () -> (:wait | Symbol | nil)
       def next_trigger_index: () -> Integer?
-      def handle_open_tag: (String tag) -> (:wait | nil)
+      def handle_open_tag: (String tag) -> (:wait | Symbol | nil)
+      def handle_content_open: () -> (:wait | Symbol | nil)
+      def handle_bare_parameter_open: () -> (:wait | Symbol | nil)
+      def handle_dsml_open: (String tag) -> (:wait | Symbol | nil)
       def step_message: () -> void
       def step_suppress: () -> void
       def start_suppress: (String end_tag, ?alt_ends: Array[String]) -> void
       def start_thinking: (Array[String] end_tags) -> void
       def step_thinking: () -> void
-      def start_tool_block: (String end_tag, ?alt_ends: Array[String], ?include_end: bool, ?multi: bool, ?keep_end: Array[String]) -> void
+      def start_tool_block: (String? end_tag, ?alt_ends: Array[String], ?include_end: bool, ?multi: bool, ?keep_end: Array[String], ?end_re: Regexp?, ?default_tool: String?) -> void
       def step_tool: () -> void
       def try_start_tool_early: () -> void
       def extract_tool_name: (String body) -> String?
       def finalize_tool: (?body: String, ?truncated: bool) -> void
       def emit_complete_tool: (String name, Hash[String, untyped] args) -> void
+      def parse_tool_command_body: (String stripped) -> [String?, Hash[String, untyped]]
+      def normalize_tool_alias: (String name) -> String
       def parse_tool_body: (String body) -> [String?, Hash[String, untyped]]
+      def parse_orphan_dsml_params: (String text) -> Array[[String, Hash[String, untyped]]]
       def parse_invoke_blocks: (String text) -> Array[[String, Hash[String, untyped]]]
       def coerce_dsml_param: (String raw, String? str_flag) -> untyped
       def parse_python_call_list: (String text) -> Array[[String, Hash[String, untyped]]]

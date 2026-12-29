@@ -43,6 +43,7 @@ module TLRuby
       def notify?: () -> bool
 
       def alert: (Symbol? phase, folder: String, ?session: String?) -> String
+      def notify_event: (String message, folder: String, ?session: String?) -> String
 
       def show: (Symbol? phase, folder: String, at: Float, ?session: String?) -> String
 

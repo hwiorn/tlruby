@@ -9,6 +9,8 @@ module TLRuby
       SHOW_CURSOR: String
       REPORTS_ON: String
       REPORTS_OFF: String
+      MOUSE_ON: String
+      MOUSE_OFF: String
 
       @env: LLM::Anthropic::_Env
       @mouse: bool
@@ -37,6 +39,7 @@ module TLRuby
       def primary?: () -> bool
       def viewer=: (bool enabled) -> void
       def open?: () -> bool
+      def clear: () -> void
       attr_writer farewell: ^() -> String
       def enhanced?: () -> bool
       attr_reader background: Symbol?

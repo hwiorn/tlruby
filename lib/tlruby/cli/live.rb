@@ -105,8 +105,9 @@ module TLRuby
 
       def hot_reload_check!
         refreshed = false
-        if @choice.file_plugins
-          refreshed = @hot_reload.guard("live_plugins") { @choice.file_plugins.refresh }
+        file_plugins = @choice.file_plugins
+        if file_plugins
+          refreshed = @hot_reload.guard("live_plugins") { file_plugins.refresh }
           refresh_executables if refreshed
         end
         result = @hot_reload.check!

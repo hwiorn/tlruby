@@ -6,11 +6,15 @@ module TLRuby
     MAX_ITEMS: Integer
     MAX_TEXT: Integer
     NAMED: Integer
+    STALE_AFTER_PROMPTS: Integer
+    STALE_REMIND_INTERVAL: Integer
     ESCAPES: Regexp
     UNPRINTABLE: Regexp
 
     def self.clean: (String text) -> String
     def self.changed_since_prompt?: (Array[Session::record] branch) -> bool
+    def self.prompts_since_update: (Array[Session::record] branch) -> Integer?
+    def self.last_update_time: (Array[Session::record] branch) -> Time?
     def self.lines: (Array[Item] items, ?most: Integer) -> Array[String]
 
     class Error < StandardError
@@ -131,12 +135,14 @@ module TLRuby
       @keep: (^(Hash[String, LLM::json] data) -> void)?
       @lock: Thread::Mutex
       @watchers: Array[^(List list) -> void]
+      @stale_prompts: Integer
 
       attr_reader list: List
       # Counts the changes of the items, so that a change can be noticed.
       attr_reader revision: Integer
 
       def initialize: () -> void
+      def stale?: () -> bool
       def attach: (_Session session) -> void
       def restore: (Array[Session::record] branch) -> void
       def watch: () { (List list) -> void } -> ^() -> void

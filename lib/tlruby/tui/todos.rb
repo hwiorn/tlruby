@@ -93,10 +93,11 @@ module TLRuby
         # The gem of the item in progress turns while the run does.
         stone = @effects.stone(at: (at if @running && !@question), began: 0.0)
         lines = TodoPanel.lines(rows, stone: stone)
-        @todo_top = bottom - lines.size
+        top = bottom - lines.size
+        @todo_top = top
         @todo_bottom = bottom
         lines.each_with_index do |line, y|
-          frame.render_widget(line, Ratatui::Rect.new(0, @todo_top + y, width, 1))
+          frame.render_widget(line, Ratatui::Rect.new(0, top + y, width, 1))
         end
         lines.size
       end

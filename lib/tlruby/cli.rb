@@ -583,9 +583,9 @@ module TLRuby
         end
         text = reply.content.filter_map { |b| b.text if b.is_a?(LLM::Text) }.join
         tokens = reply.usage.input + reply.usage.output + reply.usage.cache_read + reply.usage.cache_write
-        if doom.tripped?
+        if (verdict = doom.verdict)
           Agent::Children::Outcome.new(state: :failed, text: text,
-                                       reason: "Doom-loop detected: #{doom.verdict.reason}", tokens: tokens)
+                                       reason: "Doom-loop detected: #{verdict.reason}", tokens: tokens)
         elsif reply.stop_reason == "error" || reply.stop_reason == "aborted"
           Agent::Children::Outcome.new(state: :failed, text: text, reason: reply.error_message || reply.stop_reason,
                                        tokens: tokens)

@@ -77,9 +77,11 @@ module TLRuby
             window.perform("tui.select.up")
           elsif action == :scroll_down
             window.perform("tui.select.down")
-          elsif action == :down && event[:button] == :left && @last_top && @last_rows && window.respond_to?(:click_row)
+          elsif action == :down && event[:button] == :left && (top = @last_top) && (tall = @last_rows) && window.is_a?(Picker)
             row = event[:row]
-            return window.click_row(row - @last_top) if row && row >= @last_top && row < @last_top + @last_rows
+            if row && row >= top && row < top + tall
+              return :chosen if window.click_row(row - top) == :chosen
+            end
           end
           return
         end

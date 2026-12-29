@@ -34,6 +34,7 @@ module TLRuby
       @agent: Agent::Loop?
       @gate: LLM::Limit::Gate
       @reporter: Reporter?
+      @hot_reload: HotReload
 
       def tasks: () -> Tasks?
 
@@ -53,6 +54,7 @@ module TLRuby
                        notice: ^(String text) -> void, key_source: String?, instructions: String?,
                        resources: Resources, ?agent: String?, ?reporter: Reporter?, ?mcp: MCP::Manager?) -> void
       def next_executable_question: () -> String?
+      def hot_reload_check!: () -> bool
       def answer_executable: (bool?) -> void
       def about: () -> TUI::BuiltinCommands::About
       def free_reply?: (String provider, String id, LLM::Usage usage) -> bool

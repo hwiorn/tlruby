@@ -43,6 +43,7 @@ module TLRuby
       @selected: Integer
       @width: Integer
       @height: Integer
+      @item_row_map: Array[Integer?]
       @finder: Fuzzy::Search[Item]?
       @matcher: _Matcher?
       @preview: (^(Item) -> Array[String]?)?
@@ -71,6 +72,8 @@ module TLRuby
                        ?finder: _Matcher?, ?preview: (^(Item) -> Array[String]?)?) -> void
       def items: () -> Array[Item]
       def selected: () -> Item?
+      def click_row: (Integer row_offset) -> Symbol?
+      def item_rows_with_map: (Integer shown, Array[Array[run]] under) -> [Array[Array[run]], Array[Integer?]]
       def searched?: () -> bool
       def said?: (String text) -> bool
       def add: (Array[Item] items) -> void

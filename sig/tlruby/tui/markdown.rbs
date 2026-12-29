@@ -10,16 +10,38 @@ module TLRuby
       RULE: Regexp
       TABLE_ROW: Regexp
       TABLE_SEP: Regexp
+      TABLE_PARTIAL_SEP: Regexp
+      TABLE_PARTIAL: Regexp
       INLINE: Regexp
+      KEYWORDS_BY_LANG: Hash[Symbol, Array[String]]
+      BOOLEANS: Regexp
+      NUMBER: Regexp
+      FLAG: Regexp
+      SHELL_VAR: Regexp
+      ASSIGN_VAR: Regexp
+      SYMBOL_OR_AT: Regexp
+      CONSTANT: Regexp
+      CODE_SCAN: Regexp
       CODE_TOKEN: Regexp
       CODE: Regexp
 
       @fence: String?
+      @fence_lang: String?
       @diff: [Symbol?, DiffView::left?]?
       @table_widths: Array[Integer]?
       @table_rows: Integer
 
+      def self.render_lines: (Array[String] source_lines, ?streaming: bool) -> Array[[Array[Cells::run], Integer]]
+      def self.table_start?: (Array[String] lines, Integer idx, streaming: bool) -> bool
+      def self.table_member?: (String? line, streaming: bool) -> bool
+      def self.render_table_block: (Array[String] block, Markdown markdown, open_end: bool) -> Array[[Array[Cells::run], Integer]]
+      def self.split_table_cells: (String raw) -> Array[String]
+      def self.parse_table_alignments: (String raw) -> Array[Symbol]
+      def self.to_markdown: (String text) -> String
+      def self.display_width: (String text) -> Integer
+
       def initialize: () -> void
+      def in_fence?: () -> bool
       def line: (String source, ?continued: bool) -> [Array[Cells::run], Integer]
 
       private
@@ -29,11 +51,21 @@ module TLRuby
       def table_separator_runs: (String source) -> Array[Cells::run]
       def table_row_runs: (String inner) -> Array[Cells::run]
       def fence?: (String source) -> bool
+      def fence_border_runs: () -> Array[Cells::run]
       def diff_role: (String source, bool continued) -> Symbol
       def heading_line: (MatchData found) -> [Array[Cells::run], Integer]
       def code_runs: (String source) -> Array[Cells::run]
+      def code_language: () -> Symbol
+      def tokenize_code: (String source, Symbol lang) -> Array[Cells::run]
+      def code_token_role: (String token, String after, Symbol lang, Array[String] keywords) -> Symbol
+      def comment_token?: (String token, Symbol lang) -> bool
+      def string_token?: (String token) -> bool
+      def keyword_token?: (String token, Symbol lang, Array[String] keywords) -> bool
       def item_line: (MatchData found) -> [Array[Cells::run], Integer]
-      def inline: (String text, ?default: Symbol) -> Array[Cells::run]
+      def inline: (String text, ?default: Symbol, ?depth: Integer) -> Array[Cells::run]
+      def inline_part: (String part, depth: Integer) -> Array[Cells::run]
+      def inline_code_span: (String part) -> String?
+      def collapse_prose_spaces: (String str, keep_indent: bool) -> String
     end
   end
 end

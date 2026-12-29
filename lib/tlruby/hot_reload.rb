@@ -47,7 +47,8 @@ module TLRuby
     end
 
     def paused?(now: monotonic_now)
-      !!(@paused_until && now < @paused_until)
+      until_at = @paused_until
+      !until_at.nil? && now < until_at
     end
 
     def quarantined?(path)
@@ -90,7 +91,8 @@ module TLRuby
     def check!(now: monotonic_now, force: false)
       return empty_result(skipped: true) if @reloading
       return empty_result(paused: true) if paused?(now: now)
-      return empty_result(skipped: true) if !force && @last_check_at && (now - @last_check_at) < @min_interval
+      last = @last_check_at
+      return empty_result(skipped: true) if !force && last && (now - last) < @min_interval
 
       reloaded = [] #: Array[String]
       failed = [] #: Array[String]
@@ -151,7 +153,9 @@ module TLRuby
       return :skipped if @failed_digests[path] == digest
 
       # Syntax-check before loading so a half-written file never crashes the runtime.
+      # steep:ignore:start
       RubyVM::InstructionSequence.compile(source, path)
+      # steep:ignore:end
 
       if tripped_file?(path, now)
         @quarantined_files[path] = "exceeded #{@max_reloads} reloads in #{@window_seconds.to_i}s"
@@ -159,10 +163,10 @@ module TLRuby
         return :quarantined
       end
 
-      if @loader
-        @loader.call(path, source)
+      if (loader = @loader)
+        loader.call(path, source)
       else
-        Kernel.load(path)
+        ::Kernel.load(path)
       end
 
       @digests[path] = digest
@@ -178,7 +182,7 @@ module TLRuby
 
     def record_reload(key, now)
       cutoff = now - @window_seconds
-      bucket = @reload_history[key]
+      bucket = @reload_history[key] ||= [] #: Array[Float]
       bucket.reject! { |t| t < cutoff }
       bucket << now
       @total_history.reject! { |t| t < cutoff }
@@ -187,7 +191,7 @@ module TLRuby
 
     def tripped_file?(key, now)
       cutoff = now - @window_seconds
-      bucket = @reload_history[key]
+      bucket = @reload_history[key] ||= [] #: Array[Float]
       bucket.reject! { |t| t < cutoff }
       bucket.size >= @max_reloads
     end

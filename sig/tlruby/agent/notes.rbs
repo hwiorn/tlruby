@@ -19,6 +19,9 @@ module TLRuby
       TAKE_UP: String
       INTERRUPTED_TOO: String
       INTERRUPTED: String
+      ORPHAN_MARKER: String
+      STALE_MARKER: String
+      STALE: ^(Integer, ?(Float | Integer)?) -> String
       REREAD: String
       SLOW: String
       TIMED_OUT: Regexp
@@ -28,8 +31,10 @@ module TLRuby
       @todo: TodoGuard?
       @session: Session::Store?
       @clock: ^() -> Time
+      @children: Agent::Children?
+      @last_stale_remind_at: Time?
 
-      def initialize: (pipeline: Tools::Pipeline, ?todo: TodoGuard?, ?session: Session::Store?, ?clock: ^() -> Time) -> void
+      def initialize: (pipeline: Tools::Pipeline, ?todo: TodoGuard?, ?session: Session::Store?, ?clock: ^() -> Time, ?children: Agent::Children?) -> void
       def before: (Array[LLM::UserMessage] prompts, Array[LLM::message] messages) -> Array[TLRuby::Note]
       def again: (Array[LLM::message] messages) -> TLRuby::Note?
       def behind: (Array[LLM::UserMessage] said, Array[LLM::message] messages, midway: bool) -> TLRuby::Note?
@@ -38,6 +43,9 @@ module TLRuby
       private
 
       def users?: (LLM::UserMessage message) -> bool
+      def waiting_on_children?: () -> bool
+      def last_stale_note_time: (Array[Session::record] branch) -> Time?
+      def orphaned_subagents: (Array[Session::record] branch) -> Array[String]
       def offered_list: () -> TLRuby::Todo::List?
       def printed: (Tools::Result result) -> String
       def work: (TLRuby::Todo::List list) -> Array[String]

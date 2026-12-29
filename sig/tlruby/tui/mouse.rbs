@@ -49,6 +49,8 @@ module TLRuby
       @areas: Areas?
       @lines: Integer
       @on_indicator: bool
+      @click_at: [Integer, Integer]?
+      @click_block: Integer?
 
       attr_reader selection: Selection
       attr_reader buttons: Buttons
@@ -64,7 +66,7 @@ module TLRuby
 
       private
 
-      def turn: (Integer way, event event, Float now, Areas areas) -> Result
+      def turn: (Integer way, event event, Float now, Areas areas) -> Result?
       def down: (Integer column, Integer row, Float now, Areas areas) -> Result?
       def up: (Integer column, Integer row, Areas areas) -> Result?
       def indicator?: (Integer column, Integer row, Areas areas) -> bool

@@ -763,8 +763,7 @@ module TLRuby
       # A pointer that changes nothing draws nothing. A selection stays marked,
       # and nothing is added under it unless copying it went wrong.
       def point(event)
-        if popup && event[:type] == :mouse
-          window = popup
+        if (window = popup) && event[:type] == :mouse
           res = window.mouse(event, now)
           if res == :close
             @popups.pop
@@ -793,16 +792,16 @@ module TLRuby
             handle_todo_mouse(row, action, event[:button])
             return
           end
-          if !@window && @completion.picker && row && @below_top && @below_rows&.positive? &&
-             row >= @below_top && row < @below_top + @below_rows
+          if !@window && @completion.picker && row && (below_top = @below_top) && (below_rows = @below_rows) && below_rows.positive? &&
+             row >= below_top && row < below_top + below_rows
             handle_completion_mouse(row, action, event[:button])
             return
           end
           if !@window && @editor.dragging? && %i[drag up].include?(action)
             vrow = @content_top ? row.to_i - @content_top : 0
             if action == :drag
-              @editor.scroll_view(-1) if @content_top && row && row < @content_top
-              @editor.scroll_view(1) if @content_top && @content_rows && row && row >= @content_top + @content_rows
+              @editor.scroll_view(-1) if (ct = @content_top) && row && row < ct
+              @editor.scroll_view(1) if (ct = @content_top) && (cr = @content_rows) && row && row >= ct + cr
               changed(typed: true) if @editor.drag_move(event[:column].to_i, vrow)
             else
               selected = @editor.drag_end
@@ -817,7 +816,7 @@ module TLRuby
               delta = action == :scroll_up ? -step : step
               changed(typed: true) if @editor.scroll_view(delta)
             elsif action == :down && event[:button] == :left
-              @subagents.unfocus if @subagents.focused?
+              @subagents.blur! if @subagents.focused?
               vrow = @content_top ? row - @content_top : 0
               changed(typed: true) if @editor.drag_start(event[:column].to_i, vrow)
             end
@@ -840,16 +839,16 @@ module TLRuby
       def handle_window_mouse(row, action, button)
         window = @window or return
         picker = window.picker
-        if action == :scroll_up && picker.respond_to?(:perform)
+        if action == :scroll_up && picker.is_a?(Picker)
           picker.perform("tui.select.up")
-          window.moved&.call(picker.selected&.value) if picker.respond_to?(:selected)
+          window.moved&.call(picker.selected&.value)
           changed(typed: true)
-        elsif action == :scroll_down && picker.respond_to?(:perform)
+        elsif action == :scroll_down && picker.is_a?(Picker)
           picker.perform("tui.select.down")
-          window.moved&.call(picker.selected&.value) if picker.respond_to?(:selected)
+          window.moved&.call(picker.selected&.value)
           changed(typed: true)
-        elsif action == :down && button == :left && @content_top && picker.respond_to?(:click_row)
-          if picker.click_row(row - @content_top) == :chosen
+        elsif action == :down && button == :left && (ct = @content_top) && picker.is_a?(Picker)
+          if picker.click_row(row - ct) == :chosen
             chosen(window)
             changed(typed: true)
           end
@@ -864,7 +863,7 @@ module TLRuby
         elsif action == :scroll_down
           @completion.perform("tui.select.down", @editor)
           changed(typed: true)
-        elsif action == :down && button == :left && picker.click_row(row - @below_top) == :chosen
+        elsif action == :down && button == :left && (bt = @below_top) && picker.click_row(row - bt) == :chosen
           @completion.perform("tui.select.confirm", @editor)
           changed(typed: true)
         end
@@ -1697,9 +1696,10 @@ module TLRuby
         @outcome = OUTCOMES[message.stop_reason]
         case message.stop_reason
         when "aborted"
-          if message.error_message&.include?("doom-loop")
-            notice(message.error_message, :error)
-            notify_terminal(message.error_message)
+          err_msg = message.error_message
+          if err_msg && err_msg.include?("doom-loop")
+            notice(err_msg, :error)
+            notify_terminal(err_msg)
           end
         when "error" then notice("Error: #{message.error_message || "the request failed"}", :error)
         when "length" then notice(Agent::Controller::TRUNCATED, :error)
@@ -1950,19 +1950,20 @@ module TLRuby
         said = replaced || @conversation.rows(width, room, at: (at unless @question))
         if @question
           said = said.map { |runs| runs.map { |text, _| [text, :dim] } }
-        elsif @rewind_line && !replaced
+        elsif (rw_line = @rewind_line) && !replaced
           meta = @transcript.view.shown
           offset = meta.size - said.size
-          marker_line = @rewind_line + 1
+          marker_line = rw_line + 1
           said = said.map.with_index do |runs, idx|
             entry = meta[offset + idx]
-            next runs unless entry && entry.line >= @rewind_line
+            next runs unless entry && entry.line >= rw_line
 
             if entry.line == marker_line && entry.row.zero?
-              rest = runs.map { |text, _| [text, :dim] }
-              first_text, = rest.first
-              if first_text && !first_text.empty?
-                rest[0] = [first_text.sub(/\A\s/, ""), :dim]
+              rest = [] #: Array[Cells::run]
+              runs.each { |text, _| rest << [text.to_s, :dim] }
+              first_pair = rest.first
+              if first_pair && !first_pair[0].empty?
+                rest[0] = [first_pair[0].sub(/\A\s/, ""), :dim]
                 [["→", :ruby_strong], *rest]
               else
                 [["→", :ruby_strong], *rest]
@@ -2068,7 +2069,7 @@ module TLRuby
         if ruled
           style = shell_style
           rule = style ? Ratatui::Line.new([Ratatui::Span.styled("─" * width, style)]) : Cells.line([["─" * width, :dim]])
-          top_rule = prompt_top_rule(width, style) || rule
+          top_rule = (style && prompt_top_rule(width, style)) || rule
           frame.render_widget(top_rule, Ratatui::Rect.new(0, top, width, 1))
           frame.render_widget(rule, Ratatui::Rect.new(0, first + lines.size, width, 1))
         end
@@ -2175,7 +2176,7 @@ module TLRuby
               rest = safe_text.byteslice(lead.bytesize..).to_s
               spans = [] #: Array[Ratatui::Span]
               spans << Ratatui::Span.styled(indent, box_style) unless indent.empty?
-              spans << Ratatui::Span.styled(bangs, sigil_style)
+              spans << Ratatui::Span.styled(bangs, sigil_style || box_style)
               spans << Ratatui::Span.styled("#{rest}#{" " * pad}", box_style)
               Ratatui::Line.new(spans)
             else

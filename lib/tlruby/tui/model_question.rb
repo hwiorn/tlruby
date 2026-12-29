@@ -256,7 +256,7 @@ module TLRuby
         def before_cursor(editor, inner, prompt = MARK)
           row, column = editor.cursor
           before = editor.text.split("\n", -1).fetch(row, "")[0, column].to_s.grapheme_clusters
-          room = Cells.at_least(inner - Cells.of(prompt) - 2, 1)
+          room = Cells.at_least(inner - Cells.of(prompt.to_s) - 2, 1)
           before.shift while before.any? && Cells.sum(before) >= room
           before.join
         end

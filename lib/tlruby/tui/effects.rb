@@ -320,7 +320,7 @@ module TLRuby
       def self.format_duration(seconds, precise: false)
         return nil unless seconds
 
-        value = [seconds.to_f, 0.0].max
+        value = [seconds.to_f, 0.0].max.to_f
         if precise && value < 10.0
           rounded = value.round(1)
           return "#{rounded.to_i}s" if (rounded * 10).round % 10 == 0

@@ -5,6 +5,7 @@
 # 9d2e941), MIT License, Copyright (c) 2026 Earendil Inc. See NOTICE.
 
 require_relative "../on_demand"
+require_relative "../skill_call"
 require_relative "../theme_name"
 require_relative "picker"
 
@@ -98,7 +99,8 @@ module TLRuby
       # chosen at first.
       def self.forks(messages)
         items = messages.map.with_index(1) do |(id, text), number|
-          Picker::Item.new(value: id, title: text, search: text,
+          shown = SkillCall.read(text)&.line || text
+          Picker::Item.new(value: id, title: shown, search: shown,
                            description: "Turn #{number} of #{messages.size}")
         end
         Picker.new(items, heading: "Branch from turn", side: :right, empty: "No turns to branch from",
@@ -107,7 +109,10 @@ module TLRuby
 
       # The user's messages to go back to, +messages+ the newest first.
       def self.rewind(messages)
-        items = messages.map { |id, text| Picker::Item.new(value: id, title: Picker.line(text), search: text) }
+        items = messages.map do |id, text|
+          shown = SkillCall.read(text)&.line || text
+          Picker::Item.new(value: id, title: Picker.line(shown), search: shown)
+        end
         Picker.new(items, heading: "Rewind turn", empty: "No turns to rewind",
                           note: "Files on disk remain untouched.")
       end

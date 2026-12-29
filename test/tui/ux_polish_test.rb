@@ -1252,8 +1252,8 @@ class UxPolishTest < Minitest::Test
     end
 
     collapsed = transcript.shown(100, 30, at: 15.0).map { |r| r.runs.map(&:first).join }.join("\n")
-    assert_includes collapsed, "▸ 3 tools called (read ×2, grep)"
-    assert_includes collapsed, "echo done"
+    assert_includes collapsed, "  └─ ▸ 4 tools called (read ×2, grep, bash)"
+    refute_includes collapsed, "echo done"
 
     # Ctrl+O (toggle_expanded) restores all individual tools immediately.
     transcript.toggle_expanded
@@ -1262,6 +1262,7 @@ class UxPolishTest < Minitest::Test
     assert_includes expanded, "file0.rb"
     assert_includes expanded, "file1.rb"
     assert_includes expanded, "file2.rb"
+    assert_includes expanded, "echo done"
   end
 
   def test_claude_session_markup_is_stripped_and_summarized_outside_code_fences
@@ -1442,5 +1443,18 @@ class UxPolishTest < Minitest::Test
     assert_equal 1, popups.size
     popup_title = popups.last.instance_variable_get(:@title)
     assert_equal "Subagents running", popup_title
+  end
+
+  def test_rewind_and_branch_pickers_keep_skill_calls_folded
+    require "tlruby/skill_call"
+    require "tlruby/tui/pickers"
+
+    raw_skill = "#{TLRuby::SkillCall.block("guard", "/tmp/skills/guard/SKILL.md", "line 1\nline 2\nline 3")}\n\noff"
+    rewind_picker = TLRuby::TUI::Pickers.rewind([["id-1", raw_skill], ["id-2", "normal prompt"]])
+    rewind_titles = rewind_picker.items.map(&:title)
+    assert_equal ["[skill] guard off", "normal prompt"], rewind_titles
+
+    fork_picker = TLRuby::TUI::Pickers.forks([["id-1", raw_skill]])
+    assert_equal ["[skill] guard off"], fork_picker.items.map(&:title)
   end
 end

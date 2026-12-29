@@ -523,7 +523,7 @@ module TLRuby
         def rgb(parts) = Ratatui::Color.rgb(parts.fetch(0), parts.fetch(1), parts.fetch(2))
       end
 
-      @sets = {} #: Hash[[Symbol?, Symbol, Symbol?], Set]
+      @sets = {} #: Hash[[Symbol?, Symbol, Symbol?, String?], Set]
       @current = nil #: Set?
 
       class << self

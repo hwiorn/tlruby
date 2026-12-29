@@ -49,17 +49,26 @@ module TLRuby
       RAMP: Hash[Symbol?, Array[GemIcon::colour]]
       RAMP_ROLE: Regexp
       LEVELS: Array[Integer]
+      GROUND: Hash[Symbol, GemIcon::colour]
+      CODE_GRADIENT: Hash[Symbol?, Array[GemIcon::colour]]
+      TABLE_STRIPES: Hash[Symbol?, Hash[Symbol, GemIcon::colour]]
+      PALETTES: Hash[String, Hash[Symbol, GemIcon::colour]]
 
       class Set
         @ground: Symbol?
         @depth: Symbol
+        @palette: String?
         @roles: Hash[Symbol, Ratatui::Style]
         @ramps: Hash[Symbol, Ratatui::Style]
 
         attr_reader ground: Symbol?
         attr_reader roles: Hash[Symbol, Ratatui::Style]
 
-        def initialize: (Symbol? ground, Symbol depth, ?Symbol? terminal) -> void
+        def initialize: (Symbol? ground, Symbol depth, ?Symbol? terminal, ?palette: String?) -> void
+        def body_defaults: (Hash[Symbol, Ratatui::Style] styles) -> Hash[Symbol, Ratatui::Style]
+        def palette?: () -> bool
+        def palette_overrides: () -> Hash[Symbol, Ratatui::Style]
+        def pill_word: (Hash[Symbol?, GemIcon::colour] colours, Symbol fallback_bg) -> Ratatui::Style
         def fetch: (untyped role) -> Ratatui::Style # untyped: a role a line was written with
         def key?: (untyped role) -> bool # untyped: what a plugin named
         def plain: (Symbol colour) -> GemIcon::letter
@@ -84,13 +93,13 @@ module TLRuby
         def rgb: (GemIcon::colour parts) -> Ratatui::Color
       end
 
-      self.@sets: Hash[[Symbol?, Symbol, Symbol?], Set]
+      self.@sets: Hash[[Symbol?, Symbol, Symbol?, String?], Set]
       self.@current: Set?
 
       def self.nearest: (GemIcon::colour parts) -> Integer
       def self.distance: (Array[Integer] one, Array[Integer] two) -> Integer
-      def self.of: (Symbol? ground, Symbol depth, ?Symbol? terminal) -> Set
-      def self.for: (Motion motion) -> Set
+      def self.of: (Symbol? ground, Symbol depth, ?Symbol? terminal, ?palette: String?) -> Set
+      def self.for: (Motion motion, ?palette: String?) -> Set
       def self.use: (Set set) -> void
       def self.current: () -> Set
       def self.fetch: (untyped role) -> Ratatui::Style # untyped: a role a line was written with

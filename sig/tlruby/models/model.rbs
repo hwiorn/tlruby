@@ -33,12 +33,18 @@ module TLRuby
       attr_reader note: String?
 
       @reasoning: bool
+      @attachment: bool?
+      @tool_call: bool?
       @efforts: Hash[String, String?]
       @price: record?
 
       def initialize: (String provider, definition definition, ?note: String?) -> void
       def reference: () -> String
       def images?: () -> bool
+      def audio?: () -> bool
+      def pdf?: () -> bool
+      def attachment?: () -> bool
+      def tool_call?: () -> bool
       def reasoning?: () -> bool
       def adaptive_thinking?: () -> bool
       def can_stop_thinking?: () -> bool

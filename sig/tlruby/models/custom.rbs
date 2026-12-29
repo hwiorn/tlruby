@@ -9,6 +9,7 @@ module TLRuby
       MAX_TOKENS: Integer
       FREE: Hash[String, Integer]
       REPLACED: Array[String]
+      INPUT_MODALITIES: Array[String]
       NOT_YET: Array[String]
       APPLIED_COMPAT: Array[String]
 

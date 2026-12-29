@@ -137,7 +137,8 @@ module TLRuby
       def mouse(event, now)
         result = @mouse.handle(event, now) or return
         if result.kind == :toggle
-          return @transcript.toggle_block(result.value) ? REDRAW : nil
+          block_val = result.value
+          return (block_val.is_a?(Integer) && @transcript.toggle_block(block_val)) ? REDRAW : nil
         end
 
         value = result.value

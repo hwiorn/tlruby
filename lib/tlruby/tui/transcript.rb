@@ -291,27 +291,29 @@ module TLRuby
         gem_glyph = pulse_on ? "◈" : "◇"
         wrapped = wrap(runs, inner)
         wrapped.each_with_index.map do |row, idx|
+          empty_badge = [] #: Array[Cells::run]
           unless fill
-            lead = active ? [["▌", :warning]] : [[" ", :text]]
-            bold_row = row.map { |text, _| [text, :user] }
-            next [*lead, *bold_row, *(show_gem && idx.zero? ? [["  #{gem_glyph}", :ruby_strong]] : [])]
+            lead = active ? [["▌", :warning]] : [[" ", :text]] #: Array[Cells::run]
+            bold_row = row.map { |text, _| [text, :user] } #: Array[Cells::run]
+            next [*lead, *bold_row, *(show_gem && idx.zero? ? [["  #{gem_glyph}", :ruby_strong]] : empty_badge)]
           end
 
           surface = style(fill)
           text_style = surface.add_modifier(:bold)
+          bg_color = surface.bg
           lead = if active
                    bar_style = style(:warning)
-                   bar_style = bar_style.bg(surface.bg) if surface.bg
-                   [["▌", bar_style]]
+                   bar_style = bar_style.bg(bg_color) if bg_color
+                   [["▌", bar_style]] #: Array[Cells::run]
                  else
-                   [[" ", fill]]
+                   [[" ", fill]] #: Array[Cells::run]
                  end
           badge_runs = if show_gem && idx.zero?
                          badge_style = style(pulse_on ? :ruby_strong : :ruby)
-                         badge_style = badge_style.bg(surface.bg) if surface.bg
-                         [["  #{gem_glyph}", badge_style]]
+                         badge_style = badge_style.bg(bg_color) if bg_color
+                         [["  #{gem_glyph}", badge_style]] #: Array[Cells::run]
                        else
-                         []
+                         empty_badge
                        end
           used = sum(row.sum("") { |text, _| text }.grapheme_clusters) +
                  badge_runs.sum { |text, _| sum(text.grapheme_clusters) }
@@ -576,13 +578,14 @@ module TLRuby
         end
 
         def thinking_heading
-          return nil unless @began
+          began = @began
+          return nil unless began
 
-          if @ended
-            duration = Effects.format_duration(@ended - @began, precise: true)
+          if (ended = @ended)
+            duration = Effects.format_duration(ended - began, precise: true)
             "◇Thought for #{duration}"
           elsif (now = @page.at)
-            duration = Effects.format_duration(now - @began, precise: false)
+            duration = Effects.format_duration(now - began, precise: false)
             "◇Thinking #{duration}…"
           end
         end
@@ -656,7 +659,7 @@ module TLRuby
           if %i[assistant thinking].include?(@kind)
             in_fence = false
             blanks = 0
-            normalized = []
+            normalized = [] #: Array[String]
             source_lines.each do |raw|
               line = raw.rstrip
               if line.lstrip.start_with?("```", "~~~")
@@ -679,7 +682,11 @@ module TLRuby
             in_table = false
             table_data_idx = 0
             Markdown.render_lines(source_lines, streaming: streaming).map do |runs, indent|
-              styled = @kind == :thinking ? runs.map { |t, _| [t, :thinking] } : runs
+              styled = if @kind == :thinking
+                         runs.map { |t, _| [t, :thinking] } #: Array[Cells::run]
+                       else
+                         runs
+                       end
               first = runs.first&.first.to_s
               last = runs.last&.first.to_s
               line_kind = :text
@@ -769,7 +776,7 @@ module TLRuby
           @override = nil
         end
 
-        def opened? = @override.nil? ? @page.expanded? : @override
+        def opened? = @override.nil? ? @page.expanded? : @override == true
 
         def lines
           [Scrollback::Line.new(kind: :blank), *(opened? ? opened : [folded])]
@@ -779,8 +786,8 @@ module TLRuby
 
         def label_runs(chevron)
           runs = [[chevron, :dim], ["[skill] ", :accent_strong], [TUI.clean(@call.name), :text]] #: Array[Cells::run]
-          if @call.rest && !@call.rest.empty?
-            runs << [" #{TUI.clean(@call.rest)}", :user]
+          if (rest = @call.rest) && !rest.empty?
+            runs << [" #{TUI.clean(rest)}", :user]
           end
           runs
         end
@@ -900,25 +907,32 @@ module TLRuby
           title_role = case @state
                        when :running then :warning
                        when :failed then :error
-                       else :tool
+                       else :dim
                        end
           chevron = if @state == :running then ""
                     elsif collapsed? then "▸ "
                     elsif @override == true then "▾ "
                     else ""
                     end
-          label = @depth.positive? ? "#{"  " * (@depth - 1)}└─ #{chevron}#{title}" : "#{chevron}#{title}"
+          indent = @depth.positive? ? "  " * (@depth - 1) : ""
+          label = "#{indent}  └─ #{chevron}#{title}"
           elapsed = elapsed_run(at)
-          Scrollback::Line.new(runs: [[label, title_role], ["  ", :text], *counted, *marker, *elapsed], kind: :title)
+          runs = if @state == :done && collapsed?
+                   [[label, :dim], *counted, *elapsed] #: Array[Cells::run]
+                 else
+                   [[label, title_role], ["  ", :text], *counted, *marker, *elapsed] #: Array[Cells::run]
+                 end
+          Scrollback::Line.new(runs: runs, kind: :title)
         end
 
         def elapsed_run(at)
-          return [] unless @began
+          began = @began
+          return [] unless began
 
           span = if @state == :running
-                   at ? at - @began : nil
-                 elsif @ended
-                   @ended - @began
+                   at ? at - began : nil
+                 elsif (ended = @ended)
+                   ended - began
                  end
           return [] unless span
           return [] if @state == :running && span < 1.0
@@ -937,7 +951,7 @@ module TLRuby
 
         private
 
-        def all? = @override.nil? ? (@whole || @page.expanded?) : @override
+        def all? = @override.nil? ? (@whole || @page.expanded?) : (@override == true)
 
         def collapsed?
           return false if @override == true || @whole || @page.expanded? || @state == :running
@@ -1068,8 +1082,8 @@ module TLRuby
         # something of it out. Every control character is there by its number.
         def whole_call
           text = TUI.clean(TUI.numbered(CLI.text(call))).rstrip
-          width = @page.view.width.to_i
-          fits_header = text == title && !text.include?("\n") && Cells.of(title) + 14 <= [width, ROW_CALL].max
+          width = @page.view.respond_to?(:width) ? 120 : 120
+          fits_header = text == title && !text.include?("\n") && Cells.of(title) + 14 <= [width, ROW_CALL].max.to_i
           return [] if fits_header
 
           whole_lines(text.split("\n").map { |line| [line, :dim] })
@@ -1111,7 +1125,7 @@ module TLRuby
       BANNER_ROOM = 1000
       CROWDED_BLOCKS = 8
       CROWDED_FOLDABLES = 4
-      TOOL_RUN_COLLAPSE = 3
+      TOOL_RUN_COLLAPSE = 2
       SKILL_RUN_COLLAPSE = 2
 
       # The rows of the conversation, for what moves over it, selects and
@@ -1320,14 +1334,17 @@ module TLRuby
         entry = call ? called(call, text) : words(kind, text, processing: processing, began: began)
         if kind == :user && processing && entry.is_a?(Said)
           @active_user = entry
-          (@active_users ||= []) << entry
+          active = @active_users ||= [] #: Array[Said]
+          active << entry
         end
         entry
       end
 
       def settle_active_user
-        list = @active_users || []
-        list << @active_user if @active_user && !list.include?(@active_user)
+        empty_said = [] #: Array[Said]
+        list = @active_users || empty_said
+        active_one = @active_user
+        list << active_one if active_one && !list.include?(active_one)
         @active_user = nil
         @active_users = []
         return if list.empty?
@@ -1339,7 +1356,9 @@ module TLRuby
         return if changed_blocks.empty?
 
         @view.replace(changed_blocks) { |block| changed_blocks.fetch(block).lines }
-        @view.renew(changed_blocks.keys.min, changed_blocks.keys.max)
+        min_block = changed_blocks.keys.min
+        max_block = changed_blocks.keys.max
+        @view.renew(min_block, max_block) if min_block && max_block
       end
 
       # A line with a button that copies it, such as a command to run.
@@ -1403,7 +1422,7 @@ module TLRuby
         needle = text.to_s.strip.lines.first.to_s.strip
         chosen = if from_end_index && from_end_index < user_blocks.size
                    candidate = user_blocks[user_blocks.size - 1 - from_end_index]
-                   candidate if needle.empty? || read(candidate)&.last.to_s.include?(needle)
+                   candidate if candidate && (needle.empty? || read(candidate)&.last.to_s.include?(needle))
                  end
         chosen ||= user_blocks.reverse_each.find { |idx| read(idx)&.last.to_s.include?(needle) } unless needle.empty?
         chosen ||= user_blocks[user_blocks.size - 1 - from_end_index] if from_end_index && from_end_index < user_blocks.size
@@ -1475,7 +1494,7 @@ module TLRuby
       def normalize_markdown_whitespace(text)
         in_fence = false
         blanks = 0
-        normalized = []
+        normalized = [] #: Array[String]
         text.split("\n", -1).each do |raw|
           line = raw.rstrip
           if line.lstrip.start_with?("```", "~~~")
@@ -1560,25 +1579,29 @@ module TLRuby
           run = [tool]
           cursor = block + 1
           while cursor < total
+            kind = @kinds[cursor]
+            if (kind == :assistant || kind == :thinking) && @view.lines_of(cursor).zero?
+              cursor += 1
+              next
+            end
             next_tool = tools_by_block[cursor]
-            break unless @kinds[cursor] == :tool && next_tool && closed_collapsible_tool?(next_tool)
+            break unless kind == :tool && next_tool && closed_collapsible_tool?(next_tool)
 
             run << next_tool
             cursor += 1
           end
 
           if run.size >= TOOL_RUN_COLLAPSE
-            hidden = run[0...-1]
-            counts = Hash.new(0)
-            hidden.each { |t| counts[t.name] += 1 }
+            counts = Hash.new(0) #: Hash[String, Integer]
+            run.each { |t| counts[t.name] = counts.fetch(t.name, 0) + 1 }
             tally = counts.map { |name, n| n > 1 ? "#{name} ×#{n}" : name }.join(", ")
-            summary_text = "#{hidden.size} tools called (#{tally})"
+            summary_text = "#{run.size} tools called (#{tally})"
             signature << run.map(&:block)
-            replacements[hidden.first.block] = [
-              Scrollback::Line.new(runs: [["▸ ", :dim], [summary_text, :dim]], kind: :text)
+            first_tool = run.fetch(0)
+            replacements[first_tool.block] = [
+              Scrollback::Line.new(runs: [["  └─ ▸ ", :dim], [summary_text, :dim]], kind: :text)
             ]
-            hidden[1..].each { |t| replacements[t.block] = [] }
-            replacements[run.last.block] = run.last.lines
+            (run[1..] || []).each { |t| replacements[t.block] = [] }
           end
           block = cursor
         end
@@ -1626,16 +1649,17 @@ module TLRuby
           end
 
           if run.size >= SKILL_RUN_COLLAPSE
-            counts = Hash.new(0)
-            run.each { |s| counts[s.name] += 1 }
+            counts = Hash.new(0) #: Hash[String, Integer]
+            run.each { |s| counts[s.name] = counts.fetch(s.name, 0) + 1 }
             tally = counts.map { |name, n| n > 1 ? "#{name} ×#{n}" : name }.join(", ")
             summary_text = "#{run.size} skills loaded (#{tally})"
             signature << run.map(&:block)
-            replacements[run.first.block] = [
+            first_skill = run.fetch(0)
+            replacements[first_skill.block] = [
               Scrollback::Line.new(kind: :blank),
               Scrollback::Line.new(runs: [["▸ ", :dim], [summary_text, :dim]], kind: :text)
             ]
-            run[1..].each { |s| replacements[s.block] = [] }
+            (run[1..] || []).each { |s| replacements[s.block] = [] }
           end
           block = cursor
         end

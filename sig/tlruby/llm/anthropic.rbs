@@ -43,6 +43,7 @@ module TLRuby
         @parsed_tool: [Integer, ToolCall]?
         @text_parser: TextToolParser
 
+        @parsed_thinking: [Integer, Thinking]?
         def initialize: (AssistantMessage message) { (Event) -> void } -> void
         def read: (Net::HTTPResponse response) -> void
 
@@ -58,6 +59,8 @@ module TLRuby
         def append: (Integer? position, content block, String type, String piece) -> void
         def block_stop: (Integer index) -> void
         def emit_parsed_text: (String piece) -> void
+        def emit_parsed_thinking: (String piece) -> void
+        def end_parsed_thinking: () -> void
         def start_parsed_tool: (String? id, String name) -> void
         def delta_parsed_tool: (String json) -> void
         def end_parsed_tool: () -> void

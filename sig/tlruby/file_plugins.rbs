@@ -21,6 +21,7 @@ module TLRuby
     @loaded: Hash[String, [String, String]]
     @failed: Hash[String, [String, String?]]
     @warned: Hash[String, String]
+    @reloader: HotReload
     def initialize: (Kernel, CLI::Choice, Array[String], String?, Array[String], bool) -> void
     def refresh: () -> bool
     def offer: () -> void

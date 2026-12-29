@@ -73,6 +73,14 @@ module TLRuby
       @box_bottom: Integer?
       @subagent_top: Integer?
       @subagent_bottom: Integer?
+      @content_top: Integer?
+      @content_rows: Integer?
+      @below_top: Integer?
+      @below_rows: Integer?
+      @auto_session_id: String?
+      @auto_session_name: String?
+      @clear_next_frame: bool
+      @rewind_line: Integer?
       @subagents: SubagentTray
       @taking: bool
       @halted: bool
@@ -141,6 +149,13 @@ module TLRuby
       def send_prompt: (String text) -> void
       def notice: (String text, ?Symbol kind) -> void
       def quit: (?Integer status) -> void
+      def request_quit: (?Integer status) -> void
+      def handle_window_mouse: (Integer row, Symbol action, Symbol? button) -> void
+      def handle_completion_mouse: (Integer row, Symbol action, Symbol? button) -> void
+      def auto_name_session: () -> void
+      def finalize_said: (LLM::AssistantMessage message) -> void
+      def shell_box_style: () -> Ratatui::Style?
+      def highlight_cells: (String text, Integer from_cell, Integer upto_cell) -> Array[Cells::run]
       def unpicked?: () -> bool
       def draw: (_Terminal terminal) -> void
       def due: () -> Float?

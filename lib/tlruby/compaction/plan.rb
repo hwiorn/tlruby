@@ -39,7 +39,8 @@ module TLRuby
         cut = Cut.find(items, from, settings.keep_recent(window))
         split = cut.turn_start
         history_items = items[from...(split || cut.first)].to_a.reject { |item| Session::Entry.doom_loop?(item.entry) }
-        prefix_items = split ? items[split...cut.first].to_a.reject { |item| Session::Entry.doom_loop?(item.entry) } : []
+        empty_items = [] #: Array[Item]
+        prefix_items = split ? items[split...cut.first].to_a.reject { |item| Session::Entry.doom_loop?(item.entry) } : empty_items
         kept_items = items.drop(cut.first).reject { |item| Session::Entry.doom_loop?(item.entry) }
         history = history_items.flat_map(&:messages)
         prefix = prefix_items.flat_map(&:messages) #: Array[LLM::message]

@@ -35,7 +35,10 @@ module TLRuby
       @record: (^(Hash[String, LLM::json] verdict) -> void)?
       @notice: (^(String text) -> void)?
       @clock: ^() -> Float
+      ACP_STATUS_LINE: Regexp
+      EMPTY_PLACEHOLDER: Regexp
       @retries: LLM::Retry
+      @empty_after_tool_retries: Integer
       @context_window: Integer?
       @spec: Models::Model?
       @sent: Integer?
@@ -179,6 +182,8 @@ module TLRuby
       def tell: (String? notice) -> void
       def before_start: (Array[LLM::UserMessage] prompts) -> [Array[PiHooks::Values::CustomMessage], String?, Verdict?]
       def sending: (Hash[Symbol, untyped] payload) -> void # untyped: the body in the provider's own shape
+      def empty_reply_after_tool?: (LLM::AssistantMessage reply, Array[Turn::Call] said) -> bool
+      def empty_assistant_text?: (LLM::AssistantMessage reply) -> bool
       def failed: (LLM::AssistantMessage reply, String why) -> LLM::AssistantMessage
       def run_together: (Array[LLM::ToolCall] calls, Array[Tools::Pipeline::Prepared | Tools::Result] outcomes,
                          Tools::_Signal? signal, listener emit) -> Array[Tools::Result]

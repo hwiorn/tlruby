@@ -326,7 +326,9 @@ module TLRuby
 
       def selected_text
         range = ordered_selection or return nil
-        (r0, c0), (r1, c1) = range
+        from, to = range
+        r0, c0 = from
+        r1, c1 = to
         return nil if r0 == r1 && c0 == c1
 
         names = @held.empty? ? {} : labels(text) #: Hash[String, String]
@@ -345,7 +347,9 @@ module TLRuby
         range = ordered_selection or return nil
         slice = @last_slice or return nil
         place = slice[visual_idx] or return nil
-        (r0, c0), (r1, c1) = range
+        from, to = range
+        r0, c0 = from
+        r1, c1 = to
         return nil if r0 == r1 && c0 == c1
 
         row_idx, wrap_idx = place
@@ -353,8 +357,8 @@ module TLRuby
 
         row_text = @lines.fetch(row_idx)
         span = wrap(row_text).fetch(wrap_idx)
-        sel_start = row_idx == r0 ? [c0, span.begin].max : span.begin
-        sel_end = row_idx == r1 ? [c1, span.end].min : span.end
+        sel_start = (row_idx == r0 ? [c0, span.begin].max : span.begin).to_i
+        sel_end = (row_idx == r1 ? [c1, span.end].min : span.end).to_i
         return nil unless sel_start < sel_end
 
         names = @held.empty? ? {} : labels(text) #: Hash[String, String]
@@ -418,7 +422,8 @@ module TLRuby
           above += 1
         end
         rows = [] #: Array[String]
-        @last_slice = [] #: Array[place]
+        slice = [] #: Array[place]
+        @last_slice = slice
         @pictures.clear
         @files.clear
         # Without a paste there is no mark to name, and the text is not joined.
@@ -426,7 +431,7 @@ module TLRuby
         # @type var at: place?
         at = first
         while at && rows.size < most
-          @last_slice << at
+          slice << at
           raw = @lines.fetch(at[0])[wrap(@lines.fetch(at[0])).fetch(at[1])].to_s
           unless names.empty?
             raw.scan(MARKS).each do |mark|

@@ -106,7 +106,7 @@ module TLRuby
     def self.boot: (LLM::Anthropic::_Env env, warnings: Kernel::_Warnings, ?tools: Array[String],
                     ?provider: String, ?cwd: String, ?asker: Tools::_Asker?, ?images: bool,
                     ?reporter: Reporter?, ?policy: (^(Kernel kernel) -> Tools::Policy)?,
-                    ?responder: Tools::Ask::responder?) -> Kernel
+                    ?responder: Tools::Ask::responder?, ?default_model: String?) -> Kernel
     def self.text: (String bytes) -> String
 
     private

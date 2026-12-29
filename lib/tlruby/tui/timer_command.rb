@@ -42,7 +42,8 @@ module TLRuby
         task = match[2].to_s.strip
         return nil if task.empty?
 
-        [*duration, task]
+        seconds, label = duration
+        [seconds, label, task]
       end
 
       def self.run(argument, host)

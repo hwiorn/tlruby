@@ -3,7 +3,9 @@ module TLRuby
   module ThemeName
     ALL: Array[String]
     DEFAULT: String
+    GROUNDS: Hash[String, Symbol]
 
     def self.read: (untyped value) -> String? # untyped: what a settings file holds
+    def self.ground: (String name) -> Symbol?
   end
 end

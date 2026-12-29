@@ -183,7 +183,7 @@ module TLRuby
           elapsed = [ended - rec[:started_at], 0.0].max
           status = rec[:status].to_s
           if rec[:state] == :running || rec[:state] == :queued
-            idle = [now - (rec[:last_activity_at] || rec[:started_at]), 0.0].max
+            idle = [now - (rec[:last_activity_at] || rec[:started_at]), 0.0].max.to_f
             joined = rec[:lines].join("\n")
             if Agent::DoomLoop.repeated?(joined)
               status = "Doom-loop"
@@ -363,7 +363,8 @@ module TLRuby
         has_active = @tool_records.any? { |id, rec| !@dismissed[id] && (rec[:state] == :running || rec[:state] == :queued) }
         return unless has_active
 
-        check_health!(at: now) if @last_activity_check_at.nil? || (now - @last_activity_check_at) >= HEALTH_CHECK_INTERVAL
+        last = @last_activity_check_at
+        check_health!(at: now) if last.nil? || (now - last) >= HEALTH_CHECK_INTERVAL
         (@last_activity_check_at || now) + HEALTH_CHECK_INTERVAL
       end
 

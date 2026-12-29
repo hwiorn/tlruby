@@ -114,7 +114,7 @@ module TLRuby
           next if table_line?(line) || line.start_with?("📦 [ACP]", "📊 [ACP]", "💡 [ACP]")
           next if line.match?(STRUCTURAL_LINE)
 
-          counts[line] += 1
+          counts[line] = counts.fetch(line, 0) + 1
           total += 1
         end
         return nil if total < LINE_LOOP_MIN_LINES
@@ -134,7 +134,7 @@ module TLRuby
 
       def self.find_repeat(window, repeat_count)
         filtered = without_table_lines(window)
-        max_len = [MAX_UNIT, filtered.length / repeat_count].min
+        max_len = [MAX_UNIT, filtered.length / repeat_count].min.to_i
         return nil if max_len < MIN_UNIT
 
         tail_len = filtered.length

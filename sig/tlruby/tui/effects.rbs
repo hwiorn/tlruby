@@ -67,6 +67,7 @@ module TLRuby
       @letters: Array[[String, Integer]]
 
       def initialize: (Motion motion, ?ruby: GemIcon::Cut, ?stone: GemIcon::Stone, ?wave: Wave) -> void
+      def self.format_duration: (Float? seconds, ?precise: bool) -> String?
       def moves?: () -> bool
       attr_accessor plugins: App?
       def icon: (Activity activity, Float at) -> Array[Ratatui::Span]

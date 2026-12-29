@@ -152,7 +152,7 @@ module TLRuby
         stale_prompts = (branch ? TLRuby::Todo.prompts_since_update(branch) : nil) || 0
         now_time = @clock.call
         updated_at = branch ? TLRuby::Todo.last_update_time(branch) : nil
-        age_seconds = updated_at ? [now_time - updated_at, 0.0].max : 0.0
+        age_seconds = updated_at ? [now_time - updated_at, 0.0].max.to_f : 0.0
         stale = !midway && !interrupted && !waiting_on_children? && !list.open.empty? && !list.paused &&
                 stale_prompts >= TLRuby::Todo::STALE_AFTER_PROMPTS
         previous = last_under(messages, WORK)
@@ -164,7 +164,8 @@ module TLRuby
         should_warn_stale = stale && (!already_warned_stale || due_periodic)
         minutes = (age_seconds / 60).floor if age_seconds >= 60
         lines += [STALE.call(stale_prompts, minutes)] if should_warn_stale
-        orphans = (!midway && branch) ? orphaned_subagents(branch) : []
+        empty_orphans = [] #: Array[String]
+        orphans = (!midway && branch) ? orphaned_subagents(branch) : empty_orphans
         orphan_note = if !orphans.empty? && !last_under(messages, ORPHAN_MARKER)
                         word = orphans.size == 1 ? "subagent" : "subagents"
                         "#{orphans.size} background #{word} #{ORPHAN_MARKER} " \
@@ -207,7 +208,8 @@ module TLRuby
         source = @children
         return false unless source
 
-        rows = source.respond_to?(:rows) ? source.rows : []
+        empty_rows = [] #: Array[untyped]
+        rows = source.respond_to?(:rows) ? source.rows : empty_rows
         rows.any? { |row| row.state == :running || row.state == :queued }
       rescue StandardError
         false

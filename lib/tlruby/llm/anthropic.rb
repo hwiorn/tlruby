@@ -239,7 +239,7 @@ module TLRuby
             block = Thinking.new("")
             @message.content << block
             position = @message.content.size - 1
-            entry = [position, block]
+            entry = [position, block] #: [Integer, Thinking]
             @parsed_thinking = entry
             emit("thinking_start", content_index: position)
           end
