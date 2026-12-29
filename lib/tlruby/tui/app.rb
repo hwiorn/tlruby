@@ -1861,6 +1861,12 @@ module TLRuby
         # A terminal may report no size at all, as one does while it closes.
         return if width.zero? || height.zero?
 
+        if @motion.depth != :basic &&
+           (Theme.current.palette? || (@motion.background && @motion.background != @motion.terminal))
+          ground = Theme.fetch(:screen_ground)
+          frame.render_widget(Ratatui::Widgets::Block.new.style(ground), area) if ground&.bg
+        end
+
         view = session_view
         return full_view(frame, view) if view
 

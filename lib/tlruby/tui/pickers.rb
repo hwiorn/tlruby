@@ -14,8 +14,20 @@ module TLRuby
     # what is then taken up.
     module Pickers
       # What each theme is, in the list of them.
-      THEMES = { "system" => "Match terminal", "light" => "Light ground",
-                 "dark" => "Dark ground" }.freeze
+      THEMES = {
+        "system" => "Match terminal",
+        "light" => "Light ground",
+        "dark" => "Dark ground",
+        "dracula" => "Dracula dark",
+        "one-dark" => "One Dark",
+        "one-light" => "One Light",
+        "solarized" => "Solarized Dark",
+        "solarized-light" => "Solarized Light",
+        "tsdh-dark" => "TSDH Dark",
+        "tsdh-light" => "TSDH Light",
+        "doom-one" => "Doom One",
+        "doom-one-light" => "Doom One Light"
+      }.freeze
 
       # A model that can be chosen.
       class Model

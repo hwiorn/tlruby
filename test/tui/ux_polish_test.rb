@@ -1315,4 +1315,18 @@ class UxPolishTest < Minitest::Test
     assert_equal done_bg, row[1][1].bg
     assert_equal running_bg, row[2][1].bg
   end
+
+  def test_named_themes_register_and_apply_full_screen_ground
+    expected = %w[dracula one-dark one-light solarized solarized-light tsdh-dark tsdh-light doom-one doom-one-light]
+    expected.each do |name|
+      assert_includes TLRuby::ThemeName::ALL, name
+      assert_includes TLRuby::TUI::Pickers::THEMES.keys, name
+      ground = TLRuby::ThemeName.ground(name)
+      assert_includes %i[dark light], ground
+      set = TLRuby::TUI::Theme.of(ground, :truecolor, :dark, palette: name)
+      assert set.palette?
+      refute_nil set.fetch(:screen_ground).bg
+      refute_nil set.fetch(:"tool_#{ground}").bg
+    end
+  end
 end

@@ -113,6 +113,85 @@ module TLRuby
       ALERT = [[0x26, 0x10, 0x04], [0xE8, 0xA8, 0x48]].freeze
       # Warm ruby-tinted surfaces for user messages and tool blocks, replacing
       # cold gray bands with harmonized [words, ground] pairs.
+      GROUND = {
+        dark: [0x14, 0x10, 0x12],
+        light: [0xFA, 0xF5, 0xF7]
+      }.freeze #: Hash[Symbol, Array[Integer]]
+      # Authentic named theme palettes overlaid onto the base :dark/:light set.
+      PALETTES = {
+        "dracula" => {
+          ground: [0x28, 0x2A, 0x36], tool: [0x31, 0x34, 0x42],
+          user: [0x38, 0x3B, 0x4D], user_active: [0x44, 0x47, 0x5A],
+          body: [0xF8, 0xF8, 0xF2], muted: [0x62, 0x72, 0xA4],
+          accent: [0xBD, 0x93, 0xF9], ruby: [0xFF, 0x79, 0xC6],
+          added: [0x50, 0xFA, 0x7B], removed: [0xFF, 0x55, 0x55],
+          warning: [0xFF, 0xB8, 0x6C], track: [0x44, 0x47, 0x5A]
+        },
+        "one-dark" => {
+          ground: [0x28, 0x2C, 0x34], tool: [0x2F, 0x34, 0x3E],
+          user: [0x34, 0x3B, 0x47], user_active: [0x3E, 0x44, 0x52],
+          body: [0xAB, 0xB2, 0xBF], muted: [0x5C, 0x63, 0x70],
+          accent: [0x61, 0xAF, 0xEF], ruby: [0xE0, 0x6C, 0x75],
+          added: [0x98, 0xC3, 0x79], removed: [0xE0, 0x6C, 0x75],
+          warning: [0xE5, 0xC0, 0x7B], track: [0x3E, 0x44, 0x52]
+        },
+        "one-light" => {
+          ground: [0xFA, 0xFA, 0xFA], tool: [0xF0, 0xF0, 0xF1],
+          user: [0xEA, 0xEA, 0xEB], user_active: [0xE2, 0xE2, 0xE4],
+          body: [0x38, 0x3A, 0x42], muted: [0xA0, 0xA1, 0xA7],
+          accent: [0x40, 0x78, 0xF2], ruby: [0xE4, 0x56, 0x49],
+          added: [0x50, 0xA1, 0x4F], removed: [0xE4, 0x56, 0x49],
+          warning: [0xC1, 0x84, 0x01], track: [0xDB, 0xDB, 0xDC]
+        },
+        "solarized" => {
+          ground: [0x00, 0x2B, 0x36], tool: [0x07, 0x36, 0x42],
+          user: [0x0C, 0x3F, 0x4C], user_active: [0x14, 0x49, 0x58],
+          body: [0x83, 0x94, 0x96], muted: [0x58, 0x6E, 0x75],
+          accent: [0x26, 0x8B, 0xD2], ruby: [0xD3, 0x36, 0x82],
+          added: [0x85, 0x99, 0x00], removed: [0xDC, 0x32, 0x2F],
+          warning: [0xB5, 0x89, 0x00], track: [0x07, 0x36, 0x42]
+        },
+        "solarized-light" => {
+          ground: [0xFD, 0xF6, 0xE3], tool: [0xEE, 0xE8, 0xD5],
+          user: [0xE7, 0xE0, 0xCA], user_active: [0xDF, 0xD7, 0xBE],
+          body: [0x65, 0x7B, 0x83], muted: [0x93, 0xA1, 0xA1],
+          accent: [0x26, 0x8B, 0xD2], ruby: [0xD3, 0x36, 0x82],
+          added: [0x85, 0x99, 0x00], removed: [0xDC, 0x32, 0x2F],
+          warning: [0xB5, 0x89, 0x00], track: [0xEE, 0xE8, 0xD5]
+        },
+        "tsdh-dark" => {
+          ground: [0x2D, 0x2D, 0x2D], tool: [0x38, 0x38, 0x38],
+          user: [0x3E, 0x3E, 0x40], user_active: [0x4A, 0x46, 0x3E],
+          body: [0xDC, 0xDC, 0xDC], muted: [0x8A, 0x8A, 0x8A],
+          accent: [0x5F, 0xAF, 0xFF], ruby: [0xD7, 0x5F, 0x87],
+          added: [0x5F, 0xD7, 0x5F], removed: [0xFF, 0x5F, 0x5F],
+          warning: [0xFF, 0xD7, 0x5F], track: [0x44, 0x44, 0x44]
+        },
+        "tsdh-light" => {
+          ground: [0xF5, 0xF5, 0xF5], tool: [0xEA, 0xEA, 0xEA],
+          user: [0xE2, 0xE6, 0xEA], user_active: [0xD8, 0xE2, 0xEC],
+          body: [0x20, 0x20, 0x20], muted: [0x6E, 0x6E, 0x6E],
+          accent: [0x00, 0x5F, 0xAF], ruby: [0xAF, 0x00, 0x5F],
+          added: [0x00, 0x7A, 0x3D], removed: [0xC0, 0x1C, 0x28],
+          warning: [0x87, 0x5F, 0x00], track: [0xD4, 0xD4, 0xD4]
+        },
+        "doom-one" => {
+          ground: [0x28, 0x2C, 0x34], tool: [0x21, 0x24, 0x2B],
+          user: [0x2D, 0x33, 0x40], user_active: [0x36, 0x3E, 0x4D],
+          body: [0xBB, 0xC2, 0xCF], muted: [0x5B, 0x62, 0x68],
+          accent: [0x51, 0xAF, 0xEF], ruby: [0xC6, 0x78, 0xDD],
+          added: [0x98, 0xBE, 0x65], removed: [0xFF, 0x6C, 0x6B],
+          warning: [0xEC, 0xBE, 0x7B], track: [0x3F, 0x44, 0x4A]
+        },
+        "doom-one-light" => {
+          ground: [0xFA, 0xFA, 0xFA], tool: [0xF0, 0xF0, 0xF0],
+          user: [0xE4, 0xE8, 0xEF], user_active: [0xD8, 0xDF, 0xEC],
+          body: [0x38, 0x3A, 0x42], muted: [0x9C, 0xA0, 0xA4],
+          accent: [0x40, 0x78, 0xF2], ruby: [0xA6, 0x26, 0xA4],
+          added: [0x50, 0xA1, 0x4F], removed: [0xE4, 0x56, 0x49],
+          warning: [0x98, 0x68, 0x01], track: [0xDF, 0xDF, 0xDF]
+        }
+      }.freeze
       SURFACES = {
         user_dark: [[0xF4, 0xE4, 0xE8], [0x3A, 0x16, 0x22]],
         user_light: [[0x2A, 0x1A, 0x1E], [0xF4, 0xE2, 0xE7]],
@@ -189,14 +268,48 @@ module TLRuby
         # +depth+ is :truecolor, :indexed for 256 colours or :basic for
         # sixteen. +terminal+ is the ground of the terminal, nil when it is not
         # known.
-        def initialize(ground, depth, terminal = nil)
+        def initialize(ground, depth, terminal = nil, palette: nil)
           @ground = ground
           @depth = depth
+          @palette = palette
           styles = base
           styles = styles.merge(lightened(styles)) if ground == :light
           styles = styles.merge(band(styles, terminal))
-          @roles = styles.merge(marks(styles), shell, toned, surfaces).freeze
+          merged = styles.merge(marks(styles), shell, toned, surfaces)
+          merged = merged.merge(palette_overrides) if @palette && PALETTES.key?(@palette)
+          @roles = merged.freeze
           @ramps = {} #: Hash[Symbol, Ratatui::Style]
+        end
+
+        def palette? = !@palette.nil?
+
+        def palette_overrides
+          p = PALETTES.fetch(@palette)
+          body_fg = p.fetch(:body)
+          {
+            screen_ground: painted(nil, p.fetch(:ground)),
+            :"tool_#{@ground}" => painted(body_fg, p.fetch(:tool)),
+            :"user_#{@ground}" => painted(body_fg, p.fetch(:user)),
+            :"user_active_#{@ground}" => painted(body_fg, p.fetch(:user_active)),
+            body: painted(body_fg),
+            muted: painted(p.fetch(:muted)),
+            dim: painted(p.fetch(:muted)),
+            thinking: painted(p.fetch(:muted)).add_modifier(:italic),
+            accent: painted(p.fetch(:accent)),
+            accent_strong: painted(p.fetch(:accent)).add_modifier(:bold),
+            ruby: painted(p.fetch(:ruby)),
+            ruby_strong: painted(p.fetch(:ruby)).add_modifier(:bold),
+            added: painted(p.fetch(:added)),
+            removed: painted(p.fetch(:removed)),
+            warning: painted(p.fetch(:warning)),
+            warning_strong: painted(p.fetch(:warning)).add_modifier(:bold),
+            track: painted(p.fetch(:track)),
+            heading: painted(p.fetch(:accent)).add_modifier(:bold),
+            bullet: painted(p.fetch(:ruby)),
+            inline: painted(p.fetch(:accent)),
+            code: painted(p.fetch(:added)),
+            error: painted(p.fetch(:removed))
+          }
         end
 
         def fetch(role) = @roles.fetch(role) { @ramps[role] ||= ramp(role) }
@@ -328,12 +441,13 @@ module TLRuby
           end
 
           bands = SURFACES.transform_values { |(front, back)| painted(front, back) }
+          screen_bg = @ground ? painted(nil, GROUND.fetch(@ground)) : Ratatui::Style.new
           pills = PILLS.fetch(@ground).to_h do |role, (front, back)|
             style = painted(front, back)
             style = style.add_modifier(:bold) if BOLD_PILLS.include?(role)
             [role, style]
           end
-          bands.merge(pills)
+          bands.merge(pills, screen_ground: screen_bg)
         end
 
         # Words of +front+ on +back+, each [red, green, blue] or nil for the
@@ -388,11 +502,13 @@ module TLRuby
           16 + (36 * cube.fetch(0)) + (6 * cube.fetch(1)) + cube.fetch(2)
         end
 
-        # The set for that ground, depth and terminal; the same one each time.
-        def of(ground, depth, terminal = nil) = @sets[[ground, depth, terminal]] ||= Set.new(ground, depth, terminal)
+        # The set for that ground, depth, terminal, and optional named palette.
+        def of(ground, depth, terminal = nil, palette: nil)
+          @sets[[ground, depth, terminal, palette]] ||= Set.new(ground, depth, terminal, palette: palette)
+        end
 
         # The set of the screen +motion+ draws.
-        def for(motion) = of(motion.background, motion.depth, motion.terminal)
+        def for(motion, palette: nil) = of(motion.background, motion.depth, motion.terminal, palette: palette)
 
         # The set whose styles are written by name from now on.
         def use(set)

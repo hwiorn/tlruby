@@ -73,8 +73,8 @@ module TLRuby
 
       def apply
         shown = @preview || @name
-        @motion.background = shown == "system" ? @motion.terminal : shown.to_sym
-        Theme.use(Theme.for(@motion))
+        @motion.background = shown == "system" ? @motion.terminal : ThemeName.ground(shown)
+        Theme.use(Theme.for(@motion, palette: (shown unless %w[system light dark].include?(shown))))
       end
     end
   end
