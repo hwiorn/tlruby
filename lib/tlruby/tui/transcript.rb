@@ -1176,6 +1176,8 @@ module TLRuby
 
       def newest?(entry) = @newest.equal?(entry)
 
+      def absorbing? = !@absorb_anims.empty?
+
       # What a folded skill says of the key that opens it, nil for nothing.
       # @dynamic expand_hint, expand_hint=
       attr_accessor :expand_hint

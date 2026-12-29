@@ -1517,12 +1517,15 @@ class UxPolishTest < Minitest::Test
 
     first_frame = transcript.shown(100, 30, at: 12.0).map { |r| r.runs.map(&:first).join }.join("\n")
     assert_includes first_frame, "└─ ⇣ ▸ 2 tools called"
+    assert transcript.absorbing?
 
     mid_frame = transcript.shown(100, 30, at: 12.15).map { |r| r.runs.map(&:first).join }.join("\n")
     assert_includes mid_frame, "└─ ◆ ▸ 2 tools called"
+    assert transcript.absorbing?
 
     settled_frame = transcript.shown(100, 30, at: 13.0).map { |r| r.runs.map(&:first).join }.join("\n")
     assert_includes settled_frame, "  └─ ▸ 2 tools called (read ×2)"
+    refute transcript.absorbing?
   end
 
   def test_children_cancel_all_cancels_every_running_subagent_on_shutdown

@@ -230,6 +230,7 @@ module TLRuby
       def crowded?: () -> bool
       def open_entry?: (Said | Tool entry) -> bool
       def newest?: (Said | Tool entry) -> bool
+      def absorbing?: () -> bool
       attr_accessor expand_hint: String?
       def toggle_expanded: () -> void
       def toggle_block: (Integer block_index) -> bool

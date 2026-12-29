@@ -182,6 +182,7 @@ module TLRuby
       # When tick has something to do without an event, or nil.
       def due(now)
         return now + REBUILD_PAUSE unless @view.settled?
+        return now + 0.05 if @transcript.absorbing?
 
         search = @search
         search && !search.done? ? now : @mouse.due
