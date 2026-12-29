@@ -874,10 +874,10 @@ class UxPolishTest < Minitest::Test
     # 2. Tool header shows running seconds (integer) and completed duration (precise).
     tool = transcript.tool("bash", { "command" => "sleep 2" }, began: 20.0)
     assert tool.moving?(21.5)
-    assert_includes tool.header(24.8).runs.map(&:first).join, "ran 4s"
+    assert_includes tool.header(24.8).runs.map(&:first).join, "run 4s"
 
     tool.finish(TLRuby::Tools::Result.text("ok"), false, ended: 22.3)
-    assert_includes tool.header(23.0).runs.map(&:first).join, "done 2.3s"
+    assert_includes tool.header(23.0).runs.map(&:first).join, "ran 2.3s"
   end
 
   def test_stale_todo_is_detected_flagged_in_panel_and_resurfaced_to_model
@@ -997,9 +997,9 @@ class UxPolishTest < Minitest::Test
 
     effects = TLRuby::TUI::Effects.new(TLRuby::TUI::Motion.new({ "COLORTERM" => "truecolor" }))
     done_marker = effects.marker(:done, at: nil, began: nil, ended: nil)
-    assert_equal [" ", "done"], done_marker.map(&:content)
-    assert_equal 5, effects.marker_width(:done)
-    assert_equal "◆ ran", effects.marker(:running, at: nil, began: nil, ended: nil).map(&:content).join
+    assert_equal [" ", "ran"], done_marker.map(&:content)
+    assert_equal 4, effects.marker_width(:done)
+    assert_equal "◆ run", effects.marker(:running, at: nil, began: nil, ended: nil).map(&:content).join
     refute_nil TLRuby::TUI::Theme.fetch(:word_done).bg
     refute_nil TLRuby::TUI::Theme.fetch(:word_running).bg
   end
@@ -1253,8 +1253,8 @@ class UxPolishTest < Minitest::Test
 
     transcript.shown(100, 30, at: 15.0)
     collapsed = transcript.shown(100, 30, at: 16.0).map { |r| r.runs.map(&:first).join }.join("\n")
-    assert_includes collapsed, "  └─ ▸ 4 tools called (read ×2, grep, bash)"
-    refute_includes collapsed, "echo done"
+    assert_includes collapsed, "  └─ ▸ 3 tools called (read ×2, grep)"
+    assert_includes collapsed, "echo done"
 
     # Ctrl+O (toggle_expanded) restores all individual tools immediately.
     transcript.toggle_expanded
@@ -1497,7 +1497,7 @@ class UxPolishTest < Minitest::Test
     effects = TLRuby::TUI::Effects.new(motion)
 
     spans = effects.marker(:running, at: 1.0, began: 0.5, ended: nil)
-    assert_equal " ran", spans[1..].map(&:content).join
+    assert_equal " run", spans[1..].map(&:content).join
     assert_equal "#6e1630", spans.last.style.bg.to_s.downcase
     assert_equal "#6e1630", spans.first.style.bg.to_s.downcase
     refute_equal spans.first.style.fg.to_s.downcase, spans.last.style.fg.to_s.downcase
@@ -1583,5 +1583,28 @@ class UxPolishTest < Minitest::Test
     assert_includes screen, "-old"
     assert_includes screen, "+new"
     refute_includes screen, "3 tools called"
+  end
+
+  def test_write_bash_and_ptc_stay_standalone_with_badges
+    motion = TLRuby::TUI::Motion.new({ "COLORTERM" => "truecolor" })
+    motion.background = :dark
+    TLRuby::TUI::Theme.use(TLRuby::TUI::Theme.of(:dark, :truecolor))
+    effects = TLRuby::TUI::Effects.new(motion)
+    transcript = TLRuby::TUI::Transcript.new(effects)
+
+    w = transcript.tool("write", { "path" => "new.rb" }, began: 1.0)
+    w.finish(TLRuby::Tools::Result.text("wrote"), false, ended: 1.1)
+    b = transcript.tool("bash", { "command" => "echo hi" }, began: 1.2)
+    b.finish(TLRuby::Tools::Result.text("hi"), false, ended: 1.3)
+    p = transcript.tool("ptc", { "code" => "1 + 1" }, began: 1.4)
+    p.finish(TLRuby::Tools::Result.text("2"), false, ended: 1.5)
+
+    screen = transcript.shown(100, 40, at: 3.0).map { |r| r.runs.map(&:first).join }.join("\n")
+    refute_includes screen, "tools called ("
+    assert_includes screen, "◆ write"
+    assert_includes screen, "new.rb"
+    assert_includes screen, "ran"
+    assert_includes screen, "$ echo hi"
+    assert_includes screen, "◆ ptc"
   end
 end

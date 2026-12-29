@@ -928,19 +928,29 @@ module TLRuby
             [span.content, roles.fetch(style, style)] #: Cells::run
           end
           elapsed = elapsed_run(at)
-          if @name == "edit"
-            path = @arguments["path"].to_s
+          if %w[edit write ptc].include?(@name)
+            label_text = case @name
+                         when "edit", "write" then @arguments["path"].to_s
+                         else title
+                         end
             chevron = collapsed? ? "▸ " : (@override == true ? "▾ " : "")
             badge_role = @state == :failed ? :word_failed : :word_running
             badge_runs = if @state == :running
                            marker
                          elsif @state == :failed
-                           [["◆", :mark_failed], [" ", badge_role], ["edit", badge_role]] #: Array[Cells::run]
+                           [["◆", :mark_failed], [" ", badge_role], [@name, badge_role]] #: Array[Cells::run]
                          else
-                           [["◆", :ruby_strong], [" ", badge_role], ["edit", badge_role]] #: Array[Cells::run]
+                           [["◆", :ruby_strong], [" ", badge_role], [@name, badge_role]] #: Array[Cells::run]
                          end
-            label = "#{chevron}#{path}"
+            label = "#{chevron}#{label_text}"
             runs = [[label, @state == :failed ? :error : :text], ["  ", :text], *counted, *badge_runs, *elapsed] #: Array[Cells::run]
+            return Scrollback::Line.new(runs: runs, kind: :title)
+          end
+          if @name == "bash"
+            chevron = collapsed? ? "▸ " : (@override == true ? "▾ " : "")
+            indent = @depth.positive? ? "#{"  " * (@depth - 1)}└─ " : ""
+            label = "#{indent}#{chevron}#{title}"
+            runs = [[label, @state == :failed ? :error : :text], ["  ", :text], *counted, *marker, *elapsed] #: Array[Cells::run]
             return Scrollback::Line.new(runs: runs, kind: :title)
           end
           title_role = case @state
@@ -994,7 +1004,7 @@ module TLRuby
         def collapsed?
           return false if @override == true || @whole || @page.expanded? || @state == :running
           return true if @override == false
-          return false if @name == "edit"
+          return false if %w[edit write].include?(@name)
 
           @page.crowded? && !@page.newest?(self)
         end
@@ -1166,7 +1176,7 @@ module TLRuby
       CROWDED_FOLDABLES = 4
       # Tool names that stay standalone (with dedicated badge & patch rendering)
       # rather than collapsing into the generic "N tools called" summary row.
-      STANDALONE_TOOLS = %w[edit].freeze
+      STANDALONE_TOOLS = %w[edit write bash ptc].freeze
 
       TOOL_RUN_COLLAPSE = 2
       SKILL_RUN_COLLAPSE = 2

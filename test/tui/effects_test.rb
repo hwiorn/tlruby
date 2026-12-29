@@ -149,9 +149,9 @@ class EffectsTest < Minitest::Test
     assert_includes %w[◆ ✦], spans.first.content
     assert_equal 1, Ratatui::Span.raw(spans.first.content).width
     refute_includes shown(spans), "▀"
-    assert_equal " ran", shown(spans).delete_prefix(spans.first.content)
-    assert_equal 1, words(spans, "ran").map { |glyph| glyph.drop(1) }.uniq.size, "light passes over the word"
-    assert_equal 1 + 1 + "ran".size, effects.marker_width(:running)
+    assert_equal " run", shown(spans).delete_prefix(spans.first.content)
+    assert_equal 1, words(spans, "run").map { |glyph| glyph.drop(1) }.uniq.size, "light passes over the word"
+    assert_equal 1 + 1 + "run".size, effects.marker_width(:running)
     %w[◆ ✦].each { |stone| assert_equal 1, Ratatui::Span.raw(stone).width, stone }
   end
 
@@ -192,7 +192,7 @@ class EffectsTest < Minitest::Test
     assert_match(/\A#[0-9a-f]{6}\z/i, fail_bg)
     fr, fg_c, fb = fail_bg[1..].scan(/../).map { |pair| pair.to_i(16) }
     assert fr > fg_c && fg_c > fb, "failed bg not amber"
-    assert_equal [" done", "◆ err"], [shown(done), shown(failed)]
+    assert_equal [" ran", "◆ err"], [shown(done), shown(failed)]
   end
 
   def test_the_small_gem_is_still_without_24_bit_colour_or_motion
@@ -200,7 +200,7 @@ class EffectsTest < Minitest::Test
       seen = (0...24).map { |number| glyphs(subject.marker(:running, at: number / 10.0, began: 0.0, ended: nil)) }
 
       assert_equal 1, seen.uniq.size, "the gem of a tool moves"
-      assert_equal "◆ ran", seen.first.map(&:first).join
+      assert_equal "◆ run", seen.first.map(&:first).join
       refute subject.marker_moves?(:running, at: 1.0, began: 0.0, ended: nil)
     end
   end
