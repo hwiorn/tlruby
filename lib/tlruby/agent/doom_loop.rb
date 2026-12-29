@@ -82,7 +82,17 @@ module TLRuby
         !find_repeat(window, repeat_count).nil? || !find_line_loop(window).nil?
       end
 
+      TABLE_PREFIXES = ["|", "│", "┌", "├", "└", "┬", "┼", "┴", "┤", "┐", "┘",
+                        "╔", "║", "╠", "╚", "─", "━"].freeze
       STRUCTURAL_LINE = /\A(?:end|else|rescue|ensure|return|break|next|pass|true|false|nil|none|ok|done|[^[:alnum:]]+)\z/i
+
+      def self.table_line?(line)
+        line.start_with?(*TABLE_PREFIXES)
+      end
+
+      def self.without_table_lines(window)
+        window.each_line.reject { |raw| table_line?(raw.strip) }.join
+      end
 
       # Detects interleaved short-line hesitation loops (e.g. alternating
       # "호출합니다.", "바로.", "지금.", "Calling.") that never form a single
@@ -101,7 +111,7 @@ module TLRuby
           next if in_fence
           next if line.length < 2 || line.length > LINE_LOOP_MAX_LINE_LENGTH
           next if line.length < 4 && !line.match?(/\p{Hangul}/)
-          next if line.start_with?("|", "─", "━", "📦 [ACP]", "📊 [ACP]", "💡 [ACP]")
+          next if table_line?(line) || line.start_with?("📦 [ACP]", "📊 [ACP]", "💡 [ACP]")
           next if line.match?(STRUCTURAL_LINE)
 
           counts[line] += 1
@@ -123,19 +133,20 @@ module TLRuby
       end
 
       def self.find_repeat(window, repeat_count)
-        max_len = [MAX_UNIT, window.length / repeat_count].min
+        filtered = without_table_lines(window)
+        max_len = [MAX_UNIT, filtered.length / repeat_count].min
         return nil if max_len < MIN_UNIT
 
-        tail_len = window.length
+        tail_len = filtered.length
         (MIN_UNIT..max_len).each do |unit_len|
           start = tail_len - unit_len
-          unit = window[start, unit_len].to_s
+          unit = filtered[start, unit_len].to_s
           next if unit.strip.length < 10
 
           matched = true
           (1...repeat_count).each do |k|
             prev_start = tail_len - ((k + 1) * unit_len)
-            if window[prev_start, unit_len] != unit
+            if filtered[prev_start, unit_len] != unit
               matched = false
               break
             end

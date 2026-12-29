@@ -147,4 +147,13 @@ class DoomLoopTest < Minitest::Test
     assert_nil detector.feed_text(rbs)
     refute TLRuby::Agent::DoomLoop.repeated?(rbs)
   end
+
+  def test_does_not_trip_on_repeated_table_rows
+    md_table = (["| key | value |", "| --- | --- |"] + ["| same | value |"] * 20).join("\n")
+    box_table = (["┌──────┬───────┐"] + ["│ same │ value │"] * 20 + ["└──────┴───────┘"]).join("\n")
+    assert_nil TLRuby::Agent::DoomLoop.new.feed_text(md_table)
+    assert_nil TLRuby::Agent::DoomLoop.new.feed_text(box_table)
+    refute TLRuby::Agent::DoomLoop.repeated?(md_table)
+    refute TLRuby::Agent::DoomLoop.repeated?(box_table)
+  end
 end
