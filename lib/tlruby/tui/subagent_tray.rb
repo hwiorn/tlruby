@@ -489,7 +489,7 @@ module TLRuby
       def expanded_rows(list, width, effects_enabled)
         ruby = ChildRuby.new(effects_enabled: effects_enabled)
         selectable = selectable_items(list)
-        title = " ◆ Subagents (#{list.size}) "
+        title = " ◆ Subagents · #{list.size} #{list.size == 1 ? "gem" : "gems"} "
         hint = if viewing?
                  " ↑/↓ switch · d close · c clear done · esc main "
                else

@@ -290,7 +290,7 @@ class UxPolishTest < Minitest::Test
     assert tray.focused?
     expanded = tray.rows(100, effects_enabled: false)
     assert_equal 2, expanded.size
-    assert_includes expanded.first.spans.map(&:content).join, "Subagents (1)"
+    assert_includes expanded.first.spans.map(&:content).join, "Subagents · 1 gem"
     assert_includes expanded[1].spans.map(&:content).join, "deepseek/deepseek-v3.2"
 
     # Pressing Enter opens the subagent session INLINE (NO overlay popup!) and returns focus to prompt.
@@ -871,7 +871,7 @@ class UxPolishTest < Minitest::Test
     # 2. Tool header shows running seconds (integer) and completed duration (precise).
     tool = transcript.tool("bash", { "command" => "sleep 2" }, began: 20.0)
     assert tool.moving?(21.5)
-    assert_includes tool.header(24.8).runs.map(&:first).join, "running 4s"
+    assert_includes tool.header(24.8).runs.map(&:first).join, "gem 4s"
 
     tool.finish(TLRuby::Tools::Result.text("ok"), false, ended: 22.3)
     assert_includes tool.header(23.0).runs.map(&:first).join, "done 2.3s"
@@ -996,7 +996,7 @@ class UxPolishTest < Minitest::Test
     done_marker = effects.marker(:done, at: nil, began: nil, ended: nil)
     assert_equal ["done"], done_marker.map(&:content)
     assert_equal 4, effects.marker_width(:done)
-    assert_equal "◆running", effects.marker(:running, at: nil, began: nil, ended: nil).map(&:content).join
+    assert_equal "◆gem", effects.marker(:running, at: nil, began: nil, ended: nil).map(&:content).join
     refute_nil TLRuby::TUI::Theme.fetch(:word_done).bg
     refute_nil TLRuby::TUI::Theme.fetch(:word_running).bg
   end

@@ -48,7 +48,7 @@ module TLRuby
         standing = if list.paused then " · paused"
                    elsif stale then " · stale"
                    end
-        [[TITLE, :ruby_strong], ["  #{list.open.size} left · #{list.done}/#{list.total} cut#{standing}", :dim]]
+        [[TITLE, :ruby_strong], ["  #{list.open.size} left · #{list.done}/#{list.total} gems#{standing}", :dim]]
       end
 
       # +slots+ rows of items that include the current one and say how many are
