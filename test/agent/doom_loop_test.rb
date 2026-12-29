@@ -111,4 +111,13 @@ class DoomLoopTest < Minitest::Test
     kept_ids = TLRuby::Session::Entry.context_entries(branch).map { |e| e["id"] }
     assert_equal %w[c1 u1 a_tool a_ok], kept_ids
   end
+
+  def test_detects_pair_alternating_loop_with_high_unique_ratio
+    lines = (1..26).map { |i| "Unique filler sentence #{i}." }
+    lines += ["바로 확인합니다."] * 9 + ["즉시 실행합니다."] * 8
+    detector = TLRuby::Agent::DoomLoop.new
+    verdict = detector.feed_text(lines.join("\n\n"))
+    assert verdict, "expected DoomLoop to trip on pair-alternating hesitation loop"
+    assert_equal :repetition, verdict.kind
+  end
 end

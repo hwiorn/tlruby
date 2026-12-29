@@ -14,7 +14,8 @@ module TLRuby
       MAX_THINKING_CHARS = 24_000
       LINE_LOOP_MIN_LINES = 18
       LINE_LOOP_MIN_REPEATS = 6
-      LINE_LOOP_MAX_UNIQUE_RATIO = 0.65
+      LINE_LOOP_MAX_UNIQUE_RATIO = 0.72
+      LINE_LOOP_MIN_TOP_TWO = 12
       LINE_LOOP_MAX_LINE_LENGTH = 80
 
       Verdict = Data.define(:kind, :reason)
@@ -97,11 +98,15 @@ module TLRuby
         end
         return nil if total < LINE_LOOP_MIN_LINES
 
-        top_line, top_count = counts.max_by { |_, n| n }
+        top_two = counts.values.max(2)
+        top_count = top_two.first || 0
+        top_line = counts.key(top_count)
         return nil if top_count < LINE_LOOP_MIN_REPEATS
 
         unique_ratio = counts.size.to_f / total
-        return nil unless unique_ratio <= LINE_LOOP_MAX_UNIQUE_RATIO || (top_count.to_f / total) >= 0.20
+        return nil unless unique_ratio <= LINE_LOOP_MAX_UNIQUE_RATIO ||
+                          (top_count.to_f / total) >= 0.20 ||
+                          top_two.sum >= LINE_LOOP_MIN_TOP_TWO
 
         [top_line, top_count, total]
       end
