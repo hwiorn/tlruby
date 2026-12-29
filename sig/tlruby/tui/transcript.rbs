@@ -198,6 +198,7 @@ module TLRuby
       SKILL_RUN_COLLAPSE: Integer
       ABSORB_HOLD: Float
       ABSORB_SECONDS: Float
+      EXPAND_SECONDS: Float
 
       @whole: bool
       @expanded: bool
@@ -207,6 +208,7 @@ module TLRuby
       @open: Array[Said | Tool]
       @moving: Array[Tool]
       @absorb_anims: Hash[Integer, [Float, String, Array[[Integer, Array[Scrollback::Line]]], Integer]]
+      @expand_anims: Hash[Integer, [Float, Array[Scrollback::Line], Array[Scrollback::Line]]]
       @shown: Array[Scrollback::Shown]
       @height: Integer
       @at: Float?

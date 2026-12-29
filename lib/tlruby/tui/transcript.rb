@@ -1222,6 +1222,7 @@ module TLRuby
       SKILL_RUN_COLLAPSE = 2
       ABSORB_HOLD = 0.14
       ABSORB_SECONDS = 0.44
+      EXPAND_SECONDS = 0.34
 
       # The rows of the conversation, for what moves over it, selects and
       # searches in it.
@@ -1247,7 +1248,7 @@ module TLRuby
 
       def newest?(entry) = @newest.equal?(entry)
 
-      def absorbing? = !@absorb_anims.empty?
+      def absorbing? = !@absorb_anims.empty? || !@expand_anims.empty?
 
       # What a folded skill says of the key that opens it, nil for nothing.
       # @dynamic expand_hint, expand_hint=
@@ -1270,6 +1271,7 @@ module TLRuby
         # The tool calls whose mark may move.
         @moving = [] #: Array[Tool]
         @absorb_anims = {} #: Hash[Integer, [Float, String, Array[[Integer, Array[Scrollback::Line]]], Integer]]
+        @expand_anims = {} #: Hash[Integer, [Float, Array[Scrollback::Line], Array[Scrollback::Line]]]
         @shown = [] #: Array[Scrollback::Shown]
         @height = 24
         @at = nil #: Float?
@@ -1347,6 +1349,8 @@ module TLRuby
         @view.clear
         @open.clear
         @moving.clear
+        @absorb_anims.clear
+        @expand_anims.clear
         @foldable.clear
         @shown = []
         @kinds.clear
@@ -1380,9 +1384,27 @@ module TLRuby
         @expanded = !@expanded
         @tool_group_signature = nil
         @skill_group_signature = nil
+        @absorb_anims.clear
+        @expand_anims.clear
         @foldable.each { |entry| entry.clear_override if entry.respond_to?(:clear_override) }
         foldable = @foldable.to_h { |entry| [entry.block, entry] }
-        @view.replace(foldable) { |block| foldable.fetch(block).lines }
+        if @expanded && @effects.moves? && (now_at = @at)
+          starts = {} #: Hash[Integer, Array[Scrollback::Line]]
+          foldable.each do |blk, entry|
+            full = entry.lines
+            if full.size > 3
+              head = full.first(2)
+              body = full.drop(2)
+              @expand_anims[blk] = [now_at, head, body]
+              starts[blk] = [*head, *body.first(1)]
+            else
+              starts[blk] = full
+            end
+          end
+          @view.replace(starts) { |block| starts.fetch(block) }
+        else
+          @view.replace(foldable) { |block| foldable.fetch(block).lines }
+        end
         unless @whole || @expanded
           sync_tool_groups
           sync_skill_groups
@@ -1396,8 +1418,21 @@ module TLRuby
         return false unless entry && entry.respond_to?(:toggle_fold)
         return false if entry.respond_to?(:foldable?) && !entry.foldable?
 
+        @absorb_anims.delete(block_index)
+        @expand_anims.delete(block_index)
         entry.toggle_fold
-        @view.replace({ block_index => entry }) { entry.lines }
+        full = entry.lines
+        opening = (entry.is_a?(Tool) && entry.override == true) ||
+                  (entry.is_a?(Called) && entry.opened?) ||
+                  (entry.is_a?(Said) && !entry.folded?)
+        if opening && @effects.moves? && (now_at = @at) && full.size > 3
+          head = full.first(2)
+          body = full.drop(2)
+          @expand_anims[block_index] = [now_at, head, body]
+          @view.replace({ block_index => [*head, *body.first(1)] }) { [*head, *body.first(1)] }
+        else
+          @view.replace({ block_index => entry }) { full }
+        end
         unless @whole || @expanded
           sync_tool_groups
           sync_skill_groups
@@ -1806,9 +1841,32 @@ module TLRuby
           @shown[index] = @shown.fetch(index).with(runs: Cells.layout(tool.header(at), width).fetch(0))
         end
         @moving.reject! { |tool| tool.still?(at) }
-        return if @absorb_anims.empty?
+        return if @absorb_anims.empty? && @expand_anims.empty?
 
         updates = {} #: Hash[Integer, Array[Scrollback::Line]]
+        @expand_anims.delete_if do |block, (started_at, head, body)|
+          elapsed = at - started_at
+          if elapsed >= EXPAND_SECONDS
+            updates[block] = [*head, *body]
+            true
+          else
+            raw_t = (elapsed / EXPAND_SECONDS).clamp(0.0, 1.0)
+            eased = raw_t * raw_t * (3.0 - (2.0 * raw_t))
+            keep = (eased * body.size).ceil.clamp(1, body.size)
+            shown_body = body.first(keep).map.with_index do |ln, idx|
+              next ln if ln.kind == :blank
+
+              if idx == keep - 1 && keep < body.size
+                text = ln.runs.map(&:first).join.strip
+                Scrollback::Line.new(runs: [["  ╰─ ", :dim], [text, :dim]], kind: :text)
+              else
+                ln
+              end
+            end
+            updates[block] = [*head, *shown_body]
+            false
+          end
+        end
         @absorb_anims.delete_if do |block, (started_at, summary, hidden, total_lines)|
           elapsed = at - started_at
           if elapsed >= ABSORB_HOLD + ABSORB_SECONDS

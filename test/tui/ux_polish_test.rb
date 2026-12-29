@@ -1534,6 +1534,30 @@ class UxPolishTest < Minitest::Test
     refute transcript.absorbing?
   end
 
+  def test_expanding_folded_tool_uses_ease_in_out_animation
+    motion = TLRuby::TUI::Motion.new({ "COLORTERM" => "truecolor" })
+    motion.background = :dark
+    TLRuby::TUI::Theme.use(TLRuby::TUI::Theme.of(:dark, :truecolor))
+    effects = TLRuby::TUI::Effects.new(motion)
+    transcript = TLRuby::TUI::Transcript.new(effects)
+
+    long_output = (1..12).map { |n| "output line #{n}" }.join("\n")
+    tool = transcript.tool("read", { "path" => "big.rb" }, began: 1.0)
+    tool.finish(TLRuby::Tools::Result.text(long_output), false, ended: 1.2)
+    transcript.shown(100, 40, at: 2.0)
+
+    # Expand with ease-in-out animation.
+    transcript.toggle_block(tool.block)
+    assert transcript.absorbing?
+
+    start_rows = transcript.shown(100, 40, at: 2.02).size
+    mid_rows = transcript.shown(100, 40, at: 2.18).size
+    final_rows = transcript.shown(100, 40, at: 2.50).size
+    assert_operator mid_rows, :>, start_rows
+    assert_operator final_rows, :>, mid_rows
+    refute transcript.absorbing?
+  end
+
   def test_children_cancel_all_cancels_every_running_subagent_on_shutdown
     require "tlruby/agent/budget"
     require "tlruby/agent/children"
