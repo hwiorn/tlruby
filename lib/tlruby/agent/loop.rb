@@ -684,7 +684,8 @@ module TLRuby
               end
             end
             if doom.tripped?
-              reply = failed(reply, "Doom-loop detected: #{doom.verdict.reason}")
+              reply.stop_reason = "aborted"
+              reply.error_message = "Interrupted: doom-loop detected (#{doom.verdict.reason})"
             end
             account(request, reply)
           # A guarding hook on what is sent failed, so nothing is sent.

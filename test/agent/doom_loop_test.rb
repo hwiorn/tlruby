@@ -69,4 +69,20 @@ class DoomLoopTest < Minitest::Test
     assert verdict
     assert_equal :repetition, verdict.kind
   end
+
+  def test_terminal_progress_notify_event_uses_protocol
+    require "tlruby/tui/terminal_progress"
+    ghostty = TLRuby::TUI::TerminalProgress.new({ "TERM" => "xterm-256color", "TERM_PROGRAM" => "ghostty" })
+    msg = ghostty.notify_event("Interrupted: doom-loop detected", folder: "/tmp/proj", session: "s1")
+    assert_includes msg, "\e]777;notify;"
+    assert_includes msg, "Interrupted: doom-loop detected"
+
+    iterm = TLRuby::TUI::TerminalProgress.new({ "TERM" => "xterm-256color", "TERM_PROGRAM" => "iTerm.app" })
+    msg2 = iterm.notify_event("Interrupted: doom-loop detected", folder: "/tmp/proj", session: "s1")
+    assert_includes msg2, "\e]9;"
+    assert_includes msg2, "Interrupted: doom-loop detected"
+
+    plain = TLRuby::TUI::TerminalProgress.new({ "TERM" => "xterm-256color" })
+    assert_equal "\a", plain.notify_event("Interrupted: doom-loop detected", folder: "/tmp/proj", session: "s1")
+  end
 end

@@ -111,6 +111,15 @@ module TLRuby
         Fiber.blocking { screen.write(bytes) } unless bytes.empty?
       end
 
+      def notify_terminal(message)
+        screen = @screen
+        return unless screen&.open?
+
+        session_label = @session&.name || @session&.id&.slice(0, 8)
+        bytes = @progress.notify_event(message, folder: @cwd, session: session_label)
+        Fiber.blocking { screen.write(bytes) } unless bytes.empty?
+      end
+
       # When the terminal must be told again before it forgets.
       def progress_due = (@progress.due if @screen&.open?)
     end

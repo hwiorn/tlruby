@@ -1692,6 +1692,11 @@ module TLRuby
       def outcome(message)
         @outcome = OUTCOMES[message.stop_reason]
         case message.stop_reason
+        when "aborted"
+          if message.error_message&.include?("doom-loop")
+            notice(message.error_message, :error)
+            notify_terminal(message.error_message)
+          end
         when "error" then notice("Error: #{message.error_message || "the request failed"}", :error)
         when "length" then notice(Agent::Controller::TRUNCATED, :error)
         end

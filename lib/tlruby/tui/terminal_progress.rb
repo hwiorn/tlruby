@@ -77,6 +77,22 @@ module TLRuby
         end
       end
 
+      # Sends an immediate terminal notification (OSC 777 / OSC 9 / bell) for
+      # high-priority events such as a doom-loop interrupt, regardless of phase.
+      def notify_event(message, folder:, session: nil)
+        return "" unless @notify && message && !message.empty?
+
+        title = named(session, folder)
+        body = plain(message)
+        if @osc777
+          "\a\e]777;notify;#{plain(title)};#{body}\a"
+        elsif @osc9
+          "\a\e]9;#{plain(title)}: #{body}\a"
+        else
+          "\a"
+        end
+      end
+
       # What to write for +phase+ of the activity at +at+: :working, :waiting,
       # :done, :failed or nil. The title names +session+ and the folder of +folder+.
       def show(phase, folder:, at:, session: nil)
