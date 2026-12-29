@@ -85,4 +85,30 @@ class DoomLoopTest < Minitest::Test
     plain = TLRuby::TUI::TerminalProgress.new({ "TERM" => "xterm-256color" })
     assert_equal "\a", plain.notify_event("Interrupted: doom-loop detected", folder: "/tmp/proj", session: "s1")
   end
+
+  def test_compaction_context_entries_excludes_doom_loop_turns_without_tool_calls
+    require "tlruby/session/entry"
+    loop_text = (["호출합니다.", "바로.", "지금.", "Emitting."] * 6).join("\n\n")
+    branch = [
+      { "type" => "message", "id" => "u1", "message" => { "role" => "user", "content" => "start" } },
+      { "type" => "message", "id" => "a_loop",
+        "message" => { "role" => "assistant", "stopReason" => "stop",
+                       "content" => [{ "type" => "text", "text" => loop_text }] } },
+      { "type" => "message", "id" => "a_abort",
+        "message" => { "role" => "assistant", "stopReason" => "aborted",
+                       "errorMessage" => "Interrupted: doom-loop detected (repeat)",
+                       "content" => [{ "type" => "text", "text" => "partial" }] } },
+      { "type" => "message", "id" => "a_tool",
+        "message" => { "role" => "assistant", "stopReason" => "toolUse",
+                       "content" => [{ "type" => "text", "text" => loop_text },
+                                     { "type" => "toolCall", "id" => "t1", "name" => "bash", "arguments" => {} }] } },
+      { "type" => "message", "id" => "a_ok",
+        "message" => { "role" => "assistant", "stopReason" => "stop",
+                       "content" => [{ "type" => "text", "text" => "All done cleanly." }] } },
+      { "type" => "compaction", "id" => "c1", "summary" => "sum", "firstKeptEntryId" => "u1" }
+    ]
+
+    kept_ids = TLRuby::Session::Entry.context_entries(branch).map { |e| e["id"] }
+    assert_equal %w[c1 u1 a_tool a_ok], kept_ids
+  end
 end

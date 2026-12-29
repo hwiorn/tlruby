@@ -122,7 +122,8 @@ module TLRuby
       end
 
       # With a compaction on the branch: its summary, the entries it kept and
-      # what came after it.
+      # what came after it. Doom-loop assistant turns without tool calls are
+      # excluded from the kept tail so they cannot poison the resumed context.
       def self.context_entries(branch)
         at = branch.rindex { |entry| entry["type"] == "compaction" }
         return branch unless at
@@ -130,7 +131,29 @@ module TLRuby
         compaction = branch.fetch(at)
         first_kept = compaction["firstKeptEntryId"]
         kept = first_kept ? branch.take(at).drop_while { |entry| entry["id"] != first_kept } : [] #: Array[record]
-        [compaction, *kept.reject { |entry| system?(entry) || entry["type"] == "compaction" }, *branch.drop(at + 1)]
+        [compaction, *kept.reject { |entry| system?(entry) || entry["type"] == "compaction" || doom_loop?(entry) },
+         *branch.drop(at + 1)]
+      end
+
+      # True when an assistant turn without tool calls was aborted for a
+      # doom-loop or contains repeated hesitation/monologue text.
+      def self.doom_loop?(entry)
+        return false unless entry["type"] == "message"
+
+        said = entry["message"]
+        return false unless said.is_a?(Hash) && said["role"] == "assistant"
+
+        parts = said["content"]
+        return false if parts.is_a?(Array) && parts.any? { |p| p.is_a?(Hash) && p["type"] == "toolCall" }
+        return true if said["stopReason"] == "aborted" && said["errorMessage"].to_s.include?("doom-loop")
+        return false unless parts.is_a?(Array)
+
+        require_relative "../agent/doom_loop"
+        text = parts.filter_map { |p| p["text"] if p.is_a?(Hash) && p["type"] == "text" }.join("\n")
+        return true if !text.empty? && Agent::DoomLoop.repeated?(text)
+
+        thinking = parts.filter_map { |p| p["thinking"] if p.is_a?(Hash) && p["type"] == "thinking" }.join("\n")
+        !thinking.empty? && Agent::DoomLoop.repeated?(thinking)
       end
 
       def self.system?(entry)

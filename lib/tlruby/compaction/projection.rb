@@ -53,7 +53,10 @@ module TLRuby
 
         first = branch.fetch(newest)["firstKeptEntryId"]
         kept = (0...newest).drop_while { |at| branch.fetch(at)["id"] != first }
-        kept = kept.reject { |at| branch.fetch(at).dig("message", "role") == "system" }
+        kept = kept.reject do |at|
+          entry = branch.fetch(at)
+          entry.dig("message", "role") == "system" || Session::Entry.doom_loop?(entry)
+        end
         [newest, *kept, *((newest + 1)...branch.size)]
       end
 
