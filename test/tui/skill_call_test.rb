@@ -59,8 +59,8 @@ class SkillCallTest < Minitest::Test
     message = sent
     say(message)
 
-    assert_includes screen, " [skill] review (ctrl+o to expand)", shown
-    assert(screen.any? { |line| line.start_with?("▌only the last commit") }, shown)
+    assert(screen.any? { |line| line.start_with?(" ▸ [skill] review only the last commit (ctrl+o to expand)") }, shown)
+    refute(screen.any? { |line| line.start_with?("▌only the last commit") }, shown)
     refute_includes shown, "Read the <diff> first."
     refute_includes shown, "<skill"
     refute_includes shown, "References are relative to"
@@ -71,7 +71,7 @@ class SkillCallTest < Minitest::Test
     say(sent("/skill:review"))
 
     # The line carries the button that copies the message.
-    assert(screen.any? { |line| line.start_with?(" [skill] review (ctrl+o to expand)  ") }, shown)
+    assert(screen.any? { |line| line.start_with?(" ▸ [skill] review (ctrl+o to expand)  ") }, shown)
     refute(screen.any? { |line| line.start_with?("▌") }, shown)
   end
 
@@ -79,17 +79,27 @@ class SkillCallTest < Minitest::Test
     say(sent)
     expand
 
-    assert_includes screen, " [skill]", shown
-    assert_includes screen, "   review", shown
+    assert(screen.any? { |line| line.start_with?(" ▾ [skill] review only the last commit") }, shown)
     assert_includes shown, "References are relative to"
     assert_includes shown, "Read the <diff> first."
     assert_includes shown, "Then say what is wrong."
     refute_includes shown, "to expand"
-    assert(screen.any? { |line| line.start_with?("▌only the last commit") }, shown)
     expand
 
-    assert_includes screen, " [skill] review (ctrl+o to expand)", shown
+    assert(screen.any? { |line| line.start_with?(" ▸ [skill] review only the last commit (ctrl+o to expand)") }, shown)
     refute_includes shown, "Read the <diff> first."
+  end
+
+  def test_consecutive_called_skills_collapse_into_one_summary_line
+    say(sent("/skill:review first"))
+    say(sent("/skill:review second"))
+
+    assert_includes shown, "▸ 2 skills loaded (review ×2)"
+    expand
+    assert_includes shown, "▾ [skill] review first"
+    assert_includes shown, "▾ [skill] review second"
+    expand
+    assert_includes shown, "▸ 2 skills loaded (review ×2)"
   end
 
   def test_text_that_only_contains_such_a_tag_stays_as_it_is
@@ -193,8 +203,8 @@ class SkillCallEndToEndTest < Minitest::Test
       ask(screen, "/skill:review only the last commit")
       screen.wait_for("looked")
 
-      assert_includes screen.text, "[skill] review (ctrl+o to expand)"
-      assert_includes screen.text, "▌only the last commit"
+      assert_includes screen.text, "▸ [skill] review only the last commit (ctrl+o to expand)"
+      refute_includes screen.text, "▌only the last commit"
       refute_includes screen.text, "Then say what is wrong."
       asked = server.requests.last.json.fetch("messages").last.fetch("content")
       assert_block(asked.is_a?(String) ? asked : asked.first.fetch("text"), path)
@@ -218,8 +228,8 @@ class SkillCallEndToEndTest < Minitest::Test
     with_screen(args: ["--continue"], home: home, project: project, rows: 40) do |screen, *|
       screen.wait_for("looked", "the session was not opened again")
 
-      assert_includes screen.text, "[skill] review (ctrl+o to expand)"
-      assert_includes screen.text, "▌only the last commit"
+      assert_includes screen.text, "▸ [skill] review only the last commit (ctrl+o to expand)"
+      refute_includes screen.text, "▌only the last commit"
       refute_includes screen.text, "Then say what is wrong."
       typed = "/review only the last commit"
       screen.type("\e[A")

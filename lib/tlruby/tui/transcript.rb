@@ -728,20 +728,45 @@ module TLRuby
       # A skill that was called: one line, or all of its text while tool output
       # is shown in full.
       class Called < Said
+        attr_reader :call, :override
+
         def initialize(call, page, block)
           super(:user, page, block)
           @call = call
+          @override = nil #: bool?
         end
 
+        def name = @call.name
+        def rest = @call.rest
+        def foldable? = true
+
+        def toggle_fold
+          @override = !opened?
+        end
+
+        def clear_override
+          @override = nil
+        end
+
+        def opened? = @override.nil? ? @page.expanded? : @override
+
         def lines
-          [Scrollback::Line.new(kind: :blank), *(@page.expanded? ? opened : [folded])]
+          [Scrollback::Line.new(kind: :blank), *(opened? ? opened : [folded])]
         end
 
         private
 
+        def label_runs(chevron)
+          runs = [[chevron, :dim], ["[skill] ", :accent_strong], [TUI.clean(@call.name), :text]] #: Array[Cells::run]
+          if @call.rest && !@call.rest.empty?
+            runs << [" #{TUI.clean(@call.rest)}", :user]
+          end
+          runs
+        end
+
         def folded
           hint = @page.expand_hint
-          runs = [["[skill] ", :accent_strong], [TUI.clean(@call.name), :text]] #: Array[Cells::run]
+          runs = label_runs("▸ ")
           runs << [" (#{hint})", :dim] if hint
           Scrollback::Line.new(runs: runs, kind: :output)
         end
@@ -752,8 +777,7 @@ module TLRuby
           said = source.first(Tool::WHOLE_LINES).flat_map { |line| read(TUI.clean(line), markdown) }
           hidden = source.size - Tool::WHOLE_LINES
           said << Scrollback::Line.new(runs: [["  ... (#{hidden} more lines)", :dim]], kind: :output) if hidden.positive?
-          [Scrollback::Line.new(runs: [["[skill]", :accent_strong]], kind: :output),
-           Scrollback::Line.new(runs: [["  ", :text], [TUI.clean(@call.name), :tool]], kind: :output), *said]
+          [Scrollback::Line.new(runs: label_runs("▾ "), kind: :output), *said]
         end
 
         # One line of the skill's text, a very long one in pieces.
@@ -1067,6 +1091,7 @@ module TLRuby
       CROWDED_BLOCKS = 8
       CROWDED_FOLDABLES = 4
       TOOL_RUN_COLLAPSE = 3
+      SKILL_RUN_COLLAPSE = 2
 
       # The rows of the conversation, for what moves over it, selects and
       # searches in it.
@@ -1221,14 +1246,18 @@ module TLRuby
       def toggle_expanded
         @expanded = !@expanded
         @tool_group_signature = nil
+        @skill_group_signature = nil
         @foldable.each { |entry| entry.clear_override if entry.respond_to?(:clear_override) }
         foldable = @foldable.to_h { |entry| [entry.block, entry] }
         @view.replace(foldable) { |block| foldable.fetch(block).lines }
-        sync_tool_groups unless @whole || @expanded
+        unless @whole || @expanded
+          sync_tool_groups
+          sync_skill_groups
+        end
       end
 
-      # Toggles one foldable block (tool result, thinking block, or long
-      # assistant message) when clicked with the mouse.
+      # Toggles one foldable block (tool result, skill call, or thinking block)
+      # when clicked with the mouse.
       def toggle_block(block_index)
         entry = @foldable.find { |item| item.block == block_index }
         return false unless entry && entry.respond_to?(:toggle_fold)
@@ -1236,7 +1265,10 @@ module TLRuby
 
         entry.toggle_fold
         @view.replace({ block_index => entry }) { entry.lines }
-        sync_tool_groups unless @whole || @expanded
+        unless @whole || @expanded
+          sync_tool_groups
+          sync_skill_groups
+        end
         true
       end
 
@@ -1390,8 +1422,8 @@ module TLRuby
         entry
       end
 
-      # A message that began with a skill: its block folded, and what was typed
-      # with the call as a message of its own.
+      # A message that began with a skill: its block and any arguments typed
+      # with it are kept together as a single folded entry.
       def called(call, text)
         entry = Called.new(call, self, @view.append([], open: true))
         @kinds << :user
@@ -1400,10 +1432,8 @@ module TLRuby
         @newest = entry
         write(entry, 0, entry.lines)
         close(entry)
-        rest = call.rest
-        return words(:user, "#{rest}\n") if rest
-
         attach(entry.block, :user) { text.delete_suffix("\n") }
+        sync_skill_groups unless @whole || @expanded
         entry
       end
 
@@ -1489,6 +1519,59 @@ module TLRuby
 
       def closed_collapsible_tool?(tool)
         !@open.include?(tool) && tool.override != true
+      end
+
+      # Collapses runs of 2+ consecutive closed skill blocks into one summary
+      # row in Scrollback::View, mirroring sync_tool_groups.
+      def sync_skill_groups
+        return if @whole || @expanded
+
+        skills_by_block = {} #: Hash[Integer, Called]
+        @foldable.each do |entry|
+          skills_by_block[entry.block] = entry if entry.is_a?(Called)
+        end
+        return if skills_by_block.empty?
+
+        signature = [] #: Array[Array[Integer]]
+        replacements = {} #: Hash[Integer, Array[Scrollback::Line]]
+        block = 0
+        total = @kinds.size
+        while block < total
+          skill = skills_by_block[block]
+          unless skill && !@open.include?(skill) && skill.override != true
+            block += 1
+            next
+          end
+
+          run = [skill]
+          cursor = block + 1
+          while cursor < total
+            next_skill = skills_by_block[cursor]
+            break unless next_skill && !@open.include?(next_skill) && next_skill.override != true
+
+            run << next_skill
+            cursor += 1
+          end
+
+          if run.size >= SKILL_RUN_COLLAPSE
+            counts = Hash.new(0)
+            run.each { |s| counts[s.name] += 1 }
+            tally = counts.map { |name, n| n > 1 ? "#{name} ×#{n}" : name }.join(", ")
+            summary_text = "#{run.size} skills loaded (#{tally})"
+            signature << run.map(&:block)
+            replacements[run.first.block] = [
+              Scrollback::Line.new(kind: :blank),
+              Scrollback::Line.new(runs: [["▸ ", :dim], [summary_text, :dim]], kind: :text)
+            ]
+            run[1..].each { |s| replacements[s.block] = [] }
+          end
+          block = cursor
+        end
+
+        return if signature == @skill_group_signature
+
+        @skill_group_signature = signature
+        @view.replace(replacements) { |idx| replacements.fetch(idx) } unless replacements.empty?
       end
 
       def attach(block, kind, &source) = @attach&.call(block, kind, source)
