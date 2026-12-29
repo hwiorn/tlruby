@@ -1397,4 +1397,30 @@ class UxPolishTest < Minitest::Test
     refute_nil note
     assert_includes note.content, "1 background subagent did not finish before restart (check tests)"
   end
+
+  def test_subagent_periodic_health_check_auto_stops_doom_loop_and_cleans_old_done
+    tray = TLRuby::TUI::SubagentTray.new
+    phrase = "Checking the exact same hypothesis again. "
+
+    # 1. Doom-looping answer is auto-stopped and marked failed.
+    tray.record_start("loop-1", { "assignment" => "looping reviewer" }, at: 10.0)
+    tray.record_partial("loop-1", TLRuby::Tools::Result.text(phrase * 4), at: 20.0)
+    report = tray.check_health!(at: 25.0)
+    assert_equal ["looping reviewer"], report[:doom_loops]
+    assert_equal :failed, tray.find("loop-1").state
+    assert_includes tray.find("loop-1").status, "Doom-loop"
+
+    # 2. Idle running subagent is flagged stale.
+    tray.record_start("idle-1", { "assignment" => "idle reviewer" }, at: 10.0)
+    report2 = tray.check_health!(at: 220.0)
+    assert_equal ["idle reviewer"], report2[:stale]
+    assert_includes tray.find("idle-1").status, "Stale"
+
+    # 3. Completed subagent older than AUTO_DISMISS_AFTER_SECONDS is auto-dismissed (unless viewed).
+    tray.record_start("old-1", { "assignment" => "old completed" }, at: 1.0)
+    tray.record_end("old-1", TLRuby::Tools::Result.text("done"), false, at: 5.0)
+    report3 = tray.check_health!(at: 400.0)
+    assert_includes report3[:dismissed], "old completed"
+    assert_nil tray.find("old-1")
+  end
 end

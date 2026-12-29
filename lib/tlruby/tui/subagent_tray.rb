@@ -14,6 +14,8 @@ module TLRuby
       MAX_VISIBLE = 5
       REFRESH = 0.25
       STALE_AFTER_SECONDS = 180
+      HEALTH_CHECK_INTERVAL = 15.0
+      AUTO_DISMISS_AFTER_SECONDS = 300
 
       Entry = Data.define(:id, :assignment, :state, :model, :thinking, :elapsed, :tokens, :status, :ticket_id, :lines)
 
@@ -26,6 +28,7 @@ module TLRuby
         @tool_order = [] #: Array[String]
         @sent_messages = Hash.new { |h, k| h[k] = [] } #: Hash[String, Array[String]]
         @dismissed = {} #: Hash[String, bool]
+        @last_activity_check_at = nil #: Float?
         @focused = false
         @viewing_id = nil #: String?
         @view_scroll = 0 # lines scrolled up from bottom of inline subagent view
@@ -42,6 +45,7 @@ module TLRuby
         @tool_order.clear
         @sent_messages.clear
         @dismissed.clear
+        @last_activity_check_at = nil #: Float?
         @focused = false
         @viewing_id = nil
         @view_scroll = 0
@@ -304,11 +308,59 @@ module TLRuby
         parts.join(" · ")
       end
 
+      # Periodically checks running/queued subagents for answer doom-loops and
+      # staleness, auto-stopping any doom-looping subagent, and auto-dismisses
+      # completed entries idle past AUTO_DISMISS_AFTER_SECONDS (unless viewed).
+      # Returns { doom_loops: [...], stale: [...], dismissed: [...] }.
+      def check_health!(at: nil)
+        now = at || Process.clock_gettime(Process::CLOCK_MONOTONIC)
+        doom_loops = [] #: Array[String]
+        stale = [] #: Array[String]
+        dismissed = [] #: Array[String]
+
+        @tool_order.dup.each do |id|
+          next if @dismissed[id]
+
+          rec = @tool_records[id]
+          next unless rec
+
+          case rec[:state]
+          when :running, :queued
+            answer_text = rec[:lines].drop(1).join("\n")
+            if Agent::DoomLoop.repeated?(answer_text)
+              stop(id)
+              rec[:state] = :failed
+              rec[:ended_at] = now
+              rec[:status] = "Doom-loop (auto-stopped)"
+              doom_loops << rec[:assignment].to_s
+            elsif (now - (rec[:last_activity_at] || rec[:started_at])) >= STALE_AFTER_SECONDS
+              idle_m = ((now - (rec[:last_activity_at] || rec[:started_at])) / 60).floor
+              rec[:status] = "Stale (#{idle_m}m idle)"
+              stale << rec[:assignment].to_s
+            end
+          when :completed, :failed
+            next if id == @viewing_id
+            next unless rec[:ended_at] && (now - rec[:ended_at]) >= AUTO_DISMISS_AFTER_SECONDS
+
+            if dismiss(id)
+              dismissed << rec[:assignment].to_s
+            end
+          end
+        end
+
+        @last_activity_check_at = now
+        { doom_loops: doom_loops, stale: stale, dismissed: dismissed }
+      end
+
       def due(now)
         entry = viewing_entry(at: now)
-        return unless entry && (entry.state == :running || entry.state == :queued)
+        return now + REFRESH if entry && (entry.state == :running || entry.state == :queued)
 
-        now + REFRESH
+        has_active = @tool_records.any? { |id, rec| !@dismissed[id] && (rec[:state] == :running || rec[:state] == :queued) }
+        return unless has_active
+
+        check_health!(at: now) if @last_activity_check_at.nil? || (now - @last_activity_check_at) >= HEALTH_CHECK_INTERVAL
+        (@last_activity_check_at || now) + HEALTH_CHECK_INTERVAL
       end
 
       def focus!
