@@ -1558,4 +1558,30 @@ class UxPolishTest < Minitest::Test
     assert_equal "quit", t2.cancel_reason
     children.await_all([t1, t2])
   end
+
+  def test_edit_tool_renders_standalone_badge_and_patch_without_collapsing
+    motion = TLRuby::TUI::Motion.new({ "COLORTERM" => "truecolor" })
+    motion.background = :dark
+    TLRuby::TUI::Theme.use(TLRuby::TUI::Theme.of(:dark, :truecolor))
+    effects = TLRuby::TUI::Effects.new(motion)
+    transcript = TLRuby::TUI::Transcript.new(effects)
+
+    r1 = transcript.tool("read", { "path" => "a.rb" }, began: 1.0)
+    r1.finish(TLRuby::Tools::Result.text("ok"), false, ended: 1.2)
+    r2 = transcript.tool("grep", { "pattern" => "foo" }, began: 1.3)
+    r2.finish(TLRuby::Tools::Result.text("ok"), false, ended: 1.4)
+
+    diff = "@@ -1,1 +1,1 @@\n-old\n+new\n"
+    edit = transcript.tool("edit", { "path" => "lib/demo.rb" }, began: 1.5)
+    edit.finish(TLRuby::Tools::Result.text("updated", details: { "diff" => diff }), false, ended: 1.7)
+
+    transcript.shown(100, 40, at: 3.0)
+    screen = transcript.shown(100, 40, at: 4.0).map { |r| r.runs.map(&:first).join }.join("\n")
+    assert_includes screen, "2 tools called (read, grep)"
+    assert_includes screen, "◆ edit"
+    assert_includes screen, "lib/demo.rb"
+    assert_includes screen, "-old"
+    assert_includes screen, "+new"
+    refute_includes screen, "3 tools called"
+  end
 end

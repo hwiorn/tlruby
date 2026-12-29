@@ -192,6 +192,7 @@ module TLRuby
       BANNER_ROOM: Integer
       CROWDED_BLOCKS: Integer
       CROWDED_FOLDABLES: Integer
+      STANDALONE_TOOLS: Array[String]
       TOOL_RUN_COLLAPSE: Integer
       SKILL_RUN_COLLAPSE: Integer
       ABSORB_SECONDS: Float

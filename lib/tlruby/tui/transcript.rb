@@ -927,6 +927,22 @@ module TLRuby
             style = span.style || STYLES.fetch(:text)
             [span.content, roles.fetch(style, style)] #: Cells::run
           end
+          elapsed = elapsed_run(at)
+          if @name == "edit"
+            path = @arguments["path"].to_s
+            chevron = collapsed? ? "▸ " : (@override == true ? "▾ " : "")
+            badge_role = @state == :failed ? :word_failed : :word_running
+            badge_runs = if @state == :running
+                           marker
+                         elsif @state == :failed
+                           [["◆", :mark_failed], [" ", badge_role], ["edit", badge_role]] #: Array[Cells::run]
+                         else
+                           [["◆", :ruby_strong], [" ", badge_role], ["edit", badge_role]] #: Array[Cells::run]
+                         end
+            label = "#{chevron}#{path}"
+            runs = [[label, @state == :failed ? :error : :text], ["  ", :text], *counted, *badge_runs, *elapsed] #: Array[Cells::run]
+            return Scrollback::Line.new(runs: runs, kind: :title)
+          end
           title_role = case @state
                        when :running then :warning
                        when :failed then :error
@@ -939,7 +955,6 @@ module TLRuby
                     end
           indent = @depth.positive? ? "  " * (@depth - 1) : ""
           label = "#{indent}  └─ #{chevron}#{title}"
-          elapsed = elapsed_run(at)
           runs = if @state == :done && collapsed?
                    [[label, :dim], *counted, *elapsed] #: Array[Cells::run]
                  else
@@ -979,6 +994,7 @@ module TLRuby
         def collapsed?
           return false if @override == true || @whole || @page.expanded? || @state == :running
           return true if @override == false
+          return false if @name == "edit"
 
           @page.crowded? && !@page.newest?(self)
         end
@@ -1148,6 +1164,10 @@ module TLRuby
       BANNER_ROOM = 1000
       CROWDED_BLOCKS = 8
       CROWDED_FOLDABLES = 4
+      # Tool names that stay standalone (with dedicated badge & patch rendering)
+      # rather than collapsing into the generic "N tools called" summary row.
+      STANDALONE_TOOLS = %w[edit].freeze
+
       TOOL_RUN_COLLAPSE = 2
       SKILL_RUN_COLLAPSE = 2
       ABSORB_SECONDS = 0.24
@@ -1654,7 +1674,7 @@ module TLRuby
       end
 
       def closed_collapsible_tool?(tool)
-        !@open.include?(tool) && tool.override != true
+        !@open.include?(tool) && tool.override != true && !STANDALONE_TOOLS.include?(tool.name)
       end
 
       # Collapses runs of 2+ consecutive closed skill blocks into one summary
