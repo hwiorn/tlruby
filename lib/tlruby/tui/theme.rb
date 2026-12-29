@@ -276,9 +276,20 @@ module TLRuby
           styles = styles.merge(lightened(styles)) if ground == :light
           styles = styles.merge(band(styles, terminal))
           merged = styles.merge(marks(styles), shell, toned, surfaces)
+          merged = merged.merge(body_defaults(merged)) if @ground && @depth != :basic
           merged = merged.merge(palette_overrides) if @palette && PALETTES.key?(@palette)
           @roles = merged.freeze
           @ramps = {} #: Hash[Symbol, Ratatui::Style]
+        end
+
+        def body_defaults(styles)
+          body_fg = TONES.fetch(@ground).fetch(:body)
+          return {} unless body_fg
+
+          %i[text strong italic tool user found].to_h do |role|
+            st = styles.fetch(role)
+            [role, st.fg.nil? ? st.fg(at_depth(body_fg)) : st]
+          end
         end
 
         def palette? = !@palette.nil?
@@ -287,10 +298,16 @@ module TLRuby
           p = PALETTES.fetch(@palette)
           body_fg = p.fetch(:body)
           {
-            screen_ground: painted(nil, p.fetch(:ground)),
+            screen_ground: painted(body_fg, p.fetch(:ground)),
             :"tool_#{@ground}" => painted(body_fg, p.fetch(:tool)),
             :"user_#{@ground}" => painted(body_fg, p.fetch(:user)),
             :"user_active_#{@ground}" => painted(body_fg, p.fetch(:user_active)),
+            text: painted(body_fg),
+            strong: painted(body_fg).add_modifier(:bold),
+            italic: painted(body_fg).add_modifier(:italic),
+            tool: painted(body_fg).add_modifier(:bold),
+            user: painted(body_fg).add_modifier(:bold),
+            found: painted(body_fg).add_modifier(:underlined),
             body: painted(body_fg),
             muted: painted(p.fetch(:muted)),
             dim: painted(p.fetch(:muted)),
@@ -441,7 +458,7 @@ module TLRuby
           end
 
           bands = SURFACES.transform_values { |(front, back)| painted(front, back) }
-          screen_bg = @ground ? painted(nil, GROUND.fetch(@ground)) : Ratatui::Style.new
+          screen_bg = @ground ? painted(TONES.fetch(@ground).fetch(:body), GROUND.fetch(@ground)) : Ratatui::Style.new
           pills = PILLS.fetch(@ground).to_h do |role, (front, back)|
             style = painted(front, back)
             style = style.add_modifier(:bold) if BOLD_PILLS.include?(role)
