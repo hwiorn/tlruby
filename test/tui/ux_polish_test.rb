@@ -874,7 +874,7 @@ class UxPolishTest < Minitest::Test
     # 2. Tool header shows running seconds (integer) and completed duration (precise).
     tool = transcript.tool("bash", { "command" => "sleep 2" }, began: 20.0)
     assert tool.moving?(21.5)
-    assert_includes tool.header(24.8).runs.map(&:first).join, "gem 4s"
+    assert_includes tool.header(24.8).runs.map(&:first).join, "ran 4s"
 
     tool.finish(TLRuby::Tools::Result.text("ok"), false, ended: 22.3)
     assert_includes tool.header(23.0).runs.map(&:first).join, "done 2.3s"
@@ -999,7 +999,7 @@ class UxPolishTest < Minitest::Test
     done_marker = effects.marker(:done, at: nil, began: nil, ended: nil)
     assert_equal [" ", "done"], done_marker.map(&:content)
     assert_equal 5, effects.marker_width(:done)
-    assert_equal "◆ gem", effects.marker(:running, at: nil, began: nil, ended: nil).map(&:content).join
+    assert_equal "◆ ran", effects.marker(:running, at: nil, began: nil, ended: nil).map(&:content).join
     refute_nil TLRuby::TUI::Theme.fetch(:word_done).bg
     refute_nil TLRuby::TUI::Theme.fetch(:word_running).bg
   end
@@ -1251,7 +1251,8 @@ class UxPolishTest < Minitest::Test
       tool.finish(TLRuby::Tools::Result.text("output #{i}"), false, ended: 10.5 + i)
     end
 
-    collapsed = transcript.shown(100, 30, at: 15.0).map { |r| r.runs.map(&:first).join }.join("\n")
+    transcript.shown(100, 30, at: 15.0)
+    collapsed = transcript.shown(100, 30, at: 16.0).map { |r| r.runs.map(&:first).join }.join("\n")
     assert_includes collapsed, "  └─ ▸ 4 tools called (read ×2, grep, bash)"
     refute_includes collapsed, "echo done"
 
@@ -1370,6 +1371,16 @@ class UxPolishTest < Minitest::Test
     te = TLRuby::TUI::Theme.fetch(:table_even).bg.to_s
     to = TLRuby::TUI::Theme.fetch(:table_odd).bg.to_s
     refute_equal te, to
+
+    # Background stays strictly inside the table/code content (no left-margin or full-width right bleed).
+    table_line = msg.lines.find { |l| l.kind == :table_odd }
+    code_line = msg.lines.find { |l| l.kind == :code_bg_1 }
+    table_rendered = TLRuby::TUI::Cells.layout(table_line, 80).first
+    code_rendered = TLRuby::TUI::Cells.layout(code_line, 80).first
+    assert_equal [" ", :text], table_rendered.first
+    assert_equal [" ", :text], code_rendered.first
+    assert_operator table_rendered.sum("") { |t, _| t }.length, :<, 40
+    assert_operator code_rendered.sum("") { |t, _| t }.length, :<, 40
   end
 
   def test_orphaned_subagents_on_resume_are_settled_and_reported_once_to_model
@@ -1477,5 +1488,40 @@ class UxPolishTest < Minitest::Test
 
     app.send(:move_back, nil, nil, raw_skill, rewinding: true)
     assert_equal "/guard off", app.instance_variable_get(:@editor).text
+  end
+
+  def test_running_tool_marker_uses_wine_pill_with_sparkling_gem_and_ran_label
+    motion = TLRuby::TUI::Motion.new({ "COLORTERM" => "truecolor" })
+    motion.background = :dark
+    TLRuby::TUI::Theme.use(TLRuby::TUI::Theme.of(:dark, :truecolor))
+    effects = TLRuby::TUI::Effects.new(motion)
+
+    spans = effects.marker(:running, at: 1.0, began: 0.5, ended: nil)
+    assert_equal " ran", spans[1..].map(&:content).join
+    assert_equal "#6e1630", spans.last.style.bg.to_s.downcase
+    assert_equal "#6e1630", spans.first.style.bg.to_s.downcase
+    refute_equal spans.first.style.fg.to_s.downcase, spans.last.style.fg.to_s.downcase
+  end
+
+  def test_consecutive_tool_collapse_runs_absorb_animation
+    motion = TLRuby::TUI::Motion.new({ "COLORTERM" => "truecolor" })
+    motion.background = :dark
+    TLRuby::TUI::Theme.use(TLRuby::TUI::Theme.of(:dark, :truecolor))
+    effects = TLRuby::TUI::Effects.new(motion)
+    transcript = TLRuby::TUI::Transcript.new(effects)
+
+    2.times do |i|
+      tool = transcript.tool("read", { "path" => "f#{i}.rb" }, began: 10.0 + i)
+      tool.finish(TLRuby::Tools::Result.text("ok"), false, ended: 10.2 + i)
+    end
+
+    first_frame = transcript.shown(100, 30, at: 12.0).map { |r| r.runs.map(&:first).join }.join("\n")
+    assert_includes first_frame, "└─ ⇣ ▸ 2 tools called"
+
+    mid_frame = transcript.shown(100, 30, at: 12.15).map { |r| r.runs.map(&:first).join }.join("\n")
+    assert_includes mid_frame, "└─ ◆ ▸ 2 tools called"
+
+    settled_frame = transcript.shown(100, 30, at: 13.0).map { |r| r.runs.map(&:first).join }.join("\n")
+    assert_includes settled_frame, "  └─ ▸ 2 tools called (read ×2)"
   end
 end

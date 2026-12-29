@@ -51,7 +51,7 @@ module TLRuby
       GLOW_SECONDS = 0.4
       # No more of an answer than this is bright at once.
       GLOW_CHARACTERS = 240
-      WORDS = { running: "gem", done: "done", failed: "err" }.freeze
+      WORDS = { running: "ran", done: "done", failed: "err" }.freeze
       SPACE = Ratatui::Span.raw(" ")
 
       def initialize(motion, ruby: GemIcon::RUBY, stone: GemIcon::SMALL, wave: WAVE)
@@ -103,7 +103,14 @@ module TLRuby
         word = Ratatui::Span.styled(WORDS.fetch(state), word_style)
         pill_bg = word_style.bg
         pad = pill_bg ? Ratatui::Span.styled(" ", word_style) : SPACE
-        bullet = pill_bg ? Ratatui::Span.styled(stone.content, word_style) : stone
+        bullet = if pill_bg && state == :running
+                   sparkle = stone.style ? stone.style.bg(pill_bg) : word_style
+                   Ratatui::Span.styled(stone.content, sparkle)
+                 elsif pill_bg
+                   Ratatui::Span.styled(stone.content, word_style)
+                 else
+                   stone
+                 end
         built = state == :done ? [pad, word] : [bullet, pad, word]
         plugins = @plugins
         return built unless plugins && tool

@@ -149,9 +149,9 @@ class EffectsTest < Minitest::Test
     assert_includes %w[◆ ✦], spans.first.content
     assert_equal 1, Ratatui::Span.raw(spans.first.content).width
     refute_includes shown(spans), "▀"
-    assert_equal " gem", shown(spans).delete_prefix(spans.first.content)
-    assert_equal 1, words(spans, "gem").map { |glyph| glyph.drop(1) }.uniq.size, "light passes over the word"
-    assert_equal 1 + 1 + "gem".size, effects.marker_width(:running)
+    assert_equal " ran", shown(spans).delete_prefix(spans.first.content)
+    assert_equal 1, words(spans, "ran").map { |glyph| glyph.drop(1) }.uniq.size, "light passes over the word"
+    assert_equal 1 + 1 + "ran".size, effects.marker_width(:running)
     %w[◆ ✦].each { |stone| assert_equal 1, Ratatui::Span.raw(stone).width, stone }
   end
 
@@ -200,7 +200,7 @@ class EffectsTest < Minitest::Test
       seen = (0...24).map { |number| glyphs(subject.marker(:running, at: number / 10.0, began: 0.0, ended: nil)) }
 
       assert_equal 1, seen.uniq.size, "the gem of a tool moves"
-      assert_equal "◆ gem", seen.first.map(&:first).join
+      assert_equal "◆ ran", seen.first.map(&:first).join
       refute subject.marker_moves?(:running, at: 1.0, began: 0.0, ended: nil)
     end
   end

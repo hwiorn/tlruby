@@ -32,6 +32,7 @@ module TLRuby
       def self.table_or_border_row?: (Array[run] runs) -> bool
       def self.layout: (Scrollback::Line line, Integer width, ?Symbol? background, ?at: Float?) -> Array[Array[run]]
       def self.fill_bg: (Array[run] row, Integer width, Ratatui::Style surface) -> Array[run]
+      def self.fill_inside_bg: (Array[run] row, Ratatui::Style surface) -> Array[run]
       def self.user_rows: (Array[run] runs, Integer inner, Symbol? background, ?active: bool, ?badge: bool, ?at: Float?) -> Array[Array[run]]
       def self.title_row: (Array[run] runs, Integer width) -> Array[run]
       def self.cut: (Array[run] runs, Range[Integer?] range) -> Array[run]
@@ -193,6 +194,7 @@ module TLRuby
       CROWDED_FOLDABLES: Integer
       TOOL_RUN_COLLAPSE: Integer
       SKILL_RUN_COLLAPSE: Integer
+      ABSORB_SECONDS: Float
 
       @whole: bool
       @expanded: bool
@@ -201,6 +203,7 @@ module TLRuby
       @effects: Effects
       @open: Array[Said | Tool]
       @moving: Array[Tool]
+      @absorb_anims: Hash[Integer, [Float, String]]
       @shown: Array[Scrollback::Shown]
       @height: Integer
       @at: Float?

@@ -244,7 +244,7 @@ module TLRuby
           surface = STYLES.key?(line.kind) ? STYLES.fetch(line.kind) : nil
           return rows unless surface&.bg
 
-          return rows.map { |row| fill_bg(row, width, surface) }
+          return rows.map { |row| fill_inside_bg(row, surface) }
         end
         return rows unless background && %i[title preview diff output more].include?(line.kind)
 
@@ -278,6 +278,29 @@ module TLRuby
         end
         pad = at_least(width - used, 0)
         pad.positive? ? [*styled, [" " * pad, Ratatui::Style.new.bg(bg)]] : styled
+      end
+
+      def self.fill_inside_bg(row, surface)
+        bg = surface.bg or return row
+        fg = surface.fg
+        return row if row.empty?
+
+        first_text, first_role = row.fetch(0)
+        if first_text == " " && first_role == :text
+          lead = [row.fetch(0)] #: Array[Cells::run]
+          empty_runs = [] #: Array[Cells::run]
+          body = row[1..] || empty_runs
+        else
+          lead = [] #: Array[Cells::run]
+          body = row
+        end
+        styled = body.map do |text, role|
+          cell = style(role)
+          cell = cell.fg(fg) if cell.fg.nil? && fg
+          cell = cell.bg(bg) if cell.bg.nil?
+          [text, cell] #: Cells::run
+        end
+        [*lead, *styled]
       end
 
       # A message of the user: a bar beside it, or on a known background a band
@@ -1127,6 +1150,7 @@ module TLRuby
       CROWDED_FOLDABLES = 4
       TOOL_RUN_COLLAPSE = 2
       SKILL_RUN_COLLAPSE = 2
+      ABSORB_SECONDS = 0.28
 
       # The rows of the conversation, for what moves over it, selects and
       # searches in it.
@@ -1172,6 +1196,7 @@ module TLRuby
         @open = [] #: Array[Said | Tool]
         # The tool calls whose mark may move.
         @moving = [] #: Array[Tool]
+        @absorb_anims = {} #: Hash[Integer, [Float, String]]
         @shown = [] #: Array[Scrollback::Shown]
         @height = 24
         @at = nil #: Float?
@@ -1567,6 +1592,7 @@ module TLRuby
 
         signature = [] #: Array[Array[Integer]]
         replacements = {} #: Hash[Integer, Array[Scrollback::Line]]
+        pending_anims = {} #: Hash[Integer, String]
         block = 0
         total = @kinds.size
         while block < total
@@ -1601,6 +1627,7 @@ module TLRuby
             replacements[first_tool.block] = [
               Scrollback::Line.new(runs: [["  └─ ▸ ", :dim], [summary_text, :dim]], kind: :text)
             ]
+            pending_anims[first_tool.block] = summary_text
             (run[1..] || []).each { |t| replacements[t.block] = [] }
           end
           block = cursor
@@ -1609,6 +1636,9 @@ module TLRuby
         return if signature == @tool_group_signature
 
         @tool_group_signature = signature
+        if @effects.moves? && (now_at = @at)
+          pending_anims.each { |blk, summary| @absorb_anims[blk] = [now_at, summary] }
+        end
         @view.replace(replacements) { |idx| replacements.fetch(idx) } unless replacements.empty?
       end
 
@@ -1629,6 +1659,7 @@ module TLRuby
 
         signature = [] #: Array[Array[Integer]]
         replacements = {} #: Hash[Integer, Array[Scrollback::Line]]
+        pending_anims = {} #: Hash[Integer, String]
         block = 0
         total = @kinds.size
         while block < total
@@ -1684,6 +1715,27 @@ module TLRuby
           @shown[index] = @shown.fetch(index).with(runs: Cells.layout(tool.header(at), width).fetch(0))
         end
         @moving.reject! { |tool| tool.still?(at) }
+        return if @absorb_anims.empty?
+
+        @absorb_anims.delete_if do |block, (started_at, summary)|
+          progress = (at - started_at) / ABSORB_SECONDS
+          next true if progress >= 1.0
+
+          line = @view.line_of(block, 0)
+          index = @shown.index { |row| row.line == line && row.row.zero? }
+          if index
+            glyph, role = if progress < 0.35
+                            ["⇣", :ruby_strong]
+                          elsif progress < 0.70
+                            ["◆", :ruby_strong]
+                          else
+                            ["◈", :ruby]
+                          end
+            frame_line = Scrollback::Line.new(runs: [["  └─ #{glyph} ▸ ", role], [summary, :dim]], kind: :text)
+            @shown[index] = @shown.fetch(index).with(runs: Cells.layout(frame_line, width).fetch(0))
+          end
+          false
+        end
       end
 
       def layout(line, width)
