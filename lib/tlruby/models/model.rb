@@ -39,6 +39,7 @@ module TLRuby
         @input = definition.fetch("input").freeze #: Array[String]
         @reasoning = definition.fetch("reasoning") #: bool
         @attachment = definition.key?("attachment") ? (definition["attachment"] == true) : nil #: bool?
+        @tool_call = definition.key?("toolCall") ? (definition["toolCall"] == true) : nil #: bool?
         @efforts = definition.fetch("thinkingLevelMap", NONE) #: Hash[String, String?]
         @compat = definition.fetch("compat", NONE).freeze #: record
         @price = definition["cost"] #: record?
@@ -49,7 +50,13 @@ module TLRuby
 
       def images? = input.include?("image")
 
+      def audio? = input.include?("audio")
+
+      def pdf? = input.include?("pdf")
+
       def attachment? = @attachment.nil? ? images? : @attachment
+
+      def tool_call? = @tool_call.nil? ? true : @tool_call
 
       def reasoning? = @reasoning
 

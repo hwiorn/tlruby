@@ -21,7 +21,8 @@ module TLRuby
       MAX_TOKENS = 16_384
       FREE = { "input" => 0, "output" => 0, "cacheRead" => 0, "cacheWrite" => 0 }.freeze
       # What an override replaces; cost, thinkingLevelMap and compat are merged.
-      REPLACED = %w[name input reasoning contextWindow maxTokens].freeze
+      REPLACED = %w[name input reasoning attachment toolCall contextWindow maxTokens].freeze
+      INPUT_MODALITIES = %w[text image audio video pdf].freeze
       NOT_YET = %w[headers inputLimits promptCache samplingParams samplingParamsByThinkingLevel].freeze
       # The only field of "compat" that changes what is sent.
       APPLIED_COMPAT = %w[forceAdaptiveThinking].freeze
@@ -168,6 +169,12 @@ module TLRuby
         %w[contextWindow maxTokens].each { count(from, _1, path) }
         reasoning = from.fetch("reasoning", false)
         invalid("#{path}.reasoning", "must be true or false") unless [true, false].include?(reasoning)
+        if from.key?("attachment") && ![true, false].include?(from["attachment"])
+          invalid("#{path}.attachment", "must be true or false")
+        end
+        if from.key?("toolCall") && ![true, false].include?(from["toolCall"])
+          invalid("#{path}.toolCall", "must be true or false")
+        end
         input(from, path)
         efforts(from, path)
         cost(from, path, whole: whole_cost)
@@ -206,9 +213,9 @@ module TLRuby
         return unless from.key?("input")
 
         kinds = from["input"]
-        return if kinds.is_a?(Array) && kinds.all? { %w[text image].include?(_1) }
+        return if kinds.is_a?(Array) && kinds.all? { INPUT_MODALITIES.include?(_1) }
 
-        invalid("#{path}.input", "must be a list of text and image")
+        invalid("#{path}.input", "must be a list of #{INPUT_MODALITIES.join(", ")}")
       end
 
       def efforts(from, path)
