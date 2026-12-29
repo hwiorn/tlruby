@@ -51,7 +51,7 @@ module TLRuby
       GLOW_SECONDS = 0.4
       # No more of an answer than this is bright at once.
       GLOW_CHARACTERS = 240
-      WORDS = { running: "gem", done: "done", failed: "flaw" }.freeze
+      WORDS = { running: "gem", done: "done", failed: "err" }.freeze
       SPACE = Ratatui::Span.raw(" ")
 
       def initialize(motion, ruby: GemIcon::RUBY, stone: GemIcon::SMALL, wave: WAVE)

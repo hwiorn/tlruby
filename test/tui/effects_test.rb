@@ -189,7 +189,7 @@ class EffectsTest < Minitest::Test
     red, green, _ = bg[1..].scan(/../).map { |pair| pair.to_i(16) }
     assert_operator green, :>, red, "done bg not emerald"
     colours([glyphs(failed).first]).each { |r, g, b| assert r > g && g > b, "not amber" }
-    assert_equal [" done", "◆ flaw"], [shown(done), shown(failed)]
+    assert_equal [" done", "◆ err"], [shown(done), shown(failed)]
   end
 
   def test_the_small_gem_is_still_without_24_bit_colour_or_motion
