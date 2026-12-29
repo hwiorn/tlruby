@@ -411,7 +411,7 @@ module TLRuby
         def marks(styles)
           { mark_running: running, mark_done: finished(SUCCESS, :done), mark_failed: finished(WARNING, :failed),
             word_running: pill_word(WARNING, :yellow), word_done: pill_word(SUCCESS, :green),
-            word_failed: word(WARNING, styles.fetch(:error)) }
+            word_failed: pill_word(WARNING, :yellow) }
         end
 
         def pill_word(colours, fallback_bg)

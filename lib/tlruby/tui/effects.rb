@@ -99,8 +99,12 @@ module TLRuby
                 else
                   small(state, live, began)
                 end
-        word = Ratatui::Span.styled(WORDS.fetch(state), age ? flash(state, age) : @quiet.fetch(state))
-        built = state == :done ? [SPACE, word] : [stone, SPACE, word]
+        word_style = age ? flash(state, age) : @quiet.fetch(state)
+        word = Ratatui::Span.styled(WORDS.fetch(state), word_style)
+        pill_bg = word_style.bg
+        pad = pill_bg ? Ratatui::Span.styled(" ", word_style) : SPACE
+        bullet = pill_bg ? Ratatui::Span.styled(stone.content, word_style) : stone
+        built = state == :done ? [pad, word] : [bullet, pad, word]
         plugins = @plugins
         return built unless plugins && tool
 

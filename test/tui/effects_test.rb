@@ -188,7 +188,10 @@ class EffectsTest < Minitest::Test
     assert_match(/\A#[0-9a-f]{6}\z/i, bg)
     red, green, _ = bg[1..].scan(/../).map { |pair| pair.to_i(16) }
     assert_operator green, :>, red, "done bg not emerald"
-    colours([glyphs(failed).first]).each { |r, g, b| assert r > g && g > b, "not amber" }
+    fail_bg = failed.first.style.bg.to_s
+    assert_match(/\A#[0-9a-f]{6}\z/i, fail_bg)
+    fr, fg_c, fb = fail_bg[1..].scan(/../).map { |pair| pair.to_i(16) }
+    assert fr > fg_c && fg_c > fb, "failed bg not amber"
     assert_equal [" done", "◆ err"], [shown(done), shown(failed)]
   end
 
