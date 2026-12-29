@@ -789,6 +789,10 @@ module TLRuby
             handle_subagent_mouse(row, action, event[:button])
             return
           end
+          if !@window && row && @todo_top && @todo_bottom && row >= @todo_top && row < @todo_bottom
+            handle_todo_mouse(row, action, event[:button])
+            return
+          end
           if !@window && @completion.picker && row && @below_top && @below_rows&.positive? &&
              row >= @below_top && row < @below_top + @below_rows
             handle_completion_mouse(row, action, event[:button])

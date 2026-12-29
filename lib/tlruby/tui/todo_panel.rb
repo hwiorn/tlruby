@@ -18,7 +18,7 @@ module TLRuby
 
       # At most +room+ rows of at most +width+ cells; none when every item is
       # finished.
-      def self.rows(list, width:, room:, collapsed: false, stale: false)
+      def self.rows(list, width:, room:, collapsed: false, stale: false, expanded: false)
         return [] if width < 1 || room < 1 || list.open.empty?
 
         head = header(list, stale: stale)
@@ -28,7 +28,8 @@ module TLRuby
                        [" #{current.text}", :text]], width)]
         end
 
-        [head, *window(list, room - 1)].map { |runs| cut(runs, width) }
+        body = expanded ? expanded_window(list, room - 1) : window(list, room - 1)
+        [head, *body].map { |runs| cut(runs, width) }
       end
 
       def self.graph_rows(snapshot, width:, effects_enabled: true, elapsed: 0.0)
@@ -51,6 +52,20 @@ module TLRuby
         [[TITLE, :ruby_strong], ["  #{list.open.size} left · #{list.done}/#{list.total} gems#{standing}", :dim]]
       end
 
+      def self.expanded_window(list, slots)
+        items = list.items
+        return items.map { |one| item(one) } if items.size <= slots && slots <= 1
+
+        if items.size + 1 <= slots
+          return [*items.map { |one| item(one) }, [["  ▾ show less", :dim]]]
+        end
+
+        shown = items.first([slots - 1, 1].max).map { |one| item(one) }
+        hidden = items.size - shown.size
+        tail = hidden.positive? ? "  ▾ #{hidden} more (click to collapse)" : "  ▾ show less"
+        [*shown, [[tail, :dim]]]
+      end
+
       # +slots+ rows of items that include the current one and say how many are
       # left out above and below.
       def self.window(list, slots)
@@ -59,7 +74,7 @@ module TLRuby
 
         current = items.index(list.current).to_i
         return [item(items.fetch(current))] if slots == 1
-        return [item(items.fetch(current)), [["  … #{items.size - 1} more", :dim]]] if slots == 2
+        return [item(items.fetch(current)), [["  ▸ … #{items.size - 1} more", :dim]]] if slots == 2
 
         start = (current - 1).clamp(0, items.size - slots + 1)
         above = start.positive? ? 1 : 0
@@ -68,8 +83,8 @@ module TLRuby
         start = current - count + 1 if current >= start + count
         below = items.size - start - count
         shown = items[start, count].to_a.map { |one| item(one) }
-        shown.unshift([["  … #{start} above", :dim]]) if start.positive?
-        shown.push([["  … #{below} below", :dim]]) if below.positive?
+        shown.unshift([["  ▸ … #{start} above", :dim]]) if start.positive?
+        shown.push([["  ▸ … #{below} below", :dim]]) if below.positive?
         shown
       end
 
@@ -108,7 +123,7 @@ module TLRuby
         kept
       end
 
-      private_class_method :header, :window, :item, :current_style, :cut
+      private_class_method :header, :window, :expanded_window, :item, :current_style, :cut
     end
   end
 end

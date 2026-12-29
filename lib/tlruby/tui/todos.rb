@@ -27,6 +27,19 @@ module TLRuby
 
       def toggle_todo
         @todo_folded = !@todo_folded
+        @todo_expanded = false if @todo_folded
+      end
+
+      def toggle_todo_expanded
+        @todo_folded = false
+        @todo_expanded = !@todo_expanded
+      end
+
+      def handle_todo_mouse(_row, action, button)
+        return unless action == :down && button == :left
+
+        toggle_todo_expanded
+        changed(typed: true)
       end
 
       # A press while the list of /todo is open. Esc and Ctrl+C come by way of
@@ -57,19 +70,33 @@ module TLRuby
       # Draws the open items right above +bottom+, the first row of the input
       # box, and returns how many rows that took.
       def draw_todo(frame, width, bottom, at)
-        return 0 if @window || @live&.todo_panel? == false
+        if @window || @live&.todo_panel? == false
+          @todo_top = @todo_bottom = nil
+          return 0
+        end
 
-        room = Cells.at_least(bottom / 2, 0)
         board = todo_board
-        rows = TodoPanel.rows(board.list, width: width, room: room < TODO_ROWS ? room : TODO_ROWS,
-                                          collapsed: @todo_folded, stale: board.stale?)
-        return 0 if rows.empty?
+        room = if @todo_expanded && !@todo_folded
+                 Cells.at_least(bottom - 1, 0)
+               else
+                 capped = Cells.at_least(bottom / 2, 0)
+                 capped < TODO_ROWS ? capped : TODO_ROWS
+               end
+        rows = TodoPanel.rows(board.list, width: width, room: room,
+                                          collapsed: @todo_folded, stale: board.stale?,
+                                          expanded: @todo_expanded)
+        if rows.empty?
+          @todo_top = @todo_bottom = nil
+          return 0
+        end
 
         # The gem of the item in progress turns while the run does.
         stone = @effects.stone(at: (at if @running && !@question), began: 0.0)
         lines = TodoPanel.lines(rows, stone: stone)
+        @todo_top = bottom - lines.size
+        @todo_bottom = bottom
         lines.each_with_index do |line, y|
-          frame.render_widget(line, Ratatui::Rect.new(0, bottom - lines.size + y, width, 1))
+          frame.render_widget(line, Ratatui::Rect.new(0, @todo_top + y, width, 1))
         end
         lines.size
       end
