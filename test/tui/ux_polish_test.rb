@@ -1515,16 +1515,20 @@ class UxPolishTest < Minitest::Test
       tool.finish(TLRuby::Tools::Result.text("ok"), false, ended: 10.2 + i)
     end
 
-    first_frame = transcript.shown(100, 30, at: 12.0).map { |r| r.runs.map(&:first).join }.join("\n")
-    assert_includes first_frame, "└─ ⇣ ▸ 2 tools called"
+    first_rows = transcript.shown(100, 30, at: 12.0).map { |r| r.runs.map(&:first).join }
+    first_frame = first_rows.join("\n")
+    assert_includes first_frame, "  └─ ▸ 2 tools called (read ×2)"
     assert transcript.absorbing?
 
-    mid_frame = transcript.shown(100, 30, at: 12.15).map { |r| r.runs.map(&:first).join }.join("\n")
-    assert_includes mid_frame, "└─ ◆ ▸ 2 tools called"
+    mid_rows = transcript.shown(100, 30, at: 12.14).map { |r| r.runs.map(&:first).join }
+    assert_operator mid_rows.size, :<, first_rows.size
     assert transcript.absorbing?
 
-    settled_frame = transcript.shown(100, 30, at: 13.0).map { |r| r.runs.map(&:first).join }.join("\n")
+    settled_rows = transcript.shown(100, 30, at: 13.0).map { |r| r.runs.map(&:first).join }
+    settled_frame = settled_rows.join("\n")
     assert_includes settled_frame, "  └─ ▸ 2 tools called (read ×2)"
+    assert_operator settled_rows.size, :<, mid_rows.size
+    refute_includes settled_frame, "f1.rb"
     refute transcript.absorbing?
   end
 

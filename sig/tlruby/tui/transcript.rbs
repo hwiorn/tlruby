@@ -203,7 +203,7 @@ module TLRuby
       @effects: Effects
       @open: Array[Said | Tool]
       @moving: Array[Tool]
-      @absorb_anims: Hash[Integer, [Float, String]]
+      @absorb_anims: Hash[Integer, [Float, String, Array[[Integer, Array[Scrollback::Line]]], Integer]]
       @shown: Array[Scrollback::Shown]
       @height: Integer
       @at: Float?

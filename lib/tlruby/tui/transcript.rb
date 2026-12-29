@@ -1150,7 +1150,7 @@ module TLRuby
       CROWDED_FOLDABLES = 4
       TOOL_RUN_COLLAPSE = 2
       SKILL_RUN_COLLAPSE = 2
-      ABSORB_SECONDS = 0.28
+      ABSORB_SECONDS = 0.24
 
       # The rows of the conversation, for what moves over it, selects and
       # searches in it.
@@ -1198,7 +1198,7 @@ module TLRuby
         @open = [] #: Array[Said | Tool]
         # The tool calls whose mark may move.
         @moving = [] #: Array[Tool]
-        @absorb_anims = {} #: Hash[Integer, [Float, String]]
+        @absorb_anims = {} #: Hash[Integer, [Float, String, Array[[Integer, Array[Scrollback::Line]]], Integer]]
         @shown = [] #: Array[Scrollback::Shown]
         @height = 24
         @at = nil #: Float?
@@ -1594,7 +1594,7 @@ module TLRuby
 
         signature = [] #: Array[Array[Integer]]
         replacements = {} #: Hash[Integer, Array[Scrollback::Line]]
-        pending_anims = {} #: Hash[Integer, String]
+        pending_anims = {} #: Hash[Integer, [String, Array[Tool]]]
         block = 0
         total = @kinds.size
         while block < total
@@ -1626,11 +1626,13 @@ module TLRuby
             summary_text = "#{run.size} tools called (#{tally})"
             signature << run.map(&:block)
             first_tool = run.fetch(0)
+            empty_tools = [] #: Array[Tool]
+            rest_tools = run[1..] || empty_tools
             replacements[first_tool.block] = [
               Scrollback::Line.new(runs: [["  └─ ▸ ", :dim], [summary_text, :dim]], kind: :text)
             ]
-            pending_anims[first_tool.block] = summary_text
-            (run[1..] || []).each { |t| replacements[t.block] = [] }
+            pending_anims[first_tool.block] = [summary_text, rest_tools]
+            rest_tools.each { |t| replacements[t.block] = [] }
           end
           block = cursor
         end
@@ -1639,7 +1641,14 @@ module TLRuby
 
         @tool_group_signature = signature
         if @effects.moves? && (now_at = @at)
-          pending_anims.each { |blk, summary| @absorb_anims[blk] = [now_at, summary] }
+          pending_anims.each do |blk, (summary, rest_tools)|
+            hidden = rest_tools.map { |t| [t.block, t.lines] } #: Array[[Integer, Array[Scrollback::Line]]]
+            total_lines = hidden.sum { |_, lines| lines.size }
+            if total_lines.positive?
+              @absorb_anims[blk] = [now_at, summary, hidden, total_lines]
+              hidden.each { |h_block, h_lines| replacements[h_block] = h_lines }
+            end
+          end
         end
         @view.replace(replacements) { |idx| replacements.fetch(idx) } unless replacements.empty?
       end
@@ -1661,7 +1670,7 @@ module TLRuby
 
         signature = [] #: Array[Array[Integer]]
         replacements = {} #: Hash[Integer, Array[Scrollback::Line]]
-        pending_anims = {} #: Hash[Integer, String]
+        pending_anims = {} #: Hash[Integer, [String, Array[Tool]]]
         block = 0
         total = @kinds.size
         while block < total
@@ -1719,25 +1728,32 @@ module TLRuby
         @moving.reject! { |tool| tool.still?(at) }
         return if @absorb_anims.empty?
 
-        @absorb_anims.delete_if do |block, (started_at, summary)|
+        updates = {} #: Hash[Integer, Array[Scrollback::Line]]
+        @absorb_anims.delete_if do |block, (started_at, summary, hidden, total_lines)|
           progress = (at - started_at) / ABSORB_SECONDS
-          next true if progress >= 1.0
-
-          line = @view.line_of(block, 0)
-          index = @shown.index { |row| row.line == line && row.row.zero? }
-          if index
-            glyph, role = if progress < 0.35
-                            ["⇣", :ruby_strong]
-                          elsif progress < 0.70
-                            ["◆", :ruby_strong]
-                          else
-                            ["◈", :ruby]
-                          end
-            frame_line = Scrollback::Line.new(runs: [["  └─ #{glyph} ▸ ", role], [summary, :dim]], kind: :text)
-            @shown[index] = @shown.fetch(index).with(runs: Cells.layout(frame_line, width).fetch(0))
+          if progress >= 1.0
+            updates[block] = [Scrollback::Line.new(runs: [["  └─ ▸ ", :dim], [summary, :dim]], kind: :text)]
+            hidden.each { |h_block, _| updates[h_block] = [] }
+            true
+          else
+            keep = ((1.0 - progress) * total_lines).ceil.clamp(0, total_lines)
+            updates[block] = [Scrollback::Line.new(runs: [["  └─ ▸ ", :ruby_strong], [summary, :dim]], kind: :text)]
+            hidden.each do |h_block, h_lines|
+              if keep >= h_lines.size
+                updates[h_block] = h_lines
+                keep -= h_lines.size
+              elsif keep.positive?
+                updates[h_block] = h_lines.first(keep)
+                keep = 0
+              else
+                updates[h_block] = []
+              end
+            end
+            false
           end
-          false
         end
+        @view.replace(updates) { |idx| updates.fetch(idx) } unless updates.empty?
+        @shown = @view.shown
       end
 
       def layout(line, width)
