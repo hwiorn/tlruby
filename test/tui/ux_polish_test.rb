@@ -1675,5 +1675,12 @@ class UxPolishTest < Minitest::Test
 
     app.send(:send_off, "hello again")
     assert_predicate transcript.view, :following?
+
+    # Also scrolls to bottom when submitting while a run is active (steer / queue).
+    transcript.view.top
+    refute_predicate transcript.view, :following?
+    app.instance_variable_set(:@running, true)
+    app.send(:send_off, "steer while running")
+    assert_predicate transcript.view, :following?
   end
 end

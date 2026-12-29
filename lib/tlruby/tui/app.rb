@@ -1329,7 +1329,7 @@ module TLRuby
       # joins the conversation at once, or after the run that goes on.
       def run_shell(marked, line)
         task = @task or return
-        @transcript.view.bottom unless @running
+        @transcript.view.bottom
         @history.add(marked)
         line = line.with(command: @editor.expanded(line.command))
         cancel = @shell_cancel = Agent::Cancel.new
@@ -1420,10 +1420,10 @@ module TLRuby
         return @editor.replace(marked) unless sendable?(again: true)
 
         @history.add(marked)
+        @transcript.view.bottom
+        changed(typed: true)
         content = content_of(marked) or return
         unless @running
-          @transcript.view.bottom
-          changed(typed: true)
           return ask_executables do
             message = hooked_content(content, nil)
             start([message]) if message
@@ -1450,6 +1450,8 @@ module TLRuby
 
         @editor.replace("")
         @completion.close
+        @transcript.view.bottom
+        changed(typed: true)
         sort_out(text, waits: true)
       end
 
