@@ -176,9 +176,16 @@ module TLRuby
         spec ? spec.effort(level) : Effort.openai(level, request.model)
       end
 
+      ZAI_HOSTS = %w[api.z.ai open.bigmodel.cn].freeze
+      ZAI_MAX_OUTPUT_TOKENS = 131_072
+
       # A listed model's limit is its own; another's goes by its name.
+      # Clamp ZAI / GLM requests to ZAI's documented [1, 131072] range.
       def limit_of(request)
-        request.listed ? request.max_tokens : OpenAIModels.output_limit(request.model, request.max_tokens)
+        limit = request.listed ? request.max_tokens : OpenAIModels.output_limit(request.model, request.max_tokens)
+        limit = [limit.to_i, 1].max
+        limit = [limit, ZAI_MAX_OUTPUT_TOKENS].min if at?(ZAI_HOSTS) || request.model.to_s.downcase.include?("glm")
+        limit
       end
     end
 
