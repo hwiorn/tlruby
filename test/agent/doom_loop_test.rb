@@ -120,4 +120,31 @@ class DoomLoopTest < Minitest::Test
     assert verdict, "expected DoomLoop to trip on pair-alternating hesitation loop"
     assert_equal :repetition, verdict.kind
   end
+
+  def test_does_not_trip_on_repeated_ruby_end_lines
+    rbs = <<~RBS
+      interface _Session
+        def auto_named?: () -> bool
+      end
+      interface _SummaryBackend
+        def complete: (String prompt) -> String
+      end
+      interface _Describer
+        def refresh: (session: String) -> Hash[String, untyped]?
+      end
+      class Foo
+        module Bar
+          class Baz
+            def call: () -> void
+          end
+        end
+      end
+      class Qux
+        def run: () -> bool
+      end
+    RBS
+    detector = TLRuby::Agent::DoomLoop.new
+    assert_nil detector.feed_text(rbs)
+    refute TLRuby::Agent::DoomLoop.repeated?(rbs)
+  end
 end

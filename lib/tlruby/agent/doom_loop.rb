@@ -82,16 +82,27 @@ module TLRuby
         !find_repeat(window, repeat_count).nil? || !find_line_loop(window).nil?
       end
 
+      STRUCTURAL_LINE = /\A(?:end|else|rescue|ensure|return|break|next|pass|true|false|nil|none|ok|done|[^[:alnum:]]+)\z/i
+
       # Detects interleaved short-line hesitation loops (e.g. alternating
       # "호출합니다.", "바로.", "지금.", "Calling.") that never form a single
-      # contiguous 20+ char repeated block.
+      # contiguous 20+ char repeated block. Skips code fences and structural
+      # syntax tokens (such as repeated `end` lines in Ruby/RBS).
       def self.find_line_loop(window)
         counts = Hash.new(0)
         total = 0
+        in_fence = false
         window.each_line do |raw|
           line = raw.strip
+          if line.start_with?("```", "~~~")
+            in_fence = !in_fence
+            next
+          end
+          next if in_fence
           next if line.length < 2 || line.length > LINE_LOOP_MAX_LINE_LENGTH
-          next if line.start_with?("|", "```", "─", "━", "📦 [ACP]", "📊 [ACP]", "💡 [ACP]")
+          next if line.length < 4 && !line.match?(/\p{Hangul}/)
+          next if line.start_with?("|", "─", "━", "📦 [ACP]", "📊 [ACP]", "💡 [ACP]")
+          next if line.match?(STRUCTURAL_LINE)
 
           counts[line] += 1
           total += 1
