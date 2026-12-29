@@ -1315,7 +1315,10 @@ module TLRuby
         list.each do |entry|
           changed_blocks[entry.block] = entry if entry.settle_processing!
         end
-        @view.replace(changed_blocks) { |block| changed_blocks.fetch(block).lines } unless changed_blocks.empty?
+        return if changed_blocks.empty?
+
+        @view.replace(changed_blocks) { |block| changed_blocks.fetch(block).lines }
+        @view.renew(changed_blocks.keys.min, changed_blocks.keys.max)
       end
 
       # A line with a button that copies it, such as a command to run.
