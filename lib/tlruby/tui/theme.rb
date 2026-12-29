@@ -203,12 +203,12 @@ module TLRuby
         }
       }.freeze
       SURFACES = {
-        user_dark: [[0xF4, 0xE4, 0xE8], [0x3A, 0x16, 0x22]],
-        user_light: [[0x2A, 0x1A, 0x1E], [0xF4, 0xE2, 0xE7]],
-        user_active_dark: [[0xFF, 0xF0, 0xE6], [0x5B, 0x18, 0x2E]],
-        user_active_light: [[0x38, 0x0A, 0x18], [0xF8, 0xCE, 0xDB]],
-        tool_dark: [[0xD8, 0xCC, 0xD0], [0x20, 0x14, 0x18]],
-        tool_light: [[0x2A, 0x1A, 0x1E], [0xEA, 0xDC, 0xE0]]
+        user_dark: [[0xFF, 0xF5, 0xF7], [0x54, 0x18, 0x30]],
+        user_light: [[0x24, 0x06, 0x14], [0xE6, 0xC2, 0xD2]],
+        user_active_dark: [[0xFF, 0xFA, 0xF2], [0x6E, 0x1D, 0x3A]],
+        user_active_light: [[0x2E, 0x04, 0x16], [0xF0, 0xB4, 0xCA]],
+        tool_dark: [[0xD8, 0xD4, 0xD6], [0x1C, 0x1A, 0x1D]],
+        tool_light: [[0x2A, 0x26, 0x28], [0xF2, 0xF0, 0xF1]]
       }.freeze #: Hash[Symbol, [Array[Integer], Array[Integer]]]
       # Interactive pills and highlights (search bar, selection, active match,
       # and bottom hints), each as [words, ground]. On sixteen colours they fall
@@ -307,11 +307,13 @@ module TLRuby
         def palette_overrides
           p = PALETTES.fetch(@palette)
           body_fg = p.fetch(:body)
+          user_bg = GemIcon.mix(p.fetch(:user), p.fetch(:ruby), @ground == :light ? 0.24 : 0.28)
+          user_active_bg = GemIcon.mix(p.fetch(:user_active), p.fetch(:ruby), @ground == :light ? 0.34 : 0.38)
           {
             screen_ground: painted(body_fg, p.fetch(:ground)),
             :"tool_#{@ground}" => painted(body_fg, p.fetch(:tool)),
-            :"user_#{@ground}" => painted(body_fg, p.fetch(:user)),
-            :"user_active_#{@ground}" => painted(body_fg, p.fetch(:user_active)),
+            :"user_#{@ground}" => painted(body_fg, user_bg).add_modifier(:bold),
+            :"user_active_#{@ground}" => painted(body_fg, user_active_bg).add_modifier(:bold),
             text: painted(body_fg),
             strong: painted(body_fg).add_modifier(:bold),
             italic: painted(body_fg).add_modifier(:italic),
@@ -482,7 +484,11 @@ module TLRuby
             return empty
           end
 
-          bands = SURFACES.transform_values { |(front, back)| painted(front, back) }
+          bands = SURFACES.to_h do |role, (front, back)|
+            style = painted(front, back)
+            style = style.add_modifier(:bold) if role.name.start_with?("user_")
+            [role, style]
+          end
           body_fg = TONES.fetch(@ground).fetch(:body)
           screen_bg = @ground ? painted(body_fg, GROUND.fetch(@ground)) : Ratatui::Style.new
           code_bgs = CODE_GRADIENT.fetch(@ground).each_with_index.to_h do |bg, i|

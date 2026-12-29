@@ -1708,4 +1708,23 @@ class UxPolishTest < Minitest::Test
     app.send(:send_off, "steer while running")
     assert_predicate transcript.view, :following?
   end
+
+  def test_user_message_surfaces_are_bold_and_clearly_distinct_from_tool_surfaces
+    %i[dark light].each do |ground|
+      set = TLRuby::TUI::Theme.of(ground, :truecolor)
+      user_style = set.fetch(:"user_#{ground}")
+      tool_style = set.fetch(:"tool_#{ground}")
+      assert_match(/bold/i, user_style.inspect)
+      refute_equal user_style.bg.to_s, tool_style.bg.to_s
+    end
+
+    %w[one-dark one-light dracula].each do |palette|
+      ground = palette.end_with?("light") ? :light : :dark
+      set = TLRuby::TUI::Theme.of(ground, :truecolor, palette: palette)
+      user_style = set.fetch(:"user_#{ground}")
+      tool_style = set.fetch(:"tool_#{ground}")
+      assert_match(/bold/i, user_style.inspect)
+      refute_equal user_style.bg.to_s, tool_style.bg.to_s
+    end
+  end
 end
