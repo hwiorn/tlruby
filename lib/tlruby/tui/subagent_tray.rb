@@ -117,6 +117,23 @@ module TLRuby
         end
       end
 
+      # Marks any replayed subagent entries still in :running/:queued as failed
+      # (interrupted by restart) so they never linger as zombie spinners and can
+      # be cleared with `c`. Returns the list of orphaned assignments.
+      def settle_replayed_orphans!
+        orphaned = [] #: Array[String]
+        @tool_order.each do |id|
+          rec = @tool_records[id]
+          next unless rec && (rec[:state] == :running || rec[:state] == :queued)
+
+          rec[:state] = :failed
+          rec[:ended_at] = rec[:started_at]
+          rec[:status] = "Did not finish (restarted)"
+          orphaned << rec[:assignment].to_s
+        end
+        orphaned
+      end
+
       def entries(at: nil)
         now = at || Process.clock_gettime(Process::CLOCK_MONOTONIC)
         list = [] #: Array[Entry]

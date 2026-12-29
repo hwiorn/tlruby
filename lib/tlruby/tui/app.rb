@@ -1820,6 +1820,12 @@ module TLRuby
         @busy.clear
         @busy_details.clear
         @tool_depth.clear
+        orphaned = @subagents.settle_replayed_orphans!
+        unless orphaned.empty?
+          word = orphaned.size == 1 ? "subagent" : "subagents"
+          summary = orphaned.first(3).join(", ")
+          notice("◆ #{orphaned.size} background #{word} did not finish before restart (#{summary})", :warning)
+        end
         # How a run of the saved conversation ended is no news.
         @outcome = nil
       end

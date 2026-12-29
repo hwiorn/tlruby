@@ -44,6 +44,7 @@ module TLRuby
       INTERRUPTED = "The user interrupted the last run. A command or edit may have run only partly, and an " \
                     "unfinished reply is not shown. Check the current state first. Do what the new message asks; " \
                     "take up the old task only if it says so."
+      ORPHAN_MARKER = "did not finish before restart"
       STALE_MARKER = "Reconcile it now with the todo tool:"
       STALE = ->(count, minutes = nil) do
         span = minutes && minutes >= 1 ? " (#{minutes}m unchanged)" : ""
@@ -163,13 +164,43 @@ module TLRuby
         should_warn_stale = stale && (!already_warned_stale || due_periodic)
         minutes = (age_seconds / 60).floor if age_seconds >= 60
         lines += [STALE.call(stale_prompts, minutes)] if should_warn_stale
+        orphans = (!midway && branch) ? orphaned_subagents(branch) : []
+        orphan_note = if !orphans.empty? && !last_under(messages, ORPHAN_MARKER)
+                        word = orphans.size == 1 ? "subagent" : "subagents"
+                        "#{orphans.size} background #{word} #{ORPHAN_MARKER} " \
+                          "(#{orphans.first(3).join(", ")}). " \
+                          "Verify whether their work is still needed and re-run or clean up as appropriate."
+                      end
+        lines << orphan_note if orphan_note
         lines += [INTERRUPTED_TOO] if interrupted
         note = Note.about(*lines)
-        return nil if !interrupted && !due_periodic && previous == note.content
-        return nil if !interrupted && stale && already_warned_stale && !due_periodic
+        return nil if !interrupted && !orphan_note && !due_periodic && previous == note.content
+        return nil if !interrupted && !orphan_note && stale && already_warned_stale && !due_periodic
 
         @last_stale_remind_at = now_time if should_warn_stale
         note
+      end
+
+      # Returns assignments of subagents started in +branch+ with no matching end
+      # event (orphaned by a previous session exit/restart).
+      def orphaned_subagents(branch)
+        started = {} #: Hash[String, String]
+        ended = {} #: Hash[String, bool]
+        branch.each do |entry|
+          next unless entry["type"] == "custom" && entry["customType"] == Session::Store::SUBAGENT_EVENT
+
+          data = entry["data"]
+          next unless data.is_a?(Hash)
+
+          id = data["id"].to_s
+          next if id.empty?
+
+          case data["action"].to_s
+          when "start" then started[id] = data["assignment"].to_s.strip
+          when "end" then ended[id] = true
+          end
+        end
+        started.reject { |id, _| ended[id] }.values.map { |a| a.empty? ? "subagent" : a }
       end
 
       def waiting_on_children?

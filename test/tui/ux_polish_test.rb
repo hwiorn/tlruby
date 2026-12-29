@@ -1367,4 +1367,34 @@ class UxPolishTest < Minitest::Test
     to = TLRuby::TUI::Theme.fetch(:table_odd).bg.to_s
     refute_equal te, to
   end
+
+  def test_orphaned_subagents_on_resume_are_settled_and_reported_once_to_model
+    store = TLRuby::Session::Store.memory(cwd: Dir.pwd)
+    store.record_subagent(action: :start, id: "sub-1", assignment: "check tests")
+    store.record_subagent(action: :start, id: "sub-2", assignment: "already finished")
+    store.record_subagent(action: :end, id: "sub-2", assignment: "already finished", state: :completed, text: "ok")
+
+    tray = TLRuby::TUI::SubagentTray.new
+    store.branch.each do |entry|
+      tray.replay_event(entry["data"]) if entry["customType"] == TLRuby::Session::Store::SUBAGENT_EVENT
+    end
+    orphaned = tray.settle_replayed_orphans!
+    assert_equal ["check tests"], orphaned
+    sub1 = tray.find("sub-1")
+    assert_equal :failed, sub1.state
+    assert_includes sub1.status, "Did not finish"
+    assert_equal 2, tray.dismiss_completed
+    assert_empty tray.entries
+
+    board = TLRuby::Todo::Board.new
+    board.attach(store)
+    board.write([{ "text" => "open work", "status" => "in_progress" }])
+    pipeline = Struct.new(:tools).new([TLRuby::Tools::Todo.new(board)])
+    guard = TLRuby::Agent::TodoGuard.new(board)
+    notes = TLRuby::Agent::Notes.new(pipeline: pipeline, todo: guard, session: store)
+    msg = TLRuby::LLM::UserMessage.new(content: "resume")
+    note = notes.behind([msg], [], midway: false)
+    refute_nil note
+    assert_includes note.content, "1 background subagent did not finish before restart (check tests)"
+  end
 end
