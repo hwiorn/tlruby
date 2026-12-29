@@ -350,7 +350,7 @@ module TLRuby
       def level_for(spec, connection)
         listed = listed(spec)
         wanted = @wanted
-        wanted ||= @config.default_thinking || "medium" if connection.official? && listed&.reasoning?
+        wanted ||= @config.default_thinking || "medium" if listed&.reasoning?
         listed && wanted ? listed.clamp_thinking(wanted) : wanted
       end
 

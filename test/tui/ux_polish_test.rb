@@ -1642,4 +1642,16 @@ class UxPolishTest < Minitest::Test
     assert_includes find_roles, :dim
     assert_includes find_roles, :inline
   end
+
+  def test_status_line_shows_thinking_level_and_active_schedule_badge
+    status = TLRuby::TUI::StatusLine.new(cwd: "/tmp/project", model: "gpt-6.3-astra", thinking: nil)
+    rendered = status.line(120).spans.map(&:content).join
+    assert_includes rendered, "gpt-6.3-astra · off"
+
+    status.show(model: "gpt-6.3-astra", thinking: "high")
+    status.schedule = "↻ 5m · ⏱ 4m12s"
+    rendered_active = status.line(120).spans.map(&:content).join
+    assert_includes rendered_active, "↻ 5m · ⏱ 4m12s"
+    assert_includes rendered_active, "gpt-6.3-astra · high"
+  end
 end

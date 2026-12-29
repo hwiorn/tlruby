@@ -6,9 +6,12 @@ module TLRuby
       MAX_SECONDS: Integer
       MAX_COUNT: Integer
 
+      self.@label_cache: Hash[String, [Time?, String?]]
+
       def self.run: (String argument, _GoalHost host) -> void
       def self.parse: (String text) -> [Symbol, Integer, String, String]?
       def self.state_path: (_GoalHost host) -> String
+      def self.active_label: (_GoalHost host) -> String?
 
       private
 

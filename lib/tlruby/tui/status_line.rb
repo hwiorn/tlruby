@@ -19,6 +19,7 @@ module TLRuby
         @folder = TUI.clean(cwd == home ? "~" : File.basename(cwd))
         @profile = TUI.clean("profile #{profile}") if profile
         @session = nil #: String?
+        @schedule = nil #: String?
         @override = nil #: Hash[Symbol, String?]?
         show(model: model, thinking: thinking)
         @tokens = Usage::Tally.new
@@ -48,6 +49,11 @@ module TLRuby
         @session = clean
       end
 
+      def schedule=(label)
+        clean = label && !label.to_s.strip.empty? ? TUI.clean(label.to_s.strip) : nil
+        @schedule = clean
+      end
+
       # The model and its thinking level, each alone.
       # @dynamic named, level
       attr_reader :named, :level
@@ -55,8 +61,9 @@ module TLRuby
       # The model the next request goes to, and its thinking level.
       def show(model:, thinking:)
         @named = TUI.clean(model).freeze
-        @level = thinking && TUI.clean(thinking).freeze
-        @model = TUI.clean(thinking ? "#{model} · #{thinking}" : model)
+        level_text = thinking && !thinking.to_s.strip.empty? ? TUI.clean(thinking.to_s.strip) : nil
+        @level = level_text&.freeze
+        @model = TUI.clean("#{model} · #{level_text || "off"}")
       end
 
       # What a part that draws the line is told, the profile with the folder,
@@ -96,8 +103,8 @@ module TLRuby
         active_model = override ? override[:model] : @model
         active_tokens = override ? override[:tokens] : tokens
         parts = { folder: @folder, session: active_session, profile: @profile,
-                  model: active_model, tokens: active_tokens }.compact
-        %i[session folder tokens model].each do |part|
+                  schedule: @schedule, model: active_model, tokens: active_tokens }.compact
+        %i[session folder tokens schedule model].each do |part|
           break if taken + cells(parts) <= width
 
           parts.delete(part) if parts.size > 1 || !lead.empty?
@@ -106,17 +113,39 @@ module TLRuby
           joined = Cells.fit(parts.values.join("  "), width)
           if width >= WIDE_WIDTH
             pad = Cells.at_least(width - Cells.of(joined), 0)
-            return Cells.line([["#{" " * pad}#{joined}", :dim]])
+            return render_parts(parts, pad: pad, width: width)
           end
-          return Cells.line([[joined, :dim]])
+          return render_parts(parts, pad: 0, width: width)
         end
 
         gap = Cells.at_least(width - taken - cells(parts) + 2, 0)
-        rest = parts.empty? ? "" : "#{" " * gap}#{parts.values.join("  ")}"
-        Ratatui::Line.new([Ratatui::Span.raw(" "), *lead, Ratatui::Span.styled(rest, STYLES.fetch(:dim))])
+        empty_spans = [] #: Array[Ratatui::Span]
+        tail = parts.empty? ? empty_spans : [Ratatui::Span.raw(" " * gap), *styled_part_spans(parts)]
+        Ratatui::Line.new([Ratatui::Span.raw(" "), *lead, *tail])
       end
 
       private
+
+      def render_parts(parts, pad:, width:)
+        spans = [] #: Array[Ratatui::Span]
+        spans << Ratatui::Span.styled(" " * pad, STYLES.fetch(:dim)) if pad.positive?
+        if cells(parts) <= width
+          spans.concat(styled_part_spans(parts))
+        else
+          spans << Ratatui::Span.styled(Cells.fit(parts.values.join("  "), width), STYLES.fetch(:dim))
+        end
+        Ratatui::Line.new(spans)
+      end
+
+      def styled_part_spans(parts)
+        spans = [] #: Array[Ratatui::Span]
+        parts.each_with_index do |(key, value), idx|
+          spans << Ratatui::Span.styled("  ", STYLES.fetch(:dim)) if idx.positive?
+          style = key == :schedule ? STYLES.fetch(:accent) : STYLES.fetch(:dim)
+          spans << Ratatui::Span.styled(value, style)
+        end
+        spans
+      end
 
       def cells(parts) = Cells.sum(parts.values.join("  ").grapheme_clusters)
 

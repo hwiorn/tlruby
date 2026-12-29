@@ -102,7 +102,10 @@ module TLRuby
       end
 
       # A view of another session fills the screen: nothing of the row shows.
-      def countdown_due = (@shown + COUNTDOWN_SECONDS if (@limit_until || @retrying) && !session_view)
+      def countdown_due
+        return if session_view
+        return @shown + COUNTDOWN_SECONDS if @limit_until || @retrying || !active_timers.empty?
+      end
 
       # Takes the time left to the status row. The words change in place: a
       # count that faded over at every second would flicker.

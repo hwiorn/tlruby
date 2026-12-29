@@ -214,7 +214,7 @@ module TLRuby
         provider, model, suffix = chosen
         asked = @args.thinking || suffix
         listed = listed(chosen)
-        known = connection.official? && reasons?(listed, provider, model)
+        known = (connection.official? && reasons?(listed, provider, model)) || listed&.reasoning? == true
         level = if known
                   asked || used || @config.default_thinking || "medium"
                 else

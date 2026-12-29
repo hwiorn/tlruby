@@ -1992,6 +1992,7 @@ module TLRuby
 
       # The status row led by +lead+, with what a second press does.
       def status_rows(width, at, lead)
+        @status.schedule = active_schedule_label
         forms = @escape.hint(@keys, at) or return [status_line(width, lead)]
 
         room = Cells.at_least(width - 2, 0)
@@ -2003,6 +2004,36 @@ module TLRuby
         return [Ratatui::Line.new(beside)] if beside.sum(&:width) <= width
 
         [status_line(width, lead), Ratatui::Line.new([hint])]
+      end
+
+      def active_timers
+        rows = @live&.tasks&.timers&.rows
+        return [] unless rows
+
+        rows.select { |row| row.state == :waiting || row.state == :paused }
+      end
+
+      def active_schedule_label
+        items = [] #: Array[String]
+        loop_badge = LoopCommand.active_label(self)
+        items << loop_badge if loop_badge
+        timers = active_timers
+        unless timers.empty?
+          soonest = timers.min_by(&:deadline)
+          if soonest
+            left = (soonest.deadline - Time.now).ceil
+            left = 0 if left.negative?
+            formatted = if left < 60
+                          "#{left}s"
+                        elsif left < 3600
+                          format("%dm%02ds", left / 60, left % 60)
+                        else
+                          format("%dh%02dm", left / 3600, (left % 3600) / 60)
+                        end
+            items << (timers.size > 1 ? "⏱ #{timers.size} (#{formatted})" : "⏱ #{formatted}")
+          end
+        end
+        items.empty? ? nil : items.join(" · ")
       end
 
       # The rows above the status row, and the spans of that row that say the

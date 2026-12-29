@@ -128,6 +128,27 @@ module TLRuby
         File.write(path, JSON.generate(data))
       end
 
+      @label_cache = {} #: Hash[String, [Time?, String?]]
+
+      def self.active_label(host)
+        path = state_path(host)
+        unless File.exist?(path)
+          @label_cache.delete(path)
+          return nil
+        end
+
+        mtime = File.mtime(path)
+        cached = @label_cache[path]
+        return cached[1] if cached && cached[0] == mtime
+
+        data = JSON.parse(File.read(path))
+        label = data["state"] == "running" ? "↻ #{data["label"]}" : nil
+        @label_cache[path] = [mtime, label]
+        label
+      rescue JSON::ParserError, SystemCallError
+        nil
+      end
+
       private_class_method :safe_id, :show_status, :stop_loop, :write_state
     end
   end
