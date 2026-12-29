@@ -1713,8 +1713,10 @@ class UxPolishTest < Minitest::Test
     %i[dark light].each do |ground|
       set = TLRuby::TUI::Theme.of(ground, :truecolor)
       user_style = set.fetch(:"user_#{ground}")
+      active_style = set.fetch(:"user_active_#{ground}")
       tool_style = set.fetch(:"tool_#{ground}")
       assert_match(/bold/i, user_style.inspect)
+      assert_equal active_style.bg.to_s, user_style.bg.to_s
       refute_equal user_style.bg.to_s, tool_style.bg.to_s
     end
 
@@ -1722,8 +1724,10 @@ class UxPolishTest < Minitest::Test
       ground = palette.end_with?("light") ? :light : :dark
       set = TLRuby::TUI::Theme.of(ground, :truecolor, palette: palette)
       user_style = set.fetch(:"user_#{ground}")
+      active_style = set.fetch(:"user_active_#{ground}")
       tool_style = set.fetch(:"tool_#{ground}")
       assert_match(/bold/i, user_style.inspect)
+      assert_equal active_style.bg.to_s, user_style.bg.to_s
       refute_equal user_style.bg.to_s, tool_style.bg.to_s
     end
   end

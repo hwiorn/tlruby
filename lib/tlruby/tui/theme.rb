@@ -203,10 +203,10 @@ module TLRuby
         }
       }.freeze
       SURFACES = {
-        user_dark: [[0xFF, 0xF5, 0xF7], [0x54, 0x18, 0x30]],
-        user_light: [[0x24, 0x06, 0x14], [0xE6, 0xC2, 0xD2]],
+        user_dark: [[0xFF, 0xF5, 0xF7], [0x6E, 0x1D, 0x3A]],
+        user_light: [[0x24, 0x06, 0x14], [0xEE, 0xB6, 0xCA]],
         user_active_dark: [[0xFF, 0xFA, 0xF2], [0x6E, 0x1D, 0x3A]],
-        user_active_light: [[0x2E, 0x04, 0x16], [0xF0, 0xB4, 0xCA]],
+        user_active_light: [[0x24, 0x06, 0x14], [0xEE, 0xB6, 0xCA]],
         tool_dark: [[0xD8, 0xD4, 0xD6], [0x1C, 0x1A, 0x1D]],
         tool_light: [[0x2A, 0x26, 0x28], [0xF2, 0xF0, 0xF1]]
       }.freeze #: Hash[Symbol, [Array[Integer], Array[Integer]]]
@@ -307,13 +307,17 @@ module TLRuby
         def palette_overrides
           p = PALETTES.fetch(@palette)
           body_fg = p.fetch(:body)
-          user_bg = GemIcon.mix(p.fetch(:user), p.fetch(:ruby), @ground == :light ? 0.24 : 0.28)
-          user_active_bg = GemIcon.mix(p.fetch(:user_active), p.fetch(:ruby), @ground == :light ? 0.34 : 0.38)
+          user_bg = GemIcon.mix(p.fetch(:user_active), p.fetch(:ruby), @ground == :light ? 0.34 : 0.38)
+          user_style = painted(body_fg, user_bg).add_modifier(:bold)
+          tool_style = painted(body_fg, p.fetch(:tool))
           {
             screen_ground: painted(body_fg, p.fetch(:ground)),
-            :"tool_#{@ground}" => painted(body_fg, p.fetch(:tool)),
-            :"user_#{@ground}" => painted(body_fg, user_bg).add_modifier(:bold),
-            :"user_active_#{@ground}" => painted(body_fg, user_active_bg).add_modifier(:bold),
+            tool_dark: tool_style,
+            tool_light: tool_style,
+            user_dark: user_style,
+            user_light: user_style,
+            user_active_dark: user_style,
+            user_active_light: user_style,
             text: painted(body_fg),
             strong: painted(body_fg).add_modifier(:bold),
             italic: painted(body_fg).add_modifier(:italic),
