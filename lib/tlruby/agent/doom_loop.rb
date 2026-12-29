@@ -10,8 +10,12 @@ module TLRuby
       MIN_UNIT = 20
       MAX_UNIT = 240
       REPEAT_COUNT = 4
-      CHECK_INTERVAL = 256
+      CHECK_INTERVAL = 128
       MAX_THINKING_CHARS = 24_000
+      LINE_LOOP_MIN_LINES = 18
+      LINE_LOOP_MIN_REPEATS = 6
+      LINE_LOOP_MAX_UNIQUE_RATIO = 0.65
+      LINE_LOOP_MAX_LINE_LENGTH = 80
 
       Verdict = Data.define(:kind, :reason)
 
@@ -74,7 +78,32 @@ module TLRuby
         return false if text.nil? || text.empty?
 
         window = text.length > MAX_WINDOW ? text[-MAX_WINDOW, MAX_WINDOW].to_s : text
-        !find_repeat(window, repeat_count).nil?
+        !find_repeat(window, repeat_count).nil? || !find_line_loop(window).nil?
+      end
+
+      # Detects interleaved short-line hesitation loops (e.g. alternating
+      # "호출합니다.", "바로.", "지금.", "Calling.") that never form a single
+      # contiguous 20+ char repeated block.
+      def self.find_line_loop(window)
+        counts = Hash.new(0)
+        total = 0
+        window.each_line do |raw|
+          line = raw.strip
+          next if line.length < 2 || line.length > LINE_LOOP_MAX_LINE_LENGTH
+          next if line.start_with?("|", "```", "─", "━", "📦 [ACP]", "📊 [ACP]", "💡 [ACP]")
+
+          counts[line] += 1
+          total += 1
+        end
+        return nil if total < LINE_LOOP_MIN_LINES
+
+        top_line, top_count = counts.max_by { |_, n| n }
+        return nil if top_count < LINE_LOOP_MIN_REPEATS
+
+        unique_ratio = counts.size.to_f / total
+        return nil unless unique_ratio <= LINE_LOOP_MAX_UNIQUE_RATIO || (top_count.to_f / total) >= 0.20
+
+        [top_line, top_count, total]
       end
 
       def self.find_repeat(window, repeat_count)
@@ -110,10 +139,13 @@ module TLRuby
 
       def check_window(kind, buffer)
         @since_check = 0
-        unit_len = self.class.find_repeat(buffer, @repeat_count)
-        return unless unit_len
+        if (unit_len = self.class.find_repeat(buffer, @repeat_count))
+          return trip(:repetition, "repeated #{kind} loop detected (#{unit_len}-char block repeated #{@repeat_count}x)")
+        end
+        return unless (hit = self.class.find_line_loop(buffer))
 
-        trip(:repetition, "repeated #{kind} loop detected (#{unit_len}-char block repeated #{@repeat_count}x)")
+        line, count, total = hit
+        trip(:repetition, "repeated #{kind} line loop detected (#{line.inspect} #{count}/#{total} lines)")
       end
 
       def trip(kind, reason)

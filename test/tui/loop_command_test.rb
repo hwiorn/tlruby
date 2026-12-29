@@ -7,28 +7,37 @@ require "tlruby/command_names"
 require "tlruby/tui/commands"
 require "tlruby/tui/builtin_commands"
 require "tlruby/tui/loop_command"
+require "tlruby/tui/timer_command"
 require_relative "../support/fake_host"
 
 class LoopCommandTest < Minitest::Test
   LoopFakeSession = Struct.new(:id, :path)
-  LoopFakeHost = Struct.new(:session, :notices, :popups, :prompts, keyword_init: true) do
+  LoopFakeHost = Struct.new(:session, :notices, :popups, :prompts, :timers, :tasks_opened, keyword_init: true) do
     def notice(text, kind = :info) = notices << [text, kind]
     def open_popup(title, text) = popups << [title, text]
     def send_prompt(text) = prompts << text
+    def schedule_timer(seconds, task)
+      timers << [seconds, task]
+      timers.size
+    end
+    def open_tasks(filter: nil) = tasks_opened << filter
   end
 
   def make_host(dir)
     sess = LoopFakeSession.new("sess-l1", File.join(dir, "sess-l1.jsonl"))
-    LoopFakeHost.new(session: sess, notices: [], popups: [], prompts: [])
+    LoopFakeHost.new(session: sess, notices: [], popups: [], prompts: [], timers: [], tasks_opened: [])
   end
 
-  def test_loop_is_registered_in_command_names_and_builtin_commands
+  def test_loop_and_timer_are_registered_in_command_names_and_builtin_commands
     assert_includes TLRuby::CommandNames::BUILTIN, "loop"
     assert_includes TLRuby::CommandNames::REPLACEABLE, "loop"
+    assert_includes TLRuby::CommandNames::BUILTIN, "timer"
+    assert_includes TLRuby::CommandNames::REPLACEABLE, "timer"
 
     commands = TLRuby::TUI::Commands.new { |_text, _kind| }
     TLRuby::TUI::BuiltinCommands.register(commands, FakeHost.new)
     assert_includes commands.names, "loop"
+    assert_includes commands.names, "timer"
   end
 
   def test_interval_and_bounded_loop_parsing_status_and_stop
@@ -38,7 +47,13 @@ class LoopCommandTest < Minitest::Test
       TLRuby::TUI::LoopCommand.run("5m check CI status", host)
       assert_equal 1, host.prompts.size
       assert_includes host.prompts.first, "every 5m, 300s"
-      assert_includes host.prompts.first, "delay_seconds=300"
+      assert_includes host.prompts.first, "seconds=300"
+
+      TLRuby::TUI::LoopCommand.run("5min check again", host)
+      assert_includes host.prompts.last, "every 5m, 300s"
+
+      TLRuby::TUI::LoopCommand.run("5 check without unit", host)
+      assert_includes host.prompts.last, "every 5m, 300s"
 
       TLRuby::TUI::LoopCommand.run("status", host)
       assert_equal 1, host.popups.size
@@ -49,7 +64,7 @@ class LoopCommandTest < Minitest::Test
       assert_includes host.notices.last[0], "Loop stopped"
 
       TLRuby::TUI::LoopCommand.run("3x fix failing tests", host)
-      assert_equal 2, host.prompts.size
+      assert_equal 4, host.prompts.size
       assert_includes host.prompts.last, "3 iterations max"
 
       # Reject out-of-bounds intervals/counts
@@ -57,6 +72,28 @@ class LoopCommandTest < Minitest::Test
       assert_equal :error, host.notices.last[1]
 
       TLRuby::TUI::LoopCommand.run("50x too many", host)
+      assert_equal :error, host.notices.last[1]
+    end
+  end
+
+  def test_timer_command_parses_units_and_schedules_task
+    Dir.mktmpdir do |dir|
+      host = make_host(dir)
+
+      TLRuby::TUI::TimerCommand.run("5min 5분뒤에 알려", host)
+      assert_equal [300, "5분뒤에 알려"], host.timers.last
+      assert_includes host.notices.last[0], "Task #1"
+
+      TLRuby::TUI::TimerCommand.run("1h 1시간뒤에 작업 진행해", host)
+      assert_equal [3600, "1시간뒤에 작업 진행해"], host.timers.last
+
+      TLRuby::TUI::TimerCommand.run("10 unitless minutes", host)
+      assert_equal [600, "unitless minutes"], host.timers.last
+
+      TLRuby::TUI::TimerCommand.run("status", host)
+      assert_equal [:timer], host.tasks_opened
+
+      TLRuby::TUI::TimerCommand.run("bad task", host)
       assert_equal :error, host.notices.last[1]
     end
   end

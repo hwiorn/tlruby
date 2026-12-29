@@ -5,6 +5,8 @@ require "json"
 require "time"
 require "tmpdir"
 
+require_relative "timer_command"
+
 module TLRuby
   module TUI
     # /loop <interval> <prompt> | <N>x <prompt> | status | stop:
@@ -22,7 +24,7 @@ module TLRuby
 
         parsed = parse(trimmed)
         unless parsed
-          host.notice("Usage: /loop <5s|5m|1h> <prompt> | /loop <1..20>x <prompt> | status | stop", :error)
+          host.notice("Usage: /loop <5s|5min|1h|5> <prompt> | /loop <1..20>x <prompt> | status | stop", :error)
           return
         end
 
@@ -38,7 +40,7 @@ module TLRuby
         write_state(state_path(host), record)
 
         if mode == :interval
-          instruction = "Recurring loop (every #{label}, #{value}s): #{prompt}\nAfter completing this check, use the timer tool with delay_seconds=#{value} to schedule the next check unless the goal is done or the user stops the loop."
+          instruction = "Recurring loop (every #{label}, #{value}s): #{prompt}\nAfter completing this check, use the timer tool with seconds=#{value} to schedule the next check unless the goal is done or the user stops the loop."
           host.send_prompt(instruction)
           host.notice("Loop started (every #{label}): #{prompt}")
         else
@@ -49,29 +51,21 @@ module TLRuby
       end
 
       def self.parse(text)
-        if (m = text.match(/\A(\d+)([smhSMH])\s+(.+)\z/m))
-          amount = m[1].to_i
-          unit = m[2].to_s.downcase
-          prompt = m[3].to_s.strip
-          return nil if prompt.empty?
-
-          multiplier = case unit
-                       when "s" then 1
-                       when "m" then 60
-                       else 3600
-                       end
-          seconds = amount * multiplier
-          return nil if seconds < MIN_SECONDS || seconds > MAX_SECONDS
-
-          return [:interval, seconds, "#{amount}#{unit}", prompt]
-        end
-
         if (m = text.match(/\A(\d+)[xX]\s+(.+)\z/m))
           count = m[1].to_i
           prompt = m[2].to_s.strip
           return nil if prompt.empty? || count < 1 || count > MAX_COUNT
 
           return [:bounded, count, "#{count}x", prompt]
+        end
+
+        if (m = text.match(/\A(\S+)\s+(.+)\z/m))
+          duration = TimerCommand.parse_duration(m[1], min_seconds: MIN_SECONDS, max_seconds: MAX_SECONDS)
+          prompt = m[2].to_s.strip
+          return nil if !duration || prompt.empty?
+
+          seconds, label = duration
+          return [:interval, seconds, label, prompt]
         end
 
         nil

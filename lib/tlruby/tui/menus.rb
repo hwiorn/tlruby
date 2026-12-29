@@ -151,6 +151,11 @@ module TLRuby
         push_popup(TasksWindow.new(owner, filter: filter, **popup_parts) { |detail| push_popup(detail) })
       end
 
+      def schedule_timer(seconds, task)
+        owner = @live&.tasks or return nil
+        owner.schedule(seconds, task)
+      end
+
       def open_sessions
         source = ->(everywhere, order) { @live&.saved(everywhere: everywhere, order: order) }
         free = ->(provider, id, usage) { @live&.free_reply?(provider, id, usage) }

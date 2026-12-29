@@ -13,6 +13,7 @@ require_relative "export_command"
 require_relative "bug_command"
 require_relative "goal_command"
 require_relative "loop_command"
+require_relative "timer_command"
 require_relative "pickers"
 
 module TLRuby
@@ -68,7 +69,8 @@ module TLRuby
         plain("tasks", "Inspect and stop commands and timers") { whole_host.open_tasks }
         add("bug", BugCommand::DESCRIPTION, hint: "[summary]", arguments: true) { |argument| BugCommand.run(argument, @host) }
         add("goal", GoalCommand::DESCRIPTION, hint: "<objective> | status | resume | stop", arguments: true) { |argument| GoalCommand.run(argument, @host) }
-        add("loop", LoopCommand::DESCRIPTION, hint: "<5m|3x> <prompt> | status | stop", arguments: true) { |argument| LoopCommand.run(argument, @host) }
+        add("loop", LoopCommand::DESCRIPTION, hint: "<5min|3x|5> <prompt> | status | stop", arguments: true) { |argument| LoopCommand.run(argument, @host) }
+        add("timer", TimerCommand::DESCRIPTION, hint: "<5min|1h|5> <task> | status", arguments: true) { |argument| TimerCommand.run(argument, @host) }
         plain("quit", "Quit tlruby") { @host.quit }
         taken = @taken_back
         -> { taken.each(&:call) }

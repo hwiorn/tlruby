@@ -8,10 +8,10 @@ module TLRuby
   module CommandNames
     # The commands of the screen. Their names are theirs without a screen too.
     BUILTIN = %w[model tree thinking export copy name usage status skills hooks mcp theme fork rewind new compact resume
-                 quit todo tasks bug goal loop].freeze
+                 quit todo tasks bug goal loop timer].freeze
     # Those of them that a template or a skill may replace. Every other one, and
     # a new one until it is named here, is core: nothing takes its name.
-    REPLACEABLE = %w[tree thinking export copy name usage theme fork todo bug goal loop].freeze
+    REPLACEABLE = %w[tree thinking export copy name usage theme fork todo bug goal loop timer].freeze
     PROTECTED = %w[mcp tasks approve approval approvals].freeze
     CORE = ->(name) { PROTECTED.include?(name) || (BUILTIN.include?(name) && !REPLACEABLE.include?(name)) } #: ^(String) -> bool
     # What a short name is made of: a line ends it at a space.
