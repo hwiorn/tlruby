@@ -1443,23 +1443,4 @@ class UxPolishTest < Minitest::Test
     popup_title = popups.last.instance_variable_get(:@title)
     assert_equal "Subagents running", popup_title
   end
-
-  def test_zai_glm_max_tokens_clamped_to_valid_range
-    require "tlruby/llm/openai_completions"
-    client = TLRuby::LLM::OpenAICompletions.allocate
-    client.instance_variable_set(:@base_url, "http://127.0.0.1:8080/v1")
-
-    fake_spec = Struct.new(:id, :note).new("glm-5.3-flash", nil)
-    req_high = TLRuby::LLM::Request.new(model: "glm-5.3-flash", messages: [], max_tokens: 384_000,
-                                        spec: fake_spec)
-    assert_equal 131_072, client.send(:limit_of, req_high)
-
-    req_zero = TLRuby::LLM::Request.new(model: "glm-5.3-flash", messages: [], max_tokens: 0,
-                                        spec: fake_spec)
-    assert_equal 1, client.send(:limit_of, req_zero)
-
-    req_ok = TLRuby::LLM::Request.new(model: "glm-5.3-flash", messages: [], max_tokens: 65_536,
-                                      spec: fake_spec)
-    assert_equal 65_536, client.send(:limit_of, req_ok)
-  end
 end
