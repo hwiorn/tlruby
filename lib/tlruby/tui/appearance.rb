@@ -45,13 +45,17 @@ module TLRuby
         apply
       end
 
-      # Takes +name+ for good and writes it to the settings. Returns why it
+      # Applies +name+ to the current session, and writes it to settings.json
+      # only when +persist+ is true (/theme global <name>). Returns why it
       # could not be written, or nil.
-      def choose(name)
+      def choose(name, persist: false)
         @name = name
         @preview = nil
         @flag = false
+        @session_only = !persist
         apply
+        return nil unless persist
+
         file = @file
         # With the fiber blocking, as Ruby warns about IO::Buffer otherwise.
         Fiber.blocking { SettingsEdit.set_top(file, "theme", name) } if file
@@ -61,6 +65,7 @@ module TLRuby
       end
 
       def report
+        return "Theme: #{@name} (this session)" if @session_only
         return "Theme: #{@name} (#{@flag ? "from --use-theme" : "chosen"})" unless @name == "system"
 
         ground = @motion.terminal

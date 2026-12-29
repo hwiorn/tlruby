@@ -18,18 +18,31 @@ module TLRuby
         repaint unless @motion.background == before
       end
 
-      # /theme: the list, which shows each theme as it is moved to, or with a
-      # +name+ that theme at once.
+      # /theme: the list (session-local), /theme <name> (session-local),
+      # or /theme global <name> (saved to settings.json).
       def open_theme(name)
-        return use_theme(name) if ThemeName::ALL.include?(name)
+        parts = name.to_s.strip.split(/\s+/, 2)
+        if parts.first == "global"
+          target = parts[1].to_s.strip
+          if target.empty?
+            return notice("Usage: /theme global <#{ThemeName::ALL.join("|")}>", :error)
+          end
+          unless ThemeName::ALL.include?(target)
+            return notice("Unknown theme \"#{Picker.line(target)}\". Available themes: #{ThemeName::ALL.join(", ")}.", :error)
+          end
+
+          return use_theme(target, persist: true)
+        end
+
+        return use_theme(name, persist: false) if ThemeName::ALL.include?(name)
 
         unless name.empty?
-          return notice("Unknown theme \"#{Picker.line(name)}\". Available themes: #{ThemeName::ALL.join(", ")}.", :error)
+          return notice("Unknown theme \"#{Picker.line(name)}\". Available themes: #{ThemeName::ALL.join(", ")}. Use /theme global <name> to save globally.", :error)
         end
 
         shown = ->(value) { preview_theme(value) }
         choose(Pickers.themes(@appearance.name), moved: shown, left: -> { preview_theme(nil) }) do |it|
-          use_theme(it)
+          use_theme(it, persist: false)
         end
       end
 
@@ -44,10 +57,11 @@ module TLRuby
         take_up(screen)
       end
 
-      def use_theme(name)
-        failure = @appearance.choose(name)
+      def use_theme(name, persist: false)
+        failure = @appearance.choose(name, persist: persist)
         repaint
-        notice("Theme: #{name}")
+        scope = persist ? "saved globally" : "this session only · /theme global #{name} to save"
+        notice("Theme: #{name} (#{scope})")
         notice("The theme could not be saved: #{failure}. It stays for this run.", :error) if failure
       end
 

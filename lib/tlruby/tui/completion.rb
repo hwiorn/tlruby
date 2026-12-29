@@ -67,7 +67,7 @@ module TLRuby
         extra_room = room - listed.size
         told = about && extra_room >= 2
         explained = if told && about
-                      all_about = Explanation.rows(about, width, said: picker.said?(about.text))
+                      all_about = Explanation.rows(about, width, said: false)
                       all_about.size <= extra_room ? all_about : all_about.first(extra_room)
                     else
                       [] #: Array[Array[Cells::run]]

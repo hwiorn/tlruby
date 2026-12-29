@@ -83,7 +83,7 @@ module TLRuby
         # replaced and the file it is from.
         def about(replaces)
           call = ["/#{name}", argument_hint].reject(&:empty?).join(" ")
-          place = [@kind || KINDS.fetch(source), call, replaces && "replaces #{replaces}", @file].compact.join(" · ")
+          place = [@kind || KINDS.fetch(source), "Usage: #{call}", replaces && "replaces #{replaces}", @file].compact.join(" · ")
           Explanation::About.new(text: description, place: place)
         end
       end

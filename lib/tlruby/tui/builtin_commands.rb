@@ -52,7 +52,7 @@ module TLRuby
         plain("skills", "Manage skills") { @host.open_skills }
         plain("hooks", "Inspect active hooks") { @host.open_hooks }
         add("mcp", "Manage MCP servers and tools", hint: "reconnect <server>") { |args| @host.open_mcp(args) }
-        add("theme", "Switch color theme", hint: "<theme>",
+        add("theme", "Switch color theme (session-local; use 'global <theme>' to save)", hint: "[global] <theme>",
                                            completions: ->(typed) { themes(typed) }) do |name|
           @host.open_theme(name)
         end
