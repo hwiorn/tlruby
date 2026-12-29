@@ -263,7 +263,8 @@ module TLRuby
         styled = row.map do |text, role|
           cell = style(role)
           cell = cell.fg(fg) if cell.fg.nil? && fg
-          [text, cell.bg(bg)] #: Cells::run
+          cell = cell.bg(bg) if cell.bg.nil?
+          [text, cell] #: Cells::run
         end
         pad = at_least(width - used, 0)
         pad.positive? ? [*styled, [" " * pad, Ratatui::Style.new.bg(bg)]] : styled

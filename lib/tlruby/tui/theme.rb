@@ -119,7 +119,7 @@ module TLRuby
         user_active_dark: [[0xFF, 0xF0, 0xE6], [0x5B, 0x18, 0x2E]],
         user_active_light: [[0x38, 0x0A, 0x18], [0xF8, 0xCE, 0xDB]],
         tool_dark: [[0xD8, 0xCC, 0xD0], [0x20, 0x14, 0x18]],
-        tool_light: [[0x2A, 0x1A, 0x1E], [0xF9, 0xF1, 0xF3]]
+        tool_light: [[0x2A, 0x1A, 0x1E], [0xEA, 0xDC, 0xE0]]
       }.freeze #: Hash[Symbol, [Array[Integer], Array[Integer]]]
       # Interactive pills and highlights (search bar, selection, active match,
       # and bottom hints), each as [words, ground]. On sixteen colours they fall
@@ -221,7 +221,7 @@ module TLRuby
             # bold behind a bar.
             user_dark: plain.bg(Ratatui::Color.indexed(238)), user_light: plain.bg(Ratatui::Color.indexed(254)),
             user_active_dark: plain.bg(Ratatui::Color.indexed(88)), user_active_light: plain.bg(Ratatui::Color.indexed(224)),
-            tool_dark: plain.bg(Ratatui::Color.indexed(235)), tool_light: plain.bg(Ratatui::Color.indexed(255)),
+            tool_dark: plain.bg(Ratatui::Color.indexed(235)), tool_light: plain.bg(Ratatui::Color.indexed(252)),
             user: bold, user_bar: plain.fg(Ratatui::Color.indexed(168)),
             thinking: dim.add_modifier(:italic),
             heading: bold.fg(:yellow),

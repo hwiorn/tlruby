@@ -1305,4 +1305,14 @@ class UxPolishTest < Minitest::Test
     cross_cleaned = TLRuby::ClaudeMarkup.strip(cross_raw)
     assert_equal "실제 사용자 요청 내용", cross_cleaned
   end
+
+  def test_fill_bg_preserves_done_and_running_pill_backgrounds
+    TLRuby::TUI::Theme.use(TLRuby::TUI::Theme.of(:dark, :truecolor))
+    surface = TLRuby::TUI::Cells.style(:tool_dark)
+    done_bg = TLRuby::TUI::Cells.style(:word_done).bg
+    running_bg = TLRuby::TUI::Cells.style(:word_running).bg
+    row = TLRuby::TUI::Cells.fill_bg([["$ ls  ", :tool], ["done", :word_done], ["running", :word_running]], 40, surface)
+    assert_equal done_bg, row[1][1].bg
+    assert_equal running_bg, row[2][1].bg
+  end
 end
