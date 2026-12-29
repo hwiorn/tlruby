@@ -268,7 +268,7 @@ module TLRuby
         end
 
         def pill_word(colours, fallback_bg)
-          fg = @depth == :truecolor ? Ratatui::Color.rgb(0x12, 0x10, 0x11) : :black
+          fg = @depth == :truecolor ? rgb(INK.fetch(@ground)) : (@ground == :light ? :white : :black)
           bg = @depth == :truecolor ? rgb(colours.fetch(@ground)) : plain(fallback_bg)
           Ratatui::Style.new.fg(fg).bg(bg)
         end
