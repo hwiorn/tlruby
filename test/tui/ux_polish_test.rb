@@ -91,11 +91,14 @@ class UxPolishTest < Minitest::Test
     shallow_role = rows_shallow.last.find { |t, _| t.include?("↓") }&.last
     assert_equal :bottom_wine_1, shallow_role
 
-    # Scroll to very top -> deepest wine
+    # Scroll to very top -> deepest wine (darker background than shallow scroll)
     conv.transcript.view.top
     rows_deep = conv.rows(80, 10)
     deep_role = rows_deep.last.find { |t, _| t.include?("↓") }&.last
     assert_equal :bottom_wine_5, deep_role
+    shallow_r = theme.fetch(:bottom_wine_1).bg.to_s[1, 2].to_i(16)
+    deep_r = theme.fetch(:bottom_wine_5).bg.to_s[1, 2].to_i(16)
+    assert_operator deep_r, :<, shallow_r, "deeper scroll should produce darker aged wine"
   end
 
   def test_tool_title_row_is_responsive_between_narrow_and_wide
