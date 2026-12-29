@@ -38,6 +38,7 @@ module TLRuby
         @max_tokens = definition.fetch("maxTokens") #: Integer
         @input = definition.fetch("input").freeze #: Array[String]
         @reasoning = definition.fetch("reasoning") #: bool
+        @attachment = definition.key?("attachment") ? (definition["attachment"] == true) : nil #: bool?
         @efforts = definition.fetch("thinkingLevelMap", NONE) #: Hash[String, String?]
         @compat = definition.fetch("compat", NONE).freeze #: record
         @price = definition["cost"] #: record?
@@ -47,6 +48,8 @@ module TLRuby
       def reference = "#{provider}/#{id}"
 
       def images? = input.include?("image")
+
+      def attachment? = @attachment.nil? ? images? : @attachment
 
       def reasoning? = @reasoning
 

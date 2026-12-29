@@ -329,12 +329,19 @@ module TLRuby
       # catalog says reads none, nil when nothing is to be said. +model+ is nil
       # when nothing is known of it.
       def self.warning(editor, marked, model)
-        return if !model || model.images?
+        return unless model
 
         named = editor.numbered(marked).values.filter_map { |held, number| held.label(number) if held.series == :image }
         return if named.empty?
 
-        "The model #{model.id} cannot read images. Delete #{named.join(", ")} or change the model before sending."
+        unless model.images?
+          return "The model #{model.id} cannot read images. Delete #{named.join(", ")} or change the model before sending."
+        end
+        unless model.attachment?
+          return "The model #{model.id} does not support attachments. Delete #{named.join(", ")} or change the model before sending."
+        end
+
+        nil
       end
 
       # The first message of a start, from the command line: +parts+ are texts,
