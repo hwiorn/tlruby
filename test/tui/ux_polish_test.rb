@@ -1332,4 +1332,39 @@ class UxPolishTest < Minitest::Test
       refute_nil set.fetch(:"tool_#{ground}").bg
     end
   end
+
+  def test_code_blocks_have_gradient_bg_and_tables_have_striped_bg
+    TLRuby::TUI::Theme.use(TLRuby::TUI::Theme.of(:dark, :truecolor))
+    effects = TLRuby::TUI::Effects.new(TLRuby::TUI::Motion.new({ "COLORTERM" => "truecolor" }))
+    transcript = TLRuby::TUI::Transcript.new(effects)
+    md = <<~MD
+      ```ruby
+      def greet
+        puts "hello"
+      end
+      ```
+
+      | col1 | col2 |
+      | --- | --- |
+      | a | 1 |
+      | b | 2 |
+      | c | 3 |
+    MD
+    msg = transcript.said(:assistant)
+    msg.finalize(md)
+    kinds = msg.lines.map(&:kind)
+    assert_includes kinds, :code_bg_1
+    assert_includes kinds, :code_bg_2
+    assert_includes kinds, :table_head
+    assert_includes kinds, :table_odd
+    assert_includes kinds, :table_even
+
+    # Gradient shades are distinct but subtle; stripes alternate cleanly.
+    c1 = TLRuby::TUI::Theme.fetch(:code_bg_1).bg.to_s
+    c2 = TLRuby::TUI::Theme.fetch(:code_bg_2).bg.to_s
+    refute_equal c1, c2
+    te = TLRuby::TUI::Theme.fetch(:table_even).bg.to_s
+    to = TLRuby::TUI::Theme.fetch(:table_odd).bg.to_s
+    refute_equal te, to
+  end
 end

@@ -117,6 +117,16 @@ module TLRuby
         dark: [0x14, 0x10, 0x12],
         light: [0xFA, 0xF5, 0xF7]
       }.freeze #: Hash[Symbol, Array[Integer]]
+      CODE_GRADIENT = {
+        dark: [[0x1A, 0x14, 0x17], [0x1F, 0x17, 0x1B], [0x24, 0x1A, 0x1F], [0x1E, 0x16, 0x1A]],
+        nil => [[0x1A, 0x14, 0x17], [0x1F, 0x17, 0x1B], [0x24, 0x1A, 0x1F], [0x1E, 0x16, 0x1A]],
+        light: [[0xF3, 0xED, 0xF0], [0xEE, 0xE7, 0xEA], [0xE9, 0xE1, 0xE5], [0xEF, 0xE8, 0xEC]]
+      }.freeze #: Hash[Symbol?, Array[Array[Integer]]]
+      TABLE_STRIPES = {
+        dark: { table_head: [0x29, 0x1E, 0x23], table_even: [0x19, 0x14, 0x17], table_odd: [0x22, 0x1B, 0x1F] },
+        nil => { table_head: [0x29, 0x1E, 0x23], table_even: [0x19, 0x14, 0x17], table_odd: [0x22, 0x1B, 0x1F] },
+        light: { table_head: [0xE6, 0xDC, 0xE0], table_even: [0xF6, 0xF1, 0xF3], table_odd: [0xEC, 0xE5, 0xE8] }
+      }.freeze #: Hash[Symbol?, Hash[Symbol, Array[Integer]]]
       # Authentic named theme palettes overlaid onto the base :dark/:light set.
       PALETTES = {
         "dracula" => {
@@ -325,7 +335,14 @@ module TLRuby
             bullet: painted(p.fetch(:ruby)),
             inline: painted(p.fetch(:accent)),
             code: painted(p.fetch(:added)),
-            error: painted(p.fetch(:removed))
+            error: painted(p.fetch(:removed)),
+            code_bg_1: painted(body_fg, GemIcon.mix(p.fetch(:ground), p.fetch(:tool), 0.35)),
+            code_bg_2: painted(body_fg, GemIcon.mix(p.fetch(:ground), p.fetch(:tool), 0.60)),
+            code_bg_3: painted(body_fg, GemIcon.mix(p.fetch(:ground), p.fetch(:tool), 0.85)),
+            code_bg_4: painted(body_fg, GemIcon.mix(p.fetch(:ground), p.fetch(:tool), 0.50)),
+            table_head: painted(body_fg, GemIcon.mix(p.fetch(:tool), p.fetch(:user_active), 0.6)),
+            table_even: painted(body_fg, p.fetch(:ground)),
+            table_odd: painted(body_fg, GemIcon.mix(p.fetch(:ground), p.fetch(:tool), 0.7))
           }
         end
 
@@ -458,13 +475,18 @@ module TLRuby
           end
 
           bands = SURFACES.transform_values { |(front, back)| painted(front, back) }
-          screen_bg = @ground ? painted(TONES.fetch(@ground).fetch(:body), GROUND.fetch(@ground)) : Ratatui::Style.new
+          body_fg = TONES.fetch(@ground).fetch(:body)
+          screen_bg = @ground ? painted(body_fg, GROUND.fetch(@ground)) : Ratatui::Style.new
+          code_bgs = CODE_GRADIENT.fetch(@ground).each_with_index.to_h do |bg, i|
+            [:"code_bg_#{i + 1}", painted(body_fg, bg)]
+          end
+          table_bgs = TABLE_STRIPES.fetch(@ground).transform_values { |bg| painted(body_fg, bg) }
           pills = PILLS.fetch(@ground).to_h do |role, (front, back)|
             style = painted(front, back)
             style = style.add_modifier(:bold) if BOLD_PILLS.include?(role)
             [role, style]
           end
-          bands.merge(pills, screen_ground: screen_bg)
+          bands.merge(pills, code_bgs, table_bgs, screen_ground: screen_bg)
         end
 
         # Words of +front+ on +back+, each [red, green, blue] or nil for the

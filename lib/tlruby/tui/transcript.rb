@@ -229,6 +229,10 @@ module TLRuby
                when :preview then [[["   ", :text], *fit_runs(line.runs, at_least(width - 4, 1))]]
                when :diff then hanging(line.runs, inner).map { |row| [[" ", :text], *row] }
                when :blank then return [[]]
+               when :code_bg_1, :code_bg_2, :code_bg_3, :code_bg_4
+                 wrap(line.runs, inner, indent: line.indent).map { |row| [[" ", :text], *row] }
+               when :table_head, :table_even, :table_odd
+                 [[[" ", :text], *fit_runs(line.runs, inner)]]
                else
                  if table_or_border_row?(line.runs)
                    [[[" ", :text], *fit_runs(line.runs, inner)]]
@@ -236,6 +240,12 @@ module TLRuby
                    wrap(line.runs, inner, indent: line.indent).map { |row| [[" ", :text], *row] }
                  end
                end #: Array[Array[Cells::run]]
+        if %i[code_bg_1 code_bg_2 code_bg_3 code_bg_4 table_head table_even table_odd].include?(line.kind)
+          surface = STYLES.key?(line.kind) ? STYLES.fetch(line.kind) : nil
+          return rows unless surface&.bg
+
+          return rows.map { |row| fill_bg(row, width, surface) }
+        end
         return rows unless background && %i[title preview diff output more].include?(line.kind)
 
         role = :"tool_#{background}"
@@ -643,9 +653,45 @@ module TLRuby
           end
 
           if %i[assistant thinking].include?(@kind)
+            in_code = false
+            code_idx = 0
+            in_table = false
+            table_data_idx = 0
             Markdown.render_lines(source_lines, streaming: streaming).map do |runs, indent|
               styled = @kind == :thinking ? runs.map { |t, _| [t, :thinking] } : runs
-              Scrollback::Line.new(runs: styled, kind: :text, indent: indent)
+              first = runs.first&.first.to_s
+              last = runs.last&.first.to_s
+              line_kind = :text
+              if @kind == :assistant
+                if first.start_with?("╭─")
+                  in_code = true
+                  code_idx = 0
+                  line_kind = :code_bg_1
+                elsif in_code && first.start_with?("╰─")
+                  in_code = false
+                  line_kind = :"code_bg_#{(code_idx % 4) + 1}"
+                elsif in_code
+                  line_kind = :"code_bg_#{(code_idx % 4) + 1}"
+                  code_idx += 1
+                elsif first.start_with?("┌─")
+                  in_table = true
+                  table_data_idx = 0
+                  line_kind = :table_even
+                elsif in_table && first.start_with?("└─")
+                  in_table = false
+                  line_kind = table_data_idx.even? ? :table_even : :table_odd
+                elsif in_table && first.start_with?("├─")
+                  line_kind = :table_even
+                elsif in_table && first.start_with?("│ ") && last.end_with?(" │")
+                  line_kind = if table_data_idx.zero?
+                                :table_head
+                              else
+                                table_data_idx.odd? ? :table_odd : :table_even
+                              end
+                  table_data_idx += 1
+                end
+              end
+              Scrollback::Line.new(runs: styled, kind: line_kind, indent: indent)
             end
           else
             source_lines.map { |piece| Scrollback::Line.new(runs: [[piece, @kind]], kind: :text) }
