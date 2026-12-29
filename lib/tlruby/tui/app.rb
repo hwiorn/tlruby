@@ -1953,9 +1953,23 @@ module TLRuby
         elsif @rewind_line && !replaced
           meta = @transcript.view.shown
           offset = meta.size - said.size
+          marker_line = @rewind_line + 1
           said = said.map.with_index do |runs, idx|
             entry = meta[offset + idx]
-            entry && entry.line >= @rewind_line ? runs.map { |text, _| [text, :dim] } : runs
+            next runs unless entry && entry.line >= @rewind_line
+
+            if entry.line == marker_line && entry.row.zero?
+              rest = runs.map { |text, _| [text, :dim] }
+              first_text, = rest.first
+              if first_text && !first_text.empty?
+                rest[0] = [first_text.sub(/\A\s/, ""), :dim]
+                [["→", :ruby_strong], *rest]
+              else
+                [["→", :ruby_strong], *rest]
+              end
+            else
+              runs.map { |text, _| [text, :dim] }
+            end
           end
         end
         rows = said.map { |runs| Cells.line(runs) } + queued
