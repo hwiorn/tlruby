@@ -209,6 +209,10 @@ module TLRuby
         list
       end
 
+      def active_entries(at: nil)
+        entries(at: at).select { |e| e.state == :running || e.state == :queued }
+      end
+
       def any? = !entries.empty?
 
       def find(id, at: nil)

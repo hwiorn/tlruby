@@ -1137,7 +1137,7 @@ module TLRuby
         when "app.message.dequeue" then dequeue
         when "app.interrupt" then interrupt
         when "app.clear" then clear
-        when "app.exit" then quit(0)
+        when "app.exit" then request_quit(0)
         when "app.editor.external" then edit
         when "app.suspend" then suspend_screen
         when "app.history.search" then open_history
@@ -1239,9 +1239,25 @@ module TLRuby
         end
 
         case @escape.clear_action(menu: menu_open? || @conversation.searching?, draft: @editor.text)
-        when :quit then quit(0)
+        when :quit then request_quit(0)
         when :close_menu then close_menu
         else Escape.clear_draft(@editor, @history)
+        end
+      end
+
+      def request_quit(status = 0)
+        active = @subagents.active_entries
+        return quit(status) if active.empty?
+
+        word = active.size == 1 ? "subagent is" : "subagents are"
+        names = active.first(3).map(&:assignment).join(", ")
+        text = "#{active.size} background #{word} still running (#{names}).\nQuit anyway?"
+        choices = [
+          Picker::Item.new(value: :stay, title: "Stay", description: "Keep waiting for running subagents"),
+          Picker::Item.new(value: :quit, title: "Quit", description: "Exit now and interrupt running subagents")
+        ]
+        ask_popup("Subagents running", text, choices, safe: :stay, quits: false) do |choice|
+          quit(status) if choice == :quit
         end
       end
 

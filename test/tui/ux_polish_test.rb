@@ -1423,4 +1423,21 @@ class UxPolishTest < Minitest::Test
     assert_includes report3[:dismissed], "old completed"
     assert_nil tray.find("old-1")
   end
+
+  def test_ctrl_c_quit_prompts_when_subagents_are_running
+    motion = TLRuby::TUI::Motion.new({ "COLORTERM" => "truecolor" })
+    motion.background = :dark
+    TLRuby::TUI::Theme.use(TLRuby::TUI::Theme.of(:dark, :truecolor))
+    app = TLRuby::TUI::App.new(cwd: Dir.pwd, model: "test-model", thinking: "off", motion: motion)
+    subagents = app.instance_variable_get(:@subagents)
+    quit_queue = app.instance_variable_get(:@quit)
+
+    subagents.record_start("bg-1", { "assignment" => "run security audit" }, at: 10.0)
+    app.send(:request_quit, 0)
+    assert quit_queue.empty?, "Must not quit immediately while a subagent is running"
+    popups = app.instance_variable_get(:@popups)
+    assert_equal 1, popups.size
+    popup_title = popups.last.instance_variable_get(:@title)
+    assert_equal "Subagents running", popup_title
+  end
 end
