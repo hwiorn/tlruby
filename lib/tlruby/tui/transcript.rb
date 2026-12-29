@@ -858,8 +858,8 @@ module TLRuby
                        else :tool
                        end
           chevron = if @state == :running then ""
-                    elsif collapsed? then "▸"
-                    elsif @override == true then "▾"
+                    elsif collapsed? then "▸ "
+                    elsif @override == true then "▾ "
                     else ""
                     end
           label = @depth.positive? ? "#{"  " * (@depth - 1)}└─ #{chevron}#{title}" : "#{chevron}#{title}"
@@ -959,7 +959,7 @@ module TLRuby
 
         def note(hidden)
           kind = all? ? :output : :preview
-          text = all? ? "  ... (#{hidden} more lines)" : "▸... (#{hidden} more lines · click to expand)"
+          text = all? ? "  ... (#{hidden} more lines)" : "▸ ... (#{hidden} more lines · click to expand)"
           Scrollback::Line.new(runs: [[text, all? ? :dim : :output]], kind: kind)
         end
 
@@ -1473,7 +1473,7 @@ module TLRuby
             summary_text = "#{hidden.size} tools called (#{tally})"
             signature << run.map(&:block)
             replacements[hidden.first.block] = [
-              Scrollback::Line.new(runs: [["▸", :dim], [summary_text, :dim]], kind: :text)
+              Scrollback::Line.new(runs: [["▸ ", :dim], [summary_text, :dim]], kind: :text)
             ]
             hidden[1..].each { |t| replacements[t.block] = [] }
             replacements[run.last.block] = run.last.lines

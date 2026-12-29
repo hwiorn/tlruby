@@ -500,13 +500,13 @@ class UxPolishTest < Minitest::Test
     assert transcript.crowded?
     first_tool = tools.first
     collapsed_text = first_tool.lines.map { |l| l.runs.map(&:first).join }.join("\n")
-    assert_includes collapsed_text, "▸"
+    assert_includes collapsed_text, "▸ "
     refute_includes collapsed_text, "out 0-12"
 
     # Clicking the tool block expands it; clicking again folds it back.
     assert transcript.toggle_block(first_tool.block)
     expanded_text = first_tool.lines.map { |l| l.runs.map(&:first).join }.join("\n")
-    assert_includes expanded_text, "▾"
+    assert_includes expanded_text, "▾ "
     assert_includes expanded_text, "out 0-12"
 
     assert transcript.toggle_block(first_tool.block)
@@ -1249,7 +1249,7 @@ class UxPolishTest < Minitest::Test
     end
 
     collapsed = transcript.shown(100, 30, at: 15.0).map { |r| r.runs.map(&:first).join }.join("\n")
-    assert_includes collapsed, "▸3 tools called (read ×2, grep)"
+    assert_includes collapsed, "▸ 3 tools called (read ×2, grep)"
     assert_includes collapsed, "echo done"
 
     # Ctrl+O (toggle_expanded) restores all individual tools immediately.
