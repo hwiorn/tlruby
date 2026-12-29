@@ -184,13 +184,15 @@ module TLRuby
         return :close_menu if state.menu
         return :leave_subagent if state.subagent
         return :ignore if settling?(at)
-        return :dequeue if state.queued
 
         stop = stopping(state)
-        return pair(note, state, at) unless stop
+        if stop
+          @stopped = at
+          return stop
+        end
+        return :dequeue if state.queued
 
-        @stopped = at
-        stop
+        pair(note, state, at)
       end
 
       # :quit for a second Ctrl+C within QUIT_SECONDS, else :close_menu or

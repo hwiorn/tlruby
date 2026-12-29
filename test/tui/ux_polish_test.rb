@@ -167,12 +167,13 @@ class UxPolishTest < Minitest::Test
     assert rendered[3].start_with?("✕ ")
   end
 
-  def test_esc_and_up_pull_queued_messages_into_editor_without_aborting_first
+  def test_esc_interrupts_when_working_and_dequeues_when_idle
     escape = TLRuby::TUI::Escape.new(clock: -> { 10.0 })
     assert_equal :close_menu, escape.next_action(TLRuby::TUI::Escape::State.new(menu: true, queued: true, working: true))
-    assert_equal :dequeue, escape.next_action(TLRuby::TUI::Escape::State.new(queued: true, working: true))
-    # Immediately after dequeuing, a second Esc with no queued items interrupts right away.
-    assert_equal :interrupt, escape.next_action(TLRuby::TUI::Escape::State.new(queued: false, working: true))
+    assert_equal :interrupt, escape.next_action(TLRuby::TUI::Escape::State.new(queued: true, working: true))
+    # Once idle/stopped, Esc pulls queued messages into the editor for editing.
+    idle_escape = TLRuby::TUI::Escape.new(clock: -> { 12.0 })
+    assert_equal :dequeue, idle_escape.next_action(TLRuby::TUI::Escape::State.new(queued: true, working: false))
 
     motion = TLRuby::TUI::Motion.new({ "COLORTERM" => "truecolor" })
     motion.background = :dark
@@ -189,13 +190,15 @@ class UxPolishTest < Minitest::Test
     editor.replace("current draft")
 
     app.send(:interrupt)
-    refute cancel.aborted?, "First Esc with queued messages should pull them to editor without aborting run"
+    assert cancel.aborted?, "Esc while running should interrupt the active run first"
+    assert waiting.queued?, "Queued messages stay queued during interrupt so they can proceed"
+
+    # Once idle/stopped, Esc pulls queued messages into the editor for editing.
+    app.instance_variable_set(:@running, false)
+    app.instance_variable_get(:@escape).forget
+    app.send(:interrupt)
     refute waiting.queued?
     assert_equal "first queued note\n\nsecond queued note\n\ncurrent draft", editor.text
-
-    # Second Esc now aborts the running turn.
-    app.send(:interrupt)
-    assert cancel.aborted?, "Second Esc after queue is empty should abort the running turn"
 
     # Up arrow on an empty editor also pulls queued messages for editing.
     editor.replace("")
