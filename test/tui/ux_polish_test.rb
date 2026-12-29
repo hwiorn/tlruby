@@ -1654,4 +1654,26 @@ class UxPolishTest < Minitest::Test
     assert_includes rendered_active, "↻ 5m · ⏱ 4m12s"
     assert_includes rendered_active, "gpt-6.3-astra · high"
   end
+
+  def test_submitting_prompt_while_idle_scrolls_to_bottom
+    motion = TLRuby::TUI::Motion.new({ "COLORTERM" => "truecolor" })
+    motion.background = :dark
+    TLRuby::TUI::Theme.use(TLRuby::TUI::Theme.of(:dark, :truecolor))
+    app = TLRuby::TUI::App.new(cwd: Dir.pwd, model: "gpt-6.3-astra", thinking: "high", motion: motion)
+    transcript = app.instance_variable_get(:@transcript)
+
+    30.times { |i| transcript.said(:assistant, "line #{i}\n") }
+    transcript.shown(80, 10)
+    transcript.view.top
+    refute_predicate transcript.view, :following?
+
+    app.instance_variable_set(:@agent, Object.new)
+    app.define_singleton_method(:sendable?) { |**_kw| true }
+    app.define_singleton_method(:ask_executables) { |&blk| blk.call }
+    app.define_singleton_method(:hooked_content) { |content, _kind| content }
+    app.define_singleton_method(:start) { |_contents, **_kw| }
+
+    app.send(:send_off, "hello again")
+    assert_predicate transcript.view, :following?
+  end
 end
