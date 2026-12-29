@@ -1373,6 +1373,24 @@ module TLRuby
 
       # Nothing that is open will change any more, but for +going+, the call that
       # goes on beside the run.
+      # Finds the first scrollback line of a user message matching +text+
+      # (or +from_end_index+ from the newest user message when duplicates exist).
+      def user_block_line(text, from_end_index: nil)
+        user_blocks = @kinds.each_index.select { |idx| @kinds[idx] == :user }
+        return nil if user_blocks.empty?
+
+        needle = text.to_s.strip.lines.first.to_s.strip
+        chosen = if from_end_index && from_end_index < user_blocks.size
+                   candidate = user_blocks[user_blocks.size - 1 - from_end_index]
+                   candidate if needle.empty? || read(candidate)&.last.to_s.include?(needle)
+                 end
+        chosen ||= user_blocks.reverse_each.find { |idx| read(idx)&.last.to_s.include?(needle) } unless needle.empty?
+        chosen ||= user_blocks[user_blocks.size - 1 - from_end_index] if from_end_index && from_end_index < user_blocks.size
+        return nil unless chosen
+
+        @view.line_of(chosen, 0)
+      end
+
       def settle(going = nil)
         @before_next&.call
         settle_active_user

@@ -1948,7 +1948,16 @@ module TLRuby
         # While a question waits the calls above it stand still and dim so the
         # active question stands out clearly.
         said = replaced || @conversation.rows(width, room, at: (at unless @question))
-        said = said.map { |runs| runs.map { |text, _| [text, :dim] } } if @question
+        if @question
+          said = said.map { |runs| runs.map { |text, _| [text, :dim] } }
+        elsif @rewind_line && !replaced
+          meta = @transcript.view.shown
+          offset = meta.size - said.size
+          said = said.map.with_index do |runs, idx|
+            entry = meta[offset + idx]
+            entry && entry.line >= @rewind_line ? runs.map { |text, _| [text, :dim] } : runs
+          end
+        end
         rows = said.map { |runs| Cells.line(runs) } + queued
         shown = rows.last(bottom)
         @screen&.inline&.gap(shown.size, bottom) unless popup || replaced || width != area.width

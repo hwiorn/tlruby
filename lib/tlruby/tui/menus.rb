@@ -190,11 +190,26 @@ module TLRuby
         going = unsaved_message
         typed = going && @waiting.typed(going)
         said << [UNSAVED, Waiting.words(going)] if going
-        choose(Pickers.rewind(said.reverse)) do |id|
+        entries = said.reverse
+        preview = lambda do |id|
+          pos = entries.index { |eid, _| eid == id }
+          text = pos ? entries[pos][1] : nil
+          @rewind_line = text ? @transcript.user_block_line(text, from_end_index: pos) : nil
+          @transcript.view.reveal(@rewind_line, 0) if @rewind_line
+          changed
+        end
+        clear_preview = lambda do
+          @rewind_line = nil
+          @transcript.view.bottom
+          changed
+        end
+        choose(Pickers.rewind(entries), moved: preview, left: clear_preview) do |id|
+          @rewind_line = nil
           next go_back_to(id, current, rewinding: true) unless going && typed && id == UNSAVED
 
           take_back(going, typed, current)
         end
+        preview.call(entries.first[0]) unless entries.empty?
       end
 
       def about = @live&.about
