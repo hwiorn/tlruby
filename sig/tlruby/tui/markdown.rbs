@@ -38,9 +38,11 @@ module TLRuby
       def self.split_table_cells: (String raw) -> Array[String]
       def self.parse_table_alignments: (String raw) -> Array[Symbol]
       def self.to_markdown: (String text) -> String
+      def self.highlight_line: (String source, String? lang) -> Array[Cells::run]
       def self.display_width: (String text) -> Integer
 
       def initialize: () -> void
+      def highlight_for: (String source, String? lang) -> Array[Cells::run]
       def in_fence?: () -> bool
       def line: (String source, ?continued: bool) -> [Array[Cells::run], Integer]
 

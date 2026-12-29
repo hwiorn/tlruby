@@ -1500,6 +1500,7 @@ class UxPolishTest < Minitest::Test
     assert_equal " run", spans[1..].map(&:content).join
     assert_equal "#6e1630", spans.last.style.bg.to_s.downcase
     assert_equal "#6e1630", spans.first.style.bg.to_s.downcase
+    assert_match(/bold/i, spans.last.style.inspect)
     refute_equal spans.first.style.fg.to_s.downcase, spans.last.style.fg.to_s.downcase
   end
 
@@ -1605,6 +1606,40 @@ class UxPolishTest < Minitest::Test
     assert_includes screen, "new.rb"
     assert_includes screen, "ran"
     assert_includes screen, "$ echo hi"
-    assert_includes screen, "◆ ptc"
+    assert_includes screen, "◆ code"
+    refute_includes screen, "◆ ptc"
+  end
+
+  def test_code_bash_read_grep_find_ls_syntax_highlighting
+    motion = TLRuby::TUI::Motion.new({ "COLORTERM" => "truecolor" })
+    motion.background = :dark
+    TLRuby::TUI::Theme.use(TLRuby::TUI::Theme.of(:dark, :truecolor))
+    effects = TLRuby::TUI::Effects.new(motion)
+    transcript = TLRuby::TUI::Transcript.new(effects)
+
+    ptc = transcript.tool("ptc", { "code" => "def hi\n  puts 'x'\nend" }, began: 1.0)
+    ptc.finish(TLRuby::Tools::Result.text("def hi\n  puts 'x'\nend"), false, ended: 1.1)
+    assert_includes ptc.lines.flat_map { |l| l.runs.map(&:last) }, :ruby
+
+    bash = transcript.tool("bash", { "command" => "echo hi" }, began: 1.2)
+    bash.finish(TLRuby::Tools::Result.text("if true; echo \"ok\"; fi"), false, ended: 1.3)
+    assert_includes bash.lines.flat_map { |l| l.runs.map(&:last) }, :ruby
+
+    reader = transcript.tool("read", { "path" => "app.rb" }, began: 1.4)
+    reader.finish(TLRuby::Tools::Result.text("1\tdef run; 'ok'; end"), false, ended: 1.5)
+    assert_includes reader.lines.flat_map { |l| l.runs.map(&:last) }, :ruby
+
+    grep = transcript.tool("grep", { "pattern" => "def" }, began: 1.6)
+    grep.finish(TLRuby::Tools::Result.text("lib/a.rb:12:def foo"), false, ended: 1.7)
+    grep_roles = grep.lines.flat_map { |l| l.runs.map(&:last) }
+    assert_includes grep_roles, :accent
+    assert_includes grep_roles, :warning
+
+    finder = transcript.tool("find", { "pattern" => "*" }, began: 1.8)
+    finder.finish(TLRuby::Tools::Result.text("lib/\n.env\napp.rb"), false, ended: 1.9)
+    find_roles = finder.lines.flat_map { |l| l.runs.map(&:last) }
+    assert_includes find_roles, :accent
+    assert_includes find_roles, :dim
+    assert_includes find_roles, :inline
   end
 end

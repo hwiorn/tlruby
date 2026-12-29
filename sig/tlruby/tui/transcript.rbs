@@ -183,6 +183,7 @@ module TLRuby
         def call: () -> String
         def first_piece: (String text, Scrollback::style style) -> Scrollback::Line
         def preview: (Array[String] lines, Array[Symbol?] roles) -> Array[Scrollback::Line]
+        def highlight_tool_line: (String line) -> Array[Cells::run]
         def whole_call: () -> Array[Scrollback::Line]
         def whole_lines: (Array[Cells::run] lines) -> Array[Scrollback::Line]
       end

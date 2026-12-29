@@ -412,10 +412,10 @@ module TLRuby
           running_pill = if @depth == :truecolor
                            bg = @ground == :light ? [0x8B, 0x1E, 0x3F] : [0x6E, 0x16, 0x30]
                            fg = [0xFF, 0xF0, 0xF4]
-                           Ratatui::Style.new.fg(rgb(fg)).bg(rgb(bg))
+                           Ratatui::Style.new.fg(rgb(fg)).bg(rgb(bg)).add_modifier(:bold)
                          else
                            fg = @ground == :light ? :white : :white
-                           Ratatui::Style.new.fg(fg).bg(plain(:magenta))
+                           Ratatui::Style.new.fg(fg).bg(plain(:magenta)).add_modifier(:bold)
                          end
           { mark_running: running, mark_done: finished(SUCCESS, :done), mark_failed: finished(WARNING, :failed),
             word_running: running_pill, word_done: pill_word(SUCCESS, :green),
@@ -425,7 +425,7 @@ module TLRuby
         def pill_word(colours, fallback_bg)
           fg = @depth == :truecolor ? rgb(INK.fetch(@ground)) : (@ground == :light ? :white : :black)
           bg = @depth == :truecolor ? rgb(colours.fetch(@ground)) : plain(fallback_bg)
-          Ratatui::Style.new.fg(fg).bg(bg)
+          Ratatui::Style.new.fg(fg).bg(bg).add_modifier(:bold)
         end
 
         def running

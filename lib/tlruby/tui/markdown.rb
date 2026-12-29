@@ -255,6 +255,16 @@ module TLRuby
 
       def in_fence? = !@fence.nil?
 
+      def self.highlight_line(source, lang)
+        md = new
+        md.highlight_for(source, lang)
+      end
+
+      def highlight_for(source, lang)
+        @fence_lang = lang
+        code_runs(source)
+      end
+
       def initialize
         # The marks that opened the code block that is open.
         @fence = nil #: String?

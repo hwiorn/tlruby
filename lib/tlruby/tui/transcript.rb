@@ -929,8 +929,10 @@ module TLRuby
           end
           elapsed = elapsed_run(at)
           if %w[edit write ptc].include?(@name)
+            display_name = @name == "ptc" ? "code" : @name
             label_text = case @name
                          when "edit", "write" then @arguments["path"].to_s
+                         when "ptc" then @arguments["code"].to_s.lines.first.to_s.strip
                          else title
                          end
             chevron = collapsed? ? "▸ " : (@override == true ? "▾ " : "")
@@ -938,9 +940,9 @@ module TLRuby
             badge_runs = if @state == :running
                            marker
                          elsif @state == :failed
-                           [["◆", :mark_failed], [" ", badge_role], [@name, badge_role]] #: Array[Cells::run]
+                           [["◆", :mark_failed], [" ", badge_role], [display_name, badge_role]] #: Array[Cells::run]
                          else
-                           [["◆", :ruby_strong], [" ", badge_role], [@name, badge_role]] #: Array[Cells::run]
+                           [["◆", :ruby_strong], [" ", badge_role], [display_name, badge_role]] #: Array[Cells::run]
                          end
             label = "#{chevron}#{label_text}"
             runs = [[label, @state == :failed ? :error : :text], ["  ", :text], *counted, *badge_runs, *elapsed] #: Array[Cells::run]
@@ -1162,11 +1164,49 @@ module TLRuby
           hidden = lines.size - SHOWN_LINES
           from = bash && hidden.positive? ? hidden : 0
           shown = lines[from, SHOWN_LINES].to_a.map.with_index(from) do |line, at|
-            Scrollback::Line.new(runs: [[line, roles[at] || :output]], kind: :preview)
+            role = roles[at]
+            runs = role ? [[line, role]] : highlight_tool_line(line) #: Array[Cells::run]
+            Scrollback::Line.new(runs: runs, kind: :preview)
           end
           return shown unless hidden.positive?
 
           bash ? [note(hidden), *shown] : [*shown, note(hidden)]
+        end
+
+        def highlight_tool_line(line)
+          case @name
+          when "ptc"
+            Markdown.highlight_line(line, "ruby")
+          when "bash"
+            Markdown.highlight_line(line, "bash")
+          when "read"
+            ext = File.extname(@arguments["path"].to_s).delete_prefix(".")
+            if (m = line.match(/\A(\s*\d+[\t:])(.*)\z/))
+              [[m[1].to_s, :dim], *Markdown.highlight_line(m[2].to_s, ext)] #: Array[Cells::run]
+            else
+              Markdown.highlight_line(line, ext)
+            end
+          when "grep"
+            if (m = line.match(/\A([^:\s]+):(\d+):(.*)\z/))
+              [[m[1].to_s, :accent], [":", :dim], [m[2].to_s, :warning], [":", :dim],
+               *Markdown.highlight_line(m[3].to_s, File.extname(m[1].to_s).delete_prefix("."))] #: Array[Cells::run]
+            else
+              [[line, :output]]
+            end
+          when "find", "ls"
+            trimmed = line.strip
+            if trimmed.end_with?("/")
+              [[line, :accent]]
+            elsif File.basename(trimmed).start_with?(".")
+              [[line, :dim]]
+            elsif %w[.rb .py .js .ts .tsx .jsx .rs .go .c .h .json .yml .yaml .toml .sql .sh .md].include?(File.extname(trimmed).downcase)
+              [[line, :inline]]
+            else
+              [[line, :output]]
+            end
+          else
+            [[line, :output]]
+          end
         end
       end
 

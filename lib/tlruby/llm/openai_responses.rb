@@ -473,13 +473,15 @@ module TLRuby
         # The cached tokens are part of the input's count.
         def usage(sent)
           counts = Usage.counted(sent)
-          details = counts["input_tokens_details"] || {}
-          read = details["cached_tokens"] || 0
-          write = details["cache_write_tokens"] || 0
+          details = counts["input_tokens_details"] || counts["prompt_tokens_details"] || {}
+          read = details["cached_tokens"] || counts["prompt_cache_hit_tokens"] ||
+                 counts["cached_tokens"] || counts["cache_read_input_tokens"] || 0
+          write = details["cache_write_tokens"] || counts["cache_creation_input_tokens"] || 0
           usage = @message.usage
           usage.billed = (OpenRouter.charged(sent) if @openrouter) || Usage.billed_from(sent) || usage.billed
-          usage.input = [0, (counts["input_tokens"] || 0) - read - write].max
-          usage.output = counts["output_tokens"] || 0
+          input_total = counts["input_tokens"] || counts["prompt_tokens"] || 0
+          usage.input = [0, input_total - read - write].max
+          usage.output = counts["output_tokens"] || counts["completion_tokens"] || 0
           usage.cache_read = read
           usage.cache_write = write
           usage.reasoning = counts.dig("output_tokens_details", "reasoning_tokens") || 0
