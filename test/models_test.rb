@@ -303,4 +303,33 @@ class ModelsTest < Minitest::Test
     assert_includes files, "lib/tlruby/models/anthropic.json"
     assert_includes files, "lib/tlruby/models/openai.json"
   end
+
+  def test_custom_and_model_preserve_attachment_tool_call_reasoning_and_modalities
+    custom = TLRuby::Models::Custom.new({
+      "p" => {
+        "api" => "openai-completions",
+        "baseUrl" => "https://example.com/v1",
+        "models" => [{
+          "id" => "m-full",
+          "reasoning" => true,
+          "attachment" => true,
+          "toolCall" => false,
+          "input" => %w[text image audio video pdf],
+          "contextWindow" => 100_000,
+          "maxTokens" => 32_000,
+          "cost" => { "input" => 1, "output" => 2, "cacheRead" => 0.1, "cacheWrite" => 0.2 }
+        }]
+      }
+    }, {})
+    defs = custom.apply("p", [])
+    model = TLRuby::Models::Model.new("p", defs.first)
+
+    assert model.reasoning?
+    assert model.attachment?
+    refute model.tool_call?
+    assert model.images?
+    assert model.audio?
+    assert model.pdf?
+    assert_equal %w[text image audio video pdf], model.input
+  end
 end

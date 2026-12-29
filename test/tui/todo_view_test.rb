@@ -295,6 +295,20 @@ class TodoViewTest < Minitest::Test
     assert_equal :list, @editor.mode
   end
 
+  def test_todo_panel_toggles_more_row_into_full_expanded_list
+    items = (1..5).map do |i|
+      TLRuby::Todo::Item.new(id: i.to_s, text: "task #{i}", status: i == 2 ? "in_progress" : "pending", by: "agent")
+    end
+    list = TLRuby::Todo::List.new(items: items)
+
+    folded = TLRuby::TUI::TodoPanel.rows(list, width: 60, room: 3).map { |r| r.map(&:first).join }
+    assert(folded.any? { |line| line.include?("▸ … 4 more") }, folded.inspect)
+
+    expanded = TLRuby::TUI::TodoPanel.rows(list, width: 60, room: 10, expanded: true).map { |r| r.map(&:first).join }
+    (1..5).each { |i| assert(expanded.any? { |line| line.include?("task #{i}") }, expanded.inspect) }
+    assert_includes expanded.last, "▾ show less"
+  end
+
   private
 
   def screen = @editor.rows.map { |runs| runs.map(&:first).join }
