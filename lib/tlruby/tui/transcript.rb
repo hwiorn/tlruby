@@ -639,8 +639,9 @@ module TLRuby
 
         def render_document(source_lines, streaming:)
           if @kind == :user
-            cleaned_lines = ClaudeMarkup.strip(source_lines.join("\n")).split("\n", -1)
-            cleaned_lines = source_lines if cleaned_lines.empty? && source_lines.any? { |l| !l.strip.empty? }
+            joined_user = ClaudeMarkup.strip(source_lines.join("\n"))
+            joined_user = source_lines.join("\n") if joined_user.strip.empty? && source_lines.any? { |l| !l.strip.empty? }
+            cleaned_lines = joined_user.strip.split("\n", -1).map(&:rstrip)
             return cleaned_lines.map.with_index do |piece, idx|
               line_kind = @processing ? (idx.zero? ? :user_active : :user_active_more) : :user
               Scrollback::Line.new(runs: [[piece, :user]], kind: line_kind)
@@ -653,6 +654,26 @@ module TLRuby
           end
 
           if %i[assistant thinking].include?(@kind)
+            in_fence = false
+            blanks = 0
+            normalized = []
+            source_lines.each do |raw|
+              line = raw.rstrip
+              if line.lstrip.start_with?("```", "~~~")
+                in_fence = !in_fence
+                blanks = 0
+                normalized << line
+              elsif !in_fence && line.empty?
+                blanks += 1
+                normalized << "" if blanks <= 1
+              else
+                blanks = 0
+                normalized << line
+              end
+            end
+            normalized.pop while normalized.last == ""
+            source_lines = normalized
+
             in_code = false
             code_idx = 0
             in_table = false
@@ -1437,10 +1458,40 @@ module TLRuby
         @newest = entry
         return entry if text.empty?
 
+        if kind == :user
+          cleaned = text.strip.split("\n", -1).map(&:rstrip).join("\n")
+          text = cleaned.empty? ? "" : "#{cleaned}\n"
+        elsif %i[assistant thinking].include?(kind)
+          text = normalize_markdown_whitespace(text)
+        end
+        return entry if text.empty?
+
         entry.update(text)
         close(entry)
         attach(entry.block, :user) { text.delete_suffix("\n") } if kind == :user
         entry
+      end
+
+      def normalize_markdown_whitespace(text)
+        in_fence = false
+        blanks = 0
+        normalized = []
+        text.split("\n", -1).each do |raw|
+          line = raw.rstrip
+          if line.lstrip.start_with?("```", "~~~")
+            in_fence = !in_fence
+            blanks = 0
+            normalized << line
+          elsif !in_fence && line.empty?
+            blanks += 1
+            normalized << "" if blanks <= 1
+          else
+            blanks = 0
+            normalized << line
+          end
+        end
+        normalized.pop while normalized.last == ""
+        normalized.empty? ? "" : "#{normalized.join("\n")}\n"
       end
 
       # A message that began with a skill: its block and any arguments typed
