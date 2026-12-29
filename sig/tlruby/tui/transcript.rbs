@@ -196,6 +196,7 @@ module TLRuby
       STANDALONE_TOOLS: Array[String]
       TOOL_RUN_COLLAPSE: Integer
       SKILL_RUN_COLLAPSE: Integer
+      ABSORB_HOLD: Float
       ABSORB_SECONDS: Float
 
       @whole: bool

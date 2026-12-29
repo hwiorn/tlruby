@@ -1518,10 +1518,11 @@ class UxPolishTest < Minitest::Test
 
     first_rows = transcript.shown(100, 30, at: 12.0).map { |r| r.runs.map(&:first).join }
     first_frame = first_rows.join("\n")
-    assert_includes first_frame, "  └─ ▸ 2 tools called (read ×2)"
+    assert_includes first_frame, "┌─ ▾ 2 tools called (read ×2)"
+    assert_includes first_frame, "╰─ "
     assert transcript.absorbing?
 
-    mid_rows = transcript.shown(100, 30, at: 12.14).map { |r| r.runs.map(&:first).join }
+    mid_rows = transcript.shown(100, 30, at: 12.40).map { |r| r.runs.map(&:first).join }
     assert_operator mid_rows.size, :<, first_rows.size
     assert transcript.absorbing?
 

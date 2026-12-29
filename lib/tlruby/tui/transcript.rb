@@ -1220,7 +1220,8 @@ module TLRuby
 
       TOOL_RUN_COLLAPSE = 2
       SKILL_RUN_COLLAPSE = 2
-      ABSORB_SECONDS = 0.24
+      ABSORB_HOLD = 0.14
+      ABSORB_SECONDS = 0.44
 
       # The rows of the conversation, for what moves over it, selects and
       # searches in it.
@@ -1712,11 +1713,20 @@ module TLRuby
         @tool_group_signature = signature
         if @effects.moves? && (now_at = @at)
           pending_anims.each do |blk, (summary, rest_tools)|
-            hidden = rest_tools.map { |t| [t.block, t.lines] } #: Array[[Integer, Array[Scrollback::Line]]]
+            first_tool = tools_by_block[blk]
+            empty_lines = [] #: Array[Scrollback::Line]
+            first_body = first_tool ? first_tool.lines.drop(2) : empty_lines
+            hidden = [] #: Array[[Integer, Array[Scrollback::Line]]]
+            hidden << [blk, first_body] unless first_body.empty?
+            rest_tools.each { |t| hidden << [t.block, t.lines] }
             total_lines = hidden.sum { |_, lines| lines.size }
             if total_lines.positive?
               @absorb_anims[blk] = [now_at, summary, hidden, total_lines]
-              hidden.each { |h_block, h_lines| replacements[h_block] = h_lines }
+              replacements[blk] = [
+                Scrollback::Line.new(runs: [["  ┌─ ▾ ", :ruby_strong], [summary, :dim]], kind: :text),
+                *first_body
+              ]
+              rest_tools.each { |t| replacements[t.block] = t.lines }
             end
           end
         end
@@ -1800,25 +1810,48 @@ module TLRuby
 
         updates = {} #: Hash[Integer, Array[Scrollback::Line]]
         @absorb_anims.delete_if do |block, (started_at, summary, hidden, total_lines)|
-          progress = (at - started_at) / ABSORB_SECONDS
-          if progress >= 1.0
+          elapsed = at - started_at
+          if elapsed >= ABSORB_HOLD + ABSORB_SECONDS
             updates[block] = [Scrollback::Line.new(runs: [["  └─ ▸ ", :dim], [summary, :dim]], kind: :text)]
-            hidden.each { |h_block, _| updates[h_block] = [] }
+            hidden.each { |h_block, _| updates[h_block] = [] unless h_block == block }
             true
           else
-            keep = ((1.0 - progress) * total_lines).ceil.clamp(0, total_lines)
-            updates[block] = [Scrollback::Line.new(runs: [["  └─ ▸ ", :ruby_strong], [summary, :dim]], kind: :text)]
+            raw_t = elapsed <= ABSORB_HOLD ? 0.0 : (elapsed - ABSORB_HOLD) / ABSORB_SECONDS
+            eased = raw_t * raw_t * (3.0 - (2.0 * raw_t))
+            keep = ((1.0 - eased) * total_lines).ceil.clamp(0, total_lines)
+            head_glyph = raw_t < 0.5 ? "▾" : "▴"
+            head = Scrollback::Line.new(runs: [["  ┌─ #{head_glyph} ", :ruby_strong], [summary, :dim]], kind: :text)
+            remaining = keep
+            first_extra = [] #: Array[Scrollback::Line]
             hidden.each do |h_block, h_lines|
-              if keep >= h_lines.size
-                updates[h_block] = h_lines
-                keep -= h_lines.size
-              elsif keep.positive?
-                updates[h_block] = h_lines.first(keep)
-                keep = 0
+              slice = if remaining >= h_lines.size
+                        remaining -= h_lines.size
+                        h_lines
+                      elsif remaining.positive?
+                        taken = h_lines.first(remaining)
+                        remaining = 0
+                        taken
+                      else
+                        [] #: Array[Scrollback::Line]
+                      end
+              is_tail_block = remaining.zero? && !slice.empty?
+              styled_slice = slice.map.with_index do |ln, idx|
+                next ln if ln.kind == :blank
+
+                text = ln.runs.map(&:first).join.strip
+                if is_tail_block && idx == slice.size - 1
+                  Scrollback::Line.new(runs: [["  ╰─ ", :dim], [text, :dim]], kind: :text)
+                else
+                  Scrollback::Line.new(runs: [["  │ ", :dim], *ln.runs], kind: :text)
+                end
+              end
+              if h_block == block
+                first_extra = styled_slice
               else
-                updates[h_block] = []
+                updates[h_block] = styled_slice
               end
             end
+            updates[block] = [head, *first_extra]
             false
           end
         end
