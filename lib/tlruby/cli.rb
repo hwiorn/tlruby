@@ -303,6 +303,7 @@ module TLRuby
                                 motion: motion, mouse: mouse, profile: @profile.label, theme: theme_choice(config),
                                 join_pasted_lines: config.join_pasted_lines, reporter: @reporter, registry: registry,
                                 banner: !@args.no_banner?,
+                                auto_fold_tools: !@args.no_auto_fold_tools? && config.auto_fold_tools,
                                 progress: TUI::TerminalProgress.new(@env, title: config.terminal_title,
                                                                           progress: config.terminal_progress))
         live = yield ->(text) { app.notice(text) }

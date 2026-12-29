@@ -30,6 +30,7 @@ module TLRuby
                 "-nbt" => :no_builtin_tools, "--no-skills" => :no_skills, "-ns" => :no_skills,
                 "--no-prompt-templates" => :no_prompt_templates, "-np" => :no_prompt_templates,
                 "--no-mcp" => :no_mcp, "--no-mods" => :no_mods, "--no-banner" => :no_banner,
+                "--no-auto-fold-tools" => :no_auto_fold_tools,
                 "-a" => :bypass, "--approve" => :bypass, "--bypass" => :bypass,
                 "--yes" => :bypass, "-y" => :bypass, "--no-ask" => :bypass,
                 "--dangerously-skip-permissions" => :bypass }.freeze
@@ -71,6 +72,7 @@ module TLRuby
           --no-mods                       Skip file plugins for this run
           --tui-mode regular              Keep conversation history in terminal scrollback
           --no-banner                     No banner on a new conversation; for a program that starts tlruby
+          --no-auto-fold-tools            Do not auto-collapse or group completed tool calls
           --system-prompt <text>          Replace the system prompt with a text or a file
           --append-system-prompt <text>   Add a text or a file to the system prompt (repeatable)
           -nc, --no-context-files         Leave AGENTS.md, CLAUDE.md, GEMINI.md and such out
@@ -166,6 +168,7 @@ module TLRuby
       def no_builtin_tools? = flag?(:no_builtin_tools)
       def regular? = flag?(:regular)
       def no_banner? = flag?(:no_banner)
+      def no_auto_fold_tools? = flag?(:no_auto_fold_tools)
 
       private
 

@@ -53,9 +53,9 @@ module TLRuby
       attr_reader :transcript
 
       # With +keys+, a view that is not at the newest line marks the way back.
-      def initialize(effects, mouse: true, whole: false, keys: nil)
+      def initialize(effects, mouse: true, whole: false, keys: nil, auto_fold_tools: true)
         @keys = keys
-        @transcript = Transcript.new(effects, whole: whole)
+        @transcript = Transcript.new(effects, whole: whole, auto_fold_tools: auto_fold_tools)
         @view = @transcript.view
         @mouse = Mouse.new(@view, width: ->(cluster) { Cells.width(cluster) }, enabled: mouse)
         @transcript.on_source { |block, kind, source| @mouse.buttons.attach(block, kind, &source) }

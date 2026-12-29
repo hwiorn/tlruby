@@ -241,7 +241,7 @@ module TLRuby
     # @dynamic judge_model, sandbox, background
     attr_reader :judge_model, :sandbox, :background, :bypass_permissions
     attr_reader :default_provider, :default_model, :default_thinking, :user_thinking, :default_tools,
-                :session_dir, :retry, :limits, :motion, :mouse, :join_pasted_lines, :notices, :context_files, :catalog,
+                :session_dir, :retry, :limits, :motion, :mouse, :join_pasted_lines, :auto_fold_tools, :notices, :context_files, :catalog,
                 :folder, :skill_settings, :project_skill_settings
     attr_reader :compaction, :todo, :disable_all_hooks, :plugins
     # @dynamic command_hooks
@@ -276,6 +276,7 @@ module TLRuby
       @theme = ThemeName::DEFAULT
       @mouse = true
       @join_pasted_lines = true
+      @auto_fold_tools = true
       @terminal_title = @terminal_progress = true
       @command_hooks = [] #: Array[CommandHooks]
       @disable_all_hooks = false
@@ -430,6 +431,8 @@ module TLRuby
       settings["mouse"] = mouse unless mouse.nil?
       joined = checked_join(source, found)
       settings["joinPastedLines"] = joined unless joined.nil?
+      auto_fold = checked_auto_fold_tools(source, found)
+      settings["autoFoldTools"] = auto_fold unless auto_fold.nil?
       settings["terminal"] = checked_terminal(source, found)
       if found.key?("plugins")
         paths = found["plugins"]
@@ -529,6 +532,14 @@ module TLRuby
       nil
     end
 
+    def checked_auto_fold_tools(source, found)
+      auto_fold = found["autoFoldTools"]
+      return auto_fold if auto_fold.nil? || auto_fold == true || auto_fold == false
+
+      warn("#{source.path}: autoFoldTools must be true or false; using true")
+      nil
+    end
+
     # What tlruby tells the terminal of itself, under Pi's key. Like the other
     # settings of the screen, a wrong value is said and passed over.
     def checked_terminal(source, found)
@@ -606,6 +617,7 @@ module TLRuby
       @motion = theirs["motion"] || mine["motion"] || DEFAULT_MOTION
       @mouse = theirs.fetch("mouse") { mine.fetch("mouse", true) }
       @join_pasted_lines = theirs.fetch("joinPastedLines") { mine.fetch("joinPastedLines", true) }
+      @auto_fold_tools = theirs.fetch("autoFoldTools") { mine.fetch("autoFoldTools", true) }
       # The user's alone: what reads on their terminal is theirs to say.
       @theme = mine.fetch("theme", ThemeName::DEFAULT)
       terminal = section(mine, "terminal").merge(section(theirs, "terminal"))

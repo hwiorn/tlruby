@@ -1006,6 +1006,7 @@ module TLRuby
         def collapsed?
           return false if @override == true || @whole || @page.expanded? || @state == :running
           return true if @override == false
+          return false unless @page.auto_fold_tools?
           return false if %w[edit write].include?(@name)
 
           @page.crowded? && !@page.newest?(self)
@@ -1240,6 +1241,8 @@ module TLRuby
       # Whether all of each tool output and called skill is shown.
       def expanded? = @whole || @expanded
 
+      def auto_fold_tools? = @auto_fold_tools
+
       # Whether the conversation is long enough to auto-fold older tool outputs
       # and lengthy assistant messages by default.
       def crowded? = !@whole && !@expanded && (@kinds.size >= CROWDED_BLOCKS || @foldable.size >= CROWDED_FOLDABLES)
@@ -1256,10 +1259,11 @@ module TLRuby
 
       # With +whole+, the output of every tool call is shown in full, as for a
       # saved session that is read.
-      def initialize(effects, whole: false)
+      def initialize(effects, whole: false, auto_fold_tools: true)
         @printed = @offset = 0
         @primary = false
         @whole = whole
+        @auto_fold_tools = auto_fold_tools
         @expanded = false
         @expand_hint = nil #: String?
         # The tool calls and skills on the screen, which open and close.
@@ -1443,7 +1447,7 @@ module TLRuby
       # Auto-folds older completed tools once the conversation grows crowded.
       # Assistant messages are never auto-folded or click-collapsed.
       def compact_older_foldables
-        return unless crowded?
+        return unless @auto_fold_tools && crowded?
 
         targets = {} #: Hash[Integer, Tool | Said]
         @foldable.each do |entry|
@@ -1690,7 +1694,7 @@ module TLRuby
       # Scrollback::View so scroll offsets, heights, and mouse hit-testing
       # always match the rendered rows without jumping or rolling up.
       def sync_tool_groups
-        return if @whole || @expanded
+        return if @whole || @expanded || !@auto_fold_tools
 
         tools_by_block = {} #: Hash[Integer, Tool]
         @foldable.each do |entry|

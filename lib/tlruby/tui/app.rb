@@ -118,7 +118,7 @@ module TLRuby
                      clock: -> { Process.clock_gettime(Process::CLOCK_MONOTONIC) }, mouse: true,
                      clipboard: Clipboard.new, profile: nil, join_pasted_lines: true, reporter: nil,
                      progress: TerminalProgress.new(NO_ENVIRONMENT), registry: nil, theme: Theme::Choice.new,
-                     banner: true)
+                     banner: true, auto_fold_tools: true)
         # What plugins put on the screen, see plugged.rb.
         @registry = registry
         @reporter = reporter
@@ -146,7 +146,7 @@ module TLRuby
         @effects = Effects.new(motion)
         # Whether the pointer is asked for, for the views of other sessions.
         @pointer = mouse
-        @conversation = Conversation.new(@effects, mouse: mouse, keys: keys)
+        @conversation = Conversation.new(@effects, mouse: mouse, keys: keys, auto_fold_tools: auto_fold_tools)
         @transcript = @conversation.transcript
         @transcript.expand_hint = keys.expand_hint
         # The block that appears at an even pace, and its pace.

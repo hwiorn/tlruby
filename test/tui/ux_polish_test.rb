@@ -1727,4 +1727,27 @@ class UxPolishTest < Minitest::Test
       refute_equal user_style.bg.to_s, tool_style.bg.to_s
     end
   end
+
+  def test_no_auto_fold_tools_flag_and_transcript_option_disable_auto_collapse
+    require "tlruby/cli/args"
+
+    default_args = TLRuby::CLI::Args.parse([])
+    refute_predicate default_args, :no_auto_fold_tools?
+
+    disabled_args = TLRuby::CLI::Args.parse(["--no-auto-fold-tools"])
+    assert_predicate disabled_args, :no_auto_fold_tools?
+    assert_empty disabled_args.errors
+
+    effects = TLRuby::TUI::Effects.new(TLRuby::TUI::Motion.new({ "COLORTERM" => "truecolor" }))
+    transcript = TLRuby::TUI::Transcript.new(effects, auto_fold_tools: false)
+    %w[read grep find].each_with_index do |name, i|
+      tool = transcript.tool(name, { "path" => "f#{i}.rb", "pattern" => "x" }, began: 1.0 + i)
+      tool.finish(TLRuby::Tools::Result.text("line #{i}"), false, ended: 1.2 + i)
+    end
+    screen = transcript.shown(100, 40, at: 5.0).map { |r| r.runs.map(&:first).join }.join("\n")
+    refute_includes screen, "tools called ("
+    assert_includes screen, "f0.rb"
+    assert_includes screen, "f1.rb"
+    assert_includes screen, "f2.rb"
+  end
 end

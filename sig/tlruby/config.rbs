@@ -102,6 +102,7 @@ module TLRuby
     attr_reader theme: String
     attr_reader mouse: bool
     attr_reader join_pasted_lines: bool
+    attr_reader auto_fold_tools: bool
     attr_reader terminal_title: bool
     attr_reader terminal_progress: bool
     attr_reader command_hooks: Array[CommandHooks]
@@ -152,6 +153,7 @@ module TLRuby
     def checked_theme: (Source source, record found) -> String?
     def checked_mouse: (Source source, record found) -> bool?
     def checked_join: (Source source, record found) -> bool?
+    def checked_auto_fold_tools: (Source source, record found) -> bool?
     # untyped: the setting as the file has it
     def merge_status_area: (untyped value) -> void
     def checked_terminal: (Source source, record found) -> Hash[String, bool]

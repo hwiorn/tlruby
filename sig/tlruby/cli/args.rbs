@@ -69,6 +69,7 @@ module TLRuby
       def no_builtin_tools?: () -> bool
       def regular?: () -> bool
       def no_banner?: () -> bool
+      def no_auto_fold_tools?: () -> bool
 
       private
 

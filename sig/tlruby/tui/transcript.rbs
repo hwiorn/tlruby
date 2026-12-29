@@ -201,6 +201,7 @@ module TLRuby
       EXPAND_SECONDS: Float
 
       @whole: bool
+      @auto_fold_tools: bool
       @expanded: bool
       @expand_hint: String?
       @foldable: Array[Tool | Called | Said]
@@ -232,6 +233,7 @@ module TLRuby
       attr_reader at: Float?
 
       def expanded?: () -> bool
+      def auto_fold_tools?: () -> bool
       def crowded?: () -> bool
       def open_entry?: (Said | Tool entry) -> bool
       def newest?: (Said | Tool entry) -> bool
@@ -240,7 +242,7 @@ module TLRuby
       def toggle_expanded: () -> void
       def toggle_block: (Integer block_index) -> bool
       def compact_older_foldables: () -> void
-      def initialize: (Effects effects, ?whole: bool) -> void
+      def initialize: (Effects effects, ?whole: bool, ?auto_fold_tools: bool) -> void
       def on_source: () { (Integer block, Symbol kind, ^() -> String source) -> void } -> void
       def on_shift: () { (Integer by) -> void } -> void
       def before_next: () { () -> void } -> void
