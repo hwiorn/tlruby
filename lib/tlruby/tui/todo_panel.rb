@@ -15,6 +15,13 @@ module TLRuby
       TITLE = "◆ To-do"
       STONE = "◈"
       MARKS = { "pending" => "◇", "in_progress" => STONE, "completed" => "◆", "cancelled" => "✕" }.freeze
+      STATUS_EMOJI_PATTERN = /\A(?:\s*(?:[-*+](?=\s+\[)|\[[ xX\-~\/!>o.]\]|[✅☑✓✔🟢👍🎉🏁🥳💯🏗🚧⚙🔧🔨🛠🔄🔁🔃▶⏩🏃💻🔥⚡🟡🟠🔵🟣📌🚀✨🌀♻⏳⌛⏰⏱⏲🕐-🕧☐◻▫⬜🔲⚪⏸💤🗓📝📋❌❎✖✗✘⛔🚫🛑🔴🔺⚠❗❕⏭]\uFE0F?))+\s*/
+
+      def self.display_text(text)
+        cleaned = TUI.clean(text)
+        stripped = cleaned.sub(STATUS_EMOJI_PATTERN, "")
+        stripped.empty? ? cleaned : stripped
+      end
 
       # At most +room+ rows of at most +width+ cells; none when every item is
       # finished.
@@ -25,7 +32,7 @@ module TLRuby
         current = list.current
         if (collapsed || room == 1) && current
           return [cut([*head, [" · ", :dim], [MARKS.fetch(current.status), current_style(current)],
-                       [" #{current.text}", :text]], width)]
+                       [" #{display_text(current.text)}", :text]], width)]
         end
 
         body = expanded ? expanded_window(list, room - 1) : window(list, room - 1)
@@ -95,7 +102,7 @@ module TLRuby
                 when "pending" then :text
                 else :dim
                 end
-        [["  ", :text], mark, [" ", :text], [TUI.clean(item.text), style]]
+        [["  ", :text], mark, [" ", :text], [display_text(item.text), style]]
       end
 
       def self.current_style(item)

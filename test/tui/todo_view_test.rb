@@ -309,6 +309,24 @@ class TodoViewTest < Minitest::Test
     assert_includes expanded.last, "▾ show less"
   end
 
+  def test_todo_panel_and_editor_strip_leading_status_emojis_and_checkboxes
+    @board.write([
+                   { "text" => "✅ [x] Done step", "status" => "completed" },
+                   { "text" => "🏗️ [-] Build parser", "status" => "in_progress" },
+                   { "text" => "⏳ [ ] Run tests", "status" => "pending" },
+                   { "text" => "- [ ] Check [x] inline marker", "status" => "pending" }
+                 ])
+    shown = rows(room: 10).drop(1)
+    assert_equal "  ◆ Done step", shown[0]
+    assert_equal "  ◈ Build parser", shown[1]
+    assert_equal "  ◇ Run tests", shown[2]
+    assert_equal "  ◇ Check [x] inline marker", shown[3]
+
+    assert_includes screen.join("\n"), "◆ Done step"
+    assert_includes screen.join("\n"), "◈ Build parser"
+    assert_includes screen.join("\n"), "◇ Run tests"
+  end
+
   private
 
   def screen = @editor.rows.map { |runs| runs.map(&:first).join }

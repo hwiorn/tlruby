@@ -119,7 +119,7 @@ module TLRuby
         place = items.index { |item| item.id == chosen&.value } ||
                 @picker.items.index { |item| item.equal?(chosen) } || 0
         shown = items.map do |item|
-          Picker::Item.new(value: item.id, title: "#{TodoPanel::MARKS.fetch(item.status)} #{item.text}")
+          Picker::Item.new(value: item.id, title: "#{TodoPanel::MARKS.fetch(item.status)} #{TodoPanel.display_text(item.text)}")
         end
         @built = @board.revision
         @picker = Picker.new(shown, heading: HEADING, search: false, empty: EMPTY, selected: place, note: @note,
