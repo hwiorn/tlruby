@@ -862,4 +862,32 @@ class ScrollbackSearchTest < Minitest::Test
 
     assert_equal 1, found(view, "(a[0]) + b.*").count
   end
+
+  def test_packed_segment_with_single_empty_line_inflates_without_index_error
+    view = scrollback
+    view.append([""])
+    (TLRuby::TUI::Scrollback::SEGMENT - 1).times { view.append([]) }
+
+    assert_equal 1, view.sealed
+    assert_equal "", view.line(0).text
+  end
+
+  def test_embedded_newline_in_line_run_does_not_desync_packed_chunk
+    view = scrollback
+    view.append([TLRuby::TUI::Scrollback::Line.new(runs: [["a\nb", :text]])])
+    (TLRuby::TUI::Scrollback::SEGMENT - 1).times { |i| view.append(["row #{i}"]) }
+
+    assert_equal "a b", view.line(0).text
+    assert_equal "row 0", view.line(1).text
+  end
+
+  def test_drifted_segment_offsets_resync_instead_of_crashing
+    view = scrollback
+    16.times { |i| view.append(["line #{i}"]) }
+    view.instance_variable_set(:@sealed, 18)
+
+    assert_equal "", view.line(17).text
+    assert_equal 16, view.sealed
+    assert_equal "line 15", view.line(15).text
+  end
 end

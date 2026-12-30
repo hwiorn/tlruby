@@ -97,11 +97,12 @@ module TLRuby
           text = nil #: String?
           pairs = [] #: Array[Integer]
           line.runs.each do |part, style|
-            pairs.push(code(style), part.bytesize)
+            clean = part.include?("\n") ? part.tr("\n", " ") : part
+            pairs.push(code(style), clean.bytesize)
             if text
-              text << part
+              text << clean
             else
-              text = part.dup
+              text = clean.dup
             end
           end
           add(text || String.new(encoding: Encoding::US_ASCII), [line.kind, line.indent, pairs])
@@ -196,7 +197,10 @@ module TLRuby
         # The fastest level: the best one saves a tenth and no more.
         def deflate(blob) = Zlib::Deflate.deflate(blob, Zlib::BEST_SPEED)
 
-        def inflate_texts(blob) = Zlib::Inflate.inflate(blob).force_encoding(Encoding::UTF_8).split("\n", -1)
+        def inflate_texts(blob)
+          raw = Zlib::Inflate.inflate(blob).force_encoding(Encoding::UTF_8)
+          raw.empty? ? [""] : raw.split("\n", -1)
+        end
 
         def code(value)
           @codes[value] ||= begin
@@ -313,8 +317,26 @@ module TLRuby
       def line(index)
         if index < @sealed
           number = holder(index)
-          return @segments.fetch(number).store.line(index - @firsts.fetch(number))
+          segment = @segments[number]
+          offset = segment ? index - @firsts.fetch(number) : -1
+          if segment && offset >= 0 && offset < segment.store.size
+            return segment.store.line(offset)
+          end
+
+          resync_offsets
+          return Line.new if index.negative? || index >= size
+
+          if index < @sealed
+            number = holder(index)
+            segment = @segments.fetch(number)
+            offset = index - @firsts.fetch(number)
+            return segment.store.line(offset) if offset >= 0 && offset < segment.store.size
+
+            return Line.new
+          end
         end
+
+        return Line.new if index.negative? || index >= size
 
         block, offset = locate(index)
         pending(block).lines.fetch(offset)
@@ -454,11 +476,23 @@ module TLRuby
         while (block = @pending.first) && !block.open
           @pending.shift
           segment = filling
+          @rebuild = nil if @rebuild&.number == @segments.size - 1
           segment.starts << segment.store.size
           block.lines.each { |line| segment.store.push(line) }
           segment.store.finish if segment.starts.size == SEGMENT
           @sealed += block.lines.size
         end
+      end
+
+      def resync_offsets
+        total = 0
+        @firsts = @segments.map do |segment|
+          start = total
+          total += segment.store.size
+          start
+        end
+        @sealed = total
+        @revision += 1
       end
 
       # The segment the next finished block goes to.
