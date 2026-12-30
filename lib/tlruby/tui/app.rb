@@ -187,6 +187,7 @@ module TLRuby
         @reading = nil #: Agent::Cancel?
         @reading_says = nil #: String?
         @user = nil #: LLM::UserMessage?
+        @echoed_user = nil #: String?
         @question = nil #: (Popup::Approval | Popup::ModelQuestion)?
         @window = nil #: Window?
         # The windows over the conversation, the one on top last; see popup.rb.
@@ -1449,9 +1450,20 @@ module TLRuby
         changed(typed: true)
         content = content_of(marked) or return
         unless @running
+          echo_text = words(content)
+          unless echo_text.empty?
+            @banner&.sent
+            @transcript.said(:user, "#{echo_text}\n", processing: true)
+            @echoed_user = echo_text
+            changed
+          end
           return ask_executables do
             message = hooked_content(content, nil)
-            start([message]) if message
+            if message
+              start([message])
+            else
+              @echoed_user = nil
+            end
           end
         end
         content = hooked_content(content, "steer") or return
@@ -1635,6 +1647,11 @@ module TLRuby
         # The first message ends the banner's light.
         @banner&.sent
         text = words(message.content)
+        if @echoed_user == text
+          @echoed_user = nil
+          return
+        end
+        @echoed_user = nil
         @transcript.said(:user, "#{text}\n", processing: true)
       end
 
