@@ -997,8 +997,8 @@ class UxPolishTest < Minitest::Test
 
     effects = TLRuby::TUI::Effects.new(TLRuby::TUI::Motion.new({ "COLORTERM" => "truecolor" }))
     done_marker = effects.marker(:done, at: nil, began: nil, ended: nil)
-    assert_equal [" ", "ran"], done_marker.map(&:content)
-    assert_equal 4, effects.marker_width(:done)
+    assert_equal ["◆", " ", "ran"], done_marker.map(&:content)
+    assert_equal 5, effects.marker_width(:done)
     assert_equal "◆ run", effects.marker(:running, at: nil, began: nil, ended: nil).map(&:content).join
     refute_nil TLRuby::TUI::Theme.fetch(:word_done).bg
     refute_nil TLRuby::TUI::Theme.fetch(:word_running).bg

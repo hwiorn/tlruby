@@ -111,14 +111,14 @@ module TLRuby
                  else
                    stone
                  end
-        built = state == :done ? [pad, word] : [bullet, pad, word]
+        built = [bullet, pad, word]
         plugins = @plugins
         return built unless plugins && tool
 
         plugins.plugin_marker(built, state, at: at, began: began, ended: ended, tool: tool)
       end
 
-      def marker_width(state) = state == :done ? WORDS.fetch(state).size + 1 : WORDS.fetch(state).size + 2
+      def marker_width(state) = WORDS.fetch(state).size + 2
 
       # The gem of the to-do item in progress, as a running call's; still with
       # a nil +at+ or where nothing moves.
