@@ -110,11 +110,13 @@ module TLRuby
         @replaying = false
       end
 
-      # The terminal says it turned dark or light. Where it was not asked to
-      # tell of changes, this is a late answer to the question at the start,
-      # and there the colour counts for more.
+      # The terminal says it turned dark or light. When the actual OSC 11
+      # background colour was already asked, never flip to the reported scheme
+      # blindly (focus-loss reports can lie about a dark terminal turning light).
       def scheme_told(scheme)
-        background(scheme, :reported) if @screen&.following? || @appearance.how != :asked
+        return if @appearance.how == :asked
+
+        background(scheme, :reported)
       end
     end
   end
