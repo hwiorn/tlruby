@@ -51,7 +51,8 @@ module TLRuby
       ASSIGN_VAR = /\A[A-Za-z_][A-Za-z0-9_]*\z/
       SYMBOL_OR_AT = /\A(?::[A-Za-z_][A-Za-z0-9_?!]*|@@?[A-Za-z_][A-Za-z0-9_]*)\z/
       CONSTANT = /\A[A-Z][A-Za-z0-9_]+\z/
-      CODE_SCAN = /(#[^\n]*|\/\/[^\n]*|--[ \t][^\n]*|"(?:\\.|[^"\n])*"(?=\s*:)|"(?:\\.|[^"\n])*"|'(?:\\.|[^'\n])*'|`(?:\\.|[^`\n])*`|\$\{[A-Za-z_][A-Za-z0-9_]*\}|\$[A-Za-z_][A-Za-z0-9_]*|\$[0-9?*@#$-]|(?<![A-Za-z0-9_])--?[A-Za-z][A-Za-z0-9_-]*|(?<![A-Za-z0-9_]):[A-Za-z_][A-Za-z0-9_?!]*|@@?[A-Za-z_][A-Za-z0-9_]*|\b[A-Za-z_][A-Za-z0-9_]*(?==)|\b0[xX][0-9a-fA-F_]+\b|\b\d+(?:\.\d+)?\b|\b[A-Za-z_][A-Za-z0-9_]*\b)/
+      MAX_HIGHLIGHT_CHARS = 2_000
+      CODE_SCAN = /(#[^\n]*|\/\/[^\n]*|--[ \t][^\n]*|"(?:\\.|[^"\n])*"|'(?:\\.|[^'\n])*'|`(?:\\.|[^`\n])*`|\$\{[A-Za-z_][A-Za-z0-9_]*\}|\$[A-Za-z_][A-Za-z0-9_]*|\$[0-9?*@#$-]|(?<![A-Za-z0-9_])--?[A-Za-z][A-Za-z0-9_-]*|(?<![A-Za-z0-9_]):[A-Za-z_][A-Za-z0-9_?!]*|@@?[A-Za-z_][A-Za-z0-9_]*|\b[A-Za-z_][A-Za-z0-9_]*(?==)|\b0[xX][0-9a-fA-F_]+\b|\b\d+(?:\.\d+)?\b|\b[A-Za-z_][A-Za-z0-9_]*\b)/
 
       # Renders a sequence of source lines into [[runs, indent], ...], laying out
       # contiguous Markdown tables with unified column widths, alignments, and
@@ -620,6 +621,8 @@ module TLRuby
       end
 
       def tokenize_code(source, lang)
+        return [[source, :code]] if source.length > MAX_HIGHLIGHT_CHARS
+
         keywords = KEYWORDS_BY_LANG.fetch(lang, KEYWORDS_BY_LANG.fetch(:generic))
         runs = [] #: Array[[String, Symbol]]
         pos = 0
@@ -633,7 +636,7 @@ module TLRuby
 
           runs << [source[pos...head].to_s, :code] if head > pos
           token = match[0].to_s
-          after = source[tail..].to_s
+          after = source[tail, 16].to_s
           runs << [token, code_token_role(token, after, lang, keywords)]
           pos = tail
         end

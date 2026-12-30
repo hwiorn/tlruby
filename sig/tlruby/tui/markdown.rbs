@@ -21,6 +21,7 @@ module TLRuby
       ASSIGN_VAR: Regexp
       SYMBOL_OR_AT: Regexp
       CONSTANT: Regexp
+      MAX_HIGHLIGHT_CHARS: Integer
       CODE_SCAN: Regexp
       CODE_TOKEN: Regexp
       CODE: Regexp
