@@ -327,6 +327,16 @@ class LoopControllerTest < Minitest::Test
     end
   end
 
+  def test_loop_passes_prompt_cache_key_as_tlruby_session_id_to_bash
+    require "tlruby/tools/bash"
+    replies = [calls(["t1", "bash", { command: 'printf %s "$TLRUBY_SESSION_ID"' }]), says("done")]
+    with_loop(*replies, tools: [TLRuby::Tools::Bash.new], prompt_cache_key: "sess-loop-1") do |agent, _server|
+      added = agent.run([user("go")])
+      tool_result = added.find { |m| m.is_a?(TLRuby::LLM::ToolResultMessage) }
+      assert_equal "sess-loop-1", tool_result.content.first.text
+    end
+  end
+
   def test_the_time_limit_stops_a_long_command
     require "tlruby/tools/bash"
     replies = [calls(["t1", "bash", { command: "sleep #{patient(30)}" }]), says("never")]

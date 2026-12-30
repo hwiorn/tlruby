@@ -59,13 +59,14 @@ module TLRuby
 
       # The Launch of +command+ in +cwd+, or nil when either cannot be read.
       def self.with_session_id(session_id)
-        current = Thread.current
-        previous = current[:tlruby_session_id]
-        current[:tlruby_session_id] = session_id
-        yield
-      ensure
-        # @type var previous: String?
-        current[:tlruby_session_id] = previous
+        raw = Thread.current[:tlruby_session_id]
+        previous = raw.is_a?(String) ? raw : nil
+        Thread.current[:tlruby_session_id] = session_id
+        begin
+          yield
+        ensure
+          Thread.current[:tlruby_session_id] = previous
+        end
       end
 
       def self.launch(command, cwd)
