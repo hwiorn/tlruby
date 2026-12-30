@@ -105,12 +105,13 @@ module TLRuby
             has_close = j < rows.size && rows.fetch(j).first.first&.first.to_s.start_with?("╰─")
             end_idx = j - 1
             label = runs[1]&.first || "code"
-            max_w = [28, 8 + display_width(label)].max.to_i
+            content_w = [28, 8 + display_width(label)].max.to_i
             (start_idx..end_idx).each do |k|
               w = rows.fetch(k).first.sum { |t, _| display_width(t) }
-              max_w = w if w > max_w
+              content_w = w if w > content_w
             end
-            top_tail = "─" * [max_w - 4 - display_width(label), 4].max.to_i
+            max_w = [40, content_w + 8].max.to_i
+            top_tail = "─" * [max_w - 4 - display_width(label), 8].max.to_i
             top_runs = [["╭─ ", :dim], [label, :accent], [" #{top_tail}", :dim]] #: Array[Cells::run]
             rows[start_idx] = [top_runs, 0]
             ((start_idx + 1)..end_idx).each do |k|
@@ -123,7 +124,7 @@ module TLRuby
               end
             end
             if has_close
-              bot_runs = [["╰#{"─" * [max_w - 1, 27].max.to_i}", :dim]] #: Array[Cells::run]
+              bot_runs = [["╰#{"─" * [max_w - 1, 39].max.to_i}", :dim]] #: Array[Cells::run]
               rows[j] = [bot_runs, 0]
               i = j + 1
             else
@@ -566,10 +567,10 @@ module TLRuby
       def fence_border_runs
         if @fence
           label = @fence_lang || "code"
-          tail = "─" * [24 - label.length, 4].max.to_i
+          tail = "─" * [36 - label.length, 8].max.to_i
           [["╭─ ", :dim], [label, :accent], [" #{tail}", :dim]]
         else
-          [["╰────────────────────────────", :dim]]
+          [["╰───────────────────────────────────────", :dim]]
         end
       end
 

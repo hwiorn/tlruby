@@ -69,6 +69,18 @@ class MarkdownFenceTest < Minitest::Test
     assert_includes close_text, "╰"
   end
 
+  def test_code_fence_borders_extend_past_content
+    rows = TLRuby::TUI::Markdown.render_lines(["```ruby", "very_long_line_for_fence_width_check_1234567890", "```"])
+    top = rows.first.first.map(&:first).join
+    body = rows[1].first.map(&:first).join.rstrip
+    bottom = rows.last.first.map(&:first).join
+    top_w = TLRuby::TUI::Markdown.display_width(top)
+    body_w = TLRuby::TUI::Markdown.display_width(body)
+    bot_w = TLRuby::TUI::Markdown.display_width(bottom)
+    assert_operator top_w, :>=, body_w + 8
+    assert_equal top_w, bot_w
+  end
+
   def test_unlabeled_fence_uses_code_label_and_language_syntax_highlighting
     markdown = TLRuby::TUI::Markdown.new
     open_runs, _ = markdown.line("```")
