@@ -1003,12 +1003,17 @@ module TLRuby
                          end
             chevron = collapsed? ? "▸ " : (@override == true ? "▾ " : "")
             badge_role = @state == :failed ? :word_failed : :word_running
+            badge_bg = Cells.style(badge_role).bg
             badge_runs = if @state == :running
                            marker
                          elsif @state == :failed
-                           [["◆", :mark_failed], [" ", badge_role], [display_name, badge_role]] #: Array[Cells::run]
+                           bullet = Cells.style(:mark_failed)
+                           bullet = bullet.bg(badge_bg) if badge_bg
+                           [["◆", bullet], [" ", badge_role], [display_name, badge_role]] #: Array[Cells::run]
                          else
-                           [["◆", :ruby_strong], [" ", badge_role], [display_name, badge_role]] #: Array[Cells::run]
+                           bullet = Cells.style(:ruby_strong)
+                           bullet = bullet.bg(badge_bg) if badge_bg
+                           [["◆", bullet], [" ", badge_role], [display_name, badge_role]] #: Array[Cells::run]
                          end
             label = "#{chevron}#{label_text}"
             runs = [[label, @state == :failed ? :error : :text], ["  ", :text], *counted, *badge_runs, *elapsed] #: Array[Cells::run]
