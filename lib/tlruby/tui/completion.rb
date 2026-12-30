@@ -20,8 +20,12 @@ module TLRuby
       # @dynamic picker
       attr_reader :picker
 
-      def initialize(commands)
+      SKIP_DIRS = %w[.git node_modules vendor target .bundle tmp].freeze
+      MAX_MENTION_ITEMS = 40
+
+      def initialize(commands, cwd: Dir.pwd)
         @commands = commands
+        @cwd = cwd
         @picker = nil #: Picker?
         # What is replaced by a choice, and whether it is an argument.
         @typed = ""
@@ -131,19 +135,31 @@ module TLRuby
         return :handled unless item
 
         @typed.grapheme_clusters.size.times { editor.perform("tui.editor.deleteCharBackward") }
-        editor.insert_paste(@argument ? item.value.to_s : "/#{item.value} ")
+        chosen = item.value.to_s
+        if @argument
+          editor.insert_paste(chosen)
+        elsif @typed.start_with?("@")
+          editor.insert_paste(chosen.end_with?("/") ? chosen : "#{chosen} ")
+        else
+          editor.insert_paste("/#{chosen} ")
+        end
         close
         :handled
       end
 
-      # The text of the first line up to the cursor, or nil on a later line.
+      # The text of the current line up to the cursor.
       def before_cursor(editor)
         row, col = editor.cursor
-        editor.text.split("\n", -1).fetch(0, "")[0, col] if row.zero?
+        editor.text.split("\n", -1).fetch(row, "")[0, col]
       end
 
       def list(before)
-        typed = before.to_s.lstrip
+        text = before.to_s
+        if (m = text.match(/(?:\A|\s)(@([^\s]*))\z/))
+          return mention_list(m[1].to_s, m[2].to_s)
+        end
+
+        typed = text.lstrip
         return unless typed.start_with?("/")
 
         name, argument = typed.delete_prefix("/").split(/ /, 2)
@@ -151,6 +167,31 @@ module TLRuby
         @typed = argument || typed
         items = argument ? @commands.arguments(name.to_s, argument) : @commands.suggest(name.to_s).map(&:item)
         shown(items, argument || name.to_s) unless items.empty?
+      end
+
+      def mention_list(raw_token, query)
+        @argument = false
+        @typed = raw_token
+        items = mention_items(query)
+        shown(items, query) unless items.empty?
+      end
+
+      def mention_items(query)
+        dir_part = query.include?("/") ? query.sub(%r{[^/]*\z}, "") : ""
+        needle = query.delete_prefix(dir_part).downcase
+        base = dir_part.empty? ? @cwd : File.expand_path(dir_part, @cwd)
+        return [] unless File.directory?(base)
+
+        entries = Dir.children(base).reject { |name| SKIP_DIRS.include?(name) }.sort
+        matched = entries.select { |name| needle.empty? || name.downcase.include?(needle) }
+        matched.first(MAX_MENTION_ITEMS).map do |name|
+          full = File.join(base, name)
+          is_dir = File.directory?(full)
+          rel = "#{dir_part}#{name}#{is_dir ? "/" : ""}"
+          Picker::Item.new(value: "@#{rel}", title: "@#{rel}", description: is_dir ? "dir" : "file")
+        end
+      rescue SystemCallError
+        []
       end
 
       def shown(items, wanted)

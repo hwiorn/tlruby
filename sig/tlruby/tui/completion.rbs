@@ -4,8 +4,11 @@ module TLRuby
       type outcome = :handled | :submit
 
       MOST: Integer
+      SKIP_DIRS: Array[String]
+      MAX_MENTION_ITEMS: Integer
 
       @commands: Commands
+      @cwd: String
       @typed: String
       @argument: bool
       @at: [String, [Integer, Integer]]?
@@ -16,7 +19,7 @@ module TLRuby
 
       attr_reader picker: Picker?
 
-      def initialize: (Commands commands) -> void
+      def initialize: (Commands commands, ?cwd: String) -> void
       def resize: (Integer width, Integer height) -> void
       def update: (Editor editor) -> void
       def close: () -> nil
@@ -33,6 +36,8 @@ module TLRuby
       def apply: (Editor editor, Picker picker) -> :handled
       def before_cursor: (Editor editor) -> String?
       def list: (String? before) -> Picker?
+      def mention_list: (String raw_token, String query) -> Picker?
+      def mention_items: (String query) -> Array[Picker::Item]
       def shown: (Array[Picker::Item] items, String wanted) -> Picker
     end
   end

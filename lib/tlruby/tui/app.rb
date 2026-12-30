@@ -207,7 +207,7 @@ module TLRuby
         end
         @plugin_commands = {} #: Hash[String, CommandNames::Entry]
         @command_revision = 0
-        @completion = Completion.new(@commands)
+        @completion = Completion.new(@commands, cwd: cwd)
         BuiltinCommands.register(@commands, self)
         TodoCommand.register(@commands, self)
         @todo_folded = false
@@ -2290,11 +2290,37 @@ module TLRuby
             if sel
               Cells.line(highlight_cells(text, sel[0], sel[1]))
             else
-              Cells.line([[text, :text]])
+              Cells.line(highlight_prompt_runs(text))
             end
           end
         end
         [lines, cursor]
+      end
+
+      PROMPT_TOKEN = %r{(?<=\A|[\s(])(/[A-Za-z0-9_.:-]+|@[A-Za-z0-9_./:-]+|\$[A-Za-z_][A-Za-z0-9_]*|#[A-Za-z0-9_-]+)}
+
+      # Highlights /skill or /command, @file mentions, $ENV vars, and #tags
+      # inside the prompt input box so references stand out from plain prose.
+      def highlight_prompt_runs(text)
+        return [[text, :text]] if text.empty?
+
+        runs = [] #: Array[Cells::run]
+        pos = 0
+        text.scan(PROMPT_TOKEN) do
+          found = Regexp.last_match or next
+          from = found.begin(0) or next
+          finish = found.end(0) or next
+          token = found[0].to_s
+          runs << [text[pos, from - pos].to_s, :text] if from > pos
+          role = if token.start_with?("/") then :ruby_strong
+                 elsif token.start_with?("@") then :accent_strong
+                 else :inline
+                 end
+          runs << [token, role]
+          pos = finish
+        end
+        runs << [text[pos..].to_s, :text] if pos < text.length
+        runs.empty? ? [[text, :text]] : runs
       end
 
       def highlight_cells(text, from_cell, upto_cell)
