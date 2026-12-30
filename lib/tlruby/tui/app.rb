@@ -397,6 +397,7 @@ module TLRuby
       end
 
       def send_prompt(text) = send_prompts([[text]])
+      def running? = @running
 
       def quit(status = 0) = @quit << status
 
@@ -1488,6 +1489,10 @@ module TLRuby
       end
 
       def start(contents, not_before: nil)
+        if @running
+          @waiting.line_up(contents) unless contents.empty?
+          return
+        end
         task = @task or return
         @running = true
         @outcome = nil
@@ -1513,7 +1518,11 @@ module TLRuby
         loop do
           send_in_turn(agent, session, cancel, not_before)
           tell_settled(cancel)
-          give_back(@waiting.take_all(agent)) if @halted || cancel.aborted?
+          if @halted || cancel.aborted?
+            give_back(@waiting.take_all(agent))
+          elsif !@waiting.pending? && !@summary_asked && (goal_prompt = GoalCommand.next_continuation(self))
+            @waiting.line_up([[LLM::Text.new(goal_prompt)]])
+          end
           break unless @waiting.pending? || @summary_asked
         end
       rescue Session::Error => error

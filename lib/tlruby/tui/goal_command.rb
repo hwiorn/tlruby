@@ -63,6 +63,12 @@ module TLRuby
         end
 
         path = checkpoint_path(host)
+        existing = last_record(path)
+        if existing && existing["state"] == "running" && host.running?
+          host.notice("Goal already running (#{existing["id"]}); use /goal stop first or send a follow-up.", :info)
+          return
+        end
+
         goal_id = "goal-#{Time.now.utc.strftime("%Y%m%d%H%M%S")}"
         append_record(path, {
                         "id" => goal_id,
@@ -117,6 +123,10 @@ module TLRuby
           host.notice("Goal #{summary.id} is already completed.")
           return
         end
+        if summary.state == :running && host.running?
+          host.notice("Goal #{summary.id} is already running in the current loop.")
+          return
+        end
 
         append_record(path, {
                         "id" => summary.id,
@@ -166,14 +176,73 @@ module TLRuby
         parts.join("\n")
       end
 
-      def self.last_objective(path)
+      def self.next_continuation(host)
+        path = checkpoint_path(host)
+        record = last_record(path)
+        return nil unless record && record["state"] == "running"
+
+        id = record["id"].to_s
+        objective = record["objective"].to_s
+        iteration = record["iteration"].to_i
+        max_iter = record["max_iterations"].to_i
+        max_iter = DEFAULT_MAX_ITERATIONS if max_iter <= 0
+        verify_cmd = record["verify"]
+        verify_str = verify_cmd.is_a?(String) && !verify_cmd.empty? ? verify_cmd : nil
+        spent = record["spent_tokens"].to_i
+
+        if iteration >= max_iter
+          append_record(path, {
+                          "id" => id,
+                          "objective" => objective,
+                          "state" => "stopped",
+                          "iteration" => iteration,
+                          "spent_tokens" => spent,
+                          "reason" => "max_iterations_reached",
+                          "max_iterations" => max_iter,
+                          "verify" => verify_str,
+                          "at" => Time.now.utc.iso8601
+                        })
+          host.notice("Goal stopped after #{max_iter} iterations: #{objective}")
+          return nil
+        end
+
+        next_iter = iteration + 1
+        append_record(path, {
+                        "id" => id,
+                        "objective" => objective,
+                        "state" => "running",
+                        "iteration" => next_iter,
+                        "spent_tokens" => spent,
+                        "reason" => "auto-continue",
+                        "max_iterations" => max_iter,
+                        "verify" => verify_str,
+                        "at" => Time.now.utc.iso8601
+                      })
+        parts = [
+          "Continue goal (#{id}, iteration #{next_iter}/#{max_iter}): #{objective}",
+          "Check your todo list, continue remaining work, and verify before finishing."
+        ]
+        parts << "Run independent verification command before completion: #{verify_str}" if verify_str
+        parts.join("\n")
+      rescue SystemCallError
+        nil
+      end
+
+      def self.last_record(path)
+        return nil unless File.exist?(path)
+
         raw = File.readlines(path, chomp: true).reject(&:empty?).last
-        return "" unless raw
+        return nil unless raw
 
         parsed = JSON.parse(raw)
-        parsed.is_a?(Hash) ? parsed["objective"].to_s : ""
+        parsed.is_a?(Hash) ? parsed : nil
       rescue JSON::ParserError, SystemCallError
-        ""
+        nil
+      end
+
+      def self.last_objective(path)
+        record = last_record(path)
+        record ? record["objective"].to_s : ""
       end
 
       def self.append_record(path, record)
@@ -181,7 +250,8 @@ module TLRuby
         File.open(path, "a") { |f| f.puts(JSON.generate(record)) }
       end
 
-      private_class_method :start_goal, :show_status, :resume_goal, :stop_goal, :safe_id, :build_prompt, :last_objective, :append_record
+      private_class_method :start_goal, :show_status, :resume_goal, :stop_goal, :safe_id, :build_prompt,
+                           :last_record, :last_objective, :append_record
     end
   end
 end

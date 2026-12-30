@@ -10,6 +10,7 @@ module TLRuby
       def notice: (String text, ?Symbol kind) -> void
       def open_popup: (String title, String text) -> void
       def send_prompt: (String text) -> void
+      def running?: () -> bool
     end
 
     module GoalCommand
@@ -20,6 +21,7 @@ module TLRuby
       def self.run: (String argument, _GoalHost host) -> void
       def self.checkpoint_path: (_GoalHost host) -> String
       def self.parse_options: (String text) -> [String, Integer, String?]
+      def self.next_continuation: (_GoalHost host) -> String?
 
       private
 
@@ -29,6 +31,7 @@ module TLRuby
       def self.resume_goal: (_GoalHost host) -> void
       def self.stop_goal: (_GoalHost host) -> void
       def self.build_prompt: (String objective, max_iter: Integer, verify_cmd: String?) -> String
+      def self.last_record: (String path) -> Hash[String, untyped]?
       def self.last_objective: (String path) -> String
       def self.append_record: (String path, Hash[String, untyped] record) -> void # JSON checkpoint record
     end

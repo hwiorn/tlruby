@@ -11,15 +11,16 @@ require_relative "../support/fake_host"
 
 class GoalCommandTest < Minitest::Test
   GoalFakeSession = Struct.new(:id, :path)
-  GoalFakeHost = Struct.new(:session, :notices, :popups, :prompts, keyword_init: true) do
+  GoalFakeHost = Struct.new(:session, :notices, :popups, :prompts, :running, keyword_init: true) do
     def notice(text, kind = :info) = notices << [text, kind]
     def open_popup(title, text) = popups << [title, text]
     def send_prompt(text) = prompts << text
+    def running? = !!running
   end
 
-  def make_host(dir)
+  def make_host(dir, running: false)
     sess = GoalFakeSession.new("sess-g1", File.join(dir, "sess-g1.jsonl"))
-    GoalFakeHost.new(session: sess, notices: [], popups: [], prompts: [])
+    GoalFakeHost.new(session: sess, notices: [], popups: [], prompts: [], running: running)
   end
 
   def test_goal_is_registered_in_command_names_and_builtin_commands
@@ -57,6 +58,44 @@ class GoalCommandTest < Minitest::Test
       assert_equal 2, host.prompts.size
       assert_includes host.prompts.last, "Resume goal"
       assert_includes host.prompts.last, "Finish Stage 3"
+    end
+  end
+
+  def test_duplicate_goal_and_resume_while_running_do_not_start_second_loop
+    Dir.mktmpdir do |dir|
+      host = make_host(dir, running: true)
+      TLRuby::TUI::GoalCommand.run("Initial objective --max-iterations 2", host)
+      assert_equal 1, host.prompts.size
+
+      TLRuby::TUI::GoalCommand.run("Duplicate objective", host)
+      assert_equal 1, host.prompts.size
+      assert_includes host.notices.last[0], "Goal already running"
+
+      TLRuby::TUI::GoalCommand.run("resume", host)
+      assert_equal 1, host.prompts.size
+      assert_includes host.notices.last[0], "already running in the current loop"
+    end
+  end
+
+  def test_next_continuation_advances_until_max_iterations_and_respects_pause
+    Dir.mktmpdir do |dir|
+      host = make_host(dir)
+      TLRuby::TUI::GoalCommand.run("Ship fix --max-iterations 2 --verify \"bundle exec ruby -v\"", host)
+
+      p1 = TLRuby::TUI::GoalCommand.next_continuation(host)
+      refute_nil p1
+      assert_includes p1, "iteration 1/2"
+      assert_includes p1, "Ship fix"
+
+      p2 = TLRuby::TUI::GoalCommand.next_continuation(host)
+      refute_nil p2
+      assert_includes p2, "iteration 2/2"
+
+      assert_nil TLRuby::TUI::GoalCommand.next_continuation(host)
+      assert_includes host.notices.last[0], "Goal stopped after 2 iterations"
+
+      TLRuby::TUI::GoalCommand.run("stop", host)
+      assert_nil TLRuby::TUI::GoalCommand.next_continuation(host)
     end
   end
 end

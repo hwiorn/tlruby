@@ -149,6 +149,7 @@ module TLRuby
       def receive: (Agent::Event event) -> void
       def handle: (Hash[Symbol, untyped] event) -> void # untyped: the events of ratatui-rb differ by their type
       def send_prompt: (String text) -> void
+      def running?: () -> bool
       def notice: (String text, ?Symbol kind) -> void
       def quit: (?Integer status) -> void
       def request_quit: (?Integer status) -> void
