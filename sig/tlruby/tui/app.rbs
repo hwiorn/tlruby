@@ -21,6 +21,8 @@ module TLRuby
       def puts: (*String lines) -> void
       def write: (*String texts) -> void
       def flush: () -> self
+      def tty?: () -> bool
+      alias isatty tty?
 
       private
 

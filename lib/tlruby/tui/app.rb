@@ -77,6 +77,11 @@ module TLRuby
       # Nothing is held back; Ruby asks before it forks or starts a program.
       def flush = self
 
+      # Console asks $stderr whether it is a terminal when an Async task warns.
+      def tty? = false
+
+      alias isatty tty?
+
       private
 
       def say(text)
