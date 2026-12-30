@@ -488,6 +488,19 @@ class BashTest < Minitest::Test
     assert_nil bash.changed_path({ "command" => "echo" })
   end
 
+  def test_passes_session_id_into_child_environment
+    explicit = TLRuby::Tools::Bash.new(cwd: @dir, tmp_dir: @dir, session_id: "sess-explicit")
+    result = run_command('printf %s "$TLRUBY_SESSION_ID"', tool: explicit)
+    assert_equal "sess-explicit", result.content.first.text
+
+    previous = Thread.current[:tlruby_session_id]
+    Thread.current[:tlruby_session_id] = "sess-fiber"
+    result = run_command('printf %s "$TLRUBY_SESSION_ID"', tool: bash)
+    assert_equal "sess-fiber", result.content.first.text
+  ensure
+    Thread.current[:tlruby_session_id] = previous
+  end
+
   def test_describes_itself_as_pi_does
     assert_equal "bash", bash.name
     assert_equal "Execute a bash command in the current working directory. Returns stdout and stderr. " \

@@ -27,6 +27,7 @@ module TLRuby
                        directory: Array[Integer]) -> Launch
       end
 
+      def self.with_session_id: [T] (String? session_id) { () -> T } -> T
       def self.launch: (String command, String cwd) -> Launch?
 
       # How a command ended.
@@ -42,8 +43,10 @@ module TLRuby
         @cwd: String
         @sandbox: Sandbox?
         @outside: (^(String command) -> bool)?
+        @session_id: String?
 
-        def initialize: (?cwd: String, ?sandbox: Sandbox?, ?outside: (^(String command) -> bool)?) -> void
+        def initialize: (?cwd: String, ?sandbox: Sandbox?, ?outside: (^(String command) -> bool)?,
+                         ?session_id: String?) -> void
         def name: () -> String
         def apply: (TLRuby::Plugin::Context context) -> void
       end
@@ -53,9 +56,10 @@ module TLRuby
       @leftovers: Leftovers
       @sandbox: Sandbox?
       @outside: (^(String command) -> bool)?
+      @session_id: String?
 
       def initialize: (?cwd: String, ?tmp_dir: String, ?sandbox: Sandbox?,
-                       ?outside: (^(String command) -> bool)?) -> void
+                       ?outside: (^(String command) -> bool)?, ?session_id: String?) -> void
       def close: () -> void
       def name: () -> String
       def description: () -> String
@@ -71,7 +75,7 @@ module TLRuby
       def follow: (String command, Float? timeout, OutputAccumulator output, _Signal? signal, ?confined: bool, ?launch: Launch?)
                   ?{ (Result partial) -> void } -> Run
       def run: (String command, Float? timeout, OutputAccumulator output, ^() -> bool stopped,
-                Thread::Queue? partials, bool confined, Launch? launch) -> Run
+                Thread::Queue? partials, bool confined, Launch? launch, ?Hash[String, String?]? env) -> Run
       def command_environment: () -> Hash[String, String?]?
       def partial: (OutputAccumulator output) -> Result
       def details: (Truncate::Truncation cut, OutputAccumulator output) -> Hash[Symbol, untyped] # untyped: see Result

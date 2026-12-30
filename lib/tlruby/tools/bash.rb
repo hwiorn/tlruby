@@ -58,6 +58,16 @@ module TLRuby
       Launch = Data.define(:argv, :cwd, :executable, :directory)
 
       # The Launch of +command+ in +cwd+, or nil when either cannot be read.
+      def self.with_session_id(session_id)
+        current = Thread.current
+        previous = current[:tlruby_session_id]
+        current[:tlruby_session_id] = session_id
+        yield
+      ensure
+        # @type var previous: String?
+        current[:tlruby_session_id] = previous
+      end
+
       def self.launch(command, cwd)
         program = File.realpath(SHELL)
         folder = File.realpath(cwd)
@@ -88,16 +98,17 @@ module TLRuby
 
       class Plugin
         # +sandbox+ and +outside+ are as Bash takes them.
-        def initialize(cwd: Dir.pwd, sandbox: nil, outside: nil)
+        def initialize(cwd: Dir.pwd, sandbox: nil, outside: nil, session_id: nil)
           @cwd = cwd
           @sandbox = sandbox
           @outside = outside
+          @session_id = session_id
         end
 
         def name = "bash"
 
         def apply(context)
-          tool = Bash.new(cwd: @cwd, sandbox: @sandbox, outside: @outside)
+          tool = Bash.new(cwd: @cwd, sandbox: @sandbox, outside: @outside, session_id: @session_id)
           context.tool(tool)
           # Old output files are removed beside the start, which waits for
           # nothing. A run that ends at once gives it a moment.
@@ -113,11 +124,12 @@ module TLRuby
       # when it is not, whoever permits the command has to have asked for that.
       # +outside+ asks whether a command the sandbox stopped may run once more
       # without it.
-      def initialize(cwd: Dir.pwd, tmp_dir: Dir.tmpdir, sandbox: nil, outside: nil)
+      def initialize(cwd: Dir.pwd, tmp_dir: Dir.tmpdir, sandbox: nil, outside: nil, session_id: nil)
         @cwd = cwd
         @tmp_dir = tmp_dir
         @sandbox = sandbox
         @outside = outside
+        @session_id = session_id
         @leftovers = Leftovers.new
       end
 
@@ -218,9 +230,10 @@ module TLRuby
         stop = false
         stopped = -> { stop || signal&.aborted? == true }
         partials = block_given? ? updates : nil
+        env = command_environment
         worker = Thread.new do
           Thread.current.report_on_exception = false
-          run(command, timeout, output, stopped, partials, confined, launch)
+          run(command, timeout, output, stopped, partials, confined, launch, env)
         ensure
           updates.close
         end
@@ -235,7 +248,7 @@ module TLRuby
         end
       end
 
-      def run(command, timeout, output, stopped, partials, confined, launch)
+      def run(command, timeout, output, stopped, partials, confined, launch, env = command_environment)
         partials&.push(Result.new([]))
         owned = nil #: ProcessGroup?
         begin
@@ -254,7 +267,7 @@ module TLRuby
             argv = launch.argv
           end
           group = Thread.handle_interrupt(Object => :never) do
-            owned = ProcessGroup.new(argv, cwd: launch ? launch.cwd : @cwd, env: command_environment)
+            owned = ProcessGroup.new(argv, cwd: launch ? launch.cwd : @cwd, env: env)
           end
           shown = 0.0
           changed = false
@@ -293,7 +306,13 @@ module TLRuby
       # The environment as it was before Bundler changed it for tlruby, so that
       # a command's own `bundle exec` finds its own Gemfile; nil, for tlruby's
       # environment as it is, when Bundler is not loaded.
-      def command_environment = (Bundler.original_env if defined?(Bundler))
+      def command_environment
+        base = Bundler.original_env if defined?(Bundler)
+        id = (@session_id || Thread.current[:tlruby_session_id] || ENV["TLRUBY_SESSION_ID"]).to_s
+        return base if id.empty?
+
+        (base ? base.dup : ENV.to_h).merge("TLRUBY_SESSION_ID" => id)
+      end
 
       def partial(output)
         cut = output.snapshot

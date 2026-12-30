@@ -1138,12 +1138,14 @@ module TLRuby
 
       # Only a command may be stopped for a message, never a change to a file.
       def execute(prepared, signal, &on_update)
-        if prepared.call.name == "bash"
-          return @urgent.command(signal) { |stoppable| @pipeline.execute(prepared, signal: stoppable, &on_update) }
-        end
-        return @pipeline.execute(prepared, signal: signal, &on_update) unless prepared.changed_path
+        Tools::Bash.with_session_id(@session.id) do
+          if prepared.call.name == "bash"
+            return @urgent.command(signal) { |stoppable| @pipeline.execute(prepared, signal: stoppable, &on_update) }
+          end
+          return @pipeline.execute(prepared, signal: signal, &on_update) unless prepared.changed_path
 
-        @urgent.change { @pipeline.execute(prepared, signal: signal, &on_update) }
+          @urgent.change { @pipeline.execute(prepared, signal: signal, &on_update) }
+        end
       end
 
       def started(call, emit)
