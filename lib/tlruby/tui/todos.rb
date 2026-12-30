@@ -99,7 +99,10 @@ module TLRuby
         lines.each_with_index do |line, y|
           frame.render_widget(line, Ratatui::Rect.new(0, top + y, width, 1))
         end
-        lines.size
+        # Keep one blank spacer row between the transcript (and scrolled user
+        # messages) and the top of the to-do panel so they stay visually distinct.
+        gap = top.positive? ? 1 : 0
+        lines.size + gap
       end
 
       # What the list told the model, which is no message of the user's.
