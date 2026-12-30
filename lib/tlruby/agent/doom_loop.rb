@@ -84,7 +84,7 @@ module TLRuby
 
       TABLE_PREFIXES = ["|", "│", "┌", "├", "└", "┬", "┼", "┴", "┤", "┐", "┘",
                         "╔", "║", "╠", "╚", "─", "━"].freeze
-      STRUCTURAL_LINE = /\A(?:end|else|rescue|ensure|return|break|next|pass|true|false|nil|none|ok|done|[^[:alnum:]]+)\z/i
+      STRUCTURAL_LINE = /\A(?:end|else|elsif|when|then|begin|rescue|ensure|return|self|super|this|break|next|continue|yield|redo|retry|pass|true|false|nil|none|ok|done|[^[:alnum:]]+)\z/i
 
       def self.table_line?(line)
         line.start_with?(*TABLE_PREFIXES)
