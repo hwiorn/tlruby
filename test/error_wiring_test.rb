@@ -80,6 +80,40 @@ class ErrorWiringTest < Minitest::Test
     TLRuby::Tools.send(:remove_const, :FailingForTest)
   end
 
+  def test_todo_validation_errors_return_tool_errors_without_logging
+    todo = TLRuby::Tools::Todo.new(TLRuby::Todo::Board.new)
+    pipe = pipeline(todo)
+
+    two_active = pipe.call(Call.new(
+                             id: "t1",
+                             name: "todo",
+                             arguments: {
+                               "items" => [
+                                 { "text" => "first", "status" => "in_progress" },
+                                 { "text" => "second", "status" => "in_progress" }
+                               ]
+                             }
+                           ))
+    assert two_active.is_error
+    assert_includes two_active.content.first.text, "Only one item can be in_progress, but #1 and #2 are."
+
+    cyclic = pipe.call(Call.new(
+                         id: "t2",
+                         name: "todo",
+                         arguments: {
+                           "items" => [
+                             { "id" => 1, "text" => "a", "status" => "pending", "depends_on" => ["2"] },
+                             { "id" => 2, "text" => "b", "status" => "pending", "depends_on" => ["1"] }
+                           ]
+                         }
+                       ))
+    assert cyclic.is_error
+    assert_match(/cycle/i, cyclic.content.first.text)
+
+    assert_empty lines
+    assert_empty @said
+  end
+
   def plugin(name, &apply)
     Class.new do
       define_method(:name) { name }

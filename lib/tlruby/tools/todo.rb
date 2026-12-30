@@ -117,6 +117,8 @@ module TLRuby
         said.push("It is now:", *TLRuby::Todo.lines(list.items)) unless notes.empty? || list.items.empty?
         said << "The list is paused: do not go on until the user says so." if list.paused
         Result.text(said.join("\n"))
+      rescue TLRuby::Todo::Error, TLRuby::Todo::Graph::InvalidGraph => error
+        Result.text(error.message, is_error: true)
       end
 
       private
