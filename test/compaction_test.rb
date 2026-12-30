@@ -7,6 +7,7 @@
 
 require "test_helper"
 require "tlruby/compaction"
+require "tlruby/agent/compactor"
 require "tlruby/todo"
 require "tlruby/llm/anthropic"
 require "tlruby/session/store"
@@ -416,19 +417,41 @@ class CompactionTest < Minitest::Test
     store = long_session
     with_provider(summary_reply("first"), summary_reply) do |provider, server|
       provider.stream(LLM::Request.new(model: MODEL, system_prompt: SYSTEM_PROMPT, tools: TOOLS,
-                                       messages: store.messages)) { nil }
+                                       messages: store.messages, prompt_cache_key: store.id)) { nil }
       done = compact(plan(store), provider,
-                     prefix: Compaction::Prefix.new(system_prompt: SYSTEM_PROMPT, tools: TOOLS))
+                     prefix: Compaction::Prefix.new(system_prompt: SYSTEM_PROMPT, tools: TOOLS,
+                                                    prompt_cache_key: store.id))
       running, asked = server.requests.map(&:json)
       assert_equal :prefix, done.route
       assert_equal without_marks(running["system"]), without_marks(asked["system"])
       assert_equal without_marks(running["tools"]), without_marks(asked["tools"])
       assert_equal running["model"], asked["model"]
+      assert_equal({ "user_id" => store.id }, asked["metadata"])
+      assert_equal store.id, server.requests.last.headers["x-omnia-launch-session"]
       assert_equal flat(running), flat(asked).first(flat(running).size)
       added = flat(asked).drop(flat(running).size).map { |_, block| block["text"] }.join
       assert_includes added, "Do not call any tools"
       assert_includes added, "request 4", "it quotes where the kept messages begin"
       refute_includes added, "content of lib/file1.rb"
+    end
+  end
+
+  def test_compactor_forwards_session_id_as_prompt_cache_key_during_warm_compaction
+    store = long_session
+    with_provider(summary_reply) do |provider, server|
+      last_assistant = store.branch.reverse_each.find { |e| e.dig("message", "role") == "assistant" }
+      model = last_assistant.dig("message", "model")
+      compactor = TLRuby::Agent::Compactor.new(session: store, now: -> { Time.iso8601(last_assistant["timestamp"]) })
+      ctx = TLRuby::Agent::Compactor::Context.new(
+        client: provider, model: model, system_prompt: SYSTEM_PROMPT, tools: TOOLS,
+        thinking: nil, spec: nil, window: 200_000, retries: LLM::Retry.new, open: ""
+      )
+      result = compactor.send(:ask, plan(store), ctx, TLRuby::Agent::Cancel.new, nil, [])
+
+      assert_equal :compacted, result.status
+      assert_equal :prefix, result.route
+      assert_equal({ "user_id" => store.id }, server.requests.last.json["metadata"])
+      assert_equal store.id, server.requests.last.headers["x-omnia-launch-session"]
     end
   end
 

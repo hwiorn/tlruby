@@ -18,14 +18,15 @@ module TLRuby
     # The running request whose start a summary request can repeat. +messages+
     # are those the run holds, when they are not those of the session.
     class Prefix
-      # @dynamic system_prompt, tools, thinking, messages
-      attr_reader :system_prompt, :tools, :thinking, :messages
+      # @dynamic system_prompt, tools, thinking, messages, prompt_cache_key
+      attr_reader :system_prompt, :tools, :thinking, :messages, :prompt_cache_key
 
-      def initialize(system_prompt: nil, tools: [], thinking: nil, messages: nil)
+      def initialize(system_prompt: nil, tools: [], thinking: nil, messages: nil, prompt_cache_key: nil)
         @system_prompt = system_prompt
         @tools = tools
         @thinking = thinking
         @messages = messages
+        @prompt_cache_key = prompt_cache_key
       end
     end
 
@@ -114,7 +115,8 @@ module TLRuby
         reply("Summarization") do |retries|
           LLM::Request.new(model: @model, messages: messages, system_prompt: prefix.system_prompt,
                            tools: prefix.tools, thinking: prefix.thinking, signal: @signal, retries: retries,
-                           spec: @spec, max_tokens: room ? [@max_tokens, room].min.to_i : @max_tokens)
+                           spec: @spec, max_tokens: room ? [@max_tokens, room].min.to_i : @max_tokens,
+                           prompt_cache_key: prefix.prompt_cache_key)
         end
       rescue TooLong
         nil

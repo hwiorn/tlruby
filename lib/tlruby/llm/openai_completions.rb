@@ -97,8 +97,8 @@ module TLRuby
         base = { "content-type" => "application/json", "accept" => "application/json", "accept-encoding" => "identity",
                  "authorization" => "Bearer #{@api_key}", "user-agent" => "tlruby/#{VERSION}" }
         cache_key = request&.prompt_cache_key&.strip
-        host = @uri.host.to_s.downcase
-        if cache_key && !cache_key.empty? && %w[127.0.0.1 localhost ::1].include?(host)
+        host = @uri.hostname.to_s.downcase
+        if cache_key && !cache_key.empty? && !cache_key.match?(/[\r\n]/) && %w[127.0.0.1 localhost ::1].include?(host)
           base["x-omnia-launch-session"] = cache_key
         end
         base
@@ -232,7 +232,7 @@ module TLRuby
         messages.concat(messages_of(history(request) { |id, _| call_id(id) }))
         cache_key = request.prompt_cache_key&.strip
         cache_key = nil if cache_key&.empty?
-        host = @uri.host.to_s.downcase
+        host = @uri.hostname.to_s.downcase
         cache_key = nil unless %w[api.openai.com api.mistral.ai 127.0.0.1 localhost ::1].include?(host)
         body = {
           model: request.model, messages: messages, stream: true, stream_options: { include_usage: true },

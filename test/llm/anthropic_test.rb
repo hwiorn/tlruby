@@ -545,4 +545,15 @@ class AnthropicTest < Minitest::Test
     refute blank_requests.first.json.key?("metadata")
     assert_nil blank_requests.first.headers["x-omnia-launch-session"]
   end
+
+  def test_loopback_session_header_supports_ipv6_and_guards_host_and_crlf
+    req = TLRuby::LLM::Request.new(model: "claude-test", messages: [], prompt_cache_key: "sess-v6")
+    ipv6 = TLRuby::LLM::Anthropic.new(api_key: "k", http: nil, base_url: "http://[::1]:4000")
+    remote = TLRuby::LLM::Anthropic.new(api_key: "k", http: nil, base_url: "https://api.anthropic.com")
+    crlf_req = TLRuby::LLM::Request.new(model: "claude-test", messages: [], prompt_cache_key: "sess\r\nx-bad: 1")
+
+    assert_equal "sess-v6", ipv6.send(:headers, req)["x-omnia-launch-session"]
+    assert_nil remote.send(:headers, req)["x-omnia-launch-session"]
+    assert_nil ipv6.send(:headers, crlf_req)["x-omnia-launch-session"]
+  end
 end

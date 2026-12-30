@@ -167,7 +167,7 @@ module TLRuby
 
       def ask(plan, context, signal, instructions, queued, &on_retry)
         prefix = Compaction::Prefix.new(system_prompt: context.system_prompt, tools: context.tools,
-                                        thinking: context.thinking)
+                                        thinking: context.thinking, prompt_cache_key: @session.id)
         Compaction.run(plan, provider: context.client, model: context.model, signal: signal,
                              instructions: instructions, prefix: (prefix if warm?(context)), thinking: context.thinking,
                              queued: queued, retries: context.retries,

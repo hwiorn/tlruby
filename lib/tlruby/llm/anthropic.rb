@@ -78,8 +78,8 @@ module TLRuby
         base = { "content-type" => "application/json", "accept" => "application/json", "accept-encoding" => "identity",
                  "anthropic-version" => VERSION, "x-api-key" => @api_key }
         cache_key = request&.prompt_cache_key&.strip
-        host = @uri.host.to_s.downcase
-        if cache_key && !cache_key.empty? && %w[127.0.0.1 localhost ::1].include?(host)
+        host = @uri.hostname.to_s.downcase
+        if cache_key && !cache_key.empty? && !cache_key.match?(/[\r\n]/) && %w[127.0.0.1 localhost ::1].include?(host)
           base["x-omnia-launch-session"] = cache_key
         end
         base

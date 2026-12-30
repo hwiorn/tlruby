@@ -522,4 +522,22 @@ class OpenAICompletionsTest < Minitest::Test
     refute blank_requests.first.json.key?("prompt_cache_key")
     assert_nil blank_requests.first.headers["x-omnia-launch-session"]
   end
+
+  def test_prompt_cache_key_host_allowlist_supports_ipv6_mistral_and_crlf_guard
+    req = LLM::Request.new(model: "gpt-test", messages: [LLM::UserMessage.new(content: "hi")],
+                           prompt_cache_key: "sess-v6")
+    ipv6 = client_class.new(api_key: "k", http: nil, base_url: "http://[::1]:4000/v1")
+    mistral = client_class.new(api_key: "k", http: nil, base_url: "https://api.mistral.ai/v1")
+    openrouter = client_class.new(api_key: "k", http: nil, base_url: "https://openrouter.ai/api/v1")
+    crlf_req = LLM::Request.new(model: "gpt-test", messages: [LLM::UserMessage.new(content: "hi")],
+                                prompt_cache_key: "sess\r\nx-bad: 1")
+
+    assert_equal "sess-v6", ipv6.send(:payload, req)[:prompt_cache_key]
+    assert_equal "sess-v6", ipv6.send(:headers, req)["x-omnia-launch-session"]
+    assert_equal "sess-v6", mistral.send(:payload, req)[:prompt_cache_key]
+    assert_nil mistral.send(:headers, req)["x-omnia-launch-session"]
+    refute openrouter.send(:payload, req).key?(:prompt_cache_key)
+    assert_nil openrouter.send(:headers, req)["x-omnia-launch-session"]
+    assert_nil ipv6.send(:headers, crlf_req)["x-omnia-launch-session"]
+  end
 end
