@@ -474,7 +474,8 @@ module TLRuby
           retries: @retries, on_overflow: ->(_reply) { overflowed = true },
           gate: @gate, keep_pause: ->(pause) { TLRuby::Session::Paused.keep(@store, pause) }, events: events,
           keep_result: ->(message) { @store.keep_result(message) },
-          notes: TLRuby::Agent::Notes.new(pipeline: pipeline, todo: @todo, session: @store)
+          notes: TLRuby::Agent::Notes.new(pipeline: pipeline, todo: @todo, session: @store),
+          prompt_cache_key: @store.id
         )
         agent.run([LLM::UserMessage.new(content: content)], signal: cancel) { |event| handle(event) }
         events.fire("agent_settled") { { aborted: cancel.aborted? } }

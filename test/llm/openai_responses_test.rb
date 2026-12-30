@@ -24,6 +24,10 @@ class OpenAIResponsesCommandTest < Minitest::Test
 
         sent = server.requests.last.json["input"]&.last
         assert_equal "파일 내용", sent && sent["output"], "tool arguments were not joined; stderr: #{err}"
+        keys = server.requests.map { |req| req.json["prompt_cache_key"] }
+        assert_equal 2, keys.size
+        refute_empty keys.first.to_s, "expected non-empty prompt_cache_key on Responses requests"
+        assert_equal keys.first, keys.last, "expected prompt_cache_key to stay stable across turns"
       end
     end
   end
@@ -411,5 +415,16 @@ class OpenAIResponsesTest < Minitest::Test
     message = client.stream(LLM::Request.new(model: "gpt-test", messages: [user("hi")])) { nil }
 
     assert_equal "OpenAI API error (404): no such model", message.error_message
+  end
+
+  def test_prompt_cache_key_is_sent_only_when_non_empty
+    body_with_key = sent([user("hi")], prompt_cache_key: "sess-123")
+    assert_equal "sess-123", body_with_key["prompt_cache_key"]
+
+    body_blank = sent([user("hi")], prompt_cache_key: "   ")
+    refute body_blank.key?("prompt_cache_key")
+
+    body_nil = sent([user("hi")])
+    refute body_nil.key?("prompt_cache_key")
   end
 end

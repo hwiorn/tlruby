@@ -38,7 +38,7 @@ module TLRuby
       def status_error: (String status, String body) -> String
       def receive: (Request request, AssistantMessage message) { (Event event) -> void } -> void
       def check_key: () -> void
-      def headers: () -> Hash[String, String]
+      def headers: (?Request? request) -> Hash[String, String]
       def http_error: (Net::HTTPResponse response) -> String
       # untyped: a server's JSON, whose shape the reader checks as it takes it.
       def each_event: (Net::HTTPResponse response) { (untyped event) -> void } -> void

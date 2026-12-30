@@ -80,7 +80,7 @@ module TLRuby
         check_key
         body = payload(request)
         request.on_payload&.call(body)
-        request.retries.post(@http, @uri, headers, JSON.generate(body), signal: request.signal,
+        request.retries.post(@http, @uri, headers(request), JSON.generate(body), signal: request.signal,
                                                                         refusal: ->(refused) { http_error(refused) }) do |response|
           emit.call(Event.new(type: "start", message: message))
           read(response, message, &emit)
@@ -93,9 +93,15 @@ module TLRuby
       end
 
       # An uncompressed stream arrives as the server writes it.
-      def headers
-        { "content-type" => "application/json", "accept" => "application/json", "accept-encoding" => "identity",
-          "authorization" => "Bearer #{@api_key}", "user-agent" => "tlruby/#{VERSION}" }
+      def headers(request = nil)
+        base = { "content-type" => "application/json", "accept" => "application/json", "accept-encoding" => "identity",
+                 "authorization" => "Bearer #{@api_key}", "user-agent" => "tlruby/#{VERSION}" }
+        cache_key = request&.prompt_cache_key&.strip
+        host = @uri.host.to_s.downcase
+        if cache_key && !cache_key.empty? && %w[127.0.0.1 localhost ::1].include?(host)
+          base["x-omnia-launch-session"] = cache_key
+        end
+        base
       end
 
       def http_error(response)
@@ -224,8 +230,13 @@ module TLRuby
         role = reasons?(request) && at?(["api.openai.com"]) ? "developer" : "system"
         messages = system.empty? ? [] : [{ role: role, content: clean(system) }] #: Array[Hash[Symbol, json]]
         messages.concat(messages_of(history(request) { |id, _| call_id(id) }))
+        cache_key = request.prompt_cache_key&.strip
+        cache_key = nil if cache_key&.empty?
+        host = @uri.host.to_s.downcase
+        cache_key = nil unless %w[api.openai.com api.mistral.ai 127.0.0.1 localhost ::1].include?(host)
         body = {
           model: request.model, messages: messages, stream: true, stream_options: { include_usage: true },
+          prompt_cache_key: cache_key,
           store: at?(NO_STORE) ? nil : false, tools: request.tools.empty? ? nil : tools(request.tools)
         }.compact
         effort = effort_of(request)

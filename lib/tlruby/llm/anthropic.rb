@@ -61,7 +61,7 @@ module TLRuby
         check_key
         payload = Payload.build(request, provider: @provider, images: @images)
         request.on_payload&.call(payload)
-        request.retries.post(@http, @uri, headers, JSON.generate(payload), signal: request.signal,
+        request.retries.post(@http, @uri, headers(request), JSON.generate(payload), signal: request.signal,
                                                                            refusal: ->(refused) { http_error(refused) }) do |response|
           emit.call(Event.new(type: "start", message: message))
           Reply.new(message, &emit).read(response)
@@ -74,9 +74,15 @@ module TLRuby
         raise "#{@provider.upcase}_API_KEY must be a single line" if @api_key.match?(/[\r\n]/)
       end
 
-      def headers
-        { "content-type" => "application/json", "accept" => "application/json", "accept-encoding" => "identity",
-          "anthropic-version" => VERSION, "x-api-key" => @api_key }
+      def headers(request = nil)
+        base = { "content-type" => "application/json", "accept" => "application/json", "accept-encoding" => "identity",
+                 "anthropic-version" => VERSION, "x-api-key" => @api_key }
+        cache_key = request&.prompt_cache_key&.strip
+        host = @uri.host.to_s.downcase
+        if cache_key && !cache_key.empty? && %w[127.0.0.1 localhost ::1].include?(host)
+          base["x-omnia-launch-session"] = cache_key
+        end
+        base
       end
 
       # The message the Anthropic SDK gives Pi: the status and the body.
@@ -336,10 +342,13 @@ module TLRuby
           messages = messages(history)
           cache_last(messages)
           system = request.system_prompt.to_s
+          cache_key = request.prompt_cache_key&.strip
+          cache_key = nil if cache_key&.empty?
           {
             model: request.model, messages: messages, max_tokens: request.max_tokens, stream: true,
             system: system.empty? ? nil : [{ type: "text", text: clean(system), cache_control: CACHE }],
-            tools: request.tools.empty? ? nil : tools(request.tools)
+            tools: request.tools.empty? ? nil : tools(request.tools),
+            metadata: cache_key ? { user_id: cache_key } : nil
           }.compact.merge(Effort.anthropic(request.thinking, request.model, spec: request.listed,
                                                                           max_tokens: request.max_tokens))
         end

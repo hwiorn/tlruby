@@ -74,7 +74,7 @@ module TLRuby
                                                                 reporter: kernel.reporter, events: kernel.registry.pi),
                                 todo: todo, notes: Agent::Notes.new(pipeline: pipeline, todo: todo, session: session),
                                 retries: LLM::Retry.new(retries || LLM::Retry::Settings.new),
-                                events: kernel.registry.pi)
+                                events: kernel.registry.pi, prompt_cache_key: session.id)
         [session, history, agent]
       end
 

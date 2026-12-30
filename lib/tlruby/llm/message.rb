@@ -308,7 +308,7 @@ module TLRuby
       # limit of current Claude models.
       MAX_TOKENS = 64_000
 
-      # @dynamic model, messages, system_prompt, tools, max_tokens, on_payload, thinking, signal, retries, spec
+      # @dynamic model, messages, system_prompt, tools, max_tokens, on_payload, thinking, signal, retries, spec, prompt_cache_key
       attr_reader :model, :messages, :system_prompt, :tools, :max_tokens
       # A client calls this with the body it is about to send.
       attr_reader :on_payload
@@ -318,9 +318,11 @@ module TLRuby
       attr_reader :signal, :retries
       # What the model catalog says of the model, or nil.
       attr_reader :spec
+      # Stable routing key for provider prompt caching (e.g. OpenAI Responses), or nil.
+      attr_reader :prompt_cache_key
 
       def initialize(model:, messages:, system_prompt: nil, tools: [], max_tokens: MAX_TOKENS, on_payload: nil,
-                     thinking: nil, signal: nil, retries: Retry.new, spec: nil)
+                     thinking: nil, signal: nil, retries: Retry.new, spec: nil, prompt_cache_key: nil)
         @spec = spec
         @model = model
         @messages = messages
@@ -331,6 +333,7 @@ module TLRuby
         @thinking = thinking
         @signal = signal
         @retries = retries
+        @prompt_cache_key = prompt_cache_key
       end
 
       # The spec of a model the catalog lists. One it does not list keeps the

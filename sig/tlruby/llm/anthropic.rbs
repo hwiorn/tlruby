@@ -24,7 +24,7 @@ module TLRuby
 
       def receive: (Request request, AssistantMessage message) { (Event event) -> void } -> void
       def check_key: () -> void
-      def headers: () -> Hash[String, String]
+      def headers: (?Request? request) -> Hash[String, String]
       def http_error: (Net::HTTPResponse response) -> String
 
       # Turns the server's events into Pi's events and fills the message.

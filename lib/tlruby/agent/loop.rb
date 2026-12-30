@@ -83,9 +83,11 @@ module TLRuby
                      guard: LLM::PrefixGuard.new, record: nil, notice: nil, system_prompt: nil, thinking: nil,
                      clock: -> { Process.clock_gettime(Process::CLOCK_MONOTONIC) },
                      retries: LLM::Retry.new, context_window: nil, on_overflow: nil, spec: nil, compactor: nil,
-                     todo: nil, gate: nil, keep_pause: nil, keep_result: nil, events: PiHooks.none, notes: nil)
+                     todo: nil, gate: nil, keep_pause: nil, keep_result: nil, events: PiHooks.none, notes: nil,
+                     prompt_cache_key: nil)
         @keep_result = keep_result
         @todo = todo
+        @prompt_cache_key = prompt_cache_key
         # What tlruby says to the model besides the to-do list's own notices.
         @notes = notes || Notes.new(pipeline: pipeline, todo: todo)
         @compactor = compactor
@@ -659,6 +661,7 @@ module TLRuby
             request = LLM::Request.new(model: @model, messages: @events.context(@messages), tools: @pipeline.tools,
                                        spec: @spec, max_tokens: output_limit,
                                        system_prompt: @run_prompt || @system_prompt, thinking: @thinking,
+                                       prompt_cache_key: @prompt_cache_key,
                                        on_payload: ->(payload) { sending(payload) },
                                        signal: deadline(signal), retries: retries)
             retries.listener = @events.response_listener

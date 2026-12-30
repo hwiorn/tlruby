@@ -532,4 +532,17 @@ class AnthropicTest < Minitest::Test
       assert kernel.failures.empty?
     end
   end
+
+  def test_prompt_cache_key_maps_to_anthropic_metadata_and_loopback_session_header
+    _, _, requests = stream(FakeLLM.reply(FakeLLM.text_events("ok")), prompt_cache_key: "sess-anthro-1")
+    req = requests.first
+
+    refute req.json.key?("prompt_cache_key"), "Anthropic rejects unknown top-level prompt_cache_key"
+    assert_equal({ "user_id" => "sess-anthro-1" }, req.json["metadata"])
+    assert_equal "sess-anthro-1", req.headers["x-omnia-launch-session"]
+
+    _, _, blank_requests = stream(FakeLLM.reply(FakeLLM.text_events("ok")), prompt_cache_key: "   ")
+    refute blank_requests.first.json.key?("metadata")
+    assert_nil blank_requests.first.headers["x-omnia-launch-session"]
+  end
 end

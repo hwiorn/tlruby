@@ -43,8 +43,11 @@ module TLRuby
         input.concat(items(history(request) { |id, turn| item_id(id, turn) }, request.model))
         limit = [limit_of(request), 16].max
         effort = reasoning(request)
+        cache_key = request.prompt_cache_key&.strip
+        cache_key = nil if cache_key&.empty?
         {
           model: request.model, input: input, stream: true, store: false, max_output_tokens: limit,
+          prompt_cache_key: cache_key,
           tools: request.tools.empty? ? nil : tools(request.tools),
           # Nothing is stored there, so reasoning has to come back encrypted.
           include: reasons || (effort && effort[:effort] != "none") ? ENCRYPTED : nil, reasoning: effort

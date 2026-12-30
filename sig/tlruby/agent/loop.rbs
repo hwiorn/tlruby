@@ -65,6 +65,7 @@ module TLRuby
       @replaced: Array[LLM::message]
       @events: PiHooks
       @run_prompt: String?
+      @prompt_cache_key: String?
 
       # The Pause the last run stopped with, or nil.
       attr_reader paused: LLM::Pause?
@@ -89,7 +90,8 @@ module TLRuby
                        ?context_window: Integer?, ?on_overflow: (^(LLM::AssistantMessage reply) -> void)?, ?spec: Models::Model?,
                        ?gate: LLM::Limit::Gate?, ?keep_pause: (^(LLM::Pause? pause) -> void)?,
                        ?keep_result: (^(LLM::ToolResultMessage message) -> void)?,
-                       ?compactor: Compactor?, ?todo: TodoGuard?, ?events: PiHooks, ?notes: Notes?) -> void
+                       ?compactor: Compactor?, ?todo: TodoGuard?, ?events: PiHooks, ?notes: Notes?,
+                       ?prompt_cache_key: String?) -> void
 
       # What the last run added to the conversation.
       def run_messages: () -> Array[LLM::message]

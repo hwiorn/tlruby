@@ -510,4 +510,16 @@ class OpenAICompletionsTest < Minitest::Test
       FakeLLM.message_item(1, "볼", "게요"), FakeLLM.call_item(2, "c1", "read", '{"path":"a"}')
     )
   end
+
+  def test_prompt_cache_key_is_sent_to_openai_and_loopback_proxy
+    _, _, requests = stream(answer("ok"), prompt_cache_key: "sess-oai-1")
+    req = requests.first
+
+    assert_equal "sess-oai-1", req.json["prompt_cache_key"]
+    assert_equal "sess-oai-1", req.headers["x-omnia-launch-session"]
+
+    _, _, blank_requests = stream(answer("ok"), prompt_cache_key: "  ")
+    refute blank_requests.first.json.key?("prompt_cache_key")
+    assert_nil blank_requests.first.headers["x-omnia-launch-session"]
+  end
 end

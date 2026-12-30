@@ -268,6 +268,34 @@ class CacheStabilityProtocolsTest < Minitest::Test
     end
   end
 
+  def test_every_protocol_sends_a_stable_session_cache_key_across_turns_and_resume
+    protocols.each do |api, protocol|
+      says = protocol[:says]
+      with_home(protocol[:thinks], says.call("끝"), says.call("또 끝")) do |url, home, server|
+        run = ->(*args) { tlruby_in(api, url, home, *args) }
+        assert_equal "", run.call("-p", "읽어 줘", "--model", protocol[:references].first)[1], api
+        _, err, status = run.call("-p", "다시", "--session", session_files(home).fetch(0))
+        assert_equal ["", 0], [err, status.exitstatus], api
+        assert_equal 3, server.requests.size, api
+
+        session_headers = server.requests.map { |req| req.headers["x-omnia-launch-session"] }
+        refute_empty session_headers.first.to_s, "#{api}: expected x-omnia-launch-session on loopback"
+        assert_equal [session_headers.first] * 3, session_headers, "#{api}: session header must stay stable across turns and resume"
+
+        if api == "anthropic-messages"
+          keys = server.requests.map { |req| req.json.dig("metadata", "user_id") }
+          assert_equal [session_headers.first] * 3, keys, "#{api}: metadata.user_id must stay stable"
+          server.requests.each do |req|
+            refute req.json.key?("prompt_cache_key"), "#{api}: Anthropic must not send top-level prompt_cache_key"
+          end
+        else
+          keys = server.requests.map { |req| req.json["prompt_cache_key"] }
+          assert_equal [session_headers.first] * 3, keys, "#{api}: prompt_cache_key must stay stable across turns and resume"
+        end
+      end
+    end
+  end
+
   def test_the_first_request_after_a_model_change_says_why_in_every_protocol
     protocols.each do |api, protocol|
       says = protocol[:says]

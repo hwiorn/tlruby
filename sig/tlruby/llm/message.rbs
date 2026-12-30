@@ -151,8 +151,9 @@ module TLRuby
       attr_reader signal: Tools::_Signal?
       attr_reader retries: Retry
       attr_reader spec: Models::Model?
+      attr_reader prompt_cache_key: String?
 
-      def initialize: (model: String, messages: Array[message], ?system_prompt: String?, ?tools: Array[Plugin::_Tool], ?max_tokens: Integer, ?on_payload: (^(Hash[Symbol, json]) -> void)?, ?thinking: String?, ?signal: Tools::_Signal?, ?retries: Retry, ?spec: Models::Model?) -> void
+      def initialize: (model: String, messages: Array[message], ?system_prompt: String?, ?tools: Array[Plugin::_Tool], ?max_tokens: Integer, ?on_payload: (^(Hash[Symbol, json]) -> void)?, ?thinking: String?, ?signal: Tools::_Signal?, ?retries: Retry, ?spec: Models::Model?, ?prompt_cache_key: String?) -> void
       def listed: () -> Models::Model?
     end
 
