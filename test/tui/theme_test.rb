@@ -272,7 +272,7 @@ class ThemeColourTest < Minitest::Test
     assert_equal had, had.keys.to_h { [_1, roles.fetch(_1).fg.to_s] }
     assert_equal %w[#3A1622 #F4E2E7], %i[user_dark user_light].map { roles.fetch(_1).bg.to_s }
     assert_equal %w[#F4E4E8 #2A1A1E], %i[user_dark user_light].map { roles.fetch(_1).fg.to_s }
-    assert_equal %w[#201418 #F9F1F3], %i[tool_dark tool_light].map { roles.fetch(_1).bg.to_s }
+    assert_equal [nil, nil], %i[tool_dark tool_light].map { roles.fetch(_1).bg }
     assert_equal %w[#561226 #6E1630 #A81E3C #661028], %i[bar marked current hint].map { roles.fetch(_1).bg.to_s }
   end
 

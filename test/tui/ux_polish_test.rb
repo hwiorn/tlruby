@@ -777,10 +777,10 @@ class UxPolishTest < Minitest::Test
     occurrences = rendered.count { |line| line.include?(cmd) }
     assert_equal 1, occurrences, "command fitting in header must not be duplicated in whole_call"
 
-    # Continuation :more rows keep uniform tool_dark background
+    # Continuation :more rows inherit the terminal background (no forced tool fill).
     more_line = TLRuby::TUI::Scrollback::Line.new(runs: [["continued", :output]], kind: :more, indent: 2)
     laid = TLRuby::TUI::Cells.layout(more_line, 40, :dark)
-    assert laid.first.all? { |_, style| style.is_a?(Ratatui::Style) && !style.bg.nil? }
+    assert laid.first.all? { |_, style| !style.is_a?(Ratatui::Style) || style.bg.nil? }
   end
 
   def test_wide_status_line_right_aligns_model_and_cache_steadily
@@ -1320,7 +1320,7 @@ class UxPolishTest < Minitest::Test
 
   def test_fill_bg_preserves_done_and_running_pill_backgrounds
     TLRuby::TUI::Theme.use(TLRuby::TUI::Theme.of(:dark, :truecolor))
-    surface = TLRuby::TUI::Cells.style(:tool_dark)
+    surface = TLRuby::TUI::Cells.style(:user_dark)
     done_bg = TLRuby::TUI::Cells.style(:word_done).bg
     running_bg = TLRuby::TUI::Cells.style(:word_running).bg
     row = TLRuby::TUI::Cells.fill_bg([["$ ls  ", :tool], ["done", :word_done], ["running", :word_running]], 40, surface)

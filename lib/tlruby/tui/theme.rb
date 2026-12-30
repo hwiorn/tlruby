@@ -206,9 +206,7 @@ module TLRuby
         user_dark: [[0xFF, 0xF5, 0xF7], [0x6E, 0x1D, 0x3A]],
         user_light: [[0x24, 0x06, 0x14], [0xEE, 0xB6, 0xCA]],
         user_active_dark: [[0xFF, 0xFA, 0xF2], [0x6E, 0x1D, 0x3A]],
-        user_active_light: [[0x24, 0x06, 0x14], [0xEE, 0xB6, 0xCA]],
-        tool_dark: [[0xD8, 0xD4, 0xD6], [0x1C, 0x1A, 0x1D]],
-        tool_light: [[0x2A, 0x26, 0x28], [0xF2, 0xF0, 0xF1]]
+        user_active_light: [[0x24, 0x06, 0x14], [0xEE, 0xB6, 0xCA]]
       }.freeze #: Hash[Symbol, [Array[Integer], Array[Integer]]]
       # Interactive pills and highlights (search bar, selection, active match,
       # and bottom hints), each as [words, ground]. On sixteen colours they fall
@@ -309,7 +307,7 @@ module TLRuby
           body_fg = p.fetch(:body)
           user_bg = mix(p.fetch(:user_active), p.fetch(:ruby), @ground == :light ? 0.34 : 0.38)
           user_style = painted(body_fg, user_bg).add_modifier(:bold)
-          tool_style = painted(body_fg, p.fetch(:tool))
+          tool_style = painted(body_fg)
           {
             screen_ground: painted(body_fg, p.fetch(:ground)),
             tool_dark: tool_style,
@@ -376,7 +374,7 @@ module TLRuby
             # bold behind a bar.
             user_dark: plain.bg(Ratatui::Color.indexed(238)), user_light: plain.bg(Ratatui::Color.indexed(254)),
             user_active_dark: plain.bg(Ratatui::Color.indexed(88)), user_active_light: plain.bg(Ratatui::Color.indexed(224)),
-            tool_dark: plain.bg(Ratatui::Color.indexed(235)), tool_light: plain.bg(Ratatui::Color.indexed(252)),
+            tool_dark: plain, tool_light: plain,
             user: bold, user_bar: plain.fg(Ratatui::Color.indexed(168)),
             thinking: dim.add_modifier(:italic),
             heading: bold.fg(:yellow),
