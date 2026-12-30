@@ -82,7 +82,57 @@ module TLRuby
             i += 1
           end
         end
-        out
+        align_code_blocks(out)
+      end
+
+      def self.align_code_blocks(rows)
+        i = 0
+        while i < rows.size
+          runs, = rows.fetch(i)
+          first_text = runs.first&.first.to_s
+          if first_text.start_with?("╭─")
+            start_idx = i
+            j = i + 1
+            while j < rows.size
+              j_runs, j_indent = rows.fetch(j)
+              j_first = j_runs.first&.first.to_s
+              break if j_first.start_with?("╰─")
+              break unless j_first == "│ " || j_indent == 2
+
+              j += 1
+            end
+            has_close = j < rows.size && rows.fetch(j).first.first&.first.to_s.start_with?("╰─")
+            end_idx = j - 1
+            label = runs[1]&.first || "code"
+            max_w = [28, 8 + display_width(label)].max.to_i
+            (start_idx..end_idx).each do |k|
+              w = rows.fetch(k).first.sum { |t, _| display_width(t) }
+              max_w = w if w > max_w
+            end
+            top_tail = "─" * [max_w - 4 - display_width(label), 4].max.to_i
+            top_runs = [["╭─ ", :dim], [label, :accent], [" #{top_tail}", :dim]] #: Array[Cells::run]
+            rows[start_idx] = [top_runs, 0]
+            ((start_idx + 1)..end_idx).each do |k|
+              line_runs, indent = rows.fetch(k)
+              w = line_runs.sum { |t, _| display_width(t) }
+              pad = max_w - w
+              if pad.positive?
+                padded = [*line_runs, [" " * pad, :code]] #: Array[Cells::run]
+                rows[k] = [padded, indent]
+              end
+            end
+            if has_close
+              bot_runs = [["╰#{"─" * [max_w - 1, 27].max.to_i}", :dim]] #: Array[Cells::run]
+              rows[j] = [bot_runs, 0]
+              i = j + 1
+            else
+              i = j
+            end
+          else
+            i += 1
+          end
+        end
+        rows
       end
 
       def self.table_start?(lines, idx, streaming:)
@@ -217,7 +267,7 @@ module TLRuby
             out << "```"
             in_fence = false
           elsif in_fence && raw.match?(/\A\s*│ ?/)
-            out << raw.sub(/\A\s*│ ?/, "")
+            out << raw.sub(/\A\s*│ ?/, "").rstrip
           elsif !in_fence && trimmed.match?(/\A┌[─┬]+┐\z/)
             next
           elsif !in_fence && trimmed.match?(/\A└[─┴]+┘\z/)
@@ -287,7 +337,7 @@ module TLRuby
         elsif @diff
           return [[["  #{source}", diff_role(source, continued)]], 2]
         elsif @fence
-          return [[["│ ", :code], *code_runs(source)], 2]
+          return [[["│ ", :dim], *code_runs(source)], 2]
         end
 
         if source.match?(TABLE_SEP)
@@ -392,6 +442,7 @@ module TLRuby
         return [[source, :code]] if source.empty?
 
         lang = code_language
+        return [[source, :code]] if lang == :plain
         if lang == :yaml && (m = source.match(/\A(\s*)([A-Za-z0-9_.-]+)(:)(\s*)(.*)\z/))
           runs = [] #: Array[Cells::run]
           runs << [m[1].to_s, :code] unless m[1].to_s.empty?
@@ -407,6 +458,7 @@ module TLRuby
 
       def code_language
         case @fence_lang&.downcase
+        when "text", "txt", "plain", "plaintext" then :plain
         when "rb", "ruby" then :ruby
         when "py", "python" then :python
         when "js", "jsx", "ts", "tsx", "javascript", "typescript" then :js

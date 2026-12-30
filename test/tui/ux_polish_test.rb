@@ -1754,4 +1754,70 @@ class UxPolishTest < Minitest::Test
     assert_includes screen, "f1.rb"
     assert_includes screen, "f2.rb"
   end
+
+  def test_code_block_border_is_dim_and_text_fence_stays_plain_with_uniform_width
+    TLRuby::TUI::Theme.use(TLRuby::TUI::Theme.of(:dark, :truecolor, palette: "one-dark"))
+    md = <<~MD
+      ```text
+      lgup/aicc/obcaller
+          └── ibk/callbot/obcaller       #384
+
+      lgup/aicc/omss
+          └── ibk/callbot/omss           #385
+      ```
+    MD
+    rows = TLRuby::TUI::Markdown.render_lines(md.split("\n"))
+    assert_equal :dim, rows[0].first.first.last
+    assert_equal :dim, rows[1].first.first.last
+    assert_equal :code, rows[1].first[1].last
+    # #384 in a plain text fence must stay :code (not tokenized as a comment).
+    assert_equal [:dim, :code], rows[2].first.map(&:last).uniq
+    # All box lines share one uniform rectangular width.
+    widths = rows[0..6].map { |runs, _| TLRuby::TUI::Markdown.display_width(runs.map(&:first).join) }
+    assert_equal 1, widths.uniq.size
+  end
+
+  def test_table_and_code_stripes_stay_strictly_inside_borders
+    TLRuby::TUI::Theme.use(TLRuby::TUI::Theme.of(:dark, :truecolor, palette: "one-dark"))
+    effects = TLRuby::TUI::Effects.new(TLRuby::TUI::Motion.new({ "COLORTERM" => "truecolor" }))
+    transcript = TLRuby::TUI::Transcript.new(effects)
+    md = <<~MD
+      | 항목 | 결정 |
+      |---|---|
+      | Q27 | 정상적인 Fork 유지 |
+      | Q28 | 공식 코어 정립 |
+    MD
+    msg = transcript.said(:assistant)
+    msg.finalize(md)
+    # Horizontal borders stay :text (no stripe bleeding onto top/mid/bottom borders).
+    top_border = msg.lines.find { |l| l.runs.first&.first.to_s.start_with?("┌─") }
+    mid_border = msg.lines.find { |l| l.runs.first&.first.to_s.start_with?("├─") }
+    bot_border = msg.lines.find { |l| l.runs.first&.first.to_s.start_with?("└─") }
+    assert_equal :text, top_border.kind
+    assert_equal :text, mid_border.kind
+    assert_equal :text, bot_border.kind
+
+    # Outer left/right │ border cells remain unshaded; interior cells carry the stripe bg.
+    odd_row = TLRuby::TUI::Cells.layout(msg.lines.find { |l| l.kind == :table_odd }, 80, :dark).first
+    assert_equal "│", odd_row[1].first
+    assert_nil odd_row[1].last.bg
+    assert_equal "│", odd_row[-1].first
+    assert_nil odd_row[-1].last.bg
+    refute_nil odd_row[2].last.bg
+  end
+
+  def test_plugin_mcp_tool_appears_in_mcp_window_statuses
+    require "tlruby/mcp/status"
+    require "tlruby/tui/mcp_window"
+
+    status = TLRuby::MCP::Status.new(name: "omnia_mcp", source: "plugin", state: :connected,
+                                     tools: ["omnia_mcp"], error: nil, http: false)
+    assert_includes TLRuby::TUI::McpWindow.summary(status), "plugin relay"
+    manager = Object.new
+    manager.define_singleton_method(:statuses) { [status] }
+    window = TLRuby::TUI::McpWindow.new(manager)
+    rendered = window.rows.map { |runs| runs.map(&:first).join }.join("\n")
+    assert_includes rendered, "omnia_mcp"
+    assert_includes rendered, "plugin relay"
+  end
 end

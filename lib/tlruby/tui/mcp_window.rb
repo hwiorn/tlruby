@@ -76,6 +76,7 @@ module TLRuby
         source = case server.source
                  when "project" then "project .tlruby/mcp.json"
                  when "profile" then "profile mcp.json"
+                 when "plugin" then "plugin relay"
                  else "editor"
                  end
         "#{server.state.to_s.tr("_", " ")} · #{count} #{count == 1 ? "tool" : "tools"} · #{source}"
@@ -185,6 +186,7 @@ module TLRuby
         case server.source
         when "project" then "project .tlruby/mcp.json"
         when "profile" then "profile mcp.json"
+        when "plugin" then "plugin relay"
         else "editor"
         end
       end
@@ -213,6 +215,9 @@ module TLRuby
 
       def actions(server)
         return [Picker::Item.new(value: :cancel, title: "Cancel")] if @worker
+        if server.source == "plugin"
+          return server.tools.empty? ? [] : [Picker::Item.new(value: :tools, title: "View tools")]
+        end
         return [Picker::Item.new(value: :enable, title: "Enable for this session")] if server.state == :disabled
 
         actions = [Picker::Item.new(value: :reconnect, title: "Reconnect"),

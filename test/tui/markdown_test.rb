@@ -4,10 +4,14 @@ require_relative "../test_helper"
 require "tlruby/tui/markdown"
 
 class MarkdownFenceTest < Minitest::Test
-  # The style of the first run of each of +lines+, read one after the other.
+  # The kind of each of +lines+, read one after the other (:code for any line
+  # inside an open fence, marked by the dim "│ " border).
   def styles(*lines)
     markdown = TLRuby::TUI::Markdown.new
-    lines.map { |line| markdown.line(line).first.first&.last }
+    lines.map do |line|
+      runs = markdown.line(line).first
+      runs.first == ["│ ", :dim] ? :code : runs.first&.last
+    end
   end
 
   def test_a_shorter_fence_inside_a_block_does_not_close_it
@@ -35,7 +39,9 @@ class MarkdownFenceTest < Minitest::Test
     copy = markdown.dup
 
     assert_equal :dim, copy.line("````").first.first.last
-    assert_equal :code, markdown.line("still inside").first.first.last
+    inside_runs = markdown.line("still inside").first
+    assert_equal :dim, inside_runs.first.last
+    assert_equal :code, inside_runs[1].last
   end
 
   def test_collapses_prose_double_spaces_while_preserving_code_and_indentation

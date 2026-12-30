@@ -90,6 +90,7 @@ module TLRuby
         def word: (Hash[Symbol?, GemIcon::colour] colours, Ratatui::Style without) -> Ratatui::Style
         def shell: () -> Hash[Symbol, Ratatui::Style]
         def shell_colour: (Symbol role, GemIcon::colour parts, Integer number) -> GemIcon::letter
+        def mix: (GemIcon::colour from, GemIcon::colour to, Float share) -> GemIcon::colour
         def rgb: (GemIcon::colour parts) -> Ratatui::Color
       end
 

@@ -70,7 +70,7 @@ module TLRuby
 
       # What differs on a light ground: the number among the 256 colours, and
       # the name among the sixteen. Yellow is not read on white.
-      LIGHT = { heading: [94, :magenta], bullet: [24, :blue], code: [22, :green], inline: [24, :blue],
+      LIGHT = { heading: [94, :magenta], bullet: [24, :blue], inline: [24, :blue],
                 output: [239, :dark_gray], note: [94, :magenta], dim: [241, :dark_gray],
                 thinking: [241, :dark_gray], error: [124, :red], user_bar: [88, :red], selected: [24, :blue],
                 match: [94, :magenta], button: [241, :dark_gray], copied: [22, :green], strike: [241, :dark_gray] }
@@ -296,7 +296,7 @@ module TLRuby
           body_fg = TONES.fetch(@ground).fetch(:body)
           return {} unless body_fg
 
-          %i[text strong italic tool user found].to_h do |role|
+          %i[text strong italic tool user found code].to_h do |role|
             st = styles.fetch(role)
             [role, st.fg.nil? ? st.fg(at_depth(body_fg)) : st]
           end
@@ -307,7 +307,7 @@ module TLRuby
         def palette_overrides
           p = PALETTES.fetch(@palette)
           body_fg = p.fetch(:body)
-          user_bg = GemIcon.mix(p.fetch(:user_active), p.fetch(:ruby), @ground == :light ? 0.34 : 0.38)
+          user_bg = mix(p.fetch(:user_active), p.fetch(:ruby), @ground == :light ? 0.34 : 0.38)
           user_style = painted(body_fg, user_bg).add_modifier(:bold)
           tool_style = painted(body_fg, p.fetch(:tool))
           {
@@ -340,15 +340,15 @@ module TLRuby
             heading: painted(p.fetch(:accent)).add_modifier(:bold),
             bullet: painted(p.fetch(:ruby)),
             inline: painted(p.fetch(:accent)),
-            code: painted(p.fetch(:added)),
+            code: painted(body_fg),
             error: painted(p.fetch(:removed)),
-            code_bg_1: painted(body_fg, GemIcon.mix(p.fetch(:ground), p.fetch(:tool), 0.35)),
-            code_bg_2: painted(body_fg, GemIcon.mix(p.fetch(:ground), p.fetch(:tool), 0.60)),
-            code_bg_3: painted(body_fg, GemIcon.mix(p.fetch(:ground), p.fetch(:tool), 0.85)),
-            code_bg_4: painted(body_fg, GemIcon.mix(p.fetch(:ground), p.fetch(:tool), 0.50)),
-            table_head: painted(body_fg, GemIcon.mix(p.fetch(:tool), p.fetch(:user_active), 0.6)),
+            code_bg_1: painted(body_fg, mix(p.fetch(:ground), p.fetch(:tool), 0.35)),
+            code_bg_2: painted(body_fg, mix(p.fetch(:ground), p.fetch(:tool), 0.60)),
+            code_bg_3: painted(body_fg, mix(p.fetch(:ground), p.fetch(:tool), 0.85)),
+            code_bg_4: painted(body_fg, mix(p.fetch(:ground), p.fetch(:tool), 0.50)),
+            table_head: painted(body_fg, mix(p.fetch(:tool), p.fetch(:user_active), 0.6)),
             table_even: painted(body_fg, p.fetch(:ground)),
-            table_odd: painted(body_fg, GemIcon.mix(p.fetch(:ground), p.fetch(:tool), 0.7))
+            table_odd: painted(body_fg, mix(p.fetch(:ground), p.fetch(:tool), 0.7))
           }
         end
 
@@ -379,7 +379,7 @@ module TLRuby
             thinking: dim.add_modifier(:italic),
             heading: bold.fg(:yellow),
             bullet: plain.fg(:cyan),
-            code: plain.fg(:green), inline: plain.fg(:cyan),
+            code: plain, inline: plain.fg(:cyan),
             tool: bold, output: plain.fg(:gray),
             note: plain.fg(:yellow),
             dim: dim, error: plain.fg(:red),
@@ -536,6 +536,10 @@ module TLRuby
             (from + ((to.to_i - from) * part)).round
           end
           painted(mixed)
+        end
+
+        def mix(from, to, share)
+          from.zip(to).map { |a, b| (a + ((b.to_i - a) * share)).round }
         end
 
         def rgb(parts) = Ratatui::Color.rgb(parts.fetch(0), parts.fetch(1), parts.fetch(2))

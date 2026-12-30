@@ -289,18 +289,47 @@ module TLRuby
         if first_text == " " && first_role == :text
           lead = [row.fetch(0)] #: Array[Cells::run]
           empty_runs = [] #: Array[Cells::run]
-          body = row[1..] || empty_runs
+          body = (row[1..] || empty_runs).dup
         else
           lead = [] #: Array[Cells::run]
-          body = row
+          body = row.dup
         end
+        tail = [] #: Array[Cells::run]
+
+        # Keep outer box-drawing vertical borders ("│") unshaded so stripe
+        # backgrounds stay strictly inside the border without half-cell overhang.
+        if !body.empty?
+          head_text, head_role = body.fetch(0)
+          if head_text.start_with?("│")
+            lead << ["│", style(head_role)]
+            rest = head_text.delete_prefix("│")
+            if rest.empty?
+              body.shift
+            else
+              body[0] = [rest, head_role]
+            end
+          end
+        end
+        if !body.empty?
+          last_text, last_role = body.fetch(-1)
+          if last_text.end_with?("│")
+            tail << ["│", style(last_role)]
+            rest = last_text.delete_suffix("│")
+            if rest.empty?
+              body.pop
+            else
+              body[-1] = [rest, last_role]
+            end
+          end
+        end
+
         styled = body.map do |text, role|
           cell = style(role)
           cell = cell.fg(fg) if cell.fg.nil? && fg
           cell = cell.bg(bg) if cell.bg.nil?
           [text, cell] #: Cells::run
         end
-        [*lead, *styled]
+        [*lead, *styled, *tail]
       end
 
       # A message of the user: a bar beside it, or on a known background a band
@@ -717,22 +746,18 @@ module TLRuby
                 if first.start_with?("╭─")
                   in_code = true
                   code_idx = 0
-                  line_kind = :code_bg_1
                 elsif in_code && first.start_with?("╰─")
                   in_code = false
-                  line_kind = :"code_bg_#{(code_idx % 4) + 1}"
                 elsif in_code
                   line_kind = :"code_bg_#{(code_idx % 4) + 1}"
                   code_idx += 1
                 elsif first.start_with?("┌─")
                   in_table = true
                   table_data_idx = 0
-                  line_kind = :table_even
                 elsif in_table && first.start_with?("└─")
                   in_table = false
-                  line_kind = table_data_idx.even? ? :table_even : :table_odd
                 elsif in_table && first.start_with?("├─")
-                  line_kind = :table_even
+                  line_kind = :text
                 elsif in_table && first.start_with?("│ ") && last.end_with?(" │")
                   line_kind = if table_data_idx.zero?
                                 :table_head

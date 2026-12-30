@@ -67,7 +67,18 @@ module TLRuby
         end
       end
 
-      def statuses = @idle.values + @servers.values.map(&:status)
+      def statuses
+        list = @idle.values + @servers.values.map(&:status)
+        seen = list.to_h { |one| [one.name, true] }
+        @kernel.tools.each do |tool|
+          name = tool.name
+          next unless name.end_with?("_mcp") && !seen.key?(name)
+
+          list << Status.new(name, "plugin", :connected, [name], nil, false)
+          seen[name] = true
+        end
+        list
+      end
 
       def drain_warnings
         Array.new(@warnings.size) { @warnings.pop }.compact
