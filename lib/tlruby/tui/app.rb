@@ -1528,7 +1528,7 @@ module TLRuby
         agent = @agent or return
         session = @session or return
         loop do
-          send_in_turn(agent, session, cancel, not_before)
+          cancel = send_in_turn(agent, session, cancel, not_before)
           tell_settled(cancel)
           if @halted || cancel.aborted?
             give_back(@waiting.take_all(agent))
@@ -1568,6 +1568,7 @@ module TLRuby
           # What a shell line gave meanwhile is told with this message.
           attempt(passing: Session::Error) { @pending_shell.flush }
           resumed = content.empty?
+          was_going = resumed ? nil : @waiting.typed(content)
           attempt { @live&.apply_prompt(user_message: !resumed) }
           Modes::Print.ask(agent, session, (content unless resumed), signal: cancel,
                                                                      not_before: (not_before if resumed)) do |event|
@@ -1578,14 +1579,29 @@ module TLRuby
           session.flush
           @taking = false
           verdict = agent.verdict
+          if cancel.aborted? && !verdict&.stops? && @waiting.queued?
+            # Interrupt the active turn and immediately advance to the queued
+            # message(s) instead of dumping them back into the input box.
+            @waiting.requeue(agent)
+            @waiting.go(nil)
+            @transcript.settle(@shell_tool)
+            notice("Interrupted — sending queued message")
+            cancel = @cancel = Agent::Cancel.new
+            next
+          end
           if cancel.aborted? || verdict&.stops?
             @halted = true
-            give_back(@waiting.take_all(agent))
+            restored = @waiting.take_all(agent)
+            if cancel.aborted? && was_going && !restored.any? { |item| item == was_going }
+              restored.unshift(was_going)
+            end
+            give_back(restored)
             stopped(cancel, verdict)
           else
             @waiting.requeue(agent)
           end
         end
+        cancel
       end
 
       # The next follow-up to send; one that is not to be sent is passed over.

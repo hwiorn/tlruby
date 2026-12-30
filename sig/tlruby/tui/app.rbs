@@ -239,7 +239,7 @@ module TLRuby
       def await_tasks: (Tasks owner) -> void
       def start: (Array[Array[LLM::Text | LLM::Image]] contents, ?not_before: Time?) -> void
       def converse: (Array[Array[LLM::Text | LLM::Image]] contents, Agent::Cancel cancel, Time? not_before) -> void
-      def send_in_turn: (Agent::Loop agent, Session::Store session, Agent::Cancel cancel, Time? not_before) -> void
+      def send_in_turn: (Agent::Loop agent, Session::Store session, Agent::Cancel cancel, Time? not_before) -> Agent::Cancel
       def stopped: (Agent::Cancel cancel, Agent::Verdict? verdict) -> void
       def give_back: (Array[String | Array[LLM::Text | LLM::Image]] contents) -> void
       def words:(String | Array[LLM::Text | LLM::Image] content) -> String
