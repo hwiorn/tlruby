@@ -1820,4 +1820,24 @@ class UxPolishTest < Minitest::Test
     assert_includes rendered, "omnia_mcp"
     assert_includes rendered, "plugin relay"
   end
+
+  def test_accordion_animation_preserves_intact_table_and_code_borders
+    motion = TLRuby::TUI::Motion.new({ "COLORTERM" => "truecolor" })
+    motion.background = :dark
+    TLRuby::TUI::Theme.use(TLRuby::TUI::Theme.of(:dark, :truecolor, palette: "one-dark"))
+    effects = TLRuby::TUI::Effects.new(motion)
+    transcript = TLRuby::TUI::Transcript.new(effects)
+
+    table_out = "┌───┬───┐\n│ a │ 1 │\n├───┼───┤\n│ b │ 2 │\n└───┴───┘"
+    2.times do |i|
+      tool = transcript.tool("read", { "path" => "t#{i}.txt" }, began: 10.0 + i)
+      tool.finish(TLRuby::Tools::Result.text(table_out), false, ended: 10.2 + i)
+    end
+
+    frame = transcript.shown(100, 30, at: 12.25).map { |r| r.runs.map(&:first).join }.join("\n")
+    assert_includes frame, "╰─ "
+    # Content lines must never have accordion chrome mashed into table/code borders.
+    refute_match(/╰─\s*[│┌├└╭╰]/, frame)
+    refute_match(/│\s+│\s+a\s+│/, frame)
+  end
 end

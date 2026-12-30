@@ -1881,18 +1881,15 @@ module TLRuby
           else
             raw_t = (elapsed / EXPAND_SECONDS).clamp(0.0, 1.0)
             eased = raw_t * raw_t * (3.0 - (2.0 * raw_t))
-            keep = (eased * body.size).ceil.clamp(1, body.size)
-            shown_body = body.first(keep).map.with_index do |ln, idx|
-              next ln if ln.kind == :blank
-
-              if idx == keep - 1 && keep < body.size
-                text = ln.runs.map(&:first).join.strip
-                Scrollback::Line.new(runs: [["  ╰─ ", :dim], [text, :dim]], kind: :text)
-              else
-                ln
-              end
+            max_keep = body.size > 1 ? body.size - 1 : body.size
+            keep = (eased * body.size).ceil.clamp(1, max_keep)
+            shown_body = body.first(keep)
+            if keep < body.size
+              shutter = Scrollback::Line.new(runs: [["  ╰─ ", :dim], ["▾ #{body.size - keep} more", :dim]], kind: :text)
+              updates[block] = [*head, *shown_body, shutter]
+            else
+              updates[block] = [*head, *shown_body]
             end
-            updates[block] = [*head, *shown_body]
             false
           end
         end
@@ -1908,8 +1905,12 @@ module TLRuby
             keep = ((1.0 - eased) * total_lines).ceil.clamp(0, total_lines)
             head_glyph = raw_t < 0.5 ? "▾" : "▴"
             head = Scrollback::Line.new(runs: [["  ┌─ #{head_glyph} ", :ruby_strong], [summary, :dim]], kind: :text)
+            folded = total_lines - keep
+            shutter_label = folded.positive? ? "▴ #{folded} folded" : "┄┄┄"
+            shutter = Scrollback::Line.new(runs: [["  ╰─ ", :dim], [shutter_label, :dim]], kind: :text)
             remaining = keep
             first_extra = [] #: Array[Scrollback::Line]
+            shutter_placed = false
             hidden.each do |h_block, h_lines|
               slice = if remaining >= h_lines.size
                         remaining -= h_lines.size
@@ -1921,16 +1922,10 @@ module TLRuby
                       else
                         [] #: Array[Scrollback::Line]
                       end
-              is_tail_block = remaining.zero? && !slice.empty?
-              styled_slice = slice.map.with_index do |ln, idx|
-                next ln if ln.kind == :blank
-
-                text = ln.runs.map(&:first).join.strip
-                if is_tail_block && idx == slice.size - 1
-                  Scrollback::Line.new(runs: [["  ╰─ ", :dim], [text, :dim]], kind: :text)
-                else
-                  Scrollback::Line.new(runs: [["  │ ", :dim], *ln.runs], kind: :text)
-                end
+              styled_slice = slice.dup
+              if !shutter_placed && remaining.zero? && !styled_slice.empty?
+                styled_slice << shutter
+                shutter_placed = true
               end
               if h_block == block
                 first_extra = styled_slice
