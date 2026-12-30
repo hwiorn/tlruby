@@ -999,9 +999,13 @@ class UxPolishTest < Minitest::Test
     done_marker = effects.marker(:done, at: nil, began: nil, ended: nil)
     assert_equal ["◆", " ", "ran"], done_marker.map(&:content)
     assert_equal 5, effects.marker_width(:done)
+    refute effects.marker_moves?(:done, at: 1.1, began: 1.0, ended: 1.05)
     assert_equal "◆ run", effects.marker(:running, at: nil, began: nil, ended: nil).map(&:content).join
     refute_nil TLRuby::TUI::Theme.fetch(:word_done).bg
     refute_nil TLRuby::TUI::Theme.fetch(:word_running).bg
+    # Done pill uses settled wine (distinct from green), with static wine gem.
+    assert_match(/#4A1224/i, TLRuby::TUI::Theme.fetch(:word_done).bg.inspect)
+    assert_match(/#CC4A60/i, done_marker.first.style.fg.inspect)
   end
 
   def test_gem_icon_small_uses_matching_geometric_diamond

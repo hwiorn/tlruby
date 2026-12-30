@@ -423,8 +423,15 @@ module TLRuby
                            fg = @ground == :light ? :white : :white
                            Ratatui::Style.new.fg(fg).bg(plain(:magenta)).add_modifier(:bold)
                          end
+          done_pill = if @depth == :truecolor
+                        bg = @ground == :light ? [0x72, 0x18, 0x34] : [0x4A, 0x12, 0x24]
+                        fg = @ground == :light ? [0xFF, 0xF0, 0xF4] : [0xF2, 0xD2, 0xDC]
+                        Ratatui::Style.new.fg(rgb(fg)).bg(rgb(bg)).add_modifier(:bold)
+                      else
+                        Ratatui::Style.new.fg(:white).bg(plain(:magenta)).add_modifier(:bold)
+                      end
           { mark_running: running, mark_done: finished(SUCCESS, :done), mark_failed: finished(WARNING, :failed),
-            word_running: running_pill, word_done: pill_word(SUCCESS, :green),
+            word_running: running_pill, word_done: done_pill,
             word_failed: pill_word(WARNING, :yellow) }
         end
 

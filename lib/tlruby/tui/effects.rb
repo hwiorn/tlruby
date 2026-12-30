@@ -106,6 +106,14 @@ module TLRuby
         bullet = if pill_bg && state == :running
                    sparkle = stone.style ? stone.style.bg(pill_bg) : word_style
                    Ratatui::Span.styled(stone.content, sparkle)
+                 elsif pill_bg && state == :done
+                   still_wine = if @motion.truecolor?
+                                  fg = @motion.background == :light ? Ratatui::Color.rgb(0xFF, 0xD8, 0xE4) : Ratatui::Color.rgb(0xCC, 0x4A, 0x60)
+                                  Ratatui::Style.new.fg(fg).bg(pill_bg).add_modifier(:bold)
+                                else
+                                  word_style
+                                end
+                   Ratatui::Span.styled(stone.content, still_wine)
                  elsif pill_bg
                    Ratatui::Span.styled(stone.content, word_style)
                  else
@@ -128,6 +136,7 @@ module TLRuby
       def marker_moves?(state, at:, began:, ended:)
         return false unless moves?
         return !began.nil? && @motion.truecolor? if state == :running
+        return false if state == :done
 
         !ended.nil? && at - ended < FLASH_SECONDS
       end
