@@ -1138,7 +1138,7 @@ module TLRuby
 
       # Only a command may be stopped for a message, never a change to a file.
       def execute(prepared, signal, &on_update)
-        Tools::Bash.with_session_id(@session.id) do
+        Tools::Bash.with_session_id(@prompt_cache_key) do
           if prepared.call.name == "bash"
             return @urgent.command(signal) { |stoppable| @pipeline.execute(prepared, signal: stoppable, &on_update) }
           end
