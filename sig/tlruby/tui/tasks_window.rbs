@@ -18,7 +18,7 @@ module TLRuby
       @effects: Effects
       @mouse: bool
       def initialize: (_Source owner, keys: Keybindings, effects: Effects, ?mouse: bool, ?filter: Symbol?) { (Detail) -> void } -> void
-      def key: (Symbol | String, Array[Symbol], String?) -> (:close | :handled | :quit | :box)
+      def key: (Symbol | String, Array[Symbol], String?) -> (:close | :handled | :quit | :box | :scroll_parent)
       def draw: (Ratatui::Frame frame, Integer height) -> void
       def due: (Float now) -> Float?
       def tick: (Float now) -> bool
@@ -45,7 +45,7 @@ module TLRuby
         @body_text: String
         @command: bool
         def initialize: (_Source, Tasks::Key, keys: Keybindings, effects: Effects, mouse: bool) -> void
-        def key: (Symbol | String, Array[Symbol], String?) -> (:close | :handled | :quit | :box)
+        def key: (Symbol | String, Array[Symbol], String?) -> (:close | :handled | :quit | :box | :scroll_parent)
         def paste: (String) -> void
         def tick: (Float now) -> bool
         def due: (Float now) -> Float?

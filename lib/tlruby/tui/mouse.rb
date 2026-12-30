@@ -45,6 +45,7 @@ module TLRuby
         @on_indicator = false
         @click_at = nil #: [Integer, Integer]?
         @click_block = nil #: Integer?
+        @click_line = nil #: Integer?
       end
 
       def enabled? = @enabled
@@ -58,6 +59,7 @@ module TLRuby
         @on_indicator = false
         @click_at = nil
         @click_block = nil
+        @click_line = nil
       end
 
       # What to draw over the +shown+ rows. They are remembered: the pointer is
@@ -133,6 +135,7 @@ module TLRuby
       def down(column, row, now, areas)
         @click_at = nil
         @click_block = nil
+        @click_line = nil
         @on_indicator = indicator?(column, row, areas)
         return if @on_indicator
 
@@ -148,6 +151,7 @@ module TLRuby
         if place
           @click_at = [column, row]
           @click_block = place.block
+          @click_line = place.shown.line
         end
         REDRAW if @selection.press(column, row, now, @rows, areas.conversation)
       end
@@ -155,8 +159,10 @@ module TLRuby
       def up(column, row, areas)
         clicked_at = @click_at
         clicked_block = @click_block
+        clicked_line = @click_line
         @click_at = nil
         @click_block = nil
+        @click_line = nil
         if @on_indicator
           @on_indicator = false
           return unless indicator?(column, row, areas)
@@ -170,7 +176,10 @@ module TLRuby
         end
         text = @selection.release
         return Result.new(kind: :copy, value: text) if text
-        return Result.new(kind: :toggle, value: clicked_block) if clicked_block && clicked_at == [column, row]
+        if clicked_block && clicked_at == [column, row]
+          payload = clicked_line ? [clicked_block, clicked_line] : clicked_block #: ([Integer, Integer] | Integer)
+          return Result.new(kind: :toggle, value: payload)
+        end
 
         nil
       end

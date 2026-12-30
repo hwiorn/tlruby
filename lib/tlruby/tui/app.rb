@@ -765,6 +765,19 @@ module TLRuby
       # and nothing is added under it unless copying it went wrong.
       def point(event)
         if (window = popup) && event[:type] == :mouse
+          row = event[:row]
+          action = event[:action]
+          if row && !window.covers?(row) &&
+             (%i[scroll_up scroll_down].include?(action) ||
+              (window.is_a?(Popup::Question) && %i[down drag up].include?(action)))
+            request = (session_view || @conversation).mouse(event, now)
+            if request
+              take(request, COPIED)
+              changed(typed: true)
+            end
+            return
+          end
+
           res = window.mouse(event, now)
           if res == :close
             @popups.pop
@@ -774,6 +787,12 @@ module TLRuby
           elsif res
             take(res, nil)
             changed(typed: true)
+          elsif %i[scroll_up scroll_down].include?(action)
+            request = (session_view || @conversation).mouse(event.merge(row: 0), now)
+            if request
+              take(request, nil)
+              changed(typed: true)
+            end
           end
           return
         end

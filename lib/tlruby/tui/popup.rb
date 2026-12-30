@@ -47,6 +47,23 @@ module TLRuby
         @needed = nil
         @drawn = false
         @body = [0, 0, 0, 0]
+        @foot_top = 0
+        @foot_height = 0
+        @top = nil
+        @tall = nil
+      end
+
+      def covers?(row)
+        top = @top
+        tall = @tall
+        !top.nil? && !tall.nil? && row >= top && row < top + tall
+      end
+
+      def body_scrollable?
+        return false unless @body[3].positive?
+
+        first = @view.shown.first
+        (!first.nil? && (first.line.positive? || first.row.positive?)) || !@view.following?
       end
 
       # How many rows the docked window takes within +width+ by +height+.
@@ -91,7 +108,9 @@ module TLRuby
         column, row, width, height = @body
         at = event.merge(column: event.fetch(:column) - column, row: event.fetch(:row) - row)
         inside = (0...width).cover?(at.fetch(:column)) && (0...height).cover?(at.fetch(:row))
-        return if event.fetch(:action) == :down && !inside
+        action = event.fetch(:action)
+        return if %i[down scroll_up scroll_down].include?(action) && !inside
+        return if %i[scroll_up scroll_down].include?(action) && !body_scrollable?
 
         @conversation.mouse(at, now)
       end
@@ -153,6 +172,8 @@ module TLRuby
         x = 0
         y = height - tall
         content = body.zero? ? Array.new : @conversation.rows(across, body)
+        @top = y
+        @tall = tall
         @body = [x + 1, y + 1, inner, body]
         @foot_top = y + 1 + body + (chrome == CHROME ? 1 : 0)
         @foot_height = foot.size
@@ -477,6 +498,8 @@ module TLRuby
             chosen = @choices.selected or return :handled
             @value = chosen.value
             return :close
+          elsif found.intersect?(Conversation::SCROLLING.keys) && !body_scrollable?
+            return :scroll_parent
           else
             return super
           end
@@ -578,10 +601,20 @@ module TLRuby
           attempt { window.closed }
           popup&.shown_anew
         when :box then typed_below(name, modifiers)
+        when :scroll_parent then scroll_parent_conversation(name, modifiers)
         when :quit
           @popups.clear
           quit_from_window
         end
+      end
+
+      def scroll_parent_conversation(name, modifiers)
+        actions = @keys.actions(name, modifiers, :list) & Conversation::SCROLLING.keys
+        return if actions.empty?
+
+        request = (session_view || @conversation).key(actions, nil)
+        take(request, nil) if request.is_a?(Conversation::Request)
+        changed(typed: true)
       end
 
       def draw_popups(frame)

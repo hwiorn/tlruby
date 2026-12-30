@@ -18,7 +18,7 @@ module TLRuby
 
         def initialize: (String question, Array[String] options, bool multiple, keys: Keybindings, effects: Effects, ?mouse: bool) { (untyped value) -> void } -> void # untyped: as in Question
         def draw: (Ratatui::Frame frame, Integer height) -> void
-        def key: (Symbol | String name, Array[Symbol] modifiers, String? typed) -> (:close | :handled | :quit | :box)
+        def key: (Symbol | String name, Array[Symbol] modifiers, String? typed) -> (:close | :handled | :quit | :box | :scroll_parent)
         def mouse: (Hash[Symbol, untyped] event, Float now) -> (Conversation::Request | Symbol | nil)
         def takes_paste?: () -> bool
         def paste: (String text) -> void

@@ -138,7 +138,16 @@ module TLRuby
         result = @mouse.handle(event, now) or return
         if result.kind == :toggle
           block_val = result.value
-          return (block_val.is_a?(Integer) && @transcript.toggle_block(block_val)) ? REDRAW : nil
+          toggled = case block_val
+                    when Array
+                      b, l = block_val
+                      b.is_a?(Integer) && @transcript.toggle_block(b, line: l.is_a?(Integer) ? l : nil)
+                    when Integer
+                      @transcript.toggle_block(block_val)
+                    else
+                      false
+                    end
+          return toggled ? REDRAW : nil
         end
 
         value = result.value

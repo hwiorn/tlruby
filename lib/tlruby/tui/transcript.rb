@@ -233,9 +233,18 @@ module TLRuby
                  wrap(line.runs, inner, indent: line.indent).map { |row| [[" ", :text], *row] }
                when :table_head, :table_even, :table_odd
                  [[[" ", :text], *fit_runs(line.runs, inner)]]
+               when :table_hint
+                 [[[" ", :text], *fit_runs(line.runs, inner)]]
                else
                  if table_or_border_row?(line.runs)
-                   [[[" ", :text], *fit_runs(line.runs, inner)]]
+                   fitted = fit_runs(line.runs, inner)
+                   if line.runs.first&.first.to_s.start_with?("└─") && !fitted.equal?(line.runs) && inner >= 24
+                     cue = " ▸ click to expand"
+                     head = fit_runs(line.runs, at_least(inner - of(cue), 4))
+                     [[[" ", :text], *head, [cue, :dim]]]
+                   else
+                     [[[" ", :text], *fitted]]
+                   end
                  else
                    wrap(line.runs, inner, indent: line.indent).map { |row| [[" ", :text], *row] }
                  end
@@ -498,9 +507,36 @@ module TLRuby
           @ended = nil #: Float?
           @override = nil #: bool?
           @markdown = Markdown.new
+          @table_expanded = false
+          @table_width = nil #: Integer?
+          @has_table = false
         end
 
         attr_reader :began, :ended
+
+        def has_table? = @has_table
+        def table_expanded? = @table_expanded
+
+        def truncated_table?(width)
+          return false unless @has_table && @kind == :assistant
+
+          inner = Cells.at_least(width - 2, 1)
+          lines.any? do |line|
+            next false unless %i[table_head table_odd table_even].include?(line.kind) ||
+                              Cells.table_or_border_row?(line.runs)
+
+            line.runs.sum { |text, _| Cells.of(text) } > inner
+          end
+        end
+
+        def toggle_table(width)
+          return false unless @has_table && @kind == :assistant
+          return false unless @table_expanded || truncated_table?(width)
+
+          @table_expanded = !@table_expanded
+          @table_width = @table_expanded ? [width - 2, 20].max : nil
+          true
+        end
 
         def finish_at(at)
           @ended ||= at if at && @began
@@ -733,7 +769,8 @@ module TLRuby
             code_idx = 0
             in_table = false
             table_data_idx = 0
-            Markdown.render_lines(source_lines, streaming: streaming).map do |runs, indent|
+            max_w = @kind == :assistant && @table_expanded && !streaming ? (@table_width || [@page.width - 2, 20].max) : nil
+            Markdown.render_lines(source_lines, streaming: streaming, table_max_width: max_w).map do |runs, indent|
               styled = if @kind == :thinking
                          runs.map { |t, _| [t, :thinking] } #: Array[Cells::run]
                        else
@@ -743,7 +780,10 @@ module TLRuby
               last = runs.last&.first.to_s
               line_kind = :text
               if @kind == :assistant
-                if first.start_with?("╭─")
+                if first.start_with?("  ▾ expanded table")
+                  line_kind = :table_hint
+                  @has_table = true
+                elsif first.start_with?("╭─")
                   in_code = true
                   code_idx = 0
                 elsif in_code && first.start_with?("╰─")
@@ -753,6 +793,7 @@ module TLRuby
                   code_idx += 1
                 elsif first.start_with?("┌─")
                   in_table = true
+                  @has_table = true
                   table_data_idx = 0
                 elsif in_table && first.start_with?("└─")
                   in_table = false
@@ -1262,6 +1303,7 @@ module TLRuby
       # The clock time passed to the most recent #shown call, if any.
       # @dynamic at
       attr_reader :at
+      attr_reader :width
 
       # Whether all of each tool output and called skill is shown.
       def expanded? = @whole || @expanded
@@ -1293,6 +1335,8 @@ module TLRuby
         @expand_hint = nil #: String?
         # The tool calls and skills on the screen, which open and close.
         @foldable = [] #: Array[Tool | Called]
+        @tables = [] #: Array[Said]
+        @width = 80
         @effects = effects
         @view = Scrollback.new(method(:layout))
         # What may still change, in the order it was added.
@@ -1336,6 +1380,7 @@ module TLRuby
       # A resize may change wrapping; an earlier fold may move global line
       # numbers. Neither changes this block and logical line offset.
       def inline(width, primary, final: false)
+        @width = width
         @primary = primary
         return false unless primary
 
@@ -1381,6 +1426,7 @@ module TLRuby
         @absorb_anims.clear
         @expand_anims.clear
         @foldable.clear
+        @tables.clear
         @shown = []
         @kinds.clear
         @entries.clear
@@ -1395,7 +1441,7 @@ module TLRuby
         @banner = banner
         keys = Scrollback::Line.new(runs: [[TUI.clean(hint), :dim]])
         opening = banner ? [[Scrollback::Line.new(kind: :banner)], [Scrollback::Line.new(kind: :blank), keys]] : [[keys]]
-        later = [*@open, *@foldable, @newest].compact.uniq
+        later = [*@open, *@foldable, *@tables, @newest].compact.uniq
         @newest = nil if @newest&.block == 0
         @view.replace_first(*opening)
         by = opening.size - 1
@@ -1440,33 +1486,50 @@ module TLRuby
         end
       end
 
-      # Toggles one foldable block (tool result, skill call, or thinking block)
-      # when clicked with the mouse.
-      def toggle_block(block_index)
+      # Toggles one foldable block (tool result, skill call, thinking block,
+      # or truncated Markdown table) when clicked with the mouse.
+      def toggle_block(block_index, line: nil)
         entry = @foldable.find { |item| item.block == block_index }
-        return false unless entry && entry.respond_to?(:toggle_fold)
-        return false if entry.respond_to?(:foldable?) && !entry.foldable?
+        if entry && entry.respond_to?(:toggle_fold) && (!entry.respond_to?(:foldable?) || entry.foldable?)
+          @absorb_anims.delete(block_index)
+          @expand_anims.delete(block_index)
+          entry.toggle_fold
+          full = entry.lines
+          opening = (entry.is_a?(Tool) && entry.override == true) ||
+                    (entry.is_a?(Called) && entry.opened?) ||
+                    (entry.is_a?(Said) && !entry.folded?)
+          if opening && @effects.moves? && (now_at = @at) && full.size > 3
+            head = full.first(2)
+            body = full.drop(2)
+            @expand_anims[block_index] = [now_at, head, body]
+            @view.replace({ block_index => [*head, *body.first(1)] }) { [*head, *body.first(1)] }
+          else
+            @view.replace({ block_index => entry }) { full }
+          end
+          unless @whole || @expanded
+            sync_tool_groups
+            sync_skill_groups
+          end
+          return true
+        end
 
-        @absorb_anims.delete(block_index)
-        @expand_anims.delete(block_index)
-        entry.toggle_fold
-        full = entry.lines
-        opening = (entry.is_a?(Tool) && entry.override == true) ||
-                  (entry.is_a?(Called) && entry.opened?) ||
-                  (entry.is_a?(Said) && !entry.folded?)
-        if opening && @effects.moves? && (now_at = @at) && full.size > 3
-          head = full.first(2)
-          body = full.drop(2)
-          @expand_anims[block_index] = [now_at, head, body]
-          @view.replace({ block_index => [*head, *body.first(1)] }) { [*head, *body.first(1)] }
-        else
-          @view.replace({ block_index => entry }) { full }
-        end
-        unless @whole || @expanded
-          sync_tool_groups
-          sync_skill_groups
-        end
+        table_entry = @tables.find { |item| item.block == block_index }
+        return false unless table_entry&.has_table?
+        return false if line && !table_line?(line, table_entry.table_expanded?)
+        return false unless table_entry.toggle_table(@width)
+
+        @view.replace({ block_index => table_entry }) { table_entry.lines }
         true
+      end
+
+      def table_line?(line_index, expanded)
+        target = @view.line(line_index)
+        return false unless target
+        return true if %i[table_head table_odd table_even table_hint].include?(target.kind)
+        return true if Cells.table_or_border_row?(target.runs)
+
+        first = target.runs.first&.first.to_s
+        expanded && first.start_with?("┌─ Row ", "│ ", "└─")
       end
 
       # Auto-folds older completed tools once the conversation grows crowded.
@@ -1609,6 +1672,7 @@ module TLRuby
 
       # The rows on a screen +width+ by +height+ as they look at +at+ seconds.
       def shown(width, height, at: nil)
+        @width = width
         @at = at
         @height = height
         sync_tool_groups unless @whole || @expanded
@@ -1636,6 +1700,7 @@ module TLRuby
         @kinds << kind
         @open << entry
         @foldable << entry if kind == :thinking
+        @tables << entry if kind == :assistant
         @newest = entry
         return entry if text.empty?
 

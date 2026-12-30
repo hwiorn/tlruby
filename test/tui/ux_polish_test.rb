@@ -1844,4 +1844,156 @@ class UxPolishTest < Minitest::Test
     refute_match(/╰─\s*[│┌├└╭╰]/, frame)
     refute_match(/│\s+│\s+a\s+│/, frame)
   end
+
+  def test_question_popup_allows_scrolling_conversation_up_via_mouse_and_keys
+    require "tlruby/tui/model_question"
+    app = TLRuby::TUI::App.new(cwd: Dir.pwd, model: "claude-opus-5-5", thinking: "high")
+    conv = app.instance_variable_get(:@conversation)
+    40.times { |i| conv.transcript.said(:assistant, "Conversation history line #{i}\n") }
+
+    q = TLRuby::TUI::Popup::ModelQuestion.new(
+      "Choose an option?", ["Alpha", "Beta"], false, **app.send(:popup_parts)
+    ) { |_v| nil }
+    app.instance_variable_set(:@question, q)
+    app.send(:push_popup, q)
+
+    terminal = Ratatui::Terminal.test(60, 24)
+    app.send(:draw, terminal)
+    assert conv.transcript.view.following?
+
+    # 1. Mouse wheel above the docked question popup scrolls the conversation up.
+    app.send(:point, { type: :mouse, action: :scroll_up, button: nil, column: 5, row: 1, modifiers: [] })
+    app.send(:draw, terminal)
+    refute conv.transcript.view.following?, "wheel above question popup must scroll conversation up"
+
+    # Reset to bottom, then wheel over the non-scrollable question header/body scrolls conversation too.
+    conv.transcript.view.bottom
+    app.send(:draw, terminal)
+    assert conv.transcript.view.following?
+    popup_top = q.instance_variable_get(:@body)[1] - 1
+    app.send(:point, { type: :mouse, action: :scroll_up, button: nil, column: 5, row: popup_top, modifiers: [] })
+    app.send(:draw, terminal)
+    refute conv.transcript.view.following?, "wheel over non-scrollable question popup must scroll conversation up"
+
+    # 2. PageUp while a short question is open scrolls the conversation up.
+    conv.transcript.view.bottom
+    app.send(:draw, terminal)
+    assert conv.transcript.view.following?
+    app.send(:popup_key, :page_up, [])
+    app.send(:draw, terminal)
+    refute conv.transcript.view.following?, "PageUp while short question is open must scroll conversation up"
+  end
+
+  def test_truncated_markdown_table_expands_on_click_and_collapses_again
+    motion = TLRuby::TUI::Motion.new({ "COLORTERM" => "truecolor" })
+    motion.background = :dark
+    TLRuby::TUI::Theme.use(TLRuby::TUI::Theme.of(:dark, :truecolor, palette: "one-dark"))
+    effects = TLRuby::TUI::Effects.new(motion)
+    conv = TLRuby::TUI::Conversation.new(effects, mouse: true)
+
+    md = <<~MD
+      Intro prose paragraph above the table.
+
+      | Module | Path | Description |
+      | --- | --- | --- |
+      | Core | /Users/gglee/tlruby/lib/tlruby/tui/transcript.rb | Long explanation ending in FULL_UNTRUNCATED_DETAIL_TAIL |
+    MD
+    entry = conv.transcript.said(:assistant)
+    entry.finalize(md)
+    conv.transcript.finish_reply
+
+    rows = conv.rows(60, 20)
+    rendered = rows.map { |r| r.map(&:first).join }
+    joined = rendered.join("\n")
+    assert_includes joined, "…", "wide table at width 60 must be truncated with ellipsis"
+    assert_includes joined, "click to expand", "truncated table must show expand hint"
+    refute_includes joined, "FULL_UNTRUNCATED_DETAIL_TAIL"
+
+    # Clicking the prose line above the table must not toggle the table.
+    prose_row = rendered.index { |line| line.include?("Intro prose") }
+    refute_nil prose_row
+    conv.mouse({ type: :mouse, action: :down, button: :left, column: 4, row: prose_row, modifiers: [] }, 1.0)
+    res_prose = conv.mouse({ type: :mouse, action: :up, button: :left, column: 4, row: prose_row, modifiers: [] }, 1.1)
+    assert_nil res_prose, "clicking prose above table must not toggle table"
+
+    # Clicking a row of the truncated table expands it in place showing full text without ellipsis.
+    table_row = rendered.index { |line| line.include?("Core") }
+    refute_nil table_row
+    conv.mouse({ type: :mouse, action: :down, button: :left, column: 4, row: table_row, modifiers: [] }, 2.0)
+    res_expand = conv.mouse({ type: :mouse, action: :up, button: :left, column: 4, row: table_row, modifiers: [] }, 2.1)
+    refute_nil res_expand, "clicking truncated table must expand it"
+
+    expanded_rows = conv.rows(60, 20)
+    expanded_text = expanded_rows.map { |r| r.map(&:first).join }
+    expanded_joined = expanded_text.join("\n")
+    # Every character of the previously clipped cell is visible across wrapped sub-rows with zero ellipsis.
+    expanded_cells_flat = expanded_text.select { |l| l.include?("│") }.map { |l| l.split("│")[3].to_s.strip }.join
+    assert_includes expanded_cells_flat, "FULL_UNTRUNCATED_DETAIL_TAIL"
+    assert_includes expanded_joined, "click to collapse"
+    refute_includes expanded_joined, "…"
+
+    # Clicking the expanded table collapses it back to compact mode.
+    expanded_table_row = expanded_text.index { |line| line.include?("Core") }
+    refute_nil expanded_table_row
+    conv.mouse({ type: :mouse, action: :down, button: :left, column: 4, row: expanded_table_row, modifiers: [] }, 3.0)
+    res_collapse = conv.mouse({ type: :mouse, action: :up, button: :left, column: 4, row: expanded_table_row, modifiers: [] }, 3.1)
+    refute_nil res_collapse, "clicking expanded table must collapse it back"
+
+    collapsed_joined = conv.rows(60, 20).map { |r| r.map(&:first).join }.join("\n")
+    assert_includes collapsed_joined, "…"
+    assert_includes collapsed_joined, "click to expand"
+
+    # Narrow many-column table falls back to wrapped vertical cards with zero truncation.
+    many_col = [
+      "| C1 | C2 | C3 | C4 | C5 | C6 |",
+      "| --- | --- | --- | --- | --- | --- |",
+      "| v1 | v2 | v3 | v4 | v5 | VERY_LONG_SIXTH_COL_VALUE |"
+    ]
+    card_lines = TLRuby::TUI::Markdown.render_lines(many_col, table_max_width: 40).map { |runs, _| runs.map(&:first).join }.join("\n")
+    assert_includes card_lines, "VERY_LONG_SIXTH_COL_VALUE"
+    assert_includes card_lines, "C6"
+  end
+
+  def test_approval_popup_scrolls_its_own_long_content_and_conversation_above
+    app = TLRuby::TUI::App.new(cwd: Dir.pwd, model: "claude-opus-5-5", thinking: "high")
+    conv = app.instance_variable_get(:@conversation)
+    40.times { |i| conv.transcript.said(:assistant, "Conversation line #{i}\n") }
+
+    long_cmd = (1..30).map { |i| "echo approval_detail_line_#{i}" }.join("\n")
+    call = TLRuby::LLM::ToolCall.new(id: "c1", name: "bash", arguments: { "command" => long_cmd })
+    now_t = 10.0
+    approval = TLRuby::TUI::Popup::Approval.new(
+      "Run this command?", call,
+      clock: -> { now_t }, choices: TLRuby::TUI::Popup::Approval::GRANTS,
+      **app.send(:popup_parts)
+    ) { |_v| nil }
+    app.instance_variable_set(:@question, approval)
+    app.send(:push_popup, approval)
+
+    terminal = Ratatui::Terminal.test(70, 24)
+    app.send(:draw, terminal)
+    now_t = 11.0 # past QUIET
+
+    popup_view = approval.instance_variable_get(:@view)
+    popup_body = approval.instance_variable_get(:@body)
+    assert approval.body_scrollable?, "long approval popup body must be scrollable"
+    assert_equal 0, popup_view.shown.first.line
+
+    # 1. Mouse wheel inside the approval popup body scrolls the approval content itself.
+    app.send(:point, { type: :mouse, action: :scroll_down, button: nil, column: 4, row: popup_body[1] + 1, modifiers: [] })
+    app.send(:draw, terminal)
+    assert_operator popup_view.shown.first.line, :>, 0, "wheel inside approval body must scroll approval content down"
+
+    # 2. PageDown/PageUp keys scroll the long approval content itself.
+    before_line = popup_view.shown.first.line
+    app.send(:popup_key, :page_up, [])
+    app.send(:draw, terminal)
+    assert_operator popup_view.shown.first.line, :<, before_line, "PageUp must scroll approval content back up"
+
+    # 3. Mouse wheel ABOVE the approval popup scrolls the conversation history above it.
+    assert conv.transcript.view.following?
+    app.send(:point, { type: :mouse, action: :scroll_up, button: nil, column: 4, row: 0, modifiers: [] })
+    app.send(:draw, terminal)
+    refute conv.transcript.view.following?, "wheel above approval popup must scroll conversation up"
+  end
 end

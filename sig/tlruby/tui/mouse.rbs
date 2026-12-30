@@ -51,6 +51,7 @@ module TLRuby
       @on_indicator: bool
       @click_at: [Integer, Integer]?
       @click_block: Integer?
+      @click_line: Integer?
 
       attr_reader selection: Selection
       attr_reader buttons: Buttons

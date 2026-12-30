@@ -58,7 +58,7 @@ module TLRuby
       # crisp box borders. When +streaming+ is true, an in-flight table at the
       # end of +source_lines+ renders progressively (including a partial trailing
       # row) without closing the bottom border until the table completes.
-      def self.render_lines(source_lines, streaming: false)
+      def self.render_lines(source_lines, streaming: false, table_max_width: nil)
         markdown = new
         out = [] #: Array[[Array[Cells::run], Integer]]
         i = 0
@@ -76,7 +76,7 @@ module TLRuby
               i += 1
             end
             open_end = streaming && i == total
-            out.concat(render_table_block(block, markdown, open_end: open_end))
+            out.concat(render_table_block(block, markdown, open_end: open_end, max_width: table_max_width))
           else
             out << markdown.line(src)
             i += 1
@@ -151,7 +151,7 @@ module TLRuby
         line.match?(TABLE_PARTIAL)
       end
 
-      def self.render_table_block(block, markdown, open_end:)
+      def self.render_table_block(block, markdown, open_end:, max_width: nil)
         parsed = block.map.with_index do |raw, idx|
           last_streaming = open_end && idx == block.size - 1
           if raw.match?(TABLE_SEP) || (last_streaming && raw.match?(TABLE_PARTIAL_SEP))
@@ -188,6 +188,16 @@ module TLRuby
             runs
           end
           rendered_rows << [:row, cell_runs_list]
+        end
+
+        total_width = widths.sum + (cols * 3) + 1
+        if max_width && total_width > max_width
+          avail = max_width - (cols * 3) - 1
+          if avail >= cols * 8
+            return render_wrapped_table_block(rendered_rows, widths, aligns, avail, open_end: open_end)
+          else
+            return render_card_table_block(rendered_rows, max_width)
+          end
         end
 
         result = [] #: Array[[Array[Cells::run], Integer]]
@@ -228,6 +238,144 @@ module TLRuby
           bot_parts = widths.map { |w| "─" * w }
           result << [[["└─#{bot_parts.join("─┴─")}─┘", :dim]], 0]
         end
+        result
+      end
+
+      def self.fit_table_column_widths(widths, avail)
+        fitted = widths.dup
+        while fitted.sum > avail
+          max_w = fitted.max.to_i
+          break if max_w <= 4
+
+          excess = fitted.sum - avail
+          widest = fitted.each_index.select { |idx| fitted[idx] == max_w }
+          next_max = fitted.reject { |w| w == max_w }.max || 4
+          drop = [(max_w - next_max), (excess.to_f / widest.size).ceil].min.to_i
+          drop = 1 if drop < 1
+          widest.each do |idx|
+            break if fitted.sum <= avail
+
+            cur_w = fitted.fetch(idx)
+            take = [drop, cur_w - 4, fitted.sum - avail].min.to_i
+            fitted[idx] = cur_w - take if take.positive?
+          end
+        end
+        fitted
+      end
+
+      def self.wrap_cell_runs(runs, max_w)
+        limit = [max_w, 1].max.to_i
+        lines = [] #: Array[Array[Cells::run]]
+        current = [] #: Array[Cells::run]
+        used = 0
+
+        flush_line = lambda do
+          lines << (current.empty? ? [["", :text]] : current)
+          current = []
+          used = 0
+        end
+
+        runs.each do |text, role|
+          text.grapheme_clusters.each do |cluster|
+            cw = display_width(cluster)
+            if used.positive? && used + cw > limit
+              flush_line.call
+            end
+            if (prev = current.last) && prev.last == role
+              current[-1] = ["#{prev.first}#{cluster}", role]
+            else
+              current << [cluster, role]
+            end
+            used += cw
+          end
+        end
+        flush_line.call if lines.empty? || !current.empty?
+        lines
+      end
+
+      def self.render_wrapped_table_block(rendered_rows, widths, aligns, avail, open_end:)
+        col_widths = fit_table_column_widths(widths, avail)
+        result = [] #: Array[[Array[Cells::run], Integer]]
+        top_parts = col_widths.map { |w| "─" * w }
+        mid_parts = col_widths.map { |w| "─" * w }
+        result << [[["┌─#{top_parts.join("─┬─")}─┐", :dim]], 0]
+
+        data_rows_emitted = 0
+        rendered_rows.each do |kind, cell_runs_list|
+          if kind == :sep
+            result << [[["├─#{mid_parts.join("─┼─")}─┤", :dim]], 0]
+            next
+          end
+          result << [[["├─#{mid_parts.join("─┼─")}─┤", :dim]], 0] if data_rows_emitted > 1
+          data_rows_emitted += 1
+
+          wrapped_cells = Array(cell_runs_list).each_with_index.map do |cell_runs, c|
+            wrap_cell_runs(cell_runs, col_widths[c].to_i)
+          end
+          row_height = [wrapped_cells.map(&:size).max.to_i, 1].max.to_i
+          row_height.times do |sub|
+            runs = [["│ ", :dim]] #: Array[Cells::run]
+            wrapped_cells.each_with_index do |cell_lines, c|
+              sub_runs = cell_lines[sub] || []
+              w = sub_runs.sum { |t, _| display_width(t) }
+              pad = [col_widths[c].to_i - w, 0].max.to_i
+              case aligns[c]
+              when :right
+                runs << [" " * pad, :text] if pad.positive?
+                runs.concat(sub_runs)
+              when :center
+                left_pad = pad / 2
+                right_pad = pad - left_pad
+                runs << [" " * left_pad, :text] if left_pad.positive?
+                runs.concat(sub_runs)
+                runs << [" " * right_pad, :text] if right_pad.positive?
+              else
+                runs.concat(sub_runs)
+                runs << [" " * pad, :text] if pad.positive?
+              end
+              runs << [" │ ", :dim]
+            end
+            runs[-1] = [" │", :dim]
+            result << [runs, 0]
+          end
+        end
+
+        unless open_end
+          bot_parts = col_widths.map { |w| "─" * w }
+          result << [[["└─#{bot_parts.join("─┴─")}─┘", :dim]], 0]
+        end
+        result << [[["  ▾ expanded table · click to collapse", :dim]], 0]
+        result
+      end
+
+      def self.render_card_table_block(rendered_rows, max_width)
+        data_rows = rendered_rows.filter_map { |kind, cells| cells if kind == :row && cells }
+        return [] if data_rows.empty?
+
+        headers = data_rows.fetch(0).map { |cell_runs| cell_runs.map(&:first).join.strip }
+        body_rows = data_rows.size > 1 ? data_rows.drop(1) : data_rows
+        rule_len = [max_width - 10, 12].max.to_i
+        result = [] #: Array[[Array[Cells::run], Integer]]
+        body_rows.each_with_index do |cells, idx|
+          result << [[["┌─ Row #{idx + 1} #{"─" * rule_len}", :dim]], 0]
+          cells.each_with_index do |cell_runs, c|
+            label = headers[c].to_s
+            label = "Col #{c + 1}" if label.empty?
+            prefix = "#{label}: "
+            prefix_w = display_width(prefix)
+            val_max = [max_width - prefix_w - 4, 8].max.to_i
+            wrapped = wrap_cell_runs(cell_runs, val_max)
+            wrapped.each_with_index do |sub_runs, sub|
+              if sub.zero?
+                result << [[["│ ", :dim], [prefix, :heading], *sub_runs], 0]
+              else
+                result << [[["│ ", :dim], [" " * prefix_w, :text], *sub_runs], 0]
+              end
+            end
+          end
+          result << [[["└#{"─" * (rule_len + 8)}", :dim]], 0]
+        end
+        result << [[["  ▾ expanded table · click to collapse", :dim]], 0]
         result
       end
 

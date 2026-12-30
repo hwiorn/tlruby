@@ -31,11 +31,15 @@ module TLRuby
       @table_widths: Array[Integer]?
       @table_rows: Integer
 
-      def self.render_lines: (Array[String] source_lines, ?streaming: bool) -> Array[[Array[Cells::run], Integer]]
+      def self.render_lines: (Array[String] source_lines, ?streaming: bool, ?table_max_width: Integer?) -> Array[[Array[Cells::run], Integer]]
       def self.align_code_blocks: (Array[[Array[Cells::run], Integer]] rows) -> Array[[Array[Cells::run], Integer]]
       def self.table_start?: (Array[String] lines, Integer idx, streaming: bool) -> bool
       def self.table_member?: (String? line, streaming: bool) -> bool
-      def self.render_table_block: (Array[String] block, Markdown markdown, open_end: bool) -> Array[[Array[Cells::run], Integer]]
+      def self.render_table_block: (Array[String] block, Markdown markdown, open_end: bool, ?max_width: Integer?) -> Array[[Array[Cells::run], Integer]]
+      def self.fit_table_column_widths: (Array[Integer] widths, Integer avail) -> Array[Integer]
+      def self.wrap_cell_runs: (Array[Cells::run] runs, Integer max_w) -> Array[Array[Cells::run]]
+      def self.render_wrapped_table_block: (Array[[Symbol, Array[Array[Cells::run]]?]] rendered_rows, Array[Integer] widths, Array[Symbol] aligns, Integer avail, open_end: bool) -> Array[[Array[Cells::run], Integer]]
+      def self.render_card_table_block: (Array[[Symbol, Array[Array[Cells::run]]?]] rendered_rows, Integer max_width) -> Array[[Array[Cells::run], Integer]]
       def self.split_table_cells: (String raw) -> Array[String]
       def self.parse_table_alignments: (String raw) -> Array[Symbol]
       def self.to_markdown: (String text) -> String

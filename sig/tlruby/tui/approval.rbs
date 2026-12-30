@@ -34,7 +34,7 @@ module TLRuby
         def note_typing: () -> void
         def shown_anew: () -> void
         def takes_paste?: () -> bool
-        def key: (Symbol | String name, Array[Symbol] modifiers, String? typed) -> (:close | :handled | :quit | :box)
+        def key: (Symbol | String name, Array[Symbol] modifiers, String? typed) -> (:close | :handled | :quit | :box | :scroll_parent)
 
         private
 

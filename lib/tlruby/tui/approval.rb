@@ -211,7 +211,11 @@ module TLRuby
           x = 0
           y = height - tall
           content = body.zero? ? Array.new : @conversation.rows(across, body)
+          @top = y
+          @tall = tall
           @body = [1, y + 1, inner, body]
+          @foot_top = y + 1 + body + (chrome == 3 ? 1 : 0)
+          @foot_height = foot.size
           first = @view.shown.first
           above = !body.zero? && first && (first.line.positive? || first.row.positive?)
           below = !body.zero? && !@view.following?

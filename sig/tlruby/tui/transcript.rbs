@@ -65,12 +65,19 @@ module TLRuby
         @ended: Float?
         @override: bool?
         @markdown: Markdown
+        @table_expanded: bool
+        @table_width: Integer?
+        @has_table: bool
 
         attr_accessor block: Integer
         attr_reader kind: Symbol
         attr_reader override: bool?
 
         def initialize: (Symbol kind, Transcript page, Integer block, ?processing: bool, ?began: Float?) -> void
+        def has_table?: () -> bool
+        def table_expanded?: () -> bool
+        def truncated_table?: (Integer width) -> bool
+        def toggle_table: (Integer width) -> bool
         def update: (String text) -> String
         def finalize: (String text, ?ended: Float?) -> void
         def finish_at: (Float? at) -> void
@@ -205,6 +212,8 @@ module TLRuby
       @expanded: bool
       @expand_hint: String?
       @foldable: Array[Tool | Called | Said]
+      @tables: Array[Said]
+      @width: Integer
       @effects: Effects
       @open: Array[Said | Tool]
       @moving: Array[Tool]
@@ -231,6 +240,7 @@ module TLRuby
       attr_reader view: Scrollback
       attr_reader last_answer: (^() -> String)?
       attr_reader at: Float?
+      attr_reader width: Integer
 
       def expanded?: () -> bool
       def auto_fold_tools?: () -> bool
@@ -240,7 +250,8 @@ module TLRuby
       def absorbing?: () -> bool
       attr_accessor expand_hint: String?
       def toggle_expanded: () -> void
-      def toggle_block: (Integer block_index) -> bool
+      def toggle_block: (Integer block_index, ?line: Integer?) -> bool
+      def table_line?: (Integer line_index, bool expanded) -> bool
       def compact_older_foldables: () -> void
       def initialize: (Effects effects, ?whole: bool, ?auto_fold_tools: bool) -> void
       def on_source: () { (Integer block, Symbol kind, ^() -> String source) -> void } -> void
