@@ -49,6 +49,7 @@ module TLRuby
       @definitions: Hash[Symbol, Definition]
       @blocks: Hash[Integer, [Symbol, ^() -> String?]]
       @said: Hash[Press, Said]
+      @snippets: Hash[Press, String]
       @placed: Array[Placement]
       @held: Press?
 
@@ -58,6 +59,7 @@ module TLRuby
       def shift: (Integer by) -> void
       def clear: () -> void
       def source: (Integer block) -> String?
+      def snippet: (Press press) -> String?
       def placements: (Array[Scrollback::Place] rows, Integer columns) -> Array[Placement]
       def at: (Integer column, Integer row) -> Press?
       def press: (Integer column, Integer row) -> bool
@@ -75,6 +77,10 @@ module TLRuby
       def free: (Scrollback::Place place, Integer columns) -> Integer
       def display: (String text) -> Integer
       def separator: (Array[Scrollback::Place] rows, Integer index) -> Integer?
+      def sub_block_buttons: (Array[Scrollback::Place] rows, Integer block, Array[Integer] indices, Integer columns, Array[Integer] taken) -> Array[Placement]
+      def table_next?: (Array[Scrollback::Place] rows, Array[Integer] indices, Integer pos) -> bool
+      def place_snippet: (Array[Placement] placed, Array[Scrollback::Place] rows, Integer index, Integer block, Symbol action, String content, Definition definition, Integer columns, Array[Integer] taken) -> void
+      def plain_row: (Scrollback::Place place) -> String
     end
   end
 end

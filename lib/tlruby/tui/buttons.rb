@@ -24,6 +24,7 @@ module TLRuby
         @definitions = {} #: Hash[Symbol, Definition]
         @blocks = {} #: Hash[Integer, [Symbol, ^() -> String?]]
         @said = {} #: Hash[Press, Said]
+        @snippets = {} #: Hash[Press, String]
         @placed = [] #: Array[Placement]
         @held = nil
         define(:copy, label: "copy", done: "copied")
@@ -49,12 +50,16 @@ module TLRuby
         @said = @said.transform_keys do |press|
           press.block.positive? ? Press.new(block: press.block + by, action: press.action) : press
         end
+        @snippets = @snippets.transform_keys do |press|
+          press.block.positive? ? Press.new(block: press.block + by, action: press.action) : press
+        end
       end
 
       # Forgets the blocks of a conversation that is gone.
       def clear
         @blocks.clear
         @said.clear
+        @snippets.clear
         @placed = []
         @held = nil
       end
@@ -65,16 +70,23 @@ module TLRuby
         TUI.plain(text) if text
       end
 
+      def snippet(press) = @snippets[press]
+
       # Where the buttons of the drawn rows go, +columns+ wide: once for each
-      # block on the screen. A block still being written has none.
+      # block on the screen, plus a direct copy button on each code block and
+      # table inside a finished block. A block still being written has none.
       def placements(rows, columns)
+        @snippets.clear
         @placed = rows.each_index.group_by { |index| rows.fetch(index).block }.flat_map do |block, indices|
           kind, = @blocks[block]
           next [] unless kind && !@scrollback.open?(block)
 
           buttons = buttons(block, kind)
           row, room = spot(rows, block, indices, buttons, columns)
-          row && room ? line_up(buttons, row, room, columns) : []
+          empty = [] #: Array[Placement]
+          base = row && room ? line_up(buttons, row, room, columns) : empty
+          taken = base.map(&:row)
+          base + sub_block_buttons(rows, block, indices, columns, taken)
         end
       end
 
@@ -175,6 +187,71 @@ module TLRuby
       end
 
       def display(text) = text.each_grapheme_cluster.sum { |cluster| @width.call(cluster) }
+
+      # Direct copy buttons on fenced code blocks and tables inside a block.
+      def sub_block_buttons(rows, block, indices, columns, taken)
+        definition = @definitions[:copy] or return []
+        placed = [] #: Array[Placement]
+        pos = 0
+        while pos < indices.length
+          index = indices.fetch(pos)
+          line = plain_row(rows.fetch(index))
+          if line.start_with?("╭─ ")
+            stop = pos + 1
+            body = [] #: Array[String]
+            while stop < indices.length
+              cur = plain_row(rows.fetch(indices.fetch(stop)))
+              break if cur.start_with?("╰─")
+
+              body << cur.delete_prefix("│ ").delete_prefix("│")
+              stop += 1
+            end
+            place_snippet(placed, rows, index, block, :"copy_code_#{rows.fetch(index).offset}", body.join("\n"), definition, columns, taken)
+            pos = stop + 1
+          elsif line.start_with?("┌─") || (line.start_with?("│") && table_next?(rows, indices, pos))
+            stop = line.start_with?("┌─") ? pos + 1 : pos
+            body = [] #: Array[String]
+            while stop < indices.length
+              cur = plain_row(rows.fetch(indices.fetch(stop)))
+              break if cur.start_with?("└─")
+              break unless cur.start_with?("│") || cur.start_with?("├─")
+
+              body << cur.rstrip unless cur.start_with?("├─")
+              stop += 1
+            end
+            place_snippet(placed, rows, index, block, :"copy_table_#{rows.fetch(index).offset}", body.join("\n"), definition, columns, taken) unless body.empty?
+            pos = stop + 1
+          else
+            pos += 1
+          end
+        end
+        placed
+      end
+
+      def table_next?(rows, indices, pos)
+        nxt = indices[pos + 1] or return false
+        cur = plain_row(rows.fetch(nxt))
+        cur.start_with?("├─") || cur.start_with?("│")
+      end
+
+      def place_snippet(placed, rows, index, block, action, content, definition, columns, taken)
+        return if content.empty? || taken.include?(index)
+
+        room = free(rows.fetch(index), columns)
+        press = Press.new(block: block, action: action)
+        said = @said[press]
+        text = said ? said.text || definition.done : definition.label
+        slot = [definition.label, definition.done, text].map { |label| display(label) }.max.to_i
+        return if room < slot
+
+        @snippets[press] = content
+        width = display(text)
+        placed << Placement.new(press: press, row: index, column: columns - slot + (slot - width),
+                                width: width, text: text, state: said ? said.state : :idle)
+        taken << index
+      end
+
+      def plain_row(place) = place.shown.runs.map(&:first).join
 
       # The row of the blank line above, when it is on the screen.
       def separator(rows, index)

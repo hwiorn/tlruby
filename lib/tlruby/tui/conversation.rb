@@ -153,7 +153,8 @@ module TLRuby
         value = result.value
         case value
         when Buttons::Press
-          Request.new(kind: :copy, value: @mouse.buttons.source(value.block), press: value)
+          text = value.action == :copy ? @mouse.buttons.source(value.block) : @mouse.buttons.snippet(value)
+          Request.new(kind: :copy, value: text, press: value)
         else
           Request.new(kind: result.kind, value: value)
         end

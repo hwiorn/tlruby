@@ -342,6 +342,8 @@ module TLRuby
             inline: painted(p.fetch(:accent)),
             code: painted(body_fg),
             error: painted(p.fetch(:removed)),
+            button: painted(p.fetch(:muted), mix(p.fetch(:ground), p.fetch(:tool), 0.80)),
+            copied: painted(p.fetch(:added), mix(p.fetch(:ground), p.fetch(:tool), 0.80)),
             code_bg_1: painted(body_fg, mix(p.fetch(:ground), p.fetch(:tool), 0.35)),
             code_bg_2: painted(body_fg, mix(p.fetch(:ground), p.fetch(:tool), 0.60)),
             code_bg_3: painted(body_fg, mix(p.fetch(:ground), p.fetch(:tool), 0.85)),
@@ -393,13 +395,17 @@ module TLRuby
             queued_badge: bold.add_modifier(:reversed), queued_next: plain.add_modifier(:reversed),
             shell_box: plain, private_shell_box: plain,
             shell_sigil: bold, private_shell_sigil: bold,
-            button: dim, copied: plain.fg(:green), bar: plain.add_modifier(:reversed) }
+            button: plain.fg(:dark_gray).bg(Ratatui::Color.indexed(236)),
+            copied: plain.fg(:green).bg(Ratatui::Color.indexed(236)),
+            bar: plain.add_modifier(:reversed) }
         end
 
         def lightened(styles)
           LIGHT.to_h do |role, (number, name)|
             colour = @depth == :basic ? name : Ratatui::Color.indexed(number)
-            [role, styles.fetch(role).fg(colour)]
+            style = styles.fetch(role).fg(colour)
+            style = style.bg(Ratatui::Color.indexed(253)) if @depth != :basic && %i[button copied].include?(role)
+            [role, style]
           end
         end
 
