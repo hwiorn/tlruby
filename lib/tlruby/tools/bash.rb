@@ -182,8 +182,8 @@ module TLRuby
         command = arguments["command"].to_s
         confined = @sandbox&.available? == true
         sandbox = @sandbox
-        if tasks&.enabled && sandbox && confined
-          argv = sandbox.wrap([SHELL, "-c", command])
+        if tasks&.enabled && ((sandbox && confined) || unsandboxed_background_allowed?)
+          argv = sandbox && confined ? sandbox.wrap([SHELL, "-c", command]) : [SHELL, "-c", command]
           job = tasks.reserve(call_id, command, @cwd, @tmp_dir, explicit == true)
           run = job.follow(argv, command_environment, timeout || 120.0, output, signal) do |partial|
             on_partial&.call(partial)
@@ -307,6 +307,13 @@ module TLRuby
       # The environment as it was before Bundler changed it for tlruby, so that
       # a command's own `bundle exec` finds its own Gemfile; nil, for tlruby's
       # environment as it is, when Bundler is not loaded.
+      def unsandboxed_background_allowed?
+        %w[OMNIA_MAGOS_ID OMNIA_SKITARI_ID OMNIA_SKITARI_ROLE].any? do |name|
+          value = ENV[name]
+          value && !value.strip.empty?
+        end
+      end
+
       def command_environment
         base = Bundler.original_env if defined?(Bundler)
         id = (@session_id || Thread.current[:tlruby_session_id] || ENV["TLRUBY_SESSION_ID"]).to_s

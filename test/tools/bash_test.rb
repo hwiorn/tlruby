@@ -501,6 +501,19 @@ class BashTest < Minitest::Test
     Thread.current[:tlruby_session_id] = previous
   end
 
+  def test_unsandboxed_background_allowed_only_for_magos_or_skitari
+    saved = %w[OMNIA_MAGOS_ID OMNIA_SKITARI_ID OMNIA_SKITARI_ROLE].to_h { |k| [k, ENV[k]] }
+    saved.each_key { |k| ENV.delete(k) }
+    refute bash.send(:unsandboxed_background_allowed?)
+    ENV["OMNIA_MAGOS_ID"] = "m1"
+    assert bash.send(:unsandboxed_background_allowed?)
+    ENV.delete("OMNIA_MAGOS_ID")
+    ENV["OMNIA_SKITARI_ID"] = "s1"
+    assert bash.send(:unsandboxed_background_allowed?)
+  ensure
+    saved.each { |k, v| v.nil? ? ENV.delete(k) : ENV[k] = v }
+  end
+
   def test_describes_itself_as_pi_does
     assert_equal "bash", bash.name
     assert_equal "Execute a bash command in the current working directory. Returns stdout and stderr. " \
