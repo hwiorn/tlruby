@@ -20,6 +20,9 @@ module TLRuby
 
         shown = Hooks.masked(name)
         unless manager.statuses.any? { |server| server.name == name }
+          if name == "omnia"
+            return notice("omnia MCP is managed by the oh-my-omnia plugin (no mcp.json reconnect needed).")
+          end
           return notice("Unknown MCP server: #{shown}.", :error)
         end
         return notice("Cannot reconnect #{shown}. Check mcp.json.", :error) unless manager.reconnect(name)
