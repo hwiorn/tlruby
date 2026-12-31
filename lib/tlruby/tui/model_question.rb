@@ -40,6 +40,16 @@ module TLRuby
           return super if @conversation.searching?
           return mark if typed == " "
           return open_note_editor if typed == "n"
+          if typed && modifiers.empty? && typed.match?(/\A[1-9]\z/)
+            idx = typed.to_i - 1
+            if idx < @options.size
+              @choices = Picker.question("", items, selected: idx)
+              return mark if multi_active?
+
+              @value = format_single(@options.fetch(idx))
+              return :close
+            end
+          end
           return choose if @keys.actions(name, modifiers, :list).include?("tui.select.confirm")
 
           super

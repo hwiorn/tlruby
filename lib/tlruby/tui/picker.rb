@@ -457,6 +457,10 @@ module TLRuby
 
       def answer(text)
         at = @matches.index { |item, _| item.key&.casecmp?(text) }
+        if !at && text.match?(/\A[1-9]\z/)
+          idx = text.to_i - 1
+          at = idx if idx < @matches.size
+        end
         return :handled unless at
 
         @selected = at

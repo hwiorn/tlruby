@@ -179,7 +179,8 @@ module TLRuby
           return :quit if @dismissible && found.include?("app.exit")
           return :close if @dismissible && @drawn && found.include?("tui.select.cancel")
 
-          if found.intersect?(ANSWERING)
+          digit_choice = typed && modifiers.empty? && typed.match?(/\A[1-9]\z/) && typed.to_i <= @choices.items.size
+          if found.intersect?(ANSWERING) || digit_choice
             since = @since or return :handled
             return @clock.call - since < QUIET ? :handled : super
           end

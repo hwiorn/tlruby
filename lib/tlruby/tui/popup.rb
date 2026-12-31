@@ -498,6 +498,9 @@ module TLRuby
             chosen = @choices.selected or return :handled
             @value = chosen.value
             return :close
+          elsif typed && modifiers.empty? && typed.match?(/\A[1-9]\z/) && @choices.type(typed) == :chosen
+            @value = @choices.selected&.value
+            return :close
           elsif found.intersect?(Conversation::SCROLLING.keys) && !body_scrollable?
             return :scroll_parent
           else
