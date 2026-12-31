@@ -88,6 +88,7 @@ module TLRuby
       UNSAFE_VS = /[\uFE0E\uFE0F](?![\u200D\u20E3])/
 
       @widths = {} #: Hash[String, Integer]
+      @text_widths = {} #: Hash[String, Integer]
 
       def self.terminal_text(text)
         return text if text.ascii_only? || !text.match?(UNSAFE_VS)
@@ -99,6 +100,12 @@ module TLRuby
       def self.width(cluster)
         return 1 if cluster.bytesize == 1
         return cluster.length if cluster.ascii_only?
+
+        if cluster.length == 1
+          ord = cluster.ord
+          return 2 if (ord >= 0xAC00 && ord <= 0xD7A3) || (ord >= 0x4E00 && ord <= 0x9FFF)
+          return 1 if ord >= 0x2500 && ord <= 0x257F
+        end
 
         normalized = terminal_text(cluster)
         if normalized.length == 1
@@ -114,7 +121,15 @@ module TLRuby
 
       # The cells +text+ takes. Plain ASCII takes one a character, so it is
       # counted without being taken apart, which would make a string of each.
-      def self.of(text) = text.ascii_only? ? text.length : sum(text.grapheme_clusters)
+      def self.of(text)
+        return text.length if text.ascii_only?
+
+        cached = @text_widths[text]
+        return cached if cached
+
+        @text_widths.clear if @text_widths.size > 10_000
+        @text_widths[text] = sum(text.grapheme_clusters)
+      end
 
       # +value+, or +floor+ when it is less.
       def self.at_least(value, floor) = value < floor ? floor : value

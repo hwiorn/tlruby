@@ -17,6 +17,7 @@ module TLRuby
       type run = [String, Scrollback::style]
 
       self.@widths: Hash[String, Integer]
+      self.@text_widths: Hash[String, Integer]
 
       def self.width: (String cluster) -> Integer
       def self.sum: (Array[String] clusters) -> Integer
