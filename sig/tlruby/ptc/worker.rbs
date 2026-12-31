@@ -8,6 +8,7 @@ module TLRuby
 
         def initialize: (IO read_io, IO write_io) -> void
         def call_tool: (String name, ?Hash[String, LLM::json] arguments) -> LLM::json
+        alias tool call_tool
         def run_code: (String code) -> LLM::json
       end
 

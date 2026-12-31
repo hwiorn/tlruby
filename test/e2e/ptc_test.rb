@@ -156,4 +156,12 @@ end
     refute_includes selected, "ptc"
   end
 
+  def test_ptc_sandbox_supports_tool_alias_for_call_tool
+    budget = TLRuby::Agent::Budget.new
+    runner = TLRuby::PTC::Runner.new(budget: budget, broker: ->(name, args) { "#{name}:#{args["path"]}" })
+    res = runner.run('tool("read", { "path" => "a.txt" })')
+    assert res.success?, res.error
+    assert_equal "read:a.txt", res.value
+  end
+
 end

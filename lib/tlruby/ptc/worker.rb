@@ -26,6 +26,7 @@ module TLRuby
 
           reply["result"]
         end
+        alias tool call_tool
 
         def run_code(code)
           eval(code, binding, "(ptc)", 1)

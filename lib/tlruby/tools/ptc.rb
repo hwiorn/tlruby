@@ -8,7 +8,7 @@ module TLRuby
   module Tools
     # Programmatic Tool Calling (PTC) tool backed by a bounded Ruby worker.
     class Ptc
-      DESCRIPTION = "Execute a bounded Ruby program that calls approved tools through the parent broker."
+      DESCRIPTION = "Execute a bounded Ruby program that calls approved tools via call_tool(name, arguments = {}) (alias: tool) through the parent broker."
       PARAMETERS = {
         "type" => "object",
         "properties" => {
