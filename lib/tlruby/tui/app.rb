@@ -453,7 +453,16 @@ module TLRuby
       private
 
       def effect_due
-        return @drawn + @motion.frame_seconds(@cost) if @shown < @effects.settles(@activity, @glow, @flashed)
+        settles = @effects.settles(@activity, @glow, @flashed)
+        if settles == Float::INFINITY
+          # Keep arrival/flash bursts responsive, but pace steady :working
+          # waits at 5 FPS so multiple sessions don't flood PTYs and Herdr.
+          active_burst = @shown < @effects.settles(nil, @glow, @flashed)
+          base_gap = @motion.frame_seconds(@cost)
+          gap = active_burst ? base_gap : (base_gap > 0.2 ? base_gap : 0.2)
+          return @drawn + gap
+        end
+        return @drawn + @motion.frame_seconds(@cost) if @shown < settles
         return @shown + 1.0 if @activity&.phase == :working
       end
 
