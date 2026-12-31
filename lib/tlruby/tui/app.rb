@@ -39,6 +39,7 @@ require_relative "paced"
 require_relative "plugged"
 require_relative "subagent_tray"
 require_relative "popup"
+require_relative "scrollbar"
 require_relative "screen"
 require_relative "session_actions"
 require_relative "skills_screen"
@@ -218,6 +219,8 @@ module TLRuby
         @summary_asked = nil #: Array[String?]?
         @summarizing = false
         @compaction_failed = false
+        @editor_scrollbar_col = nil #: Integer?
+        @dragging_editor_scrollbar = false
         # The "/" names of skills and templates, see skills_screen.rb.
         @offered = [] #: Array[^() -> void]
         @shadowed = [] #: Array[CommandNames::Clash]
@@ -881,6 +884,16 @@ module TLRuby
             handle_completion_mouse(row, action, event[:button])
             return
           end
+          if !@window && @dragging_editor_scrollbar && %i[drag up].include?(action)
+            if action == :up
+              @dragging_editor_scrollbar = false
+            elsif (ct = @content_top) && (metrics = @editor.scroll_metrics)
+              target = Scrollbar.offset_for_row(row: row.to_i - ct, total: metrics[0], visible: metrics[1])
+              @editor.scroll_to(target)
+            end
+            changed(typed: true)
+            return
+          end
           if !@window && @editor.dragging? && %i[drag up].include?(action)
             vrow = @content_top ? row.to_i - @content_top : 0
             if action == :drag
@@ -901,7 +914,17 @@ module TLRuby
               changed(typed: true) if @editor.scroll_view(delta)
             elsif action == :down && event[:button] == :left
               @subagents.blur! if @subagents.focused?
-              vrow = @content_top ? row - @content_top : 0
+              ct = @content_top
+              cr = @content_rows
+              if ct && cr && (sc = @editor_scrollbar_col) && event[:column].to_i == sc &&
+                 row >= ct && row < ct + cr && (metrics = @editor.scroll_metrics)
+                @dragging_editor_scrollbar = true
+                target = Scrollbar.offset_for_row(row: row - ct, total: metrics[0], visible: metrics[1])
+                @editor.scroll_to(target)
+                changed(typed: true)
+                return
+              end
+              vrow = ct ? row - ct : 0
               changed(typed: true) if @editor.drag_start(event[:column].to_i, vrow)
             end
             return
@@ -2252,6 +2275,15 @@ module TLRuby
           frame.render_widget(rule, Ratatui::Rect.new(0, first + lines.size, width, 1))
         end
         lines.each_with_index { |line, row| frame.render_widget(line, Ratatui::Rect.new(0, first + row, width, 1)) }
+        if (metrics = @editor.scroll_metrics) && lines.size == metrics[1] && width >= 2
+          @editor_scrollbar_col = width - 1
+          bar = Scrollbar.glyphs(total: metrics[0], visible: metrics[1], offset: metrics[2])
+          bar&.each_with_index do |glyph, row|
+            frame.render_widget(Cells.line([glyph]), Ratatui::Rect.new(width - 1, first + row, 1, 1))
+          end
+        else
+          @editor_scrollbar_col = nil
+        end
         below.each_with_index do |line, row|
           frame.render_widget(line, Ratatui::Rect.new(0, under - below.size + row, width, 1))
         end

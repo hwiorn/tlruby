@@ -87,6 +87,8 @@ module TLRuby
       def scrolled_window: (Integer most) -> [Array[String], place?]
       def at_bottom?: () -> bool
       def scroll_view: (Integer delta) -> bool
+      def scroll_metrics: (?Integer most) -> [Integer, Integer, Integer]?
+      def scroll_to: (Integer offset, ?Integer most) -> bool
       def scroll_indicator: (?Integer most) -> [Integer, Integer, Integer]?
 
       private

@@ -79,6 +79,8 @@ module TLRuby
       @content_rows: Integer?
       @below_top: Integer?
       @below_rows: Integer?
+      @editor_scrollbar_col: Integer?
+      @dragging_editor_scrollbar: bool
       @auto_session_id: String?
       @auto_session_name: String?
       @clear_next_frame: bool

@@ -5,6 +5,7 @@ require_relative "conversation"
 require_relative "editor"
 require_relative "keybindings"
 require_relative "picker"
+require_relative "scrollbar"
 require_relative "transcript"
 
 module TLRuby
@@ -23,6 +24,7 @@ module TLRuby
       CLOSING = %w[app.interrupt app.clear tui.select.cancel].freeze
       # What of the view a key of a list or of the input box moves.
       MOVES = { "tui.select.up" => [:page_up, 1], "tui.select.down" => [:page_down, 1],
+                "tui.select.pageUp" => [:page_up], "tui.select.pageDown" => [:page_down],
                 "tui.editor.cursorLineStart" => [:top], "tui.editor.cursorLineEnd" => [:bottom] }.freeze
       # The keys of the conversation that mean the same in a window.
       CONTENT = [*Conversation::SCROLLING.keys, "tui.altScreen.search"].freeze
@@ -51,6 +53,8 @@ module TLRuby
         @foot_height = 0
         @top = nil
         @tall = nil
+        @scrollbar_col = nil #: Integer?
+        @dragging_scrollbar = false
       end
 
       def covers?(row)
@@ -64,6 +68,34 @@ module TLRuby
 
         first = @view.shown.first
         (!first.nil? && (first.line.positive? || first.row.positive?)) || !@view.following?
+      end
+
+      # Returns [total_rows, visible_rows, top_offset] when the popup body
+      # overflows its visible height, or nil when all content fits.
+      def body_scroll_metrics
+        visible = @body[3]
+        return nil unless visible.positive?
+
+        total = 0
+        offset = 0
+        first = @view.shown.first
+        @view.size.times do |idx|
+          h = @view.height_of(idx)
+          if first && idx < first.line
+            offset += h
+          elsif first && idx == first.line
+            offset += first.row
+          end
+          total += h
+        end
+        return nil if total <= visible
+
+        [total, visible, offset.clamp(0, total - visible)]
+      end
+
+      def scroll_body_to(offset)
+        @view.top
+        @view.page_down(offset) if offset.positive?
       end
 
       # How many rows the docked window takes within +width+ by +height+.
@@ -106,9 +138,29 @@ module TLRuby
       # down beside it does nothing.
       def mouse(event, now)
         column, row, width, height = @body
-        at = event.merge(column: event.fetch(:column) - column, row: event.fetch(:row) - row)
-        inside = (0...width).cover?(at.fetch(:column)) && (0...height).cover?(at.fetch(:row))
+        ev_col = event.fetch(:column)
+        ev_row = event.fetch(:row)
         action = event.fetch(:action)
+        if @dragging_scrollbar
+          if action == :up
+            @dragging_scrollbar = false
+            return Conversation::REDRAW
+          elsif action == :drag && (metrics = body_scroll_metrics)
+            target = Scrollbar.offset_for_row(row: ev_row - row, total: metrics[0], visible: metrics[1])
+            scroll_body_to(target)
+            return Conversation::REDRAW
+          end
+        end
+        if action == :down && event[:button] == :left && @scrollbar_col && ev_col == @scrollbar_col &&
+           (row...(row + height)).cover?(ev_row) && (metrics = body_scroll_metrics)
+          @dragging_scrollbar = true
+          target = Scrollbar.offset_for_row(row: ev_row - row, total: metrics[0], visible: metrics[1])
+          scroll_body_to(target)
+          return Conversation::REDRAW
+        end
+
+        at = event.merge(column: ev_col - column, row: ev_row - row)
+        inside = (0...width).cover?(at.fetch(:column)) && (0...height).cover?(at.fetch(:row))
         return if %i[down scroll_up scroll_down].include?(action) && !inside
         return if %i[scroll_up scroll_down].include?(action) && !body_scrollable?
 
@@ -177,12 +229,14 @@ module TLRuby
         @body = [x + 1, y + 1, inner, body]
         @foot_top = y + 1 + body + (chrome == CHROME ? 1 : 0)
         @foot_height = foot.size
+        @scrollbar_col = x + wide - 1
+        bar = (metrics = body_scroll_metrics) && Scrollbar.glyphs(total: metrics[0], visible: metrics[1], offset: metrics[2])
         first = @view.shown.first
         above = !body.zero? && first && (first.line.positive? || first.row.positive?)
         below = !body.zero? && !@view.following?
         rows = [
           ruled("╭╮", wide, @title, (" ↑ more " if above)),
-          *Array.new(body) { |row| side(content[row] || [], inner) },
+          *Array.new(body) { |row| side(content[row] || [], inner, border_right: bar&.fetch(row)) },
           (ruled("├┤", wide, "", (" ↓ more " if below)) if chrome == CHROME),
           *foot.map { |runs| side(runs, inner) },
           side(footer(inner), inner),
@@ -272,10 +326,11 @@ module TLRuby
 
       # A row of the window between its sides, filled so that nothing of what is
       # under it is left.
-      def side(runs, inner)
+      def side(runs, inner, border_right: nil)
         fitted = Cells.fit_runs(runs, inner)
         rest = Cells.at_least(inner - cells(fitted), 0)
-        [["│", :accent], *fitted, [" " * rest, :text], ["│", :accent]]
+        right = border_right || ["│", :accent] #: Cells::run
+        [["│", :accent], *fitted, [" " * rest, :text], right]
       end
 
       def cells(runs) = runs.sum { |text, _| Cells.of(text) }

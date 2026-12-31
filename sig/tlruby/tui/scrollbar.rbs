@@ -1,0 +1,14 @@
+module TLRuby
+  module TUI
+    module Scrollbar
+      TRACK_CHAR: String
+      THUMB_CHAR: String
+      TRACK_ROLE: Symbol
+      THUMB_ROLE: Symbol
+
+      def self?.thumb: (total: Integer, visible: Integer, offset: Integer) -> [Integer, Integer]?
+      def self?.glyphs: (total: Integer, visible: Integer, offset: Integer) -> Array[[String, Symbol]]?
+      def self?.offset_for_row: (row: Integer, total: Integer, visible: Integer) -> Integer
+    end
+  end
+end

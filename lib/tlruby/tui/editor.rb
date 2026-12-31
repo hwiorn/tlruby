@@ -383,6 +383,29 @@ module TLRuby
         true
       end
 
+      # Returns [total_rows, visible_rows, top_offset] when the prompt overflows
+      # the input box, or nil when it fits.
+      def scroll_metrics(most = @last_window)
+        all = visual_rows
+        return nil if most <= 0 || all.size <= most
+
+        offset = (@scroll_top || default_top(all, most)).clamp(0, all.size - most)
+        [all.size, most, offset]
+      end
+
+      # Jumps the prompt viewport directly to +offset+ (used by scrollbar drag).
+      def scroll_to(offset, most = @last_window)
+        all = visual_rows
+        max_top = all.size - most
+        return false unless max_top.positive?
+
+        next_top = offset.clamp(0, max_top)
+        return false if @scroll_top == next_top
+
+        @scroll_top = next_top
+        true
+      end
+
       # Returns [first_row, last_row, total_rows] (1-based) when the prompt has
       # more visual lines than fit in the input box, or nil otherwise.
       def scroll_indicator(most = @last_window)

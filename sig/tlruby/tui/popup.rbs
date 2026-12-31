@@ -30,10 +30,14 @@ module TLRuby
       @foot_height: Integer
       @top: Integer?
       @tall: Integer?
+      @scrollbar_col: Integer?
+      @dragging_scrollbar: bool
 
       def initialize: (String title, Array[Array[Cells::run]] rows, keys: Keybindings, effects: Effects, ?mouse: bool) -> void
       def covers?: (Integer row) -> bool
       def body_scrollable?: () -> bool
+      def body_scroll_metrics: () -> [Integer, Integer, Integer]?
+      def scroll_body_to: (Integer offset) -> void
       def height_for: (Integer width, Integer height) -> Integer
       def draw: (Ratatui::Frame frame, Integer height) -> void
       def key: (Symbol | String name, Array[Symbol] modifiers, String? typed) -> (:close | :handled | :quit | :box | :scroll_parent)
@@ -61,7 +65,7 @@ module TLRuby
       def forms: (*Array[String?] forms) -> Array[String]
       def footer: (Integer wide) -> Array[Cells::run]
       def ruled: (String ends, Integer width, ?String title, ?String? mark) -> Array[Cells::run]
-      def side: (Array[Cells::run] runs, Integer inner) -> Array[Cells::run]
+      def side: (Array[Cells::run] runs, Integer inner, ?border_right: Cells::run?) -> Array[Cells::run]
       def cells: (Array[Cells::run] runs) -> Integer
       def clear_edges: (Ratatui::Frame frame, Integer x, Integer y, Integer wide) -> void
       def two_columns?: (Ratatui::Cell? cell) -> bool

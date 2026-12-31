@@ -217,12 +217,14 @@ module TLRuby
           @body = [1, y + 1, inner, body]
           @foot_top = y + 1 + body + (chrome == 3 ? 1 : 0)
           @foot_height = foot.size
+          @scrollbar_col = x + wide - 1
+          bar = (metrics = body_scroll_metrics) && Scrollbar.glyphs(total: metrics[0], visible: metrics[1], offset: metrics[2])
           first = @view.shown.first
           above = !body.zero? && first && (first.line.positive? || first.row.positive?)
           below = !body.zero? && !@view.following?
           rows = [
             docked_rule(wide, @title, (" ↑ more " if above), role: :ruby),
-            *Array.new(body) { |row| pad_row(content[row] || [], inner) },
+            *Array.new(body) { |row| pad_row(content[row] || [], inner, border_right: bar&.fetch(row)) },
             (docked_rule(wide, "", (" ↓ more " if below), role: :dim) if chrome == 3),
             *foot.map { |runs| pad_row(runs, inner) },
             pad_row(footer(inner), inner)
@@ -243,10 +245,14 @@ module TLRuby
           runs.push(["─" * Cells.at_least(free, 0), role], [note, :note])
         end
 
-        def pad_row(runs, inner)
+        def pad_row(runs, inner, border_right: nil)
           fitted = Cells.fit_runs(runs, inner)
           rest = Cells.at_least(inner - cells(fitted), 0)
-          [[" ", :text], *fitted, [" " * (rest + 1), :text]]
+          if border_right
+            [[" ", :text], *fitted, [" " * rest, :text], border_right]
+          else
+            [[" ", :text], *fitted, [" " * (rest + 1), :text]]
+          end
         end
 
         def hints
