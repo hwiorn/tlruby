@@ -24,25 +24,27 @@ module TLRuby
 
         parsed = parse(trimmed)
         unless parsed
-          host.notice("Usage: /loop <1..#{MAX_COUNT}>[x] <prompt> | /loop <5s|5min|1h> <prompt> | status | stop", :error)
+          host.notice("Usage: /loop <1..#{MAX_COUNT}>[x] <prompt> | /loop <5s|5min|1h> [N] <prompt> | status | stop", :error)
           return
         end
 
-        mode, value, label, prompt = parsed
+        mode, value, label, prompt, max_count = parsed
         record = {
           "mode" => mode.to_s,
           "value" => value,
           "label" => label,
           "prompt" => prompt,
+          "max_iterations" => max_count,
           "state" => "running",
           "started_at" => Time.now.utc.iso8601
         }
         write_state(state_path(host), record)
 
         if mode == :interval
-          instruction = "Recurring loop (every #{label}, #{value}s): #{prompt}\nAfter completing this check, use the timer tool with seconds=#{value} to schedule the next check unless the goal is done or the user stops the loop."
+          limit_note = max_count ? ", max #{max_count} iterations" : ""
+          instruction = "Recurring loop (every #{label}, #{value}s#{limit_note}): #{prompt}\nAfter completing this check, use the timer tool with seconds=#{value} to schedule the next check unless the goal is done, #{max_count ? "#{max_count} iterations have completed, " : ""}or the user stops the loop."
           host.send_prompt(instruction)
-          host.notice("Loop started (every #{label}): #{prompt}")
+          host.notice("Loop started (every #{label}#{limit_note}): #{prompt}")
         else
           instruction = "Bounded loop (#{value} iterations max): #{prompt}\nTrack progress with todo and stop early once verified or after #{value} iterations."
           host.send_prompt(instruction)
@@ -51,12 +53,22 @@ module TLRuby
       end
 
       def self.parse(text)
+        if (m = text.match(/\A(\S+)\s+(\d+)[xX]?\s+(.+)\z/m))
+          duration = TimerCommand.parse_duration(m[1], min_seconds: MIN_SECONDS, max_seconds: MAX_SECONDS)
+          count = m[2].to_i
+          prompt = m[3].to_s.strip
+          if duration && !prompt.empty? && count >= 1 && count <= MAX_COUNT
+            seconds, label = duration
+            return [:interval, seconds, label, prompt, count]
+          end
+        end
+
         if (m = text.match(/\A(\d+)[xX]?\s+(.+)\z/m))
           count = m[1].to_i
           prompt = m[2].to_s.strip
           return nil if prompt.empty? || count < 1 || count > MAX_COUNT
 
-          return [:bounded, count, "#{count}x", prompt]
+          return [:bounded, count, "#{count}x", prompt, count]
         end
 
         if (m = text.match(/\A(\S+)\s+(.+)\z/m))
@@ -65,7 +77,7 @@ module TLRuby
           return nil if !duration || prompt.empty?
 
           seconds, label = duration
-          return [:interval, seconds, label, prompt]
+          return [:interval, seconds, label, prompt, nil]
         end
 
         nil

@@ -73,6 +73,15 @@ class LoopCommandTest < Minitest::Test
 
       TLRuby::TUI::LoopCommand.run("101x too many", host)
       assert_equal :error, host.notices.last[1]
+
+      TLRuby::TUI::LoopCommand.run("20m 20 check deployments", host)
+      assert_includes host.prompts.last, "every 20m, 1200s, max 20 iterations"
+      assert_includes host.prompts.last, "check deployments"
+      assert_includes host.prompts.last, "seconds=1200"
+
+      TLRuby::TUI::LoopCommand.run("20min 10x verify metrics", host)
+      assert_includes host.prompts.last, "every 20m, 1200s, max 10 iterations"
+      assert_includes host.prompts.last, "verify metrics"
     end
   end
 
