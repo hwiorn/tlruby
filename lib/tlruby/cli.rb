@@ -591,6 +591,7 @@ module TLRuby
             messages: messages,
             system_prompt: system_prompt,
             tools: child_tools,
+            prompt_cache_key: ticket.parent_session_id,
             signal: cancel
           )
           current_reply = Sync do

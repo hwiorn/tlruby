@@ -139,7 +139,7 @@ module TLRuby
 
         system = format(INSTRUCTIONS, verdicts: verdicts.join(", "), meaning: MEANINGS.fetch(verdicts))
         LLM::Request.new(model: id, spec: spec, system_prompt: system, messages: [LLM::UserMessage.new(content: text)],
-                         max_tokens: MAX_TOKENS, signal: signal,
+                         max_tokens: MAX_TOKENS, signal: signal, prompt_cache_key: @session&.id,
                          retries: LLM::Retry.new(LLM::Retry::Settings.new(enabled: false)))
       end
 
