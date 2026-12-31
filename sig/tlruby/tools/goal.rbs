@@ -1,0 +1,38 @@
+module TLRuby
+  module Tools
+    interface _GoalToolSession
+      def id: () -> String
+      def path: () -> String?
+    end
+
+    class Goal
+      DESCRIPTION: String
+      SNIPPET: String
+      GUIDELINES: Array[String]
+      ACTIONS: Hash[String, String]
+      PARAMETERS: Hash[String, LLM::json]
+
+      class Plugin
+        attr_reader session: _GoalToolSession?
+
+        def initialize: (_GoalToolSession? session) -> void
+        def name: () -> String
+        def apply: (TLRuby::Plugin::Context context) -> void
+      end
+
+      @session: _GoalToolSession?
+
+      def initialize: (_GoalToolSession? session) -> void
+      def name: () -> String
+      def description: () -> String
+      def parameters: () -> Hash[String, LLM::json]
+      def changed_path: (Hash[String, LLM::json] arguments) -> nil
+      def execute: (Hash[String, LLM::json] arguments, signal: _Signal?) ?{ (Result partial) -> void } -> Result
+
+      private
+
+      def checkpoint_path: () -> String
+      def format_status: (Hash[String, untyped] record, String path) -> String
+    end
+  end
+end

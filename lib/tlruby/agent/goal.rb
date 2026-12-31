@@ -2,6 +2,7 @@
 
 require "fileutils"
 require "json"
+require "tmpdir"
 require_relative "budget"
 require_relative "children"
 
@@ -55,6 +56,37 @@ module TLRuby
           passed = out.success? && out.text.start_with?("PASS")
           Verification.new(passed: passed, reason: out.text, tokens: 0)
         end
+      end
+
+      def self.safe_id(raw)
+        cleaned = raw.to_s.gsub(/[^A-Za-z0-9._-]/, "_").sub(/\A\.+/, "")
+        cleaned.empty? ? "default" : cleaned
+      end
+
+      def self.checkpoint_path_for(session_id:, session_path:)
+        id = safe_id(session_id)
+        return File.join(File.dirname(session_path), "#{id}.goal.jsonl") if session_path && !session_path.empty?
+
+        dir = File.join(Dir.tmpdir, "tlruby-#{Process.uid}")
+        FileUtils.mkdir_p(dir, mode: 0o700)
+        File.join(dir, "goal-#{id}.jsonl")
+      end
+
+      def self.last_record(path)
+        return nil unless File.exist?(path)
+
+        raw = File.readlines(path, chomp: true).reject(&:empty?).last
+        return nil unless raw
+
+        parsed = JSON.parse(raw)
+        parsed.is_a?(Hash) ? parsed : nil
+      rescue JSON::ParserError, SystemCallError
+        nil
+      end
+
+      def self.append_record(path, record)
+        FileUtils.mkdir_p(File.dirname(path))
+        File.open(path, "a") { |f| f.puts(JSON.generate(record)) }
       end
 
       def self.inspect_checkpoint(path)

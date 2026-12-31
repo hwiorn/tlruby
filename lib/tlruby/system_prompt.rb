@@ -7,6 +7,7 @@
 
 require_relative "instructions"
 require_relative "system_prompt/working"
+require_relative "tools/goal"
 require_relative "tools/todo"
 
 module TLRuby
@@ -35,7 +36,8 @@ module TLRuby
       "find" => "Find files by glob pattern (respects .gitignore)",
       "ls" => "List directory contents",
       "timer" => "Set a one-shot timer with a delay in seconds and a task to resume",
-      "todo" => Tools::Todo::SNIPPET
+      "todo" => Tools::Todo::SNIPPET,
+      "goal" => Tools::Goal::SNIPPET
     }.freeze
     GUIDELINES = {
       "read" => ["Use read to examine files instead of cat or sed."],
@@ -44,7 +46,8 @@ module TLRuby
                  "non-overlapping; merge nearby changes without including large unchanged regions."],
       "write" => ["Use write only for new files or complete rewrites."],
       "timer" => ["After setting a timer, finish the turn instead of polling for the deadline."],
-      "todo" => Tools::Todo::GUIDELINES
+      "todo" => Tools::Todo::GUIDELINES,
+      "goal" => Tools::Goal::GUIDELINES
     }.freeze
     PROJECT_FILES = %w[SYSTEM.md APPEND_SYSTEM.md].freeze
     # The sections that hold what the user's own files and skills added.

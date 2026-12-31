@@ -26,19 +26,13 @@ module TLRuby
 
       def self.checkpoint_path(host)
         session = host.session
-        id = safe_id(session ? session.id : "default")
-        path = session&.path
-        return File.join(File.dirname(path), "#{id}.goal.jsonl") if path
-
-        dir = File.join(Dir.tmpdir, "tlruby-#{Process.uid}")
-        FileUtils.mkdir_p(dir, mode: 0o700)
-        File.join(dir, "goal-#{id}.jsonl")
+        Agent::Goal.checkpoint_path_for(
+          session_id: session ? session.id : "default",
+          session_path: session&.path
+        )
       end
 
-      def self.safe_id(raw)
-        cleaned = raw.to_s.gsub(/[^A-Za-z0-9._-]/, "_").sub(/\A\.+/, "")
-        cleaned.empty? ? "default" : cleaned
-      end
+      def self.safe_id(raw) = Agent::Goal.safe_id(raw)
 
       def self.parse_options(text)
         max_iter = DEFAULT_MAX_ITERATIONS
@@ -174,7 +168,8 @@ module TLRuby
       def self.build_prompt(objective, max_iter:, verify_cmd:)
         parts = [
           "Execute this goal autonomously until verified (max #{max_iter} iterations): #{objective}",
-          "Maintain a todo list for all steps and do not stop until verification passes or you are genuinely blocked."
+          "Maintain a todo list for all steps and do not stop until verification passes or you are genuinely blocked.",
+          "When verified, genuinely blocked, or needing to stop the loop, call the goal tool with action \"done\", \"blocked\", or \"stop\" and a concise reason."
         ]
         parts << "Run independent verification command before completion: #{verify_cmd}" if verify_cmd
         parts.join("\n")
@@ -224,7 +219,8 @@ module TLRuby
                       })
         parts = [
           "Continue goal (#{id}, iteration #{next_iter}/#{max_iter}): #{objective}",
-          "Check your todo list, continue remaining work, and verify before finishing."
+          "Check your todo list, continue remaining work, and verify before finishing.",
+          "If verified, genuinely blocked, or needing to stop the loop, call the goal tool with action \"done\", \"blocked\", or \"stop\" and a concise reason."
         ]
         parts << "Run independent verification command before completion: #{verify_str}" if verify_str
         parts.join("\n")
@@ -232,27 +228,14 @@ module TLRuby
         nil
       end
 
-      def self.last_record(path)
-        return nil unless File.exist?(path)
-
-        raw = File.readlines(path, chomp: true).reject(&:empty?).last
-        return nil unless raw
-
-        parsed = JSON.parse(raw)
-        parsed.is_a?(Hash) ? parsed : nil
-      rescue JSON::ParserError, SystemCallError
-        nil
-      end
+      def self.last_record(path) = Agent::Goal.last_record(path)
 
       def self.last_objective(path)
         record = last_record(path)
         record ? record["objective"].to_s : ""
       end
 
-      def self.append_record(path, record)
-        FileUtils.mkdir_p(File.dirname(path))
-        File.open(path, "a") { |f| f.puts(JSON.generate(record)) }
-      end
+      def self.append_record(path, record) = Agent::Goal.append_record(path, record)
 
       private_class_method :start_goal, :show_status, :resume_goal, :stop_goal, :safe_id, :build_prompt,
                            :last_record, :last_objective, :append_record

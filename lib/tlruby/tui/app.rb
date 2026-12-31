@@ -1400,7 +1400,10 @@ module TLRuby
       def sort_out(text, waits: false)
         line = ShellLine.parse(text)
         return run_shell(text, line) if line
-        return if command?(text)
+        if command?(text)
+          @history.add(text)
+          return
+        end
         return send_off(text) unless waits
 
         @history.add(text)

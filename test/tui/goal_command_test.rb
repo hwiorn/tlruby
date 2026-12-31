@@ -7,6 +7,9 @@ require "tlruby/command_names"
 require "tlruby/tui/commands"
 require "tlruby/tui/builtin_commands"
 require "tlruby/tui/goal_command"
+require "tlruby/tools/goal"
+require "tlruby/tui/history"
+require "tlruby/tui/app"
 require_relative "../support/fake_host"
 
 class GoalCommandTest < Minitest::Test
@@ -113,5 +116,48 @@ class GoalCommandTest < Minitest::Test
     obj3, max_iter3, _ = TLRuby::TUI::GoalCommand.parse_options("20 Fix bug --max-iterations 5")
     assert_equal "Fix bug", obj3
     assert_equal 5, max_iter3
+  end
+
+  def test_agent_goal_tool_stops_done_blocks_and_reports_status
+    Dir.mktmpdir do |dir|
+      host = make_host(dir)
+      tool = TLRuby::Tools::Goal.new(host.session)
+
+      empty = tool.execute({ "action" => "status" }, signal: nil)
+      assert_includes empty.content.first.text, "No active goal"
+
+      TLRuby::TUI::GoalCommand.run("Finish refactor --max-iterations 5", host)
+      assert_includes host.prompts.first, "call the goal tool"
+
+      status = tool.execute({ "action" => "status" }, signal: nil)
+      assert_includes status.content.first.text, "State: running"
+      assert_includes status.content.first.text, "Finish refactor"
+
+      stopped = tool.execute({ "action" => "stop", "reason" => "awaiting user review" }, signal: nil)
+      assert_includes stopped.content.first.text, "marked paused"
+      assert_nil TLRuby::TUI::GoalCommand.next_continuation(host)
+
+      TLRuby::TUI::GoalCommand.run("resume", host)
+      done = tool.execute({ "action" => "done", "reason" => "all tests green" }, signal: nil)
+      assert_includes done.content.first.text, "marked done"
+      assert_nil TLRuby::TUI::GoalCommand.next_continuation(host)
+
+      TLRuby::TUI::GoalCommand.run("Second goal --max-iterations 3", host)
+      blocked = tool.execute({ "action" => "blocked", "reason" => "missing credentials" }, signal: nil)
+      assert_includes blocked.content.first.text, "marked blocked"
+      assert_nil TLRuby::TUI::GoalCommand.next_continuation(host)
+
+      invalid = tool.execute({ "action" => "nope" }, signal: nil)
+      assert invalid.is_error
+    end
+  end
+
+  def test_sort_out_records_slash_commands_in_history_for_ctrl_r
+    history = TLRuby::TUI::History.new
+    app = TLRuby::TUI::App.allocate
+    app.instance_variable_set(:@history, history)
+    app.define_singleton_method(:command?) { |text| text.start_with?("/goal") }
+    app.send(:sort_out, "/goal 20 Fix rendering")
+    assert_includes history.entries, "/goal 20 Fix rendering"
   end
 end

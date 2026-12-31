@@ -172,6 +172,8 @@ module TLRuby
           kernel.load(Session::Plugin.new(session, warnings: @err))
           require_relative "tools/todo"
           kernel.load(Tools::Todo::Plugin.new)
+          require_relative "tools/goal"
+          kernel.load(Tools::Goal::Plugin.new(session))
           # Only a screen has a status area. It is a plugin like any other, loaded
           # before the caller's so that theirs take its places.
           motion = TUI::Motion.new(@env, strength: config.motion) if @notices

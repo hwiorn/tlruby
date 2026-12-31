@@ -55,6 +55,10 @@ module TLRuby
 
       def self.child_verifier: (children: Children, parent_session_id: String, generation: Integer,
                                 model: String, runner: ^(Children::Ticket) -> Children::Outcome) -> ^(Integer, StepResult) -> Verification
+      def self.safe_id: (String raw) -> String
+      def self.checkpoint_path_for: (session_id: String, session_path: String?) -> String
+      def self.last_record: (String path) -> Hash[String, untyped]?
+      def self.append_record: (String path, Hash[String, untyped] record) -> void
       def self.inspect_checkpoint: (String path) -> CheckpointSummary
       def self.evaluate_completion: (?command_passed: bool?, ?hooks: Array[^() -> Symbol], ?verifier: (^() -> Verification)?) -> Verification
 
