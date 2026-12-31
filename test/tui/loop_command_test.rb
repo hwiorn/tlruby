@@ -53,12 +53,12 @@ class LoopCommandTest < Minitest::Test
       assert_includes host.prompts.last, "every 5m, 300s"
 
       TLRuby::TUI::LoopCommand.run("5 check without unit", host)
-      assert_includes host.prompts.last, "every 5m, 300s"
+      assert_includes host.prompts.last, "5 iterations max"
 
       TLRuby::TUI::LoopCommand.run("status", host)
       assert_equal 1, host.popups.size
       assert_equal "Loop", host.popups.first[0]
-      assert_includes host.popups.first[1], "Schedule: 5m"
+      assert_includes host.popups.first[1], "Schedule: 5x"
 
       TLRuby::TUI::LoopCommand.run("stop", host)
       assert_includes host.notices.last[0], "Loop stopped"
@@ -71,7 +71,7 @@ class LoopCommandTest < Minitest::Test
       TLRuby::TUI::LoopCommand.run("1s too fast", host)
       assert_equal :error, host.notices.last[1]
 
-      TLRuby::TUI::LoopCommand.run("50x too many", host)
+      TLRuby::TUI::LoopCommand.run("101x too many", host)
       assert_equal :error, host.notices.last[1]
     end
   end

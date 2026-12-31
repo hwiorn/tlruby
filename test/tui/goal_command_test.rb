@@ -98,4 +98,20 @@ class GoalCommandTest < Minitest::Test
       assert_nil TLRuby::TUI::GoalCommand.next_continuation(host)
     end
   end
+
+  def test_leading_integer_shorthand_sets_max_iterations
+    obj, max_iter, verify = TLRuby::TUI::GoalCommand.parse_options("20 Implement widget suite")
+    assert_equal "Implement widget suite", obj
+    assert_equal 20, max_iter
+    assert_nil verify
+
+    obj2, max_iter2, verify2 = TLRuby::TUI::GoalCommand.parse_options('15x Run checks --verify "rake test"')
+    assert_equal "Run checks", obj2
+    assert_equal 15, max_iter2
+    assert_equal "rake test", verify2
+
+    obj3, max_iter3, _ = TLRuby::TUI::GoalCommand.parse_options("20 Fix bug --max-iterations 5")
+    assert_equal "Fix bug", obj3
+    assert_equal 5, max_iter3
+  end
 end

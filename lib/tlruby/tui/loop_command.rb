@@ -12,10 +12,10 @@ module TLRuby
     # /loop <interval> <prompt> | <N>x <prompt> | status | stop:
     # schedules recurring interval loops or bounded N-iteration loops.
     module LoopCommand
-      DESCRIPTION = "Run a recurring or bounded loop (<interval> <prompt> or <N>x <prompt>)"
+      DESCRIPTION = "Run a recurring or bounded loop (<N|Nx> <prompt> or <interval> <prompt>)"
       MIN_SECONDS = 5
       MAX_SECONDS = 86_400
-      MAX_COUNT = 20
+      MAX_COUNT = 100
 
       def self.run(argument, host)
         trimmed = argument.to_s.strip
@@ -24,7 +24,7 @@ module TLRuby
 
         parsed = parse(trimmed)
         unless parsed
-          host.notice("Usage: /loop <5s|5min|1h|5> <prompt> | /loop <1..20>x <prompt> | status | stop", :error)
+          host.notice("Usage: /loop <1..#{MAX_COUNT}>[x] <prompt> | /loop <5s|5min|1h> <prompt> | status | stop", :error)
           return
         end
 
@@ -51,7 +51,7 @@ module TLRuby
       end
 
       def self.parse(text)
-        if (m = text.match(/\A(\d+)[xX]\s+(.+)\z/m))
+        if (m = text.match(/\A(\d+)[xX]?\s+(.+)\z/m))
           count = m[1].to_i
           prompt = m[2].to_s.strip
           return nil if prompt.empty? || count < 1 || count > MAX_COUNT

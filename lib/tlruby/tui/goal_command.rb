@@ -44,6 +44,10 @@ module TLRuby
         max_iter = DEFAULT_MAX_ITERATIONS
         verify_cmd = nil #: String?
         rest = text.dup
+        if (m = rest.match(/\A(\d+)[xX]?\s+(.+)\z/m))
+          max_iter = m[1].to_i.clamp(1, MAX_ITERATIONS_CAP)
+          rest = m[2].to_s
+        end
         if (m = rest.match(/--max-iterations(?:=|\s+)(\d+)/))
           max_iter = m[1].to_i.clamp(1, MAX_ITERATIONS_CAP)
           rest = rest.sub(m[0].to_s, "")
@@ -58,7 +62,7 @@ module TLRuby
       def self.start_goal(text, host)
         objective, max_iter, verify_cmd = parse_options(text)
         if objective.empty?
-          host.notice("Usage: /goal <objective> [--max-iterations N] [--verify \"cmd\"] | status | resume | stop", :error)
+          host.notice("Usage: /goal [N] <objective> [--max-iterations N] [--verify \"cmd\"] | status | resume | stop", :error)
           return
         end
 
