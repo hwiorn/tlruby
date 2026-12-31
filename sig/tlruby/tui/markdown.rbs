@@ -12,6 +12,7 @@ module TLRuby
       TABLE_SEP: Regexp
       TABLE_PARTIAL_SEP: Regexp
       TABLE_PARTIAL: Regexp
+      TABLE_CACHE: Hash[[Array[String], Integer?], Array[[Array[Cells::run], Integer]]]
       INLINE: Regexp
       KEYWORDS_BY_LANG: Hash[Symbol, Array[String]]
       BOOLEANS: Regexp

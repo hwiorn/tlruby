@@ -137,8 +137,11 @@ module TLRuby
         rows
       end
 
+      TABLE_CACHE = {} #: Hash[[Array[String], Integer?], Array[[Array[Cells::run], Integer]]]
+
       def self.table_start?(lines, idx, streaming:)
         line = lines[idx].to_s
+        return false unless line.include?("|")
         return true if line.match?(TABLE_ROW)
         return false unless streaming && idx == lines.size - 1
 
@@ -146,7 +149,7 @@ module TLRuby
       end
 
       def self.table_member?(line, streaming:)
-        return false unless line
+        return false unless line && line.include?("|")
         return true if line.match?(TABLE_SEP) || line.match?(TABLE_ROW)
         return false unless streaming
 
@@ -154,6 +157,11 @@ module TLRuby
       end
 
       def self.render_table_block(block, markdown, open_end:, max_width: nil)
+        if !open_end
+          key = [block, max_width] #: [Array[String], Integer?]
+          cached = TABLE_CACHE[key]
+          return cached if cached
+        end
         parsed = block.map.with_index do |raw, idx|
           last_streaming = open_end && idx == block.size - 1
           if raw.match?(TABLE_SEP) || (last_streaming && raw.match?(TABLE_PARTIAL_SEP))
@@ -239,6 +247,8 @@ module TLRuby
         unless open_end
           bot_parts = widths.map { |w| "─" * w }
           result << [[["└─#{bot_parts.join("─┴─")}─┘", :dim]], 0]
+          TABLE_CACHE.clear if TABLE_CACHE.size > 128
+          TABLE_CACHE[[block, max_width]] = result
         end
         result
       end

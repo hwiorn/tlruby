@@ -415,9 +415,19 @@ module TLRuby
         return scrolled_window(most) if @scroll_top
 
         cursor = visual
+        # Keep one context row visible below the cursor when content continues
+        # beneath it, so tall prompts always reveal whether more lines follow.
+        scrolloff = most >= 3 ? 1 : 0
+        below = 0
+        look = cursor
+        while below < scrolloff && (lower = step(look, 1))
+          look = lower
+          below += 1
+        end
+        above_limit = most - 1 - below
         first = cursor
         above = 0
-        while above < most - 1 && (higher = step(first, -1))
+        while above < above_limit && (higher = step(first, -1))
           first = higher
           above += 1
         end
