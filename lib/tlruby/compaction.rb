@@ -101,10 +101,11 @@ module TLRuby
     # is told the number, the wait and the error before a request is made again,
     # and the number alone when it starts. Cancelled by +signal+.
     def self.run(plan, provider:, model:, signal: Agent::Cancel.new, instructions: nil, prefix: nil, thinking: nil,
-                 queued: [], retries: LLM::Retry.new, max_tokens: 64_000, spec: nil, open: "", on_retry: nil)
+                 queued: [], retries: LLM::Retry.new, max_tokens: 64_000, spec: nil, open: "", on_retry: nil,
+                 prompt_cache_key: nil)
       Run.new(plan, provider: provider, model: model, signal: signal, instructions: instructions, prefix: prefix,
                     thinking: thinking, queued: queued, retries: retries, max_tokens: max_tokens, spec: spec,
-                    open: open, on_retry: on_retry).call
+                    open: open, on_retry: on_retry, prompt_cache_key: prompt_cache_key).call
     end
 
     # Whether, after compacting, something is still to be answered: a message

@@ -172,7 +172,7 @@ module TLRuby
                              instructions: instructions, prefix: (prefix if warm?(context)), thinking: context.thinking,
                              queued: queued, retries: context.retries,
                              max_tokens: context.spec&.max_tokens || MAX_OUTPUT, spec: context.spec,
-                             open: context.open, on_retry: on_retry)
+                             open: context.open, prompt_cache_key: @session.id, on_retry: on_retry)
       end
 
       # Whether the provider still holds the start of the running request: this

@@ -65,8 +65,9 @@ module TLRuby
       end
 
       def initialize(plan, provider:, model:, signal:, instructions:, prefix:, thinking:, queued:, retries:,
-                     max_tokens:, spec:, open:, on_retry:)
+                     max_tokens:, spec:, open:, on_retry:, prompt_cache_key: nil)
         @on_retry = on_retry
+        @prompt_cache_key = prompt_cache_key
         @spec = spec
         @open = open
         @plan = plan
@@ -146,7 +147,8 @@ module TLRuby
         max_tokens = room ? [@max_tokens, [room, MIN_OUTPUT].max.to_i].min.to_i : @max_tokens
         thinking = @thinking unless thinks?(@thinking) && max_tokens < THINKING_ROOM
         LLM::Request.new(model: @model, messages: [LLM::UserMessage.new(content: text)], system_prompt: Prompts::SYSTEM,
-                         thinking: thinking, signal: @signal, retries: retries, max_tokens: max_tokens, spec: @spec)
+                         thinking: thinking, signal: @signal, retries: retries, max_tokens: max_tokens, spec: @spec,
+                         prompt_cache_key: @prompt_cache_key || @prefix&.prompt_cache_key)
       end
 
       def thinks?(level) = !level.nil? && level != "off"

@@ -26,7 +26,7 @@ module TLRuby
     def self.run: (Plan plan, provider: Agent::Loop::_Client, model: String, ?signal: Agent::Cancel,
                    ?instructions: String?, ?prefix: Prefix?, ?thinking: String?, ?queued: Array[String],
                    ?retries: LLM::Retry, ?max_tokens: Integer, ?spec: Models::Model?, ?open: String,
-                   ?on_retry: Run::on_retry?) -> Result
+                   ?on_retry: Run::on_retry?, ?prompt_cache_key: String?) -> Result
     def self.work_left?: (Array[Session::record] branch, ?queued: Array[String]) -> bool
 
     private

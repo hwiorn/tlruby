@@ -1246,4 +1246,35 @@ class CompactionWiringTest < Minitest::Test
       end
     end
   end
+
+  def test_transcript_summarization_preserves_prompt_cache_key_for_launch_proxy
+    seen_keys = []
+    client = Object.new
+    client.define_singleton_method(:stream) do |request, &emit|
+      seen_keys << request.prompt_cache_key
+      msg = TLRuby::LLM::AssistantMessage.new(
+        content: [TLRuby::LLM::Text.new("summary text")],
+        model: "deepseek-v4.1-flash-1214",
+        provider: "openai",
+        stop_reason: "stop"
+      )
+      emit&.call(TLRuby::LLM::Event.new(type: "done", message: msg))
+      msg
+    end
+    branch = [
+      { "type" => "message", "id" => "m1", "parentId" => nil,
+        "message" => { "role" => "user", "content" => [{ "type" => "text", "text" => "first prompt " * 20 }] } },
+      { "type" => "message", "id" => "m2", "parentId" => "m1",
+        "message" => { "role" => "assistant", "content" => [{ "type" => "text", "text" => "first reply " * 20 }] } },
+      { "type" => "message", "id" => "m3", "parentId" => "m2",
+        "message" => { "role" => "user", "content" => [{ "type" => "text", "text" => "latest" }] } }
+    ]
+    settings = TLRuby::Compaction::Settings.new(keep_recent_tokens: 10, reserve_tokens: 10)
+    plan = TLRuby::Compaction.plan(branch, window: 200, settings: settings)
+    result = TLRuby::Compaction.run(plan, provider: client, model: "deepseek-v4.1-flash-1214",
+                                          prefix: nil, prompt_cache_key: "sess-greenpt-1")
+
+    assert_equal :compacted, result.status, result.error
+    assert_equal ["sess-greenpt-1"], seen_keys
+  end
 end

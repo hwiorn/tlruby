@@ -69,13 +69,14 @@ module TLRuby
       @spec: Models::Model?
       @open: String
       @on_retry: on_retry?
+      @prompt_cache_key: String?
       @usage: LLM::Usage
       @route: Symbol?
 
       def initialize: (Plan plan, provider: Agent::Loop::_Client, model: String, signal: Agent::Cancel,
                        instructions: String?, prefix: Prefix?, thinking: String?, queued: Array[String],
                        retries: LLM::Retry, max_tokens: Integer, spec: Models::Model?, open: String,
-                       on_retry: on_retry?) -> void
+                       on_retry: on_retry?, ?prompt_cache_key: String?) -> void
       def call: () -> Result
 
       private
