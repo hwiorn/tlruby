@@ -61,6 +61,7 @@ module TLRuby
       def runs?: (String name) -> bool
       def replaced?: (String name) -> bool
       def names: () -> Array[String]
+      def hint: (String name) -> String?
       def dispatch: (String line, ?running: bool) -> bool
       def parse: (String line) -> [Command, String]?
       def suggest: (String typed) -> Array[Command]

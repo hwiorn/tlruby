@@ -2365,7 +2365,13 @@ module TLRuby
             if sel
               Cells.line(highlight_cells(text, sel[0], sel[1]))
             else
-              Cells.line(highlight_prompt_runs(text))
+              first = idx.zero? && at_top
+              runs = highlight_prompt_runs(text, first_line: first)
+              if first && rows.size == 1 && (ghost = command_ghost_hint(text))
+                avail = Cells.at_least(width - Cells.of(text), 0)
+                runs << [Cells.fit(ghost, avail), :dim] if avail.positive?
+              end
+              Cells.line(runs)
             end
           end
         end
@@ -2374,9 +2380,18 @@ module TLRuby
 
       PROMPT_TOKEN = %r{(?<=\A|[\s(])(/[A-Za-z0-9_.:-]+|@[A-Za-z0-9_./:-]+|\$[A-Za-z_][A-Za-z0-9_]*|#[A-Za-z0-9_-]+)}
 
-      # Highlights /skill or /command, @file mentions, $ENV vars, and #tags
-      # inside the prompt input box so references stand out from plain prose.
-      def highlight_prompt_runs(text)
+      # Returns a dimmed inline argument hint right after a slash command
+      # before any argument has been typed (e.g. "/goal " -> "<objective> | ...").
+      def command_ghost_hint(text)
+        match = text.match(%r{\A(\s*/([A-Za-z0-9_.:-]+))(\s*)\z}) or return nil
+        hint = @commands.hint(match[2].to_s) or return nil
+
+        match[3].to_s.empty? ? " #{hint}" : hint
+      end
+
+      # Highlights a leading /skill or /command at prompt start, plus @file
+      # mentions, $ENV vars, and #tags anywhere in the input box.
+      def highlight_prompt_runs(text, first_line: true)
         return [[text, :text]] if text.empty?
 
         runs = [] #: Array[Cells::run]
@@ -2386,11 +2401,14 @@ module TLRuby
           from = found.begin(0) or next
           finish = found.end(0) or next
           token = found[0].to_s
-          runs << [text[pos, from - pos].to_s, :text] if from > pos
-          role = if token.start_with?("/") then :ruby_strong
+          role = if token.start_with?("/")
+                   first_line && text[0, from].to_s.strip.empty? ? :ruby_strong : :text
                  elsif token.start_with?("@") then :accent_strong
                  else :inline
                  end
+          next if role == :text
+
+          runs << [text[pos, from - pos].to_s, :text] if from > pos
           runs << [token, role]
           pos = finish
         end

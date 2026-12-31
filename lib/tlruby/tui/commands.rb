@@ -155,6 +155,12 @@ module TLRuby
 
       def names = @commands.keys
 
+      # The argument hint of command +name+, or nil when unknown or empty.
+      def hint(name)
+        text = lookup(name)&.argument_hint.to_s.strip
+        text.empty? ? nil : text
+      end
+
       # Runs the command that +line+ is, and returns false when it is none, so
       # that it is sent as text. A command that fails or may not run now says so.
       def dispatch(line, running: false)

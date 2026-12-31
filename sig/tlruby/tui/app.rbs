@@ -163,7 +163,8 @@ module TLRuby
       def shell_box_style: () -> Ratatui::Style?
       PROMPT_TOKEN: Regexp
 
-      def highlight_prompt_runs: (String text) -> Array[Cells::run]
+      def command_ghost_hint: (String text) -> String?
+      def highlight_prompt_runs: (String text, ?first_line: bool) -> Array[Cells::run]
       def highlight_cells: (String text, Integer from_cell, Integer upto_cell) -> Array[Cells::run]
       def unpicked?: () -> bool
       def draw: (_Terminal terminal) -> void
