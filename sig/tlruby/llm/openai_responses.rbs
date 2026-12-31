@@ -4,7 +4,6 @@ module TLRuby
       API: String
       ENCRYPTED: Array[String]
       PHASES: Array[String]
-      ACP_BANNER_LINE: Regexp
       EMPTY_PLACEHOLDER: Regexp
 
       def api: () -> String
@@ -24,7 +23,6 @@ module TLRuby
       def assistant: (AssistantMessage turn, String model, Integer number, Hash[String, bool] seen_ids, Hash[String, bool] seen_call_ids, Hash[String, Array[String]] pending_remaps) -> Array[json]
       def reasoning_item: (Thinking block) -> json
       def said: (Text block, String fallback, ?Hash[String, bool]? seen_ids) -> Hash[Symbol, json]?
-      def strip_acp_banners: (String text) -> String
       def signed: (String signature, String fallback) -> [String, String?]
       def extract_call_id: (String id) -> String
       def function_call: (ToolCall call, bool other, ?Integer number, ?Integer seq, ?Hash[String, bool]? seen_ids, ?Hash[String, bool]? seen_call_ids, ?Hash[String, Array[String]]? pending_remaps) -> Hash[Symbol, json]

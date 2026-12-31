@@ -111,7 +111,7 @@ module TLRuby
           next if in_fence
           next if line.length < 2 || line.length > LINE_LOOP_MAX_LINE_LENGTH
           next if line.length < 4 && !line.match?(/\p{Hangul}/)
-          next if table_line?(line) || line.start_with?("📦 [ACP]", "📊 [ACP]", "💡 [ACP]")
+          next if table_line?(line)
           next if line.match?(STRUCTURAL_LINE)
 
           counts[line] = counts.fetch(line, 0) + 1

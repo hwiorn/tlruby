@@ -136,14 +136,11 @@ module TLRuby
         JSON.parse(signature) unless signature.empty?
       end
 
-      ACP_BANNER_LINE = /\A(?:📦|📊|🫧|📐|⏸)\s*\[ACP\][^\n]*\z/
       EMPTY_PLACEHOLDER = /\A(?:\(empty\)|\[empty\]|<empty>|\(no output\)|\(no content\)|\(none\))\z/i
 
       def said(block, fallback, seen_ids = nil)
         id, phase = signed(block.signature.to_s, fallback)
-        return nil if id == "msg_omnia_acp"
-
-        cleaned = strip_acp_banners(clean(block.text))
+        cleaned = clean(block.text)
         return nil if cleaned.strip.empty? || cleaned.strip.match?(EMPTY_PLACEHOLDER)
 
         id = "msg_#{short_hash(id)}" if id.length > 64
@@ -155,12 +152,6 @@ module TLRuby
         none = [] #: Array[json]
         { type: "message", role: "assistant", status: "completed", id: id, phase: phase,
           content: [{ type: "output_text", text: cleaned, annotations: none }] }.compact
-      end
-
-      def strip_acp_banners(text)
-        return text unless text.include?("[ACP]")
-
-        text.each_line.reject { |line| line.strip.match?(ACP_BANNER_LINE) }.join.sub(/\A\n+/, "")
       end
 
       # The id and phase in a textSignature: Pi's JSON, or a bare id.

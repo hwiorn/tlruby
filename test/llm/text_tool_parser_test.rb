@@ -453,7 +453,7 @@ class TextToolParserTest < Minitest::Test
     assert_match(/\Acall_[0-9a-f]{16}\|fc_1\z/, call.id)
 
     # 2. Existing saved sessions with multiple broken "|fc_1" & duplicate "msg_0" serialize with
-    #    globally unique matching call_ids and non-colliding item ids, and omit msg_omnia_acp.
+    #    globally unique matching call_ids and non-colliding item ids without stripping user/model text.
     client = TLRuby::LLM::OpenAIResponses.new(http: nil, provider: "openai", api_key: "k")
     broken_call1 = TLRuby::LLM::ToolCall.new(id: "|fc_1", name: "bash", arguments: { "command" => "date" })
     broken_call2 = TLRuby::LLM::ToolCall.new(id: "|fc_1", name: "bash", arguments: { "command" => "pwd" })
@@ -476,11 +476,13 @@ class TextToolParserTest < Minitest::Test
     assert_equal fcs[0][:call_id], fcos[0][:call_id]
     assert_equal fcs[1][:call_id], fcos[1][:call_id]
     assert_nil fcs[1][:id], "duplicate fc_1 item id should be omitted on second call"
-    assert_nil serialized.find { |i| i[:type] == "message" }, "pure ACP gateway banner should not be sent back as assistant text"
+    kept_msg = serialized.find { |i| i[:type] == "message" }
+    refute_nil kept_msg, "tlruby core must not strip [ACP] lines from assistant text"
+    assert_includes kept_msg[:content][0][:text], "📦 [ACP] [launch] Gateway compacted"
 
-    # 3. Placeholder "(empty)" after ACP banner is treated as empty in Agent::Loop and omitted from history.
+    # 3. Pure placeholder "(empty)" is still treated as empty in Agent::Loop and omitted from history.
     require "tlruby/agent/loop"
-    empty_txt = TLRuby::LLM::Text.new("📦 [ACP] [launch] Gateway compacted\n\n(empty)")
+    empty_txt = TLRuby::LLM::Text.new("(empty)")
     empty_msg = TLRuby::LLM::AssistantMessage.new(content: [empty_txt], provider: "openai",
                                                   model: "deepseek-v4-1-flash-1017", api: "openai-responses", stop_reason: "stop")
     assert_empty client.send(:items, [empty_msg], "deepseek-v4-1-flash-1017")

@@ -35,7 +35,6 @@ module TLRuby
       @record: (^(Hash[String, LLM::json] verdict) -> void)?
       @notice: (^(String text) -> void)?
       @clock: ^() -> Float
-      ACP_STATUS_LINE: Regexp
       EMPTY_PLACEHOLDER: Regexp
       @retries: LLM::Retry
       @empty_after_tool_retries: Integer
