@@ -5,6 +5,7 @@ require "json"
 require "time"
 require "tmpdir"
 require_relative "../agent/goal"
+require_relative "picker"
 
 module TLRuby
   module TUI
@@ -62,11 +63,48 @@ module TLRuby
 
         path = checkpoint_path(host)
         existing = last_record(path)
-        if existing && existing["state"] == "running" && host.running?
+        if existing && existing["state"] == "running"
+          return confirm_replace(existing, path, objective, max_iter, verify_cmd, host)
+        end
+
+        launch_goal(path, objective, max_iter, verify_cmd, host)
+      end
+
+      def self.confirm_replace(existing, path, objective, max_iter, verify_cmd, host)
+        # @type var popup_host: untyped
+        popup_host = host
+        unless popup_host.respond_to?(:ask_popup)
           host.notice("Goal already running (#{existing["id"]}); use /goal stop first or send a follow-up.", :info)
           return
         end
 
+        text = "An active goal (#{existing["id"]}) is already running:\n#{existing["objective"]}\n\n" \
+               "Cancel the existing goal and start the new one?"
+        choices = [
+          Picker::Item.new(value: true, title: "Replace", description: "Pause existing goal and start the new one"),
+          Picker::Item.new(value: false, title: "Keep", description: "Keep the existing goal")
+        ]
+        popup_host.ask_popup("Replace active goal?", text, choices, safe: false) do |replace|
+          if replace == true
+            append_record(path, {
+                            "id" => existing["id"].to_s,
+                            "objective" => existing["objective"].to_s,
+                            "state" => "paused",
+                            "iteration" => existing["iteration"].to_i,
+                            "spent_tokens" => existing["spent_tokens"].to_i,
+                            "reason" => "replaced by new goal",
+                            "max_iterations" => existing["max_iterations"],
+                            "verify" => existing["verify"],
+                            "at" => Time.now.utc.iso8601
+                          })
+            launch_goal(path, objective, max_iter, verify_cmd, host)
+          else
+            host.notice("Kept existing goal (#{existing["id"]}).", :info)
+          end
+        end
+      end
+
+      def self.launch_goal(path, objective, max_iter, verify_cmd, host)
         goal_id = "goal-#{Time.now.utc.strftime("%Y%m%d%H%M%S")}"
         append_record(path, {
                         "id" => goal_id,
@@ -237,7 +275,7 @@ module TLRuby
 
       def self.append_record(path, record) = Agent::Goal.append_record(path, record)
 
-      private_class_method :start_goal, :show_status, :resume_goal, :stop_goal, :safe_id, :build_prompt,
+      private_class_method :start_goal, :confirm_replace, :launch_goal, :show_status, :resume_goal, :stop_goal, :safe_id, :build_prompt,
                            :last_record, :last_objective, :append_record
     end
   end

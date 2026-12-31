@@ -16,8 +16,12 @@ module TLRuby
       private
 
       def self.safe_id: (String raw) -> String
+      def self.confirm_replace: (Hash[String, untyped] existing, String path, Symbol mode, Integer value, String label, String prompt, Integer? max_count, _GoalHost host) -> void
+      def self.launch_loop: (String path, Symbol mode, Integer value, String label, String prompt, Integer? max_count, _GoalHost host) -> void
       def self.show_status: (_GoalHost host) -> void
       def self.stop_loop: (_GoalHost host) -> void
+      def self.resume_loop: (_GoalHost host) -> void
+      def self.read_state: (String path) -> Hash[String, untyped]?
       def self.write_state: (String path, Hash[String, untyped] data) -> void # JSON state record
     end
   end

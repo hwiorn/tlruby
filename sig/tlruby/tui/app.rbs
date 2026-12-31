@@ -104,6 +104,7 @@ module TLRuby
       @retrying: bool
       @summary_asked: Array[String?]?
       @summarizing: bool
+      @compaction_failed: bool
       @todo_folded: bool
       @todo_board: TLRuby::Todo::Board?
       @dirty: bool

@@ -49,9 +49,11 @@ class LoopCommandTest < Minitest::Test
       assert_includes host.prompts.first, "every 5m, 300s"
       assert_includes host.prompts.first, "seconds=300"
 
+      TLRuby::TUI::LoopCommand.run("stop", host)
       TLRuby::TUI::LoopCommand.run("5min check again", host)
       assert_includes host.prompts.last, "every 5m, 300s"
 
+      TLRuby::TUI::LoopCommand.run("stop", host)
       TLRuby::TUI::LoopCommand.run("5 check without unit", host)
       assert_includes host.prompts.last, "5 iterations max"
 
@@ -74,14 +76,61 @@ class LoopCommandTest < Minitest::Test
       TLRuby::TUI::LoopCommand.run("101x too many", host)
       assert_equal :error, host.notices.last[1]
 
+      TLRuby::TUI::LoopCommand.run("stop", host)
       TLRuby::TUI::LoopCommand.run("20m 20 check deployments", host)
       assert_includes host.prompts.last, "every 20m, 1200s, max 20 iterations"
       assert_includes host.prompts.last, "check deployments"
       assert_includes host.prompts.last, "seconds=1200"
 
+      TLRuby::TUI::LoopCommand.run("stop", host)
       TLRuby::TUI::LoopCommand.run("20min 10x verify metrics", host)
       assert_includes host.prompts.last, "every 20m, 1200s, max 10 iterations"
       assert_includes host.prompts.last, "verify metrics"
+    end
+  end
+
+  def test_loop_prompts_before_replacing_active_loop_and_supports_resume
+    Dir.mktmpdir do |dir|
+      sess = LoopFakeSession.new("sess-l2", File.join(dir, "sess-l2.jsonl"))
+      prompts = []
+      notices = []
+      asked = []
+      next_answer = false
+      host = Object.new
+      host.define_singleton_method(:session) { sess }
+      host.define_singleton_method(:prompts) { prompts }
+      host.define_singleton_method(:notices) { notices }
+      host.define_singleton_method(:send_prompt) { |text| prompts << text }
+      host.define_singleton_method(:notice) { |text, kind = :info| notices << [text, kind] }
+      host.define_singleton_method(:open_popup) { |*_args| }
+      host.define_singleton_method(:ask_popup) do |title, text, choices, safe:, &cb|
+        asked << [title, text, choices.map(&:title), safe]
+        cb.call(next_answer)
+      end
+
+      TLRuby::TUI::LoopCommand.run("5m first check", host)
+      assert_equal 1, prompts.size
+
+      # Keep existing loop
+      TLRuby::TUI::LoopCommand.run("10m second check", host)
+      assert_equal 1, prompts.size
+      assert_equal "Replace active loop?", asked.last[0]
+      assert_equal %w[Replace Keep], asked.last[2]
+      assert_equal false, asked.last[3]
+      assert_includes notices.last[0], "Kept existing loop"
+
+      # Replace existing loop
+      next_answer = true
+      TLRuby::TUI::LoopCommand.run("10m second check", host)
+      assert_equal 2, prompts.size
+      assert_includes prompts.last, "second check"
+
+      # Stop and resume
+      TLRuby::TUI::LoopCommand.run("stop", host)
+      TLRuby::TUI::LoopCommand.run("resume", host)
+      assert_equal 3, prompts.size
+      assert_includes prompts.last, "second check"
+      assert_includes notices.last[0], "Loop resumed"
     end
   end
 

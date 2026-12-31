@@ -36,6 +36,26 @@ class LaunchSessionHeaderTest < Minitest::Test
     end
   end
 
+  def test_all_provider_adapters_send_launch_model_header_to_loopback_proxy
+    prev = ENV["OMNIA_TLRUBY_MODEL"]
+    ENV["OMNIA_TLRUBY_MODEL"] = "openai/deepseek-v4.1-flash-1214"
+    req = TLRuby::LLM::Request.new(model: "deepseek-v4.1-flash-1214", messages: [])
+    http = Object.new
+    adapters = [
+      TLRuby::LLM::Anthropic.new(api_key: "k", http: http, base_url: "http://127.0.0.1:41125", provider: "anthropic"),
+      TLRuby::LLM::OpenAICompletions.new(api_key: "k", http: http, base_url: "http://127.0.0.1:41125/v1", provider: "greenpt"),
+      TLRuby::LLM::OpenAIResponses.new(api_key: "k", http: http, base_url: "http://localhost:41125/v1", provider: "openai")
+    ]
+    adapters.each do |adapter|
+      assert_equal "deepseek-v4.1-flash-1214", adapter.send(:headers, req)["x-omnia-launch-model"]
+    end
+
+    remote = TLRuby::LLM::OpenAICompletions.new(api_key: "k", http: http, base_url: "https://api.greenpt.ai/v1", provider: "greenpt")
+    refute remote.send(:headers, req).key?("x-omnia-launch-model")
+  ensure
+    prev ? ENV["OMNIA_TLRUBY_MODEL"] = prev : ENV.delete("OMNIA_TLRUBY_MODEL")
+  end
+
   def test_judge_request_includes_session_prompt_cache_key
     session = Struct.new(:id).new("sess-judge-1")
     judge = TLRuby::Agent::Judge.allocate

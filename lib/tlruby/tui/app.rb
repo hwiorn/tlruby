@@ -217,6 +217,7 @@ module TLRuby
         # What /compact asked for, and whether a summary is being made.
         @summary_asked = nil #: Array[String?]?
         @summarizing = false
+        @compaction_failed = false
         # The "/" names of skills and templates, see skills_screen.rb.
         @offered = [] #: Array[^() -> void]
         @shadowed = [] #: Array[CommandNames::Clash]
@@ -1593,17 +1594,20 @@ module TLRuby
       # seemed to end.
       def converse(contents, cancel, not_before)
         @halted = false
+        @compaction_failed = false
         @waiting.line_up(contents)
         return give_back(@waiting.take_all(@agent)) unless mended?
 
         agent = @agent or return
         session = @session or return
         loop do
+          ran_summary = !!@summary_asked
           cancel = send_in_turn(agent, session, cancel, not_before)
           tell_settled(cancel)
           if @halted || cancel.aborted?
             give_back(@waiting.take_all(agent))
-          elsif !@waiting.pending? && !@summary_asked && (goal_prompt = GoalCommand.next_continuation(self))
+          elsif !@waiting.pending? && !@summary_asked && !ran_summary && !@compaction_failed &&
+                @outcome&.first != :failed && (goal_prompt = GoalCommand.next_continuation(self))
             @waiting.line_up([[LLM::Text.new(goal_prompt)]])
           end
           break unless @waiting.pending? || @summary_asked

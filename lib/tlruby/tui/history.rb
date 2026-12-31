@@ -11,6 +11,10 @@ module TLRuby
     # What the user sent before, newest first and no entry twice.
     class History
       LIMIT = 100
+      GOAL_START_RE = /\AExecute this goal autonomously until verified \(max (\d+) iterations\): ([^\n]+)/
+      GOAL_SKIP_RE = /\A(?:Continue goal|Resume goal) \(/
+      LOOP_INTERVAL_RE = /\ARecurring loop \(every ([^,]+), \d+s(?:, max (\d+) iterations)?\): ([^\n]+)/
+      LOOP_BOUNDED_RE = /\ABounded loop \((\d+) iterations max\): ([^\n]+)/
 
       # Without the space around it, as JavaScript trims it.
       def self.trim(text) = text.sub(/\A[[:space:]]+/, "").sub(/(?<![[:space:]])[[:space:]]+\z/, "")
@@ -22,8 +26,8 @@ module TLRuby
       end
 
       def add(text)
-        entry = History.trim(text)
-        return if entry.empty?
+        entry = normalize(text)
+        return if entry.nil? || entry.empty?
 
         @entries.delete(entry)
         @entries.unshift(entry)
@@ -51,11 +55,35 @@ module TLRuby
         end
         branch.each do |entry|
           text = said(entry["message"]) if entry["type"] == "message"
-          add(SkillCall.read(text)&.typed(@taken) || text) if text
+          add(text) if text
         end
       end
 
       private
+
+      def normalize(text)
+        entry = History.trim(text.to_s)
+        return nil if entry.empty?
+        return nil if GOAL_SKIP_RE.match?(entry)
+
+        if (call = SkillCall.read(entry))
+          return call.typed(@taken)
+        end
+        if (m = GOAL_START_RE.match(entry))
+          return "/goal #{m[1]} #{m[2].to_s.strip}"
+        end
+        if (m = LOOP_INTERVAL_RE.match(entry))
+          label = m[1].to_s.strip
+          count = m[2]
+          prompt = m[3].to_s.strip
+          return count ? "/loop #{label} #{count} #{prompt}" : "/loop #{label} #{prompt}"
+        end
+        if (m = LOOP_BOUNDED_RE.match(entry))
+          return "/loop #{m[1]} #{m[2].to_s.strip}"
+        end
+
+        entry
+      end
 
       def said(message)
         return unless message.is_a?(Hash) && message["role"] == "user"

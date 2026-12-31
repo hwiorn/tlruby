@@ -160,4 +160,46 @@ class GoalCommandTest < Minitest::Test
     app.send(:sort_out, "/goal 20 Fix rendering")
     assert_includes history.entries, "/goal 20 Fix rendering"
   end
+
+  def test_goal_prompts_before_replacing_active_goal
+    Dir.mktmpdir do |dir|
+      sess = GoalFakeSession.new("sess-g2", File.join(dir, "sess-g2.jsonl"))
+      prompts = []
+      notices = []
+      asked = []
+      next_answer = false
+      host = Object.new
+      host.define_singleton_method(:session) { sess }
+      host.define_singleton_method(:running?) { true }
+      host.define_singleton_method(:send_prompt) { |text| prompts << text }
+      host.define_singleton_method(:notice) { |text, kind = :info| notices << [text, kind] }
+      host.define_singleton_method(:open_popup) { |*_args| }
+      host.define_singleton_method(:ask_popup) do |title, text, choices, safe:, &cb|
+        asked << [title, text, choices.map(&:title), safe]
+        cb.call(next_answer)
+      end
+
+      TLRuby::TUI::GoalCommand.run("First goal", host)
+      assert_equal 1, prompts.size
+
+      # Keep existing goal
+      TLRuby::TUI::GoalCommand.run("Second goal", host)
+      assert_equal 1, prompts.size
+      assert_equal "Replace active goal?", asked.last[0]
+      assert_equal %w[Replace Keep], asked.last[2]
+      assert_equal false, asked.last[3]
+      assert_includes notices.last[0], "Kept existing goal"
+
+      # Replace existing goal
+      next_answer = true
+      TLRuby::TUI::GoalCommand.run("Second goal", host)
+      assert_equal 2, prompts.size
+      assert_includes prompts.last, "Second goal"
+      records = File.readlines(TLRuby::TUI::GoalCommand.checkpoint_path(host), chomp: true).map { |l| JSON.parse(l) }
+      assert_equal "paused", records[-2]["state"]
+      assert_equal "replaced by new goal", records[-2]["reason"]
+      assert_equal "running", records[-1]["state"]
+      assert_equal "Second goal", records[-1]["objective"]
+    end
+  end
 end

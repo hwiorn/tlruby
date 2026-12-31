@@ -62,6 +62,7 @@ module TLRuby
         event = event #: Agent::CompactionEvent
         @summarizing = event.type == "compaction_start"
         summary = event.summary or return
+        @compaction_failed = event.failed? if event.type == "compaction_end"
         @status.add(summary.usage)
         line = event.line
         notice(line, event.failed? ? :error : :note) if line

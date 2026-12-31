@@ -101,6 +101,10 @@ module TLRuby
         if cache_key && !cache_key.empty? && !cache_key.match?(/[\r\n]/) && %w[127.0.0.1 localhost ::1].include?(host)
           base["x-omnia-launch-session"] = cache_key
         end
+        launch_model = ENV["OMNIA_TLRUBY_MODEL"].to_s.strip.sub(%r{\A(?:openai|anthropic)/}, "")
+        if !launch_model.empty? && !launch_model.match?(/[\r\n]/) && %w[127.0.0.1 localhost ::1].include?(host)
+          base["x-omnia-launch-model"] = launch_model
+        end
         base
       end
 

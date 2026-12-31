@@ -3,6 +3,10 @@ module TLRuby
     # Earlier input, newest first.
     class History
       LIMIT: Integer
+      GOAL_START_RE: Regexp
+      GOAL_SKIP_RE: Regexp
+      LOOP_INTERVAL_RE: Regexp
+      LOOP_BOUNDED_RE: Regexp
 
       @entries: Array[String]
       @taken: ^(String) -> boolish
@@ -19,6 +23,8 @@ module TLRuby
       def load: (Array[Session::record] branch) -> void
 
       private
+
+      def normalize: (String text) -> String?
 
       # untyped: a parsed message of a session file, checked here before it is used.
       def said: (untyped message) -> String?

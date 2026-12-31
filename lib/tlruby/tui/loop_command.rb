@@ -5,14 +5,15 @@ require "json"
 require "time"
 require "tmpdir"
 
+require_relative "picker"
 require_relative "timer_command"
 
 module TLRuby
   module TUI
-    # /loop <interval> <prompt> | <N>x <prompt> | status | stop:
+    # /loop <interval> <prompt> | <N>x <prompt> | status | resume | stop:
     # schedules recurring interval loops or bounded N-iteration loops.
     module LoopCommand
-      DESCRIPTION = "Run a recurring or bounded loop (<N|Nx> <prompt> or <interval> <prompt>)"
+      DESCRIPTION = "Run, inspect, resume, or stop a recurring or bounded loop"
       MIN_SECONDS = 5
       MAX_SECONDS = 86_400
       MAX_COUNT = 100
@@ -21,14 +22,48 @@ module TLRuby
         trimmed = argument.to_s.strip
         return show_status(host) if trimmed.empty? || trimmed == "status"
         return stop_loop(host) if trimmed == "stop"
+        return resume_loop(host) if trimmed == "resume"
 
         parsed = parse(trimmed)
         unless parsed
-          host.notice("Usage: /loop <1..#{MAX_COUNT}>[x] <prompt> | /loop <5s|5min|1h> [N] <prompt> | status | stop", :error)
+          host.notice("Usage: /loop <1..#{MAX_COUNT}>[x] <prompt> | /loop <5s|5min|1h> [N] <prompt> | status | resume | stop", :error)
           return
         end
 
         mode, value, label, prompt, max_count = parsed
+        path = state_path(host)
+        existing = read_state(path)
+        if existing && existing["state"] == "running"
+          return confirm_replace(existing, path, mode, value, label, prompt, max_count, host)
+        end
+
+        launch_loop(path, mode, value, label, prompt, max_count, host)
+      end
+
+      def self.confirm_replace(existing, path, mode, value, label, prompt, max_count, host)
+        # @type var popup_host: untyped
+        popup_host = host
+        unless popup_host.respond_to?(:ask_popup)
+          host.notice("Loop already running (#{existing["label"]}); use /loop stop first.", :info)
+          return
+        end
+
+        text = "An active loop (#{existing["label"]}) is already running:\n#{existing["prompt"]}\n\n" \
+               "Stop the existing loop and start the new one?"
+        choices = [
+          Picker::Item.new(value: true, title: "Replace", description: "Stop existing loop and start the new one"),
+          Picker::Item.new(value: false, title: "Keep", description: "Keep the existing loop")
+        ]
+        popup_host.ask_popup("Replace active loop?", text, choices, safe: false) do |replace|
+          if replace == true
+            launch_loop(path, mode, value, label, prompt, max_count, host)
+          else
+            host.notice("Kept existing loop (#{existing["label"]}).", :info)
+          end
+        end
+      end
+
+      def self.launch_loop(path, mode, value, label, prompt, max_count, host)
         record = {
           "mode" => mode.to_s,
           "value" => value,
@@ -38,7 +73,7 @@ module TLRuby
           "state" => "running",
           "started_at" => Time.now.utc.iso8601
         }
-        write_state(state_path(host), record)
+        write_state(path, record)
 
         if mode == :interval
           limit_note = max_count ? ", max #{max_count} iterations" : ""
@@ -121,18 +156,51 @@ module TLRuby
 
       def self.stop_loop(host)
         path = state_path(host)
-        unless File.exist?(path)
+        data = read_state(path)
+        unless data
           host.notice("No active loop to stop.")
           return
         end
 
-        data = JSON.parse(File.read(path))
         data["state"] = "stopped"
         data["stopped_at"] = Time.now.utc.iso8601
         write_state(path, data)
         host.notice("Loop stopped.")
       rescue JSON::ParserError, SystemCallError => error
         host.notice("Loop state error: #{error.message}", :error)
+      end
+
+      def self.resume_loop(host)
+        path = state_path(host)
+        data = read_state(path)
+        unless data
+          host.notice("No loop state to resume.", :error)
+          return
+        end
+
+        if data["state"] == "running"
+          host.notice("Loop is already running (#{data["label"]}).", :info)
+          return
+        end
+
+        mode = data["mode"].to_s == "interval" ? :interval : :bounded
+        value = data["value"].to_i
+        label = data["label"].to_s
+        prompt = data["prompt"].to_s
+        max_count = data["max_iterations"].is_a?(Integer) ? data["max_iterations"] : nil
+        launch_loop(path, mode, value, label, prompt, max_count, host)
+        host.notice("Loop resumed (#{label}): #{prompt}")
+      rescue JSON::ParserError, SystemCallError => error
+        host.notice("Loop state error: #{error.message}", :error)
+      end
+
+      def self.read_state(path)
+        return nil unless File.exist?(path)
+
+        data = JSON.parse(File.read(path))
+        data.is_a?(Hash) ? data : nil
+      rescue JSON::ParserError, SystemCallError
+        nil
       end
 
       def self.write_state(path, data)
@@ -161,7 +229,7 @@ module TLRuby
         nil
       end
 
-      private_class_method :safe_id, :show_status, :stop_loop, :write_state
+      private_class_method :safe_id, :confirm_replace, :launch_loop, :show_status, :stop_loop, :resume_loop, :read_state, :write_state
     end
   end
 end
