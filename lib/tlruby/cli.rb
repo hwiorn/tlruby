@@ -564,32 +564,71 @@ module TLRuby
         require "async"
         require_relative "agent/doom_loop"
         llm = kernel.service("llm") #: Modes::Print::_Provided
+        pipe = kernel.service("tools") #: Tools::Pipeline
+        allowed_names = if ticket.read_only
+                          %w[read grep find ls]
+                        else
+                          %w[read grep find ls write edit bash]
+                        end
+        child_tools = pipe.tools.select { |t| allowed_names.include?(t.name) }
         model_id = ticket.effective_model.split("/", 2).last || ticket.effective_model
         doom = Agent::DoomLoop.new
         cancel = Agent::Cancel.new
-        request = LLM::Request.new(
-          model: model_id,
-          messages: [LLM::UserMessage.new(content: ticket.assignment)],
-          system_prompt: "Complete the assigned subtask concisely.",
-          tools: [],
-          signal: cancel
-        )
-        reply = Sync do
-          llm.stream(request) do |event|
-            case event.type
-            when "thinking_delta" then doom.feed_thinking(event.delta)
-            when "text_delta" then doom.feed_text(event.delta)
-            when "toolcall_start", "toolcall_delta" then doom.feed_tool_call
+        messages = [LLM::UserMessage.new(content: ticket.assignment)] #: Array[LLM::message]
+        system_prompt = if ticket.read_only
+                          "Complete the assigned read-only subtask concisely using the available read/search tools. Do not attempt to modify files."
+                        else
+                          "Complete the assigned subtask concisely using the available tools."
+                        end
+        tokens = 0
+        text = ""
+        reply = nil #: LLM::AssistantMessage?
+        12.times do
+          request = LLM::Request.new(
+            model: model_id,
+            messages: messages,
+            system_prompt: system_prompt,
+            tools: child_tools,
+            signal: cancel
+          )
+          current_reply = Sync do
+            llm.stream(request) do |event|
+              case event.type
+              when "thinking_delta" then doom.feed_thinking(event.delta)
+              when "text_delta" then doom.feed_text(event.delta)
+              when "toolcall_start", "toolcall_delta" then doom.feed_tool_call
+              end
+              cancel.abort! if doom.tripped?
             end
-            cancel.abort! if doom.tripped?
+          end
+          reply = current_reply
+          tokens += current_reply.usage.input + current_reply.usage.output + current_reply.usage.cache_read + current_reply.usage.cache_write
+          text = current_reply.content.filter_map { |b| b.text if b.is_a?(LLM::Text) }.join
+          break if doom.tripped? || current_reply.stop_reason == "error" || current_reply.stop_reason == "aborted"
+
+          calls = current_reply.content.filter_map { |b| b if b.is_a?(LLM::ToolCall) }
+          break if calls.empty?
+
+          messages << current_reply
+          calls.each do |call|
+            if !allowed_names.include?(call.name)
+              res = Tools::Result.text("Tool #{call.name} is not allowed in this subagent.", is_error: true)
+            else
+              prepared = pipe.prepare(call, signal: cancel)
+              res = prepared.is_a?(Tools::Result) ? prepared : pipe.execute(prepared, signal: cancel)
+            end
+            messages << LLM::ToolResultMessage.new(
+              tool_call_id: call.id,
+              tool_name: call.name,
+              content: res.content,
+              is_error: res.is_error
+            )
           end
         end
-        text = reply.content.filter_map { |b| b.text if b.is_a?(LLM::Text) }.join
-        tokens = reply.usage.input + reply.usage.output + reply.usage.cache_read + reply.usage.cache_write
         if (verdict = doom.verdict)
           Agent::Children::Outcome.new(state: :failed, text: text,
                                        reason: "Doom-loop detected: #{verdict.reason}", tokens: tokens)
-        elsif reply.stop_reason == "error" || reply.stop_reason == "aborted"
+        elsif reply && (reply.stop_reason == "error" || reply.stop_reason == "aborted")
           Agent::Children::Outcome.new(state: :failed, text: text, reason: reply.error_message || reply.stop_reason,
                                        tokens: tokens)
         else
