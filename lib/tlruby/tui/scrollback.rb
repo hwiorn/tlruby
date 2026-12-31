@@ -250,6 +250,7 @@ module TLRuby
         empty
         @anchor = nil #: Anchor?
         @unseen = false
+        @unseen_blocks = {} #: Hash[Integer, bool]
       end
 
       # Adds a block of lines at the end and returns its number. An +open+ block
@@ -287,6 +288,7 @@ module TLRuby
         rest = (1...(sealed_blocks + @pending.size)).map { |id| kept(id) }
         @anchor = nil
         @unseen = false
+        @unseen_blocks.clear
         store_anew([*blocks.map { |lines| [lines, false] }, *rest])
       end
 
@@ -395,6 +397,9 @@ module TLRuby
       # Whether something arrived below while the user looked further up.
       def unseen? = @unseen
 
+      # How many distinct new blocks arrived below while scrolled up.
+      def unseen_count = @unseen_blocks.size
+
       def page_up(count = page)
         ready(count + @height)
         first = shown.first or return
@@ -419,6 +424,7 @@ module TLRuby
       def bottom
         @anchor = nil
         @unseen = false
+        @unseen_blocks.clear
       end
 
       # Brings character +at+ of line +line+ into view, a third down the screen
@@ -469,7 +475,10 @@ module TLRuby
       def arrived(id)
         @revision += 1
         anchor = @anchor
-        @unseen = true if anchor && id >= anchor.block
+        if anchor && id >= anchor.block
+          @unseen = true
+          @unseen_blocks[id] = true
+        end
       end
 
       def seal

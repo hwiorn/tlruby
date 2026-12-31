@@ -136,6 +136,7 @@ module TLRuby
       @pending: Array[Block]
       @anchor: Anchor?
       @unseen: bool
+      @unseen_blocks: Hash[Integer, bool]
 
       def initialize: (_Layout layout) -> void
       def keep_rows: () -> self
@@ -158,6 +159,7 @@ module TLRuby
       def top_line: () -> Integer
       def following?: () -> bool
       def unseen?: () -> bool
+      def unseen_count: () -> Integer
       def below?: () -> bool
       def page_up: (?Integer count) -> void
       def page_down: (?Integer count) -> void

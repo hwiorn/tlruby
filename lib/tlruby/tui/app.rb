@@ -785,6 +785,10 @@ module TLRuby
           id = @busy.keys.reverse_each.find { |key| @busy[key] == "bash" }
           return if id && @live&.tasks&.promote(id)
         end
+        if name == :enter && modifiers.include?(:ctrl) && @waiting.queued?
+          send_queued_now
+          return
+        end
         # A jump waits for a character, whatever that key does otherwise.
         return @editor.type(typed) if typed && @editor.jumping?
 
@@ -1544,6 +1548,18 @@ module TLRuby
         sort_out(text, waits: true)
       end
 
+      # Sends queued message(s) right away: interrupts the active turn so the
+      # Option B loop immediately advances to the queue, or starts a turn when idle.
+      def send_queued_now
+        return unless @waiting.queued?
+
+        if @running
+          stop_one
+        else
+          start([])
+        end
+      end
+
       # Takes back what waits to be sent into the input box for editing.
       def dequeue
         taken = @waiting.take_queued(@agent)
@@ -2063,7 +2079,7 @@ module TLRuby
           body_role = steering ? :muted : :dim
           body = @editor.shown(text).tr("\n", " ")
           runs = [[" #{body}", body_role]] #: Array[Cells::run]
-          runs << [" · esc to edit", :dim] if idx == waiting_rows.size - 1
+          runs << [" · esc to edit · ctrl+enter to send now", :dim] if idx == waiting_rows.size - 1
           Cells.line(Cells.fit_runs(runs, width))
         end
         room = Cells.at_least(bottom - queued.size, 0)

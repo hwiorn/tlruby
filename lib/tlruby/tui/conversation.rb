@@ -324,7 +324,8 @@ module TLRuby
       # What the mark may say, the fullest first. Without the mouse it is a hint,
       # and keeps the key longest.
       def bottom_texts(keys)
-        words = @view.unseen? ? "New" : "Latest"
+        count = @view.unseen_count
+        words = count.positive? ? "#{count} New" : (@view.unseen? ? "New" : "Latest")
         key = keys.name_of("tui.altScreen.bottom")
         return [" ↓ #{words} ", " ↓ "] unless key
 
