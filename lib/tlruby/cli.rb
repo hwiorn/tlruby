@@ -566,7 +566,7 @@ module TLRuby
         llm = kernel.service("llm") #: Modes::Print::_Provided
         pipe = kernel.service("tools") #: Tools::Pipeline
         allowed_names = if ticket.read_only
-                          %w[read grep find ls]
+                          %w[read grep find ls bash]
                         else
                           %w[read grep find ls write edit bash]
                         end
@@ -576,7 +576,7 @@ module TLRuby
         cancel = Agent::Cancel.new
         messages = [LLM::UserMessage.new(content: ticket.assignment)] #: Array[LLM::message]
         system_prompt = if ticket.read_only
-                          "Complete the assigned read-only subtask concisely using the available read/search tools. Do not attempt to modify files."
+                          "Complete the assigned read-only subtask concisely using the available tools (including bash for read-only commands such as git diff/log/status or inspection). Do not modify files."
                         else
                           "Complete the assigned subtask concisely using the available tools."
                         end
