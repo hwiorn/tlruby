@@ -486,6 +486,9 @@ module TLRuby
         @table_rows = 0
       end
 
+      CODE_LINE_CACHE = {} #: Hash[[String?, String], [Array[Cells::run], Integer]]
+      PLAIN_LINE_CACHE = {} #: Hash[String, [Array[Cells::run], Integer]]
+
       # The runs of +source+, each a text and the name of its style, and how far
       # in what is wrapped goes. +continued+ says that +source+ goes on where the
       # line before was cut.
@@ -497,22 +500,35 @@ module TLRuby
         elsif @diff
           return [[["  #{source}", diff_role(source, continued)]], 2]
         elsif @fence
-          return [[["│ ", :dim], *code_runs(source)], 2]
+          key = [@fence_lang, source] #: [String?, String]
+          cached = CODE_LINE_CACHE[key]
+          return cached if cached
+
+          built = [[["│ ", :dim], *code_runs(source)], 2] #: [Array[Cells::run], Integer]
+          CODE_LINE_CACHE.clear if CODE_LINE_CACHE.size > 512
+          return CODE_LINE_CACHE[key] = built
         end
 
-        if source.match?(TABLE_SEP)
-          return [table_separator_runs(source), 0]
-        elsif (row = source.match(TABLE_ROW))
-          return [table_row_runs(row[1].to_s), 0]
+        if source.include?("|")
+          if source.match?(TABLE_SEP)
+            return [table_separator_runs(source), 0]
+          elsif (row = source.match(TABLE_ROW))
+            return [table_row_runs(row[1].to_s), 0]
+          end
         end
 
         reset_table
-        if (heading = source.match(HEADING)) then heading_line(heading)
-        elsif source.match?(RULE) then [[["─" * 40, :dim]], 0]
-        elsif (quote = source.match(QUOTE)) then [[["│ ", :accent], *inline(quote[1].to_s, default: :dim)], 2]
-        elsif (item = source.match(ITEM)) then item_line(item)
-        else [inline(source), 0]
-        end
+        cached = PLAIN_LINE_CACHE[source]
+        return cached if cached
+
+        built = if (heading = source.match(HEADING)) then heading_line(heading)
+                elsif source.match?(RULE) then [[["─" * 40, :dim]], 0]
+                elsif (quote = source.match(QUOTE)) then [[["│ ", :accent], *inline(quote[1].to_s, default: :dim)], 2]
+                elsif (item = source.match(ITEM)) then item_line(item)
+                else [inline(source), 0]
+                end #: [Array[Cells::run], Integer]
+        PLAIN_LINE_CACHE.clear if PLAIN_LINE_CACHE.size > 512
+        PLAIN_LINE_CACHE[source] = built
       end
 
       private
