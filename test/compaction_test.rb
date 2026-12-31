@@ -414,6 +414,8 @@ class CompactionTest < Minitest::Test
   end
 
   def test_the_prefix_request_repeats_the_start_of_the_running_one
+    prev = ENV["TLRUBY_PROXY_SESSION_HEADER"]
+    ENV["TLRUBY_PROXY_SESSION_HEADER"] = "x-proxy-session"
     store = long_session
     with_provider(summary_reply("first"), summary_reply) do |provider, server|
       provider.stream(LLM::Request.new(model: MODEL, system_prompt: SYSTEM_PROMPT, tools: TOOLS,
@@ -427,16 +429,20 @@ class CompactionTest < Minitest::Test
       assert_equal without_marks(running["tools"]), without_marks(asked["tools"])
       assert_equal running["model"], asked["model"]
       assert_equal({ "user_id" => store.id }, asked["metadata"])
-      assert_equal store.id, server.requests.last.headers["x-omnia-launch-session"]
+      assert_equal store.id, server.requests.last.headers["x-proxy-session"]
       assert_equal flat(running), flat(asked).first(flat(running).size)
       added = flat(asked).drop(flat(running).size).map { |_, block| block["text"] }.join
       assert_includes added, "Do not call any tools"
       assert_includes added, "request 4", "it quotes where the kept messages begin"
       refute_includes added, "content of lib/file1.rb"
     end
+  ensure
+    prev.nil? ? ENV.delete("TLRUBY_PROXY_SESSION_HEADER") : ENV["TLRUBY_PROXY_SESSION_HEADER"] = prev
   end
 
   def test_compactor_forwards_session_id_as_prompt_cache_key_during_warm_compaction
+    prev = ENV["TLRUBY_PROXY_SESSION_HEADER"]
+    ENV["TLRUBY_PROXY_SESSION_HEADER"] = "x-proxy-session"
     store = long_session
     with_provider(summary_reply) do |provider, server|
       last_assistant = store.branch.reverse_each.find { |e| e.dig("message", "role") == "assistant" }
@@ -451,8 +457,10 @@ class CompactionTest < Minitest::Test
       assert_equal :compacted, result.status
       assert_equal :prefix, result.route
       assert_equal({ "user_id" => store.id }, server.requests.last.json["metadata"])
-      assert_equal store.id, server.requests.last.headers["x-omnia-launch-session"]
+      assert_equal store.id, server.requests.last.headers["x-proxy-session"]
     end
+  ensure
+    prev.nil? ? ENV.delete("TLRUBY_PROXY_SESSION_HEADER") : ENV["TLRUBY_PROXY_SESSION_HEADER"] = prev
   end
 
   def test_asks_separately_when_the_conversation_does_not_fit_the_window

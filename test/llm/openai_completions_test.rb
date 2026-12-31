@@ -512,18 +512,24 @@ class OpenAICompletionsTest < Minitest::Test
   end
 
   def test_prompt_cache_key_is_sent_to_openai_and_loopback_proxy
+    prev = ENV["TLRUBY_PROXY_SESSION_HEADER"]
+    ENV["TLRUBY_PROXY_SESSION_HEADER"] = "x-proxy-session"
     _, _, requests = stream(answer("ok"), prompt_cache_key: "sess-oai-1")
     req = requests.first
 
     assert_equal "sess-oai-1", req.json["prompt_cache_key"]
-    assert_equal "sess-oai-1", req.headers["x-omnia-launch-session"]
+    assert_equal "sess-oai-1", req.headers["x-proxy-session"]
 
     _, _, blank_requests = stream(answer("ok"), prompt_cache_key: "  ")
     refute blank_requests.first.json.key?("prompt_cache_key")
-    assert_nil blank_requests.first.headers["x-omnia-launch-session"]
+    assert_nil blank_requests.first.headers["x-proxy-session"]
+  ensure
+    prev.nil? ? ENV.delete("TLRUBY_PROXY_SESSION_HEADER") : ENV["TLRUBY_PROXY_SESSION_HEADER"] = prev
   end
 
   def test_prompt_cache_key_host_allowlist_supports_ipv6_mistral_and_crlf_guard
+    prev = ENV["TLRUBY_PROXY_SESSION_HEADER"]
+    ENV["TLRUBY_PROXY_SESSION_HEADER"] = "x-proxy-session"
     req = LLM::Request.new(model: "gpt-test", messages: [LLM::UserMessage.new(content: "hi")],
                            prompt_cache_key: "sess-v6")
     ipv6 = client_class.new(api_key: "k", http: nil, base_url: "http://[::1]:4000/v1")
@@ -533,11 +539,13 @@ class OpenAICompletionsTest < Minitest::Test
                                 prompt_cache_key: "sess\r\nx-bad: 1")
 
     assert_equal "sess-v6", ipv6.send(:payload, req)[:prompt_cache_key]
-    assert_equal "sess-v6", ipv6.send(:headers, req)["x-omnia-launch-session"]
+    assert_equal "sess-v6", ipv6.send(:headers, req)["x-proxy-session"]
     assert_equal "sess-v6", mistral.send(:payload, req)[:prompt_cache_key]
-    assert_nil mistral.send(:headers, req)["x-omnia-launch-session"]
+    assert_nil mistral.send(:headers, req)["x-proxy-session"]
     refute openrouter.send(:payload, req).key?(:prompt_cache_key)
-    assert_nil openrouter.send(:headers, req)["x-omnia-launch-session"]
-    assert_nil ipv6.send(:headers, crlf_req)["x-omnia-launch-session"]
+    assert_nil openrouter.send(:headers, req)["x-proxy-session"]
+    assert_nil ipv6.send(:headers, crlf_req)["x-proxy-session"]
+  ensure
+    prev.nil? ? ENV.delete("TLRUBY_PROXY_SESSION_HEADER") : ENV["TLRUBY_PROXY_SESSION_HEADER"] = prev
   end
 end

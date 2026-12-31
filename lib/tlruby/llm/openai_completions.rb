@@ -99,11 +99,26 @@ module TLRuby
         cache_key = request&.prompt_cache_key&.strip
         host = @uri.hostname.to_s.downcase
         if cache_key && !cache_key.empty? && !cache_key.match?(/[\r\n]/) && %w[127.0.0.1 localhost ::1].include?(host)
-          base["x-omnia-launch-session"] = cache_key
+          session_header = ENV["TLRUBY_PROXY_SESSION_HEADER"].to_s.strip.downcase
+          if !session_header.empty? && session_header.match?(/\A[a-z0-9-]+\z/)
+            base[session_header] = cache_key
+          end
         end
-        launch_model = ENV["OMNIA_TLRUBY_MODEL"].to_s.strip.sub(%r{\A(?:openai|anthropic)/}, "")
-        if !launch_model.empty? && !launch_model.match?(/[\r\n]/) && %w[127.0.0.1 localhost ::1].include?(host)
-          base["x-omnia-launch-model"] = launch_model
+        if %w[127.0.0.1 localhost ::1].include?(host) && !(raw_headers = ENV["TLRUBY_PROXY_HEADERS"].to_s.strip).empty?
+          extra = begin
+            JSON.parse(raw_headers)
+          rescue JSON::ParserError
+            nil
+          end
+          if extra.is_a?(Hash)
+            extra.each do |k, v|
+              name = k.to_s.strip.downcase
+              val = v.to_s.strip
+              next if name.empty? || val.empty? || !name.match?(/\A[a-z0-9-]+\z/) || val.match?(/[\r\n]/)
+
+              base[name] = val
+            end
+          end
         end
         base
       end

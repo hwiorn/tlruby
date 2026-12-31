@@ -515,7 +515,7 @@ module TLRuby
                        .gsub(/<[^>]+>/, " ")
                        .gsub(%r{https?://\S+}, " ")
         lines = stripped.each_line.map(&:strip).reject do |line|
-          line.empty? || line.start_with?("[ACP]", "📊", "📦", "🫧", "/", "!")
+          line.empty? || line.start_with?("/", "!")
         end
         lines.first.to_s.sub(/\A[#>*\-+\d.)\s]+/, "").gsub(/\s+/, " ").strip
       end

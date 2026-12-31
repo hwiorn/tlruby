@@ -162,22 +162,16 @@ module TLRuby
 
       read_error(errors, diagnostic)
       unless owner.status&.success?
-        # Some hooks (e.g. Claude/Omnia PreToolUse) emit structured JSON even on non-zero exit.
+        # Some hooks emit structured JSON even on non-zero exit.
         unless output.strip.empty?
           begin
             parsed = JSON.parse(output, allow_duplicate_key: false)
-            if parsed.is_a?(Hash)
-              # Omnia CLI environment errors (e.g. missing host session env var) should not hard-block normal tool calls.
-              return nil if parsed["schema_version"].to_s.start_with?("omnia.cli.error")
-
-              return verdict(output)
-            end
+            return verdict(output) if parsed.is_a?(Hash)
           rescue JSON::ParserError
             # Fall through to standard failure handling below.
           end
         end
         reason = clean(diagnostic).slice(0, 1024).to_s
-        return nil if @event == "PreToolUse" && reason.include?("OMNIA_JEV_SESSION_STATE")
 
         raise Invalid, reason.empty? ? "hook command failed" : "hook command failed: #{reason}"
       end

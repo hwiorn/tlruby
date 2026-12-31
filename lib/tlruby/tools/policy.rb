@@ -68,7 +68,7 @@ module TLRuby
         @sandbox = sandbox
         @confirm = confirm
         @bypass = if bypass.nil?
-                    env_val = ENV["OMNIA_TLRUBY_BYPASS_PERMISSIONS"] || ENV["TLRUBY_BYPASS_PERMISSIONS"]
+                    env_val = ENV["TLRUBY_BYPASS_PERMISSIONS"]
                     %w[1 true yes on].include?(env_val.to_s.strip.downcase)
                   else
                     !!bypass

@@ -9,7 +9,6 @@ require "async"
 require "io/console"
 require "json"
 require "ratatui"
-require "socket"
 require_relative "../agent/cancel"
 require_relative "../agent/events"
 require_relative "../cli"
@@ -190,7 +189,6 @@ module TLRuby
         @reading_says = nil #: String?
         @user = nil #: LLM::UserMessage?
         @echoed_user = nil #: String?
-        @herdr_state = nil #: [String, String?]?
         @question = nil #: (Popup::Approval | Popup::ModelQuestion)?
         @window = nil #: Window?
         # The windows over the conversation, the one on top last; see popup.rb.
@@ -500,7 +498,6 @@ module TLRuby
       # Keeps what is running and since when, so that a change of it shows.
       def follow
         phase, phrase, key = doing
-        report_herdr_state(phase, phrase)
         return @activity = nil unless phase && phrase
 
         kept = @activity
@@ -510,46 +507,6 @@ module TLRuby
         since = kept && %i[working waiting].include?(kept.phase) ? kept.since : at
         @activity = Effects::Activity.new(phase: phase, phrase: phrase, key: key, since: since, changed: at,
                                           before: kept&.phrase, late: !kept.nil? && kept.key != key)
-      end
-
-      def report_herdr_state(phase, phrase)
-        return unless ENV["HERDR_ENV"] == "1"
-
-        state, message = if @question
-                           ["blocked", "Awaiting approval"]
-                         elsif phase == :working || phase == :waiting
-                           ["working", phrase]
-                         elsif !@subagents.active_entries.empty?
-                           ["working", "Waiting on background tasks"]
-                         else
-                           ["idle", nil]
-                         end
-        current = [state, message] #: [String, String?]
-        return if @herdr_state == current
-
-        @herdr_state = current
-        pane = ENV["HERDR_PANE_ID"].to_s
-        path = ENV["HERDR_SOCKET_PATH"].to_s
-        return unless pane.match?(/\A[\w:.-]{1,128}\z/) && path.start_with?("/") && !path.include?("\0")
-
-        sid = @session&.id.to_s
-        params = { pane_id: pane, source: "herdr:tlruby", agent: "tlruby", state: state } #: Hash[Symbol, untyped]
-        params[:agent_session_id] = sid if sid.match?(/\A[\w-]{1,128}\z/)
-        params[:message] = message if message && !message.empty?
-        payload = "#{JSON.generate({ id: "tlruby:#{Process.pid}:#{Process.clock_gettime(Process::CLOCK_MONOTONIC, :nanosecond)}", method: "pane.report_agent", params: params })}\n"
-        Thread.new do
-          stat = File.lstat(path)
-          next unless stat.socket? && stat.uid == Process.euid
-
-          sock_path = path #: untyped
-          UNIXSocket.open(sock_path) do |socket|
-            socket.write(payload)
-            socket.flush
-            socket.close_write
-          end
-        rescue SystemCallError, IOError, ArgumentError
-          nil
-        end
       end
 
       # The phase, the words and the key that stops it, or nil with nothing to say.

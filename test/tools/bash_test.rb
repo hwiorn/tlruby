@@ -501,17 +501,16 @@ class BashTest < Minitest::Test
     Thread.current[:tlruby_session_id] = previous
   end
 
-  def test_unsandboxed_background_allowed_only_for_magos_or_skitari
-    saved = %w[OMNIA_MAGOS_ID OMNIA_SKITARI_ID OMNIA_SKITARI_ROLE].to_h { |k| [k, ENV[k]] }
-    saved.each_key { |k| ENV.delete(k) }
+  def test_unsandboxed_background_allowed_only_when_opt_in_env_is_set
+    saved = ENV["TLRUBY_UNSANDBOXED_BACKGROUND"]
+    ENV.delete("TLRUBY_UNSANDBOXED_BACKGROUND")
     refute bash.send(:unsandboxed_background_allowed?)
-    ENV["OMNIA_MAGOS_ID"] = "m1"
+    ENV["TLRUBY_UNSANDBOXED_BACKGROUND"] = "1"
     assert bash.send(:unsandboxed_background_allowed?)
-    ENV.delete("OMNIA_MAGOS_ID")
-    ENV["OMNIA_SKITARI_ID"] = "s1"
-    assert bash.send(:unsandboxed_background_allowed?)
+    ENV["TLRUBY_UNSANDBOXED_BACKGROUND"] = "0"
+    refute bash.send(:unsandboxed_background_allowed?)
   ensure
-    saved.each { |k, v| v.nil? ? ENV.delete(k) : ENV[k] = v }
+    saved.nil? ? ENV.delete("TLRUBY_UNSANDBOXED_BACKGROUND") : ENV["TLRUBY_UNSANDBOXED_BACKGROUND"] = saved
   end
 
   def test_describes_itself_as_pi_does

@@ -308,10 +308,7 @@ module TLRuby
       # a command's own `bundle exec` finds its own Gemfile; nil, for tlruby's
       # environment as it is, when Bundler is not loaded.
       def unsandboxed_background_allowed?
-        %w[OMNIA_MAGOS_ID OMNIA_SKITARI_ID OMNIA_SKITARI_ROLE].any? do |name|
-          value = ENV[name]
-          value && !value.strip.empty?
-        end
+        %w[1 true yes on].include?(ENV["TLRUBY_UNSANDBOXED_BACKGROUND"].to_s.strip.downcase)
       end
 
       def command_environment

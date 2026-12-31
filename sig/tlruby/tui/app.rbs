@@ -92,7 +92,6 @@ module TLRuby
       @reading_says: String?
       @user: LLM::UserMessage?
       @echoed_user: String?
-      @herdr_state: [String, String?]?
       @question: (Popup::Approval | Popup::ModelQuestion)?
       @home: String
       @window: Window?
@@ -185,7 +184,6 @@ module TLRuby
       def now: () -> Float
       def changed: (?typed: bool) -> void
       def follow: () -> void
-      def report_herdr_state: (Symbol? phase, String? phrase) -> void
       def effect_due: () -> Float?
       def banner_due: () -> Float?
       def doing: () -> [Symbol, String, String?]?

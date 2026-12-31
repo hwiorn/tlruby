@@ -534,26 +534,34 @@ class AnthropicTest < Minitest::Test
   end
 
   def test_prompt_cache_key_maps_to_anthropic_metadata_and_loopback_session_header
+    prev = ENV["TLRUBY_PROXY_SESSION_HEADER"]
+    ENV["TLRUBY_PROXY_SESSION_HEADER"] = "x-proxy-session"
     _, _, requests = stream(FakeLLM.reply(FakeLLM.text_events("ok")), prompt_cache_key: "sess-anthro-1")
     req = requests.first
 
     refute req.json.key?("prompt_cache_key"), "Anthropic rejects unknown top-level prompt_cache_key"
     assert_equal({ "user_id" => "sess-anthro-1" }, req.json["metadata"])
-    assert_equal "sess-anthro-1", req.headers["x-omnia-launch-session"]
+    assert_equal "sess-anthro-1", req.headers["x-proxy-session"]
 
     _, _, blank_requests = stream(FakeLLM.reply(FakeLLM.text_events("ok")), prompt_cache_key: "   ")
     refute blank_requests.first.json.key?("metadata")
-    assert_nil blank_requests.first.headers["x-omnia-launch-session"]
+    assert_nil blank_requests.first.headers["x-proxy-session"]
+  ensure
+    prev.nil? ? ENV.delete("TLRUBY_PROXY_SESSION_HEADER") : ENV["TLRUBY_PROXY_SESSION_HEADER"] = prev
   end
 
   def test_loopback_session_header_supports_ipv6_and_guards_host_and_crlf
+    prev = ENV["TLRUBY_PROXY_SESSION_HEADER"]
+    ENV["TLRUBY_PROXY_SESSION_HEADER"] = "x-proxy-session"
     req = TLRuby::LLM::Request.new(model: "claude-test", messages: [], prompt_cache_key: "sess-v6")
     ipv6 = TLRuby::LLM::Anthropic.new(api_key: "k", http: nil, base_url: "http://[::1]:4000")
     remote = TLRuby::LLM::Anthropic.new(api_key: "k", http: nil, base_url: "https://api.anthropic.com")
     crlf_req = TLRuby::LLM::Request.new(model: "claude-test", messages: [], prompt_cache_key: "sess\r\nx-bad: 1")
 
-    assert_equal "sess-v6", ipv6.send(:headers, req)["x-omnia-launch-session"]
-    assert_nil remote.send(:headers, req)["x-omnia-launch-session"]
-    assert_nil ipv6.send(:headers, crlf_req)["x-omnia-launch-session"]
+    assert_equal "sess-v6", ipv6.send(:headers, req)["x-proxy-session"]
+    assert_nil remote.send(:headers, req)["x-proxy-session"]
+    assert_nil ipv6.send(:headers, crlf_req)["x-proxy-session"]
+  ensure
+    prev.nil? ? ENV.delete("TLRUBY_PROXY_SESSION_HEADER") : ENV["TLRUBY_PROXY_SESSION_HEADER"] = prev
   end
 end

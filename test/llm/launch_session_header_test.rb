@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative "../test_helper"
+require "json"
 require "tlruby"
 require "tlruby/llm/anthropic"
 require "tlruby/llm/openai_completions"
@@ -9,9 +10,10 @@ require "tlruby/agent/judge"
 require "tlruby/compaction"
 
 class LaunchSessionHeaderTest < Minitest::Test
-  def test_all_provider_adapters_send_launch_session_header_to_loopback_proxy
+  def test_all_provider_adapters_send_configured_proxy_session_header_to_loopback_proxy
+    prev = ENV["TLRUBY_PROXY_SESSION_HEADER"]
+    ENV["TLRUBY_PROXY_SESSION_HEADER"] = "x-custom-session"
     req = TLRuby::LLM::Request.new(model: "deepseek-v4.1-flash-1214", messages: [], prompt_cache_key: "sess-all-1")
-
     http = Object.new
     adapters = [
       TLRuby::LLM::Anthropic.new(api_key: "k", http: http, base_url: "http://127.0.0.1:41125", provider: "anthropic"),
@@ -21,8 +23,8 @@ class LaunchSessionHeaderTest < Minitest::Test
     ]
     adapters.each do |adapter|
       headers = adapter.send(:headers, req)
-      assert_equal "sess-all-1", headers["x-omnia-launch-session"],
-                   "expected x-omnia-launch-session for #{adapter.class} (#{adapter.provider})"
+      assert_equal "sess-all-1", headers["x-custom-session"],
+                   "expected x-custom-session for #{adapter.class} (#{adapter.provider})"
     end
 
     remote = [
@@ -31,14 +33,16 @@ class LaunchSessionHeaderTest < Minitest::Test
       TLRuby::LLM::OpenAIResponses.new(api_key: "k", http: http, base_url: "https://api.openai.com/v1", provider: "openai")
     ]
     remote.each do |adapter|
-      refute adapter.send(:headers, req).key?("x-omnia-launch-session"),
-             "did not expect x-omnia-launch-session for remote #{adapter.class}"
+      refute adapter.send(:headers, req).key?("x-custom-session"),
+             "did not expect x-custom-session for remote #{adapter.class}"
     end
+  ensure
+    prev ? ENV["TLRUBY_PROXY_SESSION_HEADER"] = prev : ENV.delete("TLRUBY_PROXY_SESSION_HEADER")
   end
 
-  def test_all_provider_adapters_send_launch_model_header_to_loopback_proxy
-    prev = ENV["OMNIA_TLRUBY_MODEL"]
-    ENV["OMNIA_TLRUBY_MODEL"] = "openai/deepseek-v4.1-flash-1214"
+  def test_all_provider_adapters_send_configured_proxy_headers_to_loopback_proxy
+    prev = ENV["TLRUBY_PROXY_HEADERS"]
+    ENV["TLRUBY_PROXY_HEADERS"] = JSON.generate({ "X-Proxy-Model" => "deepseek-v4.1-flash-1214", "bad\nkey" => "x" })
     req = TLRuby::LLM::Request.new(model: "deepseek-v4.1-flash-1214", messages: [])
     http = Object.new
     adapters = [
@@ -47,13 +51,15 @@ class LaunchSessionHeaderTest < Minitest::Test
       TLRuby::LLM::OpenAIResponses.new(api_key: "k", http: http, base_url: "http://localhost:41125/v1", provider: "openai")
     ]
     adapters.each do |adapter|
-      assert_equal "deepseek-v4.1-flash-1214", adapter.send(:headers, req)["x-omnia-launch-model"]
+      headers = adapter.send(:headers, req)
+      assert_equal "deepseek-v4.1-flash-1214", headers["x-proxy-model"]
+      refute headers.key?("bad\nkey")
     end
 
     remote = TLRuby::LLM::OpenAICompletions.new(api_key: "k", http: http, base_url: "https://api.greenpt.ai/v1", provider: "greenpt")
-    refute remote.send(:headers, req).key?("x-omnia-launch-model")
+    refute remote.send(:headers, req).key?("x-proxy-model")
   ensure
-    prev ? ENV["OMNIA_TLRUBY_MODEL"] = prev : ENV.delete("OMNIA_TLRUBY_MODEL")
+    prev ? ENV["TLRUBY_PROXY_HEADERS"] = prev : ENV.delete("TLRUBY_PROXY_HEADERS")
   end
 
   def test_judge_request_includes_session_prompt_cache_key

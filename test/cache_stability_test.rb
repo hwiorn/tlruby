@@ -269,6 +269,8 @@ class CacheStabilityProtocolsTest < Minitest::Test
   end
 
   def test_every_protocol_sends_a_stable_session_cache_key_across_turns_and_resume
+    prev = ENV["TLRUBY_PROXY_SESSION_HEADER"]
+    ENV["TLRUBY_PROXY_SESSION_HEADER"] = "x-proxy-session"
     protocols.each do |api, protocol|
       says = protocol[:says]
       with_home(protocol[:thinks], says.call("끝"), says.call("또 끝")) do |url, home, server|
@@ -278,8 +280,8 @@ class CacheStabilityProtocolsTest < Minitest::Test
         assert_equal ["", 0], [err, status.exitstatus], api
         assert_equal 3, server.requests.size, api
 
-        session_headers = server.requests.map { |req| req.headers["x-omnia-launch-session"] }
-        refute_empty session_headers.first.to_s, "#{api}: expected x-omnia-launch-session on loopback"
+        session_headers = server.requests.map { |req| req.headers["x-proxy-session"] }
+        refute_empty session_headers.first.to_s, "#{api}: expected x-proxy-session on loopback"
         assert_equal [session_headers.first] * 3, session_headers, "#{api}: session header must stay stable across turns and resume"
 
         if api == "anthropic-messages"
@@ -294,6 +296,8 @@ class CacheStabilityProtocolsTest < Minitest::Test
         end
       end
     end
+  ensure
+    prev.nil? ? ENV.delete("TLRUBY_PROXY_SESSION_HEADER") : ENV["TLRUBY_PROXY_SESSION_HEADER"] = prev
   end
 
   def test_the_first_request_after_a_model_change_says_why_in_every_protocol

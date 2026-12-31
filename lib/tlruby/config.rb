@@ -631,7 +631,7 @@ module TLRuby
       @judge_model = mine["judgeModel"]
       @sandbox = mine.fetch("sandbox", true)
       @background = mine.fetch("background", true)
-      env_bypass = @env["OMNIA_TLRUBY_BYPASS_PERMISSIONS"] || @env["TLRUBY_BYPASS_PERMISSIONS"]
+      env_bypass = @env["TLRUBY_BYPASS_PERMISSIONS"]
       @bypass_permissions = if !env_bypass.nil? && !env_bypass.to_s.strip.empty?
                               %w[1 true yes on].include?(env_bypass.to_s.strip.downcase)
                             else
