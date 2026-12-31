@@ -171,10 +171,9 @@ module TLRuby
       # The most of +text+ that fits in +wide+ cells, marked when something is
       # left out.
       def self.fit(text, wide)
-        return text if text.length <= wide && text.ascii_only?
+        return text if text.bytesize <= wide || of(text) <= wide
 
         clusters = text.grapheme_clusters
-        return text if sum(clusters) <= wide
 
         kept = +""
         left = wide - 1
@@ -190,6 +189,9 @@ module TLRuby
       # The same of +runs+, each part in its style and the mark in that of the
       # part it follows.
       def self.fit_runs(runs, wide)
+        return runs if runs.sum { |text, _| text.bytesize } <= wide
+        return runs if runs.sum { |text, _| of(text) } <= wide
+
         whole = runs.map(&:first).join
         shown = fit(whole, wide)
         return runs if shown.equal?(whole)
@@ -451,11 +453,7 @@ module TLRuby
       # +indent+ cells in.
       def self.wrap(runs, wide, indent: 0)
         indent = 0 if indent >= wide / 2
-        if runs.size == 1
-          text, style = runs.fetch(0)
-          # ASCII takes a cell a character, so a run that fits is its own row.
-          return [[[text.dup, style]]] if !text.empty? && text.ascii_only? && text.length <= wide - indent
-        end
+        return [runs] if !runs.empty? && runs.sum { |text, _| of(text) } <= wide
 
         clusters = [] #: Array[String]
         styles = [] #: Array[Scrollback::style]
