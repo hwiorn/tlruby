@@ -62,4 +62,26 @@ class EffectsPerfTest < Minitest::Test
     second = @effects.phrase(waiting, 6.0)
     assert_same first, second
   end
+
+  def test_waved_phrase_reuses_cached_frame_array
+    activity = TLRuby::TUI::Effects::Activity.new(phase: :working, phrase: "Working", before: nil, key: "esc", since: 0.0, changed: 0.0)
+    period = @effects.instance_variable_get(:@wave).period
+    first = @effects.phrase(activity, 1.0)
+    second = @effects.phrase(activity, 1.0 + period)
+    assert_same first, second
+  end
+
+  def test_gem_icon_spans_reuses_cached_frame
+    period = TLRuby::TUI::GemIcon::RUBY.period
+    first = TLRuby::TUI::GemIcon.spans(:working, at: 0.2, truecolor: true)
+    second = TLRuby::TUI::GemIcon.spans(:working, at: 0.2 + period, truecolor: true)
+    assert_same first, second
+  end
+
+  def test_logo_wordmark_reuses_cached_rows
+    require "tlruby/tui/logo"
+    first = TLRuby::TUI::Logo.send(:wordmark, TLRuby::TUI::Logo::RUBY, true, @motion.background)
+    second = TLRuby::TUI::Logo.send(:wordmark, TLRuby::TUI::Logo::RUBY, true, @motion.background)
+    assert_same first, second
+  end
 end

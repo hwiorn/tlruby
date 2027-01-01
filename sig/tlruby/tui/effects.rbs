@@ -52,6 +52,7 @@ module TLRuby
       SPACE: Ratatui::Span
       DIM_STYLE: Ratatui::Style
       LETTER_SPAN_CACHE_LIMIT: Integer
+      WAVE_FRAME_CACHE_LIMIT: Integer
 
       @motion: Motion
       @given_ruby: GemIcon::Cut
@@ -68,6 +69,7 @@ module TLRuby
       @quiet_markers: Hash[Symbol, Array[Ratatui::Span]]
       @running_markers: Hash[Ratatui::Span, Array[Ratatui::Span]]
       @letter_spans: Hash[[String, Integer], Ratatui::Span]
+      @wave_frames: Hash[[String, Integer], Array[Ratatui::Span]]
       @quiet_phrase_key: [Symbol, String]?
       @quiet_phrase_spans: Array[Ratatui::Span]
       @note_key: String?

@@ -270,9 +270,10 @@ module TLRuby
         centre = (GLINT_FROM + ((GLINT_TO - GLINT_FROM) * into / PASS_SECONDS) if into)
         columns = art.columns
         height = art.rows
+        empty_lower = Array.new(columns).freeze #: Array[Float?]
         art.grid.each_slice(2).with_index.map do |(top, bottom), row|
           upper = lit(top.to_a, row * 2, columns, height, centre)
-          lower = lit(bottom || Array.new(columns), (row * 2) + 1, columns, height, centre)
+          lower = lit(bottom || empty_lower, (row * 2) + 1, columns, height, centre)
           truecolor ? painted(art.colors(upper), art.colors(lower)) : runs(carved(upper, lower))
         end
       end
@@ -355,15 +356,23 @@ module TLRuby
         end
       end
 
+      MAX_WORDMARKS = 32
+      @wordmarks = {} #: Hash[[Integer, bool, Symbol?], Array[row]]
+
       # The name, in shades of the gem that read on the background.
       def self.wordmark(art, truecolor, background)
+        key = [art.object_id, truecolor, background] #: [Integer, bool, Symbol?]
+        cached = @wordmarks[key]
+        return cached if cached
+
+        @wordmarks.clear if @wordmarks.size >= MAX_WORDMARKS
         levels = Theme::NAME_LEVELS.fetch(background)
-        LETTERS.each_slice(2).with_index.map do |(top, bottom), row|
+        @wordmarks[key] = LETTERS.each_slice(2).with_index.map do |(top, bottom), row|
           halves = top.to_s.chars.zip(bottom.to_s.chars)
           text = halves.map { |upper, lower| BLOCKS.fetch("#{upper}#{lower}") }.join
           color = truecolor ? rgb(art.color(levels.fetch(row))) : Ratatui::Color.named(Theme::LETTERS)
-          [Ratatui::Span.styled(text, Ratatui::Style.new.fg(color))]
-        end
+          [Ratatui::Span.styled(text, Ratatui::Style.new.fg(color))].freeze
+        end.freeze
       end
 
       def self.rgb(parts) = Ratatui::Color.rgb(parts.fetch(0), parts.fetch(1), parts.fetch(2))

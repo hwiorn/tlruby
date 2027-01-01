@@ -41,20 +41,34 @@ module TLRuby
         scatter: 618_033.9887
       )
 
+      SPANS_STEPS = 48
+      MAX_CACHED_SPANS = 256
+      @spans_cache = {} #: Hash[[Integer, state, bool, Integer?], Array[Ratatui::Span]]
+
       def self.width(truecolor:, ruby: RUBY) = truecolor ? ruby.rows.fetch(0).size : 1
 
       # The icon of +state+ at +at+ seconds, still when +at+ is nil.
       def self.spans(state, at:, truecolor:, ruby: RUBY)
-        return [plain(ruby, state, at)] unless truecolor
+        step = (((at % ruby.period) / ruby.period * SPANS_STEPS).round % SPANS_STEPS) if at && state == :working
+        key = [ruby.object_id, state, truecolor, step] #: [Integer, state, bool, Integer?]
+        cached = @spans_cache[key]
+        return cached if cached
 
-        crown = ruby.rows.fetch(0)
-        point = ruby.rows.fetch(1)
-        Array.new(crown.size) do |x|
-          style = Ratatui::Style.new.fg(color(ruby, state, crown.fetch(x).to_f, x, 0, at))
-          under = point.fetch(x)
-          style = style.bg(color(ruby, state, under, x, 1, at)) if under
-          Ratatui::Span.styled("▀", style)
-        end
+        @spans_cache.clear if @spans_cache.size >= MAX_CACHED_SPANS
+        quantized_at = step && (step * ruby.period / SPANS_STEPS)
+        built = if truecolor
+                  crown = ruby.rows.fetch(0)
+                  point = ruby.rows.fetch(1)
+                  Array.new(crown.size) do |x|
+                    style = Ratatui::Style.new.fg(color(ruby, state, crown.fetch(x).to_f, x, 0, quantized_at))
+                    under = point.fetch(x)
+                    style = style.bg(color(ruby, state, under, x, 1, quantized_at)) if under
+                    Ratatui::Span.styled("▀", style)
+                  end
+                else
+                  [plain(ruby, state, quantized_at)]
+                end
+        @spans_cache[key] = built.freeze
       end
 
       # The small stone of a tool call that is +state+, +at+ seconds into its

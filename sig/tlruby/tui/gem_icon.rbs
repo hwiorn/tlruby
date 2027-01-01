@@ -67,6 +67,9 @@ module TLRuby
 
       RUBY: Cut
       SMALL: Stone
+      SPANS_STEPS: Integer
+      MAX_CACHED_SPANS: Integer
+      self.@spans_cache: Hash[[Integer, state, bool, Integer?], Array[Ratatui::Span]]
 
       def self.width: (truecolor: bool, ?ruby: Cut) -> Integer
       def self.spans: (state state, at: Float?, truecolor: bool, ?ruby: Cut) -> Array[Ratatui::Span]

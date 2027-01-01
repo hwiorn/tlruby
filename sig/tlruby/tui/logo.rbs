@@ -55,7 +55,9 @@ module TLRuby
       PLAIN_SHADES: Array[[Float, String]]
       LETTERS: Array[String]
       KEPT_SPANS: Integer
+      MAX_WORDMARKS: Integer
       self.@spans: Hash[[String, Array[Integer]?, Array[Integer]?, Integer], Ratatui::Span]
+      self.@wordmarks: Hash[[Integer, bool, Symbol?], Array[row]]
       BLOCKS: Hash[String, String]
       DIGITS: String
       TABLE: Array[String]

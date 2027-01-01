@@ -56,6 +56,7 @@ module TLRuby
       SPACE = Ratatui::Span.raw(" ")
       DIM_STYLE = Ratatui::Style.new.add_modifier(:dim)
       LETTER_SPAN_CACHE_LIMIT = 1024
+      WAVE_FRAME_CACHE_LIMIT = 256
 
       def initialize(motion, ruby: GemIcon::RUBY, stone: GemIcon::SMALL, wave: WAVE)
         @motion = motion
@@ -248,6 +249,7 @@ module TLRuby
         @quiet_markers = {} #: Hash[Symbol, Array[Ratatui::Span]]
         @running_markers = {} #: Hash[Ratatui::Span, Array[Ratatui::Span]]
         @letter_spans = {} #: Hash[[String, Integer], Ratatui::Span]
+        @wave_frames = {} #: Hash[[String, Integer], Array[Ratatui::Span]]
         @quiet_phrase_key = nil #: [Symbol, String]?
         @quiet_phrase_spans = [] #: Array[Ratatui::Span]
         @note_key = nil #: String?
@@ -400,8 +402,14 @@ module TLRuby
       def waved(text, seconds)
         turn = seconds / @wave.period
         size = @wheel.size
-        letters(text).map do |letter, column|
-          share = ((column - @wave.first).fdiv(@wave.travel) - turn) % 1.0
+        shift = (turn * size).round % size
+        frame_key = [text, shift] #: [String, Integer]
+        cached_frame = @wave_frames[frame_key]
+        return cached_frame if cached_frame
+
+        @wave_frames.clear if @wave_frames.size >= WAVE_FRAME_CACHE_LIMIT
+        @wave_frames[frame_key] = letters(text).map do |letter, column|
+          share = ((column - @wave.first).fdiv(@wave.travel) - shift.fdiv(size)) % 1.0
           idx = (share * size).round % size
           key = [letter, idx] #: [String, Integer]
           cached = @letter_spans[key]
@@ -409,7 +417,7 @@ module TLRuby
 
           @letter_spans.clear if @letter_spans.size >= LETTER_SPAN_CACHE_LIMIT
           @letter_spans[key] = Ratatui::Span.styled(letter, @wheel.fetch(idx))
-        end
+        end.freeze
       end
 
       # The characters of +text+ and the column of each, counted from the
