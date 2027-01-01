@@ -56,15 +56,18 @@ module TLRuby
           connection ||= connect(uri)
           connection.request(request(uri, headers, content)) { |response| yield response }
           answered = true
-        rescue IOError, SystemCallError, OpenSSL::SSL::SSLError
+        rescue IOError, SystemCallError, OpenSSL::SSL::SSLError => error
           # A server can drop an idle connection without a TLS goodbye, which
-          # Net::HTTP's own check raises instead of reconnecting. An unread
-          # body means the request was never sent, so one fresh try is safe.
-          raise unless reused && content.pos.zero?
+          # Net::HTTP's own check raises instead of reconnecting. Also handle
+          # EOFError on a reused socket before any response arrived by rewinding
+          # the body stream and reconnecting once.
+          can_retry = reused && (content.pos.zero? || error.is_a?(EOFError))
+          raise unless can_retry
 
           discard(connection) if connection
           connection = nil
           reused = false
+          content.rewind
           retry
         ensure
           # Only a connection whose whole response was read can be used again.
@@ -109,6 +112,8 @@ module TLRuby
 
       def discard(connection)
         connection.finish if connection.started?
+      rescue IOError, SystemCallError
+        nil
       end
     end
   end

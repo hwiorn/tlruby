@@ -361,4 +361,41 @@ class EffectsPerfTest < Minitest::Test
     assert_same listener, scoped.instance_variable_get(:@listener)
     assert_same rewriter, scoped.instance_variable_get(:@rewriter)
   end
+
+  def test_http_post_reconnects_once_on_eof_from_reused_connection
+    require "tlruby/llm/http"
+    http = TLRuby::LLM::HTTP.new
+    uri = URI("http://127.0.0.1:11435/v1/chat/completions")
+    origin = "http://127.0.0.1:11435"
+
+    calls = 0
+    fresh_pos = nil
+    stale = Object.new
+    stale.define_singleton_method(:started?) { true }
+    stale.define_singleton_method(:finish) { nil }
+    stale.define_singleton_method(:request) do |req|
+      calls += 1
+      # Simulate socket closed right after body was streamed.
+      req.body_stream.read
+      raise EOFError, "end of file reached"
+    end
+
+    fresh = Object.new
+    fresh.define_singleton_method(:started?) { true }
+    fresh.define_singleton_method(:finish) { nil }
+    fresh.define_singleton_method(:request) do |req, &blk|
+      calls += 1
+      fresh_pos = req.body_stream.pos
+      blk.call(:ok)
+    end
+
+    http.instance_variable_get(:@idle)[origin] = stale
+    http.define_singleton_method(:connect) { |_uri| fresh }
+
+    seen = nil
+    http.post(uri, {}, '{"ok":true}') { |res| seen = res }
+    assert_equal 0, fresh_pos
+    assert_equal :ok, seen
+    assert_equal 2, calls
+  end
 end
