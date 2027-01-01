@@ -323,4 +323,17 @@ class EffectsPerfTest < Minitest::Test
     end
     assert_equal text.gsub(" ", ""), rows.map { |r| r.map(&:first).join }.join.gsub(" ", "")
   end
+
+  def test_retry_allowing_preserves_listener_and_rewriter
+    require "tlruby/llm/retry"
+    retry_obj = TLRuby::LLM::Retry.new
+    listener = ->(_event) { nil }
+    rewriter = ->(headers) { headers.merge("x-omnia-launch-model" => "gpt-6.3-astra") }
+    retry_obj.listener = listener
+    retry_obj.rewriter = rewriter
+
+    scoped = retry_obj.allowing(2)
+    assert_same listener, scoped.instance_variable_get(:@listener)
+    assert_same rewriter, scoped.instance_variable_get(:@rewriter)
+  end
 end

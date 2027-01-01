@@ -108,7 +108,10 @@ module TLRuby
       # This policy for one request of a run that has +resends+ tries left, so
       # that the client's resends are among them and not on top of them.
       def allowing(resends)
-        Retry.new(settings, clock: @clock, pause: @pause, random: @random, now: @now, resends: resends)
+        copy = Retry.new(settings, clock: @clock, pause: @pause, random: @random, now: @now, resends: resends)
+        copy.listener = @listener
+        copy.rewriter = @rewriter
+        copy
       end
 
       # The clock +since+ is read on.

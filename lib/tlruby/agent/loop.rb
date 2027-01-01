@@ -429,6 +429,8 @@ module TLRuby
 
       # What a request now carries, for the summaries.
       def context
+        @retries.listener = @events.response_listener
+        @retries.rewriter = @events.header_rewriter
         Compactor::Context.new(client: @client, model: @model, system_prompt: @system_prompt, tools: @pipeline.tools,
                                thinking: @thinking, spec: @spec, window: @context_window, retries: @retries,
                                open: @todo&.board&.list&.remaining.to_s)
