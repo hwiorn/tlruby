@@ -83,10 +83,10 @@ module TLRuby
             i += 1
           end
         end
-        align_code_blocks(out)
+        align_code_blocks(out, max_width: table_max_width)
       end
 
-      def self.align_code_blocks(rows)
+      def self.align_code_blocks(rows, max_width: nil)
         i = 0
         while i < rows.size
           runs, = rows.fetch(i)
@@ -112,7 +112,8 @@ module TLRuby
               line_widths[k] = w
               content_w = w if w > content_w
             end
-            max_w = [40, content_w + 8].max.to_i
+            cap = max_width ? [max_width - 2, 40].max.to_i : 100
+            max_w = [[40, content_w + 8].max.to_i, cap].min.to_i
             top_tail = "─" * [max_w - 4 - display_width(label), 8].max.to_i
             top_runs = [["╭─ ", :dim], [label, :accent], [" #{top_tail}", :dim]] #: Array[Cells::run]
             rows[start_idx] = [top_runs, 0]

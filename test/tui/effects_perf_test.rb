@@ -300,4 +300,15 @@ class EffectsPerfTest < Minitest::Test
     assert_equal "draft", editor.text
     assert_nil app.send(:prompt_top_rule, 60, nil)
   end
+
+  def test_markdown_align_code_blocks_caps_padding_for_very_long_lines
+    require "tlruby/tui/markdown"
+    long_line = "  \"summary\": \"#{"가나다라마바사" * 40}\""
+    source = ["```json", "{", long_line, "}", "```"]
+    rows = TLRuby::TUI::Markdown.render_lines(source, table_max_width: 80)
+    open_brace_row = rows.find { |runs, _| runs.first&.first == "│ " && runs[1]&.first == "{" }
+    assert open_brace_row
+    total_w = open_brace_row.first.sum { |t, _| TLRuby::TUI::Markdown.display_width(t) }
+    assert_operator total_w, :<=, 80, "Code block padding must not exceed viewport width and explode blank lines"
+  end
 end

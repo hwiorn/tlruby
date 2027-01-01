@@ -36,7 +36,7 @@ module TLRuby
       @table_rows: Integer
 
       def self.render_lines: (Array[String] source_lines, ?streaming: bool, ?table_max_width: Integer?) -> Array[[Array[Cells::run], Integer]]
-      def self.align_code_blocks: (Array[[Array[Cells::run], Integer]] rows) -> Array[[Array[Cells::run], Integer]]
+      def self.align_code_blocks: (Array[[Array[Cells::run], Integer]] rows, ?max_width: Integer?) -> Array[[Array[Cells::run], Integer]]
       def self.table_start?: (Array[String] lines, Integer idx, streaming: bool) -> bool
       def self.table_member?: (String? line, streaming: bool) -> bool
       def self.render_table_block: (Array[String] block, Markdown markdown, open_end: bool, ?max_width: Integer?) -> Array[[Array[Cells::run], Integer]]
