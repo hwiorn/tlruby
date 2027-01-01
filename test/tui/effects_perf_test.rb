@@ -154,4 +154,16 @@ class EffectsPerfTest < Minitest::Test
     refute_same first, resized
     assert_equal 80, resized.width
   end
+
+  def test_app_dim_rule_reuses_cached_line_for_same_width
+    require "tlruby"
+    require "tlruby/tui/app"
+    app = TLRuby::TUI::App.new(cwd: Dir.pwd, model: "test-model", thinking: "off", motion: @motion)
+    first = app.send(:dim_rule, 80)
+    second = app.send(:dim_rule, 80)
+    assert_same first, second
+
+    resized = app.send(:dim_rule, 60)
+    refute_same first, resized
+  end
 end

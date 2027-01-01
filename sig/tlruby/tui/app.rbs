@@ -115,9 +115,15 @@ module TLRuby
       @bannered: bool
       @row_rects_width: Integer
       @row_rects: Array[Ratatui::Rect?]
+      @dim_rule_width: Integer
+      @dim_rule_line: Ratatui::Line?
       @last_said_ref: Object?
       @last_shown_bottom: Integer?
       @last_shown_lines: Array[Ratatui::Line]?
+      @last_paragraph_lines: Array[Ratatui::Line]?
+      @last_paragraph_width: Integer
+      @last_paragraph: Ratatui::Widgets::Paragraph?
+      @last_paragraph_rect: Ratatui::Rect?
       @banner: Logo::Banner?
       @model: String
       @folder: String
@@ -275,6 +281,7 @@ module TLRuby
       def full_view: (Ratatui::Frame frame, SessionBrowser browser) -> void
       def render: (Ratatui::Frame frame, Float at) -> void
       def row_rect: (Integer y, Integer width) -> Ratatui::Rect
+      def dim_rule: (Integer width) -> Ratatui::Line
       def foot: (Integer width, Float at) -> Array[Ratatui::Line]
       def hint_due: () -> Float?
       def lead: (Integer width, Float at) -> [Array[Ratatui::Line], Array[Ratatui::Span]]

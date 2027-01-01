@@ -231,9 +231,15 @@ module TLRuby
         @drawn = @yielded = @shown = @cost = @flashed = 0.0
         @row_rects_width = -1 #: Integer
         @row_rects = [] #: Array[Ratatui::Rect?]
+        @dim_rule_width = -1 #: Integer
+        @dim_rule_line = nil #: Ratatui::Line?
         @last_said_ref = nil #: Object?
         @last_shown_bottom = nil #: Integer?
         @last_shown_lines = nil #: Array[Ratatui::Line]?
+        @last_paragraph_lines = nil #: Array[Ratatui::Line]?
+        @last_paragraph_width = -1 #: Integer
+        @last_paragraph = nil #: Ratatui::Widgets::Paragraph?
+        @last_paragraph_rect = nil #: Ratatui::Rect?
         @escape = Escape.new(clock: clock)
         # The name and modifiers of the press that waits.
         @held = [] #: Array[untyped] # untyped: the arguments of key
@@ -2135,7 +2141,21 @@ module TLRuby
           end
         end
         @screen&.inline&.gap(shown.size, bottom) unless popup || replaced || width != area.width
-        shown.each_with_index { |row, y| frame.render_widget(row, row_rect(y, width)) }
+        unless shown.empty?
+          cached_para = @last_paragraph
+          cached_rect = @last_paragraph_rect
+          if cached_para && cached_rect && @last_paragraph_lines.equal?(shown) && @last_paragraph_width == width
+            frame.render_widget(cached_para, cached_rect)
+          else
+            para = Ratatui::Widgets::Paragraph.new(Ratatui::Text.new(shown))
+            rect = Ratatui::Rect.new(0, 0, width, shown.size)
+            @last_paragraph_lines = shown
+            @last_paragraph_width = width
+            @last_paragraph = para
+            @last_paragraph_rect = rect
+            frame.render_widget(para, rect)
+          end
+        end
         freshen(frame, width, shown.size - queued.size, at) unless replaced
       end
 
@@ -2145,6 +2165,14 @@ module TLRuby
           @row_rects = []
         end
         @row_rects[y] ||= Ratatui::Rect.new(0, y, width, 1)
+      end
+
+      def dim_rule(width)
+        cached = @dim_rule_line
+        return cached if cached && @dim_rule_width == width
+
+        @dim_rule_width = width
+        @dim_rule_line = Cells.line([["─" * width, :dim]])
       end
 
       # The rows under the input box: the status, and what a second press does
@@ -2266,7 +2294,7 @@ module TLRuby
         @below_rows = below.size
         if ruled
           style = shell_style
-          rule = style ? Ratatui::Line.new([Ratatui::Span.styled("─" * width, style)]) : Cells.line([["─" * width, :dim]])
+          rule = style ? Ratatui::Line.new([Ratatui::Span.styled("─" * width, style)]) : dim_rule(width)
           top_rule = (style && prompt_top_rule(width, style)) || rule
           frame.render_widget(top_rule, row_rect(top, width))
           frame.render_widget(rule, row_rect(first + lines.size, width))
