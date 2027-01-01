@@ -10,7 +10,7 @@ module TLRuby
       def self?.glyphs: (total: Integer, visible: Integer, offset: Integer) -> Array[[String, Symbol]]?
       def self?.offset_for_row: (row: Integer, total: Integer, visible: Integer) -> Integer
       def self?.state: (total: Integer, visible: Integer, offset: Integer) -> Ratatui::Widgets::ScrollbarState?
-      def self?.render: (Ratatui::Rect area, Ratatui::Buffer buffer, total: Integer, visible: Integer, offset: Integer, ?orientation: Symbol, ?thumb_style: Ratatui::Style?, ?track_style: Ratatui::Style?) -> bool
+      def self?.render: (Ratatui::Rect area, (Ratatui::Frame | Ratatui::Buffer) target, total: Integer, visible: Integer, offset: Integer, ?orientation: Symbol, ?thumb_style: Ratatui::Style?, ?track_style: Ratatui::Style?) -> bool
     end
   end
 end

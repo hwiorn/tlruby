@@ -2235,9 +2235,12 @@ module TLRuby
         lines.each_with_index { |line, row| frame.render_widget(line, Ratatui::Rect.new(0, first + row, width, 1)) }
         if (metrics = @editor.scroll_metrics) && lines.size == metrics[1] && width >= 2
           @editor_scrollbar_col = width - 1
-          bar = Scrollbar.glyphs(total: metrics[0], visible: metrics[1], offset: metrics[2])
-          bar&.each_with_index do |glyph, row|
-            frame.render_widget(Cells.line([glyph]), Ratatui::Rect.new(width - 1, first + row, 1, 1))
+          bar_area = Ratatui::Rect.new(width - 1, first, 1, lines.size)
+          unless Scrollbar.render(bar_area, frame, total: metrics[0], visible: metrics[1], offset: metrics[2])
+            bar = Scrollbar.glyphs(total: metrics[0], visible: metrics[1], offset: metrics[2])
+            bar&.each_with_index do |glyph, row|
+              frame.render_widget(Cells.line([glyph]), Ratatui::Rect.new(width - 1, first + row, 1, 1))
+            end
           end
         else
           @editor_scrollbar_col = nil

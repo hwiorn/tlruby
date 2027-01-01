@@ -1,0 +1,27 @@
+module TLRuby
+  module TUI
+    module TableWidget
+      def self?.build: (rows: Array[Ratatui::Widgets::Row | Array[Ratatui::Text | Ratatui::Line | Ratatui::Span | String]],
+                        widths: Array[Ratatui::Constraint | Integer],
+                        ?header: Array[Ratatui::Text | Ratatui::Line | Ratatui::Span | String]?,
+                        ?footer: Array[Ratatui::Text | Ratatui::Line | Ratatui::Span | String]?,
+                        ?selected: Integer?,
+                        ?header_style: Ratatui::Style?,
+                        ?highlight_style: Ratatui::Style?,
+                        ?highlight_symbol: (Ratatui::Text | Ratatui::Line | Ratatui::Span | String)?,
+                        ?column_spacing: Integer) -> [Ratatui::Widgets::Table, Ratatui::Widgets::TableState?]
+
+      def self?.render: ((Ratatui::Frame | Ratatui::Buffer) target,
+                         Ratatui::Rect area,
+                         rows: Array[Ratatui::Widgets::Row | Array[Ratatui::Text | Ratatui::Line | Ratatui::Span | String]],
+                         widths: Array[Ratatui::Constraint | Integer],
+                         ?header: Array[Ratatui::Text | Ratatui::Line | Ratatui::Span | String]?,
+                         ?footer: Array[Ratatui::Text | Ratatui::Line | Ratatui::Span | String]?,
+                         ?selected: Integer?,
+                         ?header_style: Ratatui::Style?,
+                         ?highlight_style: Ratatui::Style?,
+                         ?highlight_symbol: (Ratatui::Text | Ratatui::Line | Ratatui::Span | String)?,
+                         ?column_spacing: Integer) -> bool
+    end
+  end
+end

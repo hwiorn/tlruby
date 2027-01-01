@@ -60,17 +60,23 @@ module TLRuby
         scrollbar_state
       end
 
-      # Renders a native Ratatui::Widgets::Scrollbar into +buffer+ at +area+
-      # when supported by the installed ratatui-rb version. Returns true when
-      # rendered, false when callers should fall back to #glyphs.
-      def render(area, buffer, total:, visible:, offset:, orientation: :vertical_right, thumb_style: nil, track_style: nil)
+      # Renders a native Ratatui::Widgets::Scrollbar into +target+ (a
+      # Ratatui::Frame or Ratatui::Buffer) at +area+ when supported.
+      # Returns true when rendered, false when callers should fall back to #glyphs.
+      def render(area, target, total:, visible:, offset:, orientation: :vertical_right, thumb_style: nil, track_style: nil)
         return false unless defined?(Ratatui::Widgets::Scrollbar) == "constant"
+        return false unless area.width.positive? && area.height.positive?
 
         scrollbar_state = state(total: total, visible: visible, offset: offset) or return false
         widget = Ratatui::Widgets::Scrollbar.new(orientation)
         widget = widget.thumb_style(thumb_style) if thumb_style
         widget = widget.track_style(track_style) if track_style
-        widget.render_stateful(area, buffer, scrollbar_state)
+        case target
+        when Ratatui::Frame
+          target.render_stateful_widget(widget, area, scrollbar_state)
+        when Ratatui::Buffer
+          widget.render_stateful(area, target, scrollbar_state)
+        end
         true
       end
     end

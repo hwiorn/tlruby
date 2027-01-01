@@ -35,6 +35,13 @@ class Ratatui060CompatTest < Minitest::Test
       buf = Ratatui::Buffer.empty(rect)
       assert TLRuby::TUI::Scrollbar.render(rect, buf, total: 20, visible: 5, offset: 4)
       refute TLRuby::TUI::Scrollbar.render(rect, buf, total: 5, visible: 5, offset: 0)
+
+      term = Ratatui::Terminal.test(10, 6)
+      called = false
+      term.draw do |frame|
+        called = TLRuby::TUI::Scrollbar.render(rect, frame, total: 20, visible: 5, offset: 2)
+      end
+      assert called
     else
       assert_nil TLRuby::TUI::Scrollbar.state(total: 20, visible: 5, offset: 4)
     end
