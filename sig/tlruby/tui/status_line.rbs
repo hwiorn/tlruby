@@ -16,6 +16,9 @@ module TLRuby
       @last_line_key: [Integer, String, String?, String?, String?, String?, String?]?
       @last_lead: Array[Ratatui::Span]?
       @last_line: Ratatui::Line?
+      @last_parts: Hash[Symbol, String]?
+      @last_part_spans: Array[Ratatui::Span]?
+      @space_runs: Hash[Integer, Ratatui::Span]
 
       attr_reader named: String
       attr_reader level: String?

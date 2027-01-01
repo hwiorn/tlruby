@@ -204,10 +204,15 @@ module TLRuby
 
       # The rows under the status row.
       def rows_below(width, height)
-        return Array.new if height < 5
+        return EMPTY_LINES if height < 5
 
-        placed(:below_input, width: width, room: (height / 6).clamp(1, ROWS_MOST)).map { |row| Runs.line(row) }
+        rows = placed(:below_input, width: width, room: (height / 6).clamp(1, ROWS_MOST))
+        rows.empty? ? EMPTY_LINES : rows.map { |row| Runs.line(row) }
       end
+
+      EMPTY_LINES = (
+        [] #: Array[Ratatui::Line]
+      ).freeze
 
       # Draws the rows above the input box, which end at row +bottom+: those
       # for notices over those of above_input. Returns how many they took.

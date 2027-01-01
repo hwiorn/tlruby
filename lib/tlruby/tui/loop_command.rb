@@ -218,10 +218,17 @@ module TLRuby
 
       @label_cache = {} #: Hash[String, [Time?, String?]]
       @label_checked_at = {} #: Hash[String, Float]
+      @active_paths = {} #: Hash[String, String]
       LABEL_CHECK_INTERVAL = 0.5
 
       def self.active_label(host)
-        path = state_path(host, create_dir: false)
+        session = host.session
+        cache_key = session ? (session.path || session.id) : ""
+        path = @active_paths[cache_key]
+        unless path
+          @active_paths.clear if @active_paths.size >= 64
+          path = @active_paths[cache_key] = state_path(host, create_dir: false)
+        end
         now = Process.clock_gettime(Process::CLOCK_MONOTONIC)
         checked_at = @label_checked_at[path]
         if checked_at && (now - checked_at) < LABEL_CHECK_INTERVAL

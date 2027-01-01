@@ -2,6 +2,7 @@ module TLRuby
   module TUI
     class App
       ROWS_MOST: Integer
+      EMPTY_LINES: Array[Ratatui::Line]
       SIDE_FROM: Integer
       SIDE: Range[Integer]
 

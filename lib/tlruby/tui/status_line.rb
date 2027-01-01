@@ -24,6 +24,9 @@ module TLRuby
         @last_line_key = nil #: [Integer, String, String?, String?, String?, String?, String?]?
         @last_lead = nil #: Array[Ratatui::Span]?
         @last_line = nil #: Ratatui::Line?
+        @last_parts = nil #: Hash[Symbol, String]?
+        @last_part_spans = nil #: Array[Ratatui::Span]?
+        @space_runs = {} #: Hash[Integer, Ratatui::Span]
         @response_model = nil #: String?
         show(model: model, thinking: thinking)
         @tokens = Usage::Tally.new
@@ -145,7 +148,13 @@ module TLRuby
                 else
                   gap = Cells.at_least(width - taken - cells(parts) + 2, 0)
                   empty_spans = [] #: Array[Ratatui::Span]
-                  tail = parts.empty? ? empty_spans : [Ratatui::Span.raw(" " * gap), *styled_part_spans(parts)]
+                  tail = if parts.empty?
+                           empty_spans
+                         else
+                           pad_span = (@space_runs[gap] ||= Ratatui::Span.raw(" " * gap))
+                           @space_runs.clear if @space_runs.size > 64
+                           [pad_span, *styled_part_spans(parts)]
+                         end
                   Ratatui::Line.new([Ratatui::Span.raw(" "), *lead, *tail])
                 end
         @last_line_key = key
@@ -172,13 +181,17 @@ module TLRuby
       end
 
       def styled_part_spans(parts)
+        cached_spans = @last_part_spans
+        return cached_spans if cached_spans && @last_parts == parts
+
         spans = [] #: Array[Ratatui::Span]
         parts.each_with_index do |(key, value), idx|
           spans << Ratatui::Span.styled("  ", STYLES.fetch(:dim)) if idx.positive?
           style = key == :schedule ? STYLES.fetch(:accent) : STYLES.fetch(:dim)
           spans << Ratatui::Span.styled(value, style)
         end
-        spans
+        @last_parts = parts
+        @last_part_spans = spans.freeze
       end
 
       def cells(parts)
