@@ -13,6 +13,9 @@ module TLRuby
       @schedule: String?
       @override: Hash[Symbol, String?]?
       @response_model: String?
+      @last_line_key: [Integer, String, String?, String?, String?, String?, String?]?
+      @last_lead: Array[Ratatui::Span]?
+      @last_line: Ratatui::Line?
 
       attr_reader named: String
       attr_reader level: String?

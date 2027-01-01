@@ -34,6 +34,9 @@ module TLRuby
         @view_scroll = 0 # lines scrolled up from bottom of inline subagent view
         @selected = 0
         @scroll = 0
+        @rows_epoch = 0 #: Integer
+        @last_rows_key = nil #: [Integer, bool, bool, String?, Integer, Integer, Integer, Integer, Integer]?
+        @last_rows = nil #: Array[Ratatui::Line]?
       end
 
       def focused? = @focused
@@ -41,6 +44,9 @@ module TLRuby
       def viewing? = !@viewing_id.nil?
 
       def clear
+        @rows_epoch += 1
+        @last_rows_key = nil
+        @last_rows = nil
         @tool_records.clear
         @tool_order.clear
         @sent_messages.clear
@@ -54,6 +60,7 @@ module TLRuby
       end
 
       def record_start(id, arguments, at: nil)
+        @rows_epoch += 1
         args = arguments.is_a?(Hash) ? arguments : {} #: Hash[String, untyped]
         assignment = ChildRuby.sanitize(args["assignment"].to_s)
         assignment = "subagent" if assignment.empty?
@@ -75,6 +82,7 @@ module TLRuby
 
       def record_partial(id, result, at: nil)
         rec = @tool_records[id] or return
+        @rows_epoch += 1
         rec[:last_activity_at] = at || Process.clock_gettime(Process::CLOCK_MONOTONIC)
         text = extract_result_text(result)
         return if text.empty?
@@ -84,6 +92,7 @@ module TLRuby
 
       def record_end(id, result, failed, at: nil)
         rec = @tool_records[id] or return
+        @rows_epoch += 1
         rec[:state] = failed ? :failed : :completed
         rec[:ended_at] = at || Process.clock_gettime(Process::CLOCK_MONOTONIC)
         rec[:status] = failed ? "Failed" : "Done"
@@ -242,6 +251,7 @@ module TLRuby
       )
 
       def open_session(id)
+        @rows_epoch += 1
         if id == MAIN_ID
           leave_session!
           return true
@@ -255,6 +265,7 @@ module TLRuby
       end
 
       def leave_session!
+        @rows_epoch += 1
         was = !@viewing_id.nil?
         @viewing_id = nil
         @view_scroll = 0
@@ -372,12 +383,14 @@ module TLRuby
         list = entries
         return false if list.empty?
 
+        @rows_epoch += 1
         @focused = true
         clamp_selection(list.size)
         true
       end
 
       def blur!
+        @rows_epoch += 1
         was = @focused
         @focused = false
         was
@@ -434,6 +447,8 @@ module TLRuby
 
         entry = find(id)
         return false unless entry
+
+        @rows_epoch += 1
 
         stop(id) if entry.state == :running || entry.state == :queued
         @dismissed[id] = true
@@ -499,6 +514,27 @@ module TLRuby
       # Renders the expanded list while focused or viewing a subagent inline,
       # and collapses to the compact 1-line strip when back in the main session.
       def rows(width, at: nil, effects_enabled: true)
+        if @children_source.nil?
+          return [] if @tool_order.empty?
+
+          step = effects_enabled && at ? (at / 0.35).floor : 0
+          sec = at ? at.to_i : 0
+          key = [width, effects_enabled, @focused, @viewing_id, @selected, @scroll, sec, step, @rows_epoch] #: [Integer, bool, bool, String?, Integer, Integer, Integer, Integer, Integer]
+          cached = @last_rows
+          return cached if cached && @last_rows_key == key
+
+          list = entries(at: at)
+          built = if list.empty?
+                    [] #: Array[Ratatui::Line]
+                  elsif @focused || viewing?
+                    expanded_rows(list, width, effects_enabled)
+                  else
+                    compact_rows(list, width, effects_enabled)
+                  end
+          @last_rows_key = key
+          return @last_rows = built.freeze
+        end
+
         list = entries(at: at)
         return [] if list.empty?
 

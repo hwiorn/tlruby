@@ -36,6 +36,9 @@ module TLRuby
       @view_scroll: Integer
       @selected: Integer
       @scroll: Integer
+      @rows_epoch: Integer
+      @last_rows_key: [Integer, bool, bool, String?, Integer, Integer, Integer, Integer, Integer]?
+      @last_rows: Array[Ratatui::Line]?
 
       attr_reader viewing_id: String?
 

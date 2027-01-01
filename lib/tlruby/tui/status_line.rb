@@ -21,6 +21,9 @@ module TLRuby
         @session = nil #: String?
         @schedule = nil #: String?
         @override = nil #: Hash[Symbol, String?]?
+        @last_line_key = nil #: [Integer, String, String?, String?, String?, String?, String?]?
+        @last_lead = nil #: Array[Ratatui::Span]?
+        @last_line = nil #: Ratatui::Line?
         @response_model = nil #: String?
         show(model: model, thinking: thinking)
         @tokens = Usage::Tally.new
@@ -113,11 +116,17 @@ module TLRuby
       # Leaves out the folder, then the tokens, then the model, until the rest
       # fits in +width+. The profile is never left out.
       def line(width, lead = [])
-        taken = lead.empty? ? 0 : lead.sum(&:width) + 3
         override = @override
         active_session = override ? override[:session] : @session
         active_model = override ? override[:model] : @model
         active_tokens = override ? override[:tokens] : tokens
+        last_lead = @last_lead
+        same_lead = lead.empty? ? (last_lead.nil? || last_lead.empty?) : last_lead.equal?(lead)
+        key = [width, @folder, active_session, @profile, @schedule, active_model, active_tokens] #: [Integer, String, String?, String?, String?, String?, String?]
+        cached_line = @last_line
+        return cached_line if same_lead && cached_line && @last_line_key == key
+
+        taken = lead.empty? ? 0 : lead.sum(&:width) + 3
         parts = { folder: @folder, session: active_session, profile: @profile,
                   schedule: @schedule, model: active_model, tokens: active_tokens }.compact
         %i[session folder tokens schedule model].each do |part|
@@ -125,19 +134,23 @@ module TLRuby
 
           parts.delete(part) if parts.size > 1 || !lead.empty?
         end
-        if lead.empty?
-          joined = Cells.fit(parts.values.join("  "), width)
-          if width >= WIDE_WIDTH
-            pad = Cells.at_least(width - Cells.of(joined), 0)
-            return render_parts(parts, pad: pad, width: width)
-          end
-          return render_parts(parts, pad: 0, width: width)
-        end
-
-        gap = Cells.at_least(width - taken - cells(parts) + 2, 0)
-        empty_spans = [] #: Array[Ratatui::Span]
-        tail = parts.empty? ? empty_spans : [Ratatui::Span.raw(" " * gap), *styled_part_spans(parts)]
-        Ratatui::Line.new([Ratatui::Span.raw(" "), *lead, *tail])
+        built = if lead.empty?
+                  joined = Cells.fit(parts.values.join("  "), width)
+                  if width >= WIDE_WIDTH
+                    pad = Cells.at_least(width - Cells.of(joined), 0)
+                    render_parts(parts, pad: pad, width: width)
+                  else
+                    render_parts(parts, pad: 0, width: width)
+                  end
+                else
+                  gap = Cells.at_least(width - taken - cells(parts) + 2, 0)
+                  empty_spans = [] #: Array[Ratatui::Span]
+                  tail = parts.empty? ? empty_spans : [Ratatui::Span.raw(" " * gap), *styled_part_spans(parts)]
+                  Ratatui::Line.new([Ratatui::Span.raw(" "), *lead, *tail])
+                end
+        @last_line_key = key
+        @last_lead = lead
+        @last_line = built
       end
 
       private

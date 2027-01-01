@@ -166,4 +166,30 @@ class EffectsPerfTest < Minitest::Test
     resized = app.send(:dim_rule, 60)
     refute_same first, resized
   end
+
+  def test_status_line_reuses_cached_line_when_unchanged
+    require "tlruby/tui/status_line"
+    status = TLRuby::TUI::StatusLine.new(cwd: "/Users/gglee/tlruby", model: "claude-opus-5-5", thinking: "high")
+    status.session = "sess-1"
+    first = status.line(120)
+    second = status.line(120)
+    assert_same first, second
+
+    status.session = "sess-2"
+    changed = status.line(120)
+    refute_same first, changed
+  end
+
+  def test_subagent_tray_reuses_cached_rows_within_same_animation_step
+    require "tlruby/tui/subagent_tray"
+    tray = TLRuby::TUI::SubagentTray.new
+    tray.record_start("sub-1", { "assignment" => "Audit parser" }, at: 0.0)
+    first = tray.rows(120, at: 1.1, effects_enabled: true)
+    second = tray.rows(120, at: 1.15, effects_enabled: true)
+    assert_same first, second
+
+    tray.record_end("sub-1", { content: [{ type: "text", text: "done" }] }, false, at: 1.16)
+    updated = tray.rows(120, at: 1.16, effects_enabled: true)
+    refute_same first, updated
+  end
 end
