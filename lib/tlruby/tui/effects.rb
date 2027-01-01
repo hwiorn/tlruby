@@ -57,6 +57,9 @@ module TLRuby
       DIM_STYLE = Ratatui::Style.new.add_modifier(:dim)
       LETTER_SPAN_CACHE_LIMIT = 1024
       WAVE_FRAME_CACHE_LIMIT = 256
+      EMPTY_GLOW = (
+        [] #: Array[[Integer, Ratatui::Style]]
+      ).freeze
 
       def initialize(motion, ruby: GemIcon::RUBY, stone: GemIcon::SMALL, wave: WAVE)
         @motion = motion
@@ -82,8 +85,26 @@ module TLRuby
       # The icon, the words and what goes with them. +timed+ false leaves out the
       # time that work still going on has taken, for a row with little room.
       def frame(activity, at:, icon: true, timed: true)
-        head = icon ? gem(activity.phase, (at - activity.since if moves?)) + [SPACE] : [] #: Array[Ratatui::Span]
-        head + phrase(activity, at) + note(activity, at, timed)
+        icon_spans = icon ? gem(activity.phase, (at - activity.since if moves?)) : nil
+        phrase_spans = phrase(activity, at)
+        note_spans = note(activity, at, timed)
+        if @last_frame_icon.equal?(icon_spans) &&
+           @last_frame_phrase.equal?(phrase_spans) &&
+           @last_frame_note.equal?(note_spans)
+          return @last_frame
+        end
+
+        built = [] #: Array[Ratatui::Span]
+        if icon_spans
+          built.concat(icon_spans)
+          built << SPACE
+        end
+        built.concat(phrase_spans)
+        built.concat(note_spans) unless note_spans.empty?
+        @last_frame_icon = icon_spans
+        @last_frame_phrase = phrase_spans
+        @last_frame_note = note_spans
+        @last_frame = built.freeze
       end
 
       # The icon alone, as #frame puts it at the head.
@@ -163,9 +184,9 @@ module TLRuby
       # For +arrivals+, oldest first, how many of the newest characters take
       # which style, newest first.
       def glow(arrivals, at:)
-        styles = [] #: Array[[Integer, Ratatui::Style]]
-        return styles unless moves?
+        return EMPTY_GLOW if !moves? || arrivals.empty?
 
+        styles = [] #: Array[[Integer, Ratatui::Style]]
         keep_up
         left = GLOW_CHARACTERS
         arrivals.reverse_each do |arrival|
@@ -254,6 +275,10 @@ module TLRuby
         @quiet_phrase_spans = [] #: Array[Ratatui::Span]
         @note_key = nil #: String?
         @note_spans = [] #: Array[Ratatui::Span]
+        @last_frame_icon = nil #: Array[Ratatui::Span]?
+        @last_frame_phrase = nil #: Array[Ratatui::Span]?
+        @last_frame_note = nil #: Array[Ratatui::Span]?
+        @last_frame = [] #: Array[Ratatui::Span]
       end
 
       def themed_stone

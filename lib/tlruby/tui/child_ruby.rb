@@ -22,6 +22,7 @@ module TLRuby
         @effects_enabled = effects_enabled
         @period = period.positive? ? period : 0.35
         @placements = 0
+        @frame_cache = {} #: Hash[[Symbol, Integer], Frame]
       end
 
       def frame_count = @graphics_supported ? MAX_FRAMES : GLYPHS.size
@@ -30,18 +31,22 @@ module TLRuby
         kind = @graphics_supported ? :graphics : :glyph
         if state == :running || state == :stopping
           idx = @effects_enabled ? ((elapsed / @period).floor % frame_count) : 0
-          glyph = GLYPHS.fetch(idx % GLYPHS.size)
           @placements += 1 if @graphics_supported
-          return Frame.new(kind: kind, glyph: glyph, color: :wine, label: state.to_s, frame_index: idx)
+          return @frame_cache[[state, idx]] ||= begin
+            glyph = GLYPHS.fetch(idx % GLYPHS.size)
+            Frame.new(kind: kind, glyph: glyph, color: :wine, label: state.to_s, frame_index: idx)
+          end
         end
 
-        glyph, color = case state
-                       when :queued, :waiting, :pending then ["◇", :muted]
-                       when :completed, :done, :verified then ["◆", :ok]
-                       when :failed then ["✕", :error]
-                       else ["✕", :muted]
-                       end
-        Frame.new(kind: kind, glyph: glyph, color: color, label: state.to_s, frame_index: 0)
+        @frame_cache[[state, 0]] ||= begin
+          glyph, color = case state
+                         when :queued, :waiting, :pending then ["◇", :muted]
+                         when :completed, :done, :verified then ["◆", :ok]
+                         when :failed then ["✕", :error]
+                         else ["✕", :muted]
+                         end
+          Frame.new(kind: kind, glyph: glyph, color: color, label: state.to_s, frame_index: 0)
+        end
       end
 
       def needs_redraw?(states:)

@@ -18,6 +18,7 @@ module TLRuby
       @effects_enabled: bool
       @period: Float
       @placements: Integer
+      @frame_cache: Hash[[Symbol, Integer], Frame]
 
       def self.sanitize: (String text) -> String
 

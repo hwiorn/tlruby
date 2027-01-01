@@ -253,7 +253,7 @@ module TLRuby
         icon = GemIcon.spans(:working, at: into, truecolor: truecolor)
         name = Ratatui::Span.styled(" tlruby", Ratatui::Style.new.add_modifier(:bold))
         before = " #{version} · #{model} · "
-        room = width - [*icon, name].sum { |span| cells(span.content) } - cells(before)
+        room = width - icon.sum(&:width) - name.width - cells(before)
         rest = Ratatui::Span.styled("#{before}#{ending(folder.to_s, room)}", STYLES.fetch(:dim))
         Ratatui::Line.new(cut([*icon, name, rest], width))
       end
@@ -379,7 +379,7 @@ module TLRuby
 
       # +spans+ in no more than +width+ cells, ending in "…" when they were cut.
       def self.cut(spans, width)
-        return spans if spans.sum { |span| cells(span.content) } <= width
+        return spans if spans.sum(&:width) <= width
 
         room = width - 1
         kept = [] #: Array[Ratatui::Span]

@@ -53,6 +53,7 @@ module TLRuby
       DIM_STYLE: Ratatui::Style
       LETTER_SPAN_CACHE_LIMIT: Integer
       WAVE_FRAME_CACHE_LIMIT: Integer
+      EMPTY_GLOW: Array[[Integer, Ratatui::Style]]
 
       @motion: Motion
       @given_ruby: GemIcon::Cut
@@ -74,6 +75,10 @@ module TLRuby
       @quiet_phrase_spans: Array[Ratatui::Span]
       @note_key: String?
       @note_spans: Array[Ratatui::Span]
+      @last_frame_icon: Array[Ratatui::Span]?
+      @last_frame_phrase: Array[Ratatui::Span]?
+      @last_frame_note: Array[Ratatui::Span]?
+      @last_frame: Array[Ratatui::Span]
       @phrase: String?
       @letters: Array[[String, Integer]]
 

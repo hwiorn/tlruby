@@ -84,4 +84,29 @@ class EffectsPerfTest < Minitest::Test
     second = TLRuby::TUI::Logo.send(:wordmark, TLRuby::TUI::Logo::RUBY, true, @motion.background)
     assert_same first, second
   end
+
+  def test_child_ruby_reuses_cached_frames
+    require "tlruby/tui/child_ruby"
+    ruby = TLRuby::TUI::ChildRuby.new(effects_enabled: true)
+    first = ruby.frame(state: :running, elapsed: 0.1)
+    second = ruby.frame(state: :running, elapsed: 0.2)
+    assert_same first, second
+
+    done_first = ruby.frame(state: :completed, elapsed: 1.0)
+    done_second = ruby.frame(state: :completed, elapsed: 2.0)
+    assert_same done_first, done_second
+  end
+
+  def test_effects_frame_reuses_cached_array_when_parts_unchanged
+    activity = TLRuby::TUI::Effects::Activity.new(phase: :working, phrase: "Working", before: nil, key: "esc", since: 0.0, changed: 0.0)
+    first = @effects.frame(activity, at: 1.0, icon: true, timed: true)
+    second = @effects.frame(activity, at: 1.0, icon: true, timed: true)
+    assert_same first, second
+  end
+
+  def test_effects_glow_reuses_empty_array_when_idle
+    first = @effects.glow([], at: 1.0)
+    second = @effects.glow([], at: 2.0)
+    assert_same first, second
+  end
 end
