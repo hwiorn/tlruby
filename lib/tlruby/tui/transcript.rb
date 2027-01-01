@@ -168,6 +168,49 @@ module TLRuby
         rows << (start...size)
       end
 
+      # Returns the cell width of a single standalone BMP codepoint that cannot
+      # form a grapheme cluster with the previous character, or nil to fall back.
+      def self.simple_codepoint_width(cp)
+        return 1 if cp >= 0x20 && cp <= 0x7E
+        return 2 if cp >= 0xAC00 && cp <= 0xD7A3 # Hangul syllables
+        return 2 if cp >= 0x3131 && cp <= 0x318E # Hangul compatibility jamo
+        return 2 if cp >= 0x4E00 && cp <= 0x9FFF # CJK Unified Ideographs
+        return 1 if cp == 0x00B7 || cp == 0x2500 || cp == 0x2026 # · ─ …
+
+        nil
+      end
+
+      # Slices +text+ to at most +max_width+ cells without allocating per-character
+      # strings when all encountered codepoints are simple standalone BMP chars.
+      # Returns [sliced_string, used_width] or nil if grapheme fallback is needed.
+      def self.slice_by_width(text, max_width)
+        return ["", 0] if max_width <= 0 || text.empty?
+
+        used = 0
+        bytes = 0
+        cut_bytes = 0
+        cut_used = 0
+        stopped = false
+        text.each_codepoint do |cp|
+          w = simple_codepoint_width(cp)
+          return nil unless w
+
+          if !stopped && used + w > max_width
+            cut_bytes = bytes
+            cut_used = used
+            stopped = true
+            next
+          end
+          unless stopped
+            used += w
+            bytes += cp <= 0x7F ? 1 : (cp <= 0x7FF ? 2 : 3)
+          end
+        end
+        return [text, used] unless stopped
+
+        [text.byteslice(0, cut_bytes).to_s, cut_used]
+      end
+
       # The most of +text+ that fits in +wide+ cells, marked when something is
       # left out.
       def self.fit(text, wide)
@@ -176,6 +219,9 @@ module TLRuby
           return wide.positive? ? "#{text.byteslice(0, wide - 1)}…" : "…"
         end
         return text if of(text) <= wide
+
+        fast = slice_by_width(text, wide - 1)
+        return "#{fast.first}…" if fast
 
         kept = +""
         left = wide - 1
@@ -210,6 +256,11 @@ module TLRuby
               left = 0
               break
             end
+          elsif (fast = slice_by_width(text, left))
+            part, used = fast
+            kept << [part, style] unless part.empty?
+            left -= used
+            break unless part.equal?(text)
           else
             buf = +""
             text.each_grapheme_cluster do |cluster|
