@@ -14,6 +14,7 @@ module TLRuby
       TABLE_PARTIAL: Regexp
       TABLE_CACHE: Hash[[Array[String], Integer?], Array[[Array[Cells::run], Integer]]]
       CODE_LINE_CACHE: Hash[String, Hash[String, [Array[Cells::run], Integer]]]
+      CODE_PADS: Hash[Integer, Cells::run]
       PLAIN_LINE_CACHE: Hash[String, [Array[Cells::run], Integer]]
       INLINE: Regexp
       KEYWORDS_BY_LANG: Hash[Symbol, Array[String]]

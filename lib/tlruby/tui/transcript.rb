@@ -119,8 +119,9 @@ module TLRuby
 
       def self.sum(clusters) = clusters.sum { |cluster| width(cluster) }
 
-      # The cells +text+ takes. Plain ASCII takes one a character, so it is
-      # counted without being taken apart, which would make a string of each.
+      # The cells +text+ takes. Plain ASCII takes one a character, and simple
+      # standalone BMP text (Hangul/CJK/ASCII) is counted via codepoints without
+      # allocating per-character strings.
       def self.of(text)
         return text.length if text.ascii_only?
 
@@ -128,7 +129,19 @@ module TLRuby
         return cached if cached
 
         @text_widths.clear if @text_widths.size > 10_000
-        @text_widths[text] = sum(text.grapheme_clusters)
+        fast = simple_width(text)
+        @text_widths[text] = fast || sum(text.grapheme_clusters)
+      end
+
+      def self.simple_width(text)
+        total = 0
+        text.each_codepoint do |cp|
+          w = simple_codepoint_width(cp)
+          return nil unless w
+
+          total += w
+        end
+        total
       end
 
       # +value+, or +floor+ when it is less.

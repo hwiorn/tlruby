@@ -32,6 +32,7 @@ module TLRuby
       def self.rows: (Array[String] clusters, Integer wide) -> Array[Range[Integer]]
       def self.fit: (String text, Integer wide) -> String
       def self.simple_codepoint_width: (Integer cp) -> Integer?
+      def self.simple_width: (String text) -> Integer?
       def self.slice_by_width: (String text, Integer max_width) -> [String, Integer]?
       def self.fit_runs: (Array[run] runs, Integer wide) -> Array[run]
       def self.hanging: (Array[run] runs, Integer wide) -> Array[Array[run]]

@@ -86,6 +86,8 @@ module TLRuby
         align_code_blocks(out, max_width: table_max_width)
       end
 
+      CODE_PADS = {} #: Hash[Integer, Cells::run]
+
       def self.align_code_blocks(rows, max_width: nil)
         i = 0
         while i < rows.size
@@ -123,7 +125,13 @@ module TLRuby
               pad = max_w - w
               if pad.positive?
                 padded = line_runs.dup
-                padded << [" " * pad, :code]
+                CODE_PADS.clear if CODE_PADS.size > 256
+                pad_run = CODE_PADS[pad]
+                unless pad_run
+                  pair = [" " * pad, :code] #: Cells::run
+                  pad_run = CODE_PADS[pad] = pair.freeze
+                end
+                padded << pad_run
                 rows[k] = [padded, indent]
               end
             end
