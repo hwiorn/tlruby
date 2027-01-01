@@ -236,4 +236,13 @@ class EffectsPerfTest < Minitest::Test
     long = TLRuby::TUI::Cells.wrap([["abcdefghijklmnop", :text]], 5)
     assert_equal [[["abcde", :text]], [["fghij", :text]], [["klmno", :text]], [["p", :text]]], long
   end
+
+  def test_cells_fit_runs_truncates_mixed_ascii_and_korean_cleanly
+    require "tlruby/tui/transcript"
+    mixed = [["  ", :dim], ["hello world from tlruby", :text], [" · ", :dim], ["ok", :accent]]
+    assert_equal [["  ", :dim], ["hello world", :text], ["…", :text]], TLRuby::TUI::Cells.fit_runs(mixed, 14)
+
+    korean = [["가나다라마바사", :text]]
+    assert_equal [["가나다", :text], ["…", :text]], TLRuby::TUI::Cells.fit_runs(korean, 7)
+  end
 end

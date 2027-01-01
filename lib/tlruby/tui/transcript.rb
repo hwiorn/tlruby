@@ -177,11 +177,9 @@ module TLRuby
         end
         return text if of(text) <= wide
 
-        clusters = text.grapheme_clusters
-
         kept = +""
         left = wide - 1
-        clusters.each do |cluster|
+        text.each_grapheme_cluster do |cluster|
           left -= width(cluster)
           break if left.negative?
 
@@ -196,20 +194,38 @@ module TLRuby
         return runs if runs.sum { |text, _| text.bytesize } <= wide
         return runs if runs.sum { |text, _| of(text) } <= wide
 
-        whole = runs.map(&:first).join
-        shown = fit(whole, wide)
-        return runs if shown.equal?(whole)
-
-        left = shown.length - 1
+        left = wide - 1
         kept = [] #: Array[run]
+        last_style = runs.fetch(0).last
         runs.each do |text, style|
+          last_style = style
           break if left <= 0
 
-          part = text[0, left].to_s
-          left -= part.length
-          kept << [part, style] unless part.empty?
+          if text.ascii_only?
+            if text.length <= left
+              kept << [text, style] unless text.empty?
+              left -= text.length
+            else
+              kept << [text.byteslice(0, left).to_s, style]
+              left = 0
+              break
+            end
+          else
+            buf = +""
+            text.each_grapheme_cluster do |cluster|
+              w = width(cluster)
+              if w > left
+                left = 0
+                break
+              end
+              buf << cluster
+              left -= w
+            end
+            kept << [buf, style] unless buf.empty?
+          end
         end
-        kept << ["…", (kept.last || runs.fetch(0)).last]
+        tail = kept.last
+        kept << ["…", tail ? tail.last : last_style]
       end
 
       # A line of a diff: what follows its sign and number, the first run, is
