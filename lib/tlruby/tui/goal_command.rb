@@ -74,7 +74,7 @@ module TLRuby
         # @type var popup_host: untyped
         popup_host = host
         unless popup_host.respond_to?(:ask_popup)
-          host.notice("Goal already running (#{existing["id"]}); use /goal stop first or send a follow-up.", :info)
+          host.notice("Goal already running (#{existing["id"]}); use /goal stop first or send a follow-up.", :note)
           return
         end
 
@@ -99,7 +99,7 @@ module TLRuby
                           })
             launch_goal(path, objective, max_iter, verify_cmd, host)
           else
-            host.notice("Kept existing goal (#{existing["id"]}).", :info)
+            host.notice("Kept existing goal (#{existing["id"]}).", :note)
           end
         end
       end

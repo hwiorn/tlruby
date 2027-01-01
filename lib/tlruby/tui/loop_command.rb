@@ -44,7 +44,7 @@ module TLRuby
         # @type var popup_host: untyped
         popup_host = host
         unless popup_host.respond_to?(:ask_popup)
-          host.notice("Loop already running (#{existing["label"]}); use /loop stop first.", :info)
+          host.notice("Loop already running (#{existing["label"]}); use /loop stop first.", :note)
           return
         end
 
@@ -58,7 +58,7 @@ module TLRuby
           if replace == true
             launch_loop(path, mode, value, label, prompt, max_count, host)
           else
-            host.notice("Kept existing loop (#{existing["label"]}).", :info)
+            host.notice("Kept existing loop (#{existing["label"]}).", :note)
           end
         end
       end
@@ -186,7 +186,7 @@ module TLRuby
         end
 
         if data["state"] == "running"
-          host.notice("Loop is already running (#{data["label"]}).", :info)
+          host.notice("Loop is already running (#{data["label"]}).", :note)
           return
         end
 
