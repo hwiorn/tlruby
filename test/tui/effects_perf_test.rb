@@ -227,4 +227,13 @@ class EffectsPerfTest < Minitest::Test
     changed = editor.window(5)
     refute_same first, changed
   end
+
+  def test_cells_ascii_wrap_handles_spaces_indent_and_long_words
+    require "tlruby/tui/transcript"
+    rows = TLRuby::TUI::Cells.wrap([["alpha beta gamma delta epsilon", :text]], 12, indent: 2)
+    assert_equal [[["alpha beta", :text]], [["  ", :text], ["gamma", :text]], [["  ", :text], ["delta", :text]], [["  ", :text], ["epsilon", :text]]], rows
+
+    long = TLRuby::TUI::Cells.wrap([["abcdefghijklmnop", :text]], 5)
+    assert_equal [[["abcde", :text]], [["fghij", :text]], [["klmno", :text]], [["p", :text]]], long
+  end
 end

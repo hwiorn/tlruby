@@ -44,6 +44,7 @@ module TLRuby
       def self.title_row: (Array[run] runs, Integer width) -> Array[run]
       def self.cut: (Array[run] runs, Range[Integer?] range) -> Array[run]
       def self.wrap: (Array[run] runs, Integer wide, ?indent: Integer) -> Array[Array[run]]
+      def self.ascii_wrap: (String text, Scrollback::style style, Integer wide, Integer indent) -> Array[Array[run]]
     end
 
     # The conversation, kept in a scrollback.

@@ -171,7 +171,11 @@ module TLRuby
       # The most of +text+ that fits in +wide+ cells, marked when something is
       # left out.
       def self.fit(text, wide)
-        return text if text.bytesize <= wide || of(text) <= wide
+        return text if text.bytesize <= wide
+        if text.ascii_only?
+          return wide.positive? ? "#{text.byteslice(0, wide - 1)}…" : "…"
+        end
+        return text if of(text) <= wide
 
         clusters = text.grapheme_clusters
 
@@ -199,11 +203,13 @@ module TLRuby
         left = shown.length - 1
         kept = [] #: Array[run]
         runs.each do |text, style|
+          break if left <= 0
+
           part = text[0, left].to_s
           left -= part.length
           kept << [part, style] unless part.empty?
         end
-        [*kept, ["…", (kept.last || runs.fetch(0)).last]]
+        kept << ["…", (kept.last || runs.fetch(0)).last]
       end
 
       # A line of a diff: what follows its sign and number, the first run, is
@@ -468,6 +474,10 @@ module TLRuby
         indent = 0 if indent >= wide / 2
         return [runs] if !runs.empty? && runs.sum { |text, _| of(text) } <= wide
 
+        if runs.size == 1 && (single = runs.fetch(0).fetch(0)).ascii_only?
+          return ascii_wrap(single, runs.fetch(0).fetch(1), wide, indent)
+        end
+
         clusters = [] #: Array[String]
         styles = [] #: Array[Scrollback::style]
         runs.each do |text, style|
@@ -486,6 +496,41 @@ module TLRuby
           made.unshift([" " * indent, :text]) if row.positive? && indent.positive?
           made
         end
+      end
+
+      def self.ascii_wrap(text, style, wide, indent)
+        limit = wide - indent
+        len = text.length
+        pad = indent.positive? ? " " * indent : nil
+        result = [] #: Array[Array[run]]
+        start = 0
+        row_idx = 0
+        while start < len
+          start += 1 while row_idx.positive? && start < len && text.getbyte(start) == 32
+          break if start >= len
+
+          stop = start + limit
+          if stop >= len
+            slice = text.byteslice(start, len - start).to_s
+            row = row_idx.positive? && pad ? [[pad, :text], [slice, style]] : [[slice, style]] #: Array[run]
+            result << row
+            break
+          end
+          space = text.rindex(" ", stop)
+          if space && space > start
+            cut = space
+            next_start = space + 1
+          else
+            cut = stop
+            next_start = stop
+          end
+          slice = text.byteslice(start, cut - start).to_s
+          row = row_idx.positive? && pad ? [[pad, :text], [slice, style]] : [[slice, style]] #: Array[run]
+          result << row
+          start = next_start
+          row_idx += 1
+        end
+        result.empty? ? [[["", style]]] : result
       end
     end
 
