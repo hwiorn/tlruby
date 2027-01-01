@@ -135,11 +135,36 @@ class EffectsPerfTest < Minitest::Test
 
     assert app.instance_variable_get(:@summarizing)
     assert app.instance_variable_get(:@dirty)
-    assert_equal [:working, "Compacting context", "esc to cancel"], app.send(:doing)
+    phase, phrase, key = app.send(:doing)
+    assert_equal :working, phase
+    assert_includes phrase, "Compacting context"
+    assert_includes phrase, "%"
+    assert_equal "esc to cancel", key
 
     shown = app.instance_variable_get(:@conversation).rows(80, 24).map { |row| row.map(&:first).join }.join("\n")
     assert_includes shown, "────────"
     assert_includes shown, "Compacting context"
+  end
+
+  def test_compacting_pickaxe_progress_and_ruby_extracted_animation
+    require "tlruby"
+    require "tlruby/tui/app"
+    require "tlruby/agent/compaction_event"
+    app = TLRuby::TUI::App.new(cwd: Dir.pwd, model: "test-model", thinking: "off", motion: @motion)
+    f0 = app.send(:compacting_phrase, 0.0)
+    f1 = app.send(:compacting_phrase, 0.2)
+    f2 = app.send(:compacting_phrase, 0.4)
+    f3 = app.send(:compacting_phrase, 0.6)
+    assert_includes f0, "⛏  ◇"
+    assert_includes f1, "⛏↗ ◇"
+    assert_includes f2, "─⛏◈"
+    assert_includes f3, "⛏✦ ◆"
+    assert_operator app.send(:compacting_progress, 12.0), :>, app.send(:compacting_progress, 1.0)
+    assert_operator app.send(:compacting_progress, 999.0), :<=, 95
+
+    done_phrase = app.send(:ruby_extracted_phrase, 0.1)
+    assert_includes done_phrase, "Ruby extracted!"
+    assert_includes done_phrase, "◆"
   end
 
   def test_app_row_rect_reuses_cached_rects_for_same_width

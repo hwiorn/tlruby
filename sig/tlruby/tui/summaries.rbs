@@ -4,6 +4,18 @@ module TLRuby
     class App
       SUMMARY_LATER: String
       NOTHING_TO_SUMMARIZE: String
+      PICKAXE_FRAMES: Array[String]
+      PICKAXE_INTERVAL: Float
+      EXTRACTED_FRAMES: Array[String]
+      EXTRACT_SECONDS: Float
+      PROGRESS_BAR_WIDTH: Integer
+
+      def compacting_progress: (Float elapsed) -> Integer
+      def compacting_bar: (Integer percent, ?width: Integer) -> String
+      def compacting_phrase: (Float elapsed) -> String
+      def ruby_extracted_phrase: (Float elapsed) -> String
+      def compaction_due: () -> Float?
+      def extract_compaction_summary_label: (Agent::CompactionEvent event) -> String?
       SUMMARY_DROPPED: String
 
       def compact: (String? instructions) -> void

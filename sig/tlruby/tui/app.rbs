@@ -105,6 +105,9 @@ module TLRuby
       @retrying: bool
       @summary_asked: Array[String?]?
       @summarizing: bool
+      @compacting_since: Float?
+      @ruby_extracted_at: Float?
+      @ruby_extracted_label: String?
       @compaction_failed: bool
       @todo_folded: bool
       @todo_board: TLRuby::Todo::Board?

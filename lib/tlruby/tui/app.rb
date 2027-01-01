@@ -216,6 +216,9 @@ module TLRuby
         # What /compact asked for, and whether a summary is being made.
         @summary_asked = nil #: Array[String?]?
         @summarizing = false
+        @compacting_since = nil #: Float?
+        @ruby_extracted_at = nil #: Float?
+        @ruby_extracted_label = nil #: String?
         @compaction_failed = false
         @editor_scrollbar_col = nil #: Integer?
         @dragging_editor_scrollbar = false
@@ -459,7 +462,7 @@ module TLRuby
         return now unless @copied.empty?
         return @drawn + (@typed ? Motion::FRAME_SECONDS : @motion.change_seconds) if @dirty
 
-        [effect_due, paced_due, banner_due, hint_due, countdown_due, progress_due, plugged_due, @escape.waits_until,
+        [effect_due, paced_due, banner_due, hint_due, countdown_due, progress_due, compaction_due, plugged_due, @escape.waits_until,
          @conversation.due(now), @subagents.due(now), session_view&.due(now),
          popup&.due(now)].compact.min
       end
@@ -521,9 +524,16 @@ module TLRuby
         waiting = waiting_row
         return waiting if waiting
 
-        return [:working, "Compacting context", "esc to cancel"] if @summarizing
+        if @summarizing
+          return [:working, compacting_phrase(now - (@compacting_since || now)), "esc to cancel"]
+        end
         return [:working, busy_phrase, "esc to interrupt"] unless @busy.empty?
         return [:working, @writing ? "Composing" : "Thinking", "esc to interrupt"] if @running
+
+        extracted_at = @ruby_extracted_at
+        if extracted_at && (now - extracted_at) < EXTRACT_SECONDS
+          return [:done, ruby_extracted_phrase(now - extracted_at), nil]
+        end
 
         phase, word = @outcome
         [phase, word.to_s, nil] if phase
