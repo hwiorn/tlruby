@@ -189,13 +189,27 @@ module TLRuby
       def self.rows(width:, height:, motion:, version:, model:, folder:, at: nil, since: 0.0, keyed: since, art: RUBY,
                     compact: false)
         into = (passing(at, since, keyed) if at && moves?(motion))
-        words = [version, model, folder].map { |text| TUI.clean(text).tr("\n", " ") }
+        words = clean_words(version, model, folder)
         beside = art.columns + MARGIN + GAP + LETTERS.fetch(0).size
         if !compact && width >= [WIDE_COLUMNS, beside].max.to_i && height >= tall(art) + SPARE_ROWS
           large(art, into, motion, words, width)
         else
           [small(into, motion.truecolor?, words, width)]
         end
+      end
+
+      @last_raw_words = nil #: [String, String, String]?
+      @last_clean_words = nil #: Array[String]?
+
+      def self.clean_words(version, model, folder)
+        raw = @last_raw_words
+        cleaned = @last_clean_words
+        if raw && cleaned && raw[0] == version && raw[1] == model && raw[2] == folder
+          return cleaned
+        end
+
+        @last_raw_words = [version, model, folder]
+        @last_clean_words = [version, model, folder].map { |text| TUI.clean(text).tr("\n", " ") }.freeze
       end
 
       # The time of the next picture that differs from the one at +at+: +at+
@@ -247,15 +261,24 @@ module TLRuby
         [Ratatui::Line.new([]), *rows, Ratatui::Line.new([])]
       end
 
+      SMALL_NAME = Ratatui::Span.styled(" tlruby", Ratatui::Style.new.add_modifier(:bold)).freeze
+      SMALL_NAME_WIDTH = SMALL_NAME.width
+      MAX_SMALL_RESTS = 16
+      @small_rests = {} #: Hash[[Array[String], Integer, Integer], Ratatui::Span]
+
       # The one line of a screen that has no room for the stone.
       def self.small(into, truecolor, words, width)
         version, model, folder = words
         icon = GemIcon.spans(:working, at: into, truecolor: truecolor)
-        name = Ratatui::Span.styled(" tlruby", Ratatui::Style.new.add_modifier(:bold))
-        before = " #{version} · #{model} · "
-        room = width - icon.sum(&:width) - name.width - cells(before)
-        rest = Ratatui::Span.styled("#{before}#{ending(folder.to_s, room)}", STYLES.fetch(:dim))
-        Ratatui::Line.new(cut([*icon, name, rest], width))
+        icon_width = icon.sum(&:width)
+        rest_key = [words, width, icon_width] #: [Array[String], Integer, Integer]
+        rest = @small_rests[rest_key] ||= begin
+          @small_rests.clear if @small_rests.size >= MAX_SMALL_RESTS
+          before = " #{version} · #{model} · "
+          room = width - icon_width - SMALL_NAME_WIDTH - cells(before)
+          Ratatui::Span.styled("#{before}#{ending(folder.to_s, room)}", STYLES.fetch(:dim))
+        end
+        Ratatui::Line.new(cut([*icon, SMALL_NAME, rest], width))
       end
 
       # +rows+ in the middle of +height+ rows.
@@ -408,7 +431,7 @@ module TLRuby
 
       def self.cells(text) = Ratatui::Span.raw(text).width
 
-      private_class_method :moves?, :following, :large, :small, :centred, :stone, :lit, :painted, :half_blocks,
+      private_class_method :moves?, :following, :clean_words, :large, :small, :centred, :stone, :lit, :painted, :half_blocks,
                            :carved, :runs, :span, :wordmark, :rgb, :cut, :ending, :head, :cells
     end
   end

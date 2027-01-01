@@ -266,15 +266,22 @@ module TLRuby
         @glows = glow_styles
         @quiet = quiet_styles
         @gems = {} #: Hash[[Symbol, Integer?], Array[Ratatui::Span]]
+        @working_gems = Array.new(GEM_STEPS) #: Array[Array[Ratatui::Span]?]
         @stones = {} #: Hash[[Symbol, Integer?], Ratatui::Span]
+        @running_stones = Array.new(STONE_STEPS) #: Array[Ratatui::Span?]
         @quiet_markers = {} #: Hash[Symbol, Array[Ratatui::Span]]
         @running_markers = {} #: Hash[Ratatui::Span, Array[Ratatui::Span]]
-        @letter_spans = {} #: Hash[[String, Integer], Ratatui::Span]
+        @letter_span_rows = Array.new(@wheel.size) { {} } #: Array[Hash[String, Ratatui::Span]]
+        @letter_span_count = 0 #: Integer
         @wave_frames = {} #: Hash[[String, Integer], Array[Ratatui::Span]]
         @quiet_phrase_key = nil #: [Symbol, String]?
         @quiet_phrase_spans = [] #: Array[Ratatui::Span]
         @note_key = nil #: String?
         @note_spans = [] #: Array[Ratatui::Span]
+        @note_phase = nil #: Symbol?
+        @note_counted = nil #: bool?
+        @note_key_arg = nil #: String?
+        @note_whole = nil #: Integer?
         @last_frame_icon = nil #: Array[Ratatui::Span]?
         @last_frame_phrase = nil #: Array[Ratatui::Span]?
         @last_frame_note = nil #: Array[Ratatui::Span]?
@@ -335,9 +342,15 @@ module TLRuby
       def gem(phase, at)
         keep_up
         period = @ruby.period
-        step = (((at % period) / period * GEM_STEPS).round % GEM_STEPS) if at && phase == :working
-        @gems[[phase, step]] ||= GemIcon.spans(phase, at: (step * period / GEM_STEPS if step),
-                                                      truecolor: @motion.truecolor?, ruby: @ruby)
+        if at && phase == :working
+          step = ((at % period) / period * GEM_STEPS).round % GEM_STEPS
+          cached = @working_gems[step]
+          return cached if cached
+
+          return @working_gems[step] = GemIcon.spans(phase, at: step * period / GEM_STEPS,
+                                                            truecolor: @motion.truecolor?, ruby: @ruby)
+        end
+        @gems[[phase, nil]] ||= GemIcon.spans(phase, at: nil, truecolor: @motion.truecolor?, ruby: @ruby)
       end
 
       # The stone of a call that began at +began+, as it stands at +at+. Its
@@ -348,8 +361,12 @@ module TLRuby
         if state == :running && at && began
           seconds = at - began + ((began * @stone.scatter % 1.0) * period)
           step = ((seconds % period) / period * STONE_STEPS).round % STONE_STEPS
+          cached = @running_stones[step]
+          return cached if cached
+
+          return @running_stones[step] = stone_at(state, step)
         end
-        @stones[[state, step]] ||= stone_at(state, step)
+        @stones[[state, nil]] ||= stone_at(state, nil)
       end
 
       # A still stone of the theme is styled by its role, so that one that is
@@ -386,18 +403,35 @@ module TLRuby
 
       # The time the work has taken and the key that stops it.
       def note(activity, at, timed)
+        phase = activity.phase
         counted = timed
         # Another key than that of the words on their way out waits for the new
         # ones.
         key = activity.key unless activity.late && moves? && at - activity.changed < CHANGE_SECONDS
-        said = case activity.phase
+        whole = case phase
+                when :working then counted ? [((at - activity.since).to_f), 0.0].max.to_i : nil
+                when :done then [((activity.changed - activity.since).to_f), 0.0].max.to_i
+                else nil
+                end
+        if phase == @note_phase && counted == @note_counted && key == @note_key_arg && whole == @note_whole
+          return @note_spans
+        end
+
+        @note_phase = phase
+        @note_counted = counted
+        @note_key_arg = key
+        @note_whole = whole
+        said = case phase
                when :working then [(elapsed(at - activity.since) if counted), key].compact.join(" · ")
                when :done then elapsed(activity.changed - activity.since)
                else ""
                end
-        return [] if said.empty?
+        if said.empty?
+          @note_key = ""
+          return @note_spans = []
+        end
 
-        said = "· #{said}" if activity.phase == :working && !counted
+        said = "· #{said}" if phase == :working && !counted
         return @note_spans if said == @note_key
 
         @note_key = said
@@ -436,12 +470,16 @@ module TLRuby
         @wave_frames[frame_key] = letters(text).map do |letter, column|
           share = ((column - @wave.first).fdiv(@wave.travel) - shift.fdiv(size)) % 1.0
           idx = (share * size).round % size
-          key = [letter, idx] #: [String, Integer]
-          cached = @letter_spans[key]
+          row = @letter_span_rows.fetch(idx)
+          cached = row[letter]
           next cached if cached
 
-          @letter_spans.clear if @letter_spans.size >= LETTER_SPAN_CACHE_LIMIT
-          @letter_spans[key] = Ratatui::Span.styled(letter, @wheel.fetch(idx))
+          if @letter_span_count >= LETTER_SPAN_CACHE_LIMIT
+            @letter_span_rows.each(&:clear)
+            @letter_span_count = 0
+          end
+          @letter_span_count += 1
+          row[letter] = Ratatui::Span.styled(letter, @wheel.fetch(idx))
         end.freeze
       end
 

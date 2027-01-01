@@ -66,15 +66,22 @@ module TLRuby
       @glows: [Ratatui::Style, Ratatui::Style]
       @quiet: Hash[Symbol, Ratatui::Style]
       @gems: Hash[[Symbol, Integer?], Array[Ratatui::Span]]
+      @working_gems: Array[Array[Ratatui::Span]?]
       @stones: Hash[[Symbol, Integer?], Ratatui::Span]
+      @running_stones: Array[Ratatui::Span?]
       @quiet_markers: Hash[Symbol, Array[Ratatui::Span]]
       @running_markers: Hash[Ratatui::Span, Array[Ratatui::Span]]
-      @letter_spans: Hash[[String, Integer], Ratatui::Span]
+      @letter_span_rows: Array[Hash[String, Ratatui::Span]]
+      @letter_span_count: Integer
       @wave_frames: Hash[[String, Integer], Array[Ratatui::Span]]
       @quiet_phrase_key: [Symbol, String]?
       @quiet_phrase_spans: Array[Ratatui::Span]
       @note_key: String?
       @note_spans: Array[Ratatui::Span]
+      @note_phase: Symbol?
+      @note_counted: bool?
+      @note_key_arg: String?
+      @note_whole: Integer?
       @last_frame_icon: Array[Ratatui::Span]?
       @last_frame_phrase: Array[Ratatui::Span]?
       @last_frame_note: Array[Ratatui::Span]?

@@ -109,4 +109,12 @@ class EffectsPerfTest < Minitest::Test
     second = @effects.glow([], at: 2.0)
     assert_same first, second
   end
+
+  def test_logo_small_reuses_name_span
+    require "tlruby/tui/logo"
+    assert TLRuby::TUI::Logo::SMALL_NAME.frozen?
+    assert_equal " tlruby", TLRuby::TUI::Logo::SMALL_NAME.content
+    assert_same TLRuby::TUI::Logo.send(:clean_words, "0.4.2", "test", "/tmp/proj"),
+                TLRuby::TUI::Logo.send(:clean_words, "0.4.2", "test", "/tmp/proj")
+  end
 end

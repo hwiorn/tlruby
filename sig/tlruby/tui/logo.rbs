@@ -56,8 +56,14 @@ module TLRuby
       LETTERS: Array[String]
       KEPT_SPANS: Integer
       MAX_WORDMARKS: Integer
+      SMALL_NAME: Ratatui::Span
+      SMALL_NAME_WIDTH: Integer
+      MAX_SMALL_RESTS: Integer
       self.@spans: Hash[[String, Array[Integer]?, Array[Integer]?, Integer], Ratatui::Span]
       self.@wordmarks: Hash[[Integer, bool, Symbol?], Array[row]]
+      self.@last_raw_words: [String, String, String]?
+      self.@last_clean_words: Array[String]?
+      self.@small_rests: Hash[[Array[String], Integer, Integer], Ratatui::Span]
       BLOCKS: Hash[String, String]
       DIGITS: String
       TABLE: Array[String]
@@ -74,6 +80,7 @@ module TLRuby
 
       def self.moves?: (Motion motion) -> bool
       def self.following: (Float at, Float since, Float keyed) -> Float?
+      def self.clean_words: (String version, String model, String folder) -> Array[String]
       def self.large: (GemArt art, Float? into, Motion motion, Array[String] words, Integer width) -> Array[Ratatui::Line]
       def self.small: (Float? into, bool truecolor, Array[String] words, Integer width) -> Ratatui::Line
       def self.centred: (Array[row] rows, Integer height, row blank) -> Array[row]
