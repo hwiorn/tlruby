@@ -187,7 +187,7 @@ module TLRuby
       # Applies a native `ratatui-tachyonfx` foreground RGB fade when available
       # (ratatui-rb 0.6.0+). Returns true if rendered natively, false otherwise.
       def fade_to(frame, area, rgb:, duration_ms:, elapsed_ms:)
-        return false unless frame && area && Compat.available_extensions[:tachyonfx] && Compat.frame_cells?
+        return false unless moves? && frame && area && Compat.available_extensions[:tachyonfx] && Compat.frame_cells?
 
         fx = Object.const_get("Ratatui::Tachyonfx::FadeTo").new(rgb, duration_ms: duration_ms)
         fx.render(frame, area, elapsed_ms: elapsed_ms)

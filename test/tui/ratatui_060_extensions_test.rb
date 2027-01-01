@@ -53,6 +53,10 @@ class Ratatui060ExtensionsTest < Minitest::Test
       area = Ratatui::Rect.new(0, 0, 2, 1)
       refute effects.fade_to(nil, area, rgb: [128, 128, 128], duration_ms: 200, elapsed_ms: 50)
     end
+
+    still = TLRuby::TUI::Effects.new(TLRuby::TUI::Motion.new({}, strength: "off"))
+    area = Ratatui::Rect.new(0, 0, 2, 1)
+    refute still.fade_to(Object.new, area, rgb: [128, 128, 128], duration_ms: 200, elapsed_ms: 50)
   end
 
   def test_compat_detects_synchronized_draw_on_0_5_1_and_above
