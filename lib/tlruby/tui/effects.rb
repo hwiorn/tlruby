@@ -228,7 +228,12 @@ module TLRuby
       def fade_to(frame, area, rgb:, duration_ms:, elapsed_ms:)
         return false unless moves? && frame && area && Compat.available_extensions[:tachyonfx] && Compat.frame_cells?
 
-        fx = Object.const_get("Ratatui::Tachyonfx::FadeTo").new(rgb, duration_ms: duration_ms)
+        key = [rgb, duration_ms] #: [Array[Integer], Integer]
+        fx = @fade_effects[key]
+        unless fx
+          @fade_effects.clear if @fade_effects.size >= 32
+          fx = @fade_effects[key] = Object.const_get("Ratatui::Tachyonfx::FadeTo").new(rgb, duration_ms: duration_ms)
+        end
         fx.render(frame, area, elapsed_ms: elapsed_ms)
         true
       rescue NameError, ArgumentError, RuntimeError
@@ -286,6 +291,7 @@ module TLRuby
         @last_frame_phrase = nil #: Array[Ratatui::Span]?
         @last_frame_note = nil #: Array[Ratatui::Span]?
         @last_frame = [] #: Array[Ratatui::Span]
+        @fade_effects = {} #: Hash[[Array[Integer], Integer], untyped]
       end
 
       def themed_stone

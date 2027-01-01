@@ -86,6 +86,7 @@ module TLRuby
       @last_frame_phrase: Array[Ratatui::Span]?
       @last_frame_note: Array[Ratatui::Span]?
       @last_frame: Array[Ratatui::Span]
+      @fade_effects: Hash[[Array[Integer], Integer], untyped]
       @phrase: String?
       @letters: Array[[String, Integer]]
 

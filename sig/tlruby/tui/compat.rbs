@@ -1,7 +1,9 @@
 module TLRuby
   module TUI
     module Compat
-      EXTENSION_GEMS: Hash[Symbol, String]
+      EXTENSION_GEMS: Hash[Symbol, Array[String]]
+      @available_extensions: Hash[Symbol, bool]?
+      self.@available_extensions: Hash[Symbol, bool]?
 
       def self?.native_mouse_motion?: (?untyped terminal) -> bool
       def self?.version_at_least?: (String target) -> bool

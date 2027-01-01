@@ -8,12 +8,12 @@ module TLRuby
     # extension gems, keeping tlruby compatible with 0.5.1 until 0.6.0 ships.
     module Compat
       EXTENSION_GEMS = {
-        spinner: "Ratatui::Spinner",
-        textarea: "Ratatui::Textarea",
-        tui_widgets: "Ratatui::TuiWidgets",
-        interact: "Ratatui::Interact",
-        tachyonfx: "Ratatui::Tachyonfx",
-        image: "Ratatui::Image"
+        spinner: ["ratatui/spinner", "Ratatui::Spinner"].freeze,
+        textarea: ["ratatui/textarea", "Ratatui::TextArea"].freeze,
+        tui_widgets: ["ratatui/tui_widgets", "Ratatui::Widgets::TuiWidgets"].freeze,
+        interact: ["ratatui/interact", "Ratatui::Interact"].freeze,
+        tachyonfx: ["ratatui/tachyonfx", "Ratatui::Tachyonfx"].freeze,
+        image: ["ratatui/image", "Ratatui::Image"].freeze
       }.freeze
 
       module_function
@@ -59,11 +59,20 @@ module TLRuby
       end
 
       def available_extensions
-        EXTENSION_GEMS.transform_values do |const_name|
+        @available_extensions ||= EXTENSION_GEMS.transform_values do |spec|
+          req_path = spec.fetch(0)
+          const_name = spec.fetch(1)
+          unless Object.const_defined?(const_name)
+            begin
+              require req_path
+            rescue LoadError
+              next false
+            end
+          end
           Object.const_defined?(const_name)
         rescue NameError
           false
-        end
+        end.freeze
       end
 
       def summary
