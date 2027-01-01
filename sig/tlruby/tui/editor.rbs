@@ -41,7 +41,10 @@ module TLRuby
       @page: Integer
       @scroll_top: Integer?
       @last_window: Integer
+      MAX_WRAP_CACHE: Integer
       @last_slice: Array[place]?
+      @wrap_cache_width: Integer
+      @wrap_cache: Hash[String, Array[Range[Integer]]]
       @files: Array[Paste::FileRef]
       @drag_anchor: place?
       @drag_head: place?

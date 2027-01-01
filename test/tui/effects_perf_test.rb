@@ -200,4 +200,19 @@ class EffectsPerfTest < Minitest::Test
     assert path.end_with?("loop-default.json")
     assert_nil TLRuby::TUI::LoopCommand.active_label(host)
   end
+
+  def test_editor_wrap_reuses_cached_ranges_for_same_text_and_width
+    require "tlruby/tui/editor"
+    editor = TLRuby::TUI::Editor.new
+    editor.instance_variable_set(:@width, 40)
+    sample = "This is a long sample prompt that wraps across multiple visual rows for benchmarking."
+    first = editor.send(:wrap, sample)
+    second = editor.send(:wrap, sample)
+    assert_same first, second
+
+    editor.instance_variable_set(:@width, 20)
+    resized = editor.send(:wrap, sample)
+    refute_same first, resized
+    assert_operator resized.size, :>, first.size
+  end
 end

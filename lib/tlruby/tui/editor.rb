@@ -119,6 +119,8 @@ module TLRuby
         @drag_anchor = nil #: place?
         @drag_head = nil #: place?
         @dragging = false
+        @wrap_cache_width = -1 #: Integer
+        @wrap_cache = {} #: Hash[String, Array[Range[Integer]]]
         splice(Editor.normalize(text))
       end
 
@@ -477,7 +479,9 @@ module TLRuby
           at = step(at, 1)
         end
         start = wrap(line).fetch(cursor[1]).begin
-        [rows, [line[start...@col].to_s.grapheme_clusters.sum { |cluster| cells(cluster, names) }, above]]
+        before = line[start...@col].to_s
+        cursor_x = names.empty? ? Cells.of(before) : before.grapheme_clusters.sum { |cluster| cells(cluster, names) }
+        [rows, [cursor_x, above]]
       end
 
       # Places the cursor at the cell (+column+, +visual_row+) inside the last
@@ -927,11 +931,22 @@ module TLRuby
         Cells.sum(drawn(cluster, names).grapheme_clusters)
       end
 
+      MAX_WRAP_CACHE = 128
+
       # The characters of each row +text+ takes, wrapped as Pi wraps.
       def wrap(text)
         marked = text.match?(MARKS)
         # No grapheme takes more than two cells for each of its characters.
         return [0...text.length] if !marked && text.length * 2 <= @width
+
+        unless marked
+          if @wrap_cache_width != @width
+            @wrap_cache_width = @width
+            @wrap_cache.clear
+          end
+          cached = @wrap_cache[text]
+          return cached if cached
+        end
 
         names = marked ? labels(self.text) : {} #: Hash[String, String]
 
@@ -964,6 +979,11 @@ module TLRuby
           break_used = used
         end
         rows << (start...text.length)
+        unless marked
+          @wrap_cache.clear if @wrap_cache.size >= MAX_WRAP_CACHE
+          @wrap_cache[text] = rows.freeze
+        end
+        rows
       end
 
       # The row that holds +col+: the last one that starts at or before it.
