@@ -1270,6 +1270,11 @@ module TLRuby
         end
         # With nothing to stop, Esc leaves the shell by clearing the box, as Pi.
         return Escape.clear_draft(@editor, @history) if idle_shell_draft?
+        if @editor.browsing? && !menu_open? && !@conversation.open?
+          @editor.cancel_history
+          @escape.forget
+          return
+        end
         if @subagents.focused? && !menu_open? && !@conversation.open?
           if @subagents.viewing?
             @subagents.leave_session!
@@ -1321,6 +1326,11 @@ module TLRuby
         if (selected = @conversation.selection_text)
           copy(selected, nil, COPIED)
           @conversation.dismiss
+          return
+        end
+        if @editor.browsing? && !menu_open? && !@conversation.searching?
+          @editor.cancel_history
+          @escape.forget
           return
         end
 
@@ -2295,7 +2305,7 @@ module TLRuby
         if ruled
           style = shell_style
           rule = style ? Ratatui::Line.new([Ratatui::Span.styled("─" * width, style)]) : dim_rule(width)
-          top_rule = (style && prompt_top_rule(width, style)) || rule
+          top_rule = prompt_top_rule(width, style) || rule
           frame.render_widget(top_rule, row_rect(top, width))
           frame.render_widget(rule, row_rect(first + lines.size, width))
         end
@@ -2327,8 +2337,13 @@ module TLRuby
                 when :shell then " ◈ ! Shell "
                 when :private_shell then " ◇ !! Private shell "
                 end
+        hist = @editor.history_position
         pos = @editor.scroll_indicator
-        tag = pos ? " ↑↓ #{pos[0]}–#{pos[1]}/#{pos[2]} " : nil
+        tag = if hist
+                " #{hist[0]}/#{hist[1]} "
+              elsif pos
+                " ↑↓ #{pos[0]}–#{pos[1]}/#{pos[2]} "
+              end
         return unless badge || tag
 
         badge_w = badge ? Cells.of(badge) : 0

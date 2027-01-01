@@ -131,6 +131,33 @@ module TLRuby
 
       def empty? = @lines.size == 1 && line.empty?
 
+      def browsing? = @browsing >= 0
+
+      # Returns [current_1_based, total] while browsing history, or nil otherwise.
+      def history_position
+        total = @history.size
+        return nil if @browsing.negative? || total.zero?
+
+        [@browsing.clamp(0, total - 1) + 1, total]
+      end
+
+      # Leaves history browsing and restores the draft the user was typing before.
+      def cancel_history
+        return false unless browsing?
+
+        draft = @draft
+        @browsing = -1
+        @draft = nil
+        @last = nil
+        if draft
+          restore(draft)
+        else
+          @lines = [""]
+          @row = @col = 0
+        end
+        true
+      end
+
       def at_bottom? = step(visual, 1).nil?
 
       def cursor = [@row, @col]

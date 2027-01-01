@@ -96,6 +96,9 @@ module TLRuby
       def scroll_metrics: (?Integer most) -> [Integer, Integer, Integer]?
       def scroll_to: (Integer offset, ?Integer most) -> bool
       def scroll_indicator: (?Integer most) -> [Integer, Integer, Integer]?
+      def browsing?: () -> bool
+      def history_position: () -> [Integer, Integer]?
+      def cancel_history: () -> bool
 
       private
 

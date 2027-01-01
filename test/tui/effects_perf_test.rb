@@ -245,4 +245,59 @@ class EffectsPerfTest < Minitest::Test
     korean = [["가나다라마바사", :text]]
     assert_equal [["가나다", :text], ["…", :text]], TLRuby::TUI::Cells.fit_runs(korean, 7)
   end
+
+  def test_editor_history_position_cancel_and_edit_leave
+    require "tlruby/tui/editor"
+    history = TLRuby::TUI::History.new
+    history.add("first prompt")
+    history.add("second prompt")
+    editor = TLRuby::TUI::Editor.new("my draft", history: history)
+    editor.send(:move_to, 0, 0)
+
+    assert_nil editor.history_position
+    refute editor.browsing?
+
+    editor.perform("tui.editor.cursorUp")
+    assert editor.browsing?
+    assert_equal [1, 2], editor.history_position
+    assert_equal "second prompt", editor.text
+
+    # Editing keeps the history text and exits browsing mode.
+    editor.type("!")
+    refute editor.browsing?
+    assert_nil editor.history_position
+    assert_equal "!second prompt", editor.text
+
+    # Pressing up again then cancel_history restores the draft.
+    editor.replace("new draft")
+    editor.send(:move_to, 0, 0)
+    editor.perform("tui.editor.cursorUp")
+    assert_equal [1, 2], editor.history_position
+    assert editor.cancel_history
+    refute editor.browsing?
+    assert_nil editor.history_position
+    assert_equal "new draft", editor.text
+  end
+
+  def test_app_prompt_top_rule_shows_history_counter_and_esc_cancels
+    require "tlruby"
+    require "tlruby/tui/app"
+    app = TLRuby::TUI::App.new(cwd: Dir.pwd, model: "test-model", thinking: "off", motion: @motion)
+    history = app.instance_variable_get(:@history)
+    history.add("older message")
+    history.add("latest message")
+    editor = app.instance_variable_get(:@editor)
+    editor.replace("draft")
+    editor.send(:move_to, 0, 0)
+    editor.perform("tui.editor.cursorUp")
+
+    rule = app.send(:prompt_top_rule, 60, nil)
+    assert rule
+    assert_includes rule.spans.map(&:content).join, "1/2"
+
+    app.send(:interrupt)
+    refute editor.browsing?
+    assert_equal "draft", editor.text
+    assert_nil app.send(:prompt_top_rule, 60, nil)
+  end
 end
