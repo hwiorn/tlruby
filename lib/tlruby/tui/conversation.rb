@@ -66,11 +66,19 @@ module TLRuby
         @from = nil #: Integer?
         @place = nil #: Scrollback::Place?
         @revealed = false
+        @cache_epoch = 0 #: Integer
+        @last_rows_key = nil #: [Integer, Integer, Integer, Integer, bool, Integer, Integer]?
+        @last_rows = nil #: Array[Array[Cells::run]]?
       end
 
       # The rows of its place, +width+ by +height+, as they look at +at+
       # seconds, or as they stand when +at+ is nil.
-      def rows(width, height, at: nil)
+      def rows(width, height, at: nil, cacheable: false)
+        if cacheable && @view.settled? && !@transcript.absorbing? && !@mouse.due
+          key = [width, height, @view.revision, @view.top_line, @view.unseen?, @view.size, @cache_epoch] #: [Integer, Integer, Integer, Integer, bool, Integer, Integer]
+          cached = @last_rows
+          return cached if cached && @last_rows_key == key
+        end
         shown = @transcript.shown(width, height, at: at)
         frame = @mouse.draw(shown, Mouse::Areas.new(conversation: height, columns: width))
         rows = shown.map(&:runs)
@@ -81,6 +89,13 @@ module TLRuby
         end
         mark_bottom(rows, width, frame.buttons)
         search_box(rows, width)
+        if cacheable && @view.settled? && !@transcript.absorbing? && !@mouse.due
+          @last_rows_key = [width, height, @view.revision, @view.top_line, @view.unseen?, @view.size, @cache_epoch]
+          @last_rows = rows.freeze
+        else
+          @last_rows_key = nil
+          @last_rows = nil
+        end
         rows
       end
 
@@ -96,6 +111,7 @@ module TLRuby
       # A key, as the actions bound to it and the text it types. Returns nil
       # when the key is not for the conversation.
       def key(actions, typed)
+        @cache_epoch += 1
         return find_key(actions, typed) if @query
         return if typed
 
@@ -112,6 +128,9 @@ module TLRuby
       # Starts over, for another conversation: nothing of the last one can be
       # scrolled to, found, selected or copied.
       def clear
+        @cache_epoch += 1
+        @last_rows_key = nil
+        @last_rows = nil
         @transcript.clear
         @mouse.clear
         close_search
@@ -125,16 +144,21 @@ module TLRuby
       def selection_text = (@mouse.selection.text if @mouse.selection.active?)
 
       # Closes what is open, the search box first.
-      def dismiss = searching? ? close_search : (REDRAW if @mouse.selection.clear)
+      def dismiss
+        @cache_epoch += 1
+        searching? ? close_search : (REDRAW if @mouse.selection.clear)
+      end
 
       # Pasted text goes into the search box while it is open.
       def paste(text)
         query = @query or return
 
+        @cache_epoch += 1
         look_for(query + text.tr("\r\n", "  "))
       end
 
       def mouse(event, now)
+        @cache_epoch += 1
         result = @mouse.handle(event, now) or return
         if result.kind == :toggle
           block_val = result.value
@@ -161,9 +185,13 @@ module TLRuby
       end
 
       # The button of +press+ was copied from, or not for +reason+.
-      def copied(press, now, reason: nil) = @mouse.buttons.done(press, now, reason: reason)
+      def copied(press, now, reason: nil)
+        @cache_epoch += 1
+        @mouse.buttons.done(press, now, reason: reason)
+      end
 
       def open_search
+        @cache_epoch += 1
         @query = +""
         @search = nil
         # The place read, by its block: line numbers may still move.
@@ -177,6 +205,9 @@ module TLRuby
       # anything changed.
       def tick(now)
         changed = @mouse.settle(now)
+        if changed || !@view.settled?
+          @cache_epoch += 1
+        end
         return rebuild unless @view.settled?
 
         search = @search

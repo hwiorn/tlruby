@@ -168,7 +168,13 @@ module TLRuby
         spans
       end
 
-      def cells(parts) = Cells.sum(parts.values.join("  ").grapheme_clusters)
+      def cells(parts)
+        return 0 if parts.empty?
+
+        total = (parts.size - 1) * 2
+        parts.each_value { |value| total += Cells.of(value) }
+        total
+      end
 
       def tokens
         cost = format_cost(@tokens.cost) if @tokens.cost.positive?

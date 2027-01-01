@@ -113,6 +113,9 @@ module TLRuby
       @writing: bool
       @motion: Motion
       @bannered: bool
+      @last_said_ref: Object?
+      @last_shown_bottom: Integer?
+      @last_shown_lines: Array[Ratatui::Line]?
       @banner: Logo::Banner?
       @model: String
       @folder: String

@@ -229,6 +229,9 @@ module TLRuby
         @retry_due = 0.0
         @limit_until = nil #: Time?
         @drawn = @yielded = @shown = @cost = @flashed = 0.0
+        @last_said_ref = nil #: Object?
+        @last_shown_bottom = nil #: Integer?
+        @last_shown_lines = nil #: Array[Ratatui::Line]?
         @escape = Escape.new(clock: clock)
         # The name and modifiers of the press that waits.
         @held = [] #: Array[untyped] # untyped: the arguments of key
@@ -2083,7 +2086,12 @@ module TLRuby
         replaced = subagent_view || replaced_conversation(width, room, at)
         # While a question waits the calls above it stand still and dim so the
         # active question stands out clearly.
-        said = replaced || @conversation.rows(width, room, at: (at unless @question))
+        conv_cacheable = @busy.empty? && (banner.nil? || banner.sent?) && !@question && !@rewind_line && !replaced
+        if !replaced && conv_cacheable
+          said = @conversation.rows(width, room, at: at, cacheable: true)
+        else
+          said = replaced || @conversation.rows(width, room, at: (at unless @question), cacheable: false)
+        end
         if @question
           said = said.map { |runs| runs.map { |text, _| [text, :dim] } }
         elsif (rw_line = @rewind_line) && !replaced
@@ -2109,8 +2117,21 @@ module TLRuby
             end
           end
         end
-        rows = said.map { |runs| Cells.line(runs) } + queued
-        shown = rows.last(bottom)
+        cached_lines = @last_shown_lines
+        if conv_cacheable && queued.empty? && @last_said_ref.equal?(said) && @last_shown_bottom == bottom && cached_lines
+          shown = cached_lines
+        else
+          rows = said.map { |runs| Cells.line(runs) } + queued
+          shown = rows.last(bottom)
+          if conv_cacheable && queued.empty?
+            @last_said_ref = said
+            @last_shown_bottom = bottom
+            @last_shown_lines = shown
+          else
+            @last_said_ref = nil
+            @last_shown_lines = nil
+          end
+        end
         @screen&.inline&.gap(shown.size, bottom) unless popup || replaced || width != area.width
         shown.each_with_index { |row, y| frame.render_widget(row, Ratatui::Rect.new(0, y, width, 1)) }
         freshen(frame, width, shown.size - queued.size, at) unless replaced
