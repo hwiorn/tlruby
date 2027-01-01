@@ -311,4 +311,16 @@ class EffectsPerfTest < Minitest::Test
     total_w = open_brace_row.first.sum { |t, _| TLRuby::TUI::Markdown.display_width(t) }
     assert_operator total_w, :<=, 80, "Code block padding must not exceed viewport width and explode blank lines"
   end
+
+  def test_cells_codepoint_wrap_handles_korean_and_mixed_text
+    require "tlruby/tui/transcript"
+    text = "안녕하세요 한글 줄바꿈 테스트입니다"
+    rows = TLRuby::TUI::Cells.wrap([[text, :text]], 16)
+    assert_operator rows.size, :>=, 2
+    rows.each do |row|
+      row_w = row.sum { |t, _| TLRuby::TUI::Cells.of(t) }
+      assert_operator row_w, :<=, 16
+    end
+    assert_equal text.gsub(" ", ""), rows.map { |r| r.map(&:first).join }.join.gsub(" ", "")
+  end
 end

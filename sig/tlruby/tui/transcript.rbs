@@ -47,6 +47,7 @@ module TLRuby
       def self.cut: (Array[run] runs, Range[Integer?] range) -> Array[run]
       def self.wrap: (Array[run] runs, Integer wide, ?indent: Integer) -> Array[Array[run]]
       def self.ascii_wrap: (String text, Scrollback::style style, Integer wide, Integer indent) -> Array[Array[run]]
+      def self.codepoint_wrap: (String text, Scrollback::style style, Integer wide, Integer indent) -> Array[Array[run]]?
     end
 
     # The conversation, kept in a scrollback.

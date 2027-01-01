@@ -541,8 +541,12 @@ module TLRuby
         indent = 0 if indent >= wide / 2
         return [runs] if !runs.empty? && runs.sum { |text, _| of(text) } <= wide
 
-        if runs.size == 1 && (single = runs.fetch(0).fetch(0)).ascii_only?
-          return ascii_wrap(single, runs.fetch(0).fetch(1), wide, indent)
+        if runs.size == 1
+          single, single_style = runs.fetch(0)
+          return ascii_wrap(single, single_style, wide, indent) if single.ascii_only?
+
+          fast = codepoint_wrap(single, single_style, wide, indent)
+          return fast if fast
         end
 
         clusters = [] #: Array[String]
@@ -596,6 +600,64 @@ module TLRuby
           result << row
           start = next_start
           row_idx += 1
+        end
+        result.empty? ? [[["", style]]] : result
+      end
+
+      def self.codepoint_wrap(text, style, wide, indent)
+        limit = wide - indent
+        return nil if limit <= 0
+
+        pad = indent.positive? ? " " * indent : nil
+        result = [] #: Array[Array[run]]
+        start_bytes = 0
+        used = 0
+        bytes = 0
+        space_bytes = nil #: Integer?
+        space_after_bytes = 0
+        space_used = 0
+        row_idx = 0
+        text.each_codepoint do |cp|
+          w = simple_codepoint_width(cp)
+          return nil unless w
+
+          cp_bytes = cp <= 0x7F ? 1 : (cp <= 0x7FF ? 2 : 3)
+          if used + w > limit && bytes > start_bytes
+            if cp == 0x20 || !space_bytes
+              cut_bytes = bytes
+              next_bytes = bytes
+              next_used = 0
+            else
+              cut_bytes = space_bytes
+              next_bytes = space_after_bytes
+              next_used = used - space_used
+            end
+            slice = text.byteslice(start_bytes, cut_bytes - start_bytes).to_s
+            row = row_idx.positive? && pad ? [[pad, :text], [slice, style]] : [[slice, style]] #: Array[run]
+            result << row
+            row_idx += 1
+            start_bytes = next_bytes
+            used = next_used
+            space_bytes = nil
+            if cp == 0x20
+              start_bytes = bytes + cp_bytes
+              bytes += cp_bytes
+              used = 0
+              next
+            end
+          end
+          used += w
+          bytes += cp_bytes
+          if cp == 0x20
+            space_bytes = bytes - cp_bytes
+            space_after_bytes = bytes
+            space_used = used
+          end
+        end
+        if start_bytes < text.bytesize
+          slice = text.byteslice(start_bytes, text.bytesize - start_bytes).to_s
+          row = row_idx.positive? && pad ? [[pad, :text], [slice, style]] : [[slice, style]] #: Array[run]
+          result << row
         end
         result.empty? ? [[["", style]]] : result
       end
