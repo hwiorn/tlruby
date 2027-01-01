@@ -234,6 +234,19 @@ module TLRuby
         STYLES.fetch(name)
       end
 
+      GUTTER = (
+        [" ", :text] #: run
+      ).freeze
+      PREVIEW_GUTTER = (
+        ["   ", :text] #: run
+      ).freeze
+      BLANK_ROW = (
+        [] #: Array[run]
+      ).freeze
+      BLANK_ROWS = [BLANK_ROW].freeze #: Array[Array[run]]
+      SURFACE_KINDS = %i[code_bg_1 code_bg_2 code_bg_3 code_bg_4 table_head table_even table_odd].freeze #: Array[Symbol]
+      TOOL_BG_KINDS = %i[title preview diff output more].freeze #: Array[Symbol]
+
       # The rows of one line of the conversation +width+ cells across, on a
       # terminal whose background is +background+.
       def self.layout(line, width, background = nil, at: nil)
@@ -243,36 +256,36 @@ module TLRuby
                when :user_active then return user_rows(line.runs, inner, background, active: true, badge: true, at: at)
                when :user_active_more then return user_rows(line.runs, inner, background, active: true, badge: false, at: at)
                when :title then [title_row(line.runs, width)]
-               when :preview then [[["   ", :text], *fit_runs(line.runs, at_least(width - 4, 1))]]
-               when :diff then hanging(line.runs, inner).map { |row| [[" ", :text], *row] }
-               when :blank then return [[]]
+               when :preview then [[PREVIEW_GUTTER, *fit_runs(line.runs, at_least(width - 4, 1))]]
+               when :diff then hanging(line.runs, inner).map { |row| [GUTTER, *row] }
+               when :blank then return BLANK_ROWS
                when :code_bg_1, :code_bg_2, :code_bg_3, :code_bg_4
-                 wrap(line.runs, inner, indent: line.indent).map { |row| [[" ", :text], *row] }
+                 wrap(line.runs, inner, indent: line.indent).map { |row| [GUTTER, *row] }
                when :table_head, :table_even, :table_odd
-                 [[[" ", :text], *fit_runs(line.runs, inner)]]
+                 [[GUTTER, *fit_runs(line.runs, inner)]]
                when :table_hint
-                 [[[" ", :text], *fit_runs(line.runs, inner)]]
+                 [[GUTTER, *fit_runs(line.runs, inner)]]
                else
                  if table_or_border_row?(line.runs)
                    fitted = fit_runs(line.runs, inner)
                    if line.runs.first&.first.to_s.start_with?("└─") && !fitted.equal?(line.runs) && inner >= 24
                      cue = " ▸ click to expand"
                      head = fit_runs(line.runs, at_least(inner - of(cue), 4))
-                     [[[" ", :text], *head, [cue, :dim]]]
+                     [[GUTTER, *head, [cue, :dim]]]
                    else
-                     [[[" ", :text], *fitted]]
+                     [[GUTTER, *fitted]]
                    end
                  else
-                   wrap(line.runs, inner, indent: line.indent).map { |row| [[" ", :text], *row] }
+                   wrap(line.runs, inner, indent: line.indent).map { |row| [GUTTER, *row] }
                  end
                end #: Array[Array[Cells::run]]
-        if %i[code_bg_1 code_bg_2 code_bg_3 code_bg_4 table_head table_even table_odd].include?(line.kind)
+        if SURFACE_KINDS.include?(line.kind)
           surface = STYLES.key?(line.kind) ? STYLES.fetch(line.kind) : nil
           return rows unless surface&.bg
 
           return rows.map { |row| fill_inside_bg(row, surface) }
         end
-        return rows unless background && %i[title preview diff output more].include?(line.kind)
+        return rows unless background && TOOL_BG_KINDS.include?(line.kind)
 
         role = :"tool_#{background}"
         surface = STYLES.key?(role) ? STYLES.fetch(role) : nil

@@ -12,6 +12,12 @@ module TLRuby
 
     # Widths as ratatui counts them, and wrapping by them.
     module Cells
+      GUTTER: run
+      PREVIEW_GUTTER: run
+      BLANK_ROW: Array[run]
+      BLANK_ROWS: Array[Array[run]]
+      SURFACE_KINDS: Array[Symbol]
+      TOOL_BG_KINDS: Array[Symbol]
       WIDE_TITLE: Integer
       UNSAFE_VS: Regexp
       type run = [String, Scrollback::style]
