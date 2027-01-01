@@ -45,6 +45,9 @@ module TLRuby
       @last_slice: Array[place]?
       @wrap_cache_width: Integer
       @wrap_cache: Hash[String, Array[Range[Integer]]]
+      @last_window_key: [String, Integer, Integer, Integer]?
+      @last_window_value: [Array[String], place?]?
+      @last_window_slice: Array[place]?
       @files: Array[Paste::FileRef]
       @drag_anchor: place?
       @drag_head: place?

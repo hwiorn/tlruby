@@ -215,4 +215,16 @@ class EffectsPerfTest < Minitest::Test
     refute_same first, resized
     assert_operator resized.size, :>, first.size
   end
+
+  def test_editor_window_reuses_cached_result_for_unchanged_single_line
+    require "tlruby/tui/editor"
+    editor = TLRuby::TUI::Editor.new("hello world")
+    first = editor.window(5)
+    second = editor.window(5)
+    assert_same first, second
+
+    editor.replace("hello world!")
+    changed = editor.window(5)
+    refute_same first, changed
+  end
 end

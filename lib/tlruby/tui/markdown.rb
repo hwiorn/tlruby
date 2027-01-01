@@ -106,8 +106,10 @@ module TLRuby
             end_idx = j - 1
             label = runs[1]&.first || "code"
             content_w = [28, 8 + display_width(label)].max.to_i
+            line_widths = {} #: Hash[Integer, Integer]
             (start_idx..end_idx).each do |k|
               w = rows.fetch(k).first.sum { |t, _| display_width(t) }
+              line_widths[k] = w
               content_w = w if w > content_w
             end
             max_w = [40, content_w + 8].max.to_i
@@ -116,10 +118,11 @@ module TLRuby
             rows[start_idx] = [top_runs, 0]
             ((start_idx + 1)..end_idx).each do |k|
               line_runs, indent = rows.fetch(k)
-              w = line_runs.sum { |t, _| display_width(t) }
+              w = line_widths.fetch(k)
               pad = max_w - w
               if pad.positive?
-                padded = [*line_runs, [" " * pad, :code]] #: Array[Cells::run]
+                padded = line_runs.dup
+                padded << [" " * pad, :code]
                 rows[k] = [padded, indent]
               end
             end
@@ -486,7 +489,7 @@ module TLRuby
         @table_rows = 0
       end
 
-      CODE_LINE_CACHE = {} #: Hash[[String?, String], [Array[Cells::run], Integer]]
+      CODE_LINE_CACHE = {} #: Hash[String, Hash[String, [Array[Cells::run], Integer]]]
       PLAIN_LINE_CACHE = {} #: Hash[String, [Array[Cells::run], Integer]]
 
       # The runs of +source+, each a text and the name of its style, and how far
@@ -500,13 +503,15 @@ module TLRuby
         elsif @diff
           return [[["  #{source}", diff_role(source, continued)]], 2]
         elsif @fence
-          key = [@fence_lang, source] #: [String?, String]
-          cached = CODE_LINE_CACHE[key]
+          lang_key = @fence_lang || ""
+          bucket = (CODE_LINE_CACHE[lang_key] ||= {})
+          cached = bucket[source]
           return cached if cached
 
           built = [[["│ ", :dim], *code_runs(source)], 2] #: [Array[Cells::run], Integer]
-          CODE_LINE_CACHE.clear if CODE_LINE_CACHE.size > 512
-          return CODE_LINE_CACHE[key] = built
+          CODE_LINE_CACHE.clear if CODE_LINE_CACHE.size > 32
+          bucket.clear if bucket.size > 512
+          return bucket[source] = built
         end
 
         if source.include?("|")

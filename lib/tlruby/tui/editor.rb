@@ -121,6 +121,9 @@ module TLRuby
         @dragging = false
         @wrap_cache_width = -1 #: Integer
         @wrap_cache = {} #: Hash[String, Array[Range[Integer]]]
+        @last_window_key = nil #: [String, Integer, Integer, Integer]?
+        @last_window_value = nil #: [Array[String], place?]?
+        @last_window_slice = nil #: Array[place]?
         splice(Editor.normalize(text))
       end
 
@@ -439,6 +442,17 @@ module TLRuby
         @last_window = most
         return scrolled_window(most) if @scroll_top
 
+        if @held.empty? && @lines.size == 1
+          single_line = @lines.fetch(0)
+          key = [single_line, @width, @col, most] #: [String, Integer, Integer, Integer]
+          cached_val = @last_window_value
+          cached_slice = @last_window_slice
+          if cached_val && cached_slice && @last_window_key == key
+            @last_slice = cached_slice
+            return cached_val
+          end
+        end
+
         cursor = visual
         # Keep one context row visible below the cursor when content continues
         # beneath it, so tall prompts always reveal whether more lines follow.
@@ -481,7 +495,13 @@ module TLRuby
         start = wrap(line).fetch(cursor[1]).begin
         before = line[start...@col].to_s
         cursor_x = names.empty? ? Cells.of(before) : before.grapheme_clusters.sum { |cluster| cells(cluster, names) }
-        [rows, [cursor_x, above]]
+        result = [rows, [cursor_x, above]] #: [Array[String], place?]
+        if @held.empty? && @lines.size == 1
+          @last_window_key = [@lines.fetch(0), @width, @col, most]
+          @last_window_value = result
+          @last_window_slice = slice
+        end
+        result
       end
 
       # Places the cursor at the cell (+column+, +visual_row+) inside the last
