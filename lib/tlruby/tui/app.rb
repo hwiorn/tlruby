@@ -229,6 +229,8 @@ module TLRuby
         @retry_due = 0.0
         @limit_until = nil #: Time?
         @drawn = @yielded = @shown = @cost = @flashed = 0.0
+        @row_rects_width = -1 #: Integer
+        @row_rects = [] #: Array[Ratatui::Rect?]
         @last_said_ref = nil #: Object?
         @last_shown_bottom = nil #: Integer?
         @last_shown_lines = nil #: Array[Ratatui::Line]?
@@ -2021,7 +2023,7 @@ module TLRuby
       def full_view(frame, browser)
         width = frame.area.width
         browser.resize(width, frame.area.height)
-        browser.rows.each_with_index { |runs, y| frame.render_widget(Cells.line(runs), Ratatui::Rect.new(0, y, width, 1)) }
+        browser.rows.each_with_index { |runs, y| frame.render_widget(Cells.line(runs), row_rect(y, width)) }
       end
 
       def render(frame, at)
@@ -2049,7 +2051,7 @@ module TLRuby
           foot_rows = [hint, *foot_rows].first(height)
         end
         foot_top = height - foot_rows.size
-        foot_rows.each_with_index { |row, y| frame.render_widget(row, Ratatui::Rect.new(0, foot_top + y, width, 1)) }
+        foot_rows.each_with_index { |row, y| frame.render_widget(row, row_rect(foot_top + y, width)) }
         subagent_rows = if @window
                           [] #: Array[Ratatui::Line]
                         else
@@ -2058,7 +2060,7 @@ module TLRuby
         under = Cells.at_least(foot_top - subagent_rows.size, 0)
         @subagent_top = subagent_rows.empty? ? nil : under
         @subagent_bottom = subagent_rows.empty? ? nil : foot_top
-        subagent_rows.each_with_index { |row, y| frame.render_widget(row, Ratatui::Rect.new(0, under + y, width, 1)) }
+        subagent_rows.each_with_index { |row, y| frame.render_widget(row, row_rect(under + y, width)) }
         @box_top = nil
         @box_bottom = under
         bottom = box(frame, width, under)
@@ -2133,8 +2135,16 @@ module TLRuby
           end
         end
         @screen&.inline&.gap(shown.size, bottom) unless popup || replaced || width != area.width
-        shown.each_with_index { |row, y| frame.render_widget(row, Ratatui::Rect.new(0, y, width, 1)) }
+        shown.each_with_index { |row, y| frame.render_widget(row, row_rect(y, width)) }
         freshen(frame, width, shown.size - queued.size, at) unless replaced
+      end
+
+      def row_rect(y, width)
+        if @row_rects_width != width
+          @row_rects_width = width
+          @row_rects = []
+        end
+        @row_rects[y] ||= Ratatui::Rect.new(0, y, width, 1)
       end
 
       # The rows under the input box: the status, and what a second press does
@@ -2258,10 +2268,10 @@ module TLRuby
           style = shell_style
           rule = style ? Ratatui::Line.new([Ratatui::Span.styled("─" * width, style)]) : Cells.line([["─" * width, :dim]])
           top_rule = (style && prompt_top_rule(width, style)) || rule
-          frame.render_widget(top_rule, Ratatui::Rect.new(0, top, width, 1))
-          frame.render_widget(rule, Ratatui::Rect.new(0, first + lines.size, width, 1))
+          frame.render_widget(top_rule, row_rect(top, width))
+          frame.render_widget(rule, row_rect(first + lines.size, width))
         end
-        lines.each_with_index { |line, row| frame.render_widget(line, Ratatui::Rect.new(0, first + row, width, 1)) }
+        lines.each_with_index { |line, row| frame.render_widget(line, row_rect(first + row, width)) }
         if (metrics = @editor.scroll_metrics) && lines.size == metrics[1] && width >= 2
           @editor_scrollbar_col = width - 1
           bar_area = Ratatui::Rect.new(width - 1, first, 1, lines.size)
@@ -2275,7 +2285,7 @@ module TLRuby
           @editor_scrollbar_col = nil
         end
         below.each_with_index do |line, row|
-          frame.render_widget(line, Ratatui::Rect.new(0, under - below.size + row, width, 1))
+          frame.render_widget(line, row_rect(under - below.size + row, width))
         end
         Inline.cursor(frame, cursor[0], first + cursor[1]) if cursor && !lines.empty? && !popup && !@subagents.focused?
         previews(frame, width, Cells.at_least(top, 0))

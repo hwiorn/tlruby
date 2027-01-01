@@ -141,4 +141,17 @@ class EffectsPerfTest < Minitest::Test
     assert_includes shown, "────────"
     assert_includes shown, "Compacting context"
   end
+
+  def test_app_row_rect_reuses_cached_rects_for_same_width
+    require "tlruby"
+    require "tlruby/tui/app"
+    app = TLRuby::TUI::App.new(cwd: Dir.pwd, model: "test-model", thinking: "off", motion: @motion)
+    first = app.send(:row_rect, 3, 120)
+    second = app.send(:row_rect, 3, 120)
+    assert_same first, second
+
+    resized = app.send(:row_rect, 3, 80)
+    refute_same first, resized
+    assert_equal 80, resized.width
+  end
 end
