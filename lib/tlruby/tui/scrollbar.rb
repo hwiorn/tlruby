@@ -48,6 +48,31 @@ module TLRuby
         clamped_row = row.clamp(0, visible - 1)
         ((clamped_row.to_f / (visible - 1)) * max_offset).round.clamp(0, max_offset)
       end
+
+      # Builds a native Ratatui::Widgets::ScrollbarState when available (0.6.0+).
+      def state(total:, visible:, offset:)
+        return nil unless defined?(Ratatui::Widgets::ScrollbarState) == "constant"
+        return nil if visible <= 0 || total <= visible
+
+        scrollbar_state = Ratatui::Widgets::ScrollbarState.new(total)
+        scrollbar_state.viewport_content_length(visible)
+        scrollbar_state.position(offset.clamp(0, total - visible))
+        scrollbar_state
+      end
+
+      # Renders a native Ratatui::Widgets::Scrollbar into +buffer+ at +area+
+      # when supported by the installed ratatui-rb version. Returns true when
+      # rendered, false when callers should fall back to #glyphs.
+      def render(area, buffer, total:, visible:, offset:, orientation: :vertical_right, thumb_style: nil, track_style: nil)
+        return false unless defined?(Ratatui::Widgets::Scrollbar) == "constant"
+
+        scrollbar_state = state(total: total, visible: visible, offset: offset) or return false
+        widget = Ratatui::Widgets::Scrollbar.new(orientation)
+        widget = widget.thumb_style(thumb_style) if thumb_style
+        widget = widget.track_style(track_style) if track_style
+        widget.render_stateful(area, buffer, scrollbar_state)
+        true
+      end
     end
   end
 end

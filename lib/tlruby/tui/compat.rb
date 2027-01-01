@@ -1,0 +1,73 @@
+# frozen_string_literal: true
+
+require "ratatui"
+
+module TLRuby
+  module TUI
+    # Runtime capability probes for ratatui-rb 0.6.0 core features and optional
+    # extension gems, keeping tlruby compatible with 0.5.1 until 0.6.0 ships.
+    module Compat
+      EXTENSION_GEMS = {
+        spinner: "Ratatui::Spinner",
+        textarea: "Ratatui::Textarea",
+        tui_widgets: "Ratatui::TuiWidgets",
+        interact: "Ratatui::Interact",
+        tachyonfx: "Ratatui::Tachyonfx",
+        image: "Ratatui::Image"
+      }.freeze
+
+      module_function
+
+      def native_mouse_motion?(terminal = nil)
+        return terminal.respond_to?(:enable_mouse) if terminal
+
+        Ratatui::Terminal.method_defined?(:enable_mouse)
+      end
+
+      def synchronized_draw?
+        Ratatui::Terminal.instance_method(:draw).parameters.any? { |_, name| name == :synchronized }
+      rescue NameError
+        false
+      end
+
+      def frame_cells?
+        Ratatui::Frame.method_defined?(:set_cell) && Ratatui::Frame.method_defined?(:set_string)
+      end
+
+      def cell_diff_metadata?
+        Ratatui::Cell.method_defined?(:with_diff_option)
+      end
+
+      def scrollbar_widget?
+        defined?(Ratatui::Widgets::Scrollbar) == "constant" &&
+          defined?(Ratatui::Widgets::ScrollbarState) == "constant"
+      end
+
+      def table_widget?
+        defined?(Ratatui::Widgets::Table) == "constant" &&
+          defined?(Ratatui::Widgets::TableState) == "constant"
+      end
+
+      def available_extensions
+        EXTENSION_GEMS.transform_values do |const_name|
+          Object.const_defined?(const_name)
+        rescue NameError
+          false
+        end
+      end
+
+      def summary
+        {
+          version: defined?(Ratatui::VERSION) ? Ratatui::VERSION.to_s : "unknown",
+          native_mouse_motion: native_mouse_motion?,
+          synchronized_draw: synchronized_draw?,
+          frame_cells: frame_cells?,
+          cell_diff_metadata: cell_diff_metadata?,
+          scrollbar_widget: scrollbar_widget?,
+          table_widget: table_widget?,
+          extensions: available_extensions
+        }
+      end
+    end
+  end
+end

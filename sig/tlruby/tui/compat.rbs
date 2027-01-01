@@ -1,0 +1,16 @@
+module TLRuby
+  module TUI
+    module Compat
+      EXTENSION_GEMS: Hash[Symbol, String]
+
+      def self?.native_mouse_motion?: (?untyped terminal) -> bool
+      def self?.synchronized_draw?: () -> bool
+      def self?.frame_cells?: () -> bool
+      def self?.cell_diff_metadata?: () -> bool
+      def self?.scrollbar_widget?: () -> bool
+      def self?.table_widget?: () -> bool
+      def self?.available_extensions: () -> Hash[Symbol, bool]
+      def self?.summary: () -> Hash[Symbol, untyped]
+    end
+  end
+end
