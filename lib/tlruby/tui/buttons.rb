@@ -195,31 +195,31 @@ module TLRuby
         pos = 0
         while pos < indices.length
           index = indices.fetch(pos)
-          line = plain_row(rows.fetch(index))
+          line = plain_row(rows.fetch(index)).lstrip
           if line.start_with?("╭─ ")
             stop = pos + 1
             body = [] #: Array[String]
             while stop < indices.length
-              cur = plain_row(rows.fetch(indices.fetch(stop)))
+              cur = plain_row(rows.fetch(indices.fetch(stop))).lstrip
               break if cur.start_with?("╰─")
 
               body << cur.delete_prefix("│ ").delete_prefix("│")
               stop += 1
             end
-            place_snippet(placed, rows, index, block, :"copy_code_#{rows.fetch(index).offset}", body.join("\n"), definition, columns, taken)
+            place_snippet(placed, rows, index, block, :"copy_code_#{rows.fetch(index).offset}", body.join("\n"), definition, columns, taken, overlay_border: true)
             pos = stop + 1
           elsif line.start_with?("┌─") || (line.start_with?("│") && table_next?(rows, indices, pos))
             stop = line.start_with?("┌─") ? pos + 1 : pos
             body = [] #: Array[String]
             while stop < indices.length
-              cur = plain_row(rows.fetch(indices.fetch(stop)))
+              cur = plain_row(rows.fetch(indices.fetch(stop))).lstrip
               break if cur.start_with?("└─")
               break unless cur.start_with?("│") || cur.start_with?("├─")
 
               body << cur.rstrip unless cur.start_with?("├─")
               stop += 1
             end
-            place_snippet(placed, rows, index, block, :"copy_table_#{rows.fetch(index).offset}", body.join("\n"), definition, columns, taken) unless body.empty?
+            place_snippet(placed, rows, index, block, :"copy_table_#{rows.fetch(index).offset}", body.join("\n"), definition, columns, taken, overlay_border: line.start_with?("┌─")) unless body.empty?
             pos = stop + 1
           else
             pos += 1
@@ -230,14 +230,20 @@ module TLRuby
 
       def table_next?(rows, indices, pos)
         nxt = indices[pos + 1] or return false
-        cur = plain_row(rows.fetch(nxt))
+        cur = plain_row(rows.fetch(nxt)).lstrip
         cur.start_with?("├─") || cur.start_with?("│")
       end
 
-      def place_snippet(placed, rows, index, block, action, content, definition, columns, taken)
+      def place_snippet(placed, rows, index, block, action, content, definition, columns, taken, overlay_border: false)
         return if content.empty? || taken.include?(index)
 
-        room = free(rows.fetch(index), columns)
+        place = rows.fetch(index)
+        room = if overlay_border
+                 header = plain_row(place).sub(/[ ─…┬┐]+\z/, "")
+                 columns - display(header) - GAP
+               else
+                 free(place, columns)
+               end
         press = Press.new(block: block, action: action)
         said = @said[press]
         text = said ? said.text || definition.done : definition.label
