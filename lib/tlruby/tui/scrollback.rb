@@ -142,11 +142,12 @@ module TLRuby
           text, meta = raw(index)
           kind, indent, pairs = meta
           start = 0
-          runs = pairs.each_slice(2).map do |pair|
-            bytes = pair.fetch(1)
+          runs = Array.new(pairs.size / 2) do |idx|
+            pair_at = idx * 2
+            bytes = pairs.fetch(pair_at + 1)
             part = text.byteslice(start, bytes).to_s
             start += bytes
-            [part, @values.fetch(pair.fetch(0))] #: run
+            [part, @values.fetch(pairs.fetch(pair_at))] #: run
           end
           Line.new(runs: runs, kind: kind, indent: indent)
         end
@@ -592,9 +593,9 @@ module TLRuby
         text = line.text
         cursor = 0
         @layout.call(line, @width).map.with_index do |runs, row|
-          drawn = runs.map(&:first).join
+          drawn = runs.size == 1 ? runs.fetch(0).fetch(0) : runs.map(&:first).join
           lead = drawn.index(NOT_BLANK) || drawn.length
-          content = drawn[lead..].to_s
+          content = lead.zero? ? drawn : drawn[lead..].to_s
           at = text.index(NOT_BLANK, cursor) || text.length
           part = text[at, content.length].to_s
           # A row may cut its line short or put something after it.
