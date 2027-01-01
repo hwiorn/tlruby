@@ -12,6 +12,8 @@ module TLRuby
 
     # Widths as ratatui counts them, and wrapping by them.
     module Cells
+      SYMBOL_WIDTHS: Hash[Integer, Integer]
+
       GUTTER: run
       PREVIEW_GUTTER: run
       BLANK_ROW: Array[run]
@@ -32,6 +34,8 @@ module TLRuby
       def self.rows: (Array[String] clusters, Integer wide) -> Array[Range[Integer]]
       def self.fit: (String text, Integer wide) -> String
       def self.simple_codepoint_width: (Integer cp) -> Integer?
+
+      def self.codepoint_bytes: (Integer cp) -> Integer
       def self.simple_width: (String text) -> Integer?
       def self.slice_by_width: (String text, Integer max_width) -> [String, Integer]?
       def self.fit_runs: (Array[run] runs, Integer wide) -> Array[run]

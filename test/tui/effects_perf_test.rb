@@ -337,6 +337,47 @@ class EffectsPerfTest < Minitest::Test
     assert_operator total_w, :<=, 80, "Code block padding must not exceed viewport width and explode blank lines"
   end
 
+  # A codepoint taken without looking at its grapheme cluster must be one of its
+  # own beside any other, and as wide as ratatui draws it.
+  def test_cells_simple_codepoint_widths_agree_with_ratatui
+    require "tlruby/tui/transcript"
+    cells = TLRuby::TUI::Cells
+    wrong = (0x20..0x1FAFF).reject { |cp| cp.between?(0xD800, 0xDFFF) }.select do |cp|
+      width = cells.simple_codepoint_width(cp) or next
+      char = [cp].pack("U")
+      width != Ratatui::Span.raw(char).width || "a#{char}#{char}\u{1F680}#{char}".grapheme_clusters.size != 5
+    end
+    assert_empty wrong.map { |cp| format("U+%04X", cp) }
+  end
+
+  def test_cells_common_symbols_need_no_grapheme_clusters
+    require "tlruby/tui/transcript"
+    "—–‘’“”•→←✓✗│├└█▶\u{1F680}\u{1F600}✅❌é、。".each_char do |char|
+      refute_nil TLRuby::TUI::Cells.simple_codepoint_width(char.ord), char
+    end
+  end
+
+  def test_cells_cut_symbols_of_four_bytes_whole
+    require "tlruby/tui/transcript"
+    cells = TLRuby::TUI::Cells
+    assert_equal "\u{1F680}한…", cells.fit("\u{1F680}한\u{1F680}한", 6)
+    assert_equal [[["\u{1F680}\u{1F680}", :text]], [["\u{1F680}한", :text]]],
+                 cells.wrap([["\u{1F680}\u{1F680}\u{1F680}한", :text]], 4)
+  end
+
+  def test_cells_wrap_keeps_the_runs_of_each_row_apart
+    require "tlruby/tui/transcript"
+    assert_equal [[["가", :text], ["나", :bold], [" ", :text]], [["  ", :text], ["다", :text], ["라", :bold]]],
+                 TLRuby::TUI::Cells.wrap([["가", :text], ["나", :bold], [" 다", :text], ["라", :bold]], 7, indent: 2)
+  end
+
+  def test_cells_codepoint_wrap_starts_no_row_with_spaces
+    require "tlruby/tui/transcript"
+    cells = TLRuby::TUI::Cells
+    assert_equal [[["가나 ", :text]], [["다라", :text]]], cells.wrap([["가나   다라", :text]], 5)
+    assert_equal [[[" 가나", :text]], [["다라", :text]]], cells.wrap([[" 가나다라", :text]], 5)
+  end
+
   def test_cells_codepoint_wrap_handles_korean_and_mixed_text
     require "tlruby/tui/transcript"
     text = "안녕하세요 한글 줄바꿈 테스트입니다"

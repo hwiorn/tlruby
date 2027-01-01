@@ -87,6 +87,17 @@ module TLRuby
       # emulators (1) on symbols like ⚙️/🛠️/⚠️, leaving un-erased ghost cells.
       UNSAFE_VS = /[\uFE0E\uFE0F](?![\u200D\u20E3])/
 
+      # Symbols that are a grapheme cluster of their own beside any other
+      # character this table or .simple_codepoint_width knows, by their cells.
+      SYMBOL_WIDTHS = {
+        1 => [0xA0..0xAC, 0xAE..0x2FF, 0x2010..0x2027, 0x2190..0x2319, 0x2500..0x25FC, 0x25FF..0x2613,
+              0x2701..0x2704, 0x2706..0x2709, 0x270C..0x2727, 0x2729..0x274B, 0x2758..0x2794, 0x2798..0x27AF],
+        2 => [0x26A1..0x26A1, 0x2705..0x2705, 0x2728..0x2728, 0x274C..0x274C, 0x274E..0x274E, 0x2753..0x2755,
+              0x2757..0x2757, 0x2B50..0x2B50, 0x3000..0x3029, 0x3041..0x3096, 0x309B..0x30FF, 0xFF01..0xFF60,
+              0x1F300..0x1F320, 0x1F400..0x1F43E, 0x1F442..0x1F4FC, 0x1F4FF..0x1F53D, 0x1F5FB..0x1F64F,
+              0x1F680..0x1F6C5, 0x1F90C..0x1F93A, 0x1F947..0x1F9FF, 0x1FA70..0x1FA7C]
+      }.flat_map { |cells, ranges| ranges.flat_map { |range| range.map { |cp| [cp, cells] } } }.to_h.freeze
+
       @widths = {} #: Hash[String, Integer]
       @text_widths = {} #: Hash[String, Integer]
 
@@ -120,7 +131,7 @@ module TLRuby
       def self.sum(clusters) = clusters.sum { |cluster| width(cluster) }
 
       # The cells +text+ takes. Plain ASCII takes one a character, and simple
-      # standalone BMP text (Hangul/CJK/ASCII) is counted via codepoints without
+      # standalone text (Hangul/CJK/ASCII/symbols) is counted via codepoints without
       # allocating per-character strings.
       def self.of(text)
         return text.length if text.ascii_only?
@@ -181,20 +192,27 @@ module TLRuby
         rows << (start...size)
       end
 
-      # Returns the cell width of a single standalone BMP codepoint that cannot
+      # Returns the cell width of a single standalone codepoint that cannot
       # form a grapheme cluster with the previous character, or nil to fall back.
       def self.simple_codepoint_width(cp)
         return 1 if cp >= 0x20 && cp <= 0x7E
         return 2 if cp >= 0xAC00 && cp <= 0xD7A3 # Hangul syllables
-        return 2 if cp >= 0x3131 && cp <= 0x318E # Hangul compatibility jamo
+        return 2 if cp >= 0x3131 && cp <= 0x318E && cp != 0x3164 # Hangul compatibility jamo but the filler
         return 2 if cp >= 0x4E00 && cp <= 0x9FFF # CJK Unified Ideographs
-        return 1 if cp == 0x00B7 || cp == 0x2500 || cp == 0x2026 # · ─ …
 
-        nil
+        SYMBOL_WIDTHS[cp]
+      end
+
+      # The bytes +cp+ takes in UTF-8.
+      def self.codepoint_bytes(cp)
+        return 1 if cp <= 0x7F
+        return 2 if cp <= 0x7FF
+
+        cp <= 0xFFFF ? 3 : 4
       end
 
       # Slices +text+ to at most +max_width+ cells without allocating per-character
-      # strings when all encountered codepoints are simple standalone BMP chars.
+      # strings when all encountered codepoints are simple standalone chars.
       # Returns [sliced_string, used_width] or nil if grapheme fallback is needed.
       def self.slice_by_width(text, max_width)
         return ["", 0] if max_width <= 0 || text.empty?
@@ -216,7 +234,7 @@ module TLRuby
           end
           unless stopped
             used += w
-            bytes += cp <= 0x7F ? 1 : (cp <= 0x7FF ? 2 : 3)
+            bytes += codepoint_bytes(cp)
           end
         end
         return [text, used] unless stopped
@@ -574,10 +592,15 @@ module TLRuby
         ranges.map.with_index do |range, row|
           first = range.begin
           first += 1 while row.positive? && clusters[first] == " " && first < range.end
-          made = (first...range.end).chunk_while { |one, two| styles[one] == styles[two] }.map do |chunk|
-            [clusters.values_at(*chunk).join, styles.fetch(chunk.fetch(0))] #: run
+          made = [] #: Array[run]
+          made << [" " * indent, :text] if row.positive? && indent.positive?
+          while first < range.end
+            style = styles.fetch(first)
+            upto = first + 1
+            upto += 1 while upto < range.end && styles[upto] == style
+            made << [clusters[first...upto].to_a.join, style]
+            first = upto
           end
-          made.unshift([" " * indent, :text]) if row.positive? && indent.positive?
           made
         end
       end
@@ -634,7 +657,7 @@ module TLRuby
           w = simple_codepoint_width(cp)
           return nil unless w
 
-          cp_bytes = cp <= 0x7F ? 1 : (cp <= 0x7FF ? 2 : 3)
+          cp_bytes = codepoint_bytes(cp)
           if used + w > limit && bytes > start_bytes
             if cp == 0x20 || !space_bytes
               cut_bytes = bytes
@@ -653,15 +676,18 @@ module TLRuby
             used = next_used
             space_bytes = nil
             if cp == 0x20
-              start_bytes = bytes + cp_bytes
               bytes += cp_bytes
-              used = 0
+              start_bytes = bytes
               next
             end
+          elsif cp == 0x20 && row_idx.positive? && bytes == start_bytes
+            bytes += cp_bytes
+            start_bytes = bytes
+            next
           end
           used += w
           bytes += cp_bytes
-          if cp == 0x20
+          if cp == 0x20 && bytes - cp_bytes > start_bytes
             space_bytes = bytes - cp_bytes
             space_after_bytes = bytes
             space_used = used
