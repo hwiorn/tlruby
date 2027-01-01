@@ -18,6 +18,8 @@ module TLRuby
       def running: (Integer width, Float at, Integer used) -> [Array[Ratatui::Line], Array[Ratatui::Span]]
       def keyed_spans: (Effects::Activity activity, Float at, Integer width, Integer used)
                          -> [Array[Ratatui::Line], Array[Ratatui::Span]]
+      def fits_spans?: (Effects::Activity form, Float at, bool icon, Integer cells, bool timed) -> bool
+      def shown_spans: (Effects::Activity form, Float at, bool icon, Integer cells) -> Array[Ratatui::Span]
       def wait_words: (String phrase) -> Array[String]
       def offer_to_go_on: (?Array[Array[String | Paste::found]] prompts) -> void
       def offer_pause: (Array[Array[String | Paste::found]] prompts) -> void

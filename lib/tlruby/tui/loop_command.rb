@@ -118,20 +118,27 @@ module TLRuby
         nil
       end
 
-      def self.state_path(host)
+      def self.state_path(host, create_dir: true)
         session = host.session
         id = safe_id(session ? session.id : "default")
         path = session&.path
         return File.join(File.dirname(path), "#{id}.loop.json") if path
 
         dir = File.join(Dir.tmpdir, "tlruby-#{Process.uid}")
-        FileUtils.mkdir_p(dir, mode: 0o700)
+        FileUtils.mkdir_p(dir, mode: 0o700) if create_dir
         File.join(dir, "loop-#{id}.json")
       end
 
+      @safe_ids = {} #: Hash[String, String]
+
       def self.safe_id(raw)
-        cleaned = raw.to_s.gsub(/[^A-Za-z0-9._-]/, "_").sub(/\A\.+/, "")
-        cleaned.empty? ? "default" : cleaned
+        str = raw.to_s
+        cached = @safe_ids[str]
+        return cached if cached
+
+        @safe_ids.clear if @safe_ids.size >= 128
+        cleaned = str.gsub(/[^A-Za-z0-9._-]/, "_").sub(/\A\.+/, "")
+        @safe_ids[str] = cleaned.empty? ? "default" : cleaned
       end
 
       def self.show_status(host)
@@ -206,14 +213,25 @@ module TLRuby
       def self.write_state(path, data)
         FileUtils.mkdir_p(File.dirname(path))
         File.write(path, JSON.generate(data))
+        @label_checked_at.delete(path)
       end
 
       @label_cache = {} #: Hash[String, [Time?, String?]]
+      @label_checked_at = {} #: Hash[String, Float]
+      LABEL_CHECK_INTERVAL = 0.5
 
       def self.active_label(host)
-        path = state_path(host)
+        path = state_path(host, create_dir: false)
+        now = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+        checked_at = @label_checked_at[path]
+        if checked_at && (now - checked_at) < LABEL_CHECK_INTERVAL
+          cached = @label_cache[path]
+          return cached ? cached[1] : nil
+        end
+
+        @label_checked_at[path] = now
         unless File.exist?(path)
-          @label_cache.delete(path)
+          @label_cache[path] = [nil, nil]
           return nil
         end
 

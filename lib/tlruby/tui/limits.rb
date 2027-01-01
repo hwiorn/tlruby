@@ -64,29 +64,39 @@ module TLRuby
       # status row and the words stand above.
       def keyed_spans(activity, at, width, used)
         icon = width >= ICON_COLUMNS
-        said = wait_words(activity.phrase).map { |words| activity.with(phrase: words) }
-        # Measured in full words, not in those of a change still under way.
-        fits = lambda do |form, cells, timed|
-          activity_spans(form.with(before: nil), at, icon, timed: timed).sum(&:width) <= cells
-        end
-        shown = lambda do |form, cells|
-          timed = fits.call(form, cells, true)
-          spans = activity_spans(form, at, icon, timed: timed)
-          next spans if spans.sum(&:width) <= cells
-
-          # The words on their way out are longer than these, and give way too.
-          activity_spans(form.with(before: nil), at, icon, timed: timed)
-        end
         room = @status.room(width) - used
-        beside = said.find { |form| fits.call(form, room, true) } || said.find { |form| fits.call(form, room, false) }
-        return [[], shown.call(beside, room)] if beside
+        # Fast path for the common case where there is only one phrase variant
+        # and no transition animation is in progress: compute spans once.
+        if activity.before.nil? && !activity.phrase.start_with?("Running ", "Usage limit reached. ")
+          spans = activity_spans(activity, at, icon, timed: true)
+          return [[], spans] if spans.sum(&:width) <= room
+        end
+        forms = wait_words(activity.phrase)
+        said = forms.size == 1 && forms.first == activity.phrase ? [activity] : forms.map { |words| activity.with(phrase: words) }
+        beside = said.find { |form| fits_spans?(form, at, icon, room, true) } ||
+                 said.find { |form| fits_spans?(form, at, icon, room, false) }
+        return [[], shown_spans(beside, at, icon, room)] if beside
 
         # The key stands in the status row then: words of another key on their
         # way out are not shown above it.
         alone = said.map { |form| form.with(key: nil, before: (form.before unless form.late)) }
-        words = alone.find { |form| fits.call(form, width - 1, false) } || alone.fetch(-1)
-        above = Ratatui::Line.new([Ratatui::Span.raw(" "), *shown.call(words, width - 1)])
+        words = alone.find { |form| fits_spans?(form, at, icon, width - 1, false) } || alone.fetch(-1)
+        above = Ratatui::Line.new([Ratatui::Span.raw(" "), *shown_spans(words, at, icon, width - 1)])
         [[above], [Ratatui::Span.styled(activity.key.to_s, STYLES.fetch(:dim))]]
+      end
+
+      def fits_spans?(form, at, icon, cells, timed)
+        measured = form.before.nil? ? form : form.with(before: nil)
+        activity_spans(measured, at, icon, timed: timed).sum(&:width) <= cells
+      end
+
+      def shown_spans(form, at, icon, cells)
+        timed = fits_spans?(form, at, icon, cells, true)
+        spans = activity_spans(form, at, icon, timed: timed)
+        return spans if spans.sum(&:width) <= cells || form.before.nil?
+
+        # The words on their way out are longer than these, and give way too.
+        activity_spans(form.with(before: nil), at, icon, timed: timed)
       end
 
       # What the row of a wait may say, the fullest first.

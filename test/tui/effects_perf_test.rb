@@ -192,4 +192,12 @@ class EffectsPerfTest < Minitest::Test
     updated = tray.rows(120, at: 1.16, effects_enabled: true)
     refute_same first, updated
   end
+
+  def test_loop_command_state_path_skips_mkdir_when_create_dir_false
+    require "tlruby/tui/loop_command"
+    host = Struct.new(:session).new(nil)
+    path = TLRuby::TUI::LoopCommand.state_path(host, create_dir: false)
+    assert path.end_with?("loop-default.json")
+    assert_nil TLRuby::TUI::LoopCommand.active_label(host)
+  end
 end

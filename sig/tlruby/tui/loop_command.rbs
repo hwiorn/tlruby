@@ -5,12 +5,15 @@ module TLRuby
       MIN_SECONDS: Integer
       MAX_SECONDS: Integer
       MAX_COUNT: Integer
+      LABEL_CHECK_INTERVAL: Float
 
       self.@label_cache: Hash[String, [Time?, String?]]
+      self.@label_checked_at: Hash[String, Float]
+      self.@safe_ids: Hash[String, String]
 
       def self.run: (String argument, _GoalHost host) -> void
       def self.parse: (String text) -> [Symbol, Integer, String, String, Integer?]?
-      def self.state_path: (_GoalHost host) -> String
+      def self.state_path: (_GoalHost host, ?create_dir: bool) -> String
       def self.active_label: (_GoalHost host) -> String?
 
       private
