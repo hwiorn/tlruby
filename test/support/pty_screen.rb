@@ -94,7 +94,8 @@ class PTYScreen
     # Every row as cells of [character, Pen].
     def styled = @cells.map(&:dup)
 
-    # Yields what the terminal is asked, such as "c" or "?u".
+    # Yields what the terminal is asked, such as "c" or "?u", or the whole
+    # answer when it is the grid that knows it.
     def feed(bytes, &asked)
       @pending << bytes
       text = @pending.dup.force_encoding(Encoding::UTF_8)
@@ -220,6 +221,8 @@ class PTYScreen
       in ["?", "u"] then asked.call("?u")
     in ["?", "n"] if numbers == [996] then asked.call("996n")
       in ["", "c"] then asked.call("c")
+      # Every terminal says where its cursor is, so the grid gives the answer.
+      in ["", "n"] if numbers == [6] then asked.call("\e[#{@y + 1};#{@x + 1}R")
       in ["", "m"] then select_pen(numbers.empty? ? [0] : numbers)
       else true
       end
@@ -553,6 +556,8 @@ class PTYScreen
 
   # Pieces of an answer arrive apart, as over a slow line.
   def answer(question)
+    return type(question) if question.start_with?("\e[")
+
     Array(@answers[question]).each_with_index do |piece, number|
       sleep 0.001 unless number.zero?
       type(piece)
