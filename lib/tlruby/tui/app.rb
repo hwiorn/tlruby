@@ -979,6 +979,13 @@ module TLRuby
         elsif typed == "c"
           @subagents.dismiss_completed
           sync_subagent_status(now)
+        elsif action == "tui.select.cancel" || name == :esc
+          if @subagents.viewing?
+            @subagents.leave_session!
+            @status.clear_override
+          else
+            @subagents.blur!
+          end
         else
           @subagents.blur!
         end
@@ -1259,7 +1266,15 @@ module TLRuby
         end
         # With nothing to stop, Esc leaves the shell by clearing the box, as Pi.
         return Escape.clear_draft(@editor, @history) if idle_shell_draft?
-        return @subagents.blur! if @subagents.focused? && !menu_open? && !@conversation.open?
+        if @subagents.focused? && !menu_open? && !@conversation.open?
+          if @subagents.viewing?
+            @subagents.leave_session!
+            @status.clear_override
+          else
+            @subagents.blur!
+          end
+          return
+        end
 
         going_on = Escape::State.new(menu: menu_open? || @conversation.open?,
                                      subagent: @subagents.viewing?,

@@ -330,6 +330,27 @@ class UxPolishTest < Minitest::Test
     refute_includes restored_footer, "deepseek/deepseek-v3.2"
   end
 
+  def test_esc_in_focused_subagent_tray_returns_to_main_and_closes_list
+    motion = TLRuby::TUI::Motion.new({ "COLORTERM" => "truecolor" })
+    motion.background = :dark
+    TLRuby::TUI::Theme.use(TLRuby::TUI::Theme.of(:dark, :truecolor))
+    app = TLRuby::TUI::App.new(cwd: Dir.pwd, model: "claude-opus-4-6", thinking: "high", motion: motion)
+    tray = app.instance_variable_get(:@subagents)
+    tray.record_start("t-sub1", { "assignment" => "Audit parser" }, at: 1.0)
+    app.send(:open_subagent_log, tray.find("t-sub1", at: 2.0))
+    assert tray.viewing?
+
+    # Re-focus the expanded subagent list while viewing a subagent, then press Esc.
+    tray.focus!
+    assert tray.focused?
+    app.send(:subagent_tray_key, :esc, [], nil)
+
+    refute tray.viewing?, "Esc in focused subagent list must leave subagent session back to main"
+    refute tray.focused?, "Esc in focused subagent list must close/blur the subagent list"
+    restored_footer = app.instance_variable_get(:@status).line(120).spans.map(&:content).join
+    assert_includes restored_footer, "claude-opus-4-6"
+  end
+
   def test_parallel_and_nested_tools_and_protocol_cost_in_status_line
     motion = TLRuby::TUI::Motion.new({ "COLORTERM" => "truecolor" })
     motion.background = :dark
