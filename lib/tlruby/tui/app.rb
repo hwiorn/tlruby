@@ -1753,6 +1753,7 @@ module TLRuby
           @parts = {}
           @writing = false
           @status.add(message.usage)
+          @status.response_model = message.response_model if message.response_model && !message.response_model.empty?
           outcome(message)
           @clear_next_frame = true
           auto_name_session

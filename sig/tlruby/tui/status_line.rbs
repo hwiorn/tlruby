@@ -12,12 +12,14 @@ module TLRuby
       @session: String?
       @schedule: String?
       @override: Hash[Symbol, String?]?
+      @response_model: String?
 
       attr_reader named: String
       attr_reader level: String?
 
       def session=: (String? value) -> String?
       def schedule=: (String? value) -> String?
+      def response_model=: (String? value) -> String?
       def override: (?model: String?, ?thinking: String?, ?context: String?, ?session: String?) -> void
       def clear_override: () -> void
 
@@ -36,6 +38,7 @@ module TLRuby
 
       private
 
+      def refresh_model_label: () -> void
       def cells: (Hash[Symbol, String] parts) -> Integer
       def render_parts: (Hash[Symbol, String] parts, pad: Integer, width: Integer) -> Ratatui::Line
       def styled_part_spans: (Hash[Symbol, String] parts) -> Array[Ratatui::Span]

@@ -21,6 +21,7 @@ module TLRuby
         @session = nil #: String?
         @schedule = nil #: String?
         @override = nil #: Hash[Symbol, String?]?
+        @response_model = nil #: String?
         show(model: model, thinking: thinking)
         @tokens = Usage::Tally.new
       end
@@ -63,7 +64,20 @@ module TLRuby
         @named = TUI.clean(model).freeze
         level_text = thinking && !thinking.to_s.strip.empty? ? TUI.clean(thinking.to_s.strip) : nil
         @level = level_text&.freeze
-        @model = TUI.clean("#{model} · #{level_text || "off"}")
+        @response_model = nil
+        refresh_model_label
+      end
+
+      # Records the model that actually answered when a proxy routed the request
+      # elsewhere, showing `requested → actual` in the footer while keeping `named`.
+      def response_model=(model)
+        clean = model && !model.to_s.strip.empty? ? TUI.clean(model.to_s.strip) : nil
+        clean = nil if clean == @named
+        return @response_model if @response_model == clean
+
+        @response_model = clean
+        refresh_model_label
+        @response_model
       end
 
       # What a part that draws the line is told, the profile with the folder,
@@ -83,6 +97,8 @@ module TLRuby
       # Another conversation: nothing is used of it yet.
       def reset
         @tokens = Usage::Tally.new
+        @response_model = nil
+        refresh_model_label
       end
 
       # The cells the spans of what is running may take on a line of +width+
@@ -125,6 +141,11 @@ module TLRuby
       end
 
       private
+
+      def refresh_model_label
+        display = @response_model ? "#{@named} → #{@response_model}" : @named
+        @model = TUI.clean("#{display} · #{@level || "off"}")
+      end
 
       def render_parts(parts, pad:, width:)
         spans = [] #: Array[Ratatui::Span]
