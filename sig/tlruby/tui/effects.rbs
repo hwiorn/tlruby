@@ -66,7 +66,10 @@ module TLRuby
       @gems: Hash[[Symbol, Integer?], Array[Ratatui::Span]]
       @stones: Hash[[Symbol, Integer?], Ratatui::Span]
       @quiet_markers: Hash[Symbol, Array[Ratatui::Span]]
+      @running_markers: Hash[Ratatui::Span, Array[Ratatui::Span]]
       @letter_spans: Hash[[String, Integer], Ratatui::Span]
+      @quiet_phrase_key: [Symbol, String]?
+      @quiet_phrase_spans: Array[Ratatui::Span]
       @note_key: String?
       @note_spans: Array[Ratatui::Span]
       @phrase: String?

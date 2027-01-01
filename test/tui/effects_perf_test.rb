@@ -48,4 +48,18 @@ class EffectsPerfTest < Minitest::Test
     after_done = @effects.marker(:done, at: 100.0, began: 0.0, ended: 1.0)
     refute_same first_done, after_done
   end
+
+  def test_running_marker_reuses_cached_badge_for_same_stone_step
+    period = @effects.instance_variable_get(:@stone).period
+    first = @effects.marker(:running, at: 0.5, began: 0.0, ended: nil)
+    second = @effects.marker(:running, at: 0.5 + period, began: 0.0, ended: nil)
+    assert_same first, second
+  end
+
+  def test_quiet_phrase_reuses_cached_span
+    waiting = TLRuby::TUI::Effects::Activity.new(phase: :waiting, phrase: "Waiting", before: nil, key: "esc", since: 0.0, changed: 0.0)
+    first = @effects.phrase(waiting, 5.0)
+    second = @effects.phrase(waiting, 6.0)
+    assert_same first, second
+  end
 end

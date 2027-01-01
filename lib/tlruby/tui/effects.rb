@@ -107,6 +107,10 @@ module TLRuby
                 else
                   small(state, live, began)
                 end
+        if !age && state == :running && !plugins
+          cached = @running_markers[stone]
+          return cached if cached
+        end
         word_style = age ? flash(state, age) : @quiet.fetch(state)
         word = Ratatui::Span.styled(WORDS.fetch(state), word_style)
         pill_bg = word_style.bg
@@ -128,7 +132,13 @@ module TLRuby
                    stone
                  end
         built = [bullet, pad, word].freeze
-        @quiet_markers[state] = built if !age && state != :running
+        if !age
+          if state == :running
+            @running_markers[stone] = built
+          else
+            @quiet_markers[state] = built
+          end
+        end
         return built unless plugins && tool
 
         plugins.plugin_marker(built, state, at: at, began: began, ended: ended, tool: tool)
@@ -236,7 +246,10 @@ module TLRuby
         @gems = {} #: Hash[[Symbol, Integer?], Array[Ratatui::Span]]
         @stones = {} #: Hash[[Symbol, Integer?], Ratatui::Span]
         @quiet_markers = {} #: Hash[Symbol, Array[Ratatui::Span]]
+        @running_markers = {} #: Hash[Ratatui::Span, Array[Ratatui::Span]]
         @letter_spans = {} #: Hash[[String, Integer], Ratatui::Span]
+        @quiet_phrase_key = nil #: [Symbol, String]?
+        @quiet_phrase_spans = [] #: Array[Ratatui::Span]
         @note_key = nil #: String?
         @note_spans = [] #: Array[Ratatui::Span]
       end
@@ -337,7 +350,11 @@ module TLRuby
         end
         return waved(words, at - activity.since) if activity.phase == :working && moves?
 
-        [Ratatui::Span.styled(words, @quiet.fetch(activity.phase))]
+        key = [activity.phase, words] #: [Symbol, String]
+        return @quiet_phrase_spans if @quiet_phrase_key == key
+
+        @quiet_phrase_key = key
+        @quiet_phrase_spans = [Ratatui::Span.styled(words, @quiet.fetch(activity.phase))].freeze
       end
 
       # The time the work has taken and the key that stops it.
