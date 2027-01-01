@@ -136,5 +136,9 @@ class EffectsPerfTest < Minitest::Test
     assert app.instance_variable_get(:@summarizing)
     assert app.instance_variable_get(:@dirty)
     assert_equal [:working, "Compacting context", "esc to cancel"], app.send(:doing)
+
+    shown = app.instance_variable_get(:@conversation).rows(80, 24).map { |row| row.map(&:first).join }.join("\n")
+    assert_includes shown, "────────"
+    assert_includes shown, "Compacting context"
   end
 end

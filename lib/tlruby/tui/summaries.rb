@@ -58,12 +58,21 @@ module TLRuby
         give_back(@waiting.take_all(agent))
       end
 
+      def compact_rule(label)
+        width = (@size ? @size.first : 80).clamp(24, 160)
+        text = " #{label} "
+        fill = Cells.at_least(width - Cells.of(text) - 2, 16)
+        left = fill / 2
+        right = fill - left
+        "#{"─" * left}#{text}#{"─" * right}"
+      end
+
       def summarizing(event)
         event = event #: Agent::CompactionEvent
         started = event.type == "compaction_start"
         @summarizing = started
         if started
-          notice("◆ Compacting context…", :dim)
+          notice(compact_rule("◆ Compacting context…"), :dim)
           changed
           return
         end
@@ -75,7 +84,7 @@ module TLRuby
         @compaction_failed = event.failed? if event.type == "compaction_end"
         @status.add(summary.usage)
         line = event.line
-        notice(line, event.failed? ? :error : :note) if line
+        notice(compact_rule(line), event.failed? ? :error : :note) if line
         changed
       end
 
@@ -90,7 +99,7 @@ module TLRuby
                    else
                      "◆ Context distilled"
                    end
-        notice(headline)
+        notice(compact_rule(headline))
         text = entry["summary"].to_s.strip
         return if text.empty?
 

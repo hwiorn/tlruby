@@ -13,6 +13,7 @@ module TLRuby
       def drop_summary: () -> void
       def upcoming: (Agent::Cancel cancel) -> Array[LLM::Text | LLM::Image]?
       def summarize_asked: (Agent::Cancel cancel) -> void
+      def compact_rule: (String label) -> String
       def summarizing: (Agent::Event event) -> void
       def summarized_note: (Session::record entry) -> void
     end
