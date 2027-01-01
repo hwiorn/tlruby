@@ -64,6 +64,8 @@ module TLRuby
         @values: Array[style]
         @opened: Hash[[String, String], chunk]
         @read: Hash[[String, String], Array[String]]
+        @last_packed: [String, String]?
+        @last_chunk: chunk?
 
         def initialize: (?Hash[style, Integer] codes, ?Array[style] values, ?Hash[[String, String], chunk] opened, ?Hash[[String, String], Array[String]] read) -> void
         def emptied: () -> Store

@@ -438,7 +438,8 @@ module TLRuby
         tell_terminal(began)
         @shown = began
         @drawn = now
-        @cost = @drawn - began
+        raw_cost = @drawn - began
+        @cost = @cost.zero? ? raw_cost : (@cost * 0.7) + (raw_cost * 0.3)
       end
 
       # When the next frame is due: soon after a change and later for an effect,
@@ -456,15 +457,7 @@ module TLRuby
 
       def effect_due
         settles = @effects.settles(@activity, @glow, @flashed)
-        if settles == Float::INFINITY
-          # Keep arrival/flash bursts responsive, but pace steady :working
-          # waits at 5 FPS so multiple sessions don't flood PTYs and Herdr.
-          active_burst = @shown < @effects.settles(nil, @glow, @flashed)
-          base_gap = @motion.frame_seconds(@cost)
-          gap = active_burst ? base_gap : (base_gap > 0.2 ? base_gap : 0.2)
-          return @drawn + gap
-        end
-        return @drawn + @motion.frame_seconds(@cost) if @shown < settles
+        return @drawn + @motion.frame_seconds(@cost) if settles == Float::INFINITY || @shown < settles
         return @shown + 1.0 if @activity&.phase == :working
       end
 
@@ -517,7 +510,7 @@ module TLRuby
         waiting = waiting_row
         return waiting if waiting
 
-        return [:working, "Distilling context", "esc to cancel"] if @summarizing
+        return [:working, "Compacting context", "esc to cancel"] if @summarizing
         return [:working, busy_phrase, "esc to interrupt"] unless @busy.empty?
         return [:working, @writing ? "Composing" : "Thinking", "esc to interrupt"] if @running
 

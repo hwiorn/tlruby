@@ -258,8 +258,15 @@ module TLRuby
     # The length of #prompt as it stands there, counted without writing it: the
     # window over hundreds of skills asks on every change.
     def prompt_chars
-      offered = @skills.select(&:model_invocation?)
-      offered.empty? ? 0 : framed.strip.length + offered.sum { |skill| chars(skill) }
+      offered_count = 0
+      total = 0
+      @skills.each do |skill|
+        next unless skill.model_invocation?
+
+        offered_count += 1
+        total += chars(skill)
+      end
+      offered_count.zero? ? 0 : framed_overhead + total
     end
 
     def listing
@@ -283,7 +290,9 @@ module TLRuby
     # command's, "/name arguments" runs a skill too. Raises Off for a skill that
     # is off, and Unreadable when the body cannot be read.
     def expand(text, taken: nil)
-      spaced = CommandNames.spaced(text, COMMAND, @by_name.keys, ends: [" "])
+      return text unless text.start_with?("/")
+
+      spaced = text.start_with?(COMMAND) ? CommandNames.spaced(text, COMMAND, @by_name.keys, ends: [" "]) : nil
       length = spaced ? COMMAND.length + spaced.length : text.index(" ") || text.length
       skill = called(text[0, length].to_s, taken)
       return text unless skill
@@ -320,6 +329,10 @@ module TLRuby
     private
 
     # +entries+, the lines of the skills offered, with the words around them.
+    def framed_overhead
+      @framed_overhead ||= framed.strip.length
+    end
+
     def framed(*entries)
       ["\n\nThe following skills provide specialized instructions for specific tasks.",
        "Use the read tool to load a skill's file when the task matches its description.",

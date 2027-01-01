@@ -117,4 +117,24 @@ class EffectsPerfTest < Minitest::Test
     assert_same TLRuby::TUI::Logo.send(:clean_words, "0.4.2", "test", "/tmp/proj"),
                 TLRuby::TUI::Logo.send(:clean_words, "0.4.2", "test", "/tmp/proj")
   end
+
+  def test_motion_frame_seconds_keeps_smooth_20fps_under_normal_cost
+    assert_in_delta 0.05, @motion.frame_seconds(0.005), 0.0001
+    # Even a 20ms draw stays at 12.5 FPS (0.08s), not collapsing to 2-3 FPS.
+    assert_in_delta 0.08, @motion.frame_seconds(0.02), 0.0001
+  end
+
+  def test_compaction_start_sets_explicit_status_and_marks_dirty
+    require "tlruby"
+    require "tlruby/tui/app"
+    require "tlruby/agent/compaction_event"
+    app = TLRuby::TUI::App.new(cwd: Dir.pwd, model: "test-model", thinking: "off", motion: @motion)
+    app.instance_variable_set(:@dirty, false)
+    event = TLRuby::Agent::CompactionEvent.new(type: "compaction_start", reason: "manual")
+    app.send(:summarizing, event)
+
+    assert app.instance_variable_get(:@summarizing)
+    assert app.instance_variable_get(:@dirty)
+    assert_equal [:working, "Compacting context", "esc to cancel"], app.send(:doing)
+  end
 end

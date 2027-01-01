@@ -81,6 +81,8 @@ module TLRuby
           @values = values
           @opened = opened
           @read = read
+          @last_packed = nil #: [String, String]?
+          @last_chunk = nil #: chunk?
         end
 
         # An empty store that numbers the styles as this one does, so that lines
@@ -119,11 +121,18 @@ module TLRuby
         def raw(index)
           number, offset = index.divmod(CHUNK)
           packed = @packed.fetch(number) if number < @packed.size
+          last_chunk = @last_chunk
+          if packed && packed.equal?(@last_packed) && last_chunk
+            texts, metas = last_chunk
+            return [texts.fetch(offset), metas.fetch(offset)]
+          end
           # A hit stays in here: a chunk that crosses a signature is checked whole.
           chunk = packed ? @opened.delete(packed) || open(packed) : [@texts, @metas] #: chunk
           if packed
             @opened[packed] = chunk
             @opened.shift if @opened.size > OPENED
+            @last_packed = packed
+            @last_chunk = chunk
           end
           texts, metas = chunk
           [texts.fetch(offset), metas.fetch(offset)]

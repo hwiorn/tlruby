@@ -60,12 +60,23 @@ module TLRuby
 
       def summarizing(event)
         event = event #: Agent::CompactionEvent
-        @summarizing = event.type == "compaction_start"
-        summary = event.summary or return
+        started = event.type == "compaction_start"
+        @summarizing = started
+        if started
+          notice("◆ Compacting context…", :dim)
+          changed
+          return
+        end
+        summary = event.summary
+        unless summary
+          changed
+          return
+        end
         @compaction_failed = event.failed? if event.type == "compaction_end"
         @status.add(summary.usage)
         line = event.line
         notice(line, event.failed? ? :error : :note) if line
+        changed
       end
 
       # Where a summary replaced what is above, when a session is shown again.

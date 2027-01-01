@@ -6,12 +6,12 @@ module TLRuby
     class Motion
       # Effects are drawn this often, and over SSH nothing but an answer to a
       # key is drawn more often than the second.
-      FRAMES_PER_SECOND = 10
-      SSH_FRAMES_PER_SECOND = 6
+      FRAMES_PER_SECOND = 20
+      SSH_FRAMES_PER_SECOND = 10
       # The least time between two frames that answer a key or a change.
       FRAME_SECONDS = 0.016
       # Drawing effects takes at most one part in this many of the time.
-      LOAD = 8
+      LOAD = 4
       TRUECOLOR = %w[truecolor 24bit].freeze
       # Terminals that show 24 bit colour whether or not COLORTERM came along.
       TRUECOLOR_TERMS = %w[alacritty foot wezterm xterm-ghostty xterm-kitty].freeze

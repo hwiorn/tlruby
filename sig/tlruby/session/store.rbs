@@ -41,6 +41,7 @@ module TLRuby
       def self.match: (String folder, String argument) -> [String, record]?
       def self.read_records: (String path) -> Array[record]
       def self.headers: (String folder) -> Array[[String, record]]
+      def self.each_header: (String folder) { (String, record) -> void } -> void
       def self.changed: (String path) -> [String, Time]?
       def self.read_header: (String path) -> record?
 

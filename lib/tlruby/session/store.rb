@@ -68,12 +68,14 @@ module TLRuby
 
       # The file of the newest session in +folder+ that belongs to +cwd+.
       def self.recent(folder, cwd:)
-        headers(folder).find { |_, header| header["cwd"] == cwd }&.first
+        each_header(folder) { |path, header| return path if header["cwd"] == cwd }
+        nil
       end
 
       # The file of the session of +cwd+ in +folder+ whose id is +id+.
       def self.local(folder, id, cwd:)
-        headers(folder).find { |_, header| header["id"] == id && header["cwd"] == cwd }&.first
+        each_header(folder) { |path, header| return path if header["id"] == id && header["cwd"] == cwd }
+        nil
       end
 
       # The file `--session` names, as Pi reads it: a path, or a session's id or
@@ -114,14 +116,20 @@ module TLRuby
       end
 
       def self.headers(folder)
-        return [] unless Dir.exist?(folder)
+        found = [] #: Array[[String, record]]
+        each_header(folder) { |path, header| found << [path, header] }
+        found
+      end
+
+      def self.each_header(folder)
+        return unless Dir.exist?(folder)
 
         files = Dir.children(folder).filter_map do |name|
           changed(File.join(folder, name)) if name.end_with?(".jsonl")
         end
-        files.sort_by { |_, at| at }.reverse.filter_map do |path, _|
+        files.sort_by { |_, at| at }.reverse_each do |path, _|
           header = read_header(path)
-          [path, header] if header
+          yield path, header if header
         end
       end
 
@@ -143,18 +151,22 @@ module TLRuby
       # As in Pi, a file that cannot be read is not a session here: one broken
       # file must not hide the others.
       def self.read_header(path)
-        File.binread(path, HEADER_LIMIT).to_s.each_line do |line|
-          record = Entry.parse(line.force_encoding(Encoding::UTF_8).scrub)
-          next unless record
+        File.open(path, "rb") do |file|
+          bytes = 0
+          while bytes < HEADER_LIMIT && (line = file.gets(HEADER_LIMIT - bytes))
+            bytes += line.bytesize
+            record = Entry.parse(line.force_encoding(Encoding::UTF_8).scrub)
+            next unless record
 
-          return record["type"] == "session" && record["id"].is_a?(String) ? record : nil
+            return record["type"] == "session" && record["id"].is_a?(String) ? record : nil
+          end
         end
         nil
       rescue SystemCallError
         nil
       end
 
-      private_class_method :elsewhere, :match, :headers, :changed, :read_records, :read_header
+      private_class_method :elsewhere, :match, :headers, :each_header, :changed, :read_records, :read_header
 
       def initialize(cwd:, warnings: $stderr, path: nil, folder: nil, id: nil, parent: nil, entries: [])
         @warnings = warnings
