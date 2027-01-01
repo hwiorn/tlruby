@@ -85,6 +85,7 @@ module TLRuby
         return if event.fetch(:modifiers).include?(:shift)
 
         action = event.fetch(:action)
+        return (REDRAW if @buttons.hover(event.fetch(:column), event.fetch(:row))) if action == :moved
         return turn(-1, event, now, areas) if action == :scroll_up
         return turn(1, event, now, areas) if action == :scroll_down
         unless event[:button] == :left ||
@@ -101,6 +102,9 @@ module TLRuby
         when :up then up(column, row, areas)
         end
       end
+
+      # Whether anything changed.
+      def clear_hover = @buttons.clear_hover
 
       # Does what has come due, before a frame: the wheel turns since the last
       # one as one move, a step of scrolling at an edge, a button's label going

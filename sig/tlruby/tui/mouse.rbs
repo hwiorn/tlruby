@@ -62,6 +62,7 @@ module TLRuby
       def draw: (Array[Scrollback::Shown] shown, Areas areas) -> Frame
       def indicate: (Integer row, Range[Integer] columns) -> void
       def handle: (event event, Float now) -> Result?
+      def clear_hover: () -> bool
       def settle: (Float now) -> bool
       def due: () -> Float?
 

@@ -73,11 +73,12 @@ module TLRuby
       LIGHT = { heading: [94, :magenta], bullet: [24, :blue], inline: [24, :blue],
                 output: [239, :dark_gray], note: [94, :magenta], dim: [241, :dark_gray],
                 thinking: [241, :dark_gray], error: [124, :red], user_bar: [88, :red], selected: [24, :blue],
-                match: [94, :magenta], button: [241, :dark_gray], copied: [22, :green], strike: [241, :dark_gray] }
+                match: [94, :magenta], button: [241, :dark_gray], button_hover: [232, :black],
+                copied: [22, :green], strike: [241, :dark_gray] }
               .freeze #: Hash[Symbol, [Integer, Symbol]]
       # The one letters and the marks on a light ground, out of 256.
-      LIGHT_PLAIN = { red: 88, green: 29, yellow: 94, dark_gray: 241 }.freeze
-      LIGHT_NAMED = { red: :red, green: :green, yellow: :magenta, dark_gray: :dark_gray }.freeze
+      LIGHT_PLAIN = { red: 88, green: 29, yellow: 94, dark_gray: 241, magenta: 89 }.freeze
+      LIGHT_NAMED = { red: :red, green: :green, yellow: :magenta, dark_gray: :dark_gray, magenta: :magenta }.freeze
       # Words in the band of what the user said, where the theme is not the one
       # of the terminal: out of 256 and by name.
       BAND = { light: [235, :black], dark: [255, :white] }.freeze #: Hash[Symbol, [Integer, Symbol]]
@@ -341,6 +342,7 @@ module TLRuby
             code: painted(body_fg),
             error: painted(p.fetch(:removed)),
             button: painted(p.fetch(:muted), mix(p.fetch(:ground), p.fetch(:tool), 0.80)),
+            button_hover: painted(body_fg, mix(p.fetch(:tool), p.fetch(:ruby), @ground == :light ? 0.22 : 0.28)).add_modifier(:bold),
             copied: painted(p.fetch(:added), mix(p.fetch(:ground), p.fetch(:tool), 0.80)),
             code_bg_1: painted(body_fg, mix(p.fetch(:ground), p.fetch(:tool), 0.35)),
             code_bg_2: painted(body_fg, mix(p.fetch(:ground), p.fetch(:tool), 0.60)),
@@ -394,6 +396,7 @@ module TLRuby
             shell_box: plain, private_shell_box: plain,
             shell_sigil: bold, private_shell_sigil: bold,
             button: plain.fg(:dark_gray).bg(Ratatui::Color.indexed(236)),
+            button_hover: plain.fg(:white).bg(@depth == :basic ? :dark_gray : Ratatui::Color.indexed(240)).add_modifier(:bold),
             copied: plain.fg(:green).bg(Ratatui::Color.indexed(236)),
             bar: plain.add_modifier(:reversed) }
         end
@@ -402,7 +405,11 @@ module TLRuby
           LIGHT.to_h do |role, (number, name)|
             colour = @depth == :basic ? name : Ratatui::Color.indexed(number)
             style = styles.fetch(role).fg(colour)
-            style = style.bg(Ratatui::Color.indexed(253)) if @depth != :basic && %i[button copied].include?(role)
+            if @depth != :basic && %i[button copied].include?(role)
+              style = style.bg(Ratatui::Color.indexed(253))
+            elsif role == :button_hover
+              style = style.bg(@depth == :basic ? :gray : Ratatui::Color.indexed(250))
+            end
             [role, style]
           end
         end

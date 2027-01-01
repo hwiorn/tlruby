@@ -30,10 +30,10 @@ module TLRuby
       # sets it too (packages/tui/src/tui.ts, MIT, see NOTICE).
       REPORTS_ON = "\e[?2031h"
       REPORTS_OFF = "\e[?2031l"
-      # Enable both basic (X10/VT200 ?1000 + button-event drag ?1002) and
-      # extended (URXVT ?1015 + SGR ?1006) mouse reporting protocols.
-      MOUSE_ON = "\e[?1000h\e[?1002h\e[?1015h\e[?1006h"
-      MOUSE_OFF = "\e[?1006l\e[?1015l\e[?1002l\e[?1000l"
+      # Enable basic (X10/VT200 ?1000 + button-event drag ?1002 + any-event
+      # hover ?1003) and extended (URXVT ?1015 + SGR ?1006) mouse reporting.
+      MOUSE_ON = "\e[?1000h\e[?1002h\e[?1003h\e[?1015h\e[?1006h"
+      MOUSE_OFF = "\e[?1006l\e[?1015l\e[?1003l\e[?1002l\e[?1000l"
 
       # +mouse+ is whether the pointer is asked for, as the settings say, and
       # +log+ the error log, told when the terminal does not answer.
@@ -152,7 +152,7 @@ module TLRuby
           write(REPORTS_ON) if @follow && @reports
           # Not every ratatui-rb can ask; closing the terminal undoes it.
           if @mouse
-            terminal.enable_mouse(motion: :drag) if terminal.respond_to?(:enable_mouse)
+            terminal.enable_mouse(motion: :all) if terminal.respond_to?(:enable_mouse)
             write(MOUSE_ON)
           end
           opened = true

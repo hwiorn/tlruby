@@ -27,6 +27,7 @@ module TLRuby
         @snippets = {} #: Hash[Press, String]
         @placed = [] #: Array[Placement]
         @held = nil
+        @hovered = nil #: Press?
         define(:copy, label: "copy", done: "copied")
       end
 
@@ -53,6 +54,8 @@ module TLRuby
         @snippets = @snippets.transform_keys do |press|
           press.block.positive? ? Press.new(block: press.block + by, action: press.action) : press
         end
+        hovered = @hovered
+        @hovered = Press.new(block: hovered.block + by, action: hovered.action) if hovered && hovered.block.positive?
       end
 
       # Forgets the blocks of a conversation that is gone.
@@ -62,6 +65,7 @@ module TLRuby
         @snippets.clear
         @placed = []
         @held = nil
+        @hovered = nil
       end
 
       def source(block)
@@ -124,6 +128,23 @@ module TLRuby
         @said.size < before
       end
 
+      # Tracks which button is under the pointer. Returns whether hover changed.
+      def hover(column, row)
+        press = at(column, row)
+        return false if press == @hovered
+
+        @hovered = press
+        true
+      end
+
+      # Clears the hovered button. Returns whether hover changed.
+      def clear_hover
+        return false if @hovered.nil?
+
+        @hovered = nil
+        true
+      end
+
       private
 
       # What each button of a block says, and the width kept for it: wide enough
@@ -136,7 +157,14 @@ module TLRuby
           said = @said[press]
           text = said ? said.text || definition.done : definition.label
           slot = [definition.label, definition.done, text].map { |label| display(label) }.max.to_i
-          [press, text, slot, said ? said.state : :idle]
+          state = if said
+                    said.state
+                  elsif @hovered == press
+                    :hover
+                  else
+                    :idle
+                  end
+          [press, text, slot, state]
         end
       end
 
@@ -252,8 +280,15 @@ module TLRuby
 
         @snippets[press] = content
         width = display(text)
+        state = if said
+                  said.state
+                elsif @hovered == press
+                  :hover
+                else
+                  :idle
+                end
         placed << Placement.new(press: press, row: index, column: columns - slot + (slot - width),
-                                width: width, text: text, state: said ? said.state : :idle)
+                                width: width, text: text, state: state)
         taken << index
       end
 

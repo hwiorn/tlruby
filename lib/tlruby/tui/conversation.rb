@@ -47,7 +47,7 @@ module TLRuby
       # The actions that are the conversation's alone.
       ACTIONS = [*SCROLLING.keys, "tui.altScreen.search", "tui.altScreen.searchNext", "tui.altScreen.searchPrevious",
                  "tui.altScreen.searchClose", "app.message.copy"].freeze
-      BUTTON_STYLES = { idle: :button, done: :copied, failed: :error }.freeze
+      BUTTON_STYLES = { idle: :button, hover: :button_hover, done: :copied, failed: :error }.freeze
 
       # @dynamic transcript
       attr_reader :transcript
@@ -158,8 +158,8 @@ module TLRuby
       end
 
       def mouse(event, now)
-        @cache_epoch += 1
         result = @mouse.handle(event, now) or return
+        @cache_epoch += 1
         if result.kind == :toggle
           block_val = result.value
           toggled = case block_val

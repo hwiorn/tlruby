@@ -19,7 +19,7 @@ module TLRuby
         def self.new: (block: Integer, action: Symbol) -> Press
       end
 
-      # A button where it is drawn. +state+ is :idle, :done or :failed.
+      # A button where it is drawn. +state+ is :idle, :hover, :done or :failed.
       class Placement
         attr_reader press: Press
         attr_reader row: Integer
@@ -52,6 +52,7 @@ module TLRuby
       @snippets: Hash[Press, String]
       @placed: Array[Placement]
       @held: Press?
+      @hovered: Press?
 
       def initialize: (Scrollback scrollback, width: ^(String) -> Integer) -> void
       def define: (Symbol action, label: String, ?done: String, ?on: Array[Symbol]) -> void
@@ -68,6 +69,8 @@ module TLRuby
       def done: (Press press, Float now, ?reason: String?) -> void
       def due: () -> Float?
       def expire: (Float now) -> bool
+      def hover: (Integer column, Integer row) -> bool
+      def clear_hover: () -> bool
 
       private
 

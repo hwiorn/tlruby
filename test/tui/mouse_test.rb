@@ -322,12 +322,14 @@ class MouseButtonTest < Minitest::Test
     assert_operator first.column + first.width, :<, second.column
   end
 
-  def test_moving_the_pointer_draws_nothing
+  def test_moving_the_pointer_redraws_only_on_button_hover_change
     desk = self.desk
     desk.say("an answer")
     button = desk.draw.button
 
+    assert_equal TLRuby::TUI::Mouse::REDRAW, desk.send_mouse(:moved, button.column, button.row, button: nil)
     assert_nil desk.send_mouse(:moved, button.column, button.row, button: nil)
+    assert_equal TLRuby::TUI::Mouse::REDRAW, desk.send_mouse(:moved, 3, 3, button: nil)
     assert_nil desk.send_mouse(:moved, 3, 3, button: nil)
     assert_nil desk.send_mouse(:down, 3, 3, button: :right)
     assert_nil desk.send_mouse(:drag, 4, 3), "no drag without a press"
