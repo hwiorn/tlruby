@@ -83,6 +83,7 @@ module TLRuby
       def glow: (Array[arrival] arrivals, at: Float) -> Array[[Integer, Ratatui::Style]]
       def light: (Ratatui::Frame frame, Array[[Integer, Ratatui::Style]] glow, rows: Range[Integer],
                   width: Integer) -> void
+      def fade_to: (untyped frame, Ratatui::Rect? area, rgb: Array[Integer], duration_ms: Integer, elapsed_ms: Integer) -> bool
       def settles: (Activity? activity, Array[arrival] arrivals, Float flashed) -> Float
 
       private

@@ -24,7 +24,17 @@ module TLRuby
         Ratatui::Terminal.method_defined?(:enable_mouse)
       end
 
+      def version_at_least?(target)
+        return false unless defined?(Ratatui::VERSION)
+
+        Gem::Version.new(Ratatui::VERSION.to_s) >= Gem::Version.new(target)
+      rescue ArgumentError
+        false
+      end
+
       def synchronized_draw?
+        return true if version_at_least?("0.5.1")
+
         Ratatui::Terminal.instance_method(:draw).parameters.any? { |_, name| name == :synchronized }
       rescue NameError
         false

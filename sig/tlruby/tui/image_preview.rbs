@@ -1,0 +1,14 @@
+module TLRuby
+  module TUI
+    module ImagePreview
+      KITTY_PROGRAMS: Array[String]
+      SIXEL_TERMS: Regexp
+
+      def self?.detect_protocol: (?untyped env) -> Symbol?
+      def self?.available?: (?untyped env) -> bool
+      def self?.build: (String bytes, width: Integer, height: Integer, ?env: untyped, ?protocol: Symbol?, ?image_id: Integer) -> untyped
+      def self?.render: (untyped image, untyped target, Ratatui::Rect area) -> bool
+      def self?.delete_sequence: (untyped image) -> String?
+    end
+  end
+end

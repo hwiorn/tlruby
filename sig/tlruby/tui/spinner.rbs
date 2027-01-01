@@ -1,0 +1,21 @@
+module TLRuby
+  module TUI
+    class Spinner
+      FRAMES: Hash[Symbol, Array[String]]
+
+      @name: Symbol
+      @style: Ratatui::Style?
+      @tick: Integer
+      @native: untyped
+
+      attr_reader name: Symbol
+      attr_reader style: Ratatui::Style?
+
+      def initialize: (?name: Symbol, ?style: Ratatui::Style?, ?tick: Integer) -> void
+      def tick: () -> Integer
+      def symbol: () -> String
+      def tick!: () -> self
+      def render: (untyped target, Ratatui::Rect area) -> bool
+    end
+  end
+end

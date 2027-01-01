@@ -4,6 +4,7 @@
 # shimmer of Codex's status line; the idea only, no code.
 
 require "ratatui"
+require_relative "compat"
 require_relative "gem_icon"
 require_relative "theme"
 require_relative "transcript"
@@ -181,6 +182,18 @@ module TLRuby
             count -= 1
           end
         end
+      end
+
+      # Applies a native `ratatui-tachyonfx` foreground RGB fade when available
+      # (ratatui-rb 0.6.0+). Returns true if rendered natively, false otherwise.
+      def fade_to(frame, area, rgb:, duration_ms:, elapsed_ms:)
+        return false unless frame && area && Compat.available_extensions[:tachyonfx] && Compat.frame_cells?
+
+        fx = Object.const_get("Ratatui::Tachyonfx::FadeTo").new(rgb, duration_ms: duration_ms)
+        fx.render(frame, area, elapsed_ms: elapsed_ms)
+        true
+      rescue NameError, ArgumentError, RuntimeError
+        false
       end
 
       # The time until which something on the screen moves: +flashed+ is the

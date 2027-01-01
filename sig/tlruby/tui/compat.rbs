@@ -4,6 +4,7 @@ module TLRuby
       EXTENSION_GEMS: Hash[Symbol, String]
 
       def self?.native_mouse_motion?: (?untyped terminal) -> bool
+      def self?.version_at_least?: (String target) -> bool
       def self?.synchronized_draw?: () -> bool
       def self?.frame_cells?: () -> bool
       def self?.cell_diff_metadata?: () -> bool
