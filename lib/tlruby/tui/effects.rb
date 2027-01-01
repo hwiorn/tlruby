@@ -54,6 +54,8 @@ module TLRuby
       GLOW_CHARACTERS = 240
       WORDS = { running: "run", done: "ran", failed: "err" }.freeze
       SPACE = Ratatui::Span.raw(" ")
+      DIM_STYLE = Ratatui::Style.new.add_modifier(:dim)
+      LETTER_SPAN_CACHE_LIMIT = 1024
 
       def initialize(motion, ruby: GemIcon::RUBY, stone: GemIcon::SMALL, wave: WAVE)
         @motion = motion
@@ -94,6 +96,11 @@ module TLRuby
         live = at if at && marker_moves?(state, at: at, began: began, ended: ended)
         age = live - ended if live && ended
         keep_up
+        plugins = @plugins
+        if !age && state != :running && !plugins
+          cached = @quiet_markers[state]
+          return cached if cached
+        end
         stone = if age
                   lift = FLASH_LIFT * (1 - (age / FLASH_SECONDS))
                   GemIcon.small(state, at: nil, truecolor: @motion.truecolor?, lift: lift, stone: @stone)
@@ -120,8 +127,8 @@ module TLRuby
                  else
                    stone
                  end
-        built = [bullet, pad, word]
-        plugins = @plugins
+        built = [bullet, pad, word].freeze
+        @quiet_markers[state] = built if !age && state != :running
         return built unless plugins && tool
 
         plugins.plugin_marker(built, state, at: at, began: began, ended: ended, tool: tool)
@@ -228,6 +235,10 @@ module TLRuby
         @quiet = quiet_styles
         @gems = {} #: Hash[[Symbol, Integer?], Array[Ratatui::Span]]
         @stones = {} #: Hash[[Symbol, Integer?], Ratatui::Span]
+        @quiet_markers = {} #: Hash[Symbol, Array[Ratatui::Span]]
+        @letter_spans = {} #: Hash[[String, Integer], Ratatui::Span]
+        @note_key = nil #: String?
+        @note_spans = [] #: Array[Ratatui::Span]
       end
 
       def themed_stone
@@ -318,7 +329,7 @@ module TLRuby
         age = at - activity.changed
         words = activity.phrase
         if moves? && before && age < CHANGE_SECONDS
-          return [Ratatui::Span.styled(before, Ratatui::Style.new.add_modifier(:dim))] if age < DIM_SECONDS
+          return [Ratatui::Span.styled(before, DIM_STYLE)] if age < DIM_SECONDS
 
           share = (age - DIM_SECONDS) / (CHANGE_SECONDS - DIM_SECONDS)
           clusters = words.grapheme_clusters
@@ -343,7 +354,10 @@ module TLRuby
         return [] if said.empty?
 
         said = "· #{said}" if activity.phase == :working && !counted
-        [Ratatui::Span.styled(" #{said}", STYLES.fetch(:dim))]
+        return @note_spans if said == @note_key
+
+        @note_key = said
+        @note_spans = [Ratatui::Span.styled(" #{said}", STYLES.fetch(:dim))].freeze
       end
 
       def self.format_duration(seconds, precise: false)
@@ -368,9 +382,16 @@ module TLRuby
       # +text+ with a colour for each character, +seconds+ into the work.
       def waved(text, seconds)
         turn = seconds / @wave.period
+        size = @wheel.size
         letters(text).map do |letter, column|
           share = ((column - @wave.first).fdiv(@wave.travel) - turn) % 1.0
-          Ratatui::Span.styled(letter, @wheel.fetch((share * @wheel.size).round % @wheel.size))
+          idx = (share * size).round % size
+          key = [letter, idx] #: [String, Integer]
+          cached = @letter_spans[key]
+          next cached if cached
+
+          @letter_spans.clear if @letter_spans.size >= LETTER_SPAN_CACHE_LIMIT
+          @letter_spans[key] = Ratatui::Span.styled(letter, @wheel.fetch(idx))
         end
       end
 

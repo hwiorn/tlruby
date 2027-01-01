@@ -1,0 +1,51 @@
+# frozen_string_literal: true
+
+require "minitest/autorun"
+require "tlruby/tui/effects"
+require "tlruby/tui/motion"
+
+class EffectsPerfTest < Minitest::Test
+  def setup
+    @motion = TLRuby::TUI::Motion.new({ "COLORTERM" => "truecolor" }, strength: "subtle")
+    @effects = TLRuby::TUI::Effects.new(@motion)
+  end
+
+  def test_quiet_done_and_failed_markers_reuse_cached_spans
+    first_done = @effects.marker(:done, at: 100.0, began: 0.0, ended: 1.0)
+    second_done = @effects.marker(:done, at: 100.0, began: 0.0, ended: 1.0)
+    assert_same first_done[0], second_done[0]
+    assert_same first_done[1], second_done[1]
+    assert_same first_done[2], second_done[2]
+
+    first_fail = @effects.marker(:failed, at: 100.0, began: 0.0, ended: 1.0)
+    second_fail = @effects.marker(:failed, at: 100.0, began: 0.0, ended: 1.0)
+    assert_same first_fail[0], second_fail[0]
+    assert_same first_fail[2], second_fail[2]
+  end
+
+  def test_waved_phrase_reuses_letter_spans_across_ticks
+    activity = TLRuby::TUI::Effects::Activity.new(phase: :working, phrase: "Working", before: nil, key: "esc", since: 0.0, changed: 0.0)
+    first = @effects.phrase(activity, 1.0)
+    second = @effects.phrase(activity, 1.0 + (2.0 * @effects.instance_variable_get(:@wave).period))
+    assert_equal first.map(&:content), second.map(&:content)
+    assert_same first.first, second.first
+  end
+
+  def test_note_reuses_span_within_same_second
+    activity = TLRuby::TUI::Effects::Activity.new(phase: :working, phrase: "Working", before: nil, key: "esc", since: 0.0, changed: 0.0)
+    first = @effects.note(activity, 5.1, true)
+    second = @effects.note(activity, 5.3, true)
+    assert_same first.first, second.first
+
+    third = @effects.note(activity, 6.1, true)
+    refute_same first.first, third.first
+    assert_includes third.first.content, "6s"
+  end
+
+  def test_theme_repaint_clears_span_caches
+    first_done = @effects.marker(:done, at: 100.0, began: 0.0, ended: 1.0)
+    @effects.repaint
+    after_done = @effects.marker(:done, at: 100.0, began: 0.0, ended: 1.0)
+    refute_same first_done, after_done
+  end
+end
