@@ -13,21 +13,30 @@ module TLRuby
       end
 
       class Panel < Popup
+        TURN_SECONDS: Float
+
         @window: McpWindow
+        @moves: bool
+        @turned: Float?
         def initialize: (McpWindow window, keys: Keybindings, effects: Effects, mouse: bool) -> void
         def key: (Symbol | String name, Array[Symbol] modifiers, String? typed) -> (:close | :handled)
         def paste: (String text) -> void
         def closed: () -> void
         def refresh: () -> bool
+        def tick: (Float now) -> bool
+        def due: (Float now) -> Float?
 
         private
 
+        def turns?: () -> bool
+        def turn_at: () -> Float?
         def wanted: () -> Integer
         def below_rule: (Integer inner, Integer room) -> Array[Array[Cells::run]]
         def hints: () -> Array[String]
       end
 
       @manager: _Servers
+      @spinner: Spinner
       @cwd: String
       @confirm: ^() -> void
       @statuses: Array[MCP::Status]
@@ -49,6 +58,9 @@ module TLRuby
       def resize: (Integer width, Integer height) -> void
       def rows: () -> Array[Array[Picker::run]]
       def refresh: () -> bool
+      def connecting?: () -> bool
+      def turn: () -> void
+      def list: () -> void
       def back: () -> bool
       def close: () -> void
 

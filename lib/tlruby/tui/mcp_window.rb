@@ -3,6 +3,7 @@
 require_relative "../mcp/redaction"
 require_relative "picker"
 require_relative "popup"
+require_relative "spinner"
 
 module TLRuby
   module TUI
@@ -12,8 +13,12 @@ module TLRuby
       # Popup owns the border, terminal sizing and key names; the picker owns
       # navigation and filtering, including in a nested tool list.
       class Panel < Popup
+        TURN_SECONDS = 0.1
+
         def initialize(window, keys:, effects:, mouse:)
           @window = window
+          @moves = effects.moves?
+          @turned = nil #: Float?
           super("MCP servers", Popup.text("Changes apply on the next turn."),
                 keys: keys, effects: effects, mouse: mouse)
         end
@@ -38,7 +43,25 @@ module TLRuby
         def closed = @window.close
         def refresh = @window.refresh
 
+        # The mark of a server that connects turns until it has.
+        def tick(now)
+          changed = super
+          return changed unless turns? && now >= (turn_at || now)
+
+          @turned = now
+          @window.turn
+          true
+        end
+
+        def due(now)
+          [super, (turn_at || now if turns?)].compact.min
+        end
+
         private
+
+        def turns? = @moves && @window.connecting?
+
+        def turn_at = @turned&.+(TURN_SECONDS)
 
         def wanted = MAX_WIDTH
 
@@ -58,6 +81,7 @@ module TLRuby
       end
 
       def initialize(manager, cwd: Dir.pwd, &confirm)
+        @spinner = Spinner.new
         @manager = manager
         @cwd = cwd
         @confirm = confirm
@@ -122,7 +146,24 @@ module TLRuby
         return false if !finished && latest == @statuses
 
         @statuses = latest
-        ordered = latest.sort_by { |row| [priority(row), row.name.downcase, row.name] }
+        list
+        if (server = current)
+          show(server)
+        elsif @name
+          close
+        end
+        true
+      end
+
+      def connecting? = @statuses.any? { |server| server.state == :connecting }
+
+      def turn
+        @spinner.tick!
+        list
+      end
+
+      def list
+        ordered = @statuses.sort_by { |row| [priority(row), row.name.downcase, row.name] }
         @list.replace(ordered.map do |server|
           badge = state_badge(server.state)
           count = server.tools.size
@@ -131,12 +172,6 @@ module TLRuby
           Picker::Item.new(value: server.name, title: MCP::Redaction.text(server.name),
                            marks: marks, description: source_label(server))
         end)
-        if (server = current)
-          show(server)
-        elsif @name
-          close
-        end
-        true
       end
 
       def back
@@ -175,7 +210,7 @@ module TLRuby
       def state_badge(state)
         case state
         when :connected then "● connected"
-        when :connecting then "◐ connecting"
+        when :connecting then "#{@spinner.symbol} connecting"
         when :disabled then "○ disabled"
         when :untrusted then "✗ untrusted"
         else "✗ failed"

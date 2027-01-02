@@ -111,9 +111,8 @@ module TLRuby
       class Field < Live
         MARK: String
         WIDTH: Integer
-        BETWEEN_LINES: Array[String]
 
-        @editor: Editor
+        @editor: LineInput
         @saved: ^(String line) -> void
         @value: String?
         @before: String

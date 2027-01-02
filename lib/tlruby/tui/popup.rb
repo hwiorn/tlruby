@@ -5,6 +5,7 @@ require_relative "conversation"
 require_relative "editor"
 require_relative "keybindings"
 require_relative "picker"
+require_relative "line_input"
 require_relative "scrollbar"
 require_relative "transcript"
 
@@ -420,9 +421,6 @@ module TLRuby
       class Field < Live
         MARK = "> "
         WIDTH = 60
-        # What moves between lines, which one line has none of.
-        BETWEEN_LINES = %w[tui.editor.cursorUp tui.editor.cursorDown tui.editor.pageUp tui.editor.pageDown
-                           tui.editor.historyPrevious tui.editor.historyNext].freeze
 
         # Where the cursor was put, once the window is drawn.
         # @dynamic cursor
@@ -430,7 +428,7 @@ module TLRuby
 
         # The block gets the line that was saved.
         def initialize(title, value, keys:, effects:, mouse: true, &saved)
-          @editor = Editor.new(Picker.safe(value))
+          @editor = LineInput.new(Picker.safe(value))
           @saved = saved
           @value = nil
           @cursor = nil
@@ -452,10 +450,7 @@ module TLRuby
           return :close if found.intersect?(CLOSING)
           return save if found.include?("tui.select.confirm")
 
-          action = found.find do |one|
-            one.start_with?("tui.editor.") && Editor::ACTIONS.key?(one) && !BETWEEN_LINES.include?(one)
-          end
-          if action then @editor.perform(action)
+          if (action = found.find { |one| LineInput.action?(one) }) then @editor.perform(action)
           elsif typed then typed.each_grapheme_cluster { |character| @editor.type(character) }
           end
           :handled

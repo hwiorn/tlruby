@@ -757,6 +757,41 @@ class PopupTest < Minitest::Test
     assert_equal "", draft(screen)
   end
 
+  # The line is a TextArea, which has no kill ring and no jump of its own.
+  def test_the_window_of_a_line_keeps_the_keys_of_the_input_box
+    saved = [] #: Array[String]
+    screen = asked_line(clocked, "one two three", saved)
+    window = screen.app.instance_variable_get(:@popups).last
+    assert_kind_of Ratatui::TextArea, window.instance_variable_get(:@editor).area
+
+    press(screen, "w", :ctrl)
+    press(screen, "a", :ctrl)
+    press(screen, "y", :ctrl)
+    assert_includes screen_text(screen), "> threeone two"
+    press(screen, "k", :ctrl)
+    assert_includes screen_text(screen), "> three "
+    press(screen, "-", :ctrl)
+    assert_includes screen_text(screen), "> threeone two"
+    press(screen, "a", :ctrl)
+    press(screen, "]", :ctrl)
+    type(screen, "w")
+    press(screen, "k", :ctrl)
+    press(screen, :enter)
+
+    assert_equal ["threeone t"], saved
+  end
+
+  def test_a_line_pasted_from_several_stays_one
+    saved = [] #: Array[String]
+    screen = asked_line(clocked, "", saved)
+    screen.app.handle({ type: :paste, text: "first\nsecond\u{1F468}\u200D\u{1F469}" })
+    press(screen, :enter)
+
+    assert_equal 1, saved.size
+    refute_includes saved.first, "\n"
+    assert saved.first.end_with?("\u{1F468}\u200D\u{1F469}"), saved.first.dump
+  end
+
   def test_a_line_left_or_emptied_saves_nothing
     saved = [] #: Array[String]
     screen = asked_line(clocked, "parser work", saved)

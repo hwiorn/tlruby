@@ -54,6 +54,38 @@ class McpPickerTest < Minitest::Test
 
   def key(name) = @window.perform("tui.select.#{name}")
 
+  def panel(strength)
+    motion = TLRuby::TUI::Motion.new({ "COLORTERM" => "truecolor" }, strength: strength)
+    TLRuby::TUI::McpWindow::Panel.new(@window, keys: TLRuby::TUI::Keybindings.new,
+                                              effects: TLRuby::TUI::Effects.new(motion), mouse: true)
+  end
+
+  def test_a_server_that_connects_turns_until_it_has
+    moving = panel("subtle")
+    @servers.statuses = [server("alpha", :connecting)]
+    @window.refresh
+    before = text
+    assert_in_delta 1.0, moving.due(1.0)
+    assert moving.tick(1.0)
+    refute_equal before, text
+    assert_includes text, "connecting"
+    refute moving.tick(1.01), "it turned twice in one step"
+    assert_operator moving.due(1.01), :>, 1.01
+
+    @servers.statuses = [server("alpha")]
+    @window.refresh
+    refute moving.tick(2.0)
+    assert_nil moving.due(2.0)
+  end
+
+  def test_a_server_that_connects_stands_still_without_motion
+    still = panel("off")
+    @servers.statuses = [server("alpha", :connecting)]
+    @window.refresh
+    refute still.tick(1.0)
+    assert_nil still.due(1.0)
+  end
+
   def test_identity_survives_a_status_change_search_and_a_round_trip
     assert_includes text, "No MCP servers"
     @servers.statuses = [server("alpha"), server("beta", :connecting), server("gamma")]

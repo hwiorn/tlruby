@@ -11,7 +11,7 @@ module TLRuby
         @multiple: bool
         @marked: Hash[Integer, bool]
         @note: String
-        @editor: Editor?
+        @editor: LineInput?
         @editor_mode: Symbol?
         @option_row_map: Array[Integer | Symbol | nil]
         @box: [Integer, Integer, Integer]?
@@ -35,12 +35,12 @@ module TLRuby
         def open_typed_editor: () -> :handled
         def mark: () -> :handled
         def choose: () -> (:close | :handled)
-        def edit: (Editor editor, Symbol | String name, Array[Symbol] modifiers, String? typed) -> (:close | :handled)
+        def edit: (LineInput editor, Symbol | String name, Array[Symbol] modifiers, String? typed) -> (:close | :handled)
         def submit: (String line) -> (:close | :handled)
         def lay: (Integer width, Integer height) -> [Integer, Integer, Integer, Integer, Array[Array[Cells::run]]]
         def below_rule: (Integer inner, Integer room) -> Array[Array[Cells::run]]
-        def before_cursor: (Editor editor, Integer inner, ?String? prefix) -> String
-        def after_cursor: (Editor editor) -> String
+        def before_cursor: (LineInput editor, Integer inner, ?String? prefix) -> String
+        def after_cursor: (LineInput editor) -> String
         def place_cursor: (Ratatui::Frame frame) -> void
         def hints: () -> Array[String]
       end

@@ -20,7 +20,7 @@ module TLRuby
           @multiple = multiple
           @marked = {} #: Hash[Integer, bool]
           @note = ""
-          @editor = nil #: Editor?
+          @editor = nil #: LineInput?
           @editor_mode = nil #: Symbol? (:typed or :note)
           @option_row_map = [] #: Array[Integer | Symbol | nil]
           @box = nil #: [Integer, Integer, Integer]?
@@ -141,13 +141,13 @@ module TLRuby
 
         def open_note_editor
           @editor_mode = :note
-          @editor = Editor.new(@note)
+          @editor = LineInput.new(@note)
           :handled
         end
 
         def open_typed_editor
           @editor_mode = :typed
-          @editor = Editor.new("")
+          @editor = LineInput.new("")
           :handled
         end
 
@@ -185,10 +185,7 @@ module TLRuby
           end
           return submit(editor.text.strip) if found.include?("tui.select.confirm")
 
-          action = found.find do |one|
-            one.start_with?("tui.editor.") && Editor::ACTIONS.key?(one) && !Field::BETWEEN_LINES.include?(one)
-          end
-          if action then editor.perform(action)
+          if (action = found.find { |one| LineInput.action?(one) }) then editor.perform(action)
           elsif typed then typed.each_grapheme_cluster { |character| editor.type(character) }
           end
           :handled

@@ -1,0 +1,31 @@
+module TLRuby
+  module TUI
+    class LineInput
+      MOVES: Hash[String, Symbol]
+      DELETIONS: Hash[String, Symbol]
+      KILLS: Hash[String, [Symbol, bool]]
+      JUMPS: Hash[String, Symbol]
+
+      @kills: Array[String]
+      @last: Symbol?
+      @jump: Symbol?
+
+      attr_reader area: Ratatui::TextArea
+
+      def self.action?: (String action) -> bool
+      def initialize: (?String text) -> void
+      def text: () -> String
+      def cursor: () -> [Integer, Integer]
+      def perform: (String action) -> void
+      def type: (String character) -> void
+      def insert_paste: (String text) -> void
+
+      private
+
+      def kill: (Symbol name, bool before, joined: bool) -> void
+      def yank: () -> void
+      def yank_pop: () -> void
+      def jump: (Symbol move, String character) -> void
+    end
+  end
+end
