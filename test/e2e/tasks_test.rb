@@ -44,6 +44,9 @@ class TasksE2eTest < Minitest::Test
         allow_until(screen, "the background calls were not answered", %w[job-held job-okay job-broke water-the-plants]) do
           screen.text.include?("launched-ok")
         end
+        # The ends of two jobs start a turn of their own; what is asked during it goes along with it.
+        ["Task #2: exit code 0", "Task #3: exit code 4"].each { |ended| screen.wait_for(ended) }
+        screen.wait_until("the turn of the ended jobs never ended") { screen.lines.any? { |line| line.match?(/\A \S Done\b/) } }
         ask(screen, "hold the turn")
         screen.wait_for("busy-answer")
         open_tasks(screen)

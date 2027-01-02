@@ -74,6 +74,8 @@ class SandboxE2eTest < Minitest::Test
       screen.wait_until("neither a question nor the end") { asking?(screen) || screen.text.include?("DONE") }
       break unless asking?(screen)
 
+      # Frames come whole.
+      standing_still(screen) unless screen.is_a?(Frames)
       prompt = window(screen)
       leaving = outside?(screen, prompt)
       yield(prompt, leaving) if block_given?

@@ -174,6 +174,7 @@ module TUISession
   # question; any other stays unanswered.
   def allow_once(screen, operation)
     screen.wait_until("no permission question for #{operation.inspect}") { marked_choice(screen) == "No" }
+    standing_still(screen)
     reading_whole(screen) { assert_asks_for(screen, operation, folder: @asked_folder || flunk("no folder to expect")) }
     asked = asked_rows(screen)
     sleep Patience.patient(QUIET_PASSED)
@@ -188,6 +189,18 @@ module TUISession
     assert_equal asked, asked_rows(screen), "the window changed before it was answered:\n#{screen.text}"
     screen.key(:enter)
     screen.wait_gone("Approve this call?")
+  end
+
+  # Waits until the window of the question is drawn: a frame arrives in pieces,
+  # and between two of them the window may show a part of itself.
+  def standing_still(screen)
+    seen = since = nil
+    screen.wait_until("the question never stood still") do
+      rows = window_rows(screen)
+      now = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+      seen, since = rows, now if rows.nil? || rows != seen
+      seen && now - since >= 0.15
+    end
   end
 
   # Yields while the whole question is on the screen. Where the window shows

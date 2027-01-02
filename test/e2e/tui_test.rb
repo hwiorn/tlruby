@@ -1070,7 +1070,8 @@ class TUIEndToEndTest < Minitest::Test
         ask(screen, "first ask")
         answered(screen, "one-done")
         ask(screen, "second ask")
-        answered(screen, "two-done")
+        # The last records of a run are written after its words are shown.
+        run_over(screen, "two-done")
         source = session_files(home).fetch(0)
         before = File.binread(source)
         ask(screen, "/fork")
@@ -1299,7 +1300,7 @@ class TUIEndToEndTest < Minitest::Test
       screen.wait_until("what waited was lost") { screen.input_lines == ["and then this"] }
 
       refute_includes screen.text, "Resumed session"
-      assert_includes screen.text, "cannot save"
+      screen.wait_for("cannot save")
       quit(screen)
     end
   end

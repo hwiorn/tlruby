@@ -186,6 +186,8 @@ class PluginsTest < Minitest::Test
         screen.wait_for("probe.rb", "no question about the project's code")
         approve(screen)
         answered(screen, "first")
+        # A message sent while the run goes on waits, and is not asked about.
+        screen.wait_until("the run never ended") { screen.lines.any? { |line| line.match?(/\A \S Done\b/) } }
         File.delete(File.join(@home, "loaded"))
         case changed
         when :helper then put("work/.tlruby/plugins/probe_helper.rb", "PROBE_SAYS = \"changed\"\n")
