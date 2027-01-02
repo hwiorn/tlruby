@@ -1453,6 +1453,11 @@ module TLRuby
       rescue ShellLine::Error => error
         tool.finish(Tools::Result.new([LLM::Text.new(error.message)], is_error: true), true, ended: now)
       ensure
+        if @shell_cancel.equal?(cancel)
+          @shell_cancel = nil
+          @shell_run = nil
+          @shell_tool = nil
+        end
         changed
       end
 
