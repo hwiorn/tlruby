@@ -599,6 +599,26 @@ class UxPolishTest < Minitest::Test
     end
   end
 
+  # Naming reads every prompt: done for each message, a long session took minutes to open.
+  def test_a_reopened_conversation_is_named_once_however_long_it_is
+    Dir.mktmpdir do |dir|
+      store = TLRuby::Session::Store.memory(cwd: dir)
+      20.times do |number|
+        store.append({ "type" => "message", "message" => { "role" => "user", "content" => "fix the parser #{number}" } })
+        store.append({ "type" => "message", "message" => { "role" => "assistant", "stopReason" => "stop", "model" => "m",
+                                                           "content" => [{ "type" => "text", "text" => "done #{number}" }] } })
+      end
+      named = 0
+      store.define_singleton_method(:auto_name!) { (named += 1) && super() }
+      app = TLRuby::TUI::App.new(cwd: dir, model: "m", thinking: "off", motion: TLRuby::TUI::Motion.new({}))
+      app.instance_variable_set(:@session, store)
+      app.send(:replay, store.branch)
+
+      assert_equal 1, named
+      assert_includes store.name, "fix the parser 19"
+    end
+  end
+
   def test_mouse_basic_and_extended_protocols_and_full_click_support
     # 1. Screen enables both basic (?1000/?1002) and extended (?1015/?1006) mouse protocols.
     assert_includes TLRuby::TUI::Screen::MOUSE_ON, "\e[?1000h"

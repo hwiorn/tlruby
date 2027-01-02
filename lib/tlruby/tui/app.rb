@@ -350,6 +350,7 @@ module TLRuby
         when "message_end"
           said = event.message
           said.is_a?(LLM::UserMessage) ? recorded(said) : ended(said)
+          auto_name_session if said.is_a?(LLM::AssistantMessage)
         when "tool_execution_start"
           calling(event.tool_call_id.to_s, event.tool_name.to_s, event.args, began: now)
         when "tool_execution_update" then partly(event.tool_call_id.to_s, event.partial_result)
@@ -1811,7 +1812,6 @@ module TLRuby
         case message
         when LLM::UserMessage
           started(message) unless message.equal?(@user)
-          auto_name_session
         when LLM::AssistantMessage
           take_back_changed(message)
           said(message)
@@ -1826,7 +1826,6 @@ module TLRuby
           @status.response_model = message.response_model if message.response_model && !message.response_model.empty?
           outcome(message)
           @clear_next_frame = true
-          auto_name_session
         end
       end
 
@@ -2048,6 +2047,8 @@ module TLRuby
           summary = orphaned.first(3).join(", ")
           notice("◆ #{orphaned.size} background #{word} did not finish before restart (#{summary})", :warning)
         end
+        # The name is taken from the whole branch, so once is enough for it.
+        auto_name_session unless branch.empty?
         # How a run of the saved conversation ended is no news.
         @outcome = nil
       end
