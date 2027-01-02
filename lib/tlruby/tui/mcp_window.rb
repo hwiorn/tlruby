@@ -213,6 +213,7 @@ module TLRuby
         when :connecting then "#{@spinner.symbol} connecting"
         when :disabled then "○ disabled"
         when :untrusted then "✗ untrusted"
+        when :needs_login then "○ needs login"
         else "✗ failed"
         end
       end

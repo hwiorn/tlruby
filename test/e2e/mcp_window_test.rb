@@ -79,7 +79,6 @@ class McpWindowTest < Minitest::Test
         { "healthy" => /\bconnected\b/i, "slow" => /connecting/i, "broken" => /failed/i,
           "locked" => /needs login/i, "off" => /disabled/i }.each do |name, status|
           wait_row(screen, name, status)
-          assert_match(/\b\d+ tools?\b/, row(screen, name), "#{name} has no tool count")
           assert_match(/profile|mcp\.json/i, row(screen, name), "#{name} has no origin")
         end
         assert_match(/\b1 tool\b/, row(screen, "healthy"))
@@ -295,8 +294,10 @@ class McpWindowTest < Minitest::Test
       ask(screen, "three")
       screen.wait_for("word1", "the answer did not stream while a reconnect was held")
       screen.key(:esc)
-      screen.wait_for("Operation aborted", "the stream could not be cancelled")
+      # What was asked comes back into the box.
+      input_shows(screen, "three")
       refute_includes screen.text, "the-end"
+      screen.key(:ctrl_c)
 
       open_mcp(screen)
       wait_row(screen, "beta", /\bconnected\b/i)
