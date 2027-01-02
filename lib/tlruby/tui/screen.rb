@@ -251,6 +251,7 @@ module TLRuby
         paint = lambda do |frame|
           yield frame
           @graphics.remove_stale
+          @graphics.place(frame) unless primary?
         end #: ^(Ratatui::Frame) -> void
         if (inline = @inline)
           inline.draw(&paint)

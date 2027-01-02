@@ -8,6 +8,7 @@ module TLRuby
       MODIFIERS: Hash[Symbol, Integer]
       RESET: String
       ERASE: String
+      PICTURE_ROWS: Integer
       MAX_CELLS: Integer
       @console: IO?
       @mode: IO::Console::Mode?
@@ -20,6 +21,8 @@ module TLRuby
       @at: Integer
       @placed: [Integer, Integer]?
       @more: bool
+      @pictures: Array[[Integer, Integer, String]]
+      @painted: Array[[Integer, Integer, String]]
       @cursor: [Integer, Integer]?
       @gap: Range[Integer]?
       @pens: Hash[Ratatui::Style, String]
@@ -46,6 +49,7 @@ module TLRuby
       def blank: () -> String
       def commit: (Array[Array[Cells::run]] rows) -> void
       def snapshot: (Ratatui::Buffer buffer) -> Array[String]
+      def picture: (String symbol, Integer x, Integer y) -> String
       def paint: (Array[String] lines) -> void
       def movement: (Integer distance) -> String
       def pen: (Ratatui::Style style) -> String

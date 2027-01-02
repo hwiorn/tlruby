@@ -4,29 +4,12 @@ require "minitest/autorun"
 require "tlruby/tui/compat"
 require "tlruby/tui/effects"
 require "tlruby/tui/motion"
-require "tlruby/tui/image_preview"
 require "tlruby/tui/spinner"
 
 class Ratatui060ExtensionsTest < Minitest::Test
   FakeTarget = Struct.new(:calls) do
     def set_cell(x, y, cell)
       calls << [x, y, cell]
-    end
-  end
-
-  def test_image_preview_detects_supported_protocols
-    assert_equal :kitty, TLRuby::TUI::ImagePreview.detect_protocol({ "TERM_PROGRAM" => "ghostty" })
-    assert_equal :kitty, TLRuby::TUI::ImagePreview.detect_protocol({ "TERM_PROGRAM" => "WezTerm" })
-    assert_equal :kitty, TLRuby::TUI::ImagePreview.detect_protocol({ "TERM_PROGRAM" => "herdr" })
-    assert_equal :kitty, TLRuby::TUI::ImagePreview.detect_protocol({ "TERM" => "xterm-kitty" })
-    assert_equal :sixel, TLRuby::TUI::ImagePreview.detect_protocol({ "TERM" => "foot" })
-    assert_nil TLRuby::TUI::ImagePreview.detect_protocol({ "TERM" => "dumb" })
-    assert_nil TLRuby::TUI::ImagePreview.detect_protocol({})
-  end
-
-  def test_image_preview_build_returns_nil_when_extension_unavailable
-    unless TLRuby::TUI::Compat.available_extensions[:image] && TLRuby::TUI::Compat.cell_diff_metadata?
-      assert_nil TLRuby::TUI::ImagePreview.build("png-bytes", width: 4, height: 2, env: { "TERM_PROGRAM" => "ghostty" })
     end
   end
 

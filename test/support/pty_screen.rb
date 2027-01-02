@@ -139,7 +139,7 @@ class PTYScreen
         @placements.delete(id) if attrs["d"] == "I"
         true
       elsif scanner.scan(/\eP(.*?)\e\\/m)
-        @placements[[@x, @y]] = [:sixel, @x, @y] if scanner[1].start_with?("0;1;0q")
+        @placements[[@x, @y]] = [:sixel, @x, @y] if scanner[1].match?(/\A\d+;1;0q/)
         true
       elsif scanner.check(/\e(?:P|_|\]1337;)/) && scanner.rest_size < 131_072
         return false

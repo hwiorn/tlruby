@@ -1,13 +1,15 @@
 # frozen_string_literal: true
 
 require "ratatui"
+require "ratatui/image"
 require "securerandom"
-require_relative "sixel"
 
 module TLRuby
   module TUI
     # One screen owns all placements. Callers reserve cells and name a
-    # surface and slot; only this class writes graphics protocol bytes.
+    # surface and slot; only this class deals with graphics protocols. Images
+    # for Kitty and sixel terminals are cells of the frame, which ratatui-image
+    # makes; iTerm2 has a protocol it does not know and is written to.
     class Graphics
       Slot = Data.define(:image, :x, :y, :cols, :rows, :id)
 
@@ -16,6 +18,7 @@ module TLRuby
         @write = write
         @active = {} #: placements
         @wanted = {} #: placements
+        @made = {} #: Hash[Slot, Ratatui::Image::ProtocolImage?]
         @serial = SecureRandom.random_number(1 << 30)
       end
 
@@ -51,15 +54,32 @@ module TLRuby
           next false if @wanted[key].equal?(slot)
 
           @write.call(erase(slot))
+          @made.delete(slot)
           true
         end
       end
 
+      # Puts the images that are cells into +frame+, each made once.
+      def place(frame)
+        return if @mode == :iterm
+
+        @wanted.each do |key, slot|
+          made = @made.fetch(slot) { @made[slot] = made(slot) }
+          next @made.delete(slot) unless made && inside?(frame.area, slot)
+
+          made.render(frame, Ratatui::Rect.new(slot.x, slot.y, slot.cols, slot.rows))
+          @active[key] = slot
+        end
+      end
+
+      # Writes the others, after the frame.
       def present
+        return unless @mode == :iterm
+
         @wanted.each do |key, slot|
           next if @active.key?(key)
 
-          payload = raster(slot) or next
+          payload = iterm(slot) or next
           @write.call("\e7\e[#{slot.y + 1};#{slot.x + 1}H#{payload}\e8")
           @active[key] = slot
         end
@@ -90,42 +110,36 @@ module TLRuby
         "\e7#{cells.join}\e8"
       end
 
-      def raster(slot)
+      def inside?(area, slot)
+        slot.x + slot.cols <= area.x + area.width && slot.y + slot.rows <= area.y + area.height
+      end
+
+      # The image in few pixels: the protocols send them all, and not packed.
+      def thumbnail(slot, width, height)
         return if slot.image.data.bytesize > Image::MAX_BYTES
 
         bytes = slot.image.data.unpack1("m0")
         return unless bytes.is_a?(String)
 
-        width, height = @mode == :sixel ? [slot.cols * 4, slot.rows * 8] : [slot.cols * 8, slot.rows * 18]
-        image = Ratatui::ImageData.fit(bytes, max_width: width, max_height: height, max_bytes: 65_536,
-                                             formats: ["image/png"])
-        if @mode == :sixel
-          # fit can return a small indexed or interlaced PNG unchanged.
-          # Normalize that thumbnail alone to an RGB scanline layout.
-          unless image.data.getbyte(24) == 8 && [2, 6].include?(image.data.getbyte(25)) && image.data.getbyte(28) == 0
-            jpeg = Ratatui::ImageData.fit(image.data, max_width: width, max_height: height, max_bytes: 65_536,
-                                                      formats: ["image/jpeg"])
-            image = Ratatui::ImageData.fit(jpeg.data, max_width: width, max_height: height, max_bytes: 65_536,
-                                                      formats: ["image/png"])
-          end
-          return Sixel.new(image).encode
-        end
-
-        payload = [image.data].pack("m0")
-        return kitty(slot, payload) if @mode == :kitty
-
-        "\e]1337;File=inline=1;width=#{slot.cols};height=#{slot.rows}:#{payload}\a"
+        Ratatui::ImageData.fit(bytes, max_width: slot.cols * width, max_height: slot.rows * height, max_bytes: 65_536,
+                                      formats: ["image/png"]).data
       rescue Ratatui::ImageData::Error, ArgumentError
         # A missing preview cannot remove or alter the attachment.
         nil
       end
 
-      def kitty(slot, payload)
-        first = "a=T,f=100,i=#{slot.id},c=#{slot.cols},r=#{slot.rows},C=1,q=2,"
-        chunks = payload.scan(/.{1,4096}/)
-        chunks.each_with_index.map do |chunk, index|
-          "\e_G#{first if index.zero?}m=#{index + 1 < chunks.size ? 1 : 0};#{chunk}\e\\"
-        end.join
+      def made(slot)
+        width, height = @mode == :sixel ? [4, 8] : [8, 18]
+        data = thumbnail(slot, width, height) or return
+        Ratatui::Image::ProtocolImage.new(data, protocol: @mode.to_s, width: slot.cols, height: slot.rows,
+                                                image_id: slot.id)
+      rescue ArgumentError, RuntimeError
+        nil
+      end
+
+      def iterm(slot)
+        data = thumbnail(slot, 8, 18) or return
+        "\e]1337;File=inline=1;width=#{slot.cols};height=#{slot.rows}:#{[data].pack("m0")}\a"
       end
     end
   end

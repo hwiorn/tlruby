@@ -13,63 +13,81 @@ class GraphicsTest < Minitest::Test
     @graphics = TLRuby::TUI::Graphics.new(env) { |bytes| @output << bytes }
   end
 
-  def thumbnail(image, left: 2)
+  # Draws one frame of 40 by 20, and keeps its cells.
+  def frame
+    @terminal ||= Ratatui::Terminal.test(40, 20)
     @graphics.start
-    @graphics.show(:editor, 1, image, left, 5, 12, 4)
-    @graphics.remove_stale
+    @terminal.draw do |frame|
+      yield
+      @graphics.remove_stale
+      @graphics.place(frame)
+      @cells = Array.new(20) { |y| Array.new(40) { |x| frame.cell(x, y).symbol } }
+    end
     @graphics.present
   end
+
+  def thumbnail(image, left: 2) = frame { @graphics.show(:editor, 1, image, left, 5, 12, 4) }
 
   def picture(bytes = png(120, 120, noise: true))
     TLRuby::LLM::Image.new(data: [bytes].pack("m0"), mime_type: "image/png")
   end
 
-  def test_kitty_has_only_bounded_chunks_and_owned_targeted_deletes
+  def test_kitty_images_are_cells_of_the_frame_with_targeted_deletes
     drawing("TERM" => "xterm-kitty")
     image = picture
     thumbnail(image)
-    chunks = @output.scan(/\e_G([^;]+);([^\e]*)\e\\/)
-    assert_operator chunks.size, :>, 1
-    assert chunks.all? { |_, payload| payload.size <= 4096 }
-    id = chunks.first.first[/i=(\d+)/, 1]
-    refute_nil id
-    assert_match(/C=1/, chunks.first.first)
-    assert_equal [72, 72], size_of(chunks.map(&:last).join.unpack1("m0"))
-    assert_cursor
-    @output.clear
+    sent = @cells[5][2]
+    keys = sent[/\e_G([^;]+);/, 1].split(",")
+    id = keys.find { |key| key.start_with?("i=") }
+    assert_includes keys, "q=2"
+    assert sent.scan(/\e_G[^;]*;([^\e]*)\e/).flatten.all? { |part| part.size <= 4096 }
+    # What is sent is not packed, so the picture has to be small first.
+    assert_operator sent.bytesize, :<, 60_000
+    assert(@cells[5..8].all? { |row| row[2...14].none?(" ") }, "the picture has not its cells")
+    assert_equal [" "] * 2, [@cells[5][1], @cells[5][14]]
+    assert_empty @output
+
     thumbnail(image)
+    assert_equal sent, @cells[5][2], "it was made again"
     assert_empty @output
     thumbnail(image, left: 4)
-    assert_includes @output, "d=I,i=#{id}"
+    assert_includes @output, "d=I,#{id}"
     @output.clear
     @graphics.clear
     assert_includes @output, "d=I,"
     refute_includes @output, "d=A"
   end
 
-  def assert_cursor
+  def test_iterm_gets_a_valid_image_and_its_reserved_cells_are_erased
+    drawing("TERM_PROGRAM" => "iTerm.app")
+    thumbnail(picture(png(10, 10)))
     assert @output.start_with?("\e7\e[6;3H")
     assert @output.end_with?("\e8")
+    assert_includes @output, "1337;File=inline=1;width=12;height=4:"
+    assert_equal [10, 10], size_of(@output[/:([^\a]+)\a/, 1].unpack1("m0"))
+    assert_erased
   end
 
-  def test_iterm_and_sixel_use_valid_images_and_erase_only_the_reserved_cells
-    [{ "TERM_PROGRAM" => "iTerm.app" }, { "TERM" => "xterm-sixel" }].each do |env|
-      drawing(env)
-      thumbnail(picture(png(10, 10)))
-      assert_cursor
-      if env["TERM_PROGRAM"]
-        assert_includes @output, "1337;File=inline=1;width=12;height=4:"
-        assert_equal [10, 10], size_of(@output[/:([^\a]+)\a/, 1].unpack1("m0"))
-      else
-        assert_includes @output, "\eP0;1;0q\"1;1;10;10"
-        assert_match(/#\d+;2;\d+;\d+;\d+/, @output)
-        assert_includes @output, "\e\\"
-      end
-      @output.clear
-      @graphics.clear
-      assert_equal 4, @output.scan("\e[12X").size
-      refute_match(/[\r\n]/, @output)
-    end
+  def test_a_sixel_image_is_in_its_first_cell_and_its_reserved_cells_are_erased
+    drawing("TERM" => "xterm-sixel")
+    thumbnail(picture(png(10, 10)))
+    assert_match(/\A\eP\d+;1;0q"1;1;10;10.*\e\\\z/m, @cells[5][2])
+    assert_empty @output
+    assert_erased
+  end
+
+  def assert_erased
+    @output.clear
+    @graphics.clear
+    assert_equal 4, @output.scan("\e[12X").size
+    refute_match(/[\r\n]/, @output)
+  end
+
+  # A window that shrinks may leave no room for what was asked for.
+  def test_an_image_that_reaches_out_of_the_frame_is_left_out
+    drawing("TERM" => "xterm-kitty")
+    thumbnail(picture, left: 30)
+    assert_equal [" "], @cells.flatten.uniq
   end
 
   def test_unknown_terminals_and_bad_images_are_not_graphics
@@ -80,6 +98,7 @@ class GraphicsTest < Minitest::Test
     drawing("TERM" => "xterm-kitty")
     thumbnail(picture("not an image"))
     assert_empty @output
+    assert_equal [" "], @cells.flatten.uniq
   end
 
   def test_a_palette_thumbnail_is_normalized_without_rewriting_the_attachment
@@ -88,7 +107,7 @@ class GraphicsTest < Minitest::Test
     drawing("TERM" => "xterm-sixel")
     attachment = picture(bytes)
     thumbnail(attachment)
-    assert_includes @output, "\eP0;1;0q"
+    assert_match(/\A\eP\d+;1;0q/, @cells[5][2])
     assert_equal bytes, attachment.data.unpack1("m0")
   end
 
@@ -98,25 +117,22 @@ class GraphicsTest < Minitest::Test
             chunk("IDAT", Zlib::Deflate.deflate(raw)) + chunk("IEND", "")
     drawing("TERM" => "xterm-sixel")
     thumbnail(picture(bytes))
-    assert_includes @output, "\eP0;1;0q\"1;1;2;5"
-    assert_includes @output, "#48;2;100;0;0"
+    assert_includes @cells[5][2], "\"1;1;2;5"
+    assert_match(/#\d+;2;100;0;0/, @cells[5][2])
   end
 
   def test_status_and_task_slots_share_neither_identity_nor_erasure
     drawing("TERM" => "xterm-kitty")
     image = picture(png(4, 4))
-    @graphics.start
-    @graphics.show(:status, 1, image, 1, 5, 4, 2)
-    @graphics.show(:tasks, 1, image, 8, 5, 4, 2)
-    @graphics.show(:unknown, 1, image, 14, 5, 4, 2)
-    @graphics.present
-    ids = @output.scan(/i=(\d+)/).flatten
-    assert_equal 2, ids.uniq.size
-    @output.clear
-    @graphics.start
-    @graphics.show(:tasks, 1, image, 8, 5, 4, 2)
-    @graphics.remove_stale
-    @graphics.present
+    frame do
+      @graphics.show(:status, 1, image, 1, 5, 4, 2)
+      @graphics.show(:tasks, 1, image, 8, 5, 4, 2)
+      @graphics.show(:unknown, 1, image, 14, 5, 4, 2)
+    end
+    ids = [1, 8].map { |x| @cells[5][x][/\bi=(\d+)/, 1] }
+    assert_equal 2, ids.compact.uniq.size
+    assert_equal " ", @cells[5][14]
+    frame { @graphics.show(:tasks, 1, image, 8, 5, 4, 2) }
     assert_equal [ids.first], @output.scan(/i=(\d+)/).flatten
     @output.clear
     @graphics.clear

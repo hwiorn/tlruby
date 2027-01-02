@@ -17,6 +17,8 @@ module TLRuby
       MODIFIERS = { bold: 1, dim: 2, italic: 3, underlined: 4, reversed: 7, crossed_out: 9 }.freeze
       RESET = "\e[0m"
       ERASE = "\r\e[2K"
+      # The most rows a picture has.
+      PICTURE_ROWS = 6
       MAX_CELLS = 262_144
 
       # A memory terminal has no cursor getter. Record the last placement in
@@ -33,6 +35,8 @@ module TLRuby
       def initialize
         @console = @mode = @terminal = @transcript = nil
         @viewer = @alternate = @more = false
+        @pictures = [] #: Array[[Integer, Integer, String]]
+        @painted = [] #: Array[[Integer, Integer, String]]
         @width = @height = @at = 0
         @lines = []
         @placed = @cursor = @gap = nil
@@ -186,13 +190,14 @@ module TLRuby
 
       def snapshot(buffer)
         lines = [] #: Array[String]
+        @pictures = []
         buffer.content.each_slice(@width).with_index do |row, y|
           next if @gap&.cover?(y)
 
           line = +""
           style = nil #: Ratatui::Style?
           skip = 0
-          row.each do |cell|
+          row.each_with_index do |cell, x|
             if skip.positive?
               skip -= 1
               next
@@ -203,6 +208,12 @@ module TLRuby
               style = next_style
             end
             symbol = cell.symbol
+            # Only ratatui-image says how the cells of a picture are compared,
+            # so no text can pass for one.
+            if symbol.start_with?("\e") && cell.diff_option == "width"
+              line << picture(symbol, x, y)
+              next
+            end
             line << symbol.delete("\u0000-\u001f\u007f-\u009f")
             skip = Cells.width(symbol) - 1 unless symbol.ascii_only?
           end
@@ -211,7 +222,20 @@ module TLRuby
         lines
       end
 
+      # What the line holds for the first cell of a picture. A sixel one reaches
+      # over the lines below, which would erase it, so it waits for them.
+      def picture(symbol, x, y)
+        return symbol unless symbol.start_with?("\eP")
+
+        @pictures << [x, y, symbol]
+        " "
+      end
+
       def paint(lines)
+        pictures = @pictures.reject do |one|
+          @painted.include?(one) && lines[one[1], PICTURE_ROWS] == @lines[one[1], PICTURE_ROWS]
+        end
+        @painted = @pictures
         output = +""
         at = @at
         [@lines.size, lines.size].max.to_i.times do |y|
@@ -232,8 +256,9 @@ module TLRuby
         y -= gap.size.to_i if gap && y >= gap.end
         y = y.clamp(0, lines.size - 1)
         position = (cursor && [x, y]) #: [Integer, Integer]?
-        return if output.empty? && position == @placed
+        return if output.empty? && pictures.empty? && position == @placed
 
+        pictures.each { |left, top, sixel| output << "\e7\e[#{top + 1};#{left + 1}H#{sixel}\e8" }
         output << movement(y - at) << "\r"
         output << "\e[#{x}C" if x.positive?
         output << (cursor ? "\e[?25h" : "\e[?25l")

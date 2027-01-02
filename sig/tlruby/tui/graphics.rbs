@@ -15,6 +15,7 @@ module TLRuby
       @write: ^(String) -> void
       @active: placements
       @wanted: placements
+      @made: Hash[Slot, Ratatui::Image::ProtocolImage?]
       @serial: Integer
       def initialize: (LLM::Anthropic::_Env env) { (String) -> void } -> void
       def attributes: (String response) -> void
@@ -22,26 +23,16 @@ module TLRuby
       def start: () -> void
       def show: (Symbol surface, Integer key, LLM::Image image, Integer x, Integer y, Integer cols, Integer rows) -> void
       def remove_stale: () -> void
+      def place: (Ratatui::Frame frame) -> void
       def present: () -> void
       def clear: () -> void
       private
       def protocol: (LLM::Anthropic::_Env env) -> Symbol?
       def erase: (Slot slot) -> String
-      def raster: (Slot slot) -> String?
-      def kitty: (Slot slot, String payload) -> String
-    end
-    class Sixel
-      @width: Integer
-      @height: Integer
-      @channels: Integer
-      @png: String
-      def initialize: (Ratatui::ImageData image) -> void
-      def encode: () -> String?
-      private
-      def pixels: () -> String?
-      def unpack_row: (String row, String prior, Integer filter) -> void
-      def predict: (Integer a, Integer b, Integer c) -> Integer
-      def band: (Array[String] lines) -> String
+      def inside?: (Ratatui::Rect area, Slot slot) -> bool
+      def thumbnail: (Slot slot, Integer width, Integer height) -> String?
+      def made: (Slot slot) -> Ratatui::Image::ProtocolImage?
+      def iterm: (Slot slot) -> String?
     end
   end
 end

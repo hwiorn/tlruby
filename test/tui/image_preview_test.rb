@@ -11,8 +11,8 @@ class ImagePreviewTest < Minitest::Test
   QUERY = "\e[?5522$p"
   END_SEQUENCE = "\e\\"
   MARKER = "[image #1]"
-  PLACE = "\e_Ga=T"
-  REMOVE = "\e_Ga=d"
+  PLACE = /\e_G[^;\e]*a=T\b/
+  REMOVE = /\e_G[^;\e]*a=d\b/
 
   def quit(screen)
     screen.key(:ctrl_c)
@@ -58,12 +58,12 @@ class ImagePreviewTest < Minitest::Test
         id = request(screen)
         reply(id, picture).scan(/.{1,113}/m).each { |part| screen.type(part) }
         input_shows(screen, "look #{MARKER}")
-        screen.wait_until("no preview") { screen.output.include?(PLACE) }
+        screen.wait_until("no preview") { screen.output.match?(PLACE) }
         assert_equal 1, screen.output.scan(PLACE).size
         refute_includes screen.text, "5522;"
         screen.key(:enter)
         answered(screen, "ok")
-        assert_includes screen.output, REMOVE
+        assert_match REMOVE, screen.output
         sent = server.requests.last.json.fetch("messages").last.fetch("content")
         encoded = [picture].pack("m0")
         assert_equal [encoded], sent.filter_map { _1.dig("source", "data") }
@@ -80,7 +80,7 @@ class ImagePreviewTest < Minitest::Test
       ready(screen)
       screen.type(reply(request(screen), png(2, 4)))
       input_shows(screen, MARKER)
-      refute_includes screen.output, PLACE
+      refute_match PLACE, screen.output
       quit(screen)
     end
     ScreenFolder.make do |dir|
@@ -94,7 +94,7 @@ class ImagePreviewTest < Minitest::Test
           ready(screen)
           screen.type("\x16")
           input_shows(screen, MARKER)
-          screen.wait_until("no local preview") { screen.output.include?(PLACE) }
+          screen.wait_until("no local preview") { screen.output.match?(PLACE) }
           refute_includes screen.output, QUERY
           quit(screen)
         end
@@ -107,16 +107,16 @@ class ImagePreviewTest < Minitest::Test
       ready(screen)
       screen.type(MARKER)
       input_shows(screen, MARKER)
-      refute_includes screen.output, PLACE
+      refute_match PLACE, screen.output
       screen.type(reply(request(screen), png(20, 12)))
-      screen.wait_until("no preview") { screen.output.include?(PLACE) }
+      screen.wait_until("no preview") { screen.output.match?(PLACE) }
       screen.type("a")
       input_shows(screen, "#{MARKER}#{MARKER}a")
       assert_equal 1, screen.output.scan(PLACE).size
       assert_equal 1, screen.output.scan(QUERY).size
       screen.key(:backspace)
       screen.key(:backspace)
-      screen.wait_until("preview left behind") { screen.output.include?(REMOVE) }
+      screen.wait_until("preview left behind") { screen.output.match?(REMOVE) }
       screen.type("\x1f")
       screen.wait_until("undo did not restore preview") { screen.output.scan(PLACE).size == 2 }
       screen.resize(71, 27)
@@ -141,7 +141,7 @@ class ImagePreviewTest < Minitest::Test
       screen.wait_for("Clipboard request timed out")
       screen.type("x")
       input_shows(screen, "draftzx")
-      refute_includes screen.output, PLACE
+      refute_match PLACE, screen.output
       quit(screen)
     end
   end
@@ -160,7 +160,7 @@ class ImagePreviewTest < Minitest::Test
       screen.type(packet(id, "OK") + packet(id, "DATA", ":mime=aW1hZ2UvcG5n;#{'A' * 9000}") +
                   packet(id, "DONE") + "f")
       input_shows(screen, "abcdef")
-      refute_includes screen.output, PLACE
+      refute_match PLACE, screen.output
       assert_empty server.requests
       quit(screen)
     end
@@ -181,7 +181,7 @@ class ImagePreviewTest < Minitest::Test
       screen.wait_until("no new terminal") { screen.alternate? && screen.keyboard_pushes == 1 }
       screen.type(packet(id, "DONE") + "z")
       input_shows(screen, "draftz")
-      refute_includes screen.output, PLACE
+      refute_match PLACE, screen.output
       quit(screen)
     end
   end
@@ -214,9 +214,15 @@ class ImagePreviewTest < Minitest::Test
       screen.wait_for("Invalid clipboard response")
       screen.type("z")
       input_shows(screen, "safez")
-      refute_includes screen.output, PLACE
+      refute_match PLACE, screen.output
       quit(screen)
     end
+  end
+
+  # A picture is among the cells of a frame, the marker in one that comes later.
+  def above_marker(screen)
+    screen.wait_until("no marker") { screen.row_of(MARKER) }
+    screen.row_of(MARKER) - 4
   end
 
   def test_inline_image_protocols_preserve_cursor_and_clear_their_rectangle
@@ -228,9 +234,9 @@ class ImagePreviewTest < Minitest::Test
         screen.type(reply(request(screen), png(16, 16)))
         input_shows(screen, MARKER)
         screen.wait_until("no #{mode} placement", within: 2) { screen.placements.size == 1 }
-        assert_equal [[mode, 1, screen.row_of(MARKER) - 4]], screen.placements
+        assert_equal [[mode, 1, above_marker(screen)]], screen.placements
         input_row = screen.lines.rindex { |line| line.include?(MARKER) }
-        assert_equal [MARKER.length, input_row], screen.cursor
+        screen.wait_until("the cursor left the input box") { screen.cursor == [MARKER.length, input_row] }
         screen.key(:backspace)
         screen.wait_until("stale picture") { screen.placements.empty? }
         quit(screen)
@@ -243,13 +249,29 @@ class ImagePreviewTest < Minitest::Test
       ready(screen)
       screen.type(reply(request(screen), png(64, 64, noise: true)))
       screen.wait_until("missing placement") { screen.placements.size == 1 }
-      assert_equal [[:kitty, 1, screen.row_of(MARKER) - 4]], screen.placements
+      assert_equal [[:kitty, 1, above_marker(screen)]], screen.placements
       screen.type("\x0c")
       screen.wait_until("stale picker overlay", within: 2) { screen.placements.empty? }
       screen.key(:esc)
       screen.wait_until("preview not restored") { screen.placements.size == 1 }
       quit(screen)
       assert_empty screen.placements
+    end
+  end
+
+  def test_regular_sixel_shows_the_picture_on_the_full_viewer
+    terminal = PTYScreen::ANSWERS[:kitty].merge("c" => "\e[?62;4;22c")
+    with_screen(env: SSH.merge("TERM" => "xterm-256color"), terminal: terminal,
+                args: %w[--tui-mode regular --no-banner]) do |screen|
+      screen.wait_until("no regular editor") { !screen.alternate? && screen.paste? && screen.text.include?("───") }
+      screen.type(reply(request(screen), png(4, 4)))
+      input_shows(screen, MARKER)
+      screen.type("\e[5~")
+      screen.wait_until("no history preview") { screen.alternate? && screen.placements.size == 1 }
+      assert_equal [[:sixel, 1, above_marker(screen)]], screen.placements
+      screen.key(:esc)
+      screen.wait_until("history left graphics behind") { !screen.alternate? && screen.placements.empty? }
+      quit(screen)
     end
   end
 
