@@ -42,7 +42,7 @@ module TLRuby
                light: [[176, 32, 72], [133, 61, 81]] }.freeze
       # The colours that run through the words of the work.
       WAVE = { nil => [[230, 90, 158], [255, 36, 134], [230, 30, 50], [190, 102, 110]].freeze,
-               dark: [[255, 222, 230], [240, 100, 140], [252, 58, 96]].freeze,
+               dark: [[255, 222, 230], [240, 100, 150], [252, 58, 96]].freeze,
                light: [[218, 18, 106], [196, 16, 20], [96, 6, 34]].freeze }.freeze
       # The small stone of a tool call while it runs: dim to bright, its flare
       # and at rest.
@@ -431,19 +431,26 @@ module TLRuby
                            fg = [0xFF, 0xF0, 0xF4]
                            Ratatui::Style.new.fg(rgb(fg)).bg(rgb(bg)).add_modifier(:bold)
                          else
-                           fg = @ground == :light ? :white : :white
-                           Ratatui::Style.new.fg(fg).bg(plain(:magenta)).add_modifier(:bold)
+                           plain_pill(89)
                          end
           done_pill = if @depth == :truecolor
                         bg = @ground == :light ? [0x72, 0x18, 0x34] : [0x4A, 0x12, 0x24]
                         fg = @ground == :light ? [0xFF, 0xF0, 0xF4] : [0xF2, 0xD2, 0xDC]
                         Ratatui::Style.new.fg(rgb(fg)).bg(rgb(bg)).add_modifier(:bold)
                       else
-                        Ratatui::Style.new.fg(:white).bg(plain(:magenta)).add_modifier(:bold)
+                        plain_pill(53)
                       end
           { mark_running: running, mark_done: finished(SUCCESS, :done), mark_failed: finished(WARNING, :failed),
             word_running: running_pill, word_done: done_pill,
             word_failed: pill_word(WARNING, :yellow) }
+        end
+
+        # White on the colour +number+ of the 256, or on magenta among the sixteen.
+        def plain_pill(number)
+          style = Ratatui::Style.new.add_modifier(:bold)
+          return style.fg(:white).bg(:magenta) unless @depth == :indexed
+
+          style.fg(Ratatui::Color.indexed(231)).bg(Ratatui::Color.indexed(number))
         end
 
         # The stones of calls that ended, each on the ground of the word beside it.
@@ -460,9 +467,13 @@ module TLRuby
         end
 
         def pill_word(colours, fallback_bg)
-          fg = @depth == :truecolor ? rgb(INK.fetch(@ground)) : (@ground == :light ? :white : :black)
-          bg = @depth == :truecolor ? rgb(colours.fetch(@ground)) : plain(fallback_bg)
-          Ratatui::Style.new.fg(fg).bg(bg).add_modifier(:bold)
+          style = Ratatui::Style.new.add_modifier(:bold)
+          return style.fg(rgb(INK.fetch(@ground))).bg(rgb(colours.fetch(@ground))) if @depth == :truecolor
+          return style.fg(@ground == :light ? :white : :black).bg(plain(fallback_bg)) unless @depth == :indexed
+
+          # Black on amber, or white on brown, out of the 256.
+          ink, ground = @ground == :light ? [231, 94] : [16, 172]
+          style.fg(Ratatui::Color.indexed(ink)).bg(Ratatui::Color.indexed(ground))
         end
 
         def running

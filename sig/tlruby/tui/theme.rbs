@@ -74,6 +74,7 @@ module TLRuby
 
         private
 
+        def plain_pill: (Integer number) -> Ratatui::Style
         def bullets: (Hash[Symbol, Ratatui::Style] styles) -> Hash[Symbol, Ratatui::Style]
         def on_pill: (Ratatui::Style mark, Ratatui::Style pill) -> Ratatui::Style
         def pill_word: (Hash[Symbol?, GemIcon::colour] colours, Symbol fallback_bg) -> Ratatui::Style
