@@ -22,9 +22,9 @@ Gem::Specification.new do |spec|
   # before what is printed after the screen is closed.
   spec.add_dependency "ratatui-rb", ">= 0.6.4", "< 0.7"
   spec.add_dependency "ratatui-spinner", ">= 0.1.0", "< 0.2"
-  spec.add_dependency "ratatui-textarea", ">= 0.1.0", "< 0.2"
-  spec.add_dependency "ratatui-tui-widgets", ">= 0.1.0", "< 0.2"
-  spec.add_dependency "ratatui-interact", ">= 0.1.0", "< 0.2"
-  spec.add_dependency "ratatui-tachyonfx", ">= 0.1.0", "< 0.2"
-  spec.add_dependency "ratatui-image", ">= 0.1.0", "< 0.2"
+  spec.add_dependency "ratatui-textarea", ">= 0.1.2", "< 0.2"
+  spec.add_dependency "ratatui-tui-widgets", ">= 0.1.2", "< 0.2"
+  spec.add_dependency "ratatui-interact", ">= 0.1.1", "< 0.2"
+  spec.add_dependency "ratatui-tachyonfx", ">= 0.1.2", "< 0.2"
+  spec.add_dependency "ratatui-image", ">= 0.1.2", "< 0.2"
 end

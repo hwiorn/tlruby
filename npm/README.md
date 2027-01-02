@@ -24,8 +24,9 @@ how to check one, and how npx keeps what it downloaded.
 
 This package holds a small launcher and the tlruby gem. It needs Ruby 3.3 or
 newer, older than 4.2, on your computer, a C compiler and make, and
-[Rust](https://rustup.rs) to build the gems that have no prebuilt package. It
-does not install Ruby, and npm runs no script when it installs the package.
+[Rust](https://rustup.rs) only where the gems that draw the screen have no
+prebuilt package. It does not install Ruby, and npm runs no script when it
+installs the package.
 
 On the first run the launcher says what it installs and where, and installs the
 gem and the gems that one needs into a folder of its own:

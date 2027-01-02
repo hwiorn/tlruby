@@ -35,11 +35,9 @@ model only look, start with `tlruby --tools read,grep,find,ls`. See
 Ruby 3.3 or newer with Bundler, and an API key of Anthropic or OpenAI or a
 server with one of their APIs. Requests cost money, and subscription logins do
 not work. tlruby is developed on Linux and tested on Linux and macOS; it does
-not support [Windows](docs/guide/windows.md). Installing it needs
-[Rust](https://rustup.rs): of the gems that draw the screen, `ratatui-image` and
-`ratatui-tachyonfx` are built on your machine, and so is
-[ratatui-rb](https://github.com/hwiorn/ratatui-rb) where it has no prebuilt
-package.
+not support [Windows](docs/guide/windows.md). Where the
+[ratatui-rb](https://github.com/hwiorn/ratatui-rb) gems, which draw the screen,
+have no prebuilt package, building them needs Rust.
 
 ## Install a release
 

@@ -11,9 +11,9 @@ installing it, see the [README](../../README.md#install-from-a-checkout).
 - A C compiler and `make`, because some of the gems tlruby needs are built on
   your machine. With the Ruby of a Linux distribution you also need its
   development headers (`ruby-dev` or `ruby-devel`).
-- Rust with `cargo`, 1.88 or newer, from [rustup.rs](https://rustup.rs), where
-  the gems that draw the screen have no prebuilt package for your system.
-  `ratatui-image` and `ratatui-tachyonfx` 0.1.0 have none for any system.
+- Rust with `cargo`, 1.88 or newer, from [rustup.rs](https://rustup.rs), only
+  where the gems that draw the screen have no prebuilt package for your system.
+  They have one for macOS and for Linux on x86_64, aarch64 and 32-bit ARM.
 - The network: the gems tlruby needs come from your RubyGems sources.
 - Linux or macOS. tlruby is developed on Linux. Its tests run on Linux with Ruby
   3.3, 3.4 and 4.0 and on macOS (arm64) with Ruby 4.0, and it was tried on a

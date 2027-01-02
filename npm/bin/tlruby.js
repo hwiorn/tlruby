@@ -684,7 +684,8 @@ async function install(ruby, root, target) {
     }
     fail(`${ended.written}tlruby: the installation failed and nothing was installed; gem says why above.\n` +
       'The folder gem names above is removed already. Check that the network reaches your gem sources,\n' +
-      `that a C compiler, make and Rust (https://rustup.rs) are installed and that ${root} is writable, then run tlruby again.`);
+      `that a C compiler and make are installed, and Rust (https://rustup.rs) where gem had to build\n` +
+      `a ratatui gem, and that ${root} is writable, then run tlruby again.`);
   }
 
   remove(path.join(staging, 'specs'));
