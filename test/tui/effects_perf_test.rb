@@ -381,6 +381,35 @@ class EffectsPerfTest < Minitest::Test
     assert_empty wrong.map { |cp| format("U+%04X", cp) }
   end
 
+  # Text with none of the marks is returned without a search, so no character
+  # that the search would find, alone or beside another, may be missing there.
+  def test_no_unseen_character_passes_the_count_before_the_search
+    require "tlruby/tui/transcript"
+    tui = TLRuby::TUI
+    every = (0xA0..0x10FFFF).reject { |cp| cp.between?(0xD800, 0xDFFF) }.pack("U*").each_char.to_a.join(" ")
+    unseen = every.scan(tui::UNSEEN)
+    assert_operator unseen.size, :>, 150
+    assert_empty unseen.grep_v(tui.send(:const_get, :UNSEEN_MARKS)).map(&:dump)
+    turned = every.scan(/#{tui::TURNS}|[\u2028\u2029]/)
+    assert_equal turned.size, every.count(tui.send(:const_get, :TURN_MARKS))
+    assert_equal "가<U+202E>나<U+200B>", tui.clean("가\u202E나\u200B")
+    assert_equal "가<U+200D> \u{1F468}\u200D\u{1F469}", tui.clean("가\u200D \u{1F468}\u200D\u{1F469}")
+    assert_equal "가나 다", tui.prose("가\u202E나\u2028다")
+  end
+
+  # The width taken from the sizes alone is the one the characters add up to.
+  def test_cells_width_of_wide_text_is_that_of_its_characters
+    require "tlruby/tui/transcript"
+    cells = TLRuby::TUI::Cells
+    chars = (0x20..0xFFFF).reject { |cp| cp.between?(0xD800, 0xDFFF) }.pack("U*").each_char.to_a
+    wide = chars.grep_v(cells::NOT_ASCII_OR_WIDE)
+    assert_operator wide.size, :>, 30_000
+    wrong = wide.reject { |char| cells.simple_width(char) == cells.simple_codepoint_width(char.ord) }
+    assert_empty wrong
+    assert_equal 8, cells.simple_width("한글 a漢")
+    assert_nil cells.simple_width("한글\u3164")
+  end
+
   def test_cells_common_symbols_need_no_grapheme_clusters
     require "tlruby/tui/transcript"
     "—–‘’“”•→←✓✗│├└█▶\u{1F680}\u{1F600}✅❌é、。".each_char do |char|

@@ -38,6 +38,12 @@ module TLRuby
       /(?<![^\p{ASCII}\p{Space}])[\u200C\u200D]/,
       /[\u200C\u200D](?![^\p{ASCII}\p{Space}])/
     )
+    # Every match of UNSEEN has one of these. Most text has none, and looking
+    # for them alone costs a third of a search that looks around as well.
+    UNSEEN_MARKS = /[\u00AD\u061C\u115F\u1160\u180E\u200B-\u200F\u2028-\u202E\u2060-\u2064\u2066-\u206F\u3164\uFEFF\uFFA0\uFFF9-\uFFFB\u{E0000}-\u{E007F}]/
+    # What .prose takes out or makes a space.
+    TURN_MARKS = "\u2028-\u202E\u2066-\u2069"
+    private_constant :UNSEEN_MARKS, :TURN_MARKS
 
     # Text from the model, tools, file names and errors, with nothing left in it
     # that a terminal obeys. For what is kept or sent: nothing else changes.
@@ -51,7 +57,7 @@ module TLRuby
     # another: what would not be seen is shown by its number, such as <U+202E>.
     def self.clean(text)
       said = safe(text)
-      return said if said.ascii_only?
+      return said if said.ascii_only? || !said.match?(UNSEEN_MARKS)
 
       said.gsub(UNSEEN) { |found| found.start_with?("\u{1F3F4}") ? found : format("<U+%04X>", found.ord) }
     end
@@ -60,7 +66,7 @@ module TLRuby
     # keep their direction.
     def self.prose(text)
       said = safe(text)
-      return said if said.ascii_only?
+      return said if said.ascii_only? || said.count(TURN_MARKS).zero?
 
       said.gsub(TURNS, "").tr("\u2028\u2029", "  ")
     end
@@ -97,6 +103,10 @@ module TLRuby
               0x1F300..0x1F320, 0x1F400..0x1F43E, 0x1F442..0x1F4FC, 0x1F4FF..0x1F53D, 0x1F5FB..0x1F64F,
               0x1F680..0x1F6C5, 0x1F90C..0x1F93A, 0x1F947..0x1F9FF, 0x1FA70..0x1FA7C]
       }.flat_map { |cells, ranges| ranges.flat_map { |range| range.map { |cp| [cp, cells] } } }.to_h.freeze
+
+      # Anything but printable ASCII and the characters of three bytes in UTF-8
+      # that .simple_codepoint_width gives two cells: Hangul, ideographs, kana.
+      NOT_ASCII_OR_WIDE = /[^\x20-\x7E\uAC00-\uD7A3\u3131-\u3163\u3165-\u318E\u4E00-\u9FFF\u3000-\u3029\u3041-\u3096\u309B-\u30FF]/
 
       @widths = {} #: Hash[String, Integer]
       @text_widths = {} #: Hash[String, Integer]
@@ -145,6 +155,9 @@ module TLRuby
       end
 
       def self.simple_width(text)
+        # One cell for one byte and two for three bytes: no need to look at each.
+        return text.length + ((text.bytesize - text.length) / 2) unless text.match?(NOT_ASCII_OR_WIDE)
+
         total = 0
         text.each_codepoint do |cp|
           w = simple_codepoint_width(cp)
@@ -570,15 +583,18 @@ module TLRuby
       # +indent+ cells in.
       def self.wrap(runs, wide, indent: 0)
         indent = 0 if indent >= wide / 2
-        return [runs] if !runs.empty? && runs.sum { |text, _| of(text) } <= wide
-
         if runs.size == 1
           single, single_style = runs.fetch(0)
-          return ascii_wrap(single, single_style, wide, indent) if single.ascii_only?
+          # What .codepoint_wrap takes has no character of no width, so more
+          # characters than cells need no measuring first.
+          long = single.length > wide
+          return ascii_wrap(single, single_style, wide, indent) if long && single.ascii_only?
 
-          fast = codepoint_wrap(single, single_style, wide, indent)
+          fast = codepoint_wrap(single, single_style, wide, indent) if long || of(single) > wide
           return fast if fast
         end
+        return [runs] if !runs.empty? && runs.sum { |text, _| of(text) } <= wide
+
 
         clusters = [] #: Array[String]
         styles = [] #: Array[Scrollback::style]

@@ -3,6 +3,8 @@ module TLRuby
     CONTROLS: String
     TURNS: Regexp
     UNSEEN: Regexp
+    UNSEEN_MARKS: Regexp
+    TURN_MARKS: String
 
     def self.safe: (String text) -> String
     def self.clean: (String text) -> String
@@ -13,6 +15,7 @@ module TLRuby
     # Widths as ratatui counts them, and wrapping by them.
     module Cells
       SYMBOL_WIDTHS: Hash[Integer, Integer]
+      NOT_ASCII_OR_WIDE: Regexp
 
       GUTTER: run
       PREVIEW_GUTTER: run
