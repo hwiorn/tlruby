@@ -36,7 +36,8 @@ module TLRuby
                        notice: ^(String text) -> void, ?client: _Provided, ?mode: Tasks::mode) -> [Session::Store, Array[LLM::message], Agent::Loop]
       def self.todo_guard: (Kernel kernel, Session::Store session, Tools::Pipeline pipeline, Todo::Settings settings) -> Agent::TodoGuard?
       def self.ask: (Agent::Loop agent, Session::Store session, Array[LLM::Text | LLM::Image]? content,
-                     ?signal: Tools::_Signal?, ?not_before: Time?) ?{ (Agent::Event) -> void } -> void
+                     ?signal: Tools::_Signal?, ?not_before: Time?,
+                     ?origin: Hash[String, String]?, ?prompt_source: String?) ?{ (Agent::Event) -> void } -> void
       def self.retry_line: (Agent::Event event) -> String
 
       def self.say: (CLI::_Output err, String text) -> void

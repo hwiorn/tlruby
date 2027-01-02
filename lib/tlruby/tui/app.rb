@@ -178,6 +178,7 @@ module TLRuby
         @busy = {} #: Hash[String, String]
         @busy_details = {} #: Hash[String, String]
         @waiting = Waiting.new
+        @human_prompts = {} #: Hash[Integer, String]
         # Whether the loop takes a message now, which is while it runs or a
         # summary is made, and whether this run stopped, so that what waits goes
         # back to the input box.
@@ -1569,6 +1570,7 @@ module TLRuby
           return ask_executables do
             message = hooked_content(content, nil)
             if message
+              @human_prompts[message.object_id] = "typed"
               start([message])
             else
               @echoed_user = nil
@@ -1576,6 +1578,7 @@ module TLRuby
           end
         end
         content = hooked_content(content, "steer") or return
+        @human_prompts[content.object_id] = "queued"
         # The run may seem to go on with the loop past it, as in a hook of the
         # run's end, or have passed it while a hook had the message.
         return @waiting.follow(content) unless @taking
@@ -1694,8 +1697,12 @@ module TLRuby
           resumed = content.empty?
           was_going = resumed ? nil : @waiting.typed(content)
           attempt { @live&.apply_prompt(user_message: !resumed) }
-          Modes::Print.ask(agent, session, (content unless resumed), signal: cancel,
-                                                                     not_before: (not_before if resumed)) do |event|
+          human_source = resumed ? nil : @human_prompts.delete(content.object_id)
+          Modes::Print.ask(agent, session, (content unless resumed),
+                           signal: cancel,
+                           not_before: (not_before if resumed),
+                           origin: (human_source ? { "kind" => "human" } : nil),
+                           prompt_source: human_source) do |event|
             receive(event)
             breathe
           end

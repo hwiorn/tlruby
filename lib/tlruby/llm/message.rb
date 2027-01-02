@@ -202,12 +202,14 @@ module TLRuby
     end
 
     class UserMessage
-      # @dynamic content, timestamp
-      attr_reader :content, :timestamp
+      # @dynamic content, timestamp, origin, prompt_source
+      attr_reader :content, :timestamp, :origin, :prompt_source
 
-      def initialize(content:, timestamp: LLM.now_ms)
+      def initialize(content:, timestamp: LLM.now_ms, origin: nil, prompt_source: nil)
         @content = content
         @timestamp = timestamp
+        @origin = origin
+        @prompt_source = prompt_source
       end
 
       # The message as a session records it, in Pi's shape.

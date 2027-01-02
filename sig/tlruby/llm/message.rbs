@@ -80,8 +80,10 @@ module TLRuby
     class UserMessage
       attr_reader content: String | Array[input]
       attr_reader timestamp: Integer
+      attr_reader origin: Hash[String, String]?
+      attr_reader prompt_source: String?
 
-      def initialize: (content: String | Array[input], ?timestamp: Integer) -> void
+      def initialize: (content: String | Array[input], ?timestamp: Integer, ?origin: Hash[String, String]?, ?prompt_source: String?) -> void
       # untyped: the JSON a session records.
       def to_h: () -> Hash[Symbol, untyped]
     end

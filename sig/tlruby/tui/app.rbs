@@ -88,6 +88,7 @@ module TLRuby
       @rewind_line: Integer?
       @subagents: SubagentTray
       @taking: bool
+      @human_prompts: Hash[Integer, String]
       @halted: bool
       @leaving: bool
       @reading: Agent::Cancel?

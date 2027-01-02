@@ -77,7 +77,13 @@ module TLRuby
       def self.message(said)
         return said.public_send(:record) if said.respond_to?(:record)
 
-        { "type" => "message", "message" => said.to_h }
+        # untyped: session entry record holds string-keyed metadata alongside message hash.
+        entry = { "type" => "message", "message" => said.to_h } #: Hash[String, untyped]
+        if said.is_a?(LLM::UserMessage)
+          entry["origin"] = said.origin if said.origin
+          entry["promptSource"] = said.prompt_source if said.prompt_source
+        end
+        entry
       end
 
       def self.model_change(provider, model) = { "type" => "model_change", "provider" => provider, "modelId" => model }
