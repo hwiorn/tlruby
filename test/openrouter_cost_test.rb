@@ -108,13 +108,14 @@ class OpenRouterCostTest < Minitest::Test
     assert_nil billed({})
   end
 
-  def test_only_openrouter_is_taken_at_its_word
+  # Billing proxies such as LiteLLM tell their charge in the same field.
+  def test_a_cost_told_by_any_server_is_taken
     %w[https://openrouter.ai/api/v1 https://eu.openrouter.ai/api/v1 https://OpenRouter.ai/api/v1].each do |url|
       assert_in_delta 0.5, billed({ cost: 0.5 }, base_url: url), 0.001, url
     end
     %w[https://api.example.com/v1 https://openrouter.ai.example.com/v1 https://notopenrouter.ai/v1
        https://example.com/openrouter.ai/v1].each do |url|
-      assert_nil billed({ cost: 0.5 }, base_url: url), url
+      assert_in_delta 0.5, billed({ cost: 0.5 }, base_url: url), 0.001, url
     end
   end
 

@@ -49,5 +49,7 @@ module TLRuby
     def self.tokens: (Array[String | Integer] parts) -> Integer
     # untyped: the usage object read back from a session file.
     def self.restored: (Hash[String, untyped] said) -> LLM::Usage
+    # untyped: as of .restored
+    def self.billed_said: (Hash[String, untyped] said) -> Float?
   end
 end

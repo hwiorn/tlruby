@@ -444,7 +444,8 @@ module TLRuby
           read = details["cached_tokens"] || counts["prompt_cache_hit_tokens"] || counts["cached_tokens"] || 0
           write = details["cache_write_tokens"] || 0
           usage = @message.usage
-          usage.billed = (OpenRouter.charged(sent) if @openrouter) || Usage.billed_from(sent) || usage.billed
+          # What OpenRouter cannot say is unknown, not the part it does say.
+          usage.billed = (@openrouter ? OpenRouter.charged(sent) : Usage.billed_from(sent)) || usage.billed
           usage.input = [0, (counts["prompt_tokens"] || 0) - read - write].max
           usage.output = counts["completion_tokens"] || 0
           usage.cache_read = read

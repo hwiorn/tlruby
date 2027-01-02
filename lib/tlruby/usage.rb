@@ -41,7 +41,8 @@ module TLRuby
         @cache_write += usage.cache_write
         cost_hash = usage.cost
         priced_cost = cost_hash && (cost_hash[:totalFromProvider] == true || cost_hash[:total].to_f.positive?)
-        total = cost_hash && priced_cost ? cost_hash[:total] : usage.billed
+        # A cost of nothing is a price as well: that of a model that is free.
+        total = priced_cost ? cost_hash&.fetch(:total) : usage.billed || cost_hash&.fetch(:total)
         if total
           @priced = true
           @cost += total.is_a?(Float) ? total : Float(total.to_s)
@@ -233,6 +234,14 @@ module TLRuby
       wide + (other / CHARS_PER_TOKEN).ceil
     end
 
+    # What a provider charged, of a usage as a session records it. Its cost is a
+    # Hash then, with 0 also where no price was known, and says itself whether
+    # the provider told it.
+    def self.billed_said(said)
+      cost = said["cost"]
+      LLM::Usage.billed_from(said) if !cost.is_a?(Hash) || cost["totalFromProvider"] == true
+    end
+
     def self.restored(said)
       usage = LLM::Usage.new
       usage.input = said["input"].to_i
@@ -241,7 +250,7 @@ module TLRuby
       usage.cache_write = said["cacheWrite"].to_i
       usage.estimated = said["estimated"] == true
       usage.cost = cost_said(said["cost"])
-      usage.billed = LLM::Usage.billed_from(said)
+      usage.billed = billed_said(said)
       usage
     end
 

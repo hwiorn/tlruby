@@ -303,7 +303,7 @@ module TLRuby
         usage.cache_write = write || 0
         usage.cache_write_1h = long
         usage.cost = Usage.cost_said(counts["cost"])
-        usage.billed = LLM::Usage.billed_from(counts)
+        usage.billed = Usage.billed_said(counts)
         usage.reasoning = reasoning
       end
 
