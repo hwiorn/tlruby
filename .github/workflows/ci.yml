@@ -1,6 +1,9 @@
 name: CI
 'on':
-  # Only the release calls these jobs, for a tag, before it builds anything.
+  push:
+    branches: [main]
+  pull_request:
+  # The release runs these same jobs before it builds anything.
   workflow_call:
 
 permissions:
@@ -8,7 +11,7 @@ permissions:
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 defaults:
   run:

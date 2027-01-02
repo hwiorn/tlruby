@@ -275,15 +275,15 @@ class ReleaseWorkflowTest < Minitest::Test
     assert_equal %w[version tests], needs("build")
   end
 
-  def test_a_commit_on_main_starts_no_workflow
-    assert_equal ["workflow_call"], triggers("ci").keys
+  def test_a_commit_on_main_is_tested_and_releases_nothing
+    assert_equal({ "branches" => ["main"] }, triggers("ci").fetch("push"))
     assert_equal %w[push workflow_dispatch], triggers("release").keys.sort
     assert_equal({ "tags" => ["v*"] }, triggers("release").fetch("push"))
   end
 
-  # The tests run for a tag alone, for which the release calls them.
-  def test_a_pull_request_starts_no_workflow
-    refute(triggers("ci").keys.any? { |event| event.start_with?("pull_request") })
+  def test_a_pull_request_is_tested_and_releases_nothing
+    assert_includes triggers("ci").keys, "pull_request"
+    refute_includes triggers("ci").keys, "pull_request_target"
     refute(triggers("release").keys.any? { |event| event.start_with?("pull_request") })
   end
 
