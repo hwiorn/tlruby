@@ -14,7 +14,7 @@ require "zlib"
 module NpmPackage
   ROOT = File.dirname(__dir__, 2)
   # The gems tlruby asks for; theirs come with them.
-  GEMS = %w[async ratatui-rb].freeze
+  GEMS = Gem::Specification.load(File.join(ROOT, "tlruby.gemspec")).runtime_dependencies.map(&:name).freeze
 
   class << self
     # The real node on the search path, and not a shim of a version manager, or
