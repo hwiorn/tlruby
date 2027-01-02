@@ -131,6 +131,8 @@ module TLRuby
       @kept: Hash[Integer, Array[Shown]]?
       @kept_revision: Integer
       @kept_width: Integer
+      @row_starts: Array[Integer]
+      @row_starts_key: [Integer, Integer, Integer]?
       @styles: Store
       @segments: Array[Segment]
       @firsts: Array[Integer]
@@ -147,6 +149,7 @@ module TLRuby
       def update: (Integer id, Array[String | Line] lines, ?from: Integer) -> void
       def replace_first: (*Array[String | Line] blocks) -> void
       def height_of: (Integer index) -> Integer
+      def rows_before: (Integer index) -> Integer
       def close: (Integer id, ?Array[String | Line]? lines) -> void
       def size: () -> Integer
       def sealed_blocks: () -> Integer

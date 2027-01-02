@@ -81,6 +81,30 @@ class ScrollbarTest < Minitest::Test
     assert_equal [12, 4, 8], editor.scroll_metrics(4)
   end
 
+  def test_popup_scroll_metrics_count_rows_again_only_after_a_change
+    window = TLRuby::TUI::Popup.new("Long", TLRuby::TUI::Popup.text("words that wrap over rows\n\n한글 줄\n" * 100), **parts)
+    view = window.instance_variable_get(:@view)
+    counted = lambda do
+      heights = Array.new(view.size) { |index| view.height_of(index) }
+      first = view.shown.first
+      [heights.sum, window.instance_variable_get(:@body)[3], heights.first(first.line).sum + first.row]
+    end
+    [60, 20, 31].each do |width|
+      window.send(:lay, width, 20)
+      assert_equal counted.call, window.body_scroll_metrics, "width #{width}"
+      window.scroll_body_to(37)
+      assert_equal counted.call, window.body_scroll_metrics, "width #{width}, scrolled"
+      assert_equal 37, window.body_scroll_metrics[2]
+    end
+    view.append(["one more line that wraps too"] * 5)
+    assert_equal counted.call, window.body_scroll_metrics
+
+    laid = 0
+    view.define_singleton_method(:laid) { |index| (laid += 1) && super(index) }
+    window.body_scroll_metrics
+    assert_operator laid, :<, 40
+  end
+
   def test_approval_popup_renders_scrollbar_drags_and_handles_page_keys
     long_text = (1..25).map { |i| "Detail line #{i} for approval review" }.join("\n")
     call = TLRuby::LLM::ToolCall.new(id: "c1", name: "bash", arguments: { "command" => "echo ok" })

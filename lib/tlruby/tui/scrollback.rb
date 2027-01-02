@@ -243,6 +243,8 @@ module TLRuby
         @revision = 0
         @kept = nil #: Hash[Integer, Array[Shown]]?
         @kept_revision = @kept_width = 0
+        @row_starts = [] #: Array[Integer]
+        @row_starts_key = nil #: [Integer, Integer, Integer]?
         clear
       end
 
@@ -304,6 +306,18 @@ module TLRuby
 
       # The rows line +index+ takes at the width of the screen.
       def height_of(index) = laid(index).size
+
+      # The rows all lines before line +index+ take. Every line is laid out for
+      # the first answer after a change, so it is for a view that keeps its rows.
+      def rows_before(index)
+        key = [@revision, @width, size] #: [Integer, Integer, Integer]
+        unless @row_starts_key == key
+          total = 0
+          @row_starts = [0, *Array.new(size) { |line| total += height_of(line) }]
+          @row_starts_key = key
+        end
+        @row_starts.fetch(index)
+      end
 
       # Ends the changes to the block +id+, with these lines when given.
       def close(id, lines = nil)

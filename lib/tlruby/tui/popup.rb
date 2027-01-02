@@ -76,20 +76,11 @@ module TLRuby
         visible = @body[3]
         return nil unless visible.positive?
 
-        total = 0
-        offset = 0
-        first = @view.shown.first
-        @view.size.times do |idx|
-          h = @view.height_of(idx)
-          if first && idx < first.line
-            offset += h
-          elsif first && idx == first.line
-            offset += first.row
-          end
-          total += h
-        end
+        total = @view.rows_before(@view.size)
         return nil if total <= visible
 
+        first = @view.shown.first
+        offset = first ? @view.rows_before(first.line) + first.row : 0
         [total, visible, offset.clamp(0, total - visible)]
       end
 
