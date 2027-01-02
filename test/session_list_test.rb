@@ -130,6 +130,20 @@ class SessionListTest < Minitest::Test
     assert_equal %w[now 1m 59m 1h 23h 1d 1w 4w 1mo 1y], ages
   end
 
+  def test_a_session_begun_with_a_skill_is_named_by_the_line_that_was_typed
+    store = TLRuby::Session::Store.create(@folder, cwd: "/work", warnings: StringIO.new)
+    store.start(provider: "anthropic", model: "claude-opus-5-5")
+    block = "<skill name=\"review\" location=\"/skills/review/SKILL.md\">\n" \
+            "References are relative to /skills/review.\n\nSteps.\n</skill>\n\nonly the last commit"
+    store.record(TLRuby::LLM::UserMessage.new(content: block))
+
+    name = store.auto_name!
+    assert_includes name, "only the last commit"
+    refute_includes name, "References"
+  ensure
+    store&.close
+  end
+
   def test_auto_name_persists_session_info_to_jsonl_and_respects_manual_rename
     warnings = StringIO.new
     store = TLRuby::Session::Store.create(@folder, cwd: "/work", warnings: warnings)

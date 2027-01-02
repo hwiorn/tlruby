@@ -10,6 +10,7 @@ require_relative "../output_files"
 require_relative "../todo"
 require_relative "../usage"
 require_relative "../profile"
+require_relative "../skill_call"
 require_relative "entry"
 require_relative "git_branch"
 require_relative "journal"
@@ -521,14 +522,18 @@ module TLRuby
         [all, substantive]
       end
 
+      # Of a called skill only what the user wrote after its name counts, or the
+      # name where that was all.
       def title_entry_text(content)
-        case content
-        when String then content
-        when Array
-          content.filter_map { |block| block["text"] if block.is_a?(Hash) && block["type"] == "text" }.join("\n")
-        else
-          ""
-        end
+        text = case content
+               when String then content
+               when Array
+                 content.filter_map { |block| block["text"] if block.is_a?(Hash) && block["type"] == "text" }.join("\n")
+               else
+                 ""
+               end
+        called = SkillCall.read(text) or return text
+        called.rest || called.name
       end
 
       def clean_title_prompt(text)
