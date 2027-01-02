@@ -186,8 +186,7 @@ class EffectsTest < Minitest::Test
     assert_equal ["◆", "◆"], [done.first.content, failed.first.content]
     bg = done.last.style.bg.to_s
     assert_match(/\A#[0-9a-f]{6}\z/i, bg)
-    red, green, _ = bg[1..].scan(/../).map { |pair| pair.to_i(16) }
-    assert_operator green, :>, red, "done bg not emerald"
+    assert_equal TLRuby::TUI::Theme.current.fetch(:word_done).bg.to_s, bg
     fail_bg = failed.first.style.bg.to_s
     assert_match(/\A#[0-9a-f]{6}\z/i, fail_bg)
     fr, fg_c, fb = fail_bg[1..].scan(/../).map { |pair| pair.to_i(16) }
@@ -221,7 +220,7 @@ class EffectsTest < Minitest::Test
 
     colours(glyphs(spans)[ICON]).each { |red, green, blue| assert blue > red && blue > green, "not the given shades" }
     words(spans, "Thinking").each { |glyph| assert_equal [0, 0], rgb(glyph[1]).values_at(0, 2), "not the given wave" }
-    colours([stone(0.0, 0.2, subject)]).each { |red, green, _| assert_equal [0, 0], [red, green] }
+    assert_equal [0, 0], rgb(stone(0.0, 0.2, subject)[1]).first(2)
     assert_equal "#010203", subject.marker(:done, at: nil, began: nil, ended: nil).first.style.fg.to_s
   end
 
@@ -292,7 +291,7 @@ class EffectsTest < Minitest::Test
     assert_equal ["Reset", false], [settled[1], settled[3]]
   end
 
-  def test_the_marker_of_a_running_tool_moves_and_flashes_once_when_it_ends
+  def test_the_marker_of_a_running_tool_moves_and_is_still_once_it_ended_well
     clocked = ClockedApp.new
     clocked.start_tool
     clocked.draw
@@ -303,13 +302,11 @@ class EffectsTest < Minitest::Test
 
     clocked.end_tool
     clocked.draw
-    flashing = clocked.cells_of("ran")
-    red, green, = rgb(flashing.first[2])
-    assert_operator green, :>, red, "no flash in the colour of success"
+    ended = clocked.cells_of("◆ ran")
+    assert_equal [TLRuby::TUI::Theme.current.fetch(:word_done).bg.to_s], ended.map { |cell| cell[2] }.uniq
 
     clocked.advance(1.0)
-    settled = clocked.cells_of("ran")
-    assert(settled.all? { |cell| cell[2] == "Reset" }, "the flash stayed")
+    assert_equal ended, clocked.cells_of("◆ ran"), "it flashed"
     assert_nil clocked.app.due
   end
 
@@ -319,7 +316,7 @@ class EffectsTest < Minitest::Test
     clocked.draw
     clocked.end_tool(failed: true)
     clocked.draw
-    red, green, blue = rgb(clocked.cells_of("err").first[2])
+    red, green, blue = rgb(clocked.cells_of("◆ err").first[2])
 
     assert_operator red, :>, green
     assert_operator green, :>, blue
@@ -477,7 +474,9 @@ class EffectsTest < Minitest::Test
       assert(clocked.lines.any? { |line| line.include?("◆ run $ sleep 9") })
       clocked.end_tool
       clocked.draw
-      assert(clocked.cells_of("ran").all? { |cell| cell[2] == "Reset" }, "something flashed")
+      ended = clocked.cells_of("◆ ran")
+      clocked.advance(0.2)
+      assert_equal ended, clocked.cells_of("◆ ran"), "something flashed"
     end
   end
 

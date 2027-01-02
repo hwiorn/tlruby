@@ -150,7 +150,7 @@ class ToolOutputRebuildTest < Minitest::Test
 
     margin = ["  ", :text]
     assert_equal [said.call("abcd")], wrap.call(said.call("abcd"), 6, 2)
-    assert_equal [said.call("abcd"), [margin, ["e", :output]]], wrap.call(said.call("abcde"), 6, 2)
+    assert_equal [said.call("abcde")], wrap.call(said.call("abcde"), 6, 2)
     assert_equal [said.call("abcd"), [margin, ["ef", :output]]], wrap.call(said.call("abcd ef"), 6, 2)
     assert_equal [said.call("abcd")], wrap.call(said.call("abcd"), 4, 2)
     assert_equal [said.call("abcd"), said.call("e")], wrap.call(said.call("abcde"), 4, 2)
@@ -175,8 +175,8 @@ class ToolOutputRebuildTest < Minitest::Test
     at = rows.index("   #{"a" * 14}")
 
     assert at, rows.join("\n")
-    assert_equal ["", "   #{"b" * 15}"], rows[at + 1, 2], rows.join("\n")
-    assert screen.row_of("failed"), rows.join("\n")
+    assert_equal "   #{"b" * 15}", rows[at + 1], rows.join("\n")
+    assert screen.row_of("◆ err"), rows.join("\n")
     refute(rows.any? { _1.include?("\e") || _1.include?("[31m") }, rows.join("\n"))
   end
 end

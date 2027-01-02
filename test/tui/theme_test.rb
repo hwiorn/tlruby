@@ -245,11 +245,10 @@ class ThemeColourTest < Minitest::Test
     %i[light dark light].each do |ground|
       screen.app.background(ground)
       screen.draw
-      ["done", "running", "Shell, not sent to the model"].each do |word|
-        ink = screen.cells_of(word).first[1]
-        next if word == "running" && ink == "DarkGray"
-
-        PAGES.fetch(ground).each { |page| assert_operator contrast(parts(ink), page), :>=, 4.5, word }
+      ["ran", "Shell, not sent to the model"].each do |word|
+        _, ink, own = screen.cells_of(word == "ran" ? "◆ ran" : word).last
+        pages = own.to_s.start_with?("#") ? [parts(own)] : PAGES.fetch(ground)
+        pages.each { |page| assert_operator contrast(parts(ink), page), :>=, 4.5, word }
       end
       colours = screen.picture.flatten(1).map { parts(_1[1]) }.uniq
       logo_name(ground).each { |ink| assert_includes colours, ink }
@@ -270,8 +269,8 @@ class ThemeColourTest < Minitest::Test
             user_bar: "168", button: "DarkGray", copied: "Green" }
 
     assert_equal had, had.keys.to_h { [_1, roles.fetch(_1).fg.to_s] }
-    assert_equal %w[#3A1622 #F4E2E7], %i[user_dark user_light].map { roles.fetch(_1).bg.to_s }
-    assert_equal %w[#F4E4E8 #2A1A1E], %i[user_dark user_light].map { roles.fetch(_1).fg.to_s }
+    assert_equal %w[#6E1D3A #EEB6CA], %i[user_dark user_light].map { roles.fetch(_1).bg.to_s }
+    assert_equal %w[#FFF5F7 #240614], %i[user_dark user_light].map { roles.fetch(_1).fg.to_s }
     assert_equal [nil, nil], %i[tool_dark tool_light].map { roles.fetch(_1).bg }
     assert_equal %w[#561226 #6E1630 #A81E3C #661028], %i[bar marked current hint].map { roles.fetch(_1).bg.to_s }
   end
@@ -279,7 +278,8 @@ class ThemeColourTest < Minitest::Test
   # ledger: REQ-THEME-1 "16색 터미널"
   def test_on_sixteen_colours_the_light_theme_names_the_terminal_s_own
     set = TLRuby::TUI::Theme.of(:light, :basic)
-    named = set.roles.reject { |role, _| role.start_with?("user_l", "user_d") }.values.map { _1.fg.to_s }
+    # White is read on the ground that the pills bring along.
+    named = set.roles.reject { |role, _| role.start_with?("user_l", "user_d", "word_", "bullet_") }.values.map { _1.fg.to_s }
 
     refute named.any? { _1.match?(/\A(#|\d)/) }, named.inspect
     refute_includes named, "Yellow", "yellow is not read on white"
@@ -375,7 +375,7 @@ class ThemeAppTest < Minitest::Test
 
     assert_equal "DarkGray", rule(clocked)
     assert_equal "Yellow", clocked.cells_of("A title")[0][1]
-    assert_includes screen_text(clocked), "▌a question"
+    assert_includes screen_text(clocked), " a question"
   end
 
   # A band in either theme carries its harmonized foreground and background.
@@ -384,9 +384,9 @@ class ThemeAppTest < Minitest::Test
     dark = scene(themed("dark", fgbg: "0;15")).cells_of("a question")[0]
     agreeing = scene(themed("light", fgbg: "0;15")).cells_of("a question")[0]
 
-    assert_equal %w[#2A1A1E #F4E2E7], light[1..2]
-    assert_equal %w[#F4E4E8 #3A1622], dark[1..2]
-    assert_equal %w[#2A1A1E #F4E2E7], agreeing[1..2]
+    assert_equal %w[#240614 #EEB6CA], light[1..2]
+    assert_equal %w[#FFF5F7 #6E1D3A], dark[1..2]
+    assert_equal %w[#240614 #EEB6CA], agreeing[1..2]
   end
 
   def test_all_colours_change_together_and_look_as_one_born_in_that_theme

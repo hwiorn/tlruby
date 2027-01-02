@@ -33,7 +33,7 @@ class WaitRowTest < Minitest::Test
     at_noon do
       row = screen(waiting(DAY, cols: 80))
 
-      assert_match(/ Limit reached\. Resumes at \w{3} \d+ 1\d:\d\d \(in 1d 0h\) · esc to stop waiting/, row)
+      assert_match(/ Limit reached\. Resumes at \w{3} \d+ 1\d:\d\d \(in 1d 0h\)(?: \d+s)? · esc to stop waiting/, row)
       refute_includes row, "Usage"
     end
   end
@@ -54,14 +54,14 @@ class WaitRowTest < Minitest::Test
   end
 
   def test_the_key_that_interrupts_a_run_stays_on_a_narrow_screen_while_it_writes
-    assert_row_of_work_keeps("Writing", "esc to interrupt") do |clocked|
+    assert_row_of_work_keeps(nil, "esc to interrupt") do |clocked|
       run_prompt(clocked)
       clocked.answer("word")
     end
   end
 
   def test_the_key_that_interrupts_a_run_stays_on_a_narrow_screen_while_tools_run
-    assert_row_of_work_keeps("Running read, bash, grep", "esc to interrupt") do |clocked|
+    assert_row_of_work_keeps(nil, "esc to interrupt") do |clocked|
       clocked.start_tool("c1", "read", { "path" => "a" })
       clocked.start_tool("c2", "bash", { "command" => "sleep 9" })
       clocked.start_tool("c3", "grep", { "pattern" => "a" })
@@ -69,7 +69,7 @@ class WaitRowTest < Minitest::Test
   end
 
   def test_the_key_that_cancels_a_summary_stays_on_a_narrow_screen
-    assert_row_of_work_keeps("Summarizing the conversation", "esc to cancel") do |clocked|
+    assert_row_of_work_keeps("Compacting context", "esc to cancel") do |clocked|
       clocked.app.receive(TLRuby::Agent::CompactionEvent.new(type: "compaction_start", reason: "manual"))
     end
   end
@@ -83,7 +83,7 @@ class WaitRowTest < Minitest::Test
     clocked.end_tool("read", said: "a")
     clocked.draw
 
-    ["Running read", "esc to interrupt", "profile work"].each do |said|
+    ["esc to interrupt", "profile work"].each do |said|
       assert(clocked.lines.any? { |line| line.include?(said) }, "no #{said.inspect}:\n#{screen(clocked)}")
     end
   end
@@ -121,13 +121,14 @@ class WaitRowTest < Minitest::Test
     clocked.start_answer
   end
 
-  # Starts work with the block on a screen of 40 columns with a profile.
+  # Starts work with the block on a screen of 40 columns with a profile. The
+  # +words+ are nil where they give way to the key.
   def assert_row_of_work_keeps(words, key)
     clocked = ClockedApp.new(cols: 40, profile: "work")
     yield clocked
     clocked.settle
 
-    [words, key, "profile work"].each do |said|
+    [words, key, "profile work"].compact.each do |said|
       assert(clocked.lines.any? { |line| line.include?(said) }, "no #{said.inspect}:\n#{screen(clocked)}")
     end
   end
