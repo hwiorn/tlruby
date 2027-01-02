@@ -412,10 +412,10 @@ class PopupE2eTest < Minitest::Test
       opened(screen, "Session id:")
       screen.type("never sent")
       screen.wait_until("the answer stopped growing behind the window") { screen.text.include?("the-end") }
-      assert window_open?(screen)
+      opened(screen, "Session id:")
 
       close_window(screen)
-      assert_includes screen.text, "the-end"
+      screen.wait_for("the-end")
       refute_includes screen.text, "Operation aborted"
       refute_includes screen.text, "never sent"
       quit(screen)
