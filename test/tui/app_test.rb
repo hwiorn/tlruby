@@ -414,7 +414,7 @@ class AppTest < Minitest::Test
         ask(screen, "count")
         answered(screen, "word10")
         ask(screen, "more please")
-        screen.wait_for("Steering: more please")
+        screen.wait_for(/^ more please(?: · esc to edit|\s*$)/)
         answered(screen, "steered")
         # The reply is on the screen while it streams; it is kept once the run ends.
         screen.wait_until("the run never ended") { !screen.lines[-2].include?("esc") }
@@ -437,7 +437,7 @@ class AppTest < Minitest::Test
       ask(screen, "count")
       answered(screen, "word10")
       ask(screen, "more please")
-      screen.wait_for("Steering: more please")
+      screen.wait_for(/^ more please(?: · esc to edit|\s*$)/)
       screen.key(:esc)
       screen.wait_for("Operation aborted")
       screen.wait_until("the message did not come back") { screen.input_lines == ["more please"] }

@@ -258,7 +258,7 @@ class RewindTest < Minitest::Test
       screen.wait_for(/word\d/, "the answer never started")
       # Sent during the run, it waits, and goes back to the box when the run stops.
       ask(screen, "half written")
-      screen.wait_for("Steering: half written")
+      screen.wait_for(/^ half written(?: · esc to edit|\s*$)/)
       rewind(screen)
       choose(screen, ["go on"])
 
@@ -327,7 +327,7 @@ class RewindTest < Minitest::Test
       ready(screen)
       rewind(screen)
 
-      assert_includes screen.text, "Files on disk are not changed."
+      assert_includes screen.text, "Files on disk remain untouched."
     end
   end
 end

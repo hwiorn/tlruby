@@ -384,9 +384,9 @@ class TUIEndToEndTest < Minitest::Test
       screen.type("go\e\r")
       screen.wait_for("word1 ")
       screen.type("and then\e\r")
-      screen.wait_for("Follow-up: and then", "alt+enter did not queue a follow-up")
+      screen.wait_for(/^ and then(?: · esc to edit|\s*$)/, "alt+enter did not queue a follow-up")
       screen.type("also\e\r")
-      screen.wait_for("Follow-up: also")
+      screen.wait_for(/^ also(?: · esc to edit|\s*$)/)
       screen.type("\e[1;3A")
       screen.wait_until("alt+up did not take the queued text back") do
         screen.input_lines == ["and then", "", "also"] && !screen.text.include?("Follow-up:")
@@ -405,7 +405,7 @@ class TUIEndToEndTest < Minitest::Test
       ask(screen, "go")
       screen.wait_for("word1 ")
       screen.type("later\e\r")
-      screen.wait_for("Follow-up: later")
+      screen.wait_for(/^ later(?: · esc to edit|\s*$)/)
       screen.key(:esc)
       screen.wait_for("Operation aborted")
       screen.wait_until("the follow-up was lost") { screen.input_lines == ["later"] }
@@ -422,7 +422,7 @@ class TUIEndToEndTest < Minitest::Test
       ask(screen, "go")
       screen.wait_for("word1 ")
       screen.type("later\e\r")
-      screen.wait_for("Follow-up: later")
+      screen.wait_for(/^ later(?: · esc to edit|\s*$)/)
       screen.type("draft")
       screen.key(:esc)
       screen.wait_for("Operation aborted")
@@ -1067,7 +1067,7 @@ class TUIEndToEndTest < Minitest::Test
         source = session_files(home).fetch(0)
         before = File.binread(source)
         ask(screen, "/fork")
-        screen.wait_for("Fork from message")
+        screen.wait_for("Branch from turn")
         screen.key(:enter)
         screen.wait_until("the message did not come back") { screen.input_lines == ["second ask"] }
         screen.wait_gone("two-done")
@@ -1287,7 +1287,7 @@ class TUIEndToEndTest < Minitest::Test
       screen.wait_until("the run never started") { screen.text.include?("esc to interrupt") }
       screen.type("and then this")
       screen.type("\e\r")
-      screen.wait_for("Follow-up: and then this")
+      screen.wait_for(/^ and then this(?: · esc to edit|\s*$)/)
       ask(screen, "/resume #{unfinished}")
       screen.wait_until("what waited was lost") { screen.input_lines == ["and then this"] }
 
@@ -1452,7 +1452,7 @@ class TUIEndToEndTest < Minitest::Test
         ask(screen, "hello")
         screen.wait_for("esc to stop waiting")
         screen.type("/review follow.rb\e\r")
-        screen.wait_for("Follow-up: /review follow.rb")
+        screen.wait_for(/^ \/review follow\.rb(?: · esc to edit|\s*$)/)
         answered(screen, "after-the-limit")
         answered(screen, "noted")
 
@@ -2268,7 +2268,7 @@ class TUIEndToEndTest < Minitest::Test
         screen.wait_for("/skill:status", "a skill named like a command was not named")
         ask(screen, "go")
         screen.type("/review follow.rb\e\r")
-        screen.wait_for("Follow-up: /review follow.rb")
+        screen.wait_for(/^ \/review follow\.rb(?: · esc to edit|\s*$)/)
         answered(screen, "two-done")
 
         assert_equal "Review follow.rb with care.", said(server.requests.last).strip
@@ -3064,7 +3064,7 @@ class TUIEndToEndTest < Minitest::Test
         ask(screen, "/new")
         screen.wait_for("A plugin hook kept the session as it is", "/new was not kept")
         ask(screen, "/fork")
-        screen.wait_for("Fork from message")
+        screen.wait_for("Branch from turn")
         screen.key(:enter)
         screen.wait_until("the fork was not kept") { screen.text.scan("kept the session").size == 2 }
         ask(screen, "/tree")
@@ -3101,7 +3101,7 @@ class TUIEndToEndTest < Minitest::Test
           screen.wait_for("Navigated to selected point")
           screen.key(:ctrl_c)
           ask(screen, "/fork")
-          screen.wait_for("Fork from message")
+          screen.wait_for("Branch from turn")
           screen.key(:enter)
           screen.wait_for("Forked to new session")
           screen.key(:ctrl_c)

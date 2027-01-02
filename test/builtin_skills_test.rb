@@ -245,7 +245,7 @@ class BuiltinSkillsTest < Minitest::Test
       ask(screen, "first ask")
       screen.wait_until("the run was never held") { File.exist?(File.join(folder, "settled.held")) }
       ask(screen, "/review HEAD")
-      screen.wait_for(%r{(?:Steering|Follow-up): /review HEAD}, "/review is not shown as waiting")
+      screen.wait_for(%r{^ /review HEAD(?: · esc to edit|\s*$)}, "/review is not shown as waiting")
       assert_equal 1, server.requests.size
       File.delete(hold)
       answered(screen, "two-done")

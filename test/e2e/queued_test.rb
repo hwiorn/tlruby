@@ -52,7 +52,7 @@ class QueuedEndToEndTest < Minitest::Test
   end
 
   def waiting(screen, text)
-    screen.wait_for(/(?:Steering|Follow-up): #{Regexp.escape(text)}/, "#{text.inspect} is not shown as waiting")
+    screen.wait_for(/^ #{Regexp.escape(text)}(?: · esc to edit|\s*$)/, "#{text.inspect} is not shown as waiting")
   end
 
   # What the user said in +request+, a message each.

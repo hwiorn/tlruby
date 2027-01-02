@@ -114,7 +114,7 @@ module TUISession
   # while they run, and only one that has ended is told the model and lets the
   # next start.
   def commands_done(screen, count = 1)
-    screen.wait_until("the command never ended") { screen.text.scan("♦ done").size >= count }
+    screen.wait_until("the command never ended") { screen.text.scan("◆ ran").size >= count }
   end
 
   # Waits for +text+ as words of their own, so that a short answer is not found

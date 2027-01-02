@@ -23,6 +23,9 @@ class ApprovalDisplayTest < Minitest::Test
   # The two readers assert_asks_for takes of a screen.
   Screen = Struct.new(:lines) do
     def text = lines.join("\n")
+
+    # Drawn already: nothing more will come.
+    def wait_until(message) = yield(self) || raise(Minitest::Assertion, message)
   end
 
   # Each test has a mask of its own: a value registered in the shared one stays

@@ -412,7 +412,8 @@ class PTYScreen
   # What is between the two rules of the input box, at the bottom of the screen.
   def input_lines
     all = lines
-    rules = all.each_index.select { |row| all[row].start_with?("───") }
+    # The upper one names the shell while a command of the user's is typed.
+    rules = all.each_index.select { |row| all[row].start_with?("───", "── ◈ ") }
     return [] if rules.size < 2
 
     all[(rules[-2] + 1)...rules[-1]].map(&:rstrip)

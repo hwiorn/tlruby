@@ -36,7 +36,7 @@ class SteeringEndToEndTest < Minitest::Test
 
   def queue(screen, text)
     ask(screen, text)
-    screen.wait_for("Steering: #{text}", "#{text.inspect} is not shown as waiting")
+    screen.wait_for(/^ #{Regexp.escape(text)}(?: · esc to edit|\s*$)/, "#{text.inspect} is not shown as waiting")
   end
 
   def running(screen)
@@ -244,7 +244,7 @@ class SteeringJudgeEndToEndTest < Minitest::Test
     screen.type(text)
     screen.wait_for(text, "#{text.inspect} was not typed")
     key == :enter ? screen.key(:enter) : screen.type(key)
-    screen.wait_for(/(Steering|Follow-up): #{Regexp.escape(text)}/, "#{text.inspect} is not shown as waiting")
+    screen.wait_for(/^ #{Regexp.escape(text)}(?: · esc to edit|\s*$)/, "#{text.inspect} is not shown as waiting")
   end
 
   def judged(screen, server, message)
@@ -435,7 +435,7 @@ class SteeringJudgeEndToEndTest < Minitest::Test
           release(project, "go-#{first}")
         when "withdrawn"
           screen.type(ALT_UP)
-          screen.wait_until("the message was not taken back") { !screen.text.include?("Steering: #{message}") }
+          screen.wait_until("the message was not taken back") { !screen.text.match?(/^ #{Regexp.escape(message)}(?: · esc to edit|\s*$)/) }
           screen.type(CTRL_C)
           release(project, "go-#{first}")
         when "cancelled", "switched"
@@ -444,7 +444,7 @@ class SteeringJudgeEndToEndTest < Minitest::Test
           # The run ends after its command: only then is the message back in
           # the input box, where Ctrl+C can clear it.
           screen.wait_until("the message did not return to the input") do
-            !screen.text.include?("Steering: #{message}") && screen.input_lines.join.include?(message)
+            !screen.text.match?(/^ #{Regexp.escape(message)}(?: · esc to edit|\s*$)/) && screen.input_lines.join.include?(message)
           end
           screen.type(CTRL_C)
           screen.wait_until("the input was not cleared") { !screen.input_lines.join.include?(message) }
@@ -559,7 +559,8 @@ class SteeringJudgeLoopTest < Minitest::Test
           sent = false
           agent.run([TLRuby::LLM::UserMessage.new(content: "go")]) do |event|
             events << event
-            next if sent || event.type != "tool_execution_update"
+            # The first update says only that the command started.
+            next if sent || event.type != "tool_execution_update" || event.partial_result.content.empty?
 
             sent = true
             agent.steer(TLRuby::LLM::UserMessage.new(content: text))

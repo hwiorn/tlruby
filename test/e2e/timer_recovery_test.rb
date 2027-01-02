@@ -174,7 +174,7 @@ class TimerRecoveryEndToEndTest < Minitest::Test
           if leave == "/rewind"
             screen.wait_for("Rewind")
             screen.key(:enter)
-            screen.wait_for("Files on disk are not changed.")
+            screen.wait_for("Files on disk remain untouched.")
             screen.key(:ctrl_c)
           end
           move(clock, clock_offset(clock) + 700)

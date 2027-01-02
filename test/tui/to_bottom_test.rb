@@ -6,8 +6,8 @@ require "support/clocked_app"
 # The mark that leads back to the newest line, and the scrolling it goes with,
 # as App wires them: keys, mouse events and a clock on a test terminal.
 class ToBottomTest < Minitest::Test
-  BOTTOM = " ↓ Bottom · Ctrl+End "
-  NEWS = " ↓ New messages · Ctrl+End "
+  BOTTOM = " ↓ Latest · Ctrl+End "
+  NEWS = " ↓ 1 New · Ctrl+End "
 
   # A clipboard that keeps what it is given.
   class Clipboard
@@ -119,7 +119,7 @@ class ToBottomTest < Minitest::Test
     screen.news
 
     assert screen.shows?(NEWS)
-    refute screen.shows?("Bottom")
+    refute screen.shows?("Latest")
     screen.key(:end, :ctrl)
     screen.key(:page_up)
     assert screen.shows?(BOTTOM), "what was seen is still called new"
@@ -178,7 +178,7 @@ class ToBottomTest < Minitest::Test
   end
 
   def test_a_narrow_screen_gets_a_shorter_mark_and_a_tiny_one_none
-    { 30 => [BOTTOM, NEWS], 20 => [" ↓ Bottom ", " ↓ New messages "], 8 => [" ↓ ", " ↓ "] }.each do |cols, said|
+    { 30 => [BOTTOM, NEWS], 20 => [" ↓ Latest ", " ↓ 1 New "], 8 => [" ↓ ", " ↓ "] }.each do |cols, said|
       screen = talk(cols: cols)
       screen.key(:page_up)
       assert screen.shows?(said.first), "#{cols}: #{screen.lines.join("\n")}"
@@ -381,6 +381,6 @@ class ToBottomTest < Minitest::Test
 
     assert screen.shows?("↓ more"), screen.lines.join("\n")
     screen.key(:page_down)
-    refute screen.shows?("Bottom ·")
+    refute screen.shows?("Latest ·")
   end
 end

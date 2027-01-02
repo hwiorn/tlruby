@@ -255,7 +255,7 @@ class CommandNamesTest < Minitest::Test
       ask(screen, "go")
       screen.wait_for("one-")
       screen.type("/prompt:status follow\e\r")
-      screen.wait_for("Follow-up: /prompt:status follow")
+      screen.wait_for(/^ \/prompt:status follow(?: · esc to edit|\s*$)/)
       ask(screen, "/skill:status steer")
       screen.wait_for("Steering:")
       answered(screen, "three-done")

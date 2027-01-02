@@ -398,7 +398,7 @@ class McpWindowTest < Minitest::Test
       refute_includes llm.requests.first.json.fetch("tools").map { |item| item["name"] }, "mcp__alpha__shout"
       assert_equal 0, cache_notices(screen)
       ask(screen, "two")
-      screen.wait_for("Steering: two", "the input did not steer the streaming reply")
+      screen.wait_for(/^ two(?: · esc to edit|\s*$)/, "the input did not steer the streaming reply")
       assert_equal 0, cache_notices(screen), "queueing a message published the new catalog early"
       release << true
       answered(screen, "the-end")
