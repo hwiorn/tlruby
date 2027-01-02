@@ -194,6 +194,7 @@ module TLRuby
       def conversed: (Symbol | String name, Array[Symbol] modifiers, String? typed) -> bool
       def point: (Hash[Symbol, untyped] event) -> void # untyped: an event of the gem
       def take: (Conversation::Request request, String? said) -> void
+      def open_link: (String target) -> void
       def report_copies: () -> void
       def stop_copying: () -> void
 
