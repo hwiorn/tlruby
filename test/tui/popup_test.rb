@@ -384,11 +384,12 @@ class PopupTest < Minitest::Test
     def todo_panel? = false
   end
 
-  # Waits an hour and then does all but the one key that takes the choice.
+  # Waits an hour and then does all but what takes a choice: Enter, or the
+  # number of one.
   def left_alone(screen)
     screen.jump(3600)
     screen.draw
-    type(screen, "yY1 ")
+    type(screen, "yY ")
     %i[tab left right].each { |key| press(screen, key) }
     screen.app.handle({ type: :paste, text: "y\n" })
     screen.draw
