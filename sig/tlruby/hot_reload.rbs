@@ -16,13 +16,13 @@ module TLRuby
     end
 
     @roots: Array[String]
-    @on_notify: (^(String) -> untyped)?
+    @on_notify: (^(String) -> untyped)? # callback return ignored
     @min_interval: Float
     @window_seconds: Float
     @max_reloads: Integer
     @max_total_reloads: Integer
     @cooldown_seconds: Float
-    @loader: (^(String, String) -> untyped)?
+    @loader: (^(String, String) -> untyped)? # custom loader return ignored
     @digests: Hash[String, String]
     @failed_digests: Hash[String, String]
     @reload_history: Hash[String, Array[Float]]
@@ -35,9 +35,9 @@ module TLRuby
 
     attr_reader quarantined_files: Hash[String, String]
 
-    def initialize: (?roots: Array[String], ?on_notify: (^(String) -> untyped)?, ?min_interval: Float,
+    def initialize: (?roots: Array[String], ?on_notify: (^(String) -> untyped)?, ?min_interval: Float, # callback return ignored
                      ?window_seconds: Float, ?max_reloads: Integer, ?max_total_reloads: Integer,
-                     ?cooldown_seconds: Float, ?loader: (^(String, String) -> untyped)?) -> void
+                     ?cooldown_seconds: Float, ?loader: (^(String, String) -> untyped)?) -> void # custom loader return ignored
     def paused?: (?now: Float) -> bool
     def quarantined?: (String path) -> bool
     def reset!: () -> void

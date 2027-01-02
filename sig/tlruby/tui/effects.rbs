@@ -86,7 +86,7 @@ module TLRuby
       @last_frame_phrase: Array[Ratatui::Span]?
       @last_frame_note: Array[Ratatui::Span]?
       @last_frame: Array[Ratatui::Span]
-      @fade_effects: Hash[[Array[Integer], Integer], untyped]
+      @fade_effects: Hash[[Array[Integer], Integer], untyped] # optional tachyonfx Effect object
       @phrase: String?
       @letters: Array[[String, Integer]]
 
@@ -107,7 +107,7 @@ module TLRuby
       def glow: (Array[arrival] arrivals, at: Float) -> Array[[Integer, Ratatui::Style]]
       def light: (Ratatui::Frame frame, Array[[Integer, Ratatui::Style]] glow, rows: Range[Integer],
                   width: Integer) -> void
-      def fade_to: (untyped frame, Ratatui::Rect? area, rgb: Array[Integer], duration_ms: Integer, elapsed_ms: Integer) -> bool
+      def fade_to: (untyped frame, Ratatui::Rect? area, rgb: Array[Integer], duration_ms: Integer, elapsed_ms: Integer) -> bool # frame duck type
       def settles: (Activity? activity, Array[arrival] arrivals, Float flashed) -> Float
 
       private

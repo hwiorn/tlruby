@@ -32,7 +32,7 @@ module TLRuby
       private
 
       def checkpoint_path: () -> String
-      def format_status: (Hash[String, untyped] record, String path) -> String
+      def format_status: (Hash[String, untyped] record, String path) -> String # JSONL goal record
     end
   end
 end

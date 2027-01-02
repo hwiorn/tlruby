@@ -24,6 +24,7 @@ module TLRuby
 
       def initialize(children: nil)
         @children_source = children
+        # Heterogeneous tool status record fields.
         @tool_records = {} #: Hash[String, Hash[Symbol, untyped]]
         @tool_order = [] #: Array[String]
         @sent_messages = Hash.new { |h, k| h[k] = [] } #: Hash[String, Array[String]]
@@ -66,6 +67,7 @@ module TLRuby
 
       def record_start(id, arguments, at: nil)
         @rows_epoch += 1
+        # Tool call arguments may hold arbitrary JSON values.
         args = arguments.is_a?(Hash) ? arguments : {} #: Hash[String, untyped]
         assignment = ChildRuby.sanitize(args["assignment"].to_s)
         assignment = "subagent" if assignment.empty?

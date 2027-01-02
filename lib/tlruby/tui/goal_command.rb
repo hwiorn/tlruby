@@ -71,6 +71,7 @@ module TLRuby
       end
 
       def self.confirm_replace(existing, path, objective, max_iter, verify_cmd, host)
+        # Popup host methods are checked at runtime via respond_to?.
         # @type var popup_host: untyped
         popup_host = host
         unless popup_host.respond_to?(:ask_popup)

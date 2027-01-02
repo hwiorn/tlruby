@@ -718,6 +718,7 @@ module TLRuby
       end
 
       def parse_orphan_dsml_params(text)
+        # Arbitrary parsed JSON tool argument map.
         args = {} #: Hash[String, untyped]
         last_end = 0
         text.scan(PARAM_RE) do |key, str_flag, val|
@@ -741,12 +742,14 @@ module TLRuby
       end
 
       def parse_invoke_blocks(text)
+        # Parsed tool call tuples with arbitrary JSON argument maps.
         calls = [] #: Array[[String, Hash[String, untyped]]]
         text.scan(INVOKE_RE) do |name, inner|
           tool_name = name.to_s.strip
           next if tool_name.empty?
 
-          args = {} #: Hash[String, untyped]
+          # Arbitrary parsed JSON tool argument map.
+        args = {} #: Hash[String, untyped]
           inner_str = inner.to_s
           last_end = 0
           inner_str.scan(PARAM_RE) do |key, str_flag, val|
@@ -833,7 +836,8 @@ module TLRuby
 
         # 0c. GLM-4.5/4.7: name<arg_key>k</arg_key><arg_value>v</arg_value>
         if (m = stripped.match(/\A([a-zA-Z0-9_.-]+)\s*(<arg_key>.*)\z/m))
-          args = {} #: Hash[String, untyped]
+          # Arbitrary parsed JSON tool argument map.
+        args = {} #: Hash[String, untyped]
           m[2].to_s.scan(%r{<arg_key>(.*?)</arg_key>\s*<arg_value>(.*?)</arg_value>}m) do |k, v|
             args[k.to_s.strip] = coerce_value(v.to_s.strip)
           end
@@ -879,7 +883,8 @@ module TLRuby
 
         # 5. Qwen3-Coder <function=name><parameter=key>val</parameter></function>
         if (m = stripped.match(/\A<function=([^>\s]+)>(.*)<\/function>\z/m))
-          args = {} #: Hash[String, untyped]
+          # Arbitrary parsed JSON tool argument map.
+        args = {} #: Hash[String, untyped]
           m[2].to_s.scan(%r{<parameter=([^>\s]+)>(.*?)</parameter>}m) do |key, val|
             args[key.to_s] = coerce_value(val.to_s.strip)
           end
@@ -893,6 +898,7 @@ module TLRuby
 
         # 7. XML <name>tool</name><arg>val</arg>... (plus unclosed trailing tag if truncated)
         name = nil #: String?
+        # Arbitrary parsed JSON tool argument map.
         args = {} #: Hash[String, untyped]
         last_end = 0
         stripped.scan(%r{<([a-zA-Z0-9_.-]+)>(.*?)</\1>}m) do |tag, val|
@@ -930,6 +936,7 @@ module TLRuby
         inner = text.strip
         return [] unless inner.start_with?("[") && inner.end_with?("]")
 
+        # Parsed tool call tuples with arbitrary JSON argument maps.
         calls = [] #: Array[[String, Hash[String, untyped]]]
         inner[1...-1].to_s.scan(/([a-zA-Z0-9_.-]+)\(([^)]*)\)/m) do |name, kwargs|
           calls << [name.to_s, parse_python_kwargs(kwargs.to_s)]
@@ -938,6 +945,7 @@ module TLRuby
       end
 
       def parse_python_kwargs(text)
+        # Arbitrary parsed JSON tool argument map.
         args = {} #: Hash[String, untyped]
         text.scan(/([a-zA-Z0-9_]+)\s*=\s*("(?:\\.|[^"])*"|'(?:\\.|[^'])*'|\[[^\]]*\]|\{[^}]*\}|[^,\s)]+)/m) do |k, v|
           raw = v.to_s

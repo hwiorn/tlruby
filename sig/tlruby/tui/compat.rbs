@@ -5,7 +5,7 @@ module TLRuby
       @available_extensions: Hash[Symbol, bool]?
       self.@available_extensions: Hash[Symbol, bool]?
 
-      def self?.native_mouse_motion?: (?untyped terminal) -> bool
+      def self?.native_mouse_motion?: (?untyped terminal) -> bool # optional terminal object
       def self?.version_at_least?: (String target) -> bool
       def self?.synchronized_draw?: () -> bool
       def self?.frame_cells?: () -> bool
@@ -13,7 +13,7 @@ module TLRuby
       def self?.scrollbar_widget?: () -> bool
       def self?.table_widget?: () -> bool
       def self?.available_extensions: () -> Hash[Symbol, bool]
-      def self?.summary: () -> Hash[Symbol, untyped]
+      def self?.summary: () -> Hash[Symbol, untyped] # heterogeneous capability summary map
     end
   end
 end

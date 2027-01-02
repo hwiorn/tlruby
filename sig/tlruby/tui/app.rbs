@@ -303,7 +303,7 @@ module TLRuby
       def sync_subagent_status: (Float at) -> void
       def prompt_top_rule: (Integer width, Ratatui::Style? style) -> Ratatui::Line?
       def busy_phrase: () -> String
-      def tool_detail: (String name, untyped arguments) -> String?
+      def tool_detail: (String name, untyped arguments) -> String? # arbitrary tool arguments payload
       def previews: (Ratatui::Frame frame, Integer width, Integer top) -> Integer
       def input_rows: (Integer width, Integer under) -> [Array[Ratatui::Line], Editor::place?]
     end

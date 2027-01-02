@@ -80,20 +80,20 @@ module TLRuby
       def try_start_tool_early: () -> void
       def extract_tool_name: (String body) -> String?
       def finalize_tool: (?body: String, ?truncated: bool) -> void
-      def emit_complete_tool: (String name, Hash[String, untyped] args) -> void
-      def parse_tool_command_body: (String stripped) -> [String?, Hash[String, untyped]]
+      def emit_complete_tool: (String name, Hash[String, untyped] args) -> void # parsed JSON tool args
+      def parse_tool_command_body: (String stripped) -> [String?, Hash[String, untyped]] # parsed JSON tool args
       def normalize_tool_alias: (String name) -> String
-      def parse_tool_body: (String body) -> [String?, Hash[String, untyped]]
-      def parse_orphan_dsml_params: (String text) -> Array[[String, Hash[String, untyped]]]
-      def parse_invoke_blocks: (String text) -> Array[[String, Hash[String, untyped]]]
-      def coerce_dsml_param: (String raw, String? str_flag) -> untyped
-      def parse_python_call_list: (String text) -> Array[[String, Hash[String, untyped]]]
-      def parse_json_array: (String text) -> Array[untyped]?
-      def parse_gemma_object: (String text) -> Hash[String, untyped]
-      def parse_python_kwargs: (String text) -> Hash[String, untyped]
-      def parse_json_object: (String text) -> Hash[String, untyped]?
-      def parse_json_args: (String text) -> Hash[String, untyped]
-      def coerce_value: (String val) -> untyped
+      def parse_tool_body: (String body) -> [String?, Hash[String, untyped]] # parsed JSON tool args
+      def parse_orphan_dsml_params: (String text) -> Array[[String, Hash[String, untyped]]] # parsed JSON tool args
+      def parse_invoke_blocks: (String text) -> Array[[String, Hash[String, untyped]]] # parsed JSON tool args
+      def coerce_dsml_param: (String raw, String? str_flag) -> untyped # coerced JSON value
+      def parse_python_call_list: (String text) -> Array[[String, Hash[String, untyped]]] # parsed JSON tool args
+      def parse_json_array: (String text) -> Array[untyped]? # parsed JSON array
+      def parse_gemma_object: (String text) -> Hash[String, untyped] # parsed JSON object
+      def parse_python_kwargs: (String text) -> Hash[String, untyped] # parsed JSON kwargs
+      def parse_json_object: (String text) -> Hash[String, untyped]? # parsed JSON object
+      def parse_json_args: (String text) -> Hash[String, untyped] # parsed JSON args
+      def coerce_value: (String val) -> untyped # coerced JSON value
       def emit_text: (String text) -> void
       def emit_thinking: (String text) -> void
     end

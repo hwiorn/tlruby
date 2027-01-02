@@ -27,13 +27,13 @@ module TLRuby
 
       def self.safe_id: (String raw) -> String
       def self.start_goal: (String text, _GoalHost host) -> void
-      def self.confirm_replace: (Hash[String, untyped] existing, String path, String objective, Integer max_iter, String? verify_cmd, _GoalHost host) -> void
+      def self.confirm_replace: (Hash[String, untyped] existing, String path, String objective, Integer max_iter, String? verify_cmd, _GoalHost host) -> void # JSONL goal record
       def self.launch_goal: (String path, String objective, Integer max_iter, String? verify_cmd, _GoalHost host) -> void
       def self.show_status: (_GoalHost host) -> void
       def self.resume_goal: (_GoalHost host) -> void
       def self.stop_goal: (_GoalHost host) -> void
       def self.build_prompt: (String objective, max_iter: Integer, verify_cmd: String?) -> String
-      def self.last_record: (String path) -> Hash[String, untyped]?
+      def self.last_record: (String path) -> Hash[String, untyped]? # JSONL goal record
       def self.last_objective: (String path) -> String
       def self.append_record: (String path, Hash[String, untyped] record) -> void # JSON checkpoint record
     end

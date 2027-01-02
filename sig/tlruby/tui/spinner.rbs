@@ -6,7 +6,7 @@ module TLRuby
       @name: Symbol
       @style: Ratatui::Style?
       @tick: Integer
-      @native: untyped
+      @native: untyped # optional ratatui-spinner widget
 
       attr_reader name: Symbol
       attr_reader style: Ratatui::Style?
@@ -15,7 +15,7 @@ module TLRuby
       def tick: () -> Integer
       def symbol: () -> String
       def tick!: () -> self
-      def render: (untyped target, Ratatui::Rect area) -> bool
+      def render: (untyped target, Ratatui::Rect area) -> bool # frame or buffer duck type
     end
   end
 end

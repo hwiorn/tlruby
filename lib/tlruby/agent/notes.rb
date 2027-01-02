@@ -208,6 +208,7 @@ module TLRuby
         source = @children
         return false unless source
 
+        # Empty placeholder rows returned when subagent tray exposes no rows.
         empty_rows = [] #: Array[untyped]
         rows = source.respond_to?(:rows) ? source.rows : empty_rows
         rows.any? { |row| row.state == :running || row.state == :queued }

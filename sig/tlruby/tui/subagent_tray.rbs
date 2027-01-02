@@ -26,7 +26,7 @@ module TLRuby
       end
 
       @children_source: (^() -> Agent::Children?)?
-      @tool_records: Hash[String, Hash[Symbol, untyped]]
+      @tool_records: Hash[String, Hash[Symbol, untyped]] # heterogeneous tool status fields
       @tool_order: Array[String]
       @dismissed: Hash[String, bool]
       @last_activity_check_at: Float?
@@ -47,10 +47,10 @@ module TLRuby
       def viewing?: () -> bool
       def clear: () -> void
       def restyle: () -> void
-      def record_start: (String id, untyped arguments, ?at: Float?) -> void
-      def record_partial: (String id, untyped result, ?at: Float?) -> void
-      def record_end: (String id, untyped result, bool failed, ?at: Float?) -> void
-      def replay_event: (untyped data) -> void
+      def record_start: (String id, untyped arguments, ?at: Float?) -> void # arbitrary tool arguments
+      def record_partial: (String id, untyped result, ?at: Float?) -> void # arbitrary tool result payload
+      def record_end: (String id, untyped result, bool failed, ?at: Float?) -> void # arbitrary tool result payload
+      def replay_event: (untyped data) -> void # JSONL replay event hash
       def settle_replayed_orphans!: () -> Array[String]
       def entries: (?at: Float?) -> Array[Entry]
       def active_entries: (?at: Float?) -> Array[Entry]
@@ -85,8 +85,8 @@ module TLRuby
       def compact_rows: (Array[Entry] list, Integer width, bool effects_enabled) -> Array[Ratatui::Line]
       def selectable_items: (Array[Entry] list) -> Array[Entry]
       def expanded_rows: (Array[Entry] list, Integer width, bool effects_enabled) -> Array[Ratatui::Line]
-      def format_journal_lines: (untyped row, untyped journal) -> Array[String]
-      def extract_result_text: (untyped result) -> String
+      def format_journal_lines: (untyped row, untyped journal) -> Array[String] # duck-typed row and JSONL journal
+      def extract_result_text: (untyped result) -> String # arbitrary tool result payload
       def state_label: (Symbol state) -> String
       def state_role: (Symbol state) -> Symbol
       def format_elapsed: (Float seconds) -> String

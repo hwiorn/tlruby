@@ -681,6 +681,7 @@ module TLRuby
                 when "toolcall_start", "toolcall_delta" then doom.feed_tool_call
                 end
                 if (verdict = doom.verdict)
+                  # Signal can be duck-typed _Signal; narrow to Cancel before calling abort!.
                   signal.abort! if signal.is_a?(Cancel) # steep:ignore NoMethod
                 else
                   emit.call(Event.new(type: "message_update", message: event.message, assistant_event: event)) if started

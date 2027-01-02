@@ -287,6 +287,7 @@ module TLRuby
         @last_frame_phrase = nil #: Array[Ratatui::Span]?
         @last_frame_note = nil #: Array[Ratatui::Span]?
         @last_frame = [] #: Array[Ratatui::Span]
+        # Cache of optional tachyonfx Effect instances.
         @fade_effects = {} #: Hash[[Array[Integer], Integer], untyped]
       end
 

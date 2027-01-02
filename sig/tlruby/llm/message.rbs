@@ -74,7 +74,7 @@ module TLRuby
       def add: (Usage other) -> void
       def empty?: () -> bool
       def to_h: () -> Hash[Symbol, json]
-      def self.billed_from: (untyped sent) -> Float?
+      def self.billed_from: (untyped sent) -> Float? # heterogeneous provider usage payload
     end
 
     class UserMessage

@@ -1897,6 +1897,7 @@ module TLRuby
           @subagents.record_start(id, arguments, at: began || now)
           session = @session
           if began && session
+            # Tool call arguments may hold arbitrary JSON values.
             args = arguments.is_a?(Hash) ? arguments : {} #: Hash[String, untyped]
             attempt(passing: Session::Error) do
               session.record_subagent(action: :start, id: id, assignment: args["assignment"].to_s,

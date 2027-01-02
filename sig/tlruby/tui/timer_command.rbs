@@ -8,7 +8,7 @@ module TLRuby
 
       def self.parse_duration: (String? token, ?min_seconds: Integer, ?max_seconds: Integer) -> [Integer, String]?
       def self.parse: (String text) -> [Integer, String, String]?
-      def self.run: (String argument, untyped host) -> untyped
+      def self.run: (String argument, untyped host) -> untyped # command host duck type
     end
   end
 end
