@@ -21,7 +21,10 @@ module TLRuby
         tty = IO.console
         return sleep(0.02) unless tty && framer && decoder
 
-        ready = tty.wait_readable(framer.wait)
+        # The scheduler waits for one IO with kqueue on macOS, which refuses
+        # /dev/tty; a select it hands to a thread.
+        # Steep finds no overload of IO.select for a list with a time limit.
+        ready = IO.select([tty], nil, nil, framer.wait) # steep:ignore UnresolvedOverloading
         return unless decoder.equal?(@decoder)
 
         bytes = Fiber.blocking { tty.read_nonblock(4096, exception: false) } if ready
