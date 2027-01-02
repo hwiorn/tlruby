@@ -20,6 +20,12 @@ module TLRuby
       @written: bool
       @owed: String
       @mutex: Thread::Mutex
+      @sync_mutex: Thread::Mutex
+      @sync_cv: Thread::ConditionVariable
+      @sync_files: Hash[String, bool]
+      @sync_busy: bool
+      @sync_closing: bool
+      @sync_thread: Thread?
       @leaf_id: String?
 
       attr_reader path: String?
@@ -94,6 +100,11 @@ module TLRuby
       def forget: (Integer size, String? leaf, Integer bytes) -> void
       def publish: (String path, String data) -> void
       def add: (String path) -> void
+      def schedule_sync: (String path, ?folder: bool) -> void
+      def run_sync_loop: () -> void
+      def run_sync_file: (String path, bool with_folder) -> void
+      def wait_for_sync: () -> void
+      def stop_sync: () -> void
       def write_all: (File file, String data) -> void
       def make_folder: (String folder) -> void
       def sync_folder: (String folder) -> void

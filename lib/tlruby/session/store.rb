@@ -180,6 +180,12 @@ module TLRuby
         @named = nil #: [Integer, String?]?
         @branch = nil #: [[Integer, String?], Array[record]]?
         @mutex = Thread::Mutex.new
+        @sync_mutex = Thread::Mutex.new
+        @sync_cv = Thread::ConditionVariable.new
+        @sync_files = {} #: Hash[String, bool]
+        @sync_busy = false
+        @sync_closing = false
+        @sync_thread = nil #: Thread?
         path ||= folder && File.join(folder, "#{@header["timestamp"].tr(":.", "-")}_#{self.id}.jsonl")
         # Pi records no branch, and keeps a member of the header it does not know.
         branch = path && GitBranch.of(cwd)
@@ -450,7 +456,10 @@ module TLRuby
       end
 
       # Writes what could not be written before, or raises.
-      def flush = (check_writable unless @owed.empty?)
+      def flush
+        check_writable unless @owed.empty?
+        wait_for_sync
+      end
 
       # Raises unless what comes next can be written; what is owed is, now.
       def check_writable
@@ -459,6 +468,7 @@ module TLRuby
 
       def close
         last_try
+        stop_sync
         @lock&.release
         @lock = nil
       end
@@ -705,10 +715,9 @@ module TLRuby
         FileUtils.rm_f(staged)
         File.open(staged, File::WRONLY | File::CREAT | File::EXCL, 0o600) do |file|
           write_all(file, data)
-          file.fdatasync
         end
         File.rename(staged, path)
-        sync_folder(File.dirname(path))
+        schedule_sync(path, folder: true)
       ensure
         FileUtils.rm_f("#{path}.tmp")
       end
@@ -724,7 +733,69 @@ module TLRuby
               @owed = @owed.byteslice(written, @owed.bytesize - written).to_s
             end
           end
-          file.fdatasync
+        end
+        schedule_sync(path)
+      end
+
+      # Coalesces fdatasync/fsync calls onto a background thread so slow
+      # filesystems (e.g. near-full Btrfs) do not stall the event loop.
+      def schedule_sync(path, folder: false)
+        @sync_mutex.synchronize do
+          @sync_files[path] = true if folder || !@sync_files.key?(path)
+          @sync_thread = Thread.new { run_sync_loop } unless @sync_thread&.alive?
+          @sync_cv.signal
+        end
+      end
+
+      def run_sync_loop
+        loop do
+          batch = @sync_mutex.synchronize do
+            @sync_cv.wait(@sync_mutex) while @sync_files.empty? && !@sync_closing
+            break if @sync_files.empty? && @sync_closing
+
+            pending = @sync_files
+            @sync_files = {}
+            @sync_busy = true
+            pending
+          end
+          break unless batch
+
+          begin
+            batch.each do |file_path, with_folder|
+              run_sync_file(file_path, with_folder)
+            end
+          ensure
+            @sync_mutex.synchronize do
+              @sync_busy = false
+              @sync_cv.broadcast
+            end
+          end
+        end
+      end
+
+      def run_sync_file(path, with_folder)
+        File.open(path, File::RDONLY, &:fdatasync)
+        sync_folder(File.dirname(path)) if with_folder
+      rescue SystemCallError
+        nil
+      end
+
+      def wait_for_sync
+        @sync_mutex.synchronize do
+          @sync_cv.wait(@sync_mutex) while (@sync_busy || !@sync_files.empty?) && @sync_thread&.alive?
+        end
+      end
+
+      def stop_sync
+        thread = @sync_mutex.synchronize do
+          @sync_closing = true
+          @sync_cv.broadcast
+          @sync_thread
+        end
+        thread&.join
+        @sync_mutex.synchronize do
+          @sync_thread = nil
+          @sync_closing = false
         end
       end
 

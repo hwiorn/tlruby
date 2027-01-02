@@ -142,6 +142,7 @@ module TLRuby
       @tickets: Array[Ticket]
       @by_id: Hash[String, Ticket]
       @closed_generations: Hash[Integer, String]
+      @journal_cache: Hash[String, Array[Session::record]]
       @queued: Integer
 
       def self.clean_text: (String text) -> String

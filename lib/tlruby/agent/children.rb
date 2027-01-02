@@ -175,8 +175,20 @@ module TLRuby
 
         dir = File.expand_path(File.join(root_dir, "children"))
         path = File.join(dir, "#{ticket_id}.jsonl")
-        raise UntrustedSession, "symlink child journal rejected" if File.symlink?(path) || (File.exist?(dir) && File.symlink?(dir))
-        raise UntrustedSession, "child journal missing: #{ticket_id}" unless File.file?(path)
+        dir_stat = begin
+          File.lstat(dir)
+        rescue Errno::ENOENT
+          raise UntrustedSession, "child journal missing: #{ticket_id}"
+        end
+        raise UntrustedSession, "symlink child journal rejected" if dir_stat.symlink?
+
+        file_stat = begin
+          File.lstat(path)
+        rescue Errno::ENOENT
+          raise UntrustedSession, "child journal missing: #{ticket_id}"
+        end
+        raise UntrustedSession, "symlink child journal rejected" if file_stat.symlink?
+        raise UntrustedSession, "child journal missing: #{ticket_id}" unless file_stat.file?
 
         real_dir = File.realpath(dir)
         real_path = File.realpath(path)
@@ -243,7 +255,11 @@ module TLRuby
       attr_reader :budget, :root_dir
 
       def journal_entries(ticket_id)
-        Children.open_child_journal(root_dir: @root_dir, ticket_id: ticket_id)
+        cached = @lock.synchronize { @journal_cache[ticket_id] }
+        return cached.dup if cached
+
+        loaded = Children.open_child_journal(root_dir: @root_dir, ticket_id: ticket_id)
+        @lock.synchronize { (@journal_cache[ticket_id] ||= loaded).dup }
       rescue UntrustedSession
         []
       end
@@ -262,6 +278,7 @@ module TLRuby
         @tickets = [] #: Array[Ticket]
         @by_id = {} #: Hash[String, Ticket]
         @closed_generations = {} #: Hash[Integer, String]
+        @journal_cache = {} #: Hash[String, Array[Session::record]]
         @queued = 0
       end
 
@@ -477,6 +494,10 @@ module TLRuby
         FileUtils.mkdir_p(dir)
         path = File.join(dir, "#{ticket_id}.jsonl")
         File.open(path, "a") { |f| f.puts(JSON.generate(record)) }
+        @lock.synchronize do
+          entries = @journal_cache[ticket_id]
+          entries << record if entries
+        end
       end
 
       def children_dir = File.join(@root_dir, "children")
