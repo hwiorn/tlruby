@@ -568,11 +568,13 @@ class ShellLineScreenTest < Minitest::Test
   def test_shell_lines_are_shown_again_when_the_session_is_continued_and_not_after_new
     ScreenFolder.make do |base|
       home, project = %w[home project].map { |name| File.join(base, name) }
-      with_screen(says("ok"), home: home, project: project) do |screen, _server|
+      with_screen(says("seen it"), says("ok"), home: home, project: project) do |screen, _server|
         ready(screen)
         shell(screen, "!printf 'pub''lic-out'")
         screen.wait_for("public-out")
         commands_done(screen)
+        # What the command gave is answered at once.
+        answered(screen, "seen it")
         shell(screen, "!!printf 'pri''vate-out'")
         screen.wait_for("private-out")
         commands_done(screen, 2)

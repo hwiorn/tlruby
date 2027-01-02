@@ -179,9 +179,9 @@ reports the problem instead of giving a path. Images are handled separately.
 
 Start a line with `!` to run a command yourself:
 
-- `!git status` runs it. The command and its output go to the model with the
-  conversation. A command that is still running when you send a message goes with
-  the message after it.
+- `!git status` runs it. When it has ended, the command and its output go to the
+  model, which answers at once. While the model is at work they wait for your
+  next message, as they do after a command you stopped.
 - `!!cat notes.txt` runs it and keeps it from the model. The session file still
   keeps it.
 
