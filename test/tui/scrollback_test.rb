@@ -307,11 +307,13 @@ class ScrollbackTest < Minitest::Test
   # A window keeps the rows it has wrapped: whatever changes the lines or the
   # width, it has to show what a view that keeps nothing shows.
   def test_a_view_that_keeps_its_rows_shows_what_one_that_does_not_shows
-    views = [scrollback(width: 30, height: 6), scrollback(width: 30, height: 6).keep_rows]
+    kept_by_content = TLRuby::TUI::Scrollback.new(ScrollbackLayout, look: -> { :same })
+    kept_by_content.resize(30, 6)
+    views = [scrollback(width: 30, height: 6), scrollback(width: 30, height: 6).keep_rows, kept_by_content]
     blocks = views.map { |view| view.append(lines(1, 40), open: true) }
     same = lambda do |what|
-      plain, kept = views.map { |view| [view.shown, texts(view), view.height_of(view.size - 1)] }
-      assert_equal plain, kept, what
+      plain, *kept = views.map { |view| [view.shown, texts(view), view.height_of(view.size - 1)] }
+      kept.each { |rows| assert_equal plain, rows, what }
     end
 
     same.call("at the end")
@@ -325,6 +327,37 @@ class ScrollbackTest < Minitest::Test
     same.call("narrower")
     views.zip(blocks) { |view, block| view.update(block, ["short"]) }
     same.call("shrunk")
+  end
+
+  # The rows of a line are made once for what it says, and again for another
+  # look or width, and at every frame for a kind that moves by itself.
+  def test_a_line_is_laid_out_again_only_for_another_look_or_width_or_when_it_moves
+    look = :dark
+    laid = Hash.new(0)
+    layout = lambda do |line, width|
+      laid[line.text] += 1
+      [[["#{look} #{width} #{line.text}", :text]]]
+    end
+    view = TLRuby::TUI::Scrollback.new(layout, look: -> { look }, moving: [:spinner])
+    view.resize(40, 5)
+    id = view.append(["same", "same", "other"], open: true)
+    view.append([TLRuby::TUI::Scrollback::Line.new(runs: [["turning", :text]], kind: :spinner)])
+    laid.clear
+    3.times { view.visible }
+    turned = laid.delete("turning")
+    assert_operator turned, :>=, 3
+    assert_operator laid.values.sum, :<=, 2
+    assert_equal [0, 1, 2, 3], view.shown.map(&:line)
+
+    # A line above moves the others down: the rows are kept, the numbers not.
+    view.update(id, ["new", "same", "same", "other"])
+    assert_equal [0, 1, 2, 3, 4], view.shown.map(&:line)
+    assert_equal ["dark 40 new", "dark 40 same"], view.visible.first(2).map { |row| row.first.first }
+
+    look = :light
+    assert_equal "light 40 new", view.visible.first.first.first
+    view.resize(30, 5)
+    assert_equal "light 30 new", view.visible.first.first.first
   end
 
   def line(text) = TLRuby::TUI::Scrollback::Line.of(text)

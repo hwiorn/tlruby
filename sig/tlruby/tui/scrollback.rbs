@@ -122,12 +122,17 @@ module TLRuby
       SEGMENT: Integer
       OVERLAP: Integer
       NOT_BLANK: Regexp
+      KEPT_LINES: Integer
 
       attr_reader revision: Integer
       @width: Integer
       @height: Integer
 
       @layout: _Layout
+      @look: (^() -> untyped)? # untyped: only compared
+      @moving: Array[Symbol]
+      @looked: [untyped, Integer]? # untyped: what @look returns
+      @rows: Hash[Line, Array[Shown]]
       @kept: Hash[Integer, Array[Shown]]?
       @kept_revision: Integer
       @kept_width: Integer
@@ -142,7 +147,7 @@ module TLRuby
       @unseen: bool
       @unseen_blocks: Hash[Integer, bool]
 
-      def initialize: (_Layout layout) -> void
+      def initialize: (_Layout layout, ?look: (^() -> untyped)?, ?moving: Array[Symbol]) -> void # untyped: only compared
       def keep_rows: () -> self
       def clear: () -> void
       def append: (Array[String | Line] lines, ?open: bool) -> Integer
@@ -191,6 +196,7 @@ module TLRuby
       def lines_in: (Integer id) -> Integer
       def laid: (Integer index) -> Array[Shown]
       def wrap: (Integer index) -> Array[Shown]
+      def wrapped: (Line line, Integer index) -> Array[Shown]
       def forward: (Integer index, Integer row, Integer count) -> Array[Shown]
       def tail: (Integer count) -> Array[Shown]
       def above: (Integer index, Integer row, Integer count) -> [Integer, Integer]

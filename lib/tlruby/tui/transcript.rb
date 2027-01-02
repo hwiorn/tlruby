@@ -1617,7 +1617,9 @@ module TLRuby
         @tables = [] #: Array[Said]
         @width = 80
         @effects = effects
-        @view = Scrollback.new(method(:layout))
+        # The badge of the message being answered blinks, and the banner shines.
+        @view = Scrollback.new(method(:layout), look: -> { [Theme.current, @effects.background] },
+                                                moving: %i[banner user_active])
         # What may still change, in the order it was added.
         @open = [] #: Array[Said | Tool]
         # The tool calls whose mark may move.

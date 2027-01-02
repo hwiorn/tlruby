@@ -26,6 +26,8 @@ module TLRuby
       # What a row holds besides the margin in front of it, a space or the bar
       # beside a message of the user.
       NOT_BLANK = /[^ ▌]/
+      # Lines whose rows are kept, several screens of them.
+      KEPT_LINES = 512
 
       # One line before it is wrapped: runs of [text, style], what kind of line
       # it is for the layout, and how far its later rows are set in.
@@ -236,8 +238,15 @@ module TLRuby
       # Grows with every change to the lines.
       attr_reader :revision, :width
 
-      def initialize(layout)
+      # With +look+, which tells by what it returns whether +layout+ would still
+      # give a line the same rows, the rows of a line are kept by what it says.
+      # They are made anew for the kinds +moving+, whose rows change by themselves.
+      def initialize(layout, look: nil, moving: [])
         @layout = layout
+        @look = look
+        @moving = moving
+        @looked = nil #: [untyped, Integer]? # untyped: whatever +look+ returns, only compared
+        @rows = {} #: Hash[Line, Array[Shown]]
         @width = 80
         @height = 24
         @revision = 0
@@ -602,8 +611,30 @@ module TLRuby
         kept[index] ||= wrap(index)
       end
 
+      # The same lines are asked for several times in a frame and again in the
+      # next. No change to the conversation outdates what is kept by content.
       def wrap(index)
         line = line(index)
+        look = @look
+        return wrapped(line, index) if !look || @moving.include?(line.kind)
+
+        looked = [look.call, @width] #: [untyped, Integer] # untyped: as @looked
+        unless @looked == looked
+          @rows.clear
+          @looked = looked
+        end
+        rows = @rows[line]
+        unless rows
+          @rows.clear if @rows.size >= KEPT_LINES
+          return @rows[line] = wrapped(line, index)
+        end
+        first = rows.first
+        return rows if !first || first.line == index
+
+        @rows[line] = rows.map { |row| row.with(line: index) }
+      end
+
+      def wrapped(line, index)
         text = line.text
         cursor = 0
         @layout.call(line, @width).map.with_index do |runs, row|
