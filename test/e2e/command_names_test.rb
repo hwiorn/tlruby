@@ -338,7 +338,7 @@ class CommandNamesEndToEndTest < Minitest::Test
         screen.type("\x15")
         screen.wait_gone("built-in · /tlruby:copy")
         ask(screen, "/tlruby:copy")
-        screen.wait_for("No agent messages to copy yet.")
+        screen.wait_for("Nothing to copy yet.")
 
         lines = ["/prompt:model a", "/pdf b", "/prompt:pdf c", "/copy e", "/skill:pdf d"]
         lines.zip(%w[one two three four five]) do |line, word|

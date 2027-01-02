@@ -551,7 +551,7 @@ class PopupTest < Minitest::Test
     assert_equal "copy these", clipboard.taken.pop(timeout: 5)
     press(screen, "x", :ctrl)
     assert_predicate clipboard.taken, :empty?
-    refute_includes screen_text(screen), "No agent messages"
+    refute_includes screen_text(screen), "Nothing to copy"
   end
 
   def test_a_press_outside_the_window_selects_and_closes_nothing

@@ -50,9 +50,10 @@ class CommandListTest < Minitest::Test
     type("/")
 
     assert_equal %w[model tree thinking export copy name usage status skills hooks mcp theme fork rewind new compact resume
-                    tasks bug goal loop quit],
+                    tasks bug goal loop timer
+                    quit],
                  listed, "the command list did not open"
-    assert_includes @completion.picker.rows.first.map(&:first).join, "<provider/model> — Choose the model"
+    assert_includes @completion.picker.rows.first.map(&:first).join, "<provider/model> — Switch model"
   end
 
   def test_mcp_is_protected_and_handles_both_forms_during_a_run
@@ -162,11 +163,11 @@ class CommandListTest < Minitest::Test
     rows = @completion.picker.rows.map { |row| row.map(&:first).join }
 
     assert_equal 6, rows.size
-    assert_equal "  (1/22)", rows.last
+    assert_equal "  (1/23)", rows.last
     assert_equal :handled, key("tui.select.up")
     assert_includes @completion.picker.rows.map { |row| row.map(&:first).join }.join("\n"), "→ quit"
     assert_equal :handled, key("tui.select.pageUp")
-    assert_equal "resume", @completion.picker.selected.value
+    assert_equal "tasks", @completion.picker.selected.value
   end
 
   def test_no_window_is_taller_than_pi_shows_it
@@ -484,7 +485,7 @@ class CommandRunTest < Minitest::Test
     run_line("/copy")
 
     assert_empty @host.calls
-    assert_equal ["No agent messages to copy yet.", :error], @host.notices.last
+    assert_equal ["Nothing to copy yet.", :error], @host.notices.last
   end
 
   # ledger: REQ-CMD-2 "실패한 명령의 이유를 화면에 표시"
@@ -693,7 +694,7 @@ class CopyCommandTest < Minitest::Test
   def test_copy_puts_the_last_answer_on_the_clipboard_and_says_so
     with_clipboard("cat > 'TAKEN'") do |env, taken|
       copied_after_an_answer(env) do |screen|
-        screen.wait_for("Copied last agent message to clipboard")
+        screen.wait_for("Copied to clipboard")
 
         assert_equal "the last answer", File.read(taken)
       end
@@ -712,7 +713,7 @@ class CopyCommandTest < Minitest::Test
       copied_after_an_answer(env) do |screen|
         screen.wait_for("Clipboard unavailable:")
 
-        refute_includes screen.text, "Copied last agent message"
+        refute_includes screen.text, "Copied to clipboard"
       end
     end
   end

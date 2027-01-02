@@ -166,12 +166,12 @@ class TodoViewTest < Minitest::Test
     @board.write(Array.new(20) { |number| { "text" => "step #{number + 1}", "status" => number < 9 ? "completed" : "pending" } })
     @board.mark(10, "in_progress")
 
-    assert_equal ["To-do  11 left · 9/20 done", "  … 8 above", "  ✓ step 9", "  ♦ step 10", "  ○ step 11",
-                  "  … 9 below"], rows(room: 6)
-    assert_equal ["To-do  11 left · 9/20 done", "  … 9 above", "  ♦ step 10", "  … 10 below"], rows(room: 4)
-    assert_equal ["To-do  11 left · 9/20 done", "  ♦ step 10", "  … 19 more"], rows(room: 3)
-    assert_equal ["To-do  11 left · 9/20 done", "  ♦ step 10"], rows(room: 2)
-    assert_equal ["To-do  11 left · 9/20 done · ♦ step 10"], rows(room: 1)
+    assert_equal ["◆ To-do  11 left · 9/20 gems", "  ▸ … 8 above", "  ◆ step 9", "  ◈ step 10", "  ◇ step 11",
+                  "  ▸ … 9 below"], rows(room: 6)
+    assert_equal ["◆ To-do  11 left · 9/20 gems", "  ▸ … 9 above", "  ◈ step 10", "  ▸ … 10 below"], rows(room: 4)
+    assert_equal ["◆ To-do  11 left · 9/20 gems", "  ◈ step 10", "  ▸ … 19 more"], rows(room: 3)
+    assert_equal ["◆ To-do  11 left · 9/20 gems", "  ◈ step 10"], rows(room: 2)
+    assert_equal ["◆ To-do  11 left · 9/20 gems · ◈ step 10"], rows(room: 1)
     assert_empty rows(room: 0)
   end
 
@@ -185,8 +185,8 @@ class TodoViewTest < Minitest::Test
           shown = TLRuby::TUI::TodoPanel.rows(board.list, width: 40, room: room).map { |runs| runs.map(&:first).join }
           context = "size #{size}, current #{current}, room #{room}: #{shown.inspect}"
           assert_operator shown.size, :<=, room, context
-          assert_includes shown, "  ♦ s#{current}", context
-          items = shown.count { |row| row.match?(/\A  [♦○] /) }
+          assert_includes shown, "  ◈ s#{current}", context
+          items = shown.count { |row| row.match?(/\A  [◈◇] /) }
           cut = shown.filter_map { |row| row[/… (\d+)/, 1] }.sum(&:to_i)
           assert_equal size, items + cut, context if room > 2
         end
@@ -212,7 +212,7 @@ class TodoViewTest < Minitest::Test
     gem = Ratatui::Span.raw("*")
     rows = TLRuby::TUI::TodoPanel.rows(@board.list, width: 40, room: 5)
 
-    assert_includes rows.fetch(1), ["♦", :stone]
+    assert_includes rows.fetch(1), ["◈", :stone]
     terminal = Ratatui::Terminal.test(40, 2)
     lines = TLRuby::TUI::TodoPanel.lines(rows, stone: gem)
     terminal.draw do |frame|
@@ -223,16 +223,16 @@ class TodoViewTest < Minitest::Test
 
   def test_the_list_is_edited_with_single_keys
     @board.write([{ "text" => "a" }, { "text" => "b" }])
-    assert_equal ["To-do list", "→ ○ a", "  ○ b"], screen[0..2]
+    assert_equal ["◆ To-do", "→ ◇ a", "  ◇ b"], screen[0..2]
     assert_nil @editor.cursor
 
     @editor.perform("tui.select.down")
     @editor.type(" ")
     assert_equal "in_progress", @board.list.find(2).status
-    assert_equal "→ ♦ b", screen[2]
+    assert_equal "→ ◈ b", screen[2]
     @editor.type("K")
     assert_equal %w[b a], @board.list.items.map(&:text)
-    assert_equal "→ ♦ b", screen[1]
+    assert_equal "→ ◈ b", screen[1]
     @editor.type("J")
     assert_equal %w[a b], @board.list.items.map(&:text)
     @editor.type("d")
@@ -279,7 +279,7 @@ class TodoViewTest < Minitest::Test
     @editor.perform("tui.select.down")
     @board.write([{ "text" => "new" }, { "id" => 2 }, { "id" => 1 }])
 
-    assert_equal ["→ ○ b"], screen.grep(/→/)
+    assert_equal ["→ ◇ b"], screen.grep(/→/)
     @editor.type("e")
     @board.write([{ "id" => 1 }])
     @editor.perform("tui.input.submit")
@@ -289,7 +289,7 @@ class TodoViewTest < Minitest::Test
   end
 
   def test_an_empty_list_has_nothing_to_edit_but_takes_items
-    assert_includes screen.join(" "), "The to-do list is empty"
+    assert_includes screen.join(" "), "No stones yet"
     [" ", "e", "d", "K", "J", "z"].each { |key| assert_equal :handled, @editor.type(key) }
     assert_equal :handled, @editor.perform("tui.select.confirm")
     assert_equal :list, @editor.mode

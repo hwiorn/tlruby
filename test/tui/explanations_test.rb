@@ -117,7 +117,7 @@ class ExplanationListTest < Minitest::Test
     list = rows.index { |line| line.start_with?("→ status") }
 
     assert list, shown
-    assert_includes rows[list], "Show version, model, session and context files"
+    assert_includes rows[list], "View session and runtime status"
     assert_empty rows[list + 1].rstrip, "the row says the description already"
     assert_equal "  built-in · /status", rows[list + 2].rstrip
   end
@@ -126,7 +126,7 @@ class ExplanationListTest < Minitest::Test
     open_screen(cols: 50)
     type("/statu")
 
-    assert_equal ["  Show version, model, session and context files", "  built-in · /status"],
+    assert_equal ["  View session and runtime status", "  built-in · /status"],
                  explanation("built-in · /status")
   end
 

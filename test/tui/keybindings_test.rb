@@ -476,7 +476,7 @@ class KeyClashTest < Minitest::Test
     screen.app.handle({ type: :key, key: "x", modifiers: [:ctrl], kind: :press })
     screen.settle
 
-    refute_includes screen.lines.join("\n"), "No agent messages"
+    refute_includes screen.lines.join("\n"), "Nothing to copy"
     assert_empty screen.app.instance_variable_get(:@editor).text
   end
 

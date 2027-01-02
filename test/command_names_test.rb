@@ -109,7 +109,7 @@ class CommandNamesTest < Minitest::Test
     on_screen(says("one-done")) do |screen, server|
       screen.wait_for("/status is another command: run the prompt template status as /prompt:status")
       list = suggested(screen, "/statu", /prompt:status +\(tlruby\) Template status/)
-      assert_match(/^\s*(?:→ )?status +Show version/, list)
+      assert_match(/^\s*(?:→ )?status +View session/, list)
       ask(screen, "/status")
       screen.wait_for("Session id:", "the built-in command did not run")
       assert_empty server.requests
@@ -257,7 +257,7 @@ class CommandNamesTest < Minitest::Test
       screen.type("/prompt:status follow\e\r")
       screen.wait_for(/^ \/prompt:status follow(?: · esc to edit|\s*$)/)
       ask(screen, "/skill:status steer")
-      screen.wait_for("Steering:")
+      screen.wait_for("esc to edit")
       answered(screen, "three-done")
 
       sent = server.requests.drop(1).map(&:last_said)
@@ -424,7 +424,7 @@ class CommandNamesTest < Minitest::Test
 
       assert_match(/^\s*(?:→ )?copy +Template copy/, list)
       ask(screen, "/tlruby:copy")
-      screen.wait_for("No agent messages to copy yet.", "the built-in command did not run")
+      screen.wait_for("Nothing to copy yet.", "the built-in command did not run")
       assert_empty server.requests
       ask(screen, "/copy this")
       answered(screen, "one-done")
@@ -530,7 +530,7 @@ class CommandNamesTest < Minitest::Test
       screen.key(:esc)
       screen.wait_gone("characters in every prompt")
       ask(screen, "/copy")
-      screen.wait_for("No agent messages to copy yet.", "the name did not go back")
+      screen.wait_for("Nothing to copy yet.", "the name did not go back")
       assert_empty server.requests
       ask(screen, "/skills")
       screen.wait_for("Space: on, name-only")
@@ -553,7 +553,7 @@ class CommandNamesTest < Minitest::Test
     on_screen do |screen, server|
       screen.wait_for("/tlruby:copy")
       screen.type("\x18")
-      screen.wait_for("No agent messages to copy yet.", "Ctrl+X did not copy")
+      screen.wait_for("Nothing to copy yet.", "Ctrl+X did not copy")
 
       assert_empty server.requests
       quit(screen)
@@ -587,7 +587,7 @@ class CommandNamesTest < Minitest::Test
     on_screen(args: ["-np", "-ns"]) do |screen, server|
       ready(screen)
       ask(screen, "/copy")
-      screen.wait_for("No agent messages to copy yet.", "the built-in command did not run")
+      screen.wait_for("Nothing to copy yet.", "the built-in command did not run")
       ask(screen, "/usage")
       screen.wait_for("Usage of this session", "the built-in command did not run")
 

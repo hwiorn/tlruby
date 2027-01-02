@@ -351,7 +351,7 @@ class ConversationWiringTest < Minitest::Test
     screen.key("x", :ctrl)
 
     assert_empty screen.clipboard.texts
-    assert screen.shows?("No agent messages to copy yet.")
+    assert screen.shows?("Nothing to copy yet.")
   end
 
   def test_a_pasted_search_goes_into_the_search_box

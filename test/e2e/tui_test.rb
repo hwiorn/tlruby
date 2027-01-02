@@ -905,7 +905,7 @@ class TUIEndToEndTest < Minitest::Test
       screen.type("/statu")
       screen.wait_for("built-in · /status")
 
-      assert_equal 1, screen.text.scan("Show version, model, session and context files").size, screen.text
+      assert_equal 1, screen.text.scan("View session and runtime status").size, screen.text
       screen.type("\x15")
       quit(screen)
     end
