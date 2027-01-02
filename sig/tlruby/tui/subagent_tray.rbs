@@ -46,6 +46,7 @@ module TLRuby
       def focused?: () -> bool
       def viewing?: () -> bool
       def clear: () -> void
+      def restyle: () -> void
       def record_start: (String id, untyped arguments, ?at: Float?) -> void
       def record_partial: (String id, untyped result, ?at: Float?) -> void
       def record_end: (String id, untyped result, bool failed, ?at: Float?) -> void

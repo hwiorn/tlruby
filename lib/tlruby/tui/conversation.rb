@@ -71,6 +71,9 @@ module TLRuby
         @last_rows = nil #: Array[Array[Cells::run]]?
       end
 
+      # Forgets the rows made in the colours of another theme.
+      def restyle = @cache_epoch += 1
+
       # The rows of its place, +width+ by +height+, as they look at +at+
       # seconds, or as they stand when +at+ is nil.
       def rows(width, height, at: nil, cacheable: false)

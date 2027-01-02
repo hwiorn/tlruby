@@ -287,7 +287,7 @@ module TLRuby
           merged = styles.merge(marks(styles), shell, toned, surfaces)
           merged = merged.merge(body_defaults(merged)) if @ground && @depth != :basic
           merged = merged.merge(palette_overrides) if @palette && PALETTES.key?(@palette)
-          @roles = merged.freeze
+          @roles = merged.merge(bullets(merged)).freeze
           @ramps = {} #: Hash[Symbol, Ratatui::Style]
         end
 
@@ -444,6 +444,19 @@ module TLRuby
           { mark_running: running, mark_done: finished(SUCCESS, :done), mark_failed: finished(WARNING, :failed),
             word_running: running_pill, word_done: done_pill,
             word_failed: pill_word(WARNING, :yellow) }
+        end
+
+        # The stones of calls that ended, each on the ground of the word beside it.
+        def bullets(styles)
+          done = styles.fetch(:word_done)
+          done = done.fg(rgb(@ground == :light ? [0xFF, 0xD8, 0xE4] : [0xCC, 0x4A, 0x60])) if @depth == :truecolor
+          { bullet_done: done, bullet_edited: on_pill(styles.fetch(:ruby_strong), styles.fetch(:word_running)),
+            bullet_failed: on_pill(styles.fetch(:mark_failed), styles.fetch(:word_failed)) }
+        end
+
+        def on_pill(mark, pill)
+          ground = pill.bg
+          ground ? mark.bg(ground) : mark
         end
 
         def pill_word(colours, fallback_bg)

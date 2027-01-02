@@ -1267,7 +1267,7 @@ module TLRuby
           theme = Theme.current
           # A mark of the theme is kept by its role, to change with it; a
           # plugin's own colour is kept as it is.
-          roles = { theme.fetch(:"word_#{@state}") => :"word_#{@state}",
+          roles = { theme.fetch(:bullet_done) => :bullet_done, theme.fetch(:"word_#{@state}") => :"word_#{@state}",
                     theme.fetch(:"mark_#{@state}") => :"mark_#{@state}" }
           marker = @effects.marker(@state, at: at, began: @began, ended: @ended, tool: shown_to_plugins).map do |span|
             style = span.style || STYLES.fetch(:text)
@@ -1283,16 +1283,10 @@ module TLRuby
                          end
             chevron = collapsed? ? "▸ " : (@override == true ? "▾ " : "")
             badge_role = @state == :failed ? :word_failed : :word_running
-            badge_bg = Cells.style(badge_role).bg
             badge_runs = if @state == :running
                            marker
-                         elsif @state == :failed
-                           bullet = Cells.style(:mark_failed)
-                           bullet = bullet.bg(badge_bg) if badge_bg
-                           [["◆", bullet], [" ", badge_role], [display_name, badge_role]] #: Array[Cells::run]
                          else
-                           bullet = Cells.style(:ruby_strong)
-                           bullet = bullet.bg(badge_bg) if badge_bg
+                           bullet = @state == :failed ? :bullet_failed : :bullet_edited
                            [["◆", bullet], [" ", badge_role], [display_name, badge_role]] #: Array[Cells::run]
                          end
             label = "#{chevron}#{label_text}"

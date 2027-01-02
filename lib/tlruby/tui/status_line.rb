@@ -101,6 +101,11 @@ module TLRuby
       end
 
       # Another conversation: nothing is used of it yet.
+      # Forgets the rows made in the colours of another theme.
+      def restyle
+        @last_line_key = @last_parts = nil
+      end
+
       def reset
         @tokens = Usage::Tally.new
         @response_model = nil

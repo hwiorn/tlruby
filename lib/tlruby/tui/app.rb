@@ -234,6 +234,7 @@ module TLRuby
         @drawn = @yielded = @shown = @cost = @flashed = 0.0
         @row_rects_width = -1 #: Integer
         @row_rects = [] #: Array[Ratatui::Rect?]
+        @drawn_theme = nil #: Theme::Set?
         @dim_rule_width = -1 #: Integer
         @dim_rule_line = nil #: Ratatui::Line?
         @last_said_ref = nil #: Object?
@@ -2074,6 +2075,7 @@ module TLRuby
           frame.render_widget(Ratatui::Widgets::Block.new.style(ground), area) if ground&.bg
         end
 
+        follow_theme
         view = session_view
         return full_view(frame, view) if view
 
@@ -2194,6 +2196,17 @@ module TLRuby
           @row_rects = []
         end
         @row_rects[y] ||= Ratatui::Rect.new(0, y, width, 1)
+      end
+
+      # Rows kept from the last frame have the colours of the theme they were
+      # made in.
+      def follow_theme
+        theme = Theme.current
+        return if theme.equal?(@drawn_theme)
+
+        @drawn_theme = theme
+        @dim_rule_line = @last_said_ref = @last_shown_lines = @last_paragraph_lines = @last_paragraph = nil
+        [@status, @conversation, @subagents].each(&:restyle)
       end
 
       def dim_rule(width)

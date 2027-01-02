@@ -37,6 +37,7 @@ module TLRuby
 
       def initialize: (Effects effects, ?mouse: bool, ?whole: bool, ?keys: Keybindings?, ?auto_fold_tools: bool) -> void
       def clear: () -> void
+      def restyle: () -> void
       def rows: (Integer width, Integer height, ?at: Float?, ?cacheable: bool) -> Array[Array[Cells::run]]
       def key: (Array[String] actions, String? typed) -> Request?
       def given: (Integer width, Integer height, ?at: Float?) -> { width: Integer, height: Integer, entries: Array[Transcript::entry], rows: Array[Array[Cells::run]], top_line: Integer, unseen: bool }

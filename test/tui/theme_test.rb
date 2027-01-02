@@ -426,9 +426,9 @@ class ThemeAppTest < Minitest::Test
     mark = ->(effects) { effects.marker(:done, at: nil, began: nil, ended: nil).first.style.fg.to_s.downcase }
 
     assert_equal "#010203", mark.(own)
-    assert_equal "#006e4b", mark.(default)
+    assert_equal "#ffd8e4", mark.(default)
     motion.background = :dark
-    assert_equal ["#010203", "#129866"], [mark.(own), mark.(default)]
+    assert_equal ["#010203", "#cc4a60"], [mark.(own), mark.(default)]
   end
 
   # The status area, a plugin, is coloured by the roles it names: it changes

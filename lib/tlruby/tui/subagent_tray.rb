@@ -43,6 +43,11 @@ module TLRuby
 
       def viewing? = !@viewing_id.nil?
 
+      # Forgets the rows made in the colours of another theme.
+      def restyle
+        @last_rows_key = nil
+      end
+
       def clear
         @rows_epoch += 1
         @last_rows_key = nil

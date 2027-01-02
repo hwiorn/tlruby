@@ -141,13 +141,9 @@ module TLRuby
                    sparkle = stone.style ? stone.style.bg(pill_bg) : word_style
                    Ratatui::Span.styled(stone.content, sparkle)
                  elsif pill_bg && state == :done
-                   still_wine = if @motion.truecolor?
-                                  fg = @motion.background == :light ? Ratatui::Color.rgb(0xFF, 0xD8, 0xE4) : Ratatui::Color.rgb(0xCC, 0x4A, 0x60)
-                                  Ratatui::Style.new.fg(fg).bg(pill_bg).add_modifier(:bold)
-                                else
-                                  word_style
-                                end
-                   Ratatui::Span.styled(stone.content, still_wine)
+                   # A stone of another make keeps its own colour.
+                   own = stone.style unless @given_stone.equal?(GemIcon::SMALL)
+                   Ratatui::Span.styled(stone.content, own ? own.bg(pill_bg) : @theme.fetch(:bullet_done))
                  elsif pill_bg
                    Ratatui::Span.styled(stone.content, word_style)
                  else
