@@ -152,6 +152,7 @@ module TLRuby
       attr_reader budget: Budget
       def journal_entries: (String ticket_id) -> Array[Session::record]
       attr_reader root_dir: String
+      attr_accessor default_model: String
 
       def initialize: (budget: Budget, root_dir: String, ?allowed_models: Array[String]?,
                        ?default_model: String, ?max_result_bytes: Integer) -> void

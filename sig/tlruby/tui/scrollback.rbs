@@ -125,6 +125,7 @@ module TLRuby
       KEPT_LINES: Integer
 
       attr_reader revision: Integer
+      attr_reader width: Integer
       @width: Integer
       @height: Integer
 

@@ -140,6 +140,7 @@ module TLRuby
       attr_reader list: List
       # Counts the changes of the items, so that a change can be noticed.
       attr_reader revision: Integer
+      attr_reader stale_prompts: Integer
 
       def initialize: () -> void
       def stale?: () -> bool

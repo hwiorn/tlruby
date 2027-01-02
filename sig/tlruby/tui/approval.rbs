@@ -38,6 +38,9 @@ module TLRuby
 
         private
 
+        private
+
+        def lay: (Integer width, Integer height) -> [Integer, Integer, Integer, Integer, Array[Array[Cells::run]]]
         def docked_rule: (Integer width, ?String title, ?String? mark, ?role: Symbol) -> Array[Cells::run]
         def pad_row: (Array[Cells::run] runs, Integer inner, ?border_right: Cells::run?) -> Array[Cells::run]
         def hints: () -> Array[String]

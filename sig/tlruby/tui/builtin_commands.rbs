@@ -40,6 +40,7 @@ module TLRuby
       # Whether a reply of +usage+ by this model truly cost nothing.
       def free_reply?: (String provider, String id, LLM::Usage usage) -> boolish
       def send_prompt: (String text) -> void
+      def running?: () -> bool
       def quit: () -> void
     end
 

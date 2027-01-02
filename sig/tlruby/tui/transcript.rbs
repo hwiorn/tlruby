@@ -84,6 +84,8 @@ module TLRuby
         @processing: bool
         @began: Float?
         @ended: Float?
+        attr_reader began: Float?
+        attr_reader ended: Float?
         @override: bool?
         @markdown: Markdown
         @table_expanded: bool
@@ -170,6 +172,8 @@ module TLRuby
         @effects: Effects
         @began: Float?
         @ended: Float?
+        attr_reader began: Float?
+        attr_reader ended: Float?
         @state: Symbol
         @result: Tools::Result?
         @counts: [Integer, Integer]?
