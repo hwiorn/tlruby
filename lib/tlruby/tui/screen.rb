@@ -29,6 +29,10 @@ module TLRuby
       # Mode 2031: whether the terminal says when it turns dark or light. Pi
       # sets it too (packages/tui/src/tui.ts, MIT, see NOTICE).
       REPORTS_ON = "\e[?2031h"
+      GROUND_QUESTION = "\e]11;?\a"
+      GROUND_ANSWER = /\e\]11;[^\a\e]*(?:\a|\e\\)/n
+      # How long after the question the end waits for its answer.
+      GROUND_SECONDS = 0.3
       REPORTS_OFF = "\e[?2031l"
       # Enable basic (X10/VT200 ?1000 + button-event drag ?1002 + any-event
       # hover ?1003) and extended (URXVT ?1015 + SGR ?1006) mouse reporting.
@@ -50,6 +54,8 @@ module TLRuby
         @typed = ""
         @returns = 0
         @close_deadline = nil #: Float?
+        # When the colour of the background was asked for, until it is told.
+        @ground_asked = nil #: Float?
         @remote = @query = false
         @decoder = nil #: KeyDecoder?
         @framer = nil #: TerminalReports?
@@ -175,6 +181,7 @@ module TLRuby
           ensure
             begin
               stop_input if @remote
+              take_ground
             ensure
               inline.close
             end
@@ -194,6 +201,7 @@ module TLRuby
           else
             Ratatui::Events.read while @mouse && !@lost && Ratatui::Events.poll(0)
           end
+          take_ground
         ensure
           terminal.close
         end
@@ -214,6 +222,16 @@ module TLRuby
       rescue Inline::Failure
         # Best-effort controls: a stalled queue must not prevent cleanup.
         @log&.note("screen", "could not write terminal control") unless @close_deadline
+      end
+
+      # Asks for the colour of the background; the answer comes as an event.
+      def ask_ground
+        @ground_asked = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+        write(GROUND_QUESTION)
+      end
+
+      def ground_told
+        @ground_asked = nil
       end
 
       # Forces a full terminal repaint on the next frame to eliminate any stale
@@ -297,6 +315,27 @@ module TLRuby
         false
       rescue SystemCallError, IOError
         true
+      end
+
+      # Reads the answer that is still to come off the terminal, or the shell
+      # would be given it as typed.
+      def take_ground
+        asked = @ground_asked or return
+        @ground_asked = nil
+        return if @lost
+
+        tty = IO.console or return
+        heard = +"".b
+        Fiber.blocking do
+          while (left = asked + GROUND_SECONDS - Process.clock_gettime(Process::CLOCK_MONOTONIC)).positive?
+            break if heard.match?(GROUND_ANSWER)
+            break unless tty.wait_readable(left)
+
+            heard << tty.read_nonblock(512, exception: false).to_s
+          end
+        end
+      rescue IOError, SystemCallError
+        # A terminal that is gone has no answer either.
       end
 
       # The gem says on stderr what it could not restore, and ends the process

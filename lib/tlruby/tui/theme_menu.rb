@@ -96,8 +96,9 @@ module TLRuby
         end
       end
 
-      # The late answer to what was asked at the start.
+      # The answer to what was asked at the start, or after a report.
       def answered(ground)
+        @screen&.ground_told
         background(ground) if ground
         true
       end
@@ -110,11 +111,12 @@ module TLRuby
         @replaying = false
       end
 
-      # The terminal says it turned dark or light. When the actual OSC 11
-      # background colour was already asked, never flip to the reported scheme
-      # blindly (focus-loss reports can lie about a dark terminal turning light).
+      # The terminal says it turned dark or light. One that told its background
+      # colour is asked for it again and that is believed: a report can lie, as
+      # when a dark terminal that loses the focus says it turned light.
       def scheme_told(scheme)
-        return if @appearance.how == :asked
+        screen = @screen
+        return screen.ask_ground if screen && @appearance.how == :asked
 
         background(scheme, :reported)
       end

@@ -812,16 +812,24 @@ class ThemeTerminalTest < Minitest::Test
       themed_as(screen, :light)
       screen.wait_until("changes were not asked for") { screen.output.include?(REPORTS_ON) }
       screen.type("draft ")
-      # The report alone says it: the colour the terminal answers stays light.
-      screen.type("#{DARK_REPORT}kept")
+      # Some terminals report a change when they only lose the focus: the colour
+      # they answer with is believed, not the report.
+      screen.type(DARK_REPORT)
+      screen.wait_until("the colour was not asked for") { questions(screen) == 2 }
+      screen.type("st")
+      input_shows(screen, "draft st")
+      assert_equal RULES[:light], rule_of(screen), "a report was believed against the colour"
 
+      answers["11?"] = DARK
+      screen.type("#{DARK_REPORT}ill kept")
       themed_as(screen, :dark)
-      input_shows(screen, "draft kept")
-      assert_equal ["draft kept"], screen.input_lines.map(&:strip)
+      input_shows(screen, "draft still kept")
+      assert_equal ["draft still kept"], screen.input_lines.map(&:strip)
 
+      answers["11?"] = LIGHT
       screen.type(LIGHT_REPORT)
       themed_as(screen, :light)
-      assert_equal 1, questions(screen), "the terminal was asked instead of being believed"
+      assert_equal 4, questions(screen)
       screen.key(:ctrl_c)
       quit(screen)
     end
@@ -829,9 +837,11 @@ class ThemeTerminalTest < Minitest::Test
 
   # ledger: REQ-THEME-1 "답변이 나오는 동안 바뀜"
   def test_the_terminal_changes_while_an_answer_streams
-    on(terminal(DARK, report: DARK_REPORT), replies: [long_answer(60, pause: 0.05)]) do |screen, _|
+    answers = terminal(DARK, report: DARK_REPORT)
+    on(answers, replies: [long_answer(60, pause: 0.05)]) do |screen, _|
       ask(screen, "go")
       screen.wait_for("word10")
+      answers["11?"] = LIGHT
       screen.type(LIGHT_REPORT)
 
       themed_as(screen, :light)
@@ -846,26 +856,26 @@ class ThemeTerminalTest < Minitest::Test
       themed_as(screen, :light)
       screen.wait_until("changes were not asked for") { screen.output.include?(REPORTS_ON) }
       ask(screen, "/theme")
-      screen.wait_for("For a light background", "the list of themes never opened")
+      screen.wait_for("one-light", "the list of themes never opened")
       # Down and Enter, in the same read as the report.
       screen.type("#{DARK_REPORT}\e[B\r")
 
       screen.wait_for("Theme: light")
-      assert_equal({ "theme" => "light" }, JSON.parse(File.read(file)))
+      refute_path_exists file, "a theme for this session was saved"
       quit(screen)
     end
   end
 
-  def test_choosing_a_theme_and_quitting_at_once_loses_no_key_and_asks_nothing
+  def test_quitting_right_after_a_report_loses_no_key_and_leaves_no_answer_behind
     on(terminal(LIGHT, report: LIGHT_REPORT)) do |screen, file|
       themed_as(screen, :light)
       screen.wait_until("changes were not asked for") { screen.output.include?(REPORTS_ON) }
       # The first Enter takes the suggested name; Ctrl+D quits.
-      screen.type("#{DARK_REPORT}/theme dark\r\r\x04")
+      screen.type("#{DARK_REPORT}/theme global dark\r\r\x04")
 
       assert_equal 0, left(screen)
       assert_equal({ "theme" => "dark" }, JSON.parse(File.read(file)))
-      assert_equal 1, questions(screen), "a question was left open at the end"
+      refute_match(/11;rgb|rgb:/, screen.text, "the answer reached the shell")
     end
   end
 
@@ -894,10 +904,11 @@ class ThemeTerminalTest < Minitest::Test
       screen.wait_until("changes were not asked for again") do
         screen.output.rindex(REPORTS_ON) > screen.output.rindex(REPORTS_OFF)
       end
+      answers["11?"] = DARK
       screen.type("#{DARK_REPORT}kept")
       themed_as(screen, :dark)
       input_shows(screen, "kept")
-      assert_equal 2, questions(screen)
+      assert_equal 3, questions(screen)
       screen.key(:ctrl_c)
       screen.key(:ctrl_d)
       screen.wait_for("DONE")
@@ -909,7 +920,8 @@ class ThemeTerminalTest < Minitest::Test
       editor = File.join(dir, "editor")
       File.write(editor, "#!/bin/sh\nprintf EDITOR-RAN\n")
       File.chmod(0o755, editor)
-      on(terminal(DARK, report: DARK_REPORT), env: { "VISUAL" => editor }) do |screen, _|
+      answers = terminal(DARK, report: DARK_REPORT)
+      on(answers, env: { "VISUAL" => editor }) do |screen, _|
         screen.wait_until("changes were not asked for") { screen.output.include?(REPORTS_ON) }
         screen.key(:ctrl_g)
         screen.wait_until("changes were not asked for again") do
@@ -918,6 +930,7 @@ class ThemeTerminalTest < Minitest::Test
         before = screen.output[0...screen.output.index("EDITOR-RAN")]
 
         assert_operator before.rindex(REPORTS_OFF).to_i, :>, before.rindex(REPORTS_ON)
+        answers["11?"] = LIGHT
         screen.type("#{LIGHT_REPORT}kept")
         themed_as(screen, :light)
         input_shows(screen, "kept")
@@ -933,7 +946,7 @@ class ThemeTerminalTest < Minitest::Test
       screen.wait_for("answered")
       # The list of themes draws no cursor, so it is hidden when the end comes.
       ask(screen, "/theme")
-      screen.wait_for("For a light background", "the list of themes never opened")
+      screen.wait_for("one-light", "the list of themes never opened")
       screen.wait_until("the cursor stayed shown under the list") { !screen.cursor_visible? }
       Process.kill(:TERM, screen.command_pid)
       assert_equal 143, left(screen)
@@ -963,9 +976,11 @@ class ThemeTerminalTest < Minitest::Test
 
   # ledger: REQ-THEME-1 "light로 정한 채 시스템이 어두워짐"
   def test_a_chosen_light_theme_stays_when_the_system_turns_dark
-    on(terminal(LIGHT, report: LIGHT_REPORT), settings: { "theme" => "light" }) do |screen, _|
+    answers = terminal(LIGHT, report: LIGHT_REPORT)
+    on(answers, settings: { "theme" => "light" }) do |screen, _|
       themed_as(screen, :light)
       screen.wait_until("changes were not asked for") { screen.output.include?(REPORTS_ON) }
+      answers["11?"] = DARK
       screen.type("#{DARK_REPORT}typed")
       input_shows(screen, "typed")
 

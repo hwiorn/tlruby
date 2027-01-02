@@ -27,8 +27,9 @@ A value of the form `light-name/dark-name` counts as `system`.
 
 tlruby asks the terminal for its background colour when it starts, and again
 after a suspend or the external editor. A terminal that knows mode 2031 also
-reports a change between light and dark, and tlruby follows the report at once,
-while it runs. With another terminal the theme stays until tlruby asks again.
+reports a change between light and dark. tlruby then asks for the colour again
+and follows the answer at once, while it runs, so a report that is wrong changes
+nothing. With another terminal the theme stays until tlruby asks again.
 Where the background cannot be learnt, it uses colours that can be read on black
 and on white.
 

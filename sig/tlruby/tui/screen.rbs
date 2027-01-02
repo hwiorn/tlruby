@@ -8,6 +8,9 @@ module TLRuby
       SIGNALS: Array[String]
       SHOW_CURSOR: String
       REPORTS_ON: String
+      GROUND_QUESTION: String
+      GROUND_ANSWER: Regexp
+      GROUND_SECONDS: Float
       REPORTS_OFF: String
       MOUSE_ON: String
       MOUSE_OFF: String
@@ -29,6 +32,7 @@ module TLRuby
       @typed: String
       @returns: Integer
       @close_deadline: Float?
+      @ground_asked: Float?
       @farewell: ^() -> String
 
       attr_reader graphics: Graphics
@@ -53,6 +57,8 @@ module TLRuby
       def open: () -> void
       def close: () -> void
       def write: (String sequence) -> void
+      def ask_ground: () -> void
+      def ground_told: () -> void
       def draw: (?synchronized: bool) { (Ratatui::Frame frame) -> void } -> void
       def reopen: () -> void
       def suspend: () -> void
@@ -62,6 +68,7 @@ module TLRuby
 
       def gone?: () -> bool
       def discard_output: () -> void
+      def take_ground: () -> void
       def outside: () { () -> void } -> void
       def forget_answer: () -> void
       def ask_keyboard: (Ratatui::Terminal terminal, untyped cooked) -> bool # untyped: the console mode of io-console
