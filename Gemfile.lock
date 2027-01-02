@@ -7,7 +7,7 @@ PATH
       ratatui-interact (>= 0.1.1, < 0.2)
       ratatui-rb (>= 0.6.4, < 0.7)
       ratatui-spinner (>= 0.1.0, < 0.2)
-      ratatui-tachyonfx (>= 0.1.2, < 0.2)
+      ratatui-tachyonfx (>= 0.1.3, < 0.2)
       ratatui-textarea (>= 0.1.2, < 0.2)
       ratatui-tui-widgets (>= 0.1.2, < 0.2)
 
@@ -71,22 +71,22 @@ GEM
     racc (1.8.1)
     rainbow (3.1.1)
     rake-compiler-dock (1.12.0)
-    ratatui-image (0.1.2)
+    ratatui-image (0.1.3)
       ratatui-rb (~> 0.6, >= 0.6.4)
       rb_sys (~> 0.9.128)
-    ratatui-image (0.1.2-aarch64-linux-gnu)
+    ratatui-image (0.1.3-aarch64-linux-gnu)
       ratatui-rb (~> 0.6, >= 0.6.4)
-    ratatui-image (0.1.2-aarch64-linux-musl)
+    ratatui-image (0.1.3-aarch64-linux-musl)
       ratatui-rb (~> 0.6, >= 0.6.4)
-    ratatui-image (0.1.2-arm-linux-gnueabihf)
+    ratatui-image (0.1.3-arm-linux-gnueabihf)
       ratatui-rb (~> 0.6, >= 0.6.4)
-    ratatui-image (0.1.2-arm64-darwin)
+    ratatui-image (0.1.3-arm64-darwin)
       ratatui-rb (~> 0.6, >= 0.6.4)
-    ratatui-image (0.1.2-x86_64-darwin)
+    ratatui-image (0.1.3-x86_64-darwin)
       ratatui-rb (~> 0.6, >= 0.6.4)
-    ratatui-image (0.1.2-x86_64-linux-gnu)
+    ratatui-image (0.1.3-x86_64-linux-gnu)
       ratatui-rb (~> 0.6, >= 0.6.4)
-    ratatui-image (0.1.2-x86_64-linux-musl)
+    ratatui-image (0.1.3-x86_64-linux-musl)
       ratatui-rb (~> 0.6, >= 0.6.4)
     ratatui-interact (0.1.1)
       ratatui-rb (~> 0.3)
@@ -101,22 +101,22 @@ GEM
     ratatui-rb (0.6.4-x86_64-linux-musl)
     ratatui-spinner (0.1.0)
       ratatui-rb (~> 0.6, >= 0.6.0)
-    ratatui-tachyonfx (0.1.2)
+    ratatui-tachyonfx (0.1.3)
       ratatui-rb (~> 0.6, >= 0.6.4)
       rb_sys (~> 0.9.128)
-    ratatui-tachyonfx (0.1.2-aarch64-linux-gnu)
+    ratatui-tachyonfx (0.1.3-aarch64-linux-gnu)
       ratatui-rb (~> 0.6, >= 0.6.4)
-    ratatui-tachyonfx (0.1.2-aarch64-linux-musl)
+    ratatui-tachyonfx (0.1.3-aarch64-linux-musl)
       ratatui-rb (~> 0.6, >= 0.6.4)
-    ratatui-tachyonfx (0.1.2-arm-linux-gnueabihf)
+    ratatui-tachyonfx (0.1.3-arm-linux-gnueabihf)
       ratatui-rb (~> 0.6, >= 0.6.4)
-    ratatui-tachyonfx (0.1.2-arm64-darwin)
+    ratatui-tachyonfx (0.1.3-arm64-darwin)
       ratatui-rb (~> 0.6, >= 0.6.4)
-    ratatui-tachyonfx (0.1.2-x86_64-darwin)
+    ratatui-tachyonfx (0.1.3-x86_64-darwin)
       ratatui-rb (~> 0.6, >= 0.6.4)
-    ratatui-tachyonfx (0.1.2-x86_64-linux-gnu)
+    ratatui-tachyonfx (0.1.3-x86_64-linux-gnu)
       ratatui-rb (~> 0.6, >= 0.6.4)
-    ratatui-tachyonfx (0.1.2-x86_64-linux-musl)
+    ratatui-tachyonfx (0.1.3-x86_64-linux-musl)
       ratatui-rb (~> 0.6, >= 0.6.4)
     ratatui-textarea (0.1.2)
       ratatui-rb (~> 0.6, >= 0.6.0)
@@ -227,14 +227,14 @@ CHECKSUMS
   racc (1.8.1) sha256=4a7f6929691dbec8b5209a0b373bc2614882b55fc5d2e447a21aaa691303d62f
   rainbow (3.1.1) sha256=039491aa3a89f42efa1d6dec2fc4e62ede96eb6acd95e52f1ad581182b79bc6a
   rake-compiler-dock (1.12.0) sha256=f13205c2738f3d2053afcd03491a9e4541b22a59a0bfc53fc8bc883bd8188023
-  ratatui-image (0.1.2) sha256=edd7a4ed670da0899aea1978b22b7c69d7ebf1b3cfa782173e3fef5811ad5411
-  ratatui-image (0.1.2-aarch64-linux-gnu) sha256=989c385bd91467e8ffd36b2232b3bff077d425e6e49372686e065bded787c8e6
-  ratatui-image (0.1.2-aarch64-linux-musl) sha256=b4c786281db4989b327f9c2af9cdee4df96eca0987359f205bff5d946b7443b0
-  ratatui-image (0.1.2-arm-linux-gnueabihf) sha256=34b63bd1f19b3f4f3543a08d0d7044a8a7e22248e87788f6a75bef1e43605dd0
-  ratatui-image (0.1.2-arm64-darwin) sha256=c93dad3be764017044f182f3ddd08bcf9bffa15aa401e9f436b27402743c6bb1
-  ratatui-image (0.1.2-x86_64-darwin) sha256=08d192167fe7eb634800b8871723b2c4d3df1305b8b26c990c91cc244a519f7f
-  ratatui-image (0.1.2-x86_64-linux-gnu) sha256=fd4ffab7f084e544ba683c342451f0bae747d647e4ddd1873178866a7024b433
-  ratatui-image (0.1.2-x86_64-linux-musl) sha256=b243e5acdfa3db3900e0ea2ac99a2bb9f825bd962242f10857ab8348b91e8d46
+  ratatui-image (0.1.3) sha256=397f37ab7efca69c9bf99ff00ab197a949e5eaffdbd523f49f6145f2e194ba8e
+  ratatui-image (0.1.3-aarch64-linux-gnu) sha256=2079f4f1ffba5cc824f13bb4524ff93cfa88c116b67ce6ee693c01100e73c5e9
+  ratatui-image (0.1.3-aarch64-linux-musl) sha256=d11e7cef9038fd6b798f1182e12ed7d090aa1f76f903ebfbb613348bca0058d6
+  ratatui-image (0.1.3-arm-linux-gnueabihf) sha256=fa1fbad42d6b4e36d1e72424b5718f23b75efacec2a07da56e4ae25425c5b68a
+  ratatui-image (0.1.3-arm64-darwin) sha256=e8e2938dc69c5d27859e7909d55112c3f2f2205fde8eb9b02672c4980027d7b0
+  ratatui-image (0.1.3-x86_64-darwin) sha256=b681bafe439800e7987ea66219982b01690c2f797d21cada1f222df4ec487895
+  ratatui-image (0.1.3-x86_64-linux-gnu) sha256=9e5bd7f53ec1ef58c46c7f09e868712a2293813f05d3d4f52d015d6c866070cb
+  ratatui-image (0.1.3-x86_64-linux-musl) sha256=5c9717a8b18be22bd034c02c298f813186b64319f66c41f6f6a5c83b0eee29d5
   ratatui-interact (0.1.1) sha256=e5d4ab27a995498782ca7c71a3ddf7c6970ae7fa3ae93c1cb25cf15fc9d507aa
   ratatui-rb (0.6.4) sha256=5eae725be4061dc5810a0600d4514bbca8ca83ca6725a07531bdf43a8277f087
   ratatui-rb (0.6.4-aarch64-linux-gnu) sha256=640ec869d5e4f7475b1f90097c4a9fa69d2827a8cd6fc72d8d13e7efb38e2861
@@ -245,14 +245,14 @@ CHECKSUMS
   ratatui-rb (0.6.4-x86_64-linux-gnu) sha256=efa9831153d3bbb9fb201d065447b6386e8f37d09c5bcda47ab9874e20557465
   ratatui-rb (0.6.4-x86_64-linux-musl) sha256=395e5b7499219e7f38ac7e0f696bd57d2a3536c7d1b26954974f94da683daa4e
   ratatui-spinner (0.1.0) sha256=05c65e901193ffb94ae204f171c243ce7ee09296eaa4fee4be4a485b667598d2
-  ratatui-tachyonfx (0.1.2) sha256=3756491df5d0a393b022e9c0e146976fe1245baf22ae6b23fe5dec4aad3719fa
-  ratatui-tachyonfx (0.1.2-aarch64-linux-gnu) sha256=c6906d77ac8061561122417cdfb9f5b54db63945365d98964c3ea8b33b9b0aa9
-  ratatui-tachyonfx (0.1.2-aarch64-linux-musl) sha256=87e7e0c0d16fce9f8cd065fcbc9de926e59b7a51b3830ac45b04836a9a919d43
-  ratatui-tachyonfx (0.1.2-arm-linux-gnueabihf) sha256=18731c56efe006c1641af20d4edc9727c20db43590377bc99297b057d7d4d3a4
-  ratatui-tachyonfx (0.1.2-arm64-darwin) sha256=fdccab95185616b46561c1978126c89d489fb419233d99987d3942c1a81640d2
-  ratatui-tachyonfx (0.1.2-x86_64-darwin) sha256=b2c83bf1b9cf3e3904a5d31f55ef5c9bff68d996cfd13117452abe54ab8a21fc
-  ratatui-tachyonfx (0.1.2-x86_64-linux-gnu) sha256=1009054309ba5f7f7bb775c81f22488df41498d3f33317cf377cf26c8eb6fc08
-  ratatui-tachyonfx (0.1.2-x86_64-linux-musl) sha256=aba71c6952cd59e4e4bce709f4d3128c742526b63a80d905f57fd209c77d8c9c
+  ratatui-tachyonfx (0.1.3) sha256=f965641903b3cccf16c0bd8ed7c46093d9f8ec91c5ccb29018cb8af2d1c9d863
+  ratatui-tachyonfx (0.1.3-aarch64-linux-gnu) sha256=1819cc6cb8688598d214dcb088bdeb3b74a00a7d1a352bbc12cc2fc2a81c0c2c
+  ratatui-tachyonfx (0.1.3-aarch64-linux-musl) sha256=de7db05ffc053774ef114ed91fe10c7b32068691888596cd0f1dc24c65477187
+  ratatui-tachyonfx (0.1.3-arm-linux-gnueabihf) sha256=7d8ab697beb4c928122af01520a3cdd8be18509e5583a5e99eb6a8e45dd73a64
+  ratatui-tachyonfx (0.1.3-arm64-darwin) sha256=9ff887d0127fb2e33afc361a2d15c908fc721a88e5f689ec26d3304cd3b89c1c
+  ratatui-tachyonfx (0.1.3-x86_64-darwin) sha256=841984dad7f3b29d83581bc7ab6c4a5d1f6d7da062fd4426bbaf67b3b9496f65
+  ratatui-tachyonfx (0.1.3-x86_64-linux-gnu) sha256=2c66125c550750682ff38b5bef4b7c0e37ccd33fcb4462751d08d52848e1bc30
+  ratatui-tachyonfx (0.1.3-x86_64-linux-musl) sha256=7977cc8fa9484c4f09dc64c154dd5408b0461f0176970e03ab420d94a2ffdbcf
   ratatui-textarea (0.1.2) sha256=8c2468178ca99a8324724f4d1ebd15515ad96e344bdc3bcd9e72660f258351b7
   ratatui-tui-widgets (0.1.2) sha256=7ae3cdb5096eca4da04cab567aee6e6d22c95b9bbde901e228ccf5492f386542
   rb-fsevent (0.11.2) sha256=43900b972e7301d6570f64b850a5aa67833ee7d87b458ee92805d56b7318aefe

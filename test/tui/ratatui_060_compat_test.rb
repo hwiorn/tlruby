@@ -12,10 +12,12 @@ class Ratatui060CompatTest < Minitest::Test
     refute dep.match?("ratatui-rb", "0.6.1")
     assert dep.match?("ratatui-rb", "0.6.4")
     refute dep.match?("ratatui-rb", "0.7.0")
-    %w[ratatui-spinner ratatui-textarea ratatui-tui-widgets ratatui-interact ratatui-tachyonfx ratatui-image].each do |ext|
+    # The first version of each that has what is used here.
+    { "ratatui-spinner" => "0.1.0", "ratatui-textarea" => "0.1.2", "ratatui-tui-widgets" => "0.1.2",
+      "ratatui-interact" => "0.1.1", "ratatui-tachyonfx" => "0.1.3", "ratatui-image" => "0.1.2" }.each do |ext, first|
       ext_dep = spec.dependencies.find { |d| d.name == ext }
       refute_nil ext_dep, "expected dependency on #{ext}"
-      assert ext_dep.match?(ext, "0.1.0")
+      assert_equal Gem::Requirement.new(">= #{first}", "< 0.2"), ext_dep.requirement, ext
     end
   end
 
