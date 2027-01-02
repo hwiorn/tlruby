@@ -431,6 +431,19 @@ class EffectsPerfTest < Minitest::Test
                  TLRuby::TUI::Cells.wrap([["가", :text], ["나", :bold], [" 다", :text], ["라", :bold]], 7, indent: 2)
   end
 
+  # A line of several styles is wrapped by its codepoints when each stands alone,
+  # into the rows its grapheme clusters give.
+  def test_cells_wrap_of_several_styles_makes_no_string_for_each_character
+    require "tlruby/tui/transcript"
+    cells = TLRuby::TUI::Cells
+    runs = [["한글 — ", :text], ["굵은 \u{1F680} 글씨", :bold], [" 와 나머지 words " * 8, :text]]
+    before = GC.stat(:total_allocated_objects)
+    rows = cells.wrap(runs, 30, indent: 2)
+    assert_operator GC.stat(:total_allocated_objects) - before, :<, runs.sum { |text, _| text.length }
+    # The same with a cluster of two characters at the end goes the other way.
+    assert_equal rows[0...-1], cells.wrap([*runs, ["e\u0301", :text]], 30, indent: 2).first(rows.size - 1)
+  end
+
   def test_cells_codepoint_wrap_starts_no_row_with_spaces
     require "tlruby/tui/transcript"
     cells = TLRuby::TUI::Cells

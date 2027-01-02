@@ -15,7 +15,7 @@ module WrapSamples
   # the column.
   def self.screen(text, width)
     clusters = text.grapheme_clusters
-    Cells.rows(clusters, width).map { |range| clusters[range].join.strip }.reject(&:empty?)
+    Cells.rows(clusters, clusters.map { |cluster| Cells.width(cluster) }, width, " ").map { |range| clusters[range].join.strip }.reject(&:empty?)
   end
 
   # As a terminal cuts a long line, copied without the blank cells at the end.

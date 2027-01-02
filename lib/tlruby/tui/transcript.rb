@@ -171,19 +171,18 @@ module TLRuby
       # +value+, or +floor+ when it is less.
       def self.at_least(value, floor) = value < floor ? floor : value
 
-      # The ranges of +clusters+ that are the rows of a column +wide+ cells
-      # across, broken after a space where one is there.
-      def self.rows(clusters, wide)
+      # The ranges of +clusters+, which take +widths+, that are the rows of a
+      # column +wide+ cells across, broken after a +blank+ where one is there.
+      def self.rows(clusters, widths, wide, blank)
         rows = [] #: Array[Range[Integer]]
         start = used = index = 0
         space = nil #: Integer?
         used_at_space = 0
         size = clusters.size
         while index < size
-          cluster = clusters.fetch(index)
-          cells = width(cluster)
+          cells = widths.fetch(index)
           if used + cells > wide && index > start
-            if cluster == " " || !space
+            if clusters[index] == blank || !space
               rows << (start...index)
               start = index
               used = 0
@@ -197,7 +196,7 @@ module TLRuby
           end
           used += cells
           index += 1
-          if cluster == " "
+          if clusters[index - 1] == blank
             space = index
             used_at_space = used
           end
@@ -595,26 +594,52 @@ module TLRuby
         end
         return [runs] if !runs.empty? && runs.sum { |text, _| of(text) } <= wide
 
+        styles = [] #: Array[Scrollback::style]
+        widths = [] #: Array[Integer]
+        # A single run that gets here has a cluster of several characters.
+        if runs.size > 1 && (codes = simple_codes(runs, styles, widths))
+          return styled_rows(rows(codes, widths, wide - indent, 0x20), codes, styles, 0x20, indent) { |part| part.pack("U*") }
+        end
 
         clusters = [] #: Array[String]
-        styles = [] #: Array[Scrollback::style]
+        styles.clear
         runs.each do |text, style|
           text.each_grapheme_cluster do |cluster|
             clusters << cluster
             styles << style
           end
         end
-        ranges = rows(clusters, wide - indent)
+        widths = clusters.map { |cluster| width(cluster) }
+        styled_rows(rows(clusters, widths, wide - indent, " "), clusters, styles, " ", indent, &:join)
+      end
+
+      # The codepoints of +runs+, with the style and the cells of each put in
+      # +styles+ and +widths+; nil when one is not a grapheme cluster by itself.
+      def self.simple_codes(runs, styles, widths)
+        codes = [] #: Array[Integer]
+        runs.each do |text, style|
+          text.each_codepoint do |cp|
+            cells = simple_codepoint_width(cp) or return
+            codes << cp
+            styles << style
+            widths << cells
+          end
+        end
+        codes
+      end
+
+      # The runs of each of +ranges+ of +clusters+, whose text the block makes.
+      def self.styled_rows(ranges, clusters, styles, blank, indent)
         ranges.map.with_index do |range, row|
           first = range.begin
-          first += 1 while row.positive? && clusters[first] == " " && first < range.end
+          first += 1 while row.positive? && clusters[first] == blank && first < range.end
           made = [] #: Array[run]
           made << [" " * indent, :text] if row.positive? && indent.positive?
           while first < range.end
             style = styles.fetch(first)
             upto = first + 1
             upto += 1 while upto < range.end && styles[upto] == style
-            made << [clusters[first...upto].to_a.join, style]
+            made << [yield(clusters[first...upto].to_a), style]
             first = upto
           end
           made

@@ -34,7 +34,9 @@ module TLRuby
       def self.sum: (Array[String] clusters) -> Integer
       def self.of: (String text) -> Integer
       def self.at_least: (Integer value, Integer floor) -> Integer
-      def self.rows: (Array[String] clusters, Integer wide) -> Array[Range[Integer]]
+      def self.rows: [C < Object] (Array[C] clusters, Array[Integer] widths, Integer wide, C blank) -> Array[Range[Integer]]
+      def self.simple_codes: (Array[run] runs, Array[Scrollback::style] styles, Array[Integer] widths) -> Array[Integer]?
+      def self.styled_rows: [C < Object] (Array[Range[Integer]] ranges, Array[C] clusters, Array[Scrollback::style] styles, C blank, Integer indent) { (Array[C]) -> String } -> Array[Array[run]]
       def self.fit: (String text, Integer wide) -> String
       def self.simple_codepoint_width: (Integer cp) -> Integer?
 
