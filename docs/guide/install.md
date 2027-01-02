@@ -1,7 +1,8 @@
 # Install
 
-tlruby is installed from its releases on GitHub, or built from a checkout of the
-source. It is not on RubyGems.org or the npm registry. To run a checkout without
+tlruby is installed from RubyGems.org with `gem install -E tlruby`, from its
+releases on GitHub, or built from a checkout of the source. It is not on the npm
+registry. To run a checkout without
 installing it, see the [README](../../README.md#install-from-a-checkout).
 
 ## What you need

@@ -42,7 +42,8 @@ have no prebuilt package, building them needs Rust.
 ## Install a release
 
 Each release on the [releases page](https://github.com/hwiorn/tlruby/releases)
-holds a gem, an npm package and their hashes. tlruby is not on RubyGems.org or
+holds a gem, an npm package and their hashes. The gem is on
+RubyGems.org as well (`gem install -E tlruby`), the npm package is not on
 the npm registry. With Node 18 or newer and a version from that page:
 
 ```sh
