@@ -106,6 +106,12 @@ module TLRuby
       # Whether anything changed.
       def clear_hover = @buttons.clear_hover
 
+      # Plain text of the drawn screen row at +row+, or nil when out of bounds.
+      def row_text(row)
+        place = @rows[row]
+        place&.shown&.runs&.map(&:first)&.join
+      end
+
       # Does what has come due, before a frame: the wheel turns since the last
       # one as one move, a step of scrolling at an edge, a button's label going
       # back. Whether anything changed.

@@ -63,6 +63,7 @@ module TLRuby
       def indicate: (Integer row, Range[Integer] columns) -> void
       def handle: (event event, Float now) -> Result?
       def clear_hover: () -> bool
+      def row_text: (Integer row) -> String?
       def settle: (Float now) -> bool
       def due: () -> Float?
 

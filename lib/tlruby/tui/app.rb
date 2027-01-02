@@ -152,7 +152,7 @@ module TLRuby
         @effects = Effects.new(motion)
         # Whether the pointer is asked for, for the views of other sessions.
         @pointer = mouse
-        @conversation = Conversation.new(@effects, mouse: mouse, keys: keys, auto_fold_tools: auto_fold_tools)
+        @conversation = Conversation.new(@effects, mouse: mouse, keys: keys, auto_fold_tools: auto_fold_tools, cwd: cwd)
         @transcript = @conversation.transcript
         @transcript.expand_hint = keys.expand_hint
         # The block that appears at an even pace, and its pace.
@@ -1030,7 +1030,20 @@ module TLRuby
       end
 
       def take(request, said)
-        copy(request.value.to_s, request.press, said) if request.kind == :copy
+        case request.kind
+        when :copy then copy(request.value.to_s, request.press, said)
+        when :open_link then open_link(request.value.to_s)
+        end
+      end
+
+      def open_link(target)
+        return if target.empty?
+
+        if BugCommand.open_browser(target)
+          notice("Opened #{target}")
+        else
+          copy(target, nil, "Copied link: #{target}")
+        end
       end
 
       # How the copies that have ended went.

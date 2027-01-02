@@ -1,0 +1,26 @@
+module TLRuby
+  module TUI
+    # Recognizes clickable web URLs, file:// URLs, markdown links, absolute
+    # paths, and existing relative paths at a display column in a row.
+    module Links
+      MD_LINK: Regexp
+      WEB_URL: Regexp
+      FILE_URL: Regexp
+      PATH_TOKEN: Regexp
+      TRAILING_PUNCT: Regexp
+      ALLOWED_SCHEME: Regexp
+      LINE_SUFFIX: Regexp
+
+      def self.at: (String line, Integer column, ?cwd: String?) -> String?
+
+      private
+
+      def self.find_pattern: (String line, Integer column, Regexp regex, ?group: Integer) { (String) -> String? } -> String?
+      def self.normalize: (String raw, ?cwd: String?) -> String?
+      def self.clean_url: (String raw) -> String?
+      def self.normalize_file_url: (String raw) -> String?
+      def self.normalize_path: (String raw, ?cwd: String?) -> String?
+      def self.display_width: (String text) -> Integer
+    end
+  end
+end

@@ -5,6 +5,7 @@
 # packages/coding-agent/src/modes/interactive/tui-renderer.ts at 9d2e941), MIT
 # License, Copyright (c) 2026 Earendil Inc. See NOTICE.
 
+require_relative "links"
 require_relative "mouse"
 require_relative "search"
 require_relative "transcript"
@@ -53,8 +54,9 @@ module TLRuby
       attr_reader :transcript
 
       # With +keys+, a view that is not at the newest line marks the way back.
-      def initialize(effects, mouse: true, whole: false, keys: nil, auto_fold_tools: true)
+      def initialize(effects, mouse: true, whole: false, keys: nil, auto_fold_tools: true, cwd: nil)
         @keys = keys
+        @cwd = cwd
         @transcript = Transcript.new(effects, whole: whole, auto_fold_tools: auto_fold_tools)
         @view = @transcript.view
         @mouse = Mouse.new(@view, width: ->(cluster) { Cells.width(cluster) }, enabled: mouse)
@@ -174,7 +176,15 @@ module TLRuby
                     else
                       false
                     end
-          return toggled ? REDRAW : nil
+          return REDRAW if toggled
+
+          row = event[:row]
+          col = event[:column]
+          if row.is_a?(Integer) && col.is_a?(Integer) && (text = @mouse.row_text(row))
+            target = Links.at(text, col, cwd: @cwd)
+            return Request.new(kind: :open_link, value: target) if target
+          end
+          return nil
         end
 
         value = result.value
