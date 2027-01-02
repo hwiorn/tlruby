@@ -270,8 +270,8 @@ module TLRuby
                                         key: nil)
         spans = engine(motion, look).frame(working, at: scene.at || 0.0, icon: false)
         # The time the work has taken is not an effect's to draw.
-        spans.pop if motion.moves?
-        spans
+        # The frame is kept for the next time it is asked for.
+        motion.moves? ? spans[0...-1].to_a : spans
       end
 
       def icon(scene, look)
