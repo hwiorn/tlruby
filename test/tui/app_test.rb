@@ -445,7 +445,7 @@ class AppTest < Minitest::Test
 
       assert_equal 2, server.requests.size
       assert_includes JSON.generate(server.requests.last.spoken["messages"]), "more please"
-      assert_equal [""], screen.input_lines.map(&:strip)
+      screen.wait_until("the message came back as well") { screen.input_lines.map(&:strip) == [""] }
     end
   end
 

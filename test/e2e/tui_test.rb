@@ -3179,22 +3179,25 @@ class TUIEndToEndTest < Minitest::Test
   end
 
   # ledger: REQ-THEME-2 (reach)
-  def test_slash_theme_previews_saves_and_the_next_run_keeps_it
+  def test_slash_theme_previews_and_the_next_run_keeps_the_global_one
     ScreenFolder.make do |home|
       file = File.join(home, ".tlruby", "agent", "settings.json")
       with_screen(home: home) do |screen, server|
         ready(screen)
         ask(screen, "/theme")
-        screen.wait_for("For a light background", "the list of themes never opened")
+        screen.wait_for("one-light", "the list of themes never opened")
         screen.type("\e[B")
         screen.wait_until("moving showed nothing") { rule_colour(screen) == 241 }
         screen.key(:esc)
         screen.wait_until("Esc did not bring the theme back") { rule_colour(screen) == 8 }
         ask(screen, "/theme")
-        screen.wait_for("For a light background")
+        screen.wait_for("one-light")
         screen.type("\e[B")
         screen.key(:enter)
         screen.wait_for("Theme: light")
+        refute_path_exists file, "a theme for this session was saved"
+        ask(screen, "/theme global light")
+        screen.wait_until("the theme was not saved") { File.exist?(file) }
 
         assert_empty server.requests, "/theme was sent to the model"
         refute_includes screen.output, "warning:", "saving the theme warned on the screen"
