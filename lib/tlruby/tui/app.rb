@@ -1481,7 +1481,11 @@ module TLRuby
       def record_shell(execution)
         unless execution.excluded
           @pending_shell.add(execution)
-          return (flush_shell unless @running)
+          return if @running
+
+          flush_shell
+          start([[]]) if !execution.cancelled && @agent && sendable?
+          return
         end
 
         # One that cannot be written is held by the session.
