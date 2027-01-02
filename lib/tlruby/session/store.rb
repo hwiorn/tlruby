@@ -423,8 +423,8 @@ module TLRuby
       # them: they are part of the conversation and are written before anything
       # else, so that no record is lost or written twice. With +keep+ false
       # they are forgotten, as records of what then does not happen.
-      def append(*fields, keep: true)
-        @mutex.synchronize do
+      def append(*fields, keep: true, sync: false)
+        result = @mutex.synchronize do
           parent = leaf_id
           leaf = @leaf_id
           before = @entries.size
@@ -447,13 +447,15 @@ module TLRuby
           @leaf_id = added.last&.fetch("id")
           follow(before, leaf, added)
           begin
-            persist(lines.join)
+            persist(lines.join, force: sync)
           rescue Error
             forget(before, leaf, lines.sum(&:bytesize)) unless keep
             raise
           end
           added
         end
+        wait_for_sync if sync
+        result
       end
 
       # Writes what could not be written before, or raises.
@@ -688,14 +690,14 @@ module TLRuby
 
       # Nothing is written before something is said, so that a run that says
       # nothing leaves no file. +lines+ are those of the last entries.
-      def persist(lines)
+      def persist(lines, force: false)
         path = @path
         return unless path
 
         if @written
           @owed << lines.b
           add(path)
-        elsif @entries.any? { |entry| %w[user assistant].include?(entry.dig("message", "role")) }
+        elsif force || @entries.any? { |entry| %w[user assistant].include?(entry.dig("message", "role")) }
           body = @entries.map.with_index { |entry, i| Entry.line(@journal.pack(entry, i)) }
           publish(path, [Entry.line(@header), *body].join)
           @written = true

@@ -1572,7 +1572,13 @@ module TLRuby
             message = hooked_content(content, nil)
             if message
               @human_prompts[message.object_id] = "typed"
-              record_queue_op("enqueue", message, origin: { "kind" => "human" })
+              begin
+                record_queue_op("enqueue", message, origin: { "kind" => "human" })
+              rescue Session::Error
+                @human_prompts.delete(message.object_id)
+                @echoed_user = nil
+                raise
+              end
               start([message])
             else
               @echoed_user = nil
@@ -1581,7 +1587,12 @@ module TLRuby
         end
         content = hooked_content(content, "steer") or return
         @human_prompts[content.object_id] = "queued"
-        record_queue_op("enqueue", content, origin: { "kind" => "human" })
+        begin
+          record_queue_op("enqueue", content, origin: { "kind" => "human" })
+        rescue Session::Error
+          @human_prompts.delete(content.object_id)
+          raise
+        end
         # The run may seem to go on with the loop past it, as in a hook of the
         # run's end, or have passed it while a hook had the message.
         return @waiting.follow(content) unless @taking
@@ -1624,8 +1635,14 @@ module TLRuby
         taken = @waiting.take_queued(@agent)
         return notice("No queued messages to restore") if taken.empty?
 
-        taken.each { |item| record_queue_op("dequeue", item) }
+        first_error = nil #: Session::Error?
+        taken.each do |item|
+          record_queue_op("dequeue", item)
+        rescue Session::Error => error
+          first_error ||= error
+        end
         give_back(taken)
+        raise first_error if first_error
       end
 
       def record_queue_op(operation, content, origin: nil)
@@ -1635,7 +1652,7 @@ module TLRuby
         # untyped: the JSON record a session appends.
         entry = { "type" => "queue-operation", "operation" => operation, "content" => text } #: Hash[String, untyped]
         entry["origin"] = origin if origin
-        attempt(passing: Session::Error) { @session&.append(entry, keep: false) }
+        attempt(passing: Session::Error) { @session&.append(entry, keep: false, sync: true) }
       end
 
       def start(contents, not_before: nil)

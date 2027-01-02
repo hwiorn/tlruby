@@ -121,4 +121,130 @@ class HumanProvenanceTest < Minitest::Test
       assert_nil edit["replacement"]
     end
   end
+
+  def test_append_sync_persists_queue_operation_before_first_message
+    Dir.mktmpdir("tlruby-provenance") do |dir|
+      store = TLRuby::Session::Store.create(dir, cwd: dir, warnings: [])
+      refute_nil store.path
+      refute File.exist?(store.path)
+
+      store.append({ "type" => "queue-operation", "operation" => "enqueue", "content" => "cancel", "origin" => { "kind" => "human" } },
+                   keep: false, sync: true)
+
+      assert File.exist?(store.path), "sync queue-operation must create session file even before first message"
+      lines = File.readlines(store.path, chomp: true).map { |line| JSON.parse(line) }
+      assert_equal "session", lines.first["type"]
+      assert_equal "queue-operation", lines.last["type"]
+      assert_equal "enqueue", lines.last["operation"]
+      assert_equal "cancel", lines.last["content"]
+      assert_equal({ "kind" => "human" }, lines.last["origin"])
+    end
+  end
+
+  def test_record_queue_op_uses_keep_false_and_sync_true
+    calls = []
+    fake_session = Object.new
+    fake_session.define_singleton_method(:append) do |entry, keep:, sync:|
+      calls << { entry: entry, keep: keep, sync: sync }
+    end
+
+    app = TLRuby::TUI::App.allocate
+    app.instance_variable_set(:@session, fake_session)
+    app.send(:record_queue_op, "enqueue", "cancel", origin: { "kind" => "human" })
+
+    assert_equal 1, calls.size
+    assert_equal false, calls[0][:keep]
+    assert_equal true, calls[0][:sync]
+    assert_equal "enqueue", calls[0][:entry]["operation"]
+    assert_equal({ "kind" => "human" }, calls[0][:entry]["origin"])
+  end
+
+  def test_send_off_fails_closed_and_rolls_back_on_session_error
+    failing_session = Object.new
+    failing_session.define_singleton_method(:append) { |*_args, **_kwargs| raise TLRuby::Session::Error, "disk full" }
+
+    # Idle path: must not call start, must clear @human_prompts and @echoed_user
+    idle_started = false
+    fake_history = Object.new.tap { |h| h.define_singleton_method(:add) { |_t| } }
+    fake_view = Object.new.tap { |v| v.define_singleton_method(:bottom) {} }
+    fake_transcript = Object.new.tap do |t|
+      t.define_singleton_method(:view) { fake_view }
+      t.define_singleton_method(:said) { |*_args, **_kwargs| }
+    end
+
+    idle_app = TLRuby::TUI::App.allocate
+    idle_app.instance_variable_set(:@session, failing_session)
+    idle_app.instance_variable_set(:@agent, Object.new)
+    idle_app.instance_variable_set(:@history, fake_history)
+    idle_app.instance_variable_set(:@running, false)
+    idle_app.instance_variable_set(:@human_prompts, {})
+    idle_app.instance_variable_set(:@echoed_user, "cancel")
+    idle_app.instance_variable_set(:@transcript, fake_transcript)
+    idle_app.define_singleton_method(:sendable?) { |**_kwargs| true }
+    idle_app.define_singleton_method(:changed) { |**_kwargs| }
+    idle_app.define_singleton_method(:content_of) { |text| [TLRuby::LLM::Text.new(text)] }
+    idle_app.define_singleton_method(:words) { |parts| parts.map(&:text).join }
+    idle_app.define_singleton_method(:ask_executables) { |&block| block.call }
+    idle_app.define_singleton_method(:hooked_content) { |content, _kind| content }
+    idle_app.define_singleton_method(:start) { |_msgs| idle_started = true }
+
+    assert_raises(TLRuby::Session::Error) { idle_app.send(:send_off, "cancel") }
+    refute idle_started, "idle send_off must not start run when queue-operation append fails"
+    assert_empty idle_app.instance_variable_get(:@human_prompts)
+    assert_nil idle_app.instance_variable_get(:@echoed_user)
+
+    # Running path: must not follow/steer, must clear @human_prompts
+    followed = false
+    steered = false
+    fake_waiting = Object.new
+    fake_waiting.define_singleton_method(:follow) { |_c| followed = true }
+    fake_waiting.define_singleton_method(:steer) { |*_args, **_kwargs| steered = true }
+
+    running_app = TLRuby::TUI::App.allocate
+    running_app.instance_variable_set(:@session, failing_session)
+    running_app.instance_variable_set(:@history, fake_history)
+    running_app.instance_variable_set(:@running, true)
+    running_app.instance_variable_set(:@taking, true)
+    running_app.instance_variable_set(:@agent, Object.new.tap { |a| a.define_singleton_method(:idle_wait?) { false } })
+    running_app.instance_variable_set(:@waiting, fake_waiting)
+    running_app.instance_variable_set(:@human_prompts, {})
+    running_app.instance_variable_set(:@transcript, fake_transcript)
+    running_app.define_singleton_method(:sendable?) { |**_kwargs| true }
+    running_app.define_singleton_method(:changed) { |**_kwargs| }
+    running_app.define_singleton_method(:content_of) { |text| [TLRuby::LLM::Text.new(text)] }
+    running_app.define_singleton_method(:words) { |parts| parts.map(&:text).join }
+    running_app.define_singleton_method(:hooked_content) { |content, _kind| content }
+
+    assert_raises(TLRuby::Session::Error) { running_app.send(:send_off, "cancel") }
+    refute followed, "running send_off must not follow when queue-operation append fails"
+    refute steered, "running send_off must not steer when queue-operation append fails"
+    assert_empty running_app.instance_variable_get(:@human_prompts)
+  end
+
+  def test_dequeue_restores_items_to_editor_and_surfaces_session_error
+    attempts = 0
+    failing_session = Object.new
+    failing_session.define_singleton_method(:append) do |entry, **_kwargs|
+      attempts += 1
+      raise TLRuby::Session::Error, "disk full" if entry["content"] == "first"
+    end
+
+    item1 = [TLRuby::LLM::Text.new("first")]
+    item2 = [TLRuby::LLM::Text.new("second")]
+    fake_waiting = Object.new
+    fake_waiting.define_singleton_method(:take_queued) { |_agent| [item1, item2] }
+
+    restored = nil
+    app = TLRuby::TUI::App.allocate
+    app.instance_variable_set(:@session, failing_session)
+    app.instance_variable_set(:@waiting, fake_waiting)
+    app.instance_variable_set(:@agent, Object.new)
+    app.define_singleton_method(:words) { |parts| parts.map(&:text).join }
+    app.define_singleton_method(:give_back) { |items| restored = items }
+
+    error = assert_raises(TLRuby::Session::Error) { app.send(:dequeue) }
+    assert_match(/disk full/, error.message)
+    assert_equal 2, attempts, "dequeue must attempt to record every dequeued item even if one fails"
+    assert_equal [item1, item2], restored, "dequeue must still restore items to the editor on Session::Error"
+  end
 end

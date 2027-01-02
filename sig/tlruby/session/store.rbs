@@ -80,7 +80,7 @@ module TLRuby
       def keep_result: (LLM::ToolResultMessage message) -> void
       def record_subagent: (action: String | Symbol, id: String, ?assignment: String?, ?state: (String | Symbol)?, ?model: String?, ?thinking: String?, ?text: String?, ?tokens: Integer?) -> nil
       def record_interrupted: (?reason: String) -> nil
-      def append: (*record entries, ?keep: bool) -> Array[record]
+      def append: (*record entries, ?keep: bool, ?sync: bool) -> Array[record]
       def flush: () -> void
       def check_writable: () -> void
       def close: () -> void
@@ -93,7 +93,7 @@ module TLRuby
       def adopt: (String path, Array[[String, record?]] lines) -> void
       def report: (String path, Array[Integer] unreadable) -> void
       def stamp: (record entry, String? parent) -> record
-      def persist: (String lines) -> void
+      def persist: (String lines, ?force: bool) -> void
       def last_try: () -> void
       def answer_unfinished: (Array[LLM::ToolCall] calls) -> void
       def follow: (Integer size, String? leaf, Array[record] added) -> void
