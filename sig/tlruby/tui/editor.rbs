@@ -45,6 +45,9 @@ module TLRuby
       @last_slice: Array[place]?
       @wrap_cache_width: Integer
       @wrap_cache: Hash[String, Array[Range[Integer]]]
+      @counted_lines: Array[String]
+      @counted_width: Integer
+      @row_counts: Array[Integer]
       @last_window_key: [String, Integer, Integer, Integer]?
       @last_window_value: [Array[String], place?]?
       @last_window_slice: Array[place]?
@@ -158,8 +161,10 @@ module TLRuby
       def wrap: (String text) -> Array[Range[Integer]]
       def row_of: (Array[Range[Integer]] rows, Integer col) -> Integer
       def visual: () -> place
-      def visual_rows: () -> Array[place]
-      def default_top: (Array[place] all, Integer most) -> Integer
+      def row_counts: () -> Array[Integer]
+      def total_rows: () -> Integer
+      def default_top: (Integer most) -> Integer
+      def places_from: (Integer top, Integer most) -> Array[place]
       def step: (place at, Integer direction) -> place?
       def move_rows: (Integer count) -> void
       def land: (place from, place to) -> void

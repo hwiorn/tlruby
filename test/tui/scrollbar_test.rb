@@ -35,6 +35,39 @@ class ScrollbarTest < Minitest::Test
     assert_equal 15, TLRuby::TUI::Scrollbar.offset_for_row(row: 4, total: 20, visible: 5)
   end
 
+  # The rows are counted again only for the lines that changed, and whatever
+  # was done to the text the count is that of an editor that never saw it.
+  def test_editor_scroll_metrics_follow_every_edit
+    random = Random.new(5)
+    editor = TLRuby::TUI::Editor.new
+    editor.resize(24)
+    edits = [-> { editor.insert_paste("한글 words that wrap over rows\nshort\n") }, -> { editor.insert_paste("x") },
+             -> { editor.perform("tui.editor.deleteCharBackward") }, -> { editor.perform("tui.editor.deleteToLineStart") },
+             -> { editor.perform("tui.editor.undo") }, -> { editor.perform("tui.editor.cursorUp") },
+             -> { editor.perform("tui.editor.deleteWordBackward") }, -> { editor.resize(random.rand(8..40)) }]
+    300.times do |number|
+      edits.sample(random: random).call
+      lines = editor.text.split("\n", -1)
+      total = lines.empty? ? 1 : lines.sum { |line| editor.send(:wrap, line).size }
+      assert_equal total, editor.send(:total_rows), "edit #{number}"
+      places = lines.each_with_index.flat_map { |line, row| editor.send(:wrap, line).each_index.map { |part| [row, part] } }
+      top = random.rand(0..total - 1)
+      assert_equal places[top, 4], editor.send(:places_from, top, 4), "edit #{number}" unless lines.empty?
+      assert_equal [places.index(editor.send(:visual)) - 3, 0].max, editor.send(:default_top, 4) unless lines.empty?
+    end
+  end
+
+  def test_editor_scroll_metrics_wrap_no_line_again_when_only_the_cursor_moves
+    editor = TLRuby::TUI::Editor.new
+    editor.resize(40)
+    editor.insert_paste(Array.new(500) { |number| "line #{number} 한글 내용 and some words that wrap" }.join("\n"))
+    editor.scroll_metrics(4)
+    editor.perform("tui.editor.cursorUp")
+    before = GC.stat(:total_allocated_objects)
+    editor.scroll_metrics(4)
+    assert_operator GC.stat(:total_allocated_objects) - before, :<, 300
+  end
+
   def test_editor_scroll_metrics_and_scroll_to
     editor = TLRuby::TUI::Editor.new((1..12).map { |i| "line #{i}" }.join("\n"))
     editor.resize(40, 4)

@@ -121,6 +121,9 @@ module TLRuby
         @dragging = false
         @wrap_cache_width = -1 #: Integer
         @wrap_cache = {} #: Hash[String, Array[Range[Integer]]]
+        @counted_lines = [] #: Array[String]
+        @counted_width = -1 #: Integer
+        @row_counts = [] #: Array[Integer]
         @last_window_key = nil #: [String, Integer, Integer, Integer]?
         @last_window_value = nil #: [Array[String], place?]?
         @last_window_slice = nil #: Array[place]?
@@ -403,11 +406,10 @@ module TLRuby
       # scrollback. Returns true when the visible range changed.
       def scroll_view(delta)
         most = @last_window
-        all = visual_rows
-        max_top = all.size - most
+        max_top = total_rows - most
         return false unless max_top.positive?
 
-        current = @scroll_top || default_top(all, most)
+        current = @scroll_top || default_top(most)
         next_top = (current + delta).clamp(0, max_top)
         return false if !@scroll_top.nil? && next_top == current
 
@@ -418,17 +420,16 @@ module TLRuby
       # Returns [total_rows, visible_rows, top_offset] when the prompt overflows
       # the input box, or nil when it fits.
       def scroll_metrics(most = @last_window)
-        all = visual_rows
-        return nil if most <= 0 || all.size <= most
+        total = total_rows
+        return nil if most <= 0 || total <= most
 
-        offset = (@scroll_top || default_top(all, most)).clamp(0, all.size - most)
-        [all.size, most, offset]
+        offset = (@scroll_top || default_top(most)).clamp(0, total - most)
+        [total, most, offset]
       end
 
       # Jumps the prompt viewport directly to +offset+ (used by scrollbar drag).
       def scroll_to(offset, most = @last_window)
-        all = visual_rows
-        max_top = all.size - most
+        max_top = total_rows - most
         return false unless max_top.positive?
 
         next_top = offset.clamp(0, max_top)
@@ -443,11 +444,11 @@ module TLRuby
       def scroll_indicator(most = @last_window)
         scroll_top = @scroll_top
         if scroll_top
-          all = visual_rows
-          return if all.size <= most
+          total = total_rows
+          return if total <= most
 
-          top = scroll_top.clamp(0, all.size - most)
-          return [top + 1, top + most, all.size]
+          top = scroll_top.clamp(0, total - most)
+          return [top + 1, top + most, total]
         end
 
         if @lines.size > most
@@ -456,11 +457,11 @@ module TLRuby
           return [first, last, @lines.size]
         end
 
-        all = visual_rows
-        return if all.size <= most
+        total = total_rows
+        return if total <= most
 
-        top = default_top(all, most).clamp(0, all.size - most)
-        [top + 1, top + most, all.size]
+        top = default_top(most).clamp(0, total - most)
+        [top + 1, top + most, total]
       end
 
       # At most +most+ rows that end at the cursor's, or start the text, and the
@@ -574,25 +575,59 @@ module TLRuby
         (a <=> b).to_i <= 0 ? [a, b] : [b, a]
       end
 
-      def visual_rows
-        rows = [] #: Array[place]
-        @lines.each_with_index do |row_text, row_idx|
-          wrap(row_text).each_index { |wrap_idx| rows << [row_idx, wrap_idx] }
-        end
-        rows
+      # How many rows each line takes. No line is ever changed in place, so the
+      # lines that are the same objects as at the last count keep their number;
+      # comparing them all costs next to nothing beside wrapping them.
+      def row_counts
+        return @row_counts if @counted_width == @width && @counted_lines == @lines
+
+        # The name of a mark, and so its width, depends on the marks before it.
+        fresh = @counted_width != @width || !@held.empty?
+        before = @counted_lines
+        shared = before.size < @lines.size ? before.size : @lines.size
+        shared = 0 if fresh
+        head = 0
+        head += 1 while head < shared && before[head].equal?(@lines[head])
+        tail = 0
+        tail += 1 while tail < shared - head && before[-1 - tail].equal?(@lines[-1 - tail])
+        changed = @lines[head, @lines.size - head - tail].to_a.map { |row_text| wrap(row_text).size }
+        @row_counts = @row_counts.first(head) + changed + @row_counts.last(tail)
+        @counted_lines = @lines.dup
+        @counted_width = @width
+        @row_counts
       end
 
-      def default_top(all, most)
-        cursor_idx = all.index(visual) || 0
-        Cells.at_least(cursor_idx - (most - 1), 0)
+      def total_rows = row_counts.sum
+
+      def default_top(most)
+        row, part = visual
+        Cells.at_least(row_counts.first(row).sum + part - (most - 1), 0)
+      end
+
+      # The places of at most +most+ rows from the row +top+ on.
+      def places_from(top, most)
+        row = 0
+        row_counts.each do |count|
+          break if top < count
+
+          top -= count
+          row += 1
+        end
+        return [] if row >= @lines.size || most <= 0
+
+        at = [row, top] #: place
+        places = [at]
+        while places.size < most && (following = step(at, 1))
+          places << (at = following)
+        end
+        places
       end
 
       def scrolled_window(most)
-        all = visual_rows
-        max_top = Cells.at_least(all.size - most, 0)
+        max_top = Cells.at_least(total_rows - most, 0)
         top = (@scroll_top || 0).clamp(0, max_top)
         @scroll_top = top
-        slice = all[top, most] || []
+        slice = places_from(top, most)
         @last_slice = slice
         rows = [] #: Array[String]
         @pictures.clear
