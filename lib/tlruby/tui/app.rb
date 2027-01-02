@@ -1579,6 +1579,8 @@ module TLRuby
         end
         content = hooked_content(content, "steer") or return
         @human_prompts[content.object_id] = "queued"
+        queued_text = words(content)
+        attempt(passing: Session::Error) { @session&.append({ "type" => "queue-operation", "operation" => "enqueue", "content" => queued_text }, keep: false) } unless queued_text.empty?
         # The run may seem to go on with the loop past it, as in a hook of the
         # run's end, or have passed it while a hook had the message.
         return @waiting.follow(content) unless @taking
@@ -1701,7 +1703,7 @@ module TLRuby
           Modes::Print.ask(agent, session, (content unless resumed),
                            signal: cancel,
                            not_before: (not_before if resumed),
-                           origin: (human_source ? { "kind" => "human" } : nil),
+                           origin: (human_source ? { "kind" => "human" } : { "kind" => "program" }),
                            prompt_source: human_source) do |event|
             receive(event)
             breathe

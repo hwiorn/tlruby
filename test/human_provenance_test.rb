@@ -22,10 +22,29 @@ class HumanProvenanceTest < Minitest::Test
 
     program = TLRuby::LLM::UserMessage.new(
       content: [TLRuby::LLM::Text.new("Continue goal")],
-      timestamp: 124
+      timestamp: 124,
+      origin: { "kind" => "program" }
     )
     program_entry = TLRuby::Session::Entry.message(program)
-    refute program_entry.key?("origin"), "non-human messages must not claim human origin"
+    assert_equal({ "kind" => "program" }, program_entry["origin"])
     refute program_entry.key?("promptSource")
+
+    unattributed = TLRuby::LLM::UserMessage.new(
+      content: [TLRuby::LLM::Text.new("Legacy or shell")],
+      timestamp: 125
+    )
+    unattributed_entry = TLRuby::Session::Entry.message(unattributed)
+    refute unattributed_entry.key?("origin"), "non-human messages must not claim human origin"
+    refute unattributed_entry.key?("promptSource")
+
+    queued = TLRuby::LLM::UserMessage.new(
+      content: [TLRuby::LLM::Text.new("1")],
+      timestamp: 126,
+      origin: { "kind" => "human" },
+      prompt_source: "queued"
+    )
+    queued_entry = TLRuby::Session::Entry.message(queued)
+    assert_equal({ "kind" => "human" }, queued_entry["origin"])
+    assert_equal "queued", queued_entry["promptSource"]
   end
 end
