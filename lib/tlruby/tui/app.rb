@@ -1245,7 +1245,7 @@ module TLRuby
         when "tui.editor.cursorUp"
           @editor.empty? && @waiting.queued? ? dequeue : @editor.perform(action)
         when "tui.editor.cursorDown"
-          @editor.at_bottom? && @subagents.any? ? @subagents.focus! : @editor.perform(action)
+          !@editor.browsing? && @editor.at_bottom? && @subagents.any? ? @subagents.focus! : @editor.perform(action)
         else @editor.perform(action) if Editor::ACTIONS.key?(action)
         end
       end
@@ -2349,11 +2349,13 @@ module TLRuby
                 end
         hist = @editor.history_position
         pos = @editor.scroll_indicator
-        tag = if hist
-                " #{hist[0]}/#{hist[1]} "
-              elsif pos
-                " ↑↓ #{pos[0]}–#{pos[1]}/#{pos[2]} "
-              end
+        tag, tag_role = if @subagents.focused?
+                          [" ◆ Subagents · esc back ", :ruby_strong]
+                        elsif hist
+                          [" history #{hist[0]}/#{hist[1]} · ↓/esc back ", :accent]
+                        elsif pos
+                          [" ↑↓ #{pos[0]}–#{pos[1]}/#{pos[2]} ", :muted]
+                        end
         return unless badge || tag
 
         badge_w = badge ? Cells.of(badge) : 0
@@ -2370,8 +2372,8 @@ module TLRuby
           fill = width - tag_w - 2
         end
         spans << Ratatui::Span.styled("─" * Cells.at_least(fill, 0), rule_style)
-        if tag
-          spans << Ratatui::Span.styled(tag, STYLES.fetch(:muted))
+        if tag && tag_role
+          spans << Ratatui::Span.styled(tag, STYLES.fetch(tag_role))
           spans << Ratatui::Span.styled("──", rule_style)
         end
         Ratatui::Line.new(spans)

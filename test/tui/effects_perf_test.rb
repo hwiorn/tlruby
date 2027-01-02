@@ -318,12 +318,43 @@ class EffectsPerfTest < Minitest::Test
 
     rule = app.send(:prompt_top_rule, 60, nil)
     assert rule
-    assert_includes rule.spans.map(&:content).join, "1/2"
+    text = rule.spans.map(&:content).join
+    assert_includes text, "history"
+    assert_includes text, "1/2"
 
     app.send(:interrupt)
     refute editor.browsing?
     assert_equal "draft", editor.text
     assert_nil app.send(:prompt_top_rule, 60, nil)
+  end
+
+  def test_down_arrow_returns_from_history_instead_of_focusing_subagents
+    require "tlruby"
+    require "tlruby/tui/app"
+    app = TLRuby::TUI::App.new(cwd: Dir.pwd, model: "test-model", thinking: "off", motion: @motion)
+    history = app.instance_variable_get(:@history)
+    history.add("previous prompt")
+    subagents = app.instance_variable_get(:@subagents)
+    subagents.record_start("t1", { "prompt" => "background job", "model" => "test-model" })
+    assert subagents.any?
+
+    editor = app.instance_variable_get(:@editor)
+    editor.replace("my draft")
+    editor.send(:move_to, 0, 0)
+    app.send(:perform, "tui.editor.cursorUp", :up, [])
+    assert editor.browsing?
+    refute subagents.focused?
+
+    app.send(:perform, "tui.editor.cursorDown", :down, [])
+    refute editor.browsing?
+    refute subagents.focused?, "down arrow in history mode must return to draft, not focus subagents"
+    assert_equal "my draft", editor.text
+
+    app.send(:perform, "tui.editor.cursorDown", :down, [])
+    assert subagents.focused?
+    rule = app.send(:prompt_top_rule, 60, nil)
+    assert rule
+    assert_includes rule.spans.map(&:content).join, "Subagents"
   end
 
   def test_markdown_align_code_blocks_caps_padding_for_very_long_lines
