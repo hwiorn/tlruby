@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 module TLRuby
-  VERSION = "0.4.3"
+  VERSION = "0.4.4"
 
   # Loaded on first use, so that --help and --version need neither.
   autoload :Config, "#{__dir__}/tlruby/config"
