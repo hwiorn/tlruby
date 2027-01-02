@@ -32,4 +32,16 @@ class CodeCopyButtonTest < Minitest::Test
     assert_equal columns - 4, copy_btn.column
     assert_equal "omnia herdr autopilot scope-grant 01a2c975 --run-id test", btns.snippet(copy_btn.press)
   end
+
+  def test_replayed_assistant_code_fence_gets_copy_button
+    require "tlruby/tui/effects"
+    require "tlruby/tui/motion"
+    conv = TLRuby::TUI::Conversation.new(TLRuby::TUI::Effects.new(TLRuby::TUI::Motion.new({})), mouse: true)
+    conv.transcript.add([[:assistant, "Here is a command:\n\n```bash\necho hello\n```\n"]])
+    rows = conv.rows(60, 20)
+    fence_row = rows.find { |r| r.map(&:first).join.include?("╭─") }
+    refute_nil fence_row
+    assert fence_row.any? { |text, role| role == :button && text == "copy" },
+           "replayed assistant fenced code block should render a copy button on its top border"
+  end
 end

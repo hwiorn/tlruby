@@ -2022,7 +2022,7 @@ module TLRuby
 
         entry.update(text)
         close(entry)
-        attach(entry.block, :user) { text.delete_suffix("\n") } if kind == :user
+        attach(entry.block, kind) { text.delete_suffix("\n") } if %i[user assistant].include?(kind)
         entry
       end
 
