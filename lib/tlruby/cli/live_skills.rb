@@ -41,6 +41,9 @@ module TLRuby
       # Reconnects may finish during a reply. Only an actual user message
       # publishes the new tools; continuing a paused reply keeps its catalog.
       def apply_prompt(user_message: true)
+        # A message that waited for a run to end was not asked about before it
+        # went out, so the plugins of the profile are looked at here as well.
+        refresh_executables if user_message && @choice.file_plugins&.refresh
         if user_message && @mcp&.apply_pending
           refresh_prompt
           @notice.call("MCP tools changed. This message refreshes the prompt cache.") if @mcp_requested
