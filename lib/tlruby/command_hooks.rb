@@ -166,7 +166,11 @@ module TLRuby
         unless output.strip.empty?
           begin
             parsed = JSON.parse(output, allow_duplicate_key: false)
-            return verdict(output) if parsed.is_a?(Hash)
+            if parsed.is_a?(Hash)
+              answer = verdict(output)
+              # A hook that failed can refuse or ask, but not allow.
+              return answer if answer || @event != "PreToolUse"
+            end
           rescue JSON::ParserError
             # Fall through to standard failure handling below.
           end
@@ -187,7 +191,11 @@ module TLRuby
     end
 
     def verdict(output)
-      return if output.strip.empty?
+      if output.strip.empty?
+        return unless @event == "PreToolUse"
+
+        raise Invalid, "hook gave no verdict"
+      end
 
       result = JSON.parse(output, allow_duplicate_key: false)
       raise Invalid, "invalid hook answer" unless result.is_a?(Hash)
@@ -199,8 +207,6 @@ module TLRuby
         raise Invalid, "invalid hook answer"
       end
 
-      return if result.empty?
-
       answer = result["hookSpecificOutput"]
       if answer
         unless answer.is_a?(Hash) &&
@@ -210,13 +216,10 @@ module TLRuby
         end
         decision = answer["permissionDecision"]
         raw_reason = answer["permissionDecisionReason"].to_s
-        return nil if decision.nil? && result["continue"] != false
       elsif result.key?("decision") || result.key?("permissionDecision")
         decision = (result["permissionDecision"] || result["decision"]).to_s
         raw_reason = (result["permissionDecisionReason"] || result["reason"]).to_s
       else
-        return nil if result["continue"] == true
-
         raise Invalid, "invalid hook verdict"
       end
 

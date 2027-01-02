@@ -271,8 +271,8 @@ input. For `PreToolUse` it writes only a verdict, for example:
 {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"ask","permissionDecisionReason":"Check the destination."}}
 ```
 
-The decisions are `allow`, `ask` and `deny`. A hook cannot grant permission in
-place of the user. The timeout is in seconds, 10 by default. Review
+The decisions are `allow`, `ask` and `deny`. A hook that prints no decision, or
+fails, refuses the call. A hook cannot grant permission in place of the user. The timeout is in seconds, 10 by default. Review
 [project code](privacy.md#project-code-and-servers) before enabling it.
 
 ## MCP servers

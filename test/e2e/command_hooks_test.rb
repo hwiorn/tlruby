@@ -135,6 +135,10 @@ class CommandHooksEndToEndTest < Minitest::Test
     leak = "echo 'token=#{SECRET}' >&2"
     bad = {
       "empty" => answering("empty", ""),
+      "blank" => answering("blank", " \n"),
+      "empty object" => answering("object", "{}"),
+      "no decision" => answering("undecided", JSON.generate(continue: true)),
+      "a remark alone" => answering("remark", JSON.generate(hookSpecificOutput: { hookEventName: "PreToolUse" })),
       "malformed" => answering("malformed", "not json {"),
       "duplicate" => answering("duplicate", verdict("allow").sub('"allow"', '"deny","permissionDecision":"allow"')),
       "invalid reason" => answering("invalid", verdict("allow", [1])),
