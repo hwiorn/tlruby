@@ -716,6 +716,9 @@ class SessionDetailsTest < Minitest::Test
     folder = @folder
     live = Object.new
     live.define_singleton_method(:todo_panel?) { false }
+    live.define_singleton_method(:policy) { nil }
+    live.define_singleton_method(:tasks) { nil }
+    live.define_singleton_method(:children) { nil }
     live.define_singleton_method(:saved) { |order:, everywhere:| TLRuby::Session::List.new(folder, order: order) }
     app.instance_variable_set(:@live, live)
     [true, false, false].each_with_index do |early, i|

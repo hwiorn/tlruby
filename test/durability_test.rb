@@ -203,7 +203,7 @@ class DurabilityTest < Minitest::Test
       out, err, = run_in_project(url, "-p", "three", "--session", path)
 
       assert_equal "ok\n", out
-      assert_match(/\Awarning: skipped 1 unreadable line in #{path} \(line \d+\)\n\z/, err)
+      assert_match(/\Awarning: skipped 1 unreadable line in #{File.realpath(path)} \(line \d+\)\n\z/, err)
       sent = server.requests.last.spoken["messages"]
       assert_equal %w[one ok two three], sent.map { |message| message.dig("content", 0, "text") }
       broken = File.readlines(path).grep_v(/\}\n\z/)
@@ -219,7 +219,7 @@ class DurabilityTest < Minitest::Test
       out, err, = run_in_project(url, "-p", "hi", "--session", path)
 
       assert_equal ["ok\n", ""], [out, err]
-      assert_equal %w[session model_change thinking_level_change custom_message message message custom],
+      assert_equal %w[session model_change thinking_level_change custom_message message session_info message custom],
                    records(path).map { |record| record["type"] }
     end
   end

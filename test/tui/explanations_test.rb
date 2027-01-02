@@ -24,6 +24,9 @@ module ExplanationScene
          "it runs a command that takes longer than a minute."
 
   Found = Struct.new(:templates, :skills) do
+    def policy = nil
+    def tasks = nil
+    def children = nil
     def todo_panel? = false
     def project?(_path) = false
   end
