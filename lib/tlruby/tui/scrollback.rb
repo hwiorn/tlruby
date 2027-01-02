@@ -236,7 +236,7 @@ module TLRuby
       private_constant :Anchor, :Block, :Segment, :NOT_BLANK
 
       # Grows with every change to the lines.
-      attr_reader :revision, :width
+      attr_reader :revision, :width, :anchor
 
       # With +look+, which tells by what it returns whether +layout+ would still
       # give a line the same rows, the rows of a line are kept by what it says.

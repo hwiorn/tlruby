@@ -126,6 +126,7 @@ module TLRuby
 
       attr_reader revision: Integer
       attr_reader width: Integer
+      attr_reader anchor: Anchor?
       @width: Integer
       @height: Integer
 
@@ -144,7 +145,6 @@ module TLRuby
       @firsts: Array[Integer]
       @sealed: Integer
       @pending: Array[Block]
-      @anchor: Anchor?
       @unseen: bool
       @unseen_blocks: Hash[Integer, bool]
 

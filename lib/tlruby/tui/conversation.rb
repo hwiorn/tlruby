@@ -69,7 +69,7 @@ module TLRuby
         @place = nil #: Scrollback::Place?
         @revealed = false
         @cache_epoch = 0 #: Integer
-        @last_rows_key = nil #: [Integer, Integer, Integer, Integer, bool, Integer, Integer]?
+        @last_rows_key = nil #: [Integer, Integer, Integer, Scrollback::Anchor?, bool, Integer, Integer]?
         @last_rows = nil #: Array[Array[Cells::run]]?
       end
 
@@ -79,10 +79,9 @@ module TLRuby
       # The rows of its place, +width+ by +height+, as they look at +at+
       # seconds, or as they stand when +at+ is nil.
       def rows(width, height, at: nil, cacheable: false)
-        if cacheable && @view.settled? && !@transcript.absorbing? && !@mouse.due
-          key = [width, height, @view.revision, @view.top_line, @view.unseen?, @view.size, @cache_epoch] #: [Integer, Integer, Integer, Integer, bool, Integer, Integer]
+        if cacheable && standing?
           cached = @last_rows
-          return cached if cached && @last_rows_key == key
+          return cached if cached && @last_rows_key == rows_key(width, height)
         end
         shown = @transcript.shown(width, height, at: at)
         frame = @mouse.draw(shown, Mouse::Areas.new(conversation: height, columns: width))
@@ -94,8 +93,8 @@ module TLRuby
         end
         mark_bottom(rows, width, frame.buttons)
         search_box(rows, width)
-        if cacheable && @view.settled? && !@transcript.absorbing? && !@mouse.due
-          @last_rows_key = [width, height, @view.revision, @view.top_line, @view.unseen?, @view.size, @cache_epoch]
+        if cacheable && standing?
+          @last_rows_key = rows_key(width, height)
           @last_rows = rows.freeze
         else
           @last_rows_key = nil
@@ -116,16 +115,10 @@ module TLRuby
       # A key, as the actions bound to it and the text it types. Returns nil
       # when the key is not for the conversation.
       def key(actions, typed)
-        @cache_epoch += 1
-        return find_key(actions, typed) if @query
-        return if typed
-
-        scrolled = scroll(actions)
-        return scrolled if scrolled
-        return open_search if actions.include?("tui.altScreen.search")
-        return toggle_tools if actions.include?("app.tools.expand")
-
-        copy_answer if actions.include?("app.message.copy")
+        taken = @query ? find_key(actions, typed) : (own_key(actions) unless typed)
+        # A key that is for the input box changes nothing here.
+        @cache_epoch += 1 if taken
+        taken
       end
 
       def searching? = !@query.nil?
@@ -243,6 +236,23 @@ module TLRuby
       end
 
       private
+
+      # Whether the rows look the same until something is done or said.
+      def standing? = @view.settled? && !@transcript.absorbing? && !@mouse.due
+
+      # What the rows are made of, told without laying out any of them.
+      def rows_key(width, height)
+        [width, height, @view.revision, @view.anchor, @view.unseen?, @view.size, @cache_epoch]
+      end
+
+      def own_key(actions)
+        scrolled = scroll(actions)
+        return scrolled if scrolled
+        return open_search if actions.include?("tui.altScreen.search")
+        return toggle_tools if actions.include?("app.tools.expand")
+
+        copy_answer if actions.include?("app.message.copy")
+      end
 
       # What is selected stands on rows that move.
       def toggle_tools

@@ -31,7 +31,7 @@ module TLRuby
       @place: Scrollback::Place?
       @revealed: bool
       @cache_epoch: Integer
-      @last_rows_key: [Integer, Integer, Integer, Integer, bool, Integer, Integer]?
+      @last_rows_key: [Integer, Integer, Integer, Scrollback::Anchor?, bool, Integer, Integer]?
       @last_rows: Array[Array[Cells::run]]?
 
       attr_reader transcript: Transcript
@@ -56,6 +56,9 @@ module TLRuby
       private
 
       def monotonic: () -> Float
+      def standing?: () -> bool
+      def rows_key: (Integer width, Integer height) -> [Integer, Integer, Integer, Scrollback::Anchor?, bool, Integer, Integer]
+      def own_key: (Array[String] actions) -> Request?
       def scroll: (Array[String] actions) -> Request?
       def copy_answer: () -> Request
 
