@@ -371,8 +371,11 @@ class SlotsTest < Minitest::Test
       given = Parts::StatusGiven.new(width: width, height: 1, lead: runs, folder: "project",
                                      model: "claude-opus-5-5 · high", tokens: "↑1.2k ↓56")
 
-      assert_equal cells(committed.line(width, drawn)), cells(Runs.line(built_in.draw(given).rows.first)),
-                   "at #{width} cells with a lead of #{runs.size} runs"
+      # The colour of the letter of a blank is not seen.
+      one, two = [committed.line(width, drawn), Runs.line(built_in.draw(given).rows.first)].map do |line|
+        cells(line).map { |symbol, style| symbol == " " ? [symbol, style.bg&.to_s] : [symbol, style] }
+      end
+      assert_equal one, two, "at #{width} cells with a lead of #{runs.size} runs"
     end
   end
 
