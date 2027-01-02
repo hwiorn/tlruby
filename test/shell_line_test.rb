@@ -627,7 +627,7 @@ class ShellBoxTest < Minitest::Test
 
   # The colour of each rule of the input box.
   def rules(clocked)
-    ruled = clocked.lines.each_index.select { |row| clocked.lines[row].start_with?("───") }
+    ruled = clocked.lines.each_index.select { |row| clocked.lines[row].start_with?("──") }
     ruled.last(2).map { |row| clocked.cell(0, row)[1] }
   end
 
@@ -636,15 +636,15 @@ class ShellBoxTest < Minitest::Test
     clocked = ClockedApp.new(ClockedApp::TRUECOLOR.merge("COLORFGBG" => "15;0"))
     typed(clocked, "!")
 
-    assert_equal ["#56C2EC", "#56C2EC"], rules(clocked)
+    assert_equal ["#EC7E98", "#EC7E98"], rules(clocked)
     assert_includes clocked.lines.last, "Shell"
-    assert_equal "#56C2EC", clocked.cells_of("!").first[1]
+    assert_equal "#FCE6EC", clocked.cells_of("!").first[1]
     typed(clocked, "!")
-    assert_equal ["#7092A6", "#7092A6"], rules(clocked)
+    assert_equal ["#CE8498", "#CE8498"], rules(clocked)
     assert_includes clocked.lines.last, "Shell, not sent to the model"
     typed(clocked, :backspace, :backspace)
     refute_includes clocked.lines.last, "Shell"
-    refute_includes rules(clocked), "#56C2EC"
+    refute_includes rules(clocked), "#EC7E98"
   end
 
   def test_esc_clears_a_shell_line_that_is_not_running

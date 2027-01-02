@@ -61,6 +61,7 @@ class McpLiveTest < Minitest::Test
     notices = []
     changes = []
     live.instance_variable_set(:@mcp, manager)
+    live.instance_variable_set(:@choice, Struct.new(:file_plugins).new(nil))
     live.instance_variable_set(:@notice, ->(line) { notices << line })
     live.define_singleton_method(:refresh_prompt) { @stale = true }
     live.define_singleton_method(:change) { changes << true }

@@ -237,7 +237,7 @@ class SkillCallEndToEndTest < Minitest::Test
       screen.key(:ctrl_c)
       ask(screen, "/resume")
       screen.wait_for("Resume session")
-      screen.wait_for(typed, "the list did not show the typed line")
+      screen.wait_for("→ only the last commit", "the list did not name what was typed")
       refute_includes screen.text, "<skill"
       screen.key(:esc)
       screen.wait_gone("Resume session")

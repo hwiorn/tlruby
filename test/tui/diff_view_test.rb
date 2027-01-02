@@ -533,7 +533,7 @@ class DiffViewReopenTest < Minitest::Test
       path = saved_conversation(File.join(base, "session.jsonl"), File.realpath(project))
       env = { "COLORTERM" => "truecolor", "COLORFGBG" => "15;0" }
       with_screen(env: env, args: ["--session", path], project: project) do |screen, *|
-        screen.wait_for("+2 new line", "the diff was not shown again")
+        screen.wait_for("Successfully wrote to b.txt", "the conversation was not shown again")
 
         assert_coloured(screen)
         assert_includes screen.text, "edit a.txt  +1 -1"

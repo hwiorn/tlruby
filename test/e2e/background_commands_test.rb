@@ -75,7 +75,7 @@ class BackgroundCommandsTest < Minitest::Test
   # allium:single-owner-command-promotion
   def test_ctrl_b_keeps_its_editing_role_without_an_eligible_command
     background = calls(["job", "bash", { "command" => "echo $$ > job.pid; #{WAIT}", "background" => true }])
-    with_screen(background, says("started"), says("noted"), says("extra")) do |screen, server, project|
+    with_screen(says("looked"), background, says("started"), says("noted"), says("extra")) do |screen, server, project|
       ready(screen)
       edits(screen, "idle")
       ["! ", "!! "].each_with_index do |bang, index|
@@ -86,6 +86,8 @@ class BackgroundCommandsTest < Minitest::Test
         File.write(File.join(project, "go#{index}"), "")
         screen.wait_until("the manual command to end", within: patient(10)) { !alive?(started) }
         screen.wait_gone("Running your command", within: patient(10))
+        # The model is told of the first at once, and never of the second.
+        answered(screen, "looked")
       end
       ask(screen, "/model")
       screen.wait_for("claude-haiku", "the model list", within: patient(10))
@@ -95,14 +97,14 @@ class BackgroundCommandsTest < Minitest::Test
       assert_includes screen.text, "claude-haiku"
       screen.key(:esc)
       screen.wait_gone("claude-haiku-4-5", within: patient(10))
-      assert_empty server.requests
+      assert_equal 1, server.requests.size
 
       ask(screen, "start")
-      allow(screen) { server.requests.size >= 2 }
+      allow(screen) { server.requests.size >= 3 }
       assert_match(/Task #1\b/, result_text(server.requests, "job"))
       answered(screen, "started")
       edits(screen, "with a job in the background")
-      assert_equal 2, server.requests.size
+      assert_equal 3, server.requests.size
     ensure
       release(project)
     end

@@ -230,7 +230,7 @@ class TodoTest < Minitest::Test
 
     shown = rows(@board.list)
 
-    assert_equal "To-do  2 left · 1/3 done", shown[0]
+    assert_equal "◆ To-do  2 left · 1/3 gems", shown[0]
     assert_equal ["  ◆ read", "  ◈ write", "  ◇ test", "  ✕ drop"], shown.drop(1)
     assert_equal ["◆ To-do  2 left · 1/3 gems · ◈ write"], rows(@board.list, collapsed: true)
   end

@@ -298,7 +298,9 @@ class JobsTest < Minitest::Test
     return unless project
 
     Dir.glob(File.join(project, "*.pid")).each do |file|
-      Process.kill("KILL", Integer(File.read(file))) if File.size?(file)
+      # A shell may have been stopped before it wrote the number.
+      pid = File.read(file).to_i
+      Process.kill("KILL", pid) if pid.positive?
     rescue Errno::ESRCH
       next
     end

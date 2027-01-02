@@ -102,6 +102,8 @@ class SteeringEndToEndTest < Minitest::Test
     with_screen(says("unused")) do |screen, server, _|
       ready(screen)
       ask(screen, "/status")
+      screen.wait_for("Status ", "/status opened no window")
+      screen.type("\e[F")
       screen.wait_for(/System prompt: \d+ characters, 0 of them added by your files and skills/,
                       "/status does not say how long the prompt is")
 
@@ -126,8 +128,11 @@ class SteeringEndToEndTest < Minitest::Test
         said, note = heard(server.requests[2]).last(2)
         assert_equal "blue", said
         assert_includes note, "- #1 [in_progress] one"
-        assert_equal "yes, blue", heard(server.requests[3]).last, "an unchanged note was sent again"
-        assert_equal 1, heard(server.requests[3]).count { _1.start_with?(NOTE) }
+        # A list nobody touched for two prompts is told once more, as maybe stale.
+        said, note = heard(server.requests[3]).last(2)
+        assert_equal "yes, blue", said
+        assert_includes note, "has not been updated for 2 user prompts"
+        assert_equal 2, heard(server.requests[3]).count { _1.start_with?(NOTE) }
       end
     end
   end
@@ -438,20 +443,16 @@ class SteeringJudgeEndToEndTest < Minitest::Test
           screen.wait_until("the message was not taken back") { !screen.text.match?(/^ #{Regexp.escape(message)}(?: · esc to edit|\s*$)/) }
           screen.type(CTRL_C)
           release(project, "go-#{first}")
-        when "cancelled", "switched"
+        when "cancelled"
+          # Esc ends the run for the message, which goes out at once.
           screen.key(:esc)
           screen.wait_until("Esc did not stop the first command") { !alive?(first) }
-          # The run ends after its command: only then is the message back in
-          # the input box, where Ctrl+C can clear it.
-          screen.wait_until("the message did not return to the input") do
-            !screen.text.match?(/^ #{Regexp.escape(message)}(?: · esc to edit|\s*$)/) && screen.input_lines.join.include?(message)
-          end
+        when "switched"
+          ask(screen, "/new")
+          screen.wait_for("New session", "no new session began")
+          screen.wait_until("the message did not return to the input") { screen.input_lines.join.include?(message) }
           screen.type(CTRL_C)
           screen.wait_until("the input was not cleared") { !screen.input_lines.join.include?(message) }
-          if way == "switched"
-            ask(screen, "/new")
-            screen.wait_for("New session", "no new session began")
-          end
           ask(screen, "run the second check")
         end
         started(screen, project, second)
@@ -463,7 +464,7 @@ class SteeringJudgeEndToEndTest < Minitest::Test
         release(project, "go-#{second}")
         answered(screen, "done-#{way}")
         sent = heard(turns(server).last).count(message)
-        assert_equal way == "completed" ? 1 : 0, sent, "#{way}: the message was delivered #{sent} times"
+        assert_equal %w[completed cancelled].include?(way) ? 1 : 0, sent, "#{way}: the message was delivered #{sent} times"
         assert_equal 1, judgments(server, message).size
       end
     end

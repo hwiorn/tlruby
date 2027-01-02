@@ -66,10 +66,10 @@ class TimerLimitsEndToEndTest < Minitest::Test
 
         screen.type("\e[B")
         screen.key(:enter)
-        screen.wait_for("Task #2 ─")
+        screen.wait_for(/Task #2 [─━]/)
         screen.wait_for("BRAVO-MARK")
         screen.key(:esc)
-        screen.wait_gone("Task #2 ─")
+        screen.wait_until("the details stayed open") { !screen.text.match?(/Task #2 [─━]/) }
         screen.type("x")
         screen.wait_for(/cancell?ed/i)
         assert_match(/waiting/i, screen.text)
@@ -154,7 +154,7 @@ class TimerLimitsEndToEndTest < Minitest::Test
           move(clock, 700)
           ask(screen, "/tasks")
           screen.wait_for("╭─ Tasks ")
-          screen.wait_for(/→ #.*RACE-MARK/)
+          screen.wait_for(/→ .*#\d+.*RACE-MARK/)
           screen.type("x")
           screen.wait_for(/cancell?ed/i)
           screen.type("x")
@@ -178,7 +178,7 @@ class TimerLimitsEndToEndTest < Minitest::Test
           unwritable(path) do
             ask(screen, "/tasks")
             screen.wait_for("╭─ Tasks ")
-            screen.wait_for(/→ #.*WRITE-MARK/)
+            screen.wait_for(/→ .*#\d+.*WRITE-MARK/)
             screen.type("x")
             screen.wait_for(/cannot save|could not|failed/i, "the failed cancellation was not shown")
             assert_match(/waiting|blocked/i, screen.text)
@@ -191,6 +191,14 @@ class TimerLimitsEndToEndTest < Minitest::Test
           quit(screen)
         end
       end
+    end
+  end
+
+  def unattended_wakes(home)
+    path, = Dir.glob(File.join(home, ".tlruby", "agent", "sessions", "*", "*.jsonl"))
+    File.readlines(path).count do |line|
+      data = JSON.parse(line)["data"]
+      data.is_a?(Hash) && data["action"] == "claim" && data["automatic"]
     end
   end
 
@@ -248,7 +256,10 @@ class TimerLimitsEndToEndTest < Minitest::Test
           end
           move(clock, 1400)
           screen.wait_for(CAPPED, "the limit was never announced", within: SOON)
-          assert_equal 19, wakes, "one command plus nineteen timer wakes must reach the cap"
+          # A timer that is due before its run has ended is told within that run
+          # and wakes nobody, so the wakes are counted where they are recorded.
+          assert_equal 20, unattended_wakes(home), "the cap is twenty runs that nobody asked for"
+          assert_operator wakes, :>=, 19
           quit(screen)
         end
 

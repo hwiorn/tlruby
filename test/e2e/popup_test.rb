@@ -193,6 +193,8 @@ class PopupE2eTest < Minitest::Test
         choose_session(screen, "open one")
         screen.type(CTRL_R)
         opened(screen, "Rename session")
+        # The name it was given by itself stands there.
+        screen.type("\x15")
         screen.type("this talk")
         screen.key(:enter)
         screen.wait_for(/this talk .*\(current\)/)

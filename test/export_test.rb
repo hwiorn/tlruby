@@ -244,10 +244,12 @@ class ExportPageTest < Minitest::Test
     page = written("rich.html")
 
     assert_includes page, "<img src=\"data:image/png;base64,#{picture}\"", "the session was not exported in full"
-    ["$ ls -la", "total 7", "(exit 2)", "$ make all", "quiet thought", "Plan</span>", "x = 1",
+    ["$ ls -la", "total 7", "(exit 2)", "$ make all", "quiet thought", "Plan</span>",
      "Summarized the conversation here, about 1234 tokens before", "what came before", "what the other branch did",
      TLRuby::TUI::App::TOLD_OF_CHANGES, TLRuby::TUI::App::REMINDED, "Operation aborted",
      "kept after the summary", "first of all"].each { |shown| assert_includes page, shown }
+    # The code is coloured, so its parts stand in elements of their own.
+    assert_match(/x\s*=\s*1/, page.gsub(/<[^>]*>/, ""))
     assert_match(%r{<details><summary>30 lines</summary><pre>out-line-1\n.*out-line-30</pre></details>}m, page)
     assert_includes page, "class=\"inline\">make</span>"
     ["THE SYSTEM PROMPT", "a reply that failed", "<todo-list>"].each { |hidden| refute_includes page, hidden }

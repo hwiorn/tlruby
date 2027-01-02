@@ -293,7 +293,7 @@ class SessionDetailsTest < Minitest::Test
     assert_includes shown, "Messages: 3"
     transcript(list)
     seen = whole(list)
-    ["An old question", "An old answer.", "Summarized here", "They talked about sorting.", "Go on"].each do |wanted|
+    ["An old question", "An old answer.", "Context distilled", "They talked about sorting.", "Go on"].each do |wanted|
       assert_includes seen, wanted
     end
   end
@@ -680,7 +680,8 @@ class SessionDetailsTest < Minitest::Test
       assert_same pair, picker.instance_variable_get(:@matches).first
       assert_same items[2], picker.selected
     end
-    assert_operator column.call, :>, initial
+    # The column is that of the rows in sight, so a long name further down moves nothing.
+    assert_equal initial, column.call
     assert_equal items, picker.items
 
     picker.type("z")

@@ -366,13 +366,13 @@ class TimerRecoveryEndToEndTest < Minitest::Test
     screen.wait_for("╭─ Tasks ")
     screen.wait_for(/waiting/i)
     5.times do
-      before = screen.lines.find { |line| line.include?("→ #") }
+      before = screen.lines.find { |line| line.match?(/→ .*#\d/) }
       break if before&.include?(task)
 
       screen.type("\e[B")
       screen.wait_until("selection did not move") { !screen.lines.include?(before) }
     end
-    assert screen.lines.any? { |line| line.include?("→ #") && line.include?(task) }
+    assert screen.lines.any? { |line| line.match?(/→ .*#\d/) && line.include?(task) }
     screen.type("x")
     screen.wait_for(/cancell?ed/i)
     screen.key(:esc)

@@ -80,7 +80,7 @@ class PacedTest < Minitest::Test
     clocked.draw
 
     # A thought that ended is folded to one row.
-    assert(clocked.lines.any? { |line| line.include?("Thought") && line.include?("alpha bravo") }, clocked.lines.join("\n"))
+    assert(clocked.lines.any? { |line| line.match?(/(?:Thought|Thinking) .*alpha bravo/) }, clocked.lines.join("\n"))
   end
 
   def partial(clocked, *content)

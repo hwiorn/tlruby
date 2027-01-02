@@ -47,7 +47,7 @@ class DiffViewEndToEndTest < Minitest::Test
 
       assert_coloured(screen, "-2 alpha beta gamma" => REMOVED, "+2 alpha delta gamma" => ADDED,
                               "-from the model" => REMOVED, "+for the reader" => ADDED)
-      assert_includes screen.text, "edit notes.txt  +1 -1"
+      assert_match(/edit (?:[\d.]+m?s )?notes\.txt  \+1 -1/, screen.text)
       assert_includes screen.output, "38;2;#{ADDED.join(";")}"
       assert_includes screen.output, "38;2;#{REMOVED.join(";")}"
       sent = server.requests.last.json.fetch("messages").last.fetch("content").first.fetch("content")
@@ -62,8 +62,7 @@ class DiffViewEndToEndTest < Minitest::Test
     ask(screen, "!diff -u old.txt new.txt")
     screen.wait_for("+right side", "the output of the command never came")
     # The export holds what the command gave only once it has ended.
-    screen.wait_for(/diff -u old\.txt new\.txt.*♦/, "the command never ended")
-    screen.wait_gone("♦ running")
+    screen.wait_for(/(?:ran|err) .*diff -u old\.txt new\.txt/, "the command never ended")
     assert_coloured(screen, "-left side" => REMOVED, "+right side" => ADDED)
     screen.type(CTRL_O)
     screen.wait_for("--- old.txt", "Ctrl+O did not open the output")
@@ -92,7 +91,7 @@ class DiffViewEndToEndTest < Minitest::Test
 
       assert_coloured(screen, "-2 alpha beta gamma" => REMOVED, "+2 alpha delta gamma" => ADDED,
                               "-left side" => REMOVED, "+right side" => ADDED)
-      assert_includes screen.text, "edit notes.txt  +1 -1"
+      assert_match(/edit (?:[\d.]+m?s )?notes\.txt  \+1 -1/, screen.text)
       quit(screen)
     end
   end

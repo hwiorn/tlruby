@@ -418,7 +418,7 @@ class SteeringTest < Minitest::Test
     folded = TLRuby::TUI::TodoPanel.rows(board.list, width: 60, room: 8, collapsed: true)
                                   .map { |runs| runs.map(&:first).join }
 
-    assert_equal "To-do  2 left · 0/2 done · paused", open.first
+    assert_equal "◆ To-do  2 left · 0/2 gems · paused", open.first
     assert_includes folded.first, "· paused"
   end
 
