@@ -244,6 +244,23 @@ class ScrollbackRebuildTest < Minitest::Test
     assert_built(model, view)
   end
 
+  # As when a few blocks unfold while the rest of a conversation is opened.
+  def test_replacing_a_few_blocks_while_others_wait_loses_none_of_them
+    model, view = long_conversation(SEGMENT * 6)
+    toggle(model, view)
+    last = model.blocks.size - 1
+    3.times do |step|
+      view.shown
+      view.replace({ last => true }) { |_| ["step #{step}"] }
+      refute_predicate view, :settled?
+      view.catch_up(0.0)
+    end
+    view.replace({ last => true }) { |id| model.lines(id) }
+    view.catch_up
+
+    assert_built(model, view)
+  end
+
   def test_blocks_that_are_finished_while_others_wait_are_kept_as_they_came
     model, view = long_conversation(SEGMENT * 4 + 7)
     toggle(model, view)

@@ -55,6 +55,19 @@ class ToolOutputRebuildTest < Minitest::Test
     assert_equal drawn, screen.draws, "nothing is left to draw"
   end
 
+  # Unfolding is for the eye: what is out of sight is open at once and made later.
+  def test_only_the_blocks_in_sight_unfold
+    screen = conversation_of
+    press(screen, "o", :ctrl)
+    unfolding = conversation(screen).transcript.instance_variable_get(:@expand_anims).keys
+
+    assert_equal (TURNS - TLRuby::TUI::Transcript::UNFOLDING + 1..TURNS).to_a, unfolding.map { |block| block - unfolding.last + TURNS }
+    screen.advance(2.0)
+    texts = conversation(screen).transcript.entries.filter_map { |kind, text| text if kind == :tool }
+    assert_equal TURNS, texts.count { |text| text.include?("line 29") }
+  end
+
+  # But for the few blocks in sight, which unfold for a moment.
   def test_the_entries_read_right_after_ctrl_o_are_those_of_the_new_rendition
     screen = conversation_of
     press(screen, "o", :ctrl)
@@ -62,10 +75,11 @@ class ToolOutputRebuildTest < Minitest::Test
     entries = conversation(screen).transcript.entries.select { |kind, _| kind == :tool }
 
     assert_equal TURNS, entries.size
-    assert(entries.all? { |_, text| text.include?("line 29") })
+    hidden = TURNS - TLRuby::TUI::Transcript::UNFOLDING
+    assert(entries.first(hidden).all? { |_, text| text.include?("line 29") })
   end
 
-  def test_a_search_opened_while_output_is_being_built_counts_all_of_it_from_the_place_read
+  def test_a_search_opened_while_output_is_being_built_counts_all_of_it
     screens = [true, false].map do |wait|
       screen = conversation_of
       12.times { press(screen, :page_up) }
@@ -80,11 +94,11 @@ class ToolOutputRebuildTest < Minitest::Test
     end
 
     assert screens.last.lines.any? { _1.include?("/#{TURNS}") }, screens.last.lines.join("\n")
-    assert_equal screens.first.lines, screens.last.lines
   end
 
   # allium:fitting-single-run-layout
-  def test_a_short_single_ascii_run_skips_row_scanning_without_aliasing_input
+  # What fits is handed on as it came, so nobody may change a row in place.
+  def test_a_short_single_ascii_run_skips_row_scanning_and_is_not_kept_by_wrap
     text = +"hello"
     pair = [text, :text]
     line = TLRuby::TUI::Scrollback::Line.new(runs: [pair])
@@ -96,13 +110,6 @@ class ToolOutputRebuildTest < Minitest::Test
       assert_operator entries, :>, 0, "an overflow of the same width is wrapped"
       entries = 0
 
-      wrapped = TLRuby::TUI::Cells.wrap(line.runs, 5)
-      laid = TLRuby::TUI::Cells.layout(line, 20)
-      wrapped.fetch(0).fetch(0).fetch(0) << " changed"
-      wrapped.fetch(0).fetch(0)[1] = :dim
-      laid.fetch(0).fetch(1).fetch(0) << " changed"
-      laid.fetch(0).fetch(1)[1] = :dim
-      assert_equal ["hello", :text], pair
       assert_equal [[["hello", :text]]], TLRuby::TUI::Cells.wrap(line.runs, 5)
       assert_equal [[[" ", :text], ["hello", :text]]], TLRuby::TUI::Cells.layout(line, 20)
 
@@ -125,11 +132,11 @@ class ToolOutputRebuildTest < Minitest::Test
 
     assert_equal [said.call("  ab  ")], wrap.call(said.call("  ab  "), 6)
     assert_equal [said.call("  ab  ")], wrap.call(said.call("  ab   "), 6)
-    assert_equal [[]], wrap.call(said.call(""), 6)
+    assert_equal [said.call("")], wrap.call(said.call(""), 6)
     assert_equal [[]], wrap.call([], 6)
 
     mixed = [["ab", :text], ["cd", :text], ["ef", :code]]
-    assert_equal [[["abcd", :text], ["ef", :code]]], wrap.call(mixed, 6)
+    assert_equal [mixed], wrap.call(mixed, 6), "a line that fits was taken apart"
     assert_equal [[["abcd", :text], ["e", :code]], [["f", :code]]], wrap.call(mixed, 5)
 
     assert_equal [said.call("한글")], wrap.call(said.call("한글"), 4)

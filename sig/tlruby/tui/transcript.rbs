@@ -226,6 +226,7 @@ module TLRuby
       TOOL_RUN_COLLAPSE: Integer
       SKILL_RUN_COLLAPSE: Integer
       ABSORB_HOLD: Float
+      UNFOLDING: Integer
       ABSORB_SECONDS: Float
       EXPAND_SECONDS: Float
 
@@ -272,6 +273,7 @@ module TLRuby
       def absorbing?: () -> bool
       attr_accessor expand_hint: String?
       def toggle_expanded: () -> void
+      def unfolding: (Array[Integer] blocks) -> Array[Integer]
       def toggle_block: (Integer block_index, ?line: Integer?) -> bool
       def foldable_toggle_line?: (Integer line_index, (Tool | Called | Said) entry) -> bool
       def table_line?: (Integer line_index, bool expanded) -> bool

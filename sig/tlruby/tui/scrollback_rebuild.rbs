@@ -10,6 +10,16 @@ module TLRuby
         def initialize: (Integer number, Store store, Array[Integer] starts) -> void
       end
 
+      # The blocks of two replacings.
+      class Both
+        @ids: _Ids
+        @before: _Ids
+        @waiting: Set[Integer]
+
+        def initialize: (_Ids ids, _Ids before, Set[Integer] waiting) -> void
+        def include?: (Integer id) -> bool
+      end
+
       @stale: Set[Integer]
       @ids: _Ids?
       @make: (^(Integer) -> Array[String | Line])?

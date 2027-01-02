@@ -11,18 +11,36 @@ module TLRuby
     class Scrollback
       # A segment that is being built: the blocks done so far.
       Rebuild = Struct.new(:number, :store, :starts)
-      private_constant :Rebuild
+      # The blocks of two replacings, of the earlier only what waited still.
+      class Both
+        def initialize(ids, before, waiting)
+          @ids = ids
+          @before = before
+          @waiting = waiting
+        end
+
+        def include?(id) = @ids.include?(id) || (@waiting.include?(id / SEGMENT) && @before.include?(id))
+      end
+      private_constant :Rebuild, :Both
 
       # Each block +ids+ includes now has the lines +make+ makes for its id,
       # closed blocks too. All else stays, and so does the place that is read.
       # The lines of a finished block are asked for when its segment is built,
       # so +make+ must answer for as long as #settled? is false.
       def replace(ids, &make)
-        # What still waits of the replacing before is built only if +ids+ hold it
-        # again, as they do for a caller that always replaces the same kind.
+        # What still waits of the replacing before is made as that one said,
+        # where +ids+ do not hold it: a few blocks may move in between.
+        waiting = @stale
+        ids_before = @ids
+        make_before = @make
         forget_rebuild
         @ids = ids
         @make = make
+        if waiting.any? && ids_before && make_before
+          @stale = waiting
+          @ids = Both.new(ids, ids_before, waiting)
+          @make = ->(id) { ids.include?(id) ? make.call(id) : make_before.call(id) }
+        end
         sealed = sealed_blocks
         @pending.each_with_index do |block, at|
           block.lines = make.call(sealed + at).map { |line| Line.of(line) } if ids.include?(sealed + at)

@@ -73,7 +73,7 @@ module TLRuby
       LIGHT = { heading: [94, :magenta], bullet: [24, :blue], inline: [24, :blue],
                 output: [239, :dark_gray], note: [94, :magenta], dim: [241, :dark_gray],
                 thinking: [241, :dark_gray], error: [124, :red], user_bar: [88, :red], selected: [24, :blue],
-                match: [94, :magenta], button: [241, :dark_gray], button_hover: [232, :black],
+                match: [94, :magenta], button: [240, :dark_gray], button_hover: [232, :black],
                 copied: [22, :green], strike: [241, :dark_gray] }
               .freeze #: Hash[Symbol, [Integer, Symbol]]
       # The one letters and the marks on a light ground, out of 256.

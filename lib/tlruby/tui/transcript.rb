@@ -1569,6 +1569,8 @@ module TLRuby
       TOOL_RUN_COLLAPSE = 2
       SKILL_RUN_COLLAPSE = 2
       ABSORB_HOLD = 0.14
+      # The most blocks that unfold at once, more than a screen shows.
+      UNFOLDING = 24
       ABSORB_SECONDS = 0.44
       EXPAND_SECONDS = 0.34
 
@@ -1749,18 +1751,16 @@ module TLRuby
         foldable = @foldable.to_h { |entry| [entry.block, entry] }
         if @expanded && @effects.moves? && (now_at = @at)
           starts = {} #: Hash[Integer, Array[Scrollback::Line]]
-          foldable.each do |blk, entry|
-            full = entry.lines
-            if full.size > 3
-              head = full.first(2)
-              body = full.drop(2)
-              @expand_anims[blk] = [now_at, head, body]
-              starts[blk] = [*head, *body.first(1)]
-            else
-              starts[blk] = full
-            end
+          unfolding(foldable.keys).each do |blk|
+            full = foldable.fetch(blk).lines
+            next unless full.size > 3
+
+            head = full.first(2)
+            body = full.drop(2)
+            @expand_anims[blk] = [now_at, head, body]
+            starts[blk] = [*head, *body.first(1)]
           end
-          @view.replace(starts) { |block| starts.fetch(block) }
+          @view.replace(foldable) { |block| @expand_anims.key?(block) ? starts.fetch(block) : foldable.fetch(block).lines }
         else
           @view.replace(foldable) { |block| foldable.fetch(block).lines }
         end
@@ -1768,6 +1768,17 @@ module TLRuby
           sync_tool_groups
           sync_skill_groups
         end
+      end
+
+      # Those of +blocks+ that are seen to unfold: the ones at the end of the
+      # screen where it follows the end, or else from its first line on. All
+      # others are open at once, and made when they are needed.
+      def unfolding(blocks)
+        return blocks.last(UNFOLDING) if @view.following?
+
+        top = @view.shown.first&.line.to_i
+        at = blocks.bsearch_index { |block| @view.head(block + 1).to_i > top }
+        at ? blocks[at, UNFOLDING].to_a : []
       end
 
       # Toggles one foldable block (tool result, skill call, thinking block,
