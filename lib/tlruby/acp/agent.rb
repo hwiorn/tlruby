@@ -11,6 +11,7 @@ require_relative "../profile"
 require_relative "../session/paused"
 require_relative "../session/store"
 require_relative "../tools/files"
+require_relative "../tools/goal"
 require_relative "../tools/path"
 require_relative "../tools/pipeline"
 require_relative "../tools/todo"
@@ -348,9 +349,8 @@ module TLRuby
                                                               cwd: @cwd, asker: asker, policy: policy,
                                                               images: @spec&.images? != false, reporter: @reporter)
         @watch = Watch.new(@cwd) { |call| send_update(Messages.tool_update(tool_id(call.id), "in_progress")) }
-        [Session::Plugin.new(@store, warnings: @log), Tools::Todo::Plugin.new, *plugins, @watch].each do |plugin|
-          kernel.load(plugin)
-        end
+        [Session::Plugin.new(@store, warnings: @log), Tools::Todo::Plugin.new, Tools::Goal::Plugin.new(@store),
+         *plugins, @watch].each { |plugin| kernel.load(plugin) }
         @file_plugins = choice.load_files(kernel, names, @profile, env)
         kernel
       end
