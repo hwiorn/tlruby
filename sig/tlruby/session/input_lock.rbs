@@ -1,0 +1,22 @@
+module TLRuby
+  module Session
+    module InputLock
+      DEFAULT_TIMEOUT: Float
+      POLL_INTERVAL: Float
+      OPEN_FLAGS: Integer
+
+      def self.lock_path: (String? session_path) -> String
+      def self.with_lock: [T] (String? session_path, ?expected_session_id: String?, ?current_session_id: (String | Proc | nil), ?timeout: Numeric) { () -> T } -> T
+      def self.with_locks: [T] (Array[String?] session_paths, ?timeout: Numeric) { () -> T } -> T
+
+      private
+
+      def self.acquire_ordered: [T] (Array[String] ordered, Integer index, Numeric timeout, ^() -> T block) -> T
+      def self.verify_session!: (String? expected_session_id, (String | Proc | nil) current_session_id) -> void
+      def self.verify_file!: (File file, String path) -> void
+      def self.check_stat!: (File::Stat stat, String path, String label) -> void
+      def self.acquire: (String path, Numeric timeout) -> File
+      def self.held_locks: () -> Hash[String, Integer]
+    end
+  end
+end

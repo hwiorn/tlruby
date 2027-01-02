@@ -140,8 +140,14 @@ module TLRuby
       # One prompt, kept in the session as it happens, in every mode. Without
       # +content+ the conversation goes on from where it stopped, at
       # +not_before+ when a limit has not lifted yet.
-      def self.ask(agent, session, content, signal: nil, not_before: nil, origin: nil, prompt_source: nil)
-        prompts = content ? [LLM::UserMessage.new(content: content, origin: origin, prompt_source: prompt_source)] : [] #: Array[LLM::UserMessage]
+      def self.ask(agent, session, content, signal: nil, not_before: nil, origin: nil, prompt_source: nil,
+                   queue_op_id: nil, queue_seq: nil)
+        prompts = if content
+                    [LLM::UserMessage.new(content: content, origin: origin, prompt_source: prompt_source,
+                                          queue_op_id: queue_op_id, queue_seq: queue_seq)]
+                  else
+                    []
+                  end #: Array[LLM::UserMessage]
         agent.run(prompts, signal: signal, not_before: not_before) do |event|
           said = event.message
           if said && event.type == "message_end"

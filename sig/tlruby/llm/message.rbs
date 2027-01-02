@@ -82,8 +82,10 @@ module TLRuby
       attr_reader timestamp: Integer
       attr_reader origin: Hash[String, String]?
       attr_reader prompt_source: String?
+      attr_reader queue_op_id: String?
+      attr_reader queue_seq: Integer?
 
-      def initialize: (content: String | Array[input], ?timestamp: Integer, ?origin: Hash[String, String]?, ?prompt_source: String?) -> void
+      def initialize: (content: String | Array[input], ?timestamp: Integer, ?origin: Hash[String, String]?, ?prompt_source: String?, ?queue_op_id: String?, ?queue_seq: Integer?) -> void
       # untyped: the JSON a session records.
       def to_h: () -> Hash[Symbol, untyped]
     end

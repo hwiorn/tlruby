@@ -16,7 +16,9 @@ require_relative "../cli/first_run"
 require_relative "../clipboard"
 require_relative "../llm/message"
 require_relative "../modes/print"
+require "securerandom"
 require_relative "../session/entry"
+require_relative "../session/input_lock"
 require_relative "../shell_line"
 require_relative "../tools/pipeline"
 require_relative "builtin_commands"
@@ -179,6 +181,7 @@ module TLRuby
         @busy_details = {} #: Hash[String, String]
         @waiting = Waiting.new
         @human_prompts = {} #: Hash[Integer, String]
+        @queue_op_refs = {} #: Hash[Integer, [String, Integer]]
         # Whether the loop takes a message now, which is while it runs or a
         # summary is made, and whether this run stopped, so that what waits goes
         # back to the input box.
@@ -1449,7 +1452,8 @@ module TLRuby
         return send_off(text) unless waits
 
         @history.add(text)
-        enqueued(text, text)
+        op_id, seq = enqueued(text, text)
+        @waiting.record_queue_ref(op_id, seq)
         send_after(text)
       end
 
@@ -1572,7 +1576,8 @@ module TLRuby
             message = hooked_content(content, nil)
             if message
               @human_prompts[message.object_id] = "typed"
-              enqueued(message, marked)
+              op_id, seq = enqueued(message, marked)
+              @queue_op_refs[message.object_id] = [op_id, seq] if op_id && seq
               start([message])
             else
               @echoed_user = nil
@@ -1581,15 +1586,20 @@ module TLRuby
         end
         content = hooked_content(content, "steer") or return
         @human_prompts[content.object_id] = "queued"
-        enqueued(content, marked)
+        op_id, seq = enqueued(content, marked)
         # The run may seem to go on with the loop past it, as in a hook of the
         # run's end, or have passed it while a hook had the message.
-        return send_after(content) unless @taking
+        unless @taking
+          @waiting.record_queue_ref(op_id, seq)
+          @queue_op_refs[content.object_id] = [op_id, seq] if op_id && seq
+          return send_after(content)
+        end
 
         # What commands gave goes with the next message: in a wait for a limit,
         # which no turn is open around, that is this one.
         flush_shell if agent.idle_wait?
-        @waiting.steer(agent, content, marked, origin: { "kind" => "human" }, prompt_source: "queued")
+        @waiting.steer(agent, content, marked, origin: { "kind" => "human" }, prompt_source: "queued",
+                       queue_op_id: op_id, queue_seq: seq)
       end
 
       # Sends +waiting+ after the run, which may have ended while the record of
@@ -1628,12 +1638,17 @@ module TLRuby
 
       # Takes back what waits to be sent into the input box for editing.
       def dequeue
-        taken = @waiting.take_queued(@agent)
+        taken, refs = if @waiting.respond_to?(:take_queued_with_refs)
+                        @waiting.take_queued_with_refs(@agent)
+                      else
+                        [@waiting.take_queued(@agent), []]
+                      end
         return notice("No queued messages to restore") if taken.empty?
 
         first_error = nil #: Session::Error?
-        taken.each do |item|
-          record_queue_op("dequeue", item)
+        taken.each_with_index do |item, index|
+          ref = refs[index]
+          record_queue_op("dequeue", item, queue_op_id: ref&.first, queue_seq: ref&.last)
         rescue Session::Error => error
           first_error ||= error
         end
@@ -1647,19 +1662,45 @@ module TLRuby
         record_queue_op("enqueue", content, origin: { "kind" => "human" })
       rescue Session::Error
         @human_prompts.delete(content.object_id)
+        @queue_op_refs&.delete(content.object_id)
         @echoed_user = nil
         give_back([marked])
         raise
       end
 
-      def record_queue_op(operation, content, origin: nil)
+      def record_queue_op(operation, content, origin: nil, queue_op_id: nil, queue_seq: nil)
         text = content.is_a?(String) ? content : words(content)
-        return if text.empty?
+        return nil if text.empty?
 
-        # untyped: the JSON record a session appends.
-        entry = { "type" => "queue-operation", "operation" => operation, "content" => text } #: Hash[String, untyped]
+        session = @session
+        op_id = queue_op_id || SecureRandom.uuid_v7
+        seq = queue_seq || next_queue_seq(session)
+        entry = {
+          "type" => "queue-operation", "operation" => operation, "content" => text,
+          "queueOpId" => op_id, "queueSeq" => seq
+        } #: Hash[String, untyped] # JSON record appended to session store
         entry["origin"] = origin if origin
-        attempt(passing: Session::Error) { @session&.append(entry, keep: false, sync: true) }
+        write_op = lambda do
+          attempt(passing: Session::Error) { session&.append(entry, keep: false, sync: true) }
+        end
+        if session&.respond_to?(:path) && session.path
+          timeout = @input_lock_timeout || Session::InputLock::DEFAULT_TIMEOUT
+          Session::InputLock.with_lock(session.path, expected_session_id: session.id,
+                                       current_session_id: -> { @session&.id }, timeout: timeout, &write_op)
+        else
+          write_op.call
+        end
+        [op_id, seq]
+      end
+
+      def next_queue_seq(session)
+        max_seen = if session && session.respond_to?(:entries)
+                     session.entries.filter_map { |one| one["queueSeq"] if one.is_a?(Hash) && one["queueSeq"].is_a?(Integer) }.max || 0
+                   else
+                     0
+                   end
+        current = @queue_seq || 0
+        @queue_seq = (current > max_seen ? current : max_seen) + 1
       end
 
       def start(contents, not_before: nil)
@@ -1736,11 +1777,14 @@ module TLRuby
           was_going = resumed ? nil : @waiting.typed(content)
           attempt { @live&.apply_prompt(user_message: !resumed) }
           human_source = resumed ? nil : @human_prompts.delete(content.object_id)
+          op_ref = resumed ? nil : @queue_op_refs.delete(content.object_id)
           Modes::Print.ask(agent, session, (content unless resumed),
                            signal: cancel,
                            not_before: (not_before if resumed),
                            origin: (human_source ? { "kind" => "human" } : { "kind" => "program" }),
-                           prompt_source: human_source) do |event|
+                           prompt_source: human_source,
+                           queue_op_id: op_ref&.first,
+                           queue_seq: op_ref&.last) do |event|
             receive(event)
             breathe
           end

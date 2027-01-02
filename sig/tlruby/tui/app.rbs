@@ -89,12 +89,15 @@ module TLRuby
       @subagents: SubagentTray
       @taking: bool
       @human_prompts: Hash[Integer, String]
+      @queue_op_refs: Hash[Integer, [String, Integer]]
       @halted: bool
       @leaving: bool
       @reading: Agent::Cancel?
       @reading_says: String?
       @user: LLM::UserMessage?
       @echoed_user: String?
+      @queue_seq: Integer?
+      @input_lock_timeout: Numeric?
       @consents: Array[^() -> void]
       @question: (Popup::Approval | Popup::ModelQuestion)?
       @home: String
@@ -265,8 +268,9 @@ module TLRuby
       def send_queued_now: () -> void
       def dequeue: () -> void
       def send_after: (String | Array[LLM::Text | LLM::Image] waiting) -> void
-      def enqueued: (String | Array[LLM::Text | LLM::Image] content, String marked) -> void
-      def record_queue_op: (String operation, String | Array[LLM::Text | LLM::Image] content, ?origin: Hash[String, String]?) -> void
+      def enqueued: (String | Array[LLM::Text | LLM::Image] content, String marked) -> [String, Integer]?
+      def record_queue_op: (String operation, String | Array[LLM::Text | LLM::Image] content, ?origin: Hash[String, String]?, ?queue_op_id: String?, ?queue_seq: Integer?) -> [String, Integer]?
+      def next_queue_seq: (Session::Store? session) -> Integer
       def next_follow_up: () -> Array[LLM::Text | LLM::Image]?
       def await_tasks: (Tasks owner) -> void
       def start: (Array[Array[LLM::Text | LLM::Image]] contents, ?not_before: Time?) -> void

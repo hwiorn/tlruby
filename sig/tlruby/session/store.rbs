@@ -23,6 +23,7 @@ module TLRuby
       @sync_mutex: Thread::Mutex
       @sync_cv: Thread::ConditionVariable
       @sync_files: Hash[String, bool]
+      @sync_errors: Hash[String, SystemCallError]
       @sync_busy: bool
       @sync_closing: bool
       @sync_thread: Thread?
@@ -103,7 +104,7 @@ module TLRuby
       def schedule_sync: (String path, ?folder: bool) -> void
       def run_sync_loop: () -> void
       def run_sync_file: (String path, bool with_folder) -> void
-      def wait_for_sync: () -> void
+      def wait_for_sync: (?path: String?, ?raise_on_error: bool) -> void
       def stop_sync: () -> void
       def write_all: (File file, String data) -> void
       def make_folder: (String folder) -> void

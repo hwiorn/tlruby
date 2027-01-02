@@ -11,6 +11,7 @@ module TLRuby
       @steering: Array[[Array[LLM::Text | LLM::Image], String]]
       @follow_ups: Array[String | Array[LLM::Text | LLM::Image]]
       @marks: Hash[Array[LLM::Text | LLM::Image], String]
+      @queue_refs: Array[[String, Integer]]
 
       def self.words: (String | Array[LLM::Text | LLM::Image] content) -> String
       def initialize: () -> void
@@ -27,12 +28,14 @@ module TLRuby
       def follow: (String | Array[LLM::Text | LLM::Image] waiting) -> void
       def next_follow_up: () -> (String | Array[LLM::Text | LLM::Image])?
       def go: ((String | Array[LLM::Text | LLM::Image])? content) -> void
-      def steer: (Agent::Loop agent, Array[LLM::Text | LLM::Image] content, String marked, ?origin: Hash[String, String]?, ?prompt_source: String?) -> void
+      def record_queue_ref: (String? queue_op_id, Integer? queue_seq) -> void
+      def steer: (Agent::Loop agent, Array[LLM::Text | LLM::Image] content, String marked, ?origin: Hash[String, String]?, ?prompt_source: String?, ?queue_op_id: String?, ?queue_seq: Integer?) -> void
       def sent: (String | Array[LLM::Text | LLM::Image] content) -> bool
       def pending?: () -> bool
       def queued?: () -> bool
       def requeue: (Agent::Loop agent) -> void
       def line_after: (Agent::Loop agent) -> void
+      def take_queued_with_refs: (Agent::Loop? agent) -> [Array[String | Array[LLM::Text | LLM::Image]], Array[[String, Integer]]]
       def take_queued: (Agent::Loop? agent) -> Array[String | Array[LLM::Text | LLM::Image]]
       def take_all: (Agent::Loop? agent) -> Array[String | Array[LLM::Text | LLM::Image]]
       def as_typed: (String | Array[LLM::Text | LLM::Image] content) -> (String | Array[LLM::Text | LLM::Image])

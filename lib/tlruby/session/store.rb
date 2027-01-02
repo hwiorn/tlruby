@@ -184,6 +184,7 @@ module TLRuby
         @sync_mutex = Thread::Mutex.new
         @sync_cv = Thread::ConditionVariable.new
         @sync_files = {} #: Hash[String, bool]
+        @sync_errors = {} #: Hash[String, SystemCallError]
         @sync_busy = false
         @sync_closing = false
         @sync_thread = nil #: Thread?
@@ -424,6 +425,10 @@ module TLRuby
       # else, so that no record is lost or written twice. With +keep+ false
       # they are forgotten, as records of what then does not happen.
       def append(*fields, keep: true, sync: false)
+        before = 0
+        leaf = nil #: String?
+        byte_count = 0
+        target_path = @path
         result = @mutex.synchronize do
           parent = leaf_id
           leaf = @leaf_id
@@ -442,6 +447,7 @@ module TLRuby
             lines[i] = Entry.line(packed) unless packed.equal?(raw)
             entry
           end
+          byte_count = lines.sum(&:bytesize)
           @entries.concat(added)
           added.each_with_index { |entry, i| @ids[entry["id"]] = before + i }
           @leaf_id = added.last&.fetch("id")
@@ -449,19 +455,26 @@ module TLRuby
           begin
             persist(lines.join, force: sync)
           rescue Error
-            forget(before, leaf, lines.sum(&:bytesize)) unless keep
+            forget(before, leaf, byte_count) unless keep
             raise
           end
           added
         end
-        wait_for_sync if sync
+        if sync
+          begin
+            wait_for_sync(path: target_path, raise_on_error: true)
+          rescue Error
+            @mutex.synchronize { forget(before, leaf, byte_count) } unless keep
+            raise
+          end
+        end
         result
       end
 
       # Writes what could not be written before, or raises.
       def flush
         check_writable unless @owed.empty?
-        wait_for_sync
+        wait_for_sync(path: @path, raise_on_error: true)
       end
 
       # Raises unless what comes next can be written; what is owed is, now.
@@ -783,14 +796,18 @@ module TLRuby
       def run_sync_file(path, with_folder)
         File.open(path, File::RDONLY, &:fdatasync)
         sync_folder(File.dirname(path)) if with_folder
-      rescue SystemCallError
+        @sync_mutex.synchronize { @sync_errors.delete(path) }
+      rescue SystemCallError => error
+        @sync_mutex.synchronize { @sync_errors[path] = error }
         nil
       end
 
-      def wait_for_sync
-        @sync_mutex.synchronize do
+      def wait_for_sync(path: nil, raise_on_error: false)
+        sync_error = @sync_mutex.synchronize do
           @sync_cv.wait(@sync_mutex) while (@sync_busy || !@sync_files.empty?) && @sync_thread&.alive?
+          @sync_errors.delete(path) if raise_on_error && path
         end
+        raise cannot_save(path, sync_error) if sync_error
       end
 
       def stop_sync

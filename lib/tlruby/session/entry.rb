@@ -82,6 +82,8 @@ module TLRuby
         if said.is_a?(LLM::UserMessage)
           entry["origin"] = said.origin if said.origin
           entry["promptSource"] = said.prompt_source if said.prompt_source
+          entry["queueOpId"] = said.queue_op_id if said.queue_op_id
+          entry["queueSeq"] = said.queue_seq if said.queue_seq
         end
         entry
       end

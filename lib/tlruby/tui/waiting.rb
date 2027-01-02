@@ -47,6 +47,7 @@ module TLRuby
         @follow_ups = [] #: Array[String | Array[LLM::Text | LLM::Image]]
         marks = {} #: Hash[Array[LLM::Text | LLM::Image], String]
         @marks = marks.compare_by_identity
+        @queue_refs = [] #: Array[[String, Integer]]
       end
 
       # Keeps the messages of the command line while the session they go to is
@@ -80,9 +81,17 @@ module TLRuby
         @going = (content unless content.nil? || content.empty?)
       end
 
-      def steer(agent, content, marked, origin: nil, prompt_source: nil)
+      def record_queue_ref(queue_op_id, queue_seq)
+        return unless queue_op_id && queue_seq
+
+        @queue_refs << [queue_op_id, queue_seq]
+      end
+
+      def steer(agent, content, marked, origin: nil, prompt_source: nil, queue_op_id: nil, queue_seq: nil)
         @steering << [content, marked]
-        agent.steer(LLM::UserMessage.new(content: content, origin: origin, prompt_source: prompt_source))
+        record_queue_ref(queue_op_id, queue_seq)
+        agent.steer(LLM::UserMessage.new(content: content, origin: origin, prompt_source: prompt_source,
+                                         queue_op_id: queue_op_id, queue_seq: queue_seq))
       end
 
       # A record of the message of +content+ was made. A hook may have changed
@@ -113,6 +122,14 @@ module TLRuby
 
       # The same after what is lined up already.
       def line_after(agent) = @lined.concat(untaken(agent))
+
+      # Returns both the dequeued items and their recorded [queue_op_id, queue_seq]
+      # occurrence refs in the same order so dequeue entries match enqueue 1:1.
+      def take_queued_with_refs(agent)
+        taken = take_queued(agent)
+        refs = @queue_refs.slice!(0, taken.size) || []
+        [taken, refs]
+      end
 
       # Takes back what was queued while a run was going: what steers it and no
       # request has carried, and what follows it.

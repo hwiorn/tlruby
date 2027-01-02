@@ -501,9 +501,18 @@ module TLRuby
         previous = @session&.path
         tell_leaving(reason, store.path)
         mark = @transcript.mark
-        session, _, agent = live.switch(store)
-        take_up_session(session, agent, warned + @transcript.since(mark))
-        tell_arrived(reason, previous, session: session)
+        lock_paths = [previous, store.path].compact
+        timeout = @input_lock_timeout || Session::InputLock::DEFAULT_TIMEOUT
+        begin
+          Session::InputLock.with_locks(lock_paths, timeout: timeout) do
+            session, _, agent = live.switch(store)
+            take_up_session(session, agent, warned + @transcript.since(mark))
+            tell_arrived(reason, previous, session: session)
+          end
+        rescue Session::Error
+          store.close
+          raise
+        end
         true
       end
 
