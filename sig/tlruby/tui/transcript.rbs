@@ -249,8 +249,9 @@ module TLRuby
       @newest: (Said | Tool)?
       @active_user: Said?
       @active_users: Array[Said]
-      @tool_group_signature: Array[Array[Integer]]?
-      @skill_group_signature: Array[Array[Integer]]?
+      @unfolded: Array[Tool]
+      @groups: Hash[Integer, Array[Integer]]
+      @regroup: bool
       @offset: Integer
       @printed: Integer
       @primary: bool
@@ -311,9 +312,13 @@ module TLRuby
       def open_block?: (Integer block) -> bool
       def read: (Integer block) -> entry?
       def close: (Said | Tool entry) -> bool
-      def sync_tool_groups: () -> void
+      def regroup: () -> void
+      def tool_runs: (Hash[Integer, Tool | Called | Said] entries) -> Array[Array[Tool]]
+      def skill_runs: (Hash[Integer, Tool | Called | Said] entries) -> Array[Array[Called]]
+      def fold_run: ((Array[Tool] | Array[Called]) run, Hash[Integer, Array[Scrollback::Line]] replacements) -> void
+      def tally: ((Array[Tool] | Array[Called]) run) -> String
+      def absorb: (Array[Array[Tool]] runs, Hash[Integer, Array[Scrollback::Line]] replacements) -> void
       def closed_collapsible_tool?: (Tool tool) -> bool
-      def sync_skill_groups: () -> void
       def attach: (Integer block, Symbol kind) { () -> String } -> void
       def animate: (Integer width, Float at) -> void
       def layout: (Scrollback::Line line, Integer width) -> Array[Array[Cells::run]]

@@ -57,6 +57,17 @@ class ScrollbackRebuildTest < Minitest::Test
     end
   end
 
+  # Each waited inside the one after it, and a long conversation filled the stack.
+  def test_any_number_of_replacings_may_wait
+    view = view()
+    (SEGMENT * 4).times { |id| view.append(["block #{id}"]) }
+    20_000.times { |number| view.replace({ number % 31 => true }) { |id| ["block #{id} by #{number}"] } }
+    view.catch_up
+
+    assert_equal "block 4 by 19999", view.texts(4, 1).first
+    assert_equal "block 31", view.texts(31, 1).first
+  end
+
   def toggle(model, view)
     model.toggle
     view.replace(model.folding) { |id| model.lines(id) }

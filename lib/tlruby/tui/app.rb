@@ -150,6 +150,8 @@ module TLRuby
         # A late answer of the terminal about its background.
         @answers = OscAnswer.new(clock)
         @replaying = false
+        # Whether a saved conversation is being put on the screen.
+        @reopening = false
         @effects = Effects.new(motion)
         # Whether the pointer is asked for, for the views of other sessions.
         @pointer = mouse
@@ -1794,7 +1796,8 @@ module TLRuby
           return
         end
         @echoed_user = nil
-        @transcript.said(:user, "#{text}\n", processing: true)
+        # Nobody is answering a question of a saved conversation.
+        @transcript.said(:user, "#{text}\n", processing: !@reopening)
       end
 
       def aside?(message) = message.is_a?(PiHooks::Values::CustomMessage) && !message.display
@@ -1999,6 +2002,7 @@ module TLRuby
       # branch, so that shell lines show as they ran. What a summary replaced
       # for the model is shown too.
       def replay(branch)
+        @reopening = true
         edits = branch.select { |entry| entry["type"] == "context_edit" }
         last_aborted = false
         branch.each do |entry|
@@ -2051,6 +2055,8 @@ module TLRuby
         auto_name_session unless branch.empty?
         # How a run of the saved conversation ended is no news.
         @outcome = nil
+      ensure
+        @reopening = false
       end
 
       def replayed(message, details = nil)

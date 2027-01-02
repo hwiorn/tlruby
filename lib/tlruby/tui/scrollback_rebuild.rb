@@ -11,43 +11,24 @@ module TLRuby
     class Scrollback
       # A segment that is being built: the blocks done so far.
       Rebuild = Struct.new(:number, :store, :starts)
-      # The blocks of two replacings, of the earlier only what waited still.
-      class Both
-        def initialize(ids, before, waiting)
-          @ids = ids
-          @before = before
-          @waiting = waiting
-        end
+      private_constant :Rebuild
 
-        def include?(id) = @ids.include?(id) || (@waiting.include?(id / SEGMENT) && @before.include?(id))
-      end
-      private_constant :Rebuild, :Both
-
-      # Each block +ids+ includes now has the lines +make+ makes for its id,
-      # closed blocks too. All else stays, and so does the place that is read.
+      # Each block that is a key of +ids+ now has the lines +make+ makes for its
+      # id, closed blocks too. All else stays, and so does the place that is read.
       # The lines of a finished block are asked for when its segment is built,
-      # so +make+ must answer for as long as #settled? is false.
+      # so +make+ must answer for as long as #settled? is false. A block that
+      # still waits of a replacing before is made as the latest one said.
       def replace(ids, &make)
-        # What still waits of the replacing before is made as that one said,
-        # where +ids+ do not hold it: a few blocks may move in between.
-        waiting = @stale
-        ids_before = @ids
-        make_before = @make
-        forget_rebuild
-        @ids = ids
-        @make = make
-        if waiting.any? && ids_before && make_before
-          @stale = waiting
-          @ids = Both.new(ids, ids_before, waiting)
-          @make = ->(id) { ids.include?(id) ? make.call(id) : make_before.call(id) }
-        end
+        @rebuild = nil
         sealed = sealed_blocks
         @pending.each_with_index do |block, at|
-          block.lines = make.call(sealed + at).map { |line| Line.of(line) } if ids.include?(sealed + at)
+          block.lines = make.call(sealed + at).map { |line| Line.of(line) } if ids.key?(sealed + at)
         end
-        @segments.each_with_index do |segment, number|
-          first = number * SEGMENT
-          @stale << number if segment.starts.each_index.any? { |at| ids.include?(first + at) }
+        ids.each_key do |id|
+          next if id >= sealed
+
+          @makes[id] = make
+          @stale << (id / SEGMENT)
         end
         @revision += 1
       end
@@ -78,8 +59,8 @@ module TLRuby
       def forget_rebuild
         # The segments that wait.
         @stale = Set.new #: Set[Integer]
-        @ids = nil #: _Ids?
-        @make = nil #: (^(Integer) -> Array[String | Line])?
+        # What makes the lines of each block that waits, by the id of the block.
+        @makes = {} #: Hash[Integer, ^(Integer) -> Array[String | Line]]
         @rebuild = nil #: Rebuild?
       end
 
@@ -146,8 +127,9 @@ module TLRuby
         at = rebuild.starts.size
         id = (rebuild.number * SEGMENT) + at
         rebuild.starts << rebuild.store.size
-        if @ids&.include?(id)
-          @make&.call(id)&.each { |line| rebuild.store.push(Line.of(line)) }
+        make = @makes[id]
+        if make
+          make.call(id).each { |line| rebuild.store.push(Line.of(line)) }
         else
           old.starts.fetch(at).upto((old.starts[at + 1] || old.store.size) - 1) do |index|
             rebuild.store.copy(old.store, index)
@@ -167,7 +149,7 @@ module TLRuby
         @stale.delete(number)
         @rebuild = nil if @rebuild&.number == number
         # What makes the lines holds on to what it makes them from.
-        forget_rebuild if settled?
+        rebuild.starts.each_index { |at| @makes.delete((number * SEGMENT) + at) }
       end
 
       def monotonic = Process.clock_gettime(Process::CLOCK_MONOTONIC)

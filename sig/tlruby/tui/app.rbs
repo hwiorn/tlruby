@@ -46,6 +46,7 @@ module TLRuby
       @appearance: Appearance
       @answers: OscAnswer
       @replaying: bool
+      @reopening: bool
 
       @cwd: String
       @join: bool

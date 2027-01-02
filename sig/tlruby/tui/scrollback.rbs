@@ -2,9 +2,10 @@ module TLRuby
   module TUI
     # The rows of one conversation and the place in it that is looked at.
     class Scrollback
-      # Which blocks are meant: a Set of their ids or a Hash keyed by them.
+      # Which blocks are meant: a Hash keyed by their ids.
       interface _Ids
-        def include?: (Integer id) -> bool
+        def key?: (Integer id) -> bool
+        def each_key: () { (Integer id) -> void } -> void
       end
 
       # A name of a style, or a style object. It is stored and given back.

@@ -1621,6 +1621,12 @@ module TLRuby
         @expand_hint = nil #: String?
         # The tool calls and skills on the screen, which open and close.
         @foldable = [] #: Array[Tool | Called]
+        # The tool calls that are not folded yet because the conversation grew.
+        @unfolded = [] #: Array[Tool]
+        # The runs of calls that are one row, by their first block, and whether
+        # they may be others now.
+        @groups = {} #: Hash[Integer, Array[Integer]]
+        @regroup = false
         @tables = [] #: Array[Said]
         @width = 80
         @effects = effects
@@ -1714,11 +1720,15 @@ module TLRuby
         @absorb_anims.clear
         @expand_anims.clear
         @foldable.clear
+        @unfolded.clear
+        @groups = {}
+        @regroup = false
         @tables.clear
         @shown = []
         @kinds.clear
         @entries.clear
         @banner = @newest = @last_answer = @active_user = nil
+        @active_users = []
       end
 
       # Puts +banner+ and the line +hint+ where the first entry was, which
@@ -1738,6 +1748,8 @@ module TLRuby
           @shift&.call(by)
         end
         @kinds.unshift(:banner) if banner
+        @groups = {}
+        @regroup = true
         @entries.clear
       end
 
@@ -1745,8 +1757,8 @@ module TLRuby
       # read stays where it is.
       def toggle_expanded
         @expanded = !@expanded
-        @tool_group_signature = nil
-        @skill_group_signature = nil
+        @groups = {}
+        @regroup = true
         @absorb_anims.clear
         @expand_anims.clear
         @foldable.each { |entry| entry.clear_override if entry.respond_to?(:clear_override) }
@@ -1766,10 +1778,7 @@ module TLRuby
         else
           @view.replace(foldable) { |block| foldable.fetch(block).lines }
         end
-        unless @whole || @expanded
-          sync_tool_groups
-          sync_skill_groups
-        end
+        regroup
       end
 
       # Those of +blocks+ that are seen to unfold: the ones at the end of the
@@ -1805,10 +1814,8 @@ module TLRuby
           else
             @view.replace({ block_index => entry }) { full }
           end
-          unless @whole || @expanded
-            sync_tool_groups
-            sync_skill_groups
-          end
+          @regroup = true
+          regroup
           return true
         end
 
@@ -1850,18 +1857,16 @@ module TLRuby
         text.include?("click to expand") || text.include?("click to collapse")
       end
 
-      # Auto-folds older completed tools once the conversation grows crowded.
-      # Assistant messages are never auto-folded or click-collapsed.
+      # Auto-folds older completed tools once the conversation grows crowded,
+      # each of them once. Assistant messages are never auto-folded or
+      # click-collapsed.
       def compact_older_foldables
         return unless @auto_fold_tools && crowded?
 
-        targets = {} #: Hash[Integer, Tool | Said]
-        @foldable.each do |entry|
-          next if entry.equal?(@newest) || @open.include?(entry)
-          next unless entry.is_a?(Tool)
-
-          targets[entry.block] = entry
-        end
+        folding, @unfolded = @unfolded.partition { |tool| !tool.equal?(@newest) && !@open.include?(tool) }
+        targets = folding.to_h { |tool| [tool.block, tool] }
+        # A run that is one row already stays one.
+        @groups.each_value { |blocks| blocks.each { |block| targets.delete(block) } } unless targets.empty?
         @view.replace(targets) { |block| targets.fetch(block).lines } unless targets.empty?
       end
 
@@ -1915,8 +1920,10 @@ module TLRuby
         block = @view.append([], open: true)
         entry = Tool.new(name, arguments, self, @effects, block, began: began, whole: @whole, depth: depth)
         @kinds << :tool
+        @regroup = true
         @open << entry
         @foldable << entry
+        @unfolded << entry
         @moving << entry if began
         @newest = entry
         write(entry, 0, entry.lines)
@@ -1925,7 +1932,11 @@ module TLRuby
 
       # The lines of +entry+ from +from+ on are these now. What was closed stays.
       def write(entry, from, lines)
-        @view.update(entry.block, lines, from: from) if @open.include?(entry)
+        return unless @open.include?(entry)
+
+        # A block parts the calls around it from its first line on.
+        @regroup = true if @view.lines_of(entry.block).zero?
+        @view.update(entry.block, lines, from: from)
       end
 
       # +tool+ said its last, +result+.
@@ -1993,7 +2004,7 @@ module TLRuby
         @width = width
         @at = at
         @height = height
-        sync_tool_groups unless @whole || @expanded
+        regroup
         @view.resize(width, height)
         @shown = @view.shown
         if @primary && (@printed.positive? || @offset.positive?)
@@ -2016,6 +2027,7 @@ module TLRuby
       def words(kind, text, processing: false, began: nil)
         entry = Said.new(kind, self, @view.append([], open: true), processing: processing, began: began)
         @kinds << kind
+        @regroup = true
         @open << entry
         @foldable << entry if kind == :thinking
         @tables << entry if kind == :assistant
@@ -2063,13 +2075,13 @@ module TLRuby
       def called(call, text)
         entry = Called.new(call, self, @view.append([], open: true))
         @kinds << :user
+        @regroup = true
         @open << entry
         @foldable << entry
         @newest = entry
         write(entry, 0, entry.lines)
         close(entry)
         attach(entry.block, :user) { text.delete_suffix("\n") }
-        sync_skill_groups unless @whole || @expanded
         entry
       end
 
@@ -2095,148 +2107,101 @@ module TLRuby
         return false unless @open.delete(entry)
 
         @view.close(entry.block)
-        true
+        @regroup = true
       end
 
-      # Collapses runs of 3+ consecutive closed tool blocks directly in
-      # Scrollback::View so scroll offsets, heights, and mouse hit-testing
-      # always match the rendered rows without jumping or rolling up.
-      def sync_tool_groups
-        return if @whole || @expanded || !@auto_fold_tools
+      # Collapses runs of consecutive closed tool calls, and of called skills,
+      # into one row directly in the Scrollback, so that scroll offsets, heights
+      # and mouse hit-testing always match the rendered rows. Only runs that
+      # became others are made anew.
+      def regroup
+        return if !@regroup || @whole || @expanded
 
-        tools_by_block = {} #: Hash[Integer, Tool]
-        @foldable.each do |entry|
-          tools_by_block[entry.block] = entry if entry.is_a?(Tool)
-        end
-        return if tools_by_block.empty?
+        @regroup = false
+        entries = @foldable.to_h { |entry| [entry.block, entry] }
+        runs = [*(tool_runs(entries) if @auto_fold_tools), *skill_runs(entries)]
+        groups = runs.to_h { |run| [run.fetch(0).block, run.map(&:block)] }
+        return if groups == @groups
 
-        signature = [] #: Array[Array[Integer]]
+        before = @groups
+        @groups = groups
         replacements = {} #: Hash[Integer, Array[Scrollback::Line]]
-        pending_anims = {} #: Hash[Integer, [String, Array[Tool]]]
-        block = 0
-        total = @kinds.size
-        while block < total
-          tool = tools_by_block[block]
-          unless @kinds[block] == :tool && tool && closed_collapsible_tool?(tool)
-            block += 1
-            next
-          end
-
-          run = [tool]
-          cursor = block + 1
-          while cursor < total
-            kind = @kinds[cursor]
-            if (kind == :assistant || kind == :thinking) && @view.lines_of(cursor).zero?
-              cursor += 1
-              next
-            end
-            next_tool = tools_by_block[cursor]
-            break unless kind == :tool && next_tool && closed_collapsible_tool?(next_tool)
-
-            run << next_tool
-            cursor += 1
-          end
-
-          if run.size >= TOOL_RUN_COLLAPSE
-            counts = Hash.new(0) #: Hash[String, Integer]
-            run.each { |t| counts[t.name] = counts.fetch(t.name, 0) + 1 }
-            tally = counts.map { |name, n| n > 1 ? "#{name} ×#{n}" : name }.join(", ")
-            summary_text = "#{run.size} tools called (#{tally})"
-            signature << run.map(&:block)
-            first_tool = run.fetch(0)
-            empty_tools = [] #: Array[Tool]
-            rest_tools = run[1..] || empty_tools
-            replacements[first_tool.block] = [
-              Scrollback::Line.new(runs: [["  └─ ▸ ", :dim], [summary_text, :dim]], kind: :text)
-            ]
-            pending_anims[first_tool.block] = [summary_text, rest_tools]
-            rest_tools.each { |t| replacements[t.block] = [] }
-          end
-          block = cursor
+        # What left its run shows itself again.
+        (before.values.flatten - groups.values.flatten).each do |block|
+          entry = entries[block]
+          replacements[block] = entry.lines if entry
         end
+        changed = runs.reject { |run| before[run.fetch(0).block] == groups[run.fetch(0).block] }
+        changed.each { |run| fold_run(run, replacements) }
+        absorb(changed.map { |run| run.filter_map { |entry| entry if entry.is_a?(Tool) } }.reject(&:empty?), replacements)
+        @view.replace(replacements) { |block| replacements.fetch(block) } unless replacements.empty?
+      end
 
-        return if signature == @tool_group_signature
-
-        @tool_group_signature = signature
-        if @effects.moves? && (now_at = @at)
-          pending_anims.each do |blk, (summary, rest_tools)|
-            first_tool = tools_by_block[blk]
-            empty_lines = [] #: Array[Scrollback::Line]
-            first_body = first_tool ? first_tool.lines.drop(2) : empty_lines
-            hidden = [] #: Array[[Integer, Array[Scrollback::Line]]]
-            hidden << [blk, first_body] unless first_body.empty?
-            rest_tools.each { |t| hidden << [t.block, t.lines] }
-            total_lines = hidden.sum { |_, lines| lines.size }
-            if total_lines.positive?
-              @absorb_anims[blk] = [now_at, summary, hidden, total_lines]
-              replacements[blk] = [
-                Scrollback::Line.new(runs: [["  ┌─ ▾ ", :ruby_strong], [summary, :dim]], kind: :text),
-                *first_body
-              ]
-              rest_tools.each { |t| replacements[t.block] = t.lines }
-            end
+      # The runs of closed tool calls with nothing to read between them.
+      def tool_runs(entries)
+        runs = [] #: Array[Array[Tool]]
+        run = [] #: Array[Tool]
+        @kinds.each_with_index do |kind, block|
+          entry = entries[block] if kind == :tool
+          if entry.is_a?(Tool) && closed_collapsible_tool?(entry)
+            run << entry
+          elsif run.any? && !(%i[assistant thinking].include?(kind) && @view.lines_of(block).zero?)
+            runs << run
+            run = []
           end
         end
-        @view.replace(replacements) { |idx| replacements.fetch(idx) } unless replacements.empty?
+        (runs << run).select { |tools| tools.size >= TOOL_RUN_COLLAPSE }
+      end
+
+      # The runs of called skills in blocks that follow each other.
+      def skill_runs(entries)
+        skills = entries.values.filter_map do |entry|
+          entry if entry.is_a?(Called) && !@open.include?(entry) && entry.override != true
+        end
+        skills.slice_when { |one, other| other.block != one.block + 1 }.select { |run| run.size >= SKILL_RUN_COLLAPSE }
+      end
+
+      # Puts into +replacements+ the one row +run+ is, and nothing for its rest.
+      def fold_run(run, replacements)
+        first = run.fetch(0)
+        replacements[first.block] =
+          if first.is_a?(Tool)
+            [Scrollback::Line.new(runs: [["  └─ ▸ ", :dim], [tally(run), :dim]])]
+          else
+            [Scrollback::Line.new(kind: :blank), Scrollback::Line.new(runs: [["▸ ", :dim], [tally(run), :dim]])]
+          end
+        run.drop(1).each { |entry| replacements[entry.block] = [] }
+      end
+
+      def tally(run)
+        counts = run.map(&:name).tally.map { |name, count| count > 1 ? "#{name} ×#{count}" : name }.join(", ")
+        "#{run.size} #{run.fetch(0).is_a?(Tool) ? "tools called" : "skills loaded"} (#{counts})"
+      end
+
+      # Lets the +runs+ of tool calls that are seen go into their row bit by bit.
+      def absorb(runs, replacements)
+        now_at = @at
+        return unless now_at && @effects.moves? && runs.any?
+
+        by_block = runs.to_h { |run| [run.fetch(0).block, run] }
+        unfolding(by_block.keys).each do |block|
+          run = by_block.fetch(block)
+          body = run.fetch(0).lines.drop(2)
+          hidden = [] #: Array[[Integer, Array[Scrollback::Line]]]
+          hidden << [block, body] unless body.empty?
+          run.drop(1).each { |tool| hidden << [tool.block, tool.lines] }
+          total_lines = hidden.sum { |_, lines| lines.size }
+          next unless total_lines.positive?
+
+          summary = tally(run)
+          @absorb_anims[block] = [now_at, summary, hidden, total_lines]
+          replacements[block] = [Scrollback::Line.new(runs: [["  ┌─ ▾ ", :ruby_strong], [summary, :dim]]), *body]
+          run.drop(1).each { |tool| replacements[tool.block] = tool.lines }
+        end
       end
 
       def closed_collapsible_tool?(tool)
         !@open.include?(tool) && tool.override != true && !STANDALONE_TOOLS.include?(tool.name)
-      end
-
-      # Collapses runs of 2+ consecutive closed skill blocks into one summary
-      # row in Scrollback::View, mirroring sync_tool_groups.
-      def sync_skill_groups
-        return if @whole || @expanded
-
-        skills_by_block = {} #: Hash[Integer, Called]
-        @foldable.each do |entry|
-          skills_by_block[entry.block] = entry if entry.is_a?(Called)
-        end
-        return if skills_by_block.empty?
-
-        signature = [] #: Array[Array[Integer]]
-        replacements = {} #: Hash[Integer, Array[Scrollback::Line]]
-        pending_anims = {} #: Hash[Integer, [String, Array[Tool]]]
-        block = 0
-        total = @kinds.size
-        while block < total
-          skill = skills_by_block[block]
-          unless skill && !@open.include?(skill) && skill.override != true
-            block += 1
-            next
-          end
-
-          run = [skill]
-          cursor = block + 1
-          while cursor < total
-            next_skill = skills_by_block[cursor]
-            break unless next_skill && !@open.include?(next_skill) && next_skill.override != true
-
-            run << next_skill
-            cursor += 1
-          end
-
-          if run.size >= SKILL_RUN_COLLAPSE
-            counts = Hash.new(0) #: Hash[String, Integer]
-            run.each { |s| counts[s.name] = counts.fetch(s.name, 0) + 1 }
-            tally = counts.map { |name, n| n > 1 ? "#{name} ×#{n}" : name }.join(", ")
-            summary_text = "#{run.size} skills loaded (#{tally})"
-            signature << run.map(&:block)
-            first_skill = run.fetch(0)
-            replacements[first_skill.block] = [
-              Scrollback::Line.new(kind: :blank),
-              Scrollback::Line.new(runs: [["▸ ", :dim], [summary_text, :dim]], kind: :text)
-            ]
-            (run[1..] || []).each { |s| replacements[s.block] = [] }
-          end
-          block = cursor
-        end
-
-        return if signature == @skill_group_signature
-
-        @skill_group_signature = signature
-        @view.replace(replacements) { |idx| replacements.fetch(idx) } unless replacements.empty?
       end
 
       def attach(block, kind, &source) = @attach&.call(block, kind, source)
