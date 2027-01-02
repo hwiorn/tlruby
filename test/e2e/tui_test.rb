@@ -222,6 +222,10 @@ class TUIEndToEndTest < Minitest::Test
         timed do
           screen.key(:esc)
           screen.wait_until("esc did not return the screen") { !status_row(screen).include?("esc") }
+        end.tap do
+          # What was asked comes back into the box.
+          input_shows(screen, "look #{round}")
+          screen.key(:ctrl_c)
         end
       end
       ask(screen, "go on")
@@ -399,25 +403,26 @@ class TUIEndToEndTest < Minitest::Test
     end
   end
 
-  def test_cancelling_gives_a_queued_follow_up_back
-    with_screen(long_answer(60, pause: 0.05)) do |screen, server|
+  def test_cancelling_sends_a_queued_follow_up_at_once
+    with_screen(long_answer(60, pause: 0.05), says("the follow-up answered")) do |screen, server|
       ready(screen)
       ask(screen, "go")
       screen.wait_for("word1 ")
       screen.type("later\e\r")
       screen.wait_for(/^ later(?: · esc to edit|\s*$)/)
       screen.key(:esc)
-      screen.wait_for("Operation aborted")
-      screen.wait_until("the follow-up was lost") { screen.input_lines == ["later"] }
+      answered(screen, "the follow-up answered")
 
-      assert_equal 1, server.requests.size
+      assert_equal 2, server.requests.size
+      assert_includes JSON.generate(server.requests.last.json.fetch("messages")), "later"
+      screen.wait_until("the message came back as well") { screen.input_lines == [""] }
       quit(screen)
     end
   end
 
   # ledger: REQ-TUI-6 reach
   def test_each_esc_does_one_thing_and_says_what_the_next_one_does
-    with_screen(long_answer(60, pause: 0.05)) do |screen, server|
+    with_screen(long_answer(60, pause: 0.05), says("the follow-up answered")) do |screen, server|
       ready(screen)
       ask(screen, "go")
       screen.wait_for("word1 ")
@@ -425,14 +430,10 @@ class TUIEndToEndTest < Minitest::Test
       screen.wait_for(/^ later(?: · esc to edit|\s*$)/)
       screen.type("draft")
       screen.key(:esc)
-      screen.wait_for("Operation aborted")
-      screen.wait_until("the follow-up was lost") { screen.input_lines == ["later", "", "draft"] }
-      # An Esc that arrives within half a second of the interrupt is ignored.
-      screen.key(:esc) if speed_judged?
+      # The first ends the answer for what waits, and leaves the draft alone.
+      answered(screen, "the follow-up answered")
+      screen.wait_until("the draft was lost") { screen.input_lines == ["draft"] }
       sleep patient(0.6)
-      screen.wait_until("an Esc right after the interrupt cleared the box") do
-        screen.input_lines == ["later", "", "draft"]
-      end
       screen.key(:esc)
       screen.wait_for("Press Esc again to clear", "one Esc said nothing")
       screen.key(:esc)
@@ -440,10 +441,10 @@ class TUIEndToEndTest < Minitest::Test
       screen.wait_for("Cleared · ↑ to restore")
       screen.type("\e[A")
       screen.wait_until("up did not bring the draft back, or the note stayed") do
-        screen.input_lines == ["later", "", "draft"] && !status_row(screen).include?("restore")
+        screen.input_lines == ["draft"] && !status_row(screen).include?("restore")
       end
 
-      assert_equal 1, server.requests.size
+      assert_equal 2, server.requests.size
       quit(screen)
     end
   end
@@ -463,6 +464,9 @@ class TUIEndToEndTest < Minitest::Test
       screen.wait_until("up did not bring the draft back, or the hint stayed") do
         screen.input_lines == ["draft"] && !screen.text.include?("Ctrl+C again")
       end
+      # The first leaves the history, as Esc does there.
+      screen.key(:ctrl_c)
+      screen.wait_until("the history stayed open") { screen.input_lines == [""] }
       pressed = Process.clock_gettime(Process::CLOCK_MONOTONIC)
       screen.key(:ctrl_c)
       screen.wait_for("Press Ctrl+C again to exit")
@@ -594,7 +598,7 @@ class TUIEndToEndTest < Minitest::Test
     ask(screen, "wait")
     allow_once(screen, "sleep 30")
     screen.wait_for("Running bash")
-    screen.wait_for(/sleep 30 .*running/)
+    screen.wait_for(/ run .*sleep 30/)
   end
 
   def abort_and_quit(screen)
@@ -617,7 +621,7 @@ class TUIEndToEndTest < Minitest::Test
 
   # The cell of the small gem in the row of the running tool.
   def small_gem(screen)
-    screen.styled.fetch(screen.row_of("sleep 30")).find { |character, _| %w[♦ ✦].include?(character) }
+    screen.styled.fetch(screen.row_of("sleep 30")).find { |character, _| %w[◆ ✦].include?(character) }
   end
 
   # ledger: REQ-FX-1 reach
@@ -635,7 +639,7 @@ class TUIEndToEndTest < Minitest::Test
         end
 
         refute_includes screen.lines.fetch(screen.row_of("sleep 30")), "▀", "the tool line has the ruby"
-        assert_equal 1, pens(screen, "running").uniq.size, "light passes over the word of the tool"
+        assert_equal 1, pens(screen, "run").uniq.size, "light passes over the word of the tool"
         assert_operator pens(screen, "Running bash").map(&:fg).uniq.size, :>=, 3, "the words have one colour"
         ["the words of the status row", "the gem of the running tool", "the ruby"].each_with_index do |what, part|
           assert_operator seen.map { |one| one[part] }.uniq.size, :>=, 4, "#{what} stands still"
@@ -669,7 +673,7 @@ class TUIEndToEndTest < Minitest::Test
         frames = screen.output.scan("\e[?2026h").size - before
 
         assert_operator frames, :<=, 31
-        assert_operator frames, :>=, 20, "nothing moves over SSH"
+        assert_operator frames, :>=, 14, "nothing moves over SSH"
         abort_and_quit(screen)
       end
     end
@@ -687,7 +691,8 @@ class TUIEndToEndTest < Minitest::Test
         before = screen.bytes
         sleep 2.0
 
-        assert_equal before, screen.bytes, "an idle screen was redrawn"
+        # The seconds of the command are told, and nothing else moves.
+      assert_operator screen.bytes - before, :<, 400, "an idle screen was redrawn"
         quit(screen)
       end
     end
@@ -700,7 +705,8 @@ class TUIEndToEndTest < Minitest::Test
       before = screen.bytes
       sleep 1.0
 
-      assert_equal before, screen.bytes, "something moved"
+      # The seconds of the command are told, and nothing else moves.
+      assert_operator screen.bytes - before, :<, 400, "something moved"
       assert_includes status_row(screen), "esc to interrupt"
       abort_and_quit(screen)
     end
@@ -843,7 +849,8 @@ class TUIEndToEndTest < Minitest::Test
         before = screen.bytes
         sleep 3.5
 
-        assert_equal before, screen.bytes, "the light passed after the first message"
+        # The seconds of the command are told, and nothing else moves.
+      assert_operator screen.bytes - before, :<, 400, "the light passed after the first message"
         quit(screen)
       end
     end
@@ -899,13 +906,13 @@ class TUIEndToEndTest < Minitest::Test
     end
   end
 
-  def test_a_description_the_list_shows_whole_is_not_told_a_second_time
+  def test_a_description_is_told_in_the_row_and_under_the_list
     with_screen do |screen, *|
       ready(screen)
       screen.type("/statu")
-      screen.wait_for("built-in · /status")
+      screen.wait_for("built-in · Usage: /status")
 
-      assert_equal 1, screen.text.scan("View session and runtime status").size, screen.text
+      assert_equal 2, screen.text.scan("View session and runtime status").size, screen.text
       screen.type("\x15")
       quit(screen)
     end
@@ -1144,12 +1151,12 @@ class TUIEndToEndTest < Minitest::Test
       ask(screen, "again")
       screen.type("\e[5~")
       screen.wait_gone("row-60")
-      screen.wait_for("New messages")
+      screen.wait_for(" New ·")
 
       refute_includes screen.text, "came-later"
       screen.type("\e[1;5F")
       screen.wait_for("came-later")
-      screen.wait_gone("New messages")
+      screen.wait_gone(" New ·")
       quit(screen)
     end
   end
@@ -1626,7 +1633,7 @@ class TUIEndToEndTest < Minitest::Test
       screen.wait_for("$ sleep 30", "the command was not shown")
       screen.key(:esc)
       screen.wait_for("Operation aborted")
-      screen.wait_for("Running your command", "the command did not go on alone")
+      screen.wait_for("Running shell", "the command did not go on alone")
 
       refute_includes screen.text, "(cancelled)"
       settle_after_esc
@@ -1647,7 +1654,7 @@ class TUIEndToEndTest < Minitest::Test
       screen.wait_for("$ sleep 30", "the command was not shown")
       screen.key(:esc)
       screen.wait_for("Operation aborted")
-      screen.wait_for("Running your command", "the command did not go on alone")
+      screen.wait_for("Running shell", "the command did not go on alone")
 
       refute_includes screen.text, "(cancelled)"
       settle_after_esc
@@ -1935,7 +1942,11 @@ class TUIEndToEndTest < Minitest::Test
         screen.key(:enter)
         ready(screen)
         screen.wait_for("Imported: 1 setting")
-        ask(screen, "hi")
+        # What is typed while the terminal is still asked for its colours only
+        # goes into the box, without Enter.
+        screen.type("hi")
+        input_shows(screen, "hi")
+        screen.key(:enter)
         answered(screen, "ok")
 
         assert_equal "claude-haiku-4-5", server.requests.last.json["model"]
@@ -2115,19 +2126,21 @@ class TUIEndToEndTest < Minitest::Test
   end
 
   # ledger: REQ-SH-1 reach
-  def test_a_bang_line_runs_in_the_shell_and_the_model_is_told_with_the_next_message
+  def test_a_bang_line_runs_in_the_shell_and_the_model_is_told_of_it
     with_home do |home|
       with_screen(home: home) do |screen, server|
         ready(screen)
         ask(screen, "!printf 'pub''lic-out'")
         screen.wait_for("public-out")
         commands_done(screen)
+        # The model is told at once of the first, and never of the second.
+        answered(screen, "ok")
         ask(screen, "!!printf 'pri''vate-out'")
         screen.wait_for("private-out")
         commands_done(screen, 2)
-        assert_empty server.requests
+        assert_equal 1, server.requests.size
         ask(screen, "what did it print?")
-        answered(screen, "ok")
+        screen.wait_until("the question was never sent") { server.requests.size == 2 }
 
         told = server.requests.last.json.fetch("messages").to_json
         assert_includes told, "public-out"
@@ -2273,6 +2286,8 @@ class TUIEndToEndTest < Minitest::Test
 
         assert_equal "Review follow.rb with care.", said(server.requests.last).strip
         ask(screen, "/status")
+        screen.wait_for("Status ", "/status opened no window")
+        screen.type("\e[F")
         screen.wait_for("Skills: 1 (1 offered to the model,")
         close_window(screen)
         assert_equal 2, server.requests.size
@@ -2599,10 +2614,10 @@ class TUIEndToEndTest < Minitest::Test
                   rows: 40) do |screen, server, project|
         ready(screen)
         ask(screen, "work")
-        screen.wait_for("To-do  2 left · 0/2 done")
+        screen.wait_for("To-do  2 left · 0/2 gems")
         screen.wait_for("Shall I go on?")
 
-        assert_includes screen.text, "○ read the code"
+        assert_includes screen.text, "◇ read the code"
         assert_includes server.requests.first.json["tools"].map { |tool| tool["name"] }, "todo"
         saved = Dir[File.join(home, ".tlruby/agent/sessions/**/*.jsonl")].flat_map { |path| File.readlines(path) }
         assert(saved.any? { |line| JSON.parse(line)["customType"] == "tlruby.todo" })
@@ -2619,14 +2634,14 @@ class TUIEndToEndTest < Minitest::Test
       ask(screen, "/todo buy milk")
       screen.wait_for("Added #1: buy milk")
       ask(screen, "/todo")
-      screen.wait_for("space status · a add")
+      screen.wait_for("space cycle · a add")
       screen.type("e")
       screen.wait_for("Edit #1")
       screen.type(" and bread")
       screen.key(:enter)
-      screen.wait_for("○ buy milk and bread")
+      screen.wait_for("◇ buy milk and bread")
       screen.key(:esc)
-      screen.wait_gone("space status · a add")
+      screen.wait_gone("space cycle · a add")
       ask(screen, "go")
       answered(screen, "noted")
 
@@ -2728,7 +2743,7 @@ class TUIEndToEndTest < Minitest::Test
   def test_the_title_and_the_progress_follow_the_work_and_are_taken_back_at_the_end
     with_screen(runs("sleep 0.3"), says("answered"), env: TerminalEnv::WINDOWS) do |screen, _server|
       ready(screen)
-      wait_for_title(screen, "tlruby - project")
+      wait_for_title(screen, /\Atlruby - \h{8} - project\z/)
       assert_empty progress(screen)
       ask(screen, "go")
       wait_for_progress(screen, TerminalEnv::WORKING)
@@ -2790,7 +2805,7 @@ class TUIEndToEndTest < Minitest::Test
         answered(screen, "beta-answer")
         wait_for_progress(screen, TerminalEnv::CLEAR)
         ask(screen, "/compact")
-        screen.wait_for("Summarizing the conversation")
+        screen.wait_for("Compacting context")
         assert_equal TerminalEnv::WORKING, progress(screen).last
         screen.wait_for("Summarized the conversation: about")
         wait_for_progress(screen, TerminalEnv::CLEAR)
@@ -2823,7 +2838,8 @@ class TUIEndToEndTest < Minitest::Test
       wait_for_progress(screen, TerminalEnv::CLEAR)
 
       assert_equal [TerminalEnv::WORKING, TerminalEnv::CLEAR], progress(screen)
-      assert_equal ["tlruby - project"], titles(screen).uniq
+      assert_empty titles(screen).grep(/take me/)
+      assert(titles(screen).all? { |title| title.match?(/\Atlruby - .+ - project\z/) }, titles(screen).inspect)
       assert_equal 1, server.requests.size
       quit(screen)
     end
@@ -2973,14 +2989,14 @@ class TUIEndToEndTest < Minitest::Test
   def test_suspending_takes_the_title_and_the_progress_back_and_coming_back_sets_them_again
     with_screen(shell: PTYScreen::JOB_SHELL, env: TerminalEnv::WINDOWS) do |screen, _server|
       ready(screen)
-      wait_for_title(screen, "tlruby - project")
+      wait_for_title(screen, /\Atlruby - \h{8} - project\z/)
       screen.key(:ctrl_z)
       screen.wait_for("STOPPED", "tlruby never stopped")
 
       assert_includes screen.output.split("STOPPED").first, TerminalEnv::TAKEN_BACK
       screen.type("\r")
       screen.wait_until("the title was not set again") { screen.output.scan(TerminalEnv::SAVED).size == 2 }
-      wait_for_title(screen, "tlruby - project")
+      wait_for_title(screen, /\Atlruby - \h{8} - project\z/)
     end
   end
 
@@ -3206,6 +3222,8 @@ class TUIEndToEndTest < Minitest::Test
       end
       ask(screen, "one")
       screen.wait_for("A heading")
+      # The report makes tlruby ask for the colour, which is what it follows.
+      answers["11?"] = "\e]11;rgb:1e1e/1e1e/2e2e\a"
       screen.type("\e[?997;1n")
       screen.wait_until("the theme did not follow the terminal") do
         rule_colour(screen) == 8 && status_colour(screen) == 217

@@ -150,7 +150,7 @@ class ReleaseTest < Minitest::Test
                                      chdir: installed, unsetenv_others: true)
 
     assert_predicate status, :success?, output
-    assert_equal "tlruby #{TLRuby::VERSION}\n", output
+    assert_equal "tlruby #{ReleaseFiles::VERSION}\n", output
   end
 end
 

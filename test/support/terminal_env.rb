@@ -26,6 +26,6 @@ module TerminalEnv
   end
 
   def wait_for_title(screen, text)
-    screen.wait_until("the title never became #{text.inspect}") { titles(screen).last == text }
+    screen.wait_until("the title never became #{text.inspect}") { text === titles(screen).last }
   end
 end
