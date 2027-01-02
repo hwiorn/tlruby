@@ -1450,7 +1450,7 @@ module TLRuby
 
         @history.add(text)
         enqueued(text, text)
-        @waiting.follow(text)
+        send_after(text)
       end
 
       # Runs a shell line beside the screen, shown as it comes. What it gave
@@ -1584,12 +1584,19 @@ module TLRuby
         enqueued(content, marked)
         # The run may seem to go on with the loop past it, as in a hook of the
         # run's end, or have passed it while a hook had the message.
-        return @waiting.follow(content) unless @taking
+        return send_after(content) unless @taking
 
         # What commands gave goes with the next message: in a wait for a limit,
         # which no turn is open around, that is this one.
         flush_shell if agent.idle_wait?
         @waiting.steer(agent, content, marked, origin: { "kind" => "human" }, prompt_source: "queued")
+      end
+
+      # Sends +waiting+ after the run, which may have ended while the record of
+      # it was written: then nothing else would send it.
+      def send_after(waiting)
+        @waiting.follow(waiting)
+        start([]) unless @running
       end
 
       # As in Pi, during a run the text waits until the run is over, and

@@ -4,6 +4,7 @@ require_relative "test_helper"
 
 require "minitest/autorun"
 require "tmpdir"
+require "tlruby"
 require "tlruby/agent/loop"
 require "tlruby/llm/message"
 require "tlruby/session/entry"
@@ -225,6 +226,25 @@ class HumanProvenanceTest < Minitest::Test
     refute steered, "running send_off must not steer when queue-operation append fails"
     assert_equal %w[cancel cancel], given_back, "what was typed must not be lost"
     assert_empty running_app.instance_variable_get(:@human_prompts)
+  end
+
+  # Writing the record lets the rest of the program go on, and the run may end
+  # meanwhile: a message that waited for it then waited for ever.
+  def test_a_message_recorded_while_the_run_ends_is_sent_and_does_not_wait
+    %i[send_off sort_out].each do |way|
+      app = TLRuby::TUI::App.new(cwd: Dir.pwd, model: "m", thinking: "off", motion: TLRuby::TUI::Motion.new({}))
+      app.instance_variable_set(:@agent, TLRuby::Agent::Loop.allocate)
+      app.instance_variable_set(:@running, true)
+      app.instance_variable_set(:@taking, true)
+      started = []
+      app.define_singleton_method(:sendable?) { |**_| true }
+      app.define_singleton_method(:record_queue_op) { |*_, **_| @running = @taking = false }
+      app.define_singleton_method(:start) { |contents, **_| started << contents }
+      way == :send_off ? app.send(:send_off, "late") : app.send(:sort_out, "late", waits: true)
+
+      assert_equal [[]], started, way
+      assert_predicate app.instance_variable_get(:@waiting), :pending?, way
+    end
   end
 
   def test_dequeue_restores_items_to_editor_and_surfaces_session_error
