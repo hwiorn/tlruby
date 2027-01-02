@@ -1242,7 +1242,7 @@ class CompactionWiringTest < Minitest::Test
         ask(screen, "/rewind")
         screen.wait_for("→ beta question")
 
-        refute_includes screen.text[/Rewind to before a message.*/m], "alpha question"
+        refute_includes screen.text[/Rewind turn.*/m], "alpha question"
         screen.key(:esc)
       end
       with_screen(says("unused"), args: ["--continue"], home: home, project: project) do |screen, _, _|

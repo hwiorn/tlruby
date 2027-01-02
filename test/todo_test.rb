@@ -759,7 +759,7 @@ class TodoWiringTest < Minitest::Test
         ready(screen)
         screen.wait_for("2 left · 0/2 done")
         ask(screen, "/rewind")
-        screen.wait_for("Rewind to before a message")
+        screen.wait_for("Rewind turn")
         screen.key(:enter)
         screen.wait_for("1 left · 0/1 done")
 

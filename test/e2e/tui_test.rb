@@ -1260,7 +1260,7 @@ class TUIEndToEndTest < Minitest::Test
       ask(screen, "first ask")
       answered(screen, "one-done")
       ask(screen, "/rewind")
-      screen.wait_for("Rewind to before a message", "the list did not open")
+      screen.wait_for("Rewind turn", "the list did not open")
       screen.key(:enter)
       screen.wait_until("the message did not come back") { screen.input_lines == ["first ask"] }
       screen.wait_gone("one-done")

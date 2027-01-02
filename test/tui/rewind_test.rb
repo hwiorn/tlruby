@@ -11,7 +11,7 @@ require "support/tui_session"
 class RewindUnsavedTest < Minitest::Test
   include HeldScreen
 
-  LIST = "Rewind to before a message"
+  LIST = "Rewind turn"
 
   # Sends +text+ and opens the list while the run has not kept it.
   def sent_and_rewinding(screen, folder, text)
@@ -109,7 +109,7 @@ class RewindTest < Minitest::Test
   include TUISession
   include SessionFiles
 
-  LIST = "Rewind to before a message"
+  LIST = "Rewind turn"
   UP = "\e[A"
 
   def rewind(screen)

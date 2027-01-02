@@ -593,7 +593,7 @@ class ShellLineScreenTest < Minitest::Test
         # Typed before the tree has closed, a command would go into its search.
         screen.wait_gone("Session tree")
         shell(screen, "/rewind")
-        screen.wait_for("Rewind to before a message")
+        screen.wait_for("Rewind turn")
         screen.key(:enter)
         screen.wait_until("the message did not come back") { screen.input_lines == ["what"] }
         assert_includes screen.text, "private-out", "a shell line before the rewound message is gone"
