@@ -87,4 +87,23 @@ class TableAndFoldClickTest < Minitest::Test
     refute @transcript.toggle_block(entry.block, line: body_place.shown.line)
     refute entry.folded?
   end
+
+  def test_tool_block_click_uses_public_collapsed_and_ignores_body_lines
+    tool = @transcript.tool("bash", { "command" => "ls" })
+    tool.finish(TLRuby::Tools::Result.new([TLRuby::LLM::Text.new("file1.rb\nfile2.rb\nfile3.rb")]), false)
+    @transcript.shown(60, 20)
+
+    view = @transcript.view
+    places = view.places(view.shown).select { |pl| pl.block == tool.block }
+    header_place = places.find { |pl| pl.shown.runs.map(&:first).join.include?("◆") }
+    body_place = places.find { |pl| pl.shown.runs.map(&:first).join.include?("file2.rb") }
+    refute_nil header_place
+    refute_nil body_place
+
+    # Clicking body line must NOT raise NoMethodError or collapse the expanded tool.
+    refute @transcript.toggle_block(tool.block, line: body_place.shown.line)
+
+    # Clicking header line toggles cleanly without raising private method error.
+    assert @transcript.toggle_block(tool.block, line: header_place.shown.line)
+  end
 end

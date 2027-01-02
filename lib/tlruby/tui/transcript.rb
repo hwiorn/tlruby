@@ -1344,10 +1344,6 @@ module TLRuby
         # Whether nothing about it will change from +at+ on.
         def still?(at) = @state != :running && !moving?(at)
 
-        private
-
-        def all? = @override.nil? ? (@whole || @page.expanded?) : (@override == true)
-
         def collapsed?
           return false if @override == true || @whole || @page.expanded? || @state == :running
           return true if @override == false
@@ -1356,6 +1352,10 @@ module TLRuby
 
           @page.crowded? && !@page.newest?(self)
         end
+
+        private
+
+        def all? = @override.nil? ? (@whole || @page.expanded?) : (@override == true)
 
         def counted
           added, removed = @counts
@@ -1821,7 +1821,8 @@ module TLRuby
           text.include?("▾ ") ||
           text.include?("click to expand") ||
           text.include?("click to collapse") ||
-          text.include?("more lines")
+          text.include?("more lines") ||
+          (entry.is_a?(Tool) && text.match?(/[◆◇✕]\s+(?:ran|running|failed|ok)\b/))
       end
 
       def table_line?(line_index, expanded)
