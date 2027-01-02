@@ -94,8 +94,15 @@ module TLRuby
         events&.fire("session_shutdown") { { reason: reason, target_session_file: target }.compact }
       end
 
-      def tell_arrived(reason, previous)
-        events&.fire("session_start") { { reason: reason, previous_session_file: previous }.compact }
+      def tell_arrived(reason, previous, session: nil)
+        events&.fire("session_start") do
+          {
+            reason: reason,
+            previous_session_file: previous,
+            session_id: session&.id,
+            session_path: session&.path
+          }.compact
+        end
       end
 
       # A run is over with nothing left to send.

@@ -51,7 +51,7 @@ module TLRuby
               feature: "skill and prompt folders from plugins"),
         seen("mcp_servers_change", "the MCP server list or connection state changes",
              "servers (name, source, state, tool_count)"),
-        seen("session_start", "a session starts", "reason, previous_session_file"),
+        seen("session_start", "a session starts", "reason, previous_session_file, session_id, session_path"),
         seen("session_info_changed", "the session is named", "name"),
         asked("session_before_switch", "before /new or /resume", "reason, target_session_file", CANCEL, role: :block),
         asked("session_before_fork", "before a fork", "entry_id, position", CANCEL, role: :block),

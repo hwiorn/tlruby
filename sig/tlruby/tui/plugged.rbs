@@ -30,7 +30,7 @@ module TLRuby
       def cancelled_by_hook?: (String name) { () -> PiHooks::fields } -> bool
       def tell_moved: (String? leaf, String? current) -> void
       def tell_leaving: (String reason, String? target) -> void
-      def tell_arrived: (String reason, String? previous) -> void
+      def tell_arrived: (String reason, String? previous, ?session: Session::Store?) -> void
       def tell_settled: (Agent::Cancel cancel) -> void
       def hooked_execution: (ShellLine::Line line, Agent::Cancel cancel) -> ShellLine::Execution?
       def hooked_content: (Array[LLM::input] content, String? behavior) -> Array[LLM::input]?

@@ -503,7 +503,7 @@ module TLRuby
         mark = @transcript.mark
         session, _, agent = live.switch(store)
         take_up_session(session, agent, warned + @transcript.since(mark))
-        tell_arrived(reason, previous)
+        tell_arrived(reason, previous, session: session)
         true
       end
 

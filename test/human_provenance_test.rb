@@ -253,4 +253,26 @@ class HumanProvenanceTest < Minitest::Test
     assert_equal 2, attempts, "dequeue must attempt to record every dequeued item even if one fails"
     assert_equal [item1, item2], restored, "dequeue must still restore items to the editor on Session::Error"
   end
+
+  def test_tell_arrived_includes_switched_session_id_and_path
+    fired = []
+    events = Object.new
+    events.define_singleton_method(:fire) { |name, &block| fired << [name, block.call] }
+
+    Dir.mktmpdir("tlruby-provenance") do |dir|
+      store = TLRuby::Session::Store.create(dir, cwd: dir, warnings: [], id: "forked-id")
+      app = TLRuby::TUI::App.allocate
+      app.define_singleton_method(:events) { events }
+
+      app.send(:tell_arrived, "fork", "/old/session.jsonl", session: store)
+
+      assert_equal 1, fired.size
+      name, payload = fired.first
+      assert_equal "session_start", name
+      assert_equal "fork", payload[:reason]
+      assert_equal "/old/session.jsonl", payload[:previous_session_file]
+      assert_equal "forked-id", payload[:session_id]
+      assert_equal store.path, payload[:session_path]
+    end
+  end
 end
