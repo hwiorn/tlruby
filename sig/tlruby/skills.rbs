@@ -89,7 +89,6 @@ module TLRuby
     def commands: (taken: ^(String) -> boolish) -> Array[[String, Skill]]
     def shadowed: (taken: ^(String) -> boolish) -> Array[CommandNames::Clash]
     def chars: (Skill skill) -> Integer
-    def framed_overhead: () -> Integer
     # A file or folder that the settings list.
     def add_listed: (String path, ?filter: SkillSettings::Filter?) -> void
     def find: (String name) -> Skill?
@@ -102,6 +101,7 @@ module TLRuby
 
     private
 
+    def framed_overhead: () -> Integer
     def called: (String command, (^(String) -> boolish)? taken) -> Skill?
 
     def load_file: (String path, String root, SkillSettings::Filter? filter, ?listed: bool) -> void

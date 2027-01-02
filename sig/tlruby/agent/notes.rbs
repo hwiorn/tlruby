@@ -39,13 +39,13 @@ module TLRuby
       def again: (Array[LLM::message] messages) -> TLRuby::Note?
       def behind: (Array[LLM::UserMessage] said, Array[LLM::message] messages, midway: bool) -> TLRuby::Note?
       def advice: (LLM::ToolCall call, Tools::Result result, Array[LLM::message] messages) -> String?
+      def waiting_on_children?: () -> bool
+      def last_stale_note_time: (Array[Session::record] branch) -> Time?
+      def orphaned_subagents: (Array[Session::record] branch) -> Array[String]
 
       private
 
       def users?: (LLM::UserMessage message) -> bool
-      def waiting_on_children?: () -> bool
-      def last_stale_note_time: (Array[Session::record] branch) -> Time?
-      def orphaned_subagents: (Array[Session::record] branch) -> Array[String]
       def offered_list: () -> TLRuby::Todo::List?
       def printed: (Tools::Result result) -> String
       def work: (TLRuby::Todo::List list) -> Array[String]

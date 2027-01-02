@@ -73,7 +73,6 @@ module TLRuby
       def items: () -> Array[Item]
       def selected: () -> Item?
       def click_row: (Integer row_offset) -> Symbol?
-      def item_rows_with_map: (Integer shown, Array[Array[run]] under) -> [Array[Array[run]], Array[Integer?]]
       def searched?: () -> bool
       def said?: (String text) -> bool
       def add: (Array[Item] items) -> void
@@ -88,6 +87,7 @@ module TLRuby
 
       private
 
+      def item_rows_with_map: (Integer shown, Array[Array[run]] under) -> [Array[Array[run]], Array[Integer?]]
       def search_row?: () -> bool
       def typed: () -> String
       def heading_rows: () -> Array[Array[run]]

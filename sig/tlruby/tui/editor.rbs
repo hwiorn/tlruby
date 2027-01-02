@@ -90,10 +90,7 @@ module TLRuby
       def selected_text: () -> String?
       def selected_cells: (Integer visual_idx) -> [Integer, Integer]?
       def click: (Integer column, Integer visual_row) -> bool
-      def position_at: (Integer column, Integer visual_row) -> place?
-      def ordered_selection: () -> [place, place]?
       def window: (Integer most) -> [Array[String], place?]
-      def scrolled_window: (Integer most) -> [Array[String], place?]
       def at_bottom?: () -> bool
       def scroll_view: (Integer delta) -> bool
       def scroll_metrics: (?Integer most) -> [Integer, Integer, Integer]?
@@ -105,6 +102,9 @@ module TLRuby
 
       private
 
+      def position_at: (Integer column, Integer visual_row) -> place?
+      def ordered_selection: () -> [place, place]?
+      def scrolled_window: (Integer most) -> [Array[String], place?]
       def line: () -> String
       def save: () -> void
       def change: () -> void

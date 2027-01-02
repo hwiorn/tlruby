@@ -172,17 +172,8 @@ module TLRuby
       def running?: () -> bool
       def notice: (String text, ?Symbol kind) -> void
       def quit: (?Integer status) -> void
-      def request_quit: (?Integer status) -> void
-      def handle_window_mouse: (Integer row, Symbol action, Symbol? button) -> void
-      def handle_completion_mouse: (Integer row, Symbol action, Symbol? button) -> void
-      def auto_name_session: () -> void
-      def finalize_said: (LLM::AssistantMessage message) -> void
-      def shell_box_style: () -> Ratatui::Style?
       PROMPT_TOKEN: Regexp
 
-      def command_ghost_hint: (String text) -> String?
-      def highlight_prompt_runs: (String text, ?first_line: bool) -> Array[Cells::run]
-      def highlight_cells: (String text, Integer from_cell, Integer upto_cell) -> Array[Cells::run]
       def unpicked?: () -> bool
       def draw: (_Terminal terminal) -> void
       def due: () -> Float?
@@ -191,6 +182,15 @@ module TLRuby
 
       private
 
+      def request_quit: (?Integer status) -> void
+      def handle_window_mouse: (Integer row, Symbol action, Symbol? button) -> void
+      def handle_completion_mouse: (Integer row, Symbol action, Symbol? button) -> void
+      def auto_name_session: () -> void
+      def finalize_said: (LLM::AssistantMessage message) -> void
+      def shell_box_style: () -> Ratatui::Style?
+      def command_ghost_hint: (String text) -> String?
+      def highlight_prompt_runs: (String text, ?first_line: bool) -> Array[Cells::run]
+      def highlight_cells: (String text, Integer from_cell, Integer upto_cell) -> Array[Cells::run]
       def conversed: (Symbol | String name, Array[Symbol] modifiers, String? typed) -> bool
       def point: (Hash[Symbol, untyped] event) -> void # untyped: an event of the gem
       def take: (Conversation::Request request, String? said) -> void

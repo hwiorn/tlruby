@@ -15,13 +15,13 @@ module TLRuby
       def compacting_phrase: (Float elapsed) -> String
       def ruby_extracted_phrase: (Float elapsed) -> String
       def compaction_due: () -> Float?
-      def extract_compaction_summary_label: (Agent::CompactionEvent event) -> String?
       SUMMARY_DROPPED: String
 
       def compact: (String? instructions) -> void
 
       private
 
+      def extract_compaction_summary_label: (Agent::CompactionEvent event) -> String?
       def drop_summary: () -> void
       def upcoming: (Agent::Cancel cancel) -> Array[LLM::Text | LLM::Image]?
       def summarize_asked: (Agent::Cancel cancel) -> void

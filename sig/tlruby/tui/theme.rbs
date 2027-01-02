@@ -68,15 +68,15 @@ module TLRuby
         def body_defaults: (Hash[Symbol, Ratatui::Style] styles) -> Hash[Symbol, Ratatui::Style]
         def palette?: () -> bool
         def palette_overrides: () -> Hash[Symbol, Ratatui::Style]
-        def bullets: (Hash[Symbol, Ratatui::Style] styles) -> Hash[Symbol, Ratatui::Style]
-        def on_pill: (Ratatui::Style mark, Ratatui::Style pill) -> Ratatui::Style
-        def pill_word: (Hash[Symbol?, GemIcon::colour] colours, Symbol fallback_bg) -> Ratatui::Style
         def fetch: (untyped role) -> Ratatui::Style # untyped: a role a line was written with
         def key?: (untyped role) -> bool # untyped: what a plugin named
         def plain: (Symbol colour) -> GemIcon::letter
 
         private
 
+        def bullets: (Hash[Symbol, Ratatui::Style] styles) -> Hash[Symbol, Ratatui::Style]
+        def on_pill: (Ratatui::Style mark, Ratatui::Style pill) -> Ratatui::Style
+        def pill_word: (Hash[Symbol?, GemIcon::colour] colours, Symbol fallback_bg) -> Ratatui::Style
         def toned: () -> Hash[Symbol, Ratatui::Style]
         def surfaces: () -> Hash[Symbol, Ratatui::Style]
         def painted: (GemIcon::colour? front, ?GemIcon::colour? back) -> Ratatui::Style
