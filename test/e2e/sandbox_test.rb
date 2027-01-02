@@ -88,7 +88,7 @@ class SandboxE2eTest < Minitest::Test
   # drawn. The status line and the conversation behind it are not part of it.
   def window(screen)
     rows = window_rows(screen) or return
-    rows.drop(1).filter_map { |line| line[/│(.*)│/, 1]&.strip }.join(" ").squeeze(" ")
+    rows.drop(1).grep_v(/\A─/).map(&:strip).join(" ").squeeze(" ")
   end
 
   # The window that asks to run one call outside the sandbox says so and, being
@@ -188,8 +188,11 @@ class SandboxE2eTest < Minitest::Test
   end
 
   def test_the_harness_never_answers_a_window_that_does_not_show_all_of_its_call
-    %w[↓ ↑].each do |mark|
-      hidden = drawn("Once").sub("├#{"─" * 22}┤", "├#{"─" * 14} #{mark} more ┤")
+    # What is hidden above is told in the title, what is hidden below in the rule.
+    { "── Approve this call? #{"─" * 10}" => "── Approve this call? ── ↑ more ",
+      "─" * 32 => "#{"─" * 24} ↓ more " }.each do |whole, clipped|
+      hidden = drawn("Once").sub(/^#{Regexp.escape(whole)}$/, clipped)
+      assert_includes hidden, clipped
       screen = Frames.new([hidden, "DONE"], [])
 
       assert_raises(Minitest::Assertion, "a clipped window was answered") { choose(screen, "Once") }

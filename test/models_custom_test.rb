@@ -243,8 +243,8 @@ class ModelsCustomTest < Minitest::Test
         "providers.lab.models[0].contextWindow must be a positive whole number",
       { "lab" => provider([{ "id" => "a", "maxTokens" => "1" }]) } =>
         "providers.lab.models[0].maxTokens must be a positive whole number",
-      { "lab" => provider([{ "id" => "a", "input" => ["audio"] }]) } =>
-        "providers.lab.models[0].input must be a list of text and image",
+      { "lab" => provider([{ "id" => "a", "input" => ["smell"] }]) } =>
+        "providers.lab.models[0].input must be a list of text, image, audio, video, pdf",
       { "lab" => provider([{ "id" => "a", "reasoning" => "yes" }]) } =>
         "providers.lab.models[0].reasoning must be true or false",
       { "lab" => provider([{ "id" => "a", "thinkingLevelMap" => { "low" => 1 } }]) } =>

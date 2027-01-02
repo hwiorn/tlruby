@@ -242,7 +242,7 @@ module TUISession
     divider = rows.each_index.find { |at| at.positive? && rows[at].match?(/\A─+(?: ↓ more )?─*\z/) }
     return [] unless divider
 
-    rows[(divider + 1)...-1].map(&:strip)
+    rows.drop(divider + 1).map(&:strip)
   end
 
   # The choices the window offers.
@@ -257,7 +257,7 @@ module TUISession
   def choice_named(row) = CHOICES.find { |choice| row == choice || row.start_with?("#{choice}  ") }
 
   # Whether the window of the question holds rows it does not show.
-  def clipped?(screen) = window_rows(screen)&.any? { |row| row.match?(/ [↑↓] more ?\z/) }
+  def clipped?(screen) = window_rows(screen)&.any? { |row| row.match?(/\A─.* [↑↓] more ─*\s*\z/) }
 
   # A PTY screen tells its size only through its grid.
   def terminal_size(screen)

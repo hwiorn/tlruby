@@ -52,7 +52,11 @@ class CompactionTest < Minitest::Test
   end
 
   # A turn that reads +path+, and one that answers.
-  def turn(number, path: "lib/file#{number}.rb", filler: "word " * 200)
+  # As long as 200 times "word ", but no answer that says one thing over and
+  # over: such an answer is left out of a summary.
+  FILLER = Array.new(200) { |number| format("%04d ", number * 7919 % 10_000) }.join
+
+  def turn(number, path: "lib/file#{number}.rb", filler: FILLER)
     [user("request #{number} #{filler}"),
      said(calls: [["c#{number}", "read", { "path" => path }]]),
      result("c#{number}", "content of #{path} #{filler}"),

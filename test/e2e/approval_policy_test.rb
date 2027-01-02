@@ -123,7 +123,7 @@ class ApprovalPolicyTest < Minitest::Test
         asked_for(screen, "go", "a rewritten call ran without asking")
         refute_path_exists target, "the side effect came before the decision"
         # The popup only: the transcript behind it keeps the call as the model sent it.
-        shown = screen.text.lines.filter_map { |line| line[/│(.*)│/, 1] }.join("\n")
+        shown = asked_rows(screen).join("\n")
         ["write", target, "changed", project, "Reason", "Scope"].each { |part| assert_includes shown, part }
         refute_includes shown, "innocent.txt", "the question shows the call before the rewrite"
         choose(screen, "Once")
