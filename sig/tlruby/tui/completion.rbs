@@ -35,7 +35,7 @@ module TLRuby
       def typed_in_full?: (Editor editor, Picker picker) -> bool
       def apply: (Editor editor, Picker picker) -> :handled
       def before_cursor: (Editor editor) -> String?
-      def list: (String? before) -> Picker?
+      def list: (String? before, command: bool) -> Picker?
       def mention_list: (String raw_token, String query) -> Picker?
       def mention_items: (String query) -> Array[Picker::Item]
       def shown: (Array[Picker::Item] items, String wanted) -> Picker

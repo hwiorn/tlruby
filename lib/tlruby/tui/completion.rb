@@ -51,7 +51,7 @@ module TLRuby
 
         @dismissed = nil
         @at = state(editor)
-        @picker = list(before_cursor(editor))
+        @picker = list(before_cursor(editor), command: editor.cursor.fetch(0).zero?)
         @tallest = 0 unless @picker
       end
 
@@ -147,20 +147,21 @@ module TLRuby
         :handled
       end
 
-      # The text of the current line up to the cursor.
+      # The text of the current line up to the cursor. Only the first can hold a
+      # command; a file is named anywhere.
       def before_cursor(editor)
         row, col = editor.cursor
         editor.text.split("\n", -1).fetch(row, "")[0, col]
       end
 
-      def list(before)
+      def list(before, command:)
         text = before.to_s
         if (m = text.match(/(?:\A|\s)(@([^\s]*))\z/))
           return mention_list(m[1].to_s, m[2].to_s)
         end
 
         typed = text.lstrip
-        return unless typed.start_with?("/")
+        return unless command && typed.start_with?("/")
 
         name, argument = typed.delete_prefix("/").split(/ /, 2)
         @argument = !argument.nil?
