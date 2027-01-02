@@ -85,15 +85,19 @@ class HttpTest < Minitest::Test
     end
   end
 
-  def test_a_request_the_server_dropped_without_answering_is_not_sent_again
-    FakeLLM.run(OK, FakeLLM.raw(finish: :drop)) do |url, server|
+  def test_a_request_dropped_without_an_answer_is_sent_again_once_and_only_from_a_kept_connection
+    FakeLLM.run(OK, FakeLLM.raw(finish: :drop), OK, FakeLLM.raw(finish: :drop), FakeLLM.raw(finish: :drop)) do |url, server|
       with_http do |http|
         post(http, url, "one")
-
-        assert_raises(EOFError) { post(http, url, "two") }
+        assert_equal "data: ok\n\n", post(http, url, "two")
+        assert_raises(EOFError) { post(http, url, "three") }
       end
+      assert_equal %w[one two two three three], server.requests.map(&:body)
+    end
 
-      assert_equal %w[one two], server.requests.map(&:body)
+    FakeLLM.run(FakeLLM.raw(finish: :drop)) do |url, server|
+      with_http { |http| assert_raises(EOFError) { post(http, url, "one") } }
+      assert_equal 1, server.requests.size
     end
   end
 

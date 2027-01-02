@@ -9,8 +9,9 @@ module TLRuby
     # Net::HTTP with one kept-open connection per origin. Under async its I/O
     # yields to the other tasks, and stopping a task discards its connection.
     #
-    # A request is sent once. Net::HTTP replaces a connection the server closed
-    # while it was idle before writing, and never resends a POST.
+    # A request is sent once, and a second time only when a kept connection ended
+    # without a byte of a response: the server closed it while it was idle. Once
+    # a response began, sending again would pay for it twice.
     class HTTP
       # Longer than Net::HTTP's 2 s, so a connection survives a tool run.
       KEEP_ALIVE_SECONDS = 60
@@ -51,17 +52,20 @@ module TLRuby
         connection = @idle.delete(origin)
         reused = !connection.nil?
         content = StringIO.new(body)
-        answered = false
+        responding = answered = false
         begin
           connection ||= connect(uri)
-          connection.request(request(uri, headers, content)) { |response| yield response }
+          connection.request(request(uri, headers, content)) do |response|
+            responding = true
+            yield response
+          end
           answered = true
         rescue IOError, SystemCallError, OpenSSL::SSL::SSLError => error
           # A server can drop an idle connection without a TLS goodbye, which
           # Net::HTTP's own check raises instead of reconnecting. Also handle
           # EOFError on a reused socket before any response arrived by rewinding
           # the body stream and reconnecting once.
-          can_retry = reused && (content.pos.zero? || error.is_a?(EOFError))
+          can_retry = reused && !responding && (content.pos.zero? || error.is_a?(EOFError))
           raise unless can_retry
 
           discard(connection) if connection
