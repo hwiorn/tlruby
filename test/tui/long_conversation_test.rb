@@ -93,6 +93,24 @@ class LongConversationTest < Minitest::Test
     assert_operator asked.size, :<=, 2
   end
 
+  def output_of(tool) = transcript.view.then { |view| (0...view.lines_of(tool.block)).map { view.line(view.line_of(tool.block, _1)) } }
+
+  # The lines that are kept of the output may not be others than all of it gives.
+  def test_output_that_grows_shows_what_it_would_show_at_once
+    transcript.toggle_expanded
+    growing = transcript.tool("bash", { "command" => "make" }, began: 0.0)
+    texts = [+"", "one", "one\ntwo", "one\ntwo and more\nthree", "one\n#{"long " * 1000}\nthree", "one\n#{"long " * 1000}\nthree\nfour",
+             "diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1 +1 @@\n-a", "diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1 +1 @@\n-a\n+b",
+             (1..10_000).to_a.join("\n"), (1..10_003).to_a.join("\n"), "one", ""]
+    texts.each do |text|
+      growing.show(TLRuby::Tools::Result.text(text))
+      fresh = transcript.tool("bash", { "command" => "make" }, began: 0.0)
+      fresh.show(TLRuby::Tools::Result.text(text))
+
+      assert_equal output_of(fresh), output_of(growing), text[0, 30]
+    end
+  end
+
   def test_what_was_asked_before_a_new_conversation_is_not_put_into_it
     transcript.said(:user, "the old question\n", processing: true)
     transcript.clear

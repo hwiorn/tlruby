@@ -177,6 +177,7 @@ module TLRuby
         @title: String?
         @shown_to_plugins: ToolShown?
         @override: bool?
+        @whole_output: [Array[Cells::run], Array[Scrollback::Line]]?
 
         attr_accessor block: Integer
         attr_reader name: String
@@ -214,6 +215,7 @@ module TLRuby
         def preview: (Array[String] lines, Array[Symbol?] roles) -> Array[Scrollback::Line]
         def highlight_tool_line: (String line) -> Array[Cells::run]
         def whole_call: () -> Array[Scrollback::Line]
+        def grown_lines: (Array[Cells::run] styled) -> Array[Scrollback::Line]
         def whole_lines: (Array[Cells::run] lines) -> Array[Scrollback::Line]
       end
 

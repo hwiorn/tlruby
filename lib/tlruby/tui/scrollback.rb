@@ -288,13 +288,14 @@ module TLRuby
       # from its line +from+ on. Those before stay as they are and cost nothing.
       def update(id, lines, from: 0)
         block = pending(id)
-        made = lines.map { |line| Line.of(line) }
         kept = from.clamp(0, block.lines.size)
+        # A line that is there already was looked through when it came.
+        made = lines.map.with_index(kept) { |line, at| line.equal?(block.lines[at]) ? line : Line.of(line) }
         before = block.lines.drop(kept)
         return if made == before
 
         # A change of style alone, as of a moving marker, is not new content.
-        same = made.map(&:text) == before.map(&:text)
+        same = made.size == before.size && made.map(&:text) == before.map(&:text)
         block.lines.slice!(kept, before.size)
         block.lines.concat(made)
         same ? @revision += 1 : arrived(id)

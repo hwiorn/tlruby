@@ -1226,6 +1226,9 @@ module TLRuby
           # What the tool said, and how many lines its diff adds and removes.
           @result = nil #: Tools::Result?
           @counts = nil #: [Integer, Integer]?
+          # The output as it was last shown in full, and its lines: more of it
+          # comes many times a second, after what is there already.
+          @whole_output = nil #: [Array[Cells::run], Array[Scrollback::Line]]?
         end
 
         # +result+ is what the tool said so far.
@@ -1432,7 +1435,7 @@ module TLRuby
           why = detail(:noDiff)
           shown = if all?
                     styled = lines.map.with_index { |line, at| [line, roles[at] || :output] } #: Array[Cells::run]
-                    whole_lines(styled)
+                    grown_lines(styled)
                   else
                     preview(lines, roles)
                   end
@@ -1488,6 +1491,19 @@ module TLRuby
           return [] if fits_header
 
           whole_lines(text.split("\n").map { |line| [line, :dim] })
+        end
+
+        # #whole_lines of the output, made only from where it differs from the
+        # last time while the call runs.
+        def grown_lines(styled)
+          kept = [] #: Array[Scrollback::Line]
+          before, made = @whole_output
+          if before && made && made.size == before.size && styled.size <= WHOLE_LINES
+            kept = made.first(before.zip(styled).index { |one, other| one != other } || before.size)
+          end
+          made = kept + whole_lines(styled.drop(kept.size))
+          @whole_output = @state == :running ? [styled, made] : nil
+          made
         end
 
         # Every one of +lines+, wrapped on the screen rather than cut. A very
