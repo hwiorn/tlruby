@@ -88,7 +88,7 @@ class AppTest < Minitest::Test
       answered(screen, "the-end")
 
       assert_equal ["─" * 100] * 2, rules(screen).last(2).map(&:rstrip)
-      assert_includes screen.lines[-2], "◆ Opus 5.5"
+      screen.wait_until("the model is not named in its row") { screen.lines[-2].include?("◆ Opus 5.5") }
       assert_includes screen.text, "word300"
     end
   end

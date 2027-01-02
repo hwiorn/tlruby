@@ -460,7 +460,7 @@ class CompactionTest < Minitest::Test
         client: provider, model: model, system_prompt: SYSTEM_PROMPT, tools: TOOLS,
         thinking: nil, spec: nil, window: 200_000, retries: LLM::Retry.new, open: ""
       )
-      result = compactor.send(:ask, plan(store), ctx, TLRuby::Agent::Cancel.new, nil, [])
+      result = compactor.send(:ask, plan(store), ctx, TLRuby::Agent::Cancel.new, nil, []) { |*_retry| nil }
 
       assert_equal :compacted, result.status
       assert_equal :prefix, result.route
@@ -1265,7 +1265,7 @@ class CompactionWiringTest < Minitest::Test
 
   def test_transcript_summarization_preserves_prompt_cache_key_for_launch_proxy
     seen_keys = []
-    client = Object.new
+    client = TLRuby::LLM::Anthropic.allocate
     client.define_singleton_method(:stream) do |request, &emit|
       seen_keys << request.prompt_cache_key
       msg = TLRuby::LLM::AssistantMessage.new(
