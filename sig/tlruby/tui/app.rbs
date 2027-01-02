@@ -125,6 +125,7 @@ module TLRuby
       @last_said_ref: Object?
       @last_shown_bottom: Integer?
       @last_shown_lines: Array[Ratatui::Line]?
+      @built_lines: Hash[Array[Cells::run], Ratatui::Line]
       @last_paragraph_lines: Array[Ratatui::Line]?
       @last_paragraph_width: Integer
       @last_paragraph: Ratatui::Widgets::Paragraph?
@@ -295,7 +296,9 @@ module TLRuby
       def status_rows: (Integer width, Float at, Array[Ratatui::Span] lead) -> Array[Ratatui::Line]
       def active_timers: () -> Array[Session::Timers::Row]
       def active_schedule_label: () -> String?
-      def freshen: (Ratatui::Frame frame, Integer width, Integer ending, Float at) -> void
+      def built_line: (Array[Cells::run] runs, Hash[Array[Cells::run], Ratatui::Line] before) -> Ratatui::Line
+      def no_lines: () -> Hash[Array[Cells::run], Ratatui::Line]
+      def freshen: (Ratatui::Frame frame, Integer width, Array[Ratatui::Line] lines, Integer ending, Float at) -> void
       def box: (Ratatui::Frame frame, Integer width, Integer under) -> Integer
       def toggle_permission_mode: () -> void
       def handle_subagent_mouse: (Integer row, Symbol action, Symbol button) -> void

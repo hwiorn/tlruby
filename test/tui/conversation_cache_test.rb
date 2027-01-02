@@ -87,6 +87,38 @@ class ConversationCacheTest < Minitest::Test
     refute_equal before, clocked.lines
   end
 
+  # How often +owner+ is asked for +name+ during the block.
+  def calls(owner, name)
+    count = 0
+    probe = Module.new { define_method(name) { |*args, **options| (count += 1) && super(*args, **options) } }
+    owner.singleton_class.prepend(probe)
+    yield
+    count
+  ensure
+    probe.send(:remove_method, name)
+  end
+
+  # While an answer comes in, all but its last rows stand as they were. Built
+  # anew are also the input box and the rows a copy button is put on, here four.
+  def test_an_answer_that_grows_builds_only_the_rows_that_changed
+    clocked = filled
+    text = +"The answer begins. "
+    clocked.start_answer
+    5.times { clocked.answer(text << "한 word ") && clocked.advance(0.05) }
+    frames = 0
+    built = calls(TLRuby::TUI::Cells, :line) do
+      20.times do
+        clocked.answer(text << "more ")
+        clocked.jump(0.05)
+        clocked.draw
+        frames += 1
+      end
+    end
+
+    assert_includes clocked.lines.join, "more"
+    assert_operator built, :<=, frames * 8
+  end
+
   # Cells of the whole screen, with their styles.
   def screen(clocked)
     terminal = clocked.instance_variable_get(:@terminal)
@@ -124,11 +156,20 @@ class ConversationCacheTest < Minitest::Test
     end
   end
 
-  4.times do |seed|
+  # A search takes a few milliseconds of a frame by the real clock. Here it
+  # takes one step of each, or all it needs, whatever else the computer does.
+  def search_by_steps(clocked, slow)
+    now = 0.0
+    conversation(clocked).define_singleton_method(:monotonic) { slow ? now += 1.0 : now }
+  end
+
+  # Even seeds have a search end within a frame, odd ones over several.
+  6.times do |seed|
     define_method(:"test_every_frame_looks_as_if_nothing_was_kept_#{seed}") do
       random = Random.new(seed)
-      kept = filled
-      anew = filled
+      kept = filled(seed.odd? ? 40 : 12)
+      anew = filled(seed.odd? ? 40 : 12)
+      [kept, anew].each { |clocked| search_by_steps(clocked, seed.odd?) }
       conversation(anew).define_singleton_method(:rows) do |width, height, at: nil, cacheable: false|
         super(width, height, at: at, cacheable: cacheable && false)
       end

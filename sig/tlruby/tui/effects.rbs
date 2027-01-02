@@ -106,7 +106,8 @@ module TLRuby
       def marker_moves?: (Symbol state, at: Float, began: Float?, ended: Float?) -> bool
       def glow: (Array[arrival] arrivals, at: Float) -> Array[[Integer, Ratatui::Style, Integer?]]
       def light: (Ratatui::Frame frame, Array[[Integer, Ratatui::Style, Integer?]] glow, rows: Range[Integer],
-                  width: Integer) -> void
+                  width: Integer, ?lines: Array[Ratatui::Line]?) -> void
+      def drawn_width: (Array[Ratatui::Line]? lines, Integer y, Integer width) -> Integer
       def settles: (Activity? activity, Array[arrival] arrivals, Float flashed) -> Float
 
       private

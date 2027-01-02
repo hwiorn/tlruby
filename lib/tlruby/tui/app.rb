@@ -240,6 +240,7 @@ module TLRuby
         @last_said_ref = nil #: Object?
         @last_shown_bottom = nil #: Integer?
         @last_shown_lines = nil #: Array[Ratatui::Line]?
+        @built_lines = no_lines
         @last_paragraph_lines = nil #: Array[Ratatui::Line]?
         @last_paragraph_width = -1 #: Integer
         @last_paragraph = nil #: Ratatui::Widgets::Paragraph?
@@ -2178,7 +2179,9 @@ module TLRuby
         if conv_cacheable && queued.empty? && @last_said_ref.equal?(said) && @last_shown_bottom == bottom && cached_lines
           shown = cached_lines
         else
-          rows = said.map { |runs| Cells.line(runs) } + queued
+          before = @built_lines
+          @built_lines = no_lines
+          rows = said.map { |runs| replaced ? Cells.line(runs) : built_line(runs, before) } + queued
           shown = rows.last(bottom)
           if conv_cacheable && queued.empty?
             @last_said_ref = said
@@ -2205,7 +2208,18 @@ module TLRuby
             frame.render_widget(para, rect)
           end
         end
-        freshen(frame, width, shown.size - queued.size, at) unless replaced
+        freshen(frame, width, shown, shown.size - queued.size, at) unless replaced
+      end
+
+      # The line of a row of the conversation. A row that stands as it was is
+      # the same object as in the frame +before+, and so is its line then.
+      def built_line(runs, before)
+        @built_lines[runs] ||= before[runs] || Cells.line(runs)
+      end
+
+      def no_lines
+        lines = {} #: Hash[Array[Cells::run], Ratatui::Line]
+        lines.compare_by_identity
       end
 
       def row_rect(y, width)
@@ -2223,6 +2237,7 @@ module TLRuby
         return if theme.equal?(@drawn_theme)
 
         @drawn_theme = theme
+        @built_lines = no_lines
         @dim_rule_line = @last_said_ref = @last_shown_lines = @last_paragraph_lines = @last_paragraph = nil
         [@status, @conversation, @subagents].each(&:restyle)
       end
@@ -2323,15 +2338,15 @@ module TLRuby
 
       # Keeps the newest characters of the answer that is arriving bright for a
       # moment. Its rows end at row +ending+.
-      def freshen(frame, width, ending, at)
+      def freshen(frame, width, lines, ending, at)
         entry = @glowing
         return unless entry && ending.positive? && entry.equal?(@transcript.newest)
 
         glow = glow_styles(at)
         return if glow.empty?
 
-        first = ending - entry.last(width, ending).size
-        @effects.light(frame, glow, rows: first..(ending - 1), width: width)
+        first = ending - entry.showing(ending)
+        @effects.light(frame, glow, rows: first..(ending - 1), width: width, lines: lines)
       end
 
       # Draws the input box with its suggestions, the list window, or the

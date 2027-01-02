@@ -906,8 +906,8 @@ module TLRuby
         # Takes all that was written of the block off the screen.
         def clear = @page.write(self, 0, [])
 
-        # The last +count+ rows as they are on the screen.
-        def last(_width, count, _at = nil) = @page.rows_of(self, count)
+        # How many rows of it are on the screen, at most +count+.
+        def showing(count) = @page.showing(self, count)
 
         private
 
@@ -1991,11 +1991,11 @@ module TLRuby
         @shown
       end
 
-      # The last +count+ rows of +entry+ that are on the screen.
-      def rows_of(entry, count)
-        first = @view.line_of(entry.block, 0) or return []
+      # How many rows of +entry+ are on the screen, at most +count+.
+      def showing(entry, count)
+        first = @view.line_of(entry.block, 0) or return 0
         lines = first...(first + @view.lines_of(entry.block))
-        @shown.select { |row| lines.cover?(row.line) }.last(count).map { |row| Cells.line(row.runs) }
+        @shown.count { |row| lines.cover?(row.line) }.clamp(0, count)
       end
 
       private

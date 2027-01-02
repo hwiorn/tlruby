@@ -112,7 +112,7 @@ module TLRuby
         def folded?: () -> bool
         def continued_by?: (String? text) -> bool
         def clear: () -> void
-        def last: (Integer width, Integer count, ?Float? at) -> Array[Ratatui::Line]
+        def showing: (Integer count) -> Integer
 
         def lines: () -> Array[Scrollback::Line]
 
@@ -301,7 +301,7 @@ module TLRuby
       def user_block_line: (String text, ?from_end_index: Integer?) -> Integer?
       def settle: (?Tool? going) -> void
       def shown: (Integer width, Integer height, ?at: Float?) -> Array[Scrollback::Shown]
-      def rows_of: (Said | Tool entry, Integer count) -> Array[Ratatui::Line]
+      def showing: (Said | Tool entry, Integer count) -> Integer
       def entries: () -> Array[entry]
 
       private

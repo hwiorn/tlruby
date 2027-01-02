@@ -200,22 +200,25 @@ module TLRuby
         styles
       end
 
-      # Puts the styles of #glow on the last characters drawn in +rows+.
-      def light(frame, glow, rows:, width:)
-        x = width
+      # Puts the styles of #glow on the last characters drawn in +rows+. With
+      # the +lines+ the frame shows from its first row on, nothing is looked
+      # for right of them.
+      def light(frame, glow, rows:, width:, lines: nil)
         y = rows.end
+        x = drawn_width(lines, y, width)
         glow.each do |count, style, faded|
           reached = [x, y] #: [Integer, Integer]
           while count.positive?
             x -= 1
             if x.negative?
-              x = width - 1
+              if y <= rows.begin
+                x = 0
+                y = rows.begin
+                break
+              end
               y -= 1
-            end
-            if y < rows.begin
-              x = 0
-              y = rows.begin
-              break
+              x = drawn_width(lines, y, width)
+              next
             end
 
             drawn = frame.cell(x, y)
@@ -227,6 +230,11 @@ module TLRuby
           fade(frame, [x, y], reached, width, faded) if faded
           return if count.positive?
         end
+      end
+
+      def drawn_width(lines, y, width)
+        line = lines[y] if lines && !y.negative?
+        line ? line.width.clamp(0, width) : width
       end
 
       # The time until which something on the screen moves: +flashed+ is the

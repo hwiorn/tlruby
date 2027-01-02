@@ -222,6 +222,8 @@ module TLRuby
         deadline = monotonic + SEARCH_SECONDS
         search.step
         search.step until search.done? || monotonic > deadline
+        # The box tells how far it is.
+        @cache_epoch += 1
         reveal_first(search)
         true
       end
