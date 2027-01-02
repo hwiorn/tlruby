@@ -60,7 +60,11 @@ module TLRuby
         @transcript = Transcript.new(effects, whole: whole, auto_fold_tools: auto_fold_tools)
         @view = @transcript.view
         @mouse = Mouse.new(@view, width: ->(cluster) { Cells.width(cluster) }, enabled: mouse)
-        @transcript.on_source { |block, kind, source| @mouse.buttons.attach(block, kind, &source) }
+        # A block that ends as it stood has a button now and no line that changed.
+        @transcript.on_source do |block, kind, source|
+          @cache_epoch += 1
+          @mouse.buttons.attach(block, kind, &source)
+        end
         @transcript.on_shift { |by| @mouse.buttons.shift(by) }
         # The words looked for, or nil while the search box is closed.
         @query = nil #: String?
