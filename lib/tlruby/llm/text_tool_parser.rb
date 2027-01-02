@@ -562,7 +562,7 @@ module TLRuby
         hit_len = nil #: Integer?
         hit_tag = nil #: String?
         if end_re && (m = @buf.match(end_re))
-          hit_idx = m.bytebegin(0)
+          hit_idx = m.byteoffset(0).fetch(0)
           hit_len = m[0].to_s.bytesize
           hit_tag = m[0].to_s
         end
