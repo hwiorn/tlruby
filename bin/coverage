@@ -1,0 +1,117 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# Usage: bin/coverage [--all] [--min=PCT] [--json=PATH] [test files...]
+# Runs the given test files (default: non-e2e test/**/*_test.rb) under Ruby's
+# stdlib Coverage (lines + branches) and prints a summary of line/branch
+# coverage, lowest-coverage files, and untested lib/**/*.rb files.
+
+require "coverage"
+require "json"
+require "optparse"
+
+ROOT = File.dirname(__dir__)
+LIB_DIR = File.join(ROOT, "lib")
+$LOAD_PATH.unshift(LIB_DIR, File.join(ROOT, "test"))
+
+show_all = false
+min_pct = nil
+json_path = nil
+parser = OptionParser.new do |opts|
+  opts.banner = "Usage: bin/coverage [--all] [--min=PCT] [--json=PATH] [test files...]"
+  opts.on("--all", "Show all lib files instead of the lowest 20") { show_all = true }
+  opts.on("--min=PCT", Float, "Exit non-zero if total line coverage is below PCT") { |v| min_pct = v }
+  opts.on("--json=PATH", String, "Write JSON report to PATH") { |v| json_path = v }
+end
+files = parser.parse(ARGV)
+files = if files.empty?
+          Dir[File.join(ROOT, "test/**/*_test.rb")].reject { |p| p.include?("/e2e/") || p.end_with?("/typecheck_test.rb") }.sort
+        else
+          files.map { |f| File.expand_path(f) }
+        end
+abort "bin/coverage: no test files" if files.empty?
+
+Coverage.start(lines: true, branches: true)
+
+at_exit do
+  raw = Coverage.result
+  lib_files = Dir[File.join(LIB_DIR, "**/*.rb")].sort
+  rows = lib_files.map do |path|
+    rel = path.delete_prefix("#{ROOT}/")
+    data = raw[path]
+    if data.nil?
+      { file: rel, covered_lines: 0, total_lines: 0, line_pct: 0.0, covered_branches: 0, total_branches: 0, branch_pct: 0.0, loaded: false }
+    else
+      lines = data.fetch(:lines).compact
+      covered_l = lines.count(&:positive?)
+      total_l = lines.size
+      branches = data.fetch(:branches, {}).values.flat_map(&:values)
+      covered_b = branches.count(&:positive?)
+      total_b = branches.size
+      {
+        file: rel,
+        covered_lines: covered_l,
+        total_lines: total_l,
+        line_pct: total_l.positive? ? (covered_l * 100.0 / total_l).round(1) : 100.0,
+        covered_branches: covered_b,
+        total_branches: total_b,
+        branch_pct: total_b.positive? ? (covered_b * 100.0 / total_b).round(1) : 100.0,
+        loaded: true
+      }
+    end
+  end
+
+  total_cl = rows.sum { |r| r[:covered_lines] }
+  total_tl = rows.sum { |r| r[:total_lines] }
+  total_cb = rows.sum { |r| r[:covered_branches] }
+  total_tb = rows.sum { |r| r[:total_branches] }
+  overall_line = total_tl.positive? ? (total_cl * 100.0 / total_tl).round(1) : 0.0
+  overall_branch = total_tb.positive? ? (total_cb * 100.0 / total_tb).round(1) : 0.0
+  unloaded = rows.reject { |r| r[:loaded] }
+
+  puts
+  puts format("Coverage: lines %.1f%% (%d/%d), branches %.1f%% (%d/%d), loaded %d/%d lib files",
+              overall_line, total_cl, total_tl, overall_branch, total_cb, total_tb,
+              rows.size - unloaded.size, rows.size)
+
+  loaded = rows.select { |r| r[:loaded] && r[:total_lines].positive? }.sort_by { |r| [r[:line_pct], -r[:total_lines]] }
+  shown = show_all ? loaded : loaded.first(20)
+  puts "\nLowest-coverage files:"
+  shown.each do |r|
+    puts format("  %5.1f%%  (%4d/%4d lines, %5.1f%% branch)  %s",
+                r[:line_pct], r[:covered_lines], r[:total_lines], r[:branch_pct], r[:file])
+  end
+
+  unless unloaded.empty?
+    puts "\nUntested (not loaded) lib files (#{unloaded.size}):"
+    (show_all ? unloaded : unloaded.first(20)).each { |r| puts "  - #{r[:file]}" }
+  end
+
+  if json_path
+    File.write(json_path, JSON.pretty_generate({
+                                                 line_pct: overall_line,
+                                                 branch_pct: overall_branch,
+                                                 covered_lines: total_cl,
+                                                 total_lines: total_tl,
+                                                 covered_branches: total_cb,
+                                                 total_branches: total_tb,
+                                                 files: rows
+                                               }))
+    puts "\nWrote JSON coverage report to #{json_path}"
+  end
+
+  if min_pct && overall_line < min_pct
+    warn format("bin/coverage: line coverage %.1f%% is below minimum %.1f%%", overall_line, min_pct)
+    exit 1
+  end
+end
+
+Minitest_loaded = begin
+  require "minitest/autorun"
+  true
+rescue LoadError
+  false
+end
+abort "bin/coverage: minitest not available" unless Minitest_loaded
+
+files.each { |file| require file }

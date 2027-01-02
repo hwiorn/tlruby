@@ -15,7 +15,7 @@ ROOT = File.dirname(__dir__)
 Dir.chdir(ROOT)
 ENV["BUNDLE_GEMFILE"] = File.join(ROOT, "Gemfile")
 
-unless ARGV == ["--signatures"]
+unless ["--signatures", "--visibility"].include?(ARGV.first) && ARGV.size == 1
   abort "usage: bin/typecheck" unless ARGV.empty?
 
   # Steep would start a worker for each core, and the tests run many checks at
@@ -23,7 +23,8 @@ unless ARGV == ["--signatures"]
   stages = {
     "rbs validate" => ["bundle", "exec", "rbs", "-I", "sig", *RBS_LIBRARY_OPTIONS, "validate"],
     "steep" => %w[bundle exec steep check --severity-level=hint --jobs=2],
-    "signature check" => [RbConfig.ruby, File.join(ROOT, "bin/typecheck"), "--signatures"]
+    "signature check" => [RbConfig.ruby, File.join(ROOT, "bin/typecheck"), "--signatures"],
+    "visibility check" => [RbConfig.ruby, File.join(ROOT, "bin/typecheck"), "--visibility"]
   }
   # Every stage runs, so one run reports everything. A command that cannot
   # start makes system return nil, which fails like a non-zero exit.
@@ -281,6 +282,130 @@ class SignatureCheck
   end
 end
 
-problems = SignatureCheck.new.problems
+class VisibilityCheck
+  class RubyVisitor < Prism::Visitor
+    attr_reader :methods
+
+    def initialize
+      super
+      @methods = {}
+      @namespace = ""
+      @visibility = :public
+      @singleton = false
+    end
+
+    def visit_module_node(node) = enter(node.constant_path.slice) { visit_child_nodes(node) }
+    def visit_class_node(node) = enter(node.constant_path.slice) { visit_child_nodes(node) }
+
+    def visit_singleton_class_node(node)
+      outer_vis = @visibility
+      outer_singleton = @singleton
+      @visibility = :public
+      @singleton = true
+      visit_child_nodes(node)
+      @visibility = outer_vis
+      @singleton = outer_singleton
+    end
+
+    def visit_def_node(node)
+      return if node.receiver || @singleton
+
+      @methods["#{@namespace}##{node.name}"] = @visibility unless @namespace.empty? || node.name == :initialize
+      outer_vis = @visibility
+      @visibility = :public
+      visit_child_nodes(node)
+      @visibility = outer_vis
+    end
+
+    def visit_call_node(node)
+      if node.receiver.nil? && %i[public private protected].include?(node.name) && !@singleton
+        args = node.arguments&.arguments || []
+        vis = node.name == :public ? :public : :private
+        if args.empty?
+          @visibility = vis
+        else
+          args.each do |arg|
+            if arg.is_a?(Prism::SymbolNode)
+              @methods["#{@namespace}##{arg.unescaped}"] = vis unless @namespace.empty?
+            elsif arg.is_a?(Prism::DefNode) && arg.receiver.nil?
+              @methods["#{@namespace}##{arg.name}"] = vis unless @namespace.empty?
+            end
+          end
+        end
+        return
+      end
+      visit_child_nodes(node)
+    end
+
+    private
+
+    def enter(name)
+      outer_ns = @namespace
+      outer_vis = @visibility
+      outer_singleton = @singleton
+      @namespace = if name.start_with?("::") || outer_ns.empty?
+                     name.delete_prefix("::")
+                   else
+                     "#{outer_ns}::#{name}"
+                   end
+      @visibility = :public
+      @singleton = false
+      yield
+      @namespace = outer_ns
+      @visibility = outer_vis
+      @singleton = outer_singleton
+    end
+  end
+
+  def problems
+    rbs_vis = {}
+    Dir["sig/**/*.rbs"].sort.reject { |p| p.start_with?("sig/vendor/") }.each do |path|
+      nodes = RBS::Parser.parse_signature(RBS::Buffer.new(name: path, content: File.read(path))).last
+      collect_rbs(nodes, "", rbs_vis)
+    end
+
+    rb_vis = {}
+    rb_loc = {}
+    Dir["lib/**/*.rb"].sort.each do |path|
+      result = Prism.parse_file(path)
+      next unless result.success?
+
+      visitor = RubyVisitor.new
+      result.value.accept(visitor)
+      visitor.methods.each do |name, vis|
+        rb_vis[name] = vis
+        rb_loc[name] = path
+      end
+    end
+
+    rb_vis.filter_map do |name, vis|
+      rbs_expected = rbs_vis[name]
+      next unless rbs_expected && rbs_expected != vis
+
+      "#{rb_loc.fetch(name)}: #{name} is #{vis} in Ruby but #{rbs_expected} in RBS"
+    end.sort
+  end
+
+  private
+
+  def collect_rbs(nodes, namespace, out)
+    vis = :public
+    nodes.each do |node|
+      case node
+      when RBS::AST::Declarations::Class, RBS::AST::Declarations::Module
+        name = node.name.absolute? ? node.name.to_s.delete_prefix("::") : (namespace.empty? ? node.name.to_s : "#{namespace}::#{node.name}")
+        collect_rbs(node.members, name, out)
+      when RBS::AST::Members::Public then vis = :public
+      when RBS::AST::Members::Private then vis = :private
+      when RBS::AST::Members::MethodDefinition
+        next if node.kind == :singleton || node.name == :initialize
+
+        out["#{namespace}##{node.name}"] = node.visibility || vis
+      end
+    end
+  end
+end
+
+problems = ARGV == ["--visibility"] ? VisibilityCheck.new.problems : SignatureCheck.new.problems
 puts problems
 exit(problems.empty? ? 0 : 1)
