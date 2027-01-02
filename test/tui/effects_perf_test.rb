@@ -513,39 +513,35 @@ class EffectsPerfTest < Minitest::Test
     assert_equal 2, calls
   end
 
-  # A frame that counts how many of its cells are read.
-  class ReadFrame
-    attr_reader :reads, :styled
-
-    def initialize(frame)
-      @frame = frame
-      @reads = 0
-      @styled = []
-    end
-
-    def cell(x, y) = (@reads += 1) && @frame.cell(x, y)
-
-    def set_cell_style(x, y, style) = @styled << [x, y, style]
+  # How many cells of +frame+ are read, and which take a style, in the block.
+  # It is counted on the frame itself: the type check takes no stand-in.
+  def lit(frame)
+    reads = 0
+    styled = [] #: Array[[Integer, Integer, Ratatui::Style]]
+    frame.define_singleton_method(:cell) { |x, y| (reads += 1) && super(x, y) }
+    frame.define_singleton_method(:set_cell_style) { |x, y, style| styled << [x, y, style] }
+    yield
+    [reads, styled]
+  ensure
+    %i[cell set_cell_style].each { |name| frame.singleton_class.send(:remove_method, name) }
   end
 
   def test_the_glow_skips_what_is_right_of_the_drawn_lines
     texts = ["first 한글 line", "", "  two  words", "한", "x" * 30, "end 🙂"]
     lines = texts.map { |text| Ratatui::Line.new([Ratatui::Span.raw(text)]) }
-    glow = [[3, Ratatui::Style.new.fg(:red)], [25, Ratatui::Style.new.fg(:blue)]]
+    glow = [[3, Ratatui::Style.new.fg(:red), nil], [25, Ratatui::Style.new.fg(:blue), nil]]
     Ratatui::Terminal.test(30, 8).draw do |frame|
       frame.render_widget(Ratatui::Widgets::Paragraph.new(Ratatui::Text.new(lines)), Ratatui::Rect.new(0, 0, 30, 6))
       [0..5, 2..3, 1..1, 4..5].each do |rows|
-        whole, short = Array.new(2) { ReadFrame.new(frame) }
-        @effects.light(whole, glow, rows: rows, width: 30)
-        @effects.light(short, glow, rows: rows, width: 30, lines: lines)
+        whole, styled = lit(frame) { @effects.light(frame, glow, rows: rows, width: 30) }
+        short, same = lit(frame) { @effects.light(frame, glow, rows: rows, width: 30, lines: lines) }
 
-        assert_equal whole.styled, short.styled
-        assert_operator short.reads, :<=, whole.reads
+        assert_equal styled, same
+        assert_operator short, :<=, whole
       end
-      short = ReadFrame.new(frame)
-      @effects.light(short, [[2, Ratatui::Style.new]], rows: 5..5, width: 30, lines: lines)
+      reads, = lit(frame) { @effects.light(frame, [[2, Ratatui::Style.new, nil]], rows: 5..5, width: 30, lines: lines) }
 
-      assert_operator short.reads, :<=, 5
+      assert_operator reads, :<=, 5
     end
   end
 end
