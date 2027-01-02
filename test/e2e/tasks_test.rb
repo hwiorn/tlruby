@@ -52,6 +52,9 @@ class TasksE2eTest < Minitest::Test
 
         screen.key(:esc)
         screen.wait_for(/interrupted|aborted|cancel/i, "Esc stops the held turn")
+        # What was asked comes back into the box.
+        input_shows(screen, "hold the turn")
+        screen.key(:ctrl_c)
         open_tasks(screen)
         assert_listed(screen)
         close_tasks(screen)

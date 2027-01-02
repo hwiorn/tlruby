@@ -67,7 +67,7 @@ class JobsTest < Minitest::Test
   def test_close_reaps_owned_groups_including_quiet_and_term_ignoring_children
     descendants = <<~SH
       root=$PWD; echo $$ > "$root/leader.pid"
-      ( trap '' TERM; echo $BASHPID > "$root/stubborn.pid"; n=0
+      ( trap '' TERM; sh -c 'echo $PPID' > "$root/stubborn.pid"; n=0
         while [ $n -lt 600 ]; do n=$((n+1)); echo x >> "$root/ticks"; sleep 0.05; done ) >/dev/null 2>&1 &
       sleep 60 >/dev/null 2>&1 & echo $! > "$root/quiet.pid"
       while [ ! -s "$root/stubborn.pid" ]; do sleep 0.02; done

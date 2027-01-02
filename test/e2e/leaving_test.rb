@@ -422,9 +422,9 @@ class LeavingEndToEndTest < Minitest::Test
   end
 
   # What a command gave goes to the model with the conversation. One that still
-  # runs when the next message is sent has given nothing yet: it is told with
-  # the message after that.
-  def test_a_shell_line_still_running_when_the_message_goes_is_told_with_the_next_one
+  # runs when the next message is sent has given nothing yet: the model is told
+  # of it once it has ended, without another message.
+  def test_a_shell_line_still_running_when_the_message_goes_is_told_when_it_ends
     with_held(limited(600), says("after-wait"), says("third-answer")) do |screen, server, _folder, home|
       send_line(screen, "hello")
       screen.wait_for("Usage limit reached")
@@ -437,14 +437,12 @@ class LeavingEndToEndTest < Minitest::Test
       refute_includes said(server.requests.last).join("\n"), "from-2-wait"
       File.write(File.join(home, "go"), "")
       commands_done(screen)
-      send_line(screen, "then this")
       answered(screen, "third-answer")
 
       told = said(server.requests.last)
       output = told.index { _1.include?("from-2-wait") }
       assert_equal 1, told.join("\n").scan("from-2-wait").size, told.inspect
-      assert_operator told.index("and now"), :<, output, told.inspect
-      assert_operator output, :<, told.index("then this"), told.inspect
+      assert_operator told.index { _1.include?("and now") }, :<, output, told.inspect
       assert_equal 1, commands_saved(home).size
       quit(screen)
     end
