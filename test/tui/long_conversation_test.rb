@@ -3,6 +3,7 @@
 require "test_helper"
 require "tlruby"
 require "tlruby/tui/app"
+require "support/clocked_app"
 
 # What a long conversation with many tool calls asks of the transcript: opening
 # it again, and the runs of calls that are one row.
@@ -109,6 +110,24 @@ class LongConversationTest < Minitest::Test
 
       assert_equal output_of(fresh), output_of(growing), text[0, 30]
     end
+  end
+
+  # Building a block anew asked for a frame, in which the run took a step that
+  # made the blocks anew: hundreds of frames a second, for as long as it moved.
+  def test_a_long_run_folds_in_few_frames
+    screen = ClockedApp.new(cols: 80, rows: 24)
+    200.times do |number|
+      given = { tool_call_id: "t#{number}", tool_name: "read" }
+      screen.app.receive(TLRuby::Agent::Event.new(type: "tool_execution_start", args: { "path" => "file#{number}" }, **given))
+      result = TLRuby::Tools::Result.text("out #{number}")
+      screen.app.receive(TLRuby::Agent::Event.new(type: "tool_execution_end", result: result, is_error: false, **given))
+    end
+    screen.draw
+    drawn = screen.draws
+    screen.advance(1.0)
+
+    assert_includes screen.lines.join("\n"), "200 tools called (read ×200)"
+    assert_operator screen.draws - drawn, :<=, 120
   end
 
   def test_what_was_asked_before_a_new_conversation_is_not_put_into_it

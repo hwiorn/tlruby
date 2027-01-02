@@ -1603,8 +1603,9 @@ class UxPolishTest < Minitest::Test
     require "tlruby/agent/budget"
     require "tlruby/agent/children"
 
+    dir = Dir.mktmpdir
     budget = TLRuby::Agent::Budget.new
-    children = TLRuby::Agent::Children.new(budget: budget, root_dir: Dir.pwd, default_model: "openai/gpt-5.4")
+    children = TLRuby::Agent::Children.new(budget: budget, root_dir: dir, default_model: "openai/gpt-5.4")
     started = Queue.new
     runner = lambda do |ticket|
       started << true
@@ -1624,6 +1625,8 @@ class UxPolishTest < Minitest::Test
     assert_equal "quit", t1.cancel_reason
     assert_equal "quit", t2.cancel_reason
     children.await_all([t1, t2])
+  ensure
+    FileUtils.rm_rf(dir) if dir
   end
 
   def test_edit_tool_renders_standalone_badge_and_patch_without_collapsing

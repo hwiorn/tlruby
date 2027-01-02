@@ -19,7 +19,6 @@ module TLRuby
       # so +make+ must answer for as long as #settled? is false. A block that
       # still waits of a replacing before is made as the latest one said.
       def replace(ids, &make)
-        @rebuild = nil
         sealed = sealed_blocks
         @pending.each_with_index do |block, at|
           block.lines = make.call(sealed + at).map { |line| Line.of(line) } if ids.key?(sealed + at)
@@ -27,8 +26,12 @@ module TLRuby
         ids.each_key do |id|
           next if id >= sealed
 
+          number, at = id.divmod(SEGMENT)
           @makes[id] = make
-          @stale << (id / SEGMENT)
+          @stale << number
+          # What is built so far of a segment holds unless it has this block.
+          rebuild = @rebuild
+          @rebuild = nil if rebuild && rebuild.number == number && at < rebuild.starts.size
         end
         @revision += 1
       end

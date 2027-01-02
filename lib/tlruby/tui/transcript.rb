@@ -1587,6 +1587,8 @@ module TLRuby
       TOOL_RUN_COLLAPSE = 2
       SKILL_RUN_COLLAPSE = 2
       ABSORB_HOLD = 0.14
+      # The time between two steps of blocks that fold or unfold.
+      STEP_SECONDS = 0.03
       # The most blocks that unfold at once, more than a screen shows.
       UNFOLDING = 24
       ABSORB_SECONDS = 0.44
@@ -1653,6 +1655,8 @@ module TLRuby
         @open = [] #: Array[Said | Tool]
         # The tool calls whose mark may move.
         @moving = [] #: Array[Tool]
+        # When the blocks that fold or unfold took their last step.
+        @stepped = nil #: Float?
         @absorb_anims = {} #: Hash[Integer, [Float, String, Array[[Integer, Array[Scrollback::Line]]], Integer]]
         @expand_anims = {} #: Hash[Integer, [Float, Array[Scrollback::Line], Array[Scrollback::Line]]]
         @shown = [] #: Array[Scrollback::Shown]
@@ -2205,14 +2209,17 @@ module TLRuby
           body = run.fetch(0).lines.drop(2)
           hidden = [] #: Array[[Integer, Array[Scrollback::Line]]]
           hidden << [block, body] unless body.empty?
-          run.drop(1).each { |tool| hidden << [tool.block, tool.lines] }
+          # Of a long run the last ones are enough for the eye: each frame makes
+          # all of them anew.
+          seen = run.drop(1).last(UNFOLDING)
+          seen.each { |tool| hidden << [tool.block, tool.lines] }
           total_lines = hidden.sum { |_, lines| lines.size }
           next unless total_lines.positive?
 
           summary = tally(run)
           @absorb_anims[block] = [now_at, summary, hidden, total_lines]
           replacements[block] = [Scrollback::Line.new(runs: [["  ┌─ ▾ ", :ruby_strong], [summary, :dim]]), *body]
-          run.drop(1).each { |tool| replacements[tool.block] = tool.lines }
+          seen.each { |tool| replacements[tool.block] = tool.lines }
         end
       end
 
@@ -2234,8 +2241,14 @@ module TLRuby
           @shown[index] = @shown.fetch(index).with(runs: Cells.layout(tool.header(at), width).fetch(0))
         end
         @moving.reject! { |tool| tool.still?(at) }
-        return if @absorb_anims.empty? && @expand_anims.empty?
+        return @stepped = nil unless absorbing?
 
+        # Each step makes blocks anew, and building those asks for more frames:
+        # with a step in every one of them it would never come to an end.
+        stepped = @stepped
+        return if stepped && (at - stepped).between?(0, STEP_SECONDS * 0.9)
+
+        @stepped = at
         updates = {} #: Hash[Integer, Array[Scrollback::Line]]
         @expand_anims.delete_if do |block, (started_at, head, body)|
           elapsed = at - started_at
