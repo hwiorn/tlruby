@@ -163,7 +163,7 @@ module TLRuby
           toggled = case block_val
                     when Array
                       b, l = block_val
-                      b.is_a?(Integer) && @transcript.toggle_block(b, line: l.is_a?(Integer) ? l : nil)
+                      b.is_a?(Integer) && @transcript.toggle_block(b, line: l)
                     when Integer
                       @transcript.toggle_block(block_val)
                     else

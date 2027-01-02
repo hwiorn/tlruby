@@ -7,6 +7,9 @@ module TLRuby
     # Runtime capability probes for ratatui-rb 0.6.0 core features and optional
     # extension gems, keeping tlruby compatible with 0.5.1 until 0.6.0 ships.
     module Compat
+      # @dynamic self.native_mouse_motion?, self.version_at_least?, self.synchronized_draw?, self.frame_cells?
+      # @dynamic self.cell_diff_metadata?, self.scrollbar_widget?, self.table_widget?, self.available_extensions
+      # @dynamic self.summary
       EXTENSION_GEMS = {
         spinner: ["ratatui/spinner", "Ratatui::Spinner"].freeze,
         textarea: ["ratatui/textarea", "Ratatui::TextArea"].freeze,

@@ -5,6 +5,7 @@ module TLRuby
     # Slim vertical scrollbar math and glyphs shared by popups, approval
     # panels, and the prompt editor.
     module Scrollbar
+      # @dynamic self.thumb, self.glyphs, self.offset_for_row, self.state, self.render
       TRACK_CHAR = "│"
       THUMB_CHAR = "┃"
       TRACK_ROLE = :dim

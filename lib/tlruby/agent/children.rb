@@ -264,7 +264,7 @@ module TLRuby
         []
       end
 
-      # @dynamic default_model
+      # @dynamic default_model, default_model=
       attr_accessor :default_model
 
       def initialize(budget:, root_dir:, allowed_models: nil, default_model: "anthropic/claude-sonnet-4-5",

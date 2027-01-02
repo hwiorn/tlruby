@@ -132,6 +132,7 @@ module TLRuby
       DSML_INVOKE_END_RE = %r{</[｜|]DSML[｜|]\s*invoke>}
       DSML_ORPHAN_END_RE = %r{</[｜|]DSML[｜|]\s*(?:invoke|(?:function_)?calls)>}
 
+      # @dynamic tool_calls_count
       attr_reader :tool_calls_count
 
       def initialize(on_text:, on_tool_start:, on_tool_delta:, on_tool_end:, on_thinking: nil)
@@ -255,6 +256,8 @@ module TLRuby
 
       def handle_open_tag(tag)
         @buf = +@buf.byteslice(tag.bytesize..).to_s
+        return @state = :text if SELF_CLOSING_NOISE.include?(tag)
+
         case tag
         when "<version>"
           start_suppress("</version>")
@@ -268,8 +271,6 @@ module TLRuby
           start_suppress("</tool_response>")
         when "<tool_output>"
           start_suppress("</tool_output>")
-        when *SELF_CLOSING_NOISE
-          @state = :text
         when "<｜tool▁calls▁begin｜>", "<|tool_calls_section_begin|>"
           @saw_tool = true
           @state = :text

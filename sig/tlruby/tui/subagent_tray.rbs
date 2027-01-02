@@ -78,7 +78,6 @@ module TLRuby
 
       private
 
-      def children: () -> Agent::Children?
       def line_role: (String raw) -> Symbol
       def sent_log_lines: (String id) -> Array[String]
       def clamp_selection: (Integer size) -> void

@@ -792,6 +792,7 @@ module TLRuby
           @has_table = false
         end
 
+        # @dynamic began, ended
         attr_reader :began, :ended
 
         def has_table? = @has_table
@@ -1125,6 +1126,7 @@ module TLRuby
       # A skill that was called: one line, or all of its text while tool output
       # is shown in full.
       class Called < Said
+        # @dynamic call, override
         attr_reader :call, :override
 
         def initialize(call, page, block)
@@ -1582,6 +1584,7 @@ module TLRuby
       # The clock time passed to the most recent #shown call, if any.
       # @dynamic at
       attr_reader :at
+      # @dynamic width
       attr_reader :width
 
       # Whether all of each tool output and called skill is shown.
@@ -1812,8 +1815,6 @@ module TLRuby
         return true if collapsed
 
         target = @view.line(line_index)
-        return false unless target
-
         text = target.runs.map(&:first).join
         first = target.runs.first&.first.to_s
         first.start_with?("◆", "◇", "✕", "▸ ", "▾ ") ||
@@ -1827,7 +1828,6 @@ module TLRuby
 
       def table_line?(line_index, expanded)
         target = @view.line(line_index)
-        return false unless target
         return true if target.kind == :table_hint
 
         first = target.runs.first&.first.to_s

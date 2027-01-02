@@ -7,6 +7,7 @@ module TLRuby
     # Helper wrapping native `Ratatui::Widgets::Table` + `TableState` so task
     # and markdown views can render structured grids in Rust with one draw call.
     module TableWidget
+      # @dynamic self.build, self.render
       module_function
 
       def build(rows:, widths:, header: nil, footer: nil, selected: nil, header_style: nil,

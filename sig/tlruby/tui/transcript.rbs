@@ -94,7 +94,6 @@ module TLRuby
 
         attr_accessor block: Integer
         attr_reader kind: Symbol
-        attr_reader override: bool?
 
         def initialize: (Symbol kind, Transcript page, Integer block, ?processing: bool, ?began: Float?) -> void
         def has_table?: () -> bool
@@ -172,8 +171,6 @@ module TLRuby
         @effects: Effects
         @began: Float?
         @ended: Float?
-        attr_reader began: Float?
-        attr_reader ended: Float?
         @state: Symbol
         @result: Tools::Result?
         @counts: [Integer, Integer]?

@@ -26,6 +26,7 @@ module TLRuby
 
           reply["result"]
         end
+        # @dynamic tool
         alias tool call_tool
 
         def run_code(code)

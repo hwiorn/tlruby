@@ -96,7 +96,6 @@ module TLRuby
       def page: () -> Integer
       def shares: (Integer head) -> [Integer, Array[Array[run]]]
       def active_detail: () -> Array[Array[run]]
-      def item_rows: (Integer shown, Array[Array[run]] under) -> Array[Array[run]]
       def nothing: () -> String
       def status_row: (Integer shown) -> Array[run]?
       def row: (Item item, Fuzzy::Found[Item]? found, bool chosen) -> Array[run]

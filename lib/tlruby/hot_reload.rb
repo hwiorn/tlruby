@@ -21,6 +21,7 @@ module TLRuby
 
     Result = Data.define(:reloaded, :failed, :quarantined, :paused, :skipped)
 
+    # @dynamic quarantined_files
     attr_reader :quarantined_files
 
     def initialize(roots: [], on_notify: nil, min_interval: MIN_CHECK_INTERVAL,

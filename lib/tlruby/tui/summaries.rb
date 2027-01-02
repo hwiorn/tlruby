@@ -99,7 +99,7 @@ module TLRuby
       end
 
       def compact_rule(label)
-        width = (@size ? @size.first : 80).clamp(24, 160)
+        width = @size.first.clamp(24, 160)
         text = " #{label} "
         fill = Cells.at_least(width - Cells.of(text) - 2, 16)
         left = fill / 2

@@ -81,6 +81,7 @@ module TLRuby
       # Console asks $stderr whether it is a terminal when an Async task warns.
       def tty? = false
 
+      # @dynamic isatty
       alias isatty tty?
 
       private
@@ -1863,8 +1864,6 @@ module TLRuby
       end
 
       def finalize_said(message)
-        return unless message.is_a?(LLM::AssistantMessage)
-
         message.content.each_with_index do |block, place|
           entry = @parts[place]
           next unless entry

@@ -15,6 +15,7 @@ module TLRuby
         bounce: %w[⠁ ⠂ ⠄ ⠂].freeze
       }.freeze
 
+      # @dynamic name, style
       attr_reader :name, :style
 
       def initialize(name: :dots, style: nil, tick: 0)

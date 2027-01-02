@@ -139,8 +139,7 @@ module TLRuby
         pill_bg = word_style.bg
         pad = pill_bg ? Ratatui::Span.styled(" ", word_style) : SPACE
         bullet = if pill_bg && state == :running
-                   sparkle = stone.style ? stone.style.bg(pill_bg) : word_style
-                   Ratatui::Span.styled(stone.content, sparkle)
+                   Ratatui::Span.styled(stone.content, stone.style.bg(pill_bg))
                  elsif pill_bg && state == :done
                    # A stone of another make keeps its own colour.
                    own = stone.style unless @given_stone.equal?(GemIcon::SMALL)

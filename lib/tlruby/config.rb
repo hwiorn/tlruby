@@ -239,6 +239,7 @@ module TLRuby
     # The model that judges undecided actions, and whether model commands are
     # confined; both the user's own to say.
     # @dynamic judge_model, sandbox, background
+    # @dynamic auto_fold_tools, bypass_permissions
     attr_reader :judge_model, :sandbox, :background, :bypass_permissions
     attr_reader :default_provider, :default_model, :default_thinking, :user_thinking, :default_tools,
                 :session_dir, :retry, :limits, :motion, :mouse, :join_pasted_lines, :auto_fold_tools, :notices, :context_files, :catalog,

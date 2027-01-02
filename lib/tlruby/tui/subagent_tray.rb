@@ -314,8 +314,6 @@ module TLRuby
 
       # Context summary string for the bottom status line while viewing a subagent.
       def status_context(entry, context_window: nil)
-        return unless entry
-
         parts = [] #: Array[String]
         if entry.tokens.positive?
           tok = format_tokens(entry.tokens)
@@ -349,14 +347,15 @@ module TLRuby
           case rec[:state]
           when :running, :queued
             answer_text = rec[:lines].drop(1).join("\n")
+            active_at = rec[:last_activity_at] || rec[:started_at] #: Float
             if Agent::DoomLoop.repeated?(answer_text)
               stop(id)
               rec[:state] = :failed
               rec[:ended_at] = now
               rec[:status] = "Doom-loop (auto-stopped)"
               doom_loops << rec[:assignment].to_s
-            elsif (now - (rec[:last_activity_at] || rec[:started_at])) >= STALE_AFTER_SECONDS
-              idle_m = ((now - (rec[:last_activity_at] || rec[:started_at])) / 60).floor
+            elsif now - active_at >= STALE_AFTER_SECONDS
+              idle_m = ((now - active_at) / 60).floor
               rec[:status] = "Stale (#{idle_m}m idle)"
               stale << rec[:assignment].to_s
             end
