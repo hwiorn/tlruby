@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require "ratatui/interact"
 require_relative "app"
 require_relative "conversation"
 require_relative "editor"
@@ -432,15 +433,12 @@ module TLRuby
           @saved = saved
           @value = nil
           @cursor = nil
-          @before = ""
-          @shown = MARK
-          super(title, -> { @shown }, keys: keys, effects: effects, mouse: mouse, &nil)
+          super(title, -> { MARK }, keys: keys, effects: effects, mouse: mouse, &nil)
         end
 
         def draw(frame, height)
-          fit_line(frame.area.width, height)
           super
-          place_cursor(frame)
+          draw_line(frame)
         end
 
         def key(name, modifiers, typed)
@@ -477,25 +475,12 @@ module TLRuby
           :close
         end
 
-        # What of the line a window of this width shows: it reaches back from
-        # the cursor as far as there is room, and then on.
-        def fit_line(width, _height)
-          room = Cells.at_least(width - 4 - MARK.size, 1)
-          text = @editor.text
-          column = @editor.cursor.fetch(1)
-          before = text[0, column].to_s.grapheme_clusters
-          before.shift while before.any? && Cells.sum(before) >= room
-          after = text[column..].to_s.grapheme_clusters
-          after.pop while after.any? && Cells.sum(before) + Cells.sum(after) > room
-          @before = before.join
-          @shown = "#{MARK}#{@before}#{after.join}"
-        end
-
-        def place_cursor(frame)
-          x, y, _, height = @body
+        def draw_line(frame)
+          x, y, inner, height = @body
           return if height.zero?
 
-          column = x + 1 + Cells.sum("#{MARK}#{@before}".grapheme_clusters)
+          left = x + 1 + MARK.size
+          column = @editor.render(frame, left, y, Cells.at_least(inner - 2 - MARK.size, 1))
           @cursor = [column, y]
           Inline.cursor(frame, column, y)
         end
@@ -525,6 +510,8 @@ module TLRuby
           @choices.select(safe)
           @answered = answered
           @value = nil
+          @router = Ratatui::Interact::MouseRouter.new
+          @taken = nil #: [Conversation::Request | :close | nil]?
         end
 
         def key(name, modifiers, typed)
@@ -550,31 +537,52 @@ module TLRuby
           :handled
         end
 
-        def mouse(event, now)
-          row = event[:row]
-          action = event[:action]
-          if row && @foot_top && @foot_height&.positive? && row >= @foot_top && row < @foot_top + @foot_height
-            if action == :scroll_up
-              @choices.perform("tui.select.up")
-              return Conversation::REDRAW
-            elsif action == :scroll_down
-              @choices.perform("tui.select.down")
-              return Conversation::REDRAW
-            elsif action == :down && event[:button] == :left
-              if @choices.click_row(row - @foot_top) == :chosen
-                @value = @choices.selected&.value
-                return :close
-              end
-            end
-            return nil
-          end
-
+        def draw(frame, height)
           super
+          @router.clear
+          x, _, inner = @body
+          return unless takes_clicks? && @foot_height.positive?
+
+          @router.add(self, Ratatui::Rect.new(x - 1, @foot_top, inner + 2, @foot_height))
+        end
+
+        # What is done over the answers is theirs, the rest the conversation's.
+        def mouse(event, now)
+          @taken = nil
+          @router.handle(event)
+          taken = @taken
+          taken ? taken[0] : super
+        end
+
+        # Called by the router for what is done over the answers.
+        def handle_mouse(event)
+          @taken = [over_answers(event)]
+          true
         end
 
         def closed = @answered.call(@value)
 
         private
+
+        def takes_clicks? = true
+
+        # The wheel chooses, and a click takes one.
+        def over_answers(event)
+          case event[:action]
+          when :scroll_up then @choices.perform("tui.select.up")
+          when :scroll_down then @choices.perform("tui.select.down")
+          when :down then return event[:button] == :left ? clicked(event[:row].to_i - @foot_top) : nil
+          else return
+          end
+          Conversation::REDRAW
+        end
+
+        def clicked(row)
+          return unless @choices.click_row(row) == :chosen
+
+          @value = @choices.selected&.value
+          :close
+        end
 
         def below_rule(inner, room)
           @choices.resize(Cells.at_least(inner - 1, 1), Popup.at_most(@choices.items.size + 1, room))

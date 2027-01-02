@@ -226,7 +226,7 @@ class ThemeColourTest < Minitest::Test
         end
       end
       [0.0, effects::GLOW_SECONDS / 2].each do |age|
-        assert_reads(ground, :glow, live.glow([[0.0, 1]], at: age).fetch(0).last)
+        assert_reads(ground, :glow, live.glow([[0.0, 1]], at: age).fetch(0).fetch(1))
       end
       wheel = live.instance_variable_get(:@wheel)
       assert_equal effects::WAVE.steps, wheel.size

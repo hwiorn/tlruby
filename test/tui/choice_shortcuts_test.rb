@@ -53,13 +53,11 @@ class ChoiceShortcutsTest < Minitest::Test
     picked3 = nil
     win3 = TLRuby::TUI::Popup::Question.new("Continue?", "Confirm action", TLRuby::TUI::Popup::Approval::CHOICES,
                                             safe: false, **parts) { |v| picked3 = v }
-    win3.instance_variable_set(:@drawn, true)
-    win3.instance_variable_set(:@foot_top, 10)
-    win3.instance_variable_set(:@foot_height, 3)
-    choices = win3.instance_variable_get(:@choices)
-    choices.resize(40, 3)
-    choices.rows
-    assert_equal :close, win3.mouse({ action: :down, button: :left, row: 10 }, 0.0)
+    Ratatui::Terminal.test(60, 20).draw { |frame| win3.draw(frame, 20) }
+    top = win3.instance_variable_get(:@foot_top)
+    wheel = { action: :scroll_up, button: nil, row: top, column: 5 }
+    assert_equal TLRuby::TUI::Conversation::REDRAW, win3.mouse(wheel, 0.0)
+    assert_equal :close, win3.mouse({ action: :down, button: :left, row: top, column: 5 }, 0.0)
     win3.closed
     assert_equal true, picked3
   end

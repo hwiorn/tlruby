@@ -53,7 +53,7 @@ module TLRuby
       DIM_STYLE: Ratatui::Style
       LETTER_SPAN_CACHE_LIMIT: Integer
       WAVE_FRAME_CACHE_LIMIT: Integer
-      EMPTY_GLOW: Array[[Integer, Ratatui::Style]]
+      EMPTY_GLOW: Array[[Integer, Ratatui::Style, Integer?]]
 
       @motion: Motion
       @given_ruby: GemIcon::Cut
@@ -63,7 +63,8 @@ module TLRuby
       @stone: GemIcon::Stone
       @wave: Wave
       @wheel: Array[Ratatui::Style]
-      @glows: [Ratatui::Style, Ratatui::Style]
+      @glow_style: Ratatui::Style
+      @fade: Ratatui::Tachyonfx::FadeTo
       @quiet: Hash[Symbol, Ratatui::Style]
       @gems: Hash[[Symbol, Integer?], Array[Ratatui::Span]]
       @working_gems: Array[Array[Ratatui::Span]?]
@@ -86,7 +87,6 @@ module TLRuby
       @last_frame_phrase: Array[Ratatui::Span]?
       @last_frame_note: Array[Ratatui::Span]?
       @last_frame: Array[Ratatui::Span]
-      @fade_effects: Hash[[Array[Integer], Integer], untyped] # optional tachyonfx Effect object
       @phrase: String?
       @letters: Array[[String, Integer]]
 
@@ -104,10 +104,9 @@ module TLRuby
       def marker_width: (Symbol state) -> Integer
       def stone: (at: Float?, began: Float?) -> Ratatui::Span
       def marker_moves?: (Symbol state, at: Float, began: Float?, ended: Float?) -> bool
-      def glow: (Array[arrival] arrivals, at: Float) -> Array[[Integer, Ratatui::Style]]
-      def light: (Ratatui::Frame frame, Array[[Integer, Ratatui::Style]] glow, rows: Range[Integer],
+      def glow: (Array[arrival] arrivals, at: Float) -> Array[[Integer, Ratatui::Style, Integer?]]
+      def light: (Ratatui::Frame frame, Array[[Integer, Ratatui::Style, Integer?]] glow, rows: Range[Integer],
                   width: Integer) -> void
-      def fade_to: (untyped frame, Ratatui::Rect? area, rgb: Array[Integer], duration_ms: Integer, elapsed_ms: Integer) -> bool # frame duck type
       def settles: (Activity? activity, Array[arrival] arrivals, Float flashed) -> Float
 
       private
@@ -120,7 +119,8 @@ module TLRuby
       def wheel: () -> Array[Ratatui::Style]
       def weight: (Float share) -> Ratatui::Style
       def shade: (Array[GemIcon::colour] stops, Float share) -> Ratatui::Style
-      def glow_styles: () -> [Ratatui::Style, Ratatui::Style]
+      def glow_style: () -> Ratatui::Style
+      def fade: (Ratatui::Frame frame, [Integer, Integer] first, [Integer, Integer] ending, Integer width, Integer elapsed) -> void
       def quiet_styles: () -> Hash[Symbol, Ratatui::Style]
       def gem: (Symbol phase, Float? at) -> Array[Ratatui::Span]
       def small: (Symbol state, Float? at, Float? began) -> Ratatui::Span

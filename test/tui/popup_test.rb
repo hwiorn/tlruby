@@ -781,6 +781,21 @@ class PopupTest < Minitest::Test
     assert_equal ["threeone t"], saved
   end
 
+  def test_a_line_longer_than_its_window_scrolls_with_the_cursor
+    screen = asked_line(clocked, "start #{"\u{D55C}\u{AE00} " * 60}end", [])
+    window = screen.app.instance_variable_get(:@popups).last
+    row = window.cursor.fetch(1)
+    shown = -> { screen_rows(screen)[row] }
+    assert_includes shown.call, "end"
+    refute_includes shown.call, "start"
+    assert shown.call.rstrip.end_with?("\u2502"), "the line reaches over the border: #{shown.call}"
+
+    press(screen, "a", :ctrl)
+    assert_includes shown.call, "> start \u{D55C}"
+    refute_includes shown.call, "end"
+    assert_equal shown.call.index("start"), window.cursor.fetch(0)
+  end
+
   def test_a_line_pasted_from_several_stays_one
     saved = [] #: Array[String]
     screen = asked_line(clocked, "", saved)

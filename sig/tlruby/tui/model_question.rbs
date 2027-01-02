@@ -19,12 +19,13 @@ module TLRuby
         def initialize: (String question, Array[String] options, bool multiple, keys: Keybindings, effects: Effects, ?mouse: bool) { (untyped value) -> void } -> void # untyped: as in Question
         def draw: (Ratatui::Frame frame, Integer height) -> void
         def key: (Symbol | String name, Array[Symbol] modifiers, String? typed) -> (:close | :handled | :quit | :box | :scroll_parent)
-        def mouse: (Hash[Symbol, untyped] event, Float now) -> (Conversation::Request | Symbol | nil) # gem mouse event hash
         def takes_paste?: () -> bool
         def paste: (String text) -> void
 
         private
 
+        def takes_clicks?: () -> bool
+        def clicked: (Integer row) -> (Conversation::Request | :close | nil)
         def wanted: () -> Integer
         def multi_active?: () -> bool
         def items: () -> Array[Picker::Item]
@@ -39,9 +40,7 @@ module TLRuby
         def submit: (String line) -> (:close | :handled)
         def lay: (Integer width, Integer height) -> [Integer, Integer, Integer, Integer, Array[Array[Cells::run]]]
         def below_rule: (Integer inner, Integer room) -> Array[Array[Cells::run]]
-        def before_cursor: (LineInput editor, Integer inner, ?String? prefix) -> String
-        def after_cursor: (LineInput editor) -> String
-        def place_cursor: (Ratatui::Frame frame) -> void
+        def draw_line: (Ratatui::Frame frame) -> void
         def hints: () -> Array[String]
       end
     end

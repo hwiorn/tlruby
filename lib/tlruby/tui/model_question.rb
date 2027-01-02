@@ -29,7 +29,7 @@ module TLRuby
 
         def draw(frame, height)
           super
-          place_cursor(frame)
+          draw_line(frame)
         end
 
         def key(name, modifiers, typed)
@@ -55,41 +55,6 @@ module TLRuby
           super
         end
 
-        def mouse(event, now)
-          row = event[:row]
-          action = event[:action]
-          if !@editor && row && @foot_top && @foot_height&.positive? && row >= @foot_top && row < @foot_top + @foot_height
-            if action == :scroll_up
-              @choices.perform("tui.select.up")
-              return Conversation::REDRAW
-            elsif action == :scroll_down
-              @choices.perform("tui.select.down")
-              return Conversation::REDRAW
-            elsif action == :down && event[:button] == :left
-              mapped = @option_row_map[row - @foot_top]
-              if mapped.is_a?(Integer)
-                @choices = Picker.question("", items, selected: mapped)
-                if @multiple || @marked.values.any?
-                  @marked[mapped] = !@marked[mapped]
-                  @choices = Picker.question("", items, selected: mapped)
-                  return Conversation::REDRAW
-                end
-                @value = format_single(@options.fetch(mapped))
-                return :close
-              elsif mapped == :note
-                open_note_editor
-                return Conversation::REDRAW
-              elsif mapped == :typed
-                open_typed_editor
-                return Conversation::REDRAW
-              end
-            end
-            return nil
-          end
-
-          super
-        end
-
         def takes_paste? = !@editor.nil? || @conversation.searching?
 
         def paste(text)
@@ -100,6 +65,26 @@ module TLRuby
         end
 
         private
+
+        def takes_clicks? = @editor.nil?
+
+        # A click takes an option, or marks it where several are chosen.
+        def clicked(row)
+          case (found = @option_row_map[row])
+          when Integer
+            @choices = Picker.question("", items, selected: found)
+            unless @multiple || @marked.values.any?
+              @value = format_single(@options.fetch(found))
+              return :close
+            end
+            @marked[found] = !@marked[found]
+            @choices = Picker.question("", items, selected: found)
+          when :note then open_note_editor
+          when :typed then open_typed_editor
+          else return
+          end
+          Conversation::REDRAW
+        end
 
         # The box of the search stands on the first row, beside the question.
         def wanted
@@ -218,7 +203,7 @@ module TLRuby
           editor = @editor
           if editor
             prompt = @editor_mode == :note ? "Note> " : MARK
-            return [[[" ", :text], [prompt, :accent], [before_cursor(editor, inner, prompt) + after_cursor(editor), :text]]]
+            return [[[" ", :text], [prompt, :accent]]]
           end
 
           selected_val = @choices.selected&.value
@@ -260,29 +245,17 @@ module TLRuby
           rendered
         end
 
-        def before_cursor(editor, inner, prompt = MARK)
-          row, column = editor.cursor
-          before = editor.text.split("\n", -1).fetch(row, "")[0, column].to_s.grapheme_clusters
-          room = Cells.at_least(inner - Cells.of(prompt.to_s) - 2, 1)
-          before.shift while before.any? && Cells.sum(before) >= room
-          before.join
-        end
-
-        def after_cursor(editor)
-          row, column = editor.cursor
-          editor.text.split("\n", -1).fetch(row, "")[column..].to_s
-        end
-
         # The typed line is the row above the keys and the lower border.
-        def place_cursor(frame)
+        def draw_line(frame)
           editor = @editor
           box = @box
           return unless editor && box
 
           x, y, tall = box
           prompt = @editor_mode == :note ? "Note> " : MARK
-          before = before_cursor(editor, Cells.at_least(@body.fetch(2), 0), prompt)
-          Inline.cursor(frame, x + 2 + Cells.sum("#{prompt}#{before}".grapheme_clusters), y + tall - 3)
+          left = x + 2 + Cells.of(prompt)
+          row = y + tall - 3
+          Inline.cursor(frame, editor.render(frame, left, row, Cells.at_least(@body.fetch(2) - Cells.of(prompt) - 2, 1)), row)
         end
 
         def hints

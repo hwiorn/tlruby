@@ -4,6 +4,7 @@
 # shimmer of Codex's status line; the idea only, no code.
 
 require "ratatui"
+require "ratatui/tachyonfx"
 require_relative "compat"
 require_relative "gem_icon"
 require_relative "theme"
@@ -58,7 +59,7 @@ module TLRuby
       LETTER_SPAN_CACHE_LIMIT = 1024
       WAVE_FRAME_CACHE_LIMIT = 256
       EMPTY_GLOW = (
-        [] #: Array[[Integer, Ratatui::Style]]
+        [] #: Array[[Integer, Ratatui::Style, Integer?]]
       ).freeze
 
       def initialize(motion, ruby: GemIcon::RUBY, stone: GemIcon::SMALL, wave: WAVE)
@@ -178,12 +179,14 @@ module TLRuby
       end
 
       # For +arrivals+, oldest first, how many of the newest characters take
-      # which style, newest first.
+      # which style, newest first, and in 24 bit colour the milliseconds that
+      # the style has faded.
       def glow(arrivals, at:)
         return EMPTY_GLOW if !moves? || arrivals.empty?
 
-        styles = [] #: Array[[Integer, Ratatui::Style]]
+        styles = [] #: Array[[Integer, Ratatui::Style, Integer?]]
         keep_up
+        fades = @motion.truecolor?
         left = GLOW_CHARACTERS
         arrivals.reverse_each do |arrival|
           age = at - arrival[0]
@@ -191,7 +194,7 @@ module TLRuby
           break if age >= GLOW_SECONDS || !left.positive?
 
           taken = count < left ? count : left
-          styles << [taken, age < GLOW_SECONDS / 2 ? @glows[0] : @glows[1]]
+          styles << [taken, @glow_style, ((age * 1000).round.clamp(0, nil) if fades)]
           left -= taken
         end
         styles
@@ -201,14 +204,19 @@ module TLRuby
       def light(frame, glow, rows:, width:)
         x = width
         y = rows.end
-        glow.each do |count, style|
+        glow.each do |count, style, faded|
+          reached = [x, y] #: [Integer, Integer]
           while count.positive?
             x -= 1
             if x.negative?
               x = width - 1
               y -= 1
             end
-            return if y < rows.begin
+            if y < rows.begin
+              x = 0
+              y = rows.begin
+              break
+            end
 
             drawn = frame.cell(x, y)
             next if !drawn || drawn.symbol == " "
@@ -216,24 +224,9 @@ module TLRuby
             frame.set_cell_style(x, y, style)
             count -= 1
           end
+          fade(frame, [x, y], reached, width, faded) if faded
+          return if count.positive?
         end
-      end
-
-      # Applies a native `ratatui-tachyonfx` foreground RGB fade when available
-      # (ratatui-rb 0.6.0+). Returns true if rendered natively, false otherwise.
-      def fade_to(frame, area, rgb:, duration_ms:, elapsed_ms:)
-        return false unless moves? && frame && area && Compat.available_extensions[:tachyonfx] && Compat.frame_cells?
-
-        key = [rgb, duration_ms] #: [Array[Integer], Integer]
-        fx = @fade_effects[key]
-        unless fx
-          @fade_effects.clear if @fade_effects.size >= 32
-          fx = @fade_effects[key] = Object.const_get("Ratatui::Tachyonfx::FadeTo").new(rgb, duration_ms: duration_ms)
-        end
-        fx.render(frame, area, elapsed_ms: elapsed_ms)
-        true
-      rescue NameError, ArgumentError, RuntimeError
-        false
       end
 
       # The time until which something on the screen moves: +flashed+ is the
@@ -251,6 +244,18 @@ module TLRuby
 
       private
 
+      # Fades what stands from +first+ up to before +ending+, both a column and
+      # a row, to the second colour of the glow.
+      def fade(frame, first, ending, width, elapsed)
+        (first[1]..ending[1]).each do |y|
+          left = y == first[1] ? first[0] : 0
+          right = y == ending[1] ? ending[0] : width
+          next unless right > left && y < frame.area.height
+
+          @fade.render(frame, Ratatui::Rect.new(left, y, right - left, 1), elapsed_ms: elapsed)
+        end
+      end
+
       # Takes up a theme that changed since the last picture.
       def keep_up
         theme = Theme.for(@motion)
@@ -264,7 +269,9 @@ module TLRuby
         @stone = @given_stone.equal?(GemIcon::SMALL) ? themed_stone : @given_stone
         @ruby = @given_ruby.equal?(GemIcon::RUBY) ? themed_ruby : @given_ruby
         @wheel = wheel
-        @glows = glow_styles
+        @glow_style = glow_style
+        @fade = Ratatui::Tachyonfx::FadeTo.new(Theme::GLOW.fetch(@theme.ground).fetch(1),
+                                               duration_ms: (GLOW_SECONDS * 1000).to_i)
         @quiet = quiet_styles
         @gems = {} #: Hash[[Symbol, Integer?], Array[Ratatui::Span]]
         @working_gems = Array.new(GEM_STEPS) #: Array[Array[Ratatui::Span]?]
@@ -288,7 +295,6 @@ module TLRuby
         @last_frame_note = nil #: Array[Ratatui::Span]?
         @last_frame = [] #: Array[Ratatui::Span]
         # Cache of optional tachyonfx Effect instances.
-        @fade_effects = {} #: Hash[[Array[Integer], Integer], untyped]
       end
 
       def themed_stone
@@ -327,12 +333,9 @@ module TLRuby
         Ratatui::Style.new.fg(GemIcon.rgb(colour)).add_modifier(:bold)
       end
 
-      def glow_styles
+      def glow_style
         bold = Ratatui::Style.new.add_modifier(:bold)
-        return [bold, bold] unless @motion.truecolor?
-
-        glows = Theme::GLOW.fetch(@theme.ground).map { |colour| bold.fg(GemIcon.rgb(colour)) }
-        glows #: [Ratatui::Style, Ratatui::Style]
+        @motion.truecolor? ? bold.fg(GemIcon.rgb(Theme::GLOW.fetch(@theme.ground).fetch(0))) : bold
       end
 
       # How the word of a state looks that does not move.

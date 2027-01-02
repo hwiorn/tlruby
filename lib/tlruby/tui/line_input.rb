@@ -2,6 +2,8 @@
 
 require "ratatui"
 require "ratatui/textarea"
+require "ratatui/tui_widgets"
+require_relative "transcript"
 
 module TLRuby
   module TUI
@@ -72,6 +74,32 @@ module TLRuby
       def insert_paste(text)
         @jump = @last = nil
         @area.insert_str(text)
+      end
+
+      # Draws the line on row +y+ from column +x+ on, scrolled so that the cursor
+      # is in sight, and returns the column of the cursor.
+      def render(frame, x, y, width)
+        return x unless width.positive?
+
+        line = text
+        at = cursor.fetch(1)
+        # Nothing further away can be in sight.
+        before = line[[at - (width * 4), 0].max.to_i...at].to_s.grapheme_clusters
+        after = line[at, width * 4].to_s.grapheme_clusters
+        hidden = 0
+        seen = Cells.sum(before)
+        before.each do |cluster|
+          break if seen < width
+
+          hidden += Cells.width(cluster)
+          seen -= Cells.width(cluster)
+        end
+        after.pop while after.any? && seen + Cells.sum(after) > width
+        drawn = before.join + after.join
+        view = Ratatui::Widgets::ScrollView.new(hidden + width, 1)
+        view.buffer.set_string(0, 0, drawn, Cells.style(:text))
+        view.render(frame, Ratatui::Rect.new(x, y, width, 1), Ratatui::Widgets::ScrollViewState.new(x: hidden))
+        x + seen
       end
 
       private

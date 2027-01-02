@@ -115,8 +115,6 @@ module TLRuby
         @editor: LineInput
         @saved: ^(String line) -> void
         @value: String?
-        @before: String
-        @shown: String
 
         attr_reader cursor: [Integer, Integer]?
 
@@ -130,8 +128,7 @@ module TLRuby
         private
 
         def save: () -> (:close | :handled)
-        def fit_line: (Integer width, Integer height) -> void
-        def place_cursor: (Ratatui::Frame frame) -> void
+        def draw_line: (Ratatui::Frame frame) -> void
         def wanted: () -> Integer
         def hints: () -> Array[String]
       end
@@ -142,14 +139,21 @@ module TLRuby
         @answered: ^(untyped value) -> void # untyped: what a choice stands for
         @value: untyped # untyped: as above
         @quits: bool
+        @router: Ratatui::Interact::MouseRouter
+        @taken: [Conversation::Request | :close | nil]?
 
         def initialize: (String title, String | Array[Array[Cells::run]] text, Array[Picker::Item] choices, safe: untyped, keys: Keybindings, effects: Effects, ?mouse: bool, ?quits: bool) { (untyped value) -> void } -> void # untyped: as above
         def key: (Symbol | String name, Array[Symbol] modifiers, String? typed) -> (:close | :handled | :quit | :box | :scroll_parent)
+        def draw: (Ratatui::Frame frame, Integer height) -> void
         def mouse: (Mouse::event event, Float now) -> (Conversation::Request | :close | nil)
+        def handle_mouse: (Mouse::event event) -> true
         def closed: () -> void
 
         private
 
+        def takes_clicks?: () -> bool
+        def over_answers: (Mouse::event event) -> (Conversation::Request | :close | nil)
+        def clicked: (Integer row) -> (Conversation::Request | :close | nil)
         def below_rule: (Integer inner, Integer room) -> Array[Array[Cells::run]]
         def choices_width: () -> Integer
         def hints: () -> Array[String]

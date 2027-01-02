@@ -19,6 +19,7 @@ module TLRuby
       def perform: (String action) -> void
       def type: (String character) -> void
       def insert_paste: (String text) -> void
+      def render: (Ratatui::Frame frame, Integer x, Integer y, Integer width) -> Integer
 
       private
 
