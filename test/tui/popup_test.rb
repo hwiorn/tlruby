@@ -421,6 +421,32 @@ class PopupTest < Minitest::Test
     end
   end
 
+  # As when /mcp reconnect is typed while the start still asks.
+  def test_consent_asked_for_twice_at_once_opens_one_question_for_each_server
+    screen = clocked
+    live = Undecided.new([])
+    pending = %w[alpha beta]
+    answers = []
+    live.define_singleton_method(:next_executable_question) { pending.first && "Trust #{pending.first}?" }
+    live.define_singleton_method(:answer_executable) { |yes| answers << [pending.shift, yes] }
+    screen.app.instance_variable_set(:@live, live)
+    done = []
+    screen.app.send(:ask_executables) { done << :start }
+    screen.app.send(:ask_executables) { done << :reconnect }
+    popups = -> { screen.app.instance_variable_get(:@popups).size }
+
+    %w[alpha beta].each do |name|
+      assert_equal 1, popups.call
+      screen.draw
+      assert_includes screen.lines.join("\n"), "Trust #{name}?"
+      assert_empty done
+      left_alone(screen)
+      press(screen, :enter)
+    end
+    assert_equal [["alpha", false], ["beta", false]], answers
+    assert_equal [0, %i[start reconnect]], [popups.call, done]
+  end
+
   def test_a_question_is_never_answered_by_itself
     screen = clocked
     answers = asked(screen)

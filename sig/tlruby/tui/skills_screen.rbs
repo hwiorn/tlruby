@@ -13,6 +13,7 @@ module TLRuby
       @unrecorded: Array[CLI::FirstRun]
 
       def ask_executables: () { () -> void } -> void
+      def ask_next_executable: () -> void
       def open_skills: () -> void
       def clash_report: () -> String?
 

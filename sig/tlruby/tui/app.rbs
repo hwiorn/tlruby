@@ -93,6 +93,7 @@ module TLRuby
       @reading_says: String?
       @user: LLM::UserMessage?
       @echoed_user: String?
+      @consents: Array[^() -> void]
       @question: (Popup::Approval | Popup::ModelQuestion)?
       @home: String
       @window: Window?

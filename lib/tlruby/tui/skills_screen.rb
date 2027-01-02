@@ -35,10 +35,26 @@ module TLRuby
 
       # No letter or early Enter can approve an executable. Keep the first
       # dispatch (or a reconnect) behind all outstanding consent questions.
+      # An answer goes to the question that is next, so only one may be open:
+      # whoever asks meanwhile waits for the same answers.
       def ask_executables(&finished)
+        @consents << finished
+        ask_next_executable if @consents.size == 1
+      end
+
+      def ask_next_executable
         live = @live
-        question = live&.next_executable_question
-        return finished.call unless live && question
+        begin
+          question = live&.next_executable_question
+        rescue StandardError
+          @consents.clear
+          raise
+        end
+        unless live && question
+          waiting = @consents
+          @consents = []
+          return waiting.each(&:call)
+        end
 
         choices = [Picker::Item.new(value: true, title: "Yes", description: "Approve this exact source"),
                    Picker::Item.new(value: false, title: "No", description: "Do not run it")]
@@ -46,7 +62,7 @@ module TLRuby
         window = Popup::Approval.new(question, call, clock: @clock, choices: choices, dismissible: true, **popup_parts) do |answer|
           @question = waiting_question
           live.answer_executable(answer)
-          ask_executables(&finished)
+          ask_next_executable
         end
         @question = window
         push_popup(window)

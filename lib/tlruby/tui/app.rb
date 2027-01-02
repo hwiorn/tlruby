@@ -191,6 +191,7 @@ module TLRuby
         @user = nil #: LLM::UserMessage?
         @echoed_user = nil #: String?
         @question = nil #: (Popup::Approval | Popup::ModelQuestion)?
+        @consents = [] #: Array[^() -> void]
         @window = nil #: Window?
         # The windows over the conversation, the one on top last; see popup.rb.
         @popups = [] #: Array[Popup]
