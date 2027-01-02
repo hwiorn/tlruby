@@ -86,7 +86,8 @@ module TLRuby
           probe = UNIXSocket.new(@socket_path)
           probe.close
           raise "Daemon already running at #{@socket_path}"
-        rescue Errno::ECONNREFUSED, Errno::ENOENT
+        rescue Errno::ECONNREFUSED, Errno::ENOENT, Errno::ENOTSOCK
+          # macOS says of a file that is no socket that it is none.
           File.delete(@socket_path) if File.exist?(@socket_path)
         end
       end
