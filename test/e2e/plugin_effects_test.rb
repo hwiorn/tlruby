@@ -46,7 +46,7 @@ class PluginEffectsEndToEndTest < Minitest::Test
     ready(screen)
     ask(screen, "wait")
     allow_once(screen, "sleep 30")
-    screen.wait_for(/sleep 30 .*running/)
+    screen.wait_for(/ run .*sleep 30/)
   end
 
   def quit(screen)
@@ -112,7 +112,7 @@ class PluginEffectsEndToEndTest < Minitest::Test
       screen.wait_for("effect-boom", "the failure was not said")
       assert_match(/broken.*status_words|status_words.*broken/, screen.text.tr("\n", " "),
                    "the failure does not name the plugin and point")
-      screen.wait_until("the other effect stopped working") { screen.lines.grep(/sleep 30 .*Z/).any? }
+      screen.wait_until("the other effect stopped working") { screen.lines.grep(/Z run .*sleep 30/).any? }
       words = "Running bash"
       screen.wait_until("the still words never showed") { pens(screen, words) }
       assert_equal 1, samples(screen, words).size, "the failed indicator still moves"
@@ -141,7 +141,7 @@ class PluginEffectsEndToEndTest < Minitest::Test
         sleep 0.6
 
         assert_includes status_row(screen), "esc to interrupt", "#{label}: the status row was damaged"
-        assert screen.lines.grep(/sleep 30 .*running/).any?, "#{label}: the tool row was damaged"
+        assert screen.lines.grep(/ run .*sleep 30/).any?, "#{label}: the tool row was damaged"
         refute_includes screen.output, "\e]0;pwned", "#{label}: a control sequence reached the terminal"
         refute_match(/sleep 30 +AB/, screen.text, "#{label}: a wider icon moved the row")
         if point == "status_words" && label != "control"
@@ -169,7 +169,7 @@ class PluginEffectsEndToEndTest < Minitest::Test
         ready(screen)
         ask(screen, "go")
         allow_once(screen, "sleep 30")
-        screen.wait_for(/sleep 30 .*running/)
+        screen.wait_for(/ run .*sleep 30/)
         screen.wait_for("ALPHA-MARK", "the previous registration did not come back")
         refute_includes status_row(screen), "BETA-MARK"
         quit(screen)
@@ -188,9 +188,11 @@ class PluginEffectsEndToEndTest < Minitest::Test
       screen.wait_for("esc to interrupt")
       sleep 0.5
       screen.wait_for("AT-nil")
+      # The seconds of the command are told, and nothing else moves: a period of
+      # 0.05 would draw twenty times.
       before = screen.bytes
       sleep 1.0
-      assert_equal before, screen.bytes, "a plugin re-enabled motion that is off"
+      assert_operator screen.bytes - before, :<, 400, "a plugin re-enabled motion that is off"
       refute_match(/AT-\d/, screen.text, "a plugin was given time with motion off")
       quit(screen)
     end

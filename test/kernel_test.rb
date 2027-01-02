@@ -246,7 +246,8 @@ class KernelTest < Minitest::Test
     kernel = TLRuby::CLI.boot({ "ANTHROPIC_API_KEY" => "test-key" }, warnings: @warnings)
 
     assert_equal ["anthropic", "tools", *BUILT_IN_TOOLS], kernel.plugins
-    assert_equal BUILT_IN_TOOLS, kernel.tools.map(&:name)
+    # The model is told of them by name, the same on every turn.
+    assert_equal BUILT_IN_TOOLS.sort, kernel.tools.map(&:name)
     assert kernel.service("llm")
     # Every built-in tool is registered; the model is offered Pi's four, ask and timer.
     assert_equal %w[read bash edit write ask timer subagent ptc], kernel.service("tools").tools.map(&:name)
@@ -261,7 +262,7 @@ class KernelTest < Minitest::Test
                                              tools: %w[grep read])
 
       assert_equal [0, "ok\n"], [status, out.string]
-      assert_equal %w[read grep], server.requests.first.json["tools"].map { |tool| tool["name"] }
+      assert_equal %w[grep read], server.requests.first.json["tools"].map { |tool| tool["name"] }
     end
   end
 

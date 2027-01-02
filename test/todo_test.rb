@@ -231,8 +231,8 @@ class TodoTest < Minitest::Test
     shown = rows(@board.list)
 
     assert_equal "To-do  2 left · 1/3 done", shown[0]
-    assert_equal ["  ✓ read", "  ♦ write", "  ○ test", "  ✗ drop"], shown.drop(1)
-    assert_equal ["To-do  2 left · 1/3 done · ♦ write"], rows(@board.list, collapsed: true)
+    assert_equal ["  ◆ read", "  ◈ write", "  ◇ test", "  ✕ drop"], shown.drop(1)
+    assert_equal ["◆ To-do  2 left · 1/3 gems · ◈ write"], rows(@board.list, collapsed: true)
   end
 
   # REQ-TODO-2: the user edits the list.
@@ -637,7 +637,7 @@ class TodoWiringTest < Minitest::Test
   def test_the_setting_todo_tool_off_takes_the_tool_away
     in_home({ "todo" => { "tool" => false } }) do |home, project|
       print_run([says("hello")], "-p", "work", home: home, project: project) do |_out, err, status, server|
-        assert_equal [%w[read bash edit write ask timer subagent ptc], 0], [offered(server.requests.first), status], err
+        assert_equal [%w[ask bash edit goal ptc read subagent timer write], 0], [offered(server.requests.first), status], err
       end
     end
   end
@@ -696,7 +696,7 @@ class TodoWiringTest < Minitest::Test
       with_screen(writes(TWO), says("Shall I go on?"), home: home, project: project, rows: 40) do |screen, _server, _|
         ready(screen)
         ask(screen, "work")
-        screen.wait_for("To-do  2 left · 0/2 done")
+        screen.wait_for("To-do  2 left · 0/2 gems")
         screen.wait_for("write its test")
         screen.type("\et")
         screen.wait_gone("write its test")
@@ -716,20 +716,20 @@ class TodoWiringTest < Minitest::Test
         ask(screen, "/todo buy milk")
         screen.wait_for("Added #1: buy milk")
         ask(screen, "/todo")
-        screen.wait_for("space status · a add")
+        screen.wait_for("space cycle · a add")
         screen.type("a")
         screen.wait_for("New item")
         screen.type("feed the cat")
         screen.key(:enter)
-        screen.wait_for("○ feed the cat")
+        screen.wait_for("◇ feed the cat")
         screen.type("e")
         screen.wait_for("Edit #1")
         screen.key(:esc)
-        screen.wait_for("space status · a add")
+        screen.wait_for("space cycle · a add")
         screen.type(" ")
-        screen.wait_for("♦ buy milk")
+        screen.wait_for("◈ buy milk")
         screen.key(:esc)
-        screen.wait_gone("space status · a add")
+        screen.wait_gone("space cycle · a add")
         ask(screen, "go")
         answered(screen, "noted")
 
@@ -749,19 +749,19 @@ class TodoWiringTest < Minitest::Test
       with_screen(*replies, home: home, project: project, rows: 40) do |screen, _server, _|
         ready(screen)
         ask(screen, "alpha")
-        screen.wait_for("1 left · 0/1 done")
+        screen.wait_for("1 left · 0/1 gems")
         screen.wait_until("the first answer never came") { screen.text.scan("Shall I go on?").size == 1 }
         ask(screen, "beta")
-        screen.wait_for("2 left · 0/2 done")
+        screen.wait_for("2 left · 0/2 gems")
         screen.wait_until("the second answer never came") { screen.text.scan("Shall I go on?").size == 2 }
       end
       with_screen(says("unused"), args: ["--continue"], home: home, project: project, rows: 40) do |screen, _, _|
         ready(screen)
-        screen.wait_for("2 left · 0/2 done")
+        screen.wait_for("2 left · 0/2 gems")
         ask(screen, "/rewind")
         screen.wait_for("Rewind turn")
         screen.key(:enter)
-        screen.wait_for("1 left · 0/1 done")
+        screen.wait_for("1 left · 0/1 gems")
 
         refute_includes screen.text, "second item"
       end

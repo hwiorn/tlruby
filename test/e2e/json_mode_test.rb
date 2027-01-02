@@ -378,7 +378,9 @@ class JsonModeTest < Minitest::Test
         out, = FakeLLM.tlruby(url, "--mode", "json", "go", home: @home, chdir: @project)
         seconds << (Process.clock_gettime(Process::CLOCK_MONOTONIC) - started)
 
-        assert_equal 20_000, out.each_line.count { |line| line.include?("\"text_delta\"") }
+        # Pieces that arrive together are told together, and none is lost.
+        told = out.each_line.filter_map { |line| JSON.parse(line).dig("assistantMessageEvent", "delta") if line.include?("\"text_delta\"") }
+        assert_equal pieces.join, told.join
       end
       assert_time(seconds.min, :<=, 2.0)
     end
@@ -420,7 +422,7 @@ class JsonModeTest < Minitest::Test
 
       saved = records(session_files(@home).fetch(0))
       assert_equal events.first["id"], saved.first["id"]
-      assert_equal %w[model_change thinking_level_change custom_message message message custom],
+      assert_equal %w[model_change thinking_level_change custom_message message session_info message custom],
                    saved.drop(1).map { |record| record["type"] }
     end
   end

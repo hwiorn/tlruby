@@ -33,7 +33,7 @@ class RewindUnsavedTest < Minitest::Test
     with_held(says("the reply")) do |screen, server, folder, home|
       sent_and_rewinding(screen, folder, "just sent")
 
-      refute_includes screen.text, "No message to rewind to"
+      refute_includes screen.text, "No turns to rewind"
       screen.type(ENTER)
       back_in_the_box(screen, "just sent")
       free(folder, "start")
@@ -146,7 +146,7 @@ class RewindTest < Minitest::Test
       ready(screen)
       rewind(screen)
 
-      assert_includes screen.text, "No message to rewind to"
+      assert_includes screen.text, "No turns to rewind"
       screen.key(:esc)
       screen.wait_gone(LIST)
       assert_empty server.requests
@@ -262,7 +262,7 @@ class RewindTest < Minitest::Test
       rewind(screen)
       choose(screen, ["go on"])
 
-      assert_includes screen.text, "What was in the input box is in the input history"
+      assert_includes screen.text, "Draft kept in input history"
       screen.type(UP)
       screen.type(UP)
       screen.wait_until("the draft was not in the history") { screen.input_lines == ["half written"] }

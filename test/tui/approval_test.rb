@@ -515,7 +515,8 @@ class ApprovalTest < Minitest::Test
   def test_pasted_text_still_goes_to_the_typed_answer_of_a_question
     type("d")
     ask_model(false)
-    2.times { press(:down) }
+    # Past the last option and the note.
+    3.times { press(:down) }
     press(:enter)
 
     paste("ki")
@@ -531,7 +532,8 @@ class ApprovalTest < Minitest::Test
     search_the_model_question(true)
     press(:esc)
     press(" ")
-    2.times { press(:down) }
+    # Past the last option and the note.
+    3.times { press(:down) }
     press(:enter)
 
     paste("kiwi")

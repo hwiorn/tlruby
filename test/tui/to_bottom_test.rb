@@ -163,8 +163,8 @@ class ToBottomTest < Minitest::Test
   end
 
   def test_the_mark_names_the_key_that_is_bound
-    { { "tui.altScreen.bottom" => "alt+j" } => " ↓ Bottom · Alt+J ",
-      { "tui.altScreen.bottom" => [] } => " ↓ Bottom " }.each do |user, said|
+    { { "tui.altScreen.bottom" => "alt+j" } => " ↓ Latest · Alt+J ",
+      { "tui.altScreen.bottom" => [] } => " ↓ Latest " }.each do |user, said|
       screen = talk(keys: TLRuby::TUI::Keybindings.new(user, env: {}))
       screen.key(:page_up)
 
@@ -187,7 +187,7 @@ class ToBottomTest < Minitest::Test
       screen.news
 
       assert screen.shows?(said.last), "#{cols}: #{screen.lines.join("\n")}"
-      refute screen.shows?("Ctrl+End") if cols < 27
+      refute screen.shows?("Ctrl+End") if cols < 20
     end
     view = TLRuby::TUI::Conversation.new(TLRuby::TUI::Effects.new(TLRuby::TUI::Motion.new({}, strength: "off")),
                                          keys: TLRuby::TUI::Keybindings.new)

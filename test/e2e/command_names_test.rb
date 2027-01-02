@@ -243,7 +243,7 @@ class CommandNamesEndToEndTest < Minitest::Test
         3.times do
           screen.type("/dep")
           screen.wait_for("Beta deploys")
-          assert_equal 1, screen.text.scan("Beta deploys").size, "a live command is offered twice"
+          assert_equal 1, screen.lines.grep(/\A\W*deploy\b.*Beta deploys/).size, "a live command is offered twice"
           refute_includes screen.text, "Alpha deploys", "a removed command is still offered"
           refute_includes screen.text, "Half deploys", "a failed load left a command behind"
           screen.type("\x15")
@@ -330,7 +330,7 @@ class CommandNamesEndToEndTest < Minitest::Test
         screen.type("/pd")
         screen.wait_for(/skill:pdf +\(tlruby\) Does pdf/)
         assert_match(/^\s*(?:→ )?pdf +Template pdf/, screen.text)
-        screen.wait_for("prompt template · /pdf · ~/.tlruby/agent/prompts/pdf.md")
+        screen.wait_for("prompt template · Usage: /pdf · ~/.tlruby/agent/prompts/pdf.md")
         screen.type("\x15")
         screen.wait_gone("(tlruby) Does pdf")
         screen.type("/tlruby:co")

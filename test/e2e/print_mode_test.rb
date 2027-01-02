@@ -197,8 +197,8 @@ class PrintModeTest < Minitest::Test
       prints(url, "-p", "hi")
       lists = server.requests.map { |request| JSON.generate(request.json.fetch("tools")) }
 
-      # Pi's four and tlruby's to-do list.
-      assert_equal %w[read bash edit write ask timer subagent ptc todo], server.requests.first.json["tools"].map { |tool| tool["name"] }
+      # Pi's four and tlruby's own, by name.
+      assert_equal %w[ask bash edit goal ptc read subagent timer todo write], server.requests.first.json["tools"].map { |tool| tool["name"] }
       assert_equal 1, lists.uniq.size
       server.requests.each { |request| assert_includes request.body.b, lists.first.b }
       assert_equal ["ENOENT: No such file or directory, access '/nonexistent/file'", true],
@@ -527,7 +527,7 @@ class PrintModeTest < Minitest::Test
       head, *rest = records(File.join(folder, name))
       assert_equal "#{head["timestamp"].tr(":.", "-")}_#{head["id"]}.jsonl", name
       assert_equal File.realpath(project), head["cwd"]
-      assert_equal %w[model_change thinking_level_change custom_message message message custom],
+      assert_equal %w[model_change thinking_level_change custom_message message session_info message custom],
                    rest.map { |record| record["type"] }
       assert_equal "tlruby.verdict", rest.last["customType"]
       refute_path_exists File.join(home, ".pi")
@@ -1003,19 +1003,20 @@ class PrintModeTest < Minitest::Test
     end
   end
 
-  def test_a_server_of_one_s_own_gets_no_thinking_field_unless_asked
+  def test_a_server_of_one_s_own_gets_a_thinking_field_only_for_a_model_known_to_reason
     runs(["-p", "a"], ["-p", "b", "--model", "claude-haiku-4-5"]) do |requests, _home, _project|
-      assert_equal [NOTHING] * 2, requests.map { |r| thinking_of(r) }
+      requests.each { |request| refute_equal NOTHING, thinking_of(request) }
     end
     reply = FakeLLM.response(FakeLLM.message_item(0, "ok"))
     runs(["-p", "a", "--model", "openai/gpt-6.2-sol"], replies: [reply],
                                                        env: ->(url) { openai(url) }) do |requests, _home, _project|
-      assert_equal NOTHING, thinking_of(requests.first)
+      refute_equal NOTHING, thinking_of(requests.first)
     end
     completion = FakeLLM.completion(FakeLLM.completion_text("ok"))
     runs(["-p", "a", "--model", "openai/o3"], ["-p", "b", "--model", "openai/llama3"], replies: [completion],
          env: ->(url) { openai(url, OPENAI_API: "openai-completions") }) do |requests, _home, _project|
-      assert_equal [NOTHING] * 2, requests.map { |r| thinking_of(r) }
+      # o3 is known by its name alone, and only at OpenAI's own address.
+      assert_equal [NOTHING] * 2, requests.map { |request| thinking_of(request) }
     end
   end
 
@@ -1031,28 +1032,29 @@ class PrintModeTest < Minitest::Test
     end
   end
 
-  def test_the_user_s_default_level_is_a_request_and_a_project_s_is_not
+  def test_a_project_s_default_level_goes_to_known_models_only
     in_a_project do |home, project|
       write_file(File.join(project, ".tlruby", "settings.json"), JSON.generate(defaultThinkingLevel: "high"))
       FakeLLM.run(text: "ok") do |url, server|
         prints(url, "-p", "a", home: home, chdir: project)
         prints(url, "-p", "b", home: home, chdir: project, env: official(url))
+        prints(url, "-p", "x", "--model", "claude-unheard-of", home: home, chdir: project)
         FileUtils.rm_r(File.join(project, ".tlruby"))
         user_file(home, "settings.json", { defaultThinkingLevel: "low" })
         prints(url, "-p", "c", home: home, chdir: project)
 
-        assert_equal([nil, "high", "low"], sent(server).map { |r| r.dig("output_config", "effort") })
+        assert_equal(["high", "high", nil, "low"], sent(server).map { |r| r.dig("output_config", "effort") })
       end
     end
   end
 
-  def test_a_level_nobody_asked_for_does_not_follow_the_session_to_another_server
+  def test_the_level_of_a_known_model_follows_the_session_to_another_server
     in_a_project do |home, project|
       FakeLLM.run(text: "ok") do |url, server|
         prints(url, "-p", "a", home: home, chdir: project, env: official(url))
         prints(url, "-p", "b", "-c", home: home, chdir: project)
 
-        assert_equal([ADAPTIVE, nil], sent(server).map { |r| r["thinking"] })
+        assert_equal([ADAPTIVE, ADAPTIVE], sent(server).map { |r| r["thinking"] })
       end
     end
   end

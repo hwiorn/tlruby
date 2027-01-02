@@ -228,7 +228,7 @@ module TUISession
 
     # Second rule after top is the input box's top rule (first is the divider above choices).
     bottom = rules.size >= 2 ? rules[1] : below.size
-    rows[top, bottom + 1]
+    rows[top, bottom + 2]
   end
 
   # The rows of the window above the rule that stands over its choices.

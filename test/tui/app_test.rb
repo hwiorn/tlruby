@@ -129,7 +129,7 @@ class AppTest < Minitest::Test
       # A sequence goes as a whole: the screen library would only drop the
       # escape and show the rest.
       ["SGVsbG8=", "]52;c;UVVF", "[?1049l31m"].each { |rest| refute_includes screen.text.sub(/Error: 400.*/m, ""), rest }
-      assert screen.lines.grep(/VE9PTA/).all? { |line| line.strip.start_with?("$ ") }
+      assert screen.lines.grep(/VE9PTA/).all? { |line| line.include?("$ printf") }
       refute_includes screen.text[/Error: 400.*/m], "]52;"
       assert_empty screen.osc.grep(/\A52;/)
       refute_includes screen.output, "\e]52"
@@ -200,10 +200,10 @@ class AppTest < Minitest::Test
     with_screen(says(*MARKDOWN.each_char.each_slice(3).map(&:join))) do |screen, _server|
       ready(screen)
       ask(screen, "format")
-      answered(screen, "| a | b |")
+      answered(screen, "└─────┴─────┘")
 
       shown = screen.lines.map(&:rstrip)
-      ["Title", "- first item", "- second item", "```ruby", "  puts 1", "Use x now."].each do |line|
+      ["Title", "- first item", "- second item", "│ puts 1", "│ a   │ b   │", "Use x now."].each do |line|
         assert_includes shown.map { |row| row.delete_suffix("copy").rstrip.delete_prefix(" ") }, line
       end
       refute_includes screen.text, "## Title"
@@ -225,9 +225,9 @@ class AppTest < Minitest::Test
       answered(screen, "counted")
 
       shown = screen.lines.map { |line| line.rstrip.delete_suffix("copy").strip }
-      assert_includes shown, "let me count"
-      assert(shown.any? { |line| line.start_with?("$ printf") && line.end_with?("done") })
-      assert(shown.any? { |line| line.start_with?("read no-such-file") && line.end_with?("failed") })
+      assert(shown.any? { |line| line.start_with?("◇Thought for") && line.end_with?("let me count") })
+      assert(shown.any? { |line| line.include?("◆ ran") && line.include?("$ printf") })
+      assert(shown.any? { |line| line.include?("read no-such-file") && line.include?("◆ err") })
       assert_includes shown, "row8"
       refute_includes shown, "row1"
       assert(shown.any? { |line| line.include?("more lines") })
@@ -242,7 +242,7 @@ class AppTest < Minitest::Test
         screen.lines[-2].include?("bash")
       end
 
-      assert(screen.lines.any? { |line| line.include?("$ sleep 30") && line.include?("running") })
+      assert(screen.lines.any? { |line| line.include?("$ sleep 30") && line.include?("◆ run") })
     end
   end
 
@@ -431,19 +431,21 @@ class AppTest < Minitest::Test
     end
   end
 
-  def test_cancelling_gives_an_unsent_steering_message_back_to_the_input_box
-    with_screen(long_answer(500, pause: 0.01)) do |screen, server|
+  # Esc ends the answer for the message that waits. With none left, the next one
+  # gives back what was asked.
+  def test_cancelling_sends_the_steering_message_that_waits_at_once
+    with_screen(long_answer(500, pause: 0.01), says("the second answer")) do |screen, server|
       ready(screen)
       ask(screen, "count")
       answered(screen, "word10")
       ask(screen, "more please")
       screen.wait_for(/^ more please(?: · esc to edit|\s*$)/)
       screen.key(:esc)
-      screen.wait_for("Operation aborted")
-      screen.wait_until("the message did not come back") { screen.input_lines == ["more please"] }
-      sleep patient(0.3)
+      answered(screen, "the second answer")
 
-      assert_equal 1, server.requests.size
+      assert_equal 2, server.requests.size
+      assert_includes JSON.generate(server.requests.last.spoken["messages"]), "more please"
+      assert_equal [""], screen.input_lines.map(&:strip)
     end
   end
 
@@ -607,7 +609,7 @@ class AppTest < Minitest::Test
         screen.type("here")
         input_shows(screen, "look here")
         screen.key(:enter)
-        screen.wait_for("press esc to cancel it", "the message was not held")
+        screen.wait_for("press esc to cancel", "the message was not held")
         screen.key(:esc)
         screen.wait_gone("Reading the clipboard")
 

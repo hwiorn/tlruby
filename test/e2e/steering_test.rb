@@ -86,7 +86,7 @@ class SteeringEndToEndTest < Minitest::Test
       answered(screen, "stopped-here")
       ended(screen)
 
-      screen.wait_for("0/3 done · paused", "the panel does not show the pause")
+      screen.wait_for("0/3 gems · paused", "the panel does not show the pause")
       sleep patient(0.3)
       assert_equal 4, server.requests.size
       ask(screen, "go on")
@@ -502,7 +502,7 @@ class SteeringJudgeEndToEndTest < Minitest::Test
       refute_includes said, later
       answered(screen, "summary-done")
       assert_includes heard(turns(server)[4]).join("\n"), later
-      screen.wait_for("0/2 done · paused", "the list does not stay paused")
+      screen.wait_for("0/2 gems · paused", "the list does not stay paused")
       sleep patient(0.5)
       assert_equal 5, turns(server).size, "the program went on by itself after the stop"
     end

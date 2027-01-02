@@ -1359,7 +1359,8 @@ class UxPolishTest < Minitest::Test
       set = TLRuby::TUI::Theme.of(ground, :truecolor, :dark, palette: name)
       assert set.palette?
       refute_nil set.fetch(:screen_ground).bg
-      refute_nil set.fetch(:"tool_#{ground}").bg
+      # Calls stand on the ground of the screen.
+      assert_nil set.fetch(:"tool_#{ground}").bg
     end
   end
 
@@ -1405,7 +1406,8 @@ class UxPolishTest < Minitest::Test
     assert_equal [" ", :text], table_rendered.first
     assert_equal [" ", :text], code_rendered.first
     assert_operator table_rendered.sum("") { |t, _| t }.length, :<, 40
-    assert_operator code_rendered.sum("") { |t, _| t }.length, :<, 40
+    # As wide as the frame around the code, not as the screen.
+    assert_operator code_rendered.sum("") { |t, _| t }.length, :<, 80
   end
 
   def test_orphaned_subagents_on_resume_are_settled_and_reported_once_to_model

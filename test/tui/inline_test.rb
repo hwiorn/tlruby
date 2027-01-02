@@ -105,7 +105,7 @@ class InlineTest < Minitest::Test
       screen.wait_for(RETURN)
       anchor = screen.text[/anchor-\d+/]
       refute_nil anchor
-      screen.wait_for("New messages")
+      screen.wait_for(" New ·")
       assert_includes screen.text, anchor
       screen.type(FIND)
       screen.wait_for("Find:")

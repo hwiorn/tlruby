@@ -209,9 +209,10 @@ class LogoTest < Minitest::Test
 
     drawn = frames(motion, seconds: 30.0)
     # The frame that draws the still picture again may follow the pass.
-    late = drawn.map { |at| (at - OPENED) % 3.0 }.select { |into| into > 1.6 + (1.0 / 30) && into < 2.999 }
+    late = drawn.map { |at| (at - OPENED) % 3.0 }.select { |into| into > 1.6 + (1.0 / TLRuby::TUI::Motion::FRAMES_PER_SECOND) + 0.001 && into < 2.999 }
     assert_empty late, "frames between the passes"
-    assert_in_delta 10 * 49, drawn.size, 12, "ten passes of 1.6 s at 30 frames a second"
+    a_pass = 1.6 * TLRuby::TUI::Motion::FRAMES_PER_SECOND
+    assert_in_delta 10 * (a_pass + 1), drawn.size, 12, "ten passes of 1.6 s"
   end
 
   def test_over_ssh_it_draws_at_most_15_frames_a_second
@@ -219,7 +220,7 @@ class LogoTest < Minitest::Test
 
     most = drawn.map { |from| drawn.count { |at| at >= from && at < from + 0.999 } }.max
     assert_operator most, :<=, 15
-    assert_operator drawn.size, :>=, 4 * 20
+    assert_operator drawn.size, :>=, 4 * (1.6 * TLRuby::TUI::Motion::SSH_FRAMES_PER_SECOND).to_i
   end
 
   # ledger: REQ-LOGO-2 "첫 메시지를 보내면 빛이 멈춤"
@@ -475,7 +476,7 @@ class LogoTest < Minitest::Test
 
   # The cells of the row the user's words stand in.
   def said_by_the_user(clocked)
-    y = clocked.lines.index { |line| line.strip.delete_suffix("copy").rstrip.delete_prefix("▌") == "hi" } or
+    y = clocked.lines.index { |line| line[/\A▌?\s*(.*?)\s*(?:[◇◈◆]\s*)?(?:copy)?\s*\z/, 1] == "hi" } or
       flunk "the message is not on the screen:\n#{clocked.lines.join("\n")}"
     [clocked.cell(0, y), clocked.cell(1, y)]
   end
@@ -489,7 +490,7 @@ class LogoTest < Minitest::Test
       clocked.draw
       bar, letter = said_by_the_user(clocked)
       if fill
-        assert_equal [index_colour(fill)] * 2, [bar[2], letter[2]], said
+        assert_equal [{ 238 => "#6E1D3A", 254 => "#EEB6CA" }.fetch(fill)] * 2, [bar[2], letter[2]], said
       else
         assert_equal ["▌", "h"], [bar.first, letter.first]
         assert_equal ["Reset", true], [letter[2], letter[3]], "not bold, or filled"
@@ -509,7 +510,7 @@ class LogoTest < Minitest::Test
     clocked.draw
 
     refute_equal unknown, name.call, "the name kept its shades"
-    assert_equal index_colour(254), said_by_the_user(clocked).last[2]
+    assert_equal "#EEB6CA", said_by_the_user(clocked).last[2]
   end
 
   PAGES = { dark: [[0, 0, 0], [30, 30, 30], [40, 44, 52]], light: [[255, 255, 255], [253, 246, 227]] }.freeze

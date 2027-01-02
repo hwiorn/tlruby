@@ -58,7 +58,7 @@ class ArgsTest < Minitest::Test
     unknown = parsed("--use-theme", "purple")
 
     assert_nil unknown.use_theme
-    assert_equal [%(Invalid theme "purple". Valid values: system, light, dark)], unknown.warnings
+    assert_equal [%(Invalid theme "purple". Valid values: #{TLRuby::ThemeName::ALL.join(", ")})], unknown.warnings
     assert_includes parse("--use-theme").errors, "--use-theme requires a value"
   end
 

@@ -51,6 +51,10 @@ class CompactionTest < Minitest::Test
     store
   end
 
+  # Words of five characters that do not repeat, which would be taken for a
+  # reply that runs in circles and left out.
+  def self.words(count) = Array.new(count) { |number| format("w%03d ", number) }.join
+
   # A turn that reads +path+, and one that answers.
   # As long as 200 times "word ", but no answer that says one thing over and
   # over: such an answer is left out of a summary.
@@ -205,7 +209,7 @@ class CompactionTest < Minitest::Test
     assert_equal 4_000, big.reserve(8_000)
     assert_equal 2_000, big.keep_recent(8_000)
 
-    store = long_session(8, filler: "word " * 400)
+    store = long_session(8, filler: CompactionTest.words(400))
     made = Compaction.plan(store.branch, window: 8_000)
     refute_nil made
     assert_operator made.kept.sum { |message| Compaction::Tokens.of(message) }, :<, 4_000
@@ -1127,7 +1131,7 @@ class CompactionWiringTest < Minitest::Test
         ask(screen, "second question")
         answered(screen, "two")
         ask(screen, "/compact")
-        screen.wait_for("Summarizing the conversation")
+        screen.wait_for("Compacting context")
         screen.key(:esc)
         screen.wait_for("Summary cancelled: the conversation is as it was")
         ask(screen, "third question")
@@ -1151,7 +1155,7 @@ class CompactionWiringTest < Minitest::Test
         ask(screen, "second question")
         answered(screen, "two")
         ask(screen, "/compact")
-        screen.wait_for("Summarizing the conversation")
+        screen.wait_for("Compacting context")
         ask(screen, "third question")
         answered(screen, "three")
 
@@ -1254,7 +1258,7 @@ class CompactionWiringTest < Minitest::Test
         screen.wait_for("beta-answer")
 
         assert_includes screen.text, "alpha-answer"
-        assert_includes screen.text, "Summarized the conversation"
+        assert_includes screen.text, "Context distilled"
       end
     end
   end

@@ -79,7 +79,8 @@ class PacedTest < Minitest::Test
     partial(clocked, think, TLRuby::LLM::Text.new("done"))
     clocked.draw
 
-    assert_equal SENTENCE, shown_of(clocked, SENTENCE)
+    # A thought that ended is folded to one row.
+    assert(clocked.lines.any? { |line| line.include?("Thought") && line.include?("alpha bravo") }, clocked.lines.join("\n"))
   end
 
   def partial(clocked, *content)
