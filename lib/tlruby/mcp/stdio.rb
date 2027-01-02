@@ -69,7 +69,7 @@ module TLRuby
 
       def signal(name)
         Process.kill(name, -@pid)
-      rescue Errno::ESRCH
+      rescue Errno::ESRCH, Errno::EPERM
         # The process group has already ended.
         nil
       end
