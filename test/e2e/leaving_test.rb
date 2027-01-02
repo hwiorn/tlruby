@@ -234,14 +234,18 @@ class LeavingEndToEndTest < Minitest::Test
   # The other side of it: what a request took along was sent, and is not said.
   def test_a_message_that_went_with_the_request_is_in_the_session_and_not_said_as_unsent
     ScreenFolder.make do |home|
-      with_screen(says("one", pause: 0.3), command: BROKEN_SCREEN, cols: 100, home: home) do |screen, server|
+      sleeps = FakeLLM.reply(FakeLLM.tool_events(["a", "bash", { command: "sleep 1" }]))
+      with_screen(sleeps, says("one"), command: BROKEN_SCREEN, cols: 100, home: home,
+                                     env: { "TLRUBY_BYPASS_PERMISSIONS" => "1" }) do |screen, server|
         ready(screen)
-        # Typed at once: the second message is there before the first request is out.
-        screen.type("break\rtake this along\r")
+        send_line(screen, "break")
+        screen.wait_for("sleep 1")
+        # It waits for the command to end and goes with the next request.
+        send_line(screen, "take this along")
 
         assert_equal 1, left(screen)
         refute_includes screen.output.split("\e[?1049l").last, "Not sent:"
-        assert_equal ["break", "take this along"], server.requests.fetch(0).user_texts.last(2)
+        assert_equal ["break", "take this along"], server.requests.fetch(1).user_texts.values_at(0, -1)
         assert_includes JSON.generate(saved(home).values), "take this along"
       end
     end
