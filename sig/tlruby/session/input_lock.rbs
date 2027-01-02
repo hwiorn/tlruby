@@ -16,7 +16,7 @@ module TLRuby
       def self.verify_file!: (File file, String path) -> void
       def self.check_stat!: (File::Stat stat, String path, String label) -> void
       def self.acquire: (String path, Numeric timeout) -> File
-      def self.held_locks: () -> Hash[String, Integer]
+      def self.held_locks: () -> Hash[String, [File, Integer]]
     end
   end
 end

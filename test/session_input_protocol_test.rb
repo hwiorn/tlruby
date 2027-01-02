@@ -92,8 +92,7 @@ class SessionInputProtocolTest < Minitest::Test
     waiting.steer(fake_agent, [TLRuby::LLM::Text.new("1")], "1",
                   origin: { "kind" => "human" }, prompt_source: "queued",
                   queue_op_id: "op-1", queue_seq: 1)
-    waiting.follow("cancel")
-    waiting.record_queue_ref("op-2", 2)
+    waiting.follow("cancel", queue_op_id: "op-2", queue_seq: 2)
 
     assert_equal "op-1", steered[0].queue_op_id
     assert_equal 1, steered[0].queue_seq
@@ -283,16 +282,13 @@ class SessionInputProtocolTest < Minitest::Test
 
       # Leading "1", duplicate "1", then pending cancellation "cancel"
       op1, seq1 = app.send(:record_queue_op, "enqueue", "1", origin: { "kind" => "human" })
-      waiting.follow("1")
-      waiting.record_queue_ref(op1, seq1)
+      waiting.follow("1", queue_op_id: op1, queue_seq: seq1)
 
       op2, seq2 = app.send(:record_queue_op, "enqueue", "1", origin: { "kind" => "human" })
-      waiting.follow("1")
-      waiting.record_queue_ref(op2, seq2)
+      waiting.follow("1", queue_op_id: op2, queue_seq: seq2)
 
       op3, seq3 = app.send(:record_queue_op, "enqueue", "cancel", origin: { "kind" => "human" })
-      waiting.follow("cancel")
-      waiting.record_queue_ref(op3, seq3)
+      waiting.follow("cancel", queue_op_id: op3, queue_seq: seq3)
 
       app.send(:dequeue)
 
@@ -462,6 +458,80 @@ class SessionInputProtocolTest < Minitest::Test
 
       err = assert_raises(TLRuby::Session::Error) { store.flush }
       assert_match(/flush disk error|cannot save/i, err.message)
+    end
+  end
+
+  def test_waiting_sent_steering_does_not_drift_later_dequeue_refs
+    steered = []
+    fake_agent = Object.new
+    fake_agent.define_singleton_method(:steer) { |msg| steered << msg }
+    fake_agent.define_singleton_method(:unqueue) { steered.slice!(0, steered.size) || [] }
+
+    waiting = TLRuby::TUI::Waiting.new
+    first = [TLRuby::LLM::Text.new("first")]
+    second = [TLRuby::LLM::Text.new("second")]
+    waiting.steer(fake_agent, first, "first", origin: { "kind" => "human" }, prompt_source: "queued",
+                  queue_op_id: "op-1", queue_seq: 1)
+    waiting.steer(fake_agent, second, "second", origin: { "kind" => "human" }, prompt_source: "queued",
+                  queue_op_id: "op-2", queue_seq: 2)
+    waiting.follow("third", queue_op_id: "op-3", queue_seq: 3)
+
+    # First steering item is delivered and removed
+    steered.shift
+    assert_equal true, waiting.sent(first)
+
+    taken, refs = waiting.take_queued_with_refs(fake_agent)
+    assert_equal 2, taken.size
+    assert_equal [["op-2", 2], ["op-3", 3]], refs
+  end
+
+  def test_waiting_requeue_preserves_queue_op_id_and_seq
+    steered = []
+    fake_agent = Object.new
+    fake_agent.define_singleton_method(:steer) { |msg| steered << msg }
+    fake_agent.define_singleton_method(:unqueue) { steered.slice!(0, steered.size) || [] }
+
+    waiting = TLRuby::TUI::Waiting.new
+    content = [TLRuby::LLM::Text.new("1")]
+    waiting.steer(fake_agent, content, "1", origin: { "kind" => "human" }, prompt_source: "queued",
+                  queue_op_id: "op-requeue", queue_seq: 9)
+    waiting.requeue(fake_agent)
+
+    assert_equal ["op-requeue", 9], waiting.take_lined_ref(waiting.next_lined)
+  end
+
+  def test_input_lock_reentrant_detects_inode_swap
+    Dir.mktmpdir("tlruby-input-proto") do |dir|
+      session_path = File.join(dir, "session.jsonl")
+      File.write(session_path, "")
+      lock_path = TLRuby::Session::InputLock.lock_path(session_path)
+      replacement = File.join(dir, "replacement.lock")
+      File.write(replacement, "")
+      File.chmod(0o600, replacement)
+
+      err = assert_raises(TLRuby::Session::Error) do
+        TLRuby::Session::InputLock.with_lock(session_path) do
+          File.rename(replacement, lock_path)
+          TLRuby::Session::InputLock.with_lock(session_path) {}
+        end
+      end
+      assert_match(/inode replaced/i, err.message)
+    end
+  end
+
+  def test_sync_thread_death_fails_closed_on_wait_for_sync
+    Dir.mktmpdir("tlruby-input-proto") do |dir|
+      store = TLRuby::Session::Store.create(dir, cwd: dir, warnings: [], id: "sess-dead-sync")
+      path = store.path
+      dead = Thread.new {}
+      dead.join
+      store.instance_variable_set(:@sync_thread, dead)
+      store.instance_variable_set(:@sync_files, { path => false })
+
+      err = assert_raises(TLRuby::Session::Error) do
+        store.send(:wait_for_sync, path: path, raise_on_error: true)
+      end
+      assert_match(/sync thread stopped/i, err.message)
     end
   end
 end

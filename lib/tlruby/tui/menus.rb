@@ -503,14 +503,16 @@ module TLRuby
         mark = @transcript.mark
         lock_paths = [previous, store.path].compact
         timeout = @input_lock_timeout || Session::InputLock::DEFAULT_TIMEOUT
+        switched = false
         begin
           Session::InputLock.with_locks(lock_paths, timeout: timeout) do
             session, _, agent = live.switch(store)
+            switched = true
             take_up_session(session, agent, warned + @transcript.since(mark))
             tell_arrived(reason, previous, session: session)
           end
         rescue Session::Error
-          store.close
+          store.close unless switched
           raise
         end
         true

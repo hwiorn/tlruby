@@ -18,30 +18,35 @@ module TLRuby
       def self.lock_path(session_path)
         raise Error, "Session path is required for input lock" if session_path.nil? || session_path.empty?
 
-        "#{File.expand_path(session_path)}.input.lock"
+        resolved = File.realdirpath(File.expand_path(session_path))
+        "#{resolved}.input.lock"
       end
 
       def self.with_lock(session_path, expected_session_id: nil, current_session_id: nil, timeout: DEFAULT_TIMEOUT)
         verify_session!(expected_session_id, current_session_id)
         path = lock_path(session_path)
         held = held_locks
-        if (depth = held[path])
-          held[path] = depth + 1
+        if (entry = held[path])
+          held_file, depth = entry
+          verify_file!(held_file, path)
+          verify_session!(expected_session_id, current_session_id)
+          held[path] = [held_file, depth + 1]
           begin
-            verify_session!(expected_session_id, current_session_id)
-            return yield
+            result = yield
+            verify_file!(held_file, path)
+            return result
           ensure
-            remaining = (held[path] || 1) - 1
+            remaining = ((held[path]&.last) || 1) - 1
             if remaining <= 0
               held.delete(path)
             else
-              held[path] = remaining
+              held[path] = [held_file, remaining]
             end
           end
         end
 
         file = acquire(path, timeout)
-        held[path] = 1
+        held[path] = [file, 1]
         swapped = nil #: Error?
         begin
           verify_file!(file, path)
@@ -56,8 +61,14 @@ module TLRuby
           held.delete(path)
           begin
             file.flock(File::LOCK_UN)
+          rescue SystemCallError, IOError
+            raise unless swapped
           ensure
-            file.close
+            begin
+              file.close
+            rescue SystemCallError, IOError
+              raise unless swapped
+            end
           end
           raise swapped if swapped
         end
@@ -133,7 +144,7 @@ module TLRuby
       def self.held_locks
         locks = Thread.current[:tlruby_input_locks]
         unless locks.is_a?(Hash)
-          locks = {} #: Hash[String, Integer]
+          locks = {} #: Hash[String, [File, Integer]]
           Thread.current[:tlruby_input_locks] = locks
         end
         locks

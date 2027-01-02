@@ -23,7 +23,7 @@ module TLRuby
       @sync_mutex: Thread::Mutex
       @sync_cv: Thread::ConditionVariable
       @sync_files: Hash[String, bool]
-      @sync_errors: Hash[String, SystemCallError]
+      @sync_errors: Hash[String, StandardError]
       @sync_busy: bool
       @sync_closing: bool
       @sync_thread: Thread?

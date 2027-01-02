@@ -1453,8 +1453,7 @@ module TLRuby
 
         @history.add(text)
         op_id, seq = enqueued(text, text)
-        @waiting.record_queue_ref(op_id, seq)
-        send_after(text)
+        send_after(text, queue_op_id: op_id, queue_seq: seq)
       end
 
       # Runs a shell line beside the screen, shown as it comes. What it gave
@@ -1590,9 +1589,8 @@ module TLRuby
         # The run may seem to go on with the loop past it, as in a hook of the
         # run's end, or have passed it while a hook had the message.
         unless @taking
-          @waiting.record_queue_ref(op_id, seq)
           @queue_op_refs[content.object_id] = [op_id, seq] if op_id && seq
-          return send_after(content)
+          return send_after(content, queue_op_id: op_id, queue_seq: seq)
         end
 
         # What commands gave goes with the next message: in a wait for a limit,
@@ -1604,8 +1602,8 @@ module TLRuby
 
       # Sends +waiting+ after the run, which may have ended while the record of
       # it was written: then nothing else would send it.
-      def send_after(waiting)
-        @waiting.follow(waiting)
+      def send_after(waiting, queue_op_id: nil, queue_seq: nil)
+        @waiting.follow(waiting, queue_op_id: queue_op_id, queue_seq: queue_seq)
         start([]) unless @running
       end
 
@@ -1777,7 +1775,7 @@ module TLRuby
           was_going = resumed ? nil : @waiting.typed(content)
           attempt { @live&.apply_prompt(user_message: !resumed) }
           human_source = resumed ? nil : @human_prompts.delete(content.object_id)
-          op_ref = resumed ? nil : @queue_op_refs.delete(content.object_id)
+          op_ref = resumed ? nil : (@queue_op_refs.delete(content.object_id) || @waiting.take_lined_ref(content))
           Modes::Print.ask(agent, session, (content unless resumed),
                            signal: cancel,
                            not_before: (not_before if resumed),
@@ -1820,12 +1818,19 @@ module TLRuby
       # The next follow-up to send; one that is not to be sent is passed over.
       def next_follow_up
         while (waiting = @waiting.next_follow_up)
-          return waiting unless waiting.is_a?(String)
+          ref = @waiting.take_last_follow_up_ref
+          unless waiting.is_a?(String)
+            @queue_op_refs[waiting.object_id] = ref if ref
+            return waiting
+          end
 
           typed = content_of(waiting)
           content = typed && hooked_content(typed, "followUp")
           @waiting.go(content)
-          return content if content
+          if content
+            @queue_op_refs[content.object_id] = ref if ref
+            return content
+          end
         end
       end
 

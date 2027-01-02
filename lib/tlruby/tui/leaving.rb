@@ -42,6 +42,9 @@ module TLRuby
         @summarizing = @retrying = false
         @limit_until = nil
         @shell_run = @shell_cancel = @shell_tool = nil
+        @human_prompts.clear
+        @queue_op_refs.clear
+        @queue_seq = nil
         @pending_shell.drop
       end
 

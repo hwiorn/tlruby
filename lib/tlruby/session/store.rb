@@ -450,7 +450,9 @@ module TLRuby
           byte_count = lines.sum(&:bytesize)
           @entries.concat(added)
           added.each_with_index { |entry, i| @ids[entry["id"]] = before + i }
-          @leaf_id = added.last&.fetch("id")
+          added_count = added.size
+          added_leaf_id = added.last&.fetch("id")
+          @leaf_id = added_leaf_id
           follow(before, leaf, added)
           begin
             persist(lines.join, force: sync)
@@ -458,23 +460,31 @@ module TLRuby
             forget(before, leaf, byte_count) unless keep
             raise
           end
-          added
+          [added, added_count, added_leaf_id]
         end
+        added, added_count, added_leaf_id = result
         if sync
           begin
             wait_for_sync(path: target_path, raise_on_error: true)
           rescue Error
-            @mutex.synchronize { forget(before, leaf, byte_count) } unless keep
+            @mutex.synchronize do
+              if !keep && @entries.size == before + added_count && @leaf_id == added_leaf_id
+                forget(before, leaf, byte_count)
+              end
+            end
             raise
           end
         end
-        result
+        added
       end
 
       # Writes what could not be written before, or raises.
       def flush
-        check_writable unless @owed.empty?
-        wait_for_sync(path: @path, raise_on_error: true)
+        target_path = @mutex.synchronize do
+          check_writable unless @owed.empty?
+          @path
+        end
+        wait_for_sync(path: target_path, raise_on_error: true)
       end
 
       # Raises unless what comes next can be written; what is owed is, now.
@@ -797,17 +807,27 @@ module TLRuby
         File.open(path, File::RDONLY, &:fdatasync)
         sync_folder(File.dirname(path)) if with_folder
         @sync_mutex.synchronize { @sync_errors.delete(path) }
-      rescue SystemCallError => error
+      rescue StandardError => error
         @sync_mutex.synchronize { @sync_errors[path] = error }
         nil
       end
 
       def wait_for_sync(path: nil, raise_on_error: false)
-        sync_error = @sync_mutex.synchronize do
+        sync_error = nil #: Exception?
+        thread_died = false
+        @sync_mutex.synchronize do
           @sync_cv.wait(@sync_mutex) while (@sync_busy || !@sync_files.empty?) && @sync_thread&.alive?
-          @sync_errors.delete(path) if raise_on_error && path
+          if raise_on_error && path
+            sync_error = @sync_errors.delete(path)
+            thread_died = sync_error.nil? && @sync_files.key?(path) && !@sync_thread&.alive?
+          end
         end
-        raise cannot_save(path, sync_error) if sync_error
+        if sync_error
+          raise cannot_save(path, sync_error) if sync_error.is_a?(SystemCallError)
+
+          raise Error, "Cannot save #{path}: #{sync_error.message}"
+        end
+        raise Error, "Cannot save #{path}: sync thread stopped before flushing" if thread_died
       end
 
       def stop_sync

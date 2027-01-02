@@ -267,7 +267,7 @@ module TLRuby
       def follow_up: () -> void
       def send_queued_now: () -> void
       def dequeue: () -> void
-      def send_after: (String | Array[LLM::Text | LLM::Image] waiting) -> void
+      def send_after: (String | Array[LLM::Text | LLM::Image] waiting, ?queue_op_id: String?, ?queue_seq: Integer?) -> void
       def enqueued: (String | Array[LLM::Text | LLM::Image] content, String marked) -> [String, Integer]?
       def record_queue_op: (String operation, String | Array[LLM::Text | LLM::Image] content, ?origin: Hash[String, String]?, ?queue_op_id: String?, ?queue_seq: Integer?) -> [String, Integer]?
       def next_queue_seq: (Session::Store? session) -> Integer
