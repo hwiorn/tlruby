@@ -60,10 +60,12 @@ A dot means a key inside an object: `retry.enabled` is
 | `judgeModel` | `provider/model` that judges actions the rules do not clear | none: nothing is judged, you are asked | no |
 | `sandbox` | Confine the commands of the model to the project folder | `true` | no |
 | `background` | Let sandboxed model commands run in the background | `true` | no |
+| `bypassPermissions` | Skip the questions before tool calls and approve them all | `false` | no |
 | `sessionDir` | A folder for sessions | in the profile | no |
 | `motion` | `off`, `subtle`, `full` | `subtle` | yes |
 | `mouse` | `true` or `false` | `true` | yes |
 | `joinPastedLines` | Join lines a screen cut, `true` or `false` | `true` | yes |
+| `autoFoldTools` | Fold and group finished tool calls | `true` | yes |
 | `theme` | `system`, `light`, `dark` | `system` | no |
 | `terminal.showTerminalTitle` | `true` or `false` | `true` | yes |
 | `terminal.showTerminalProgress` | `true` or `false` | `true` | yes |
@@ -111,6 +113,11 @@ not leave a run without one.
 | `TLRUBY_CODING_AGENT_DIR` | Another folder for the default profile |
 | `TLRUBY_NO_KEYBOARD_QUERY` | Do not ask the terminal about keys and colours |
 | `TLRUBY_DISABLE_MODS` | Comma-separated built-in mod names to disable (e.g. `cache-watch,code-shift`) |
+| `TLRUBY_BYPASS_PERMISSIONS` | `1`, `true`, `yes` or `on` approves all tool calls; with any other value tlruby asks. It goes before `bypassPermissions` |
+| `TLRUBY_UNSANDBOXED_BACKGROUND` | `1`, `true`, `yes` or `on` lets commands run in the background on a system without a sandbox |
+| `TLRUBY_SESSION_ID` | Set by tlruby for the commands it runs: the id of the session |
+| `TLRUBY_PROXY_SESSION_HEADER` | Name of a header that carries the cache key of the conversation, sent only to an Anthropic server on this computer |
+| `TLRUBY_PROXY_HEADERS` | A JSON object of more headers, sent only to an Anthropic server on this computer |
 | `PI_CODING_AGENT_DIR` | Where Pi's folder is, for the import |
 | `PI_CODING_AGENT_SESSION_DIR` | Pi keeps its sessions elsewhere, so they are not imported from its folder |
 | `CLAUDE_CONFIG_DIR` | Where Claude Code's folder is, for `claudeSkills` |

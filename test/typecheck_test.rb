@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "test_helper"
+require "tlruby"
 
 module TimedRun
   def seconds
@@ -527,7 +528,7 @@ class CLITest < Minitest::Test
   def test_the_executable_answers_version
     output, status = Open3.capture2e(File.join(ProjectCopy::ROOT, "exe/tlruby"), "--version")
     assert_predicate status, :success?, output
-    assert_equal "tlruby 0.2.0\n", output
+    assert_equal "tlruby #{TLRuby::VERSION}\n", output
   end
 end
 

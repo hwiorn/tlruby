@@ -1424,6 +1424,8 @@ class NpmPackageTest < Minitest::Test
       dump = result.is_a?(String) ? result : result.map { |block| block["text"] }.join
       seen = dump.scan(/^([A-Za-z_]\w*)=(.*)$/).to_h
       added = /\A(BUNDLE|GEM_|RUBY|TLRUBY)/
+      # The one variable tlruby gives its commands.
+      refute_empty seen.delete("TLRUBY_SESSION_ID").to_s
       assert_equal env.compact.select { |name, _| name.match?(added) }, seen.select { |name, _| name.match?(added) }
       assert_equal env["PATH"], seen["PATH"]
     end

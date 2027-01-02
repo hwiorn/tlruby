@@ -86,6 +86,7 @@ second Enter sends it. A value you typed in full is sent by the first Enter.
 | `/bug [summary]` | Open a pre-filled GitHub issue with session context and environment details |
 | `/goal [objective]` | Start, inspect, resume, or stop a durable autonomous goal |
 | `/loop [schedule]` | Run a recurring interval or bounded-count loop |
+| `/timer <duration> <task>` | Give the model a task once, after a time such as `5min` or `1h`; `/timer status` lists what waits |
 | `/skills` | Show your skills, switch or delete them |
 | `/hooks` | Inspect registered hooks |
 | `/mcp` | Inspect servers, connections and tools. See [MCP servers](#mcp-servers) |
@@ -339,12 +340,14 @@ permission to use its tools.
 | `-nt`, `--no-tools` | Offer no tools |
 | `-nbt`, `--no-builtin-tools` | Offer no built-in tools |
 | `-na`, `--no-approve` | Ignore the project's `.tlruby/settings.json` |
+| `-a`, `--approve`, `--bypass`, `-y` | Skip the questions before tool calls and approve them all |
 | `--offline` | Do nothing on the network besides asking the model |
 | `--verbose` | Say which model, key source and instruction files are used |
 | `--use-theme <name>` | `system`, `light` or `dark`, for this run |
 | `--no-mods` | Skip Ruby file plugins |
 | `--no-mcp` | Do not start or connect to MCP servers |
 | `--tui-mode regular` | Use the terminal's own scrollback. See [Regular terminal mode](screen.md#regular-terminal-mode) |
+| `--no-auto-fold-tools` | Do not fold or group finished tool calls |
 | `--no-banner` | No banner on a new conversation; for a program that starts tlruby. [The start picture](screen.md#the-start-picture) |
 | `--acp` | Serve an editor over the Agent Client Protocol |
 | `-h`, `--help` | Show the help |
