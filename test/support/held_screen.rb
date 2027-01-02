@@ -60,9 +60,9 @@ module HeldScreen
     screen.wait_until("request #{count} never came") { server.requests.size >= count }
   end
 
-  # The status row says Done once the run is over.
+  # The status row says Done once the run is over, or what a summary left.
   def run_over(screen, message = "the run never ended")
-    screen.wait_until(message) { screen.lines[-2].include?("Done") }
+    screen.wait_until(message) { screen.lines[-2].match?(/Done|extracted/) }
   end
 
   # The records of every session file under +home+, by path.

@@ -199,6 +199,9 @@ class QueuedEndToEndTest < Minitest::Test
       requests(screen, server, 1)
       screen.key(:esc)
       held(screen, folder, "settled")
+      # Esc gave back what was asked.
+      input_shows(screen, "first ask")
+      screen.key(:ctrl_c)
       queue(screen, "typed later")
       free(folder, "settled")
       input_shows(screen, "typed later")
