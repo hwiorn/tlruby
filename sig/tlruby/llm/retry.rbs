@@ -67,6 +67,8 @@ module TLRuby
 
       private
 
+      def resends_left?: () -> bool
+      def resend?: () -> bool
       def refused: (Net::HTTPResponse response, String message) -> Refused
       def again: (Float? wait, Integer attempt, Float? since) -> Step
       def backoff_ms: (Integer attempt) -> Integer

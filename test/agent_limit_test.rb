@@ -168,7 +168,8 @@ class AgentLimitTest < Minitest::Test
     ran = run_limited(used_up(START + 600), FakeLLM.raw(finish: :drop), FakeLLM.raw(finish: :drop), answer)
 
     assert_equal [4, :done], [ran.requests, ran.verdict.kind], ran.verdict.reason
-    assert_equal [1, 2], ran.of("auto_retry_start").map(&:attempt)
+    # The transport sent the request again by itself, which was the first retry.
+    assert_equal [2], ran.of("auto_retry_start").map(&:attempt)
   end
 
   def test_a_time_that_is_absurd_or_no_number_stops_instead_of_waiting

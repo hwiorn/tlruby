@@ -495,8 +495,8 @@ class RetryLoopTest < Minitest::Test
     assert_equal :blocked, ran.agent.verdict.kind
   end
 
-  # The transport replaces a connection that died while idle, and sends nothing
-  # twice to a server that read it, so neither adds to the eleven attempts.
+  # The transport replaces a connection that died while idle, and a request it
+  # sends again to a server that may have read it is one of the eleven attempts.
   def test_the_transport_resend_does_not_multiply_with_the_retries
     { "a connection closed while idle" => [:close, busy(status: 503)],
       "a connection dropped unanswered" => [:keep, FakeLLM.raw(finish: :drop)] }.each do |name, (finish, then_reply)|

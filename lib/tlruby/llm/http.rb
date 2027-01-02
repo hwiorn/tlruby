@@ -46,7 +46,9 @@ module TLRuby
         @idle = {}
       end
 
-      def post(uri, headers, body)
+      # A request that a kept connection lost after it was sent goes out once
+      # more, unless +resend+ is given and says no.
+      def post(uri, headers, body, resend: nil)
         LLM.load_network
         origin = "#{uri.scheme}://#{uri.host}:#{uri.port}"
         connection = @idle.delete(origin)
@@ -65,7 +67,8 @@ module TLRuby
           # Net::HTTP's own check raises instead of reconnecting. Also handle
           # EOFError on a reused socket before any response arrived by rewinding
           # the body stream and reconnecting once.
-          can_retry = reused && !responding && (content.pos.zero? || error.is_a?(EOFError))
+          can_retry = reused && !responding &&
+                      (content.pos.zero? || (error.is_a?(EOFError) && (resend.nil? || resend.call)))
           raise unless can_retry
 
           discard(connection) if connection

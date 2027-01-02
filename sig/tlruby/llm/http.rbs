@@ -14,7 +14,7 @@ module TLRuby
       @idle: Hash[String, Net::HTTP]
 
       def initialize: (?cert_store: OpenSSL::X509::Store?, ?read_timeout: Integer | Float) -> void
-      def post: (URI::Generic uri, Hash[String, String] headers, String body) { (Net::HTTPResponse response) -> void } -> void
+      def post: (URI::Generic uri, Hash[String, String] headers, String body, ?resend: (^() -> bool)?) { (Net::HTTPResponse response) -> void } -> void
       def close: () -> void
 
       private

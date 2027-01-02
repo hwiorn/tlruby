@@ -30,9 +30,9 @@ class OpenRouterCostTest < Minitest::Test
       @bodies = []
     end
 
-    def post(uri, headers, body, &)
+    def post(uri, headers, body, **, &)
       @bodies << body
-      super(URI.join(@url, uri.path), headers, body, &)
+      super(URI.join(@url, uri.path), headers, body, **, &)
     end
   end
 

@@ -170,7 +170,7 @@ module TLRuby
           accepted = false
           failure = nil #: StandardError?
           begin
-            http.post(uri, headers, body) do |received|
+            http.post(uri, headers, body, resend: -> { resend? }) do |received|
               response = received
               @listener&.call(received)
               if received.code == "200"
@@ -190,7 +190,7 @@ module TLRuby
           end
           return unless failure
 
-          delay = request_delay_ms(response, failure, retries_made) if retries_made < allowed
+          delay = request_delay_ms(response, failure, retries_made) if retries_made < allowed && resends_left?
           raise failure unless delay && wait(delay, signal)
 
           retries_made += 1
@@ -199,6 +199,19 @@ module TLRuby
       end
 
       private
+
+      def resends_left?
+        most = @resends
+        most.nil? || @resent < most
+      end
+
+      # Whether the transport may send a request again, which counts as a try.
+      def resend?
+        return false unless resends_left?
+
+        @resent += 1
+        true
+      end
 
       def refused(response, message)
         failure = Failure.new(status: response.code.to_i, headers: response.each_header.to_h, body: response.body)
