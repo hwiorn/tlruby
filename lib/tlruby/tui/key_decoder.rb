@@ -29,6 +29,10 @@ module TLRuby
         end
       RUBY
 
+      # The input queue of a terminal is as small as 1,024 bytes (macOS). More
+      # than that at once would wait for the child, which waits for the fence.
+      PIECE_BYTES = 512
+
       def initialize
         path = $LOADED_FEATURES.find { |name| name.end_with?("/ratatui.rb") } or raise "No terminal decoder"
         read, @fence = IO.pipe
@@ -44,14 +48,16 @@ module TLRuby
         end
       end
 
-      def decode(bytes)
-        @writer.write(bytes)
-        @fence.write("!")
-        while (record = line) != "end"
-          event, symbols = JSON.parse(record, symbolize_names: true)
-          symbols.each { |key| event[key.to_sym] = event[key.to_sym].to_sym }
-          event[:modifiers]&.map!(&:to_sym)
-          yield event
+      def decode(bytes, &)
+        start = 0
+        while start < bytes.bytesize
+          size = (bytes.bytesize - start).clamp(1, PIECE_BYTES)
+          # An ESC that ends a piece would be read as the key of that name.
+          if start + size < bytes.bytesize
+            size -= 1 while size > 1 && bytes.getbyte(start + size - 1) == 27
+          end
+          decode_piece(bytes.byteslice(start, size).to_s, &)
+          start += size
         end
       end
 
@@ -72,6 +78,17 @@ module TLRuby
       end
 
       private
+
+      def decode_piece(bytes)
+        @writer.write(bytes)
+        @fence.write("!")
+        while (record = line) != "end"
+          event, symbols = JSON.parse(record, symbolize_names: true)
+          symbols.each { |key| event[key.to_sym] = event[key.to_sym].to_sym }
+          event[:modifiers]&.map!(&:to_sym)
+          yield event
+        end
+      end
 
       def line
         raise "Terminal decoder timed out" unless @reader.wait_readable(3)

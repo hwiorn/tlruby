@@ -2,6 +2,7 @@ module TLRuby
   module TUI
     class KeyDecoder
       CHILD: String
+      PIECE_BYTES: Integer
       @reader: IO
       @writer: IO
       @fence: IO
@@ -10,6 +11,7 @@ module TLRuby
       def close: () -> void
       def decode: (String bytes) { (Hash[Symbol, untyped]) -> void } -> void # untyped: event fields depend on Ratatui::Events type
       private
+      def decode_piece: (String bytes) { (Hash[Symbol, untyped]) -> void } -> void # untyped: event fields depend on Ratatui::Events type
       def line: () -> String
     end
   end

@@ -43,4 +43,12 @@ class KeyDecoderTest < Minitest::Test
     keys = "0123456789" * 1000
     assert_equal keys, decode(keys).map { _1[:key] }.join
   end
+
+  def test_a_long_burst_is_cut_inside_no_key
+    7.times do |offset|
+      events = decode("#{"x" * offset}#{"\e[A\eb한" * 200}").drop(offset)
+      assert_equal [[:up, nil], ["b", [:alt]], ["한", nil]] * 200,
+                   events.map { |event| [event[:key], event[:modifiers]&.then { _1.empty? ? nil : _1 }] }, "offset #{offset}"
+    end
+  end
 end
