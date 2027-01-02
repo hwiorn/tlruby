@@ -1187,8 +1187,9 @@ class PrintModeTest < Minitest::Test
     runs(["-p", "a"], ["-p", "b", "--tools", "read,gr*"], ["-p", "c", "--tools", "+grep,-write"],
          ["-p", "d", "--exclude-tools", "bash,edit"], ["-p", "e", "--no-tools"],
          ["-p", "f", "--no-builtin-tools"], ["-p", "g", "-nt", "--tools", "+ls"]) do |requests, _home, _project|
-      assert_equal [%w[ask bash edit ptc read subagent timer todo write], %w[grep read], %w[ask bash edit grep ptc read subagent timer todo],
-                    %w[ask read subagent timer todo write], [], [], %w[ls]],
+      assert_equal [%w[ask bash edit goal ptc read subagent timer todo write], %w[grep read],
+                    %w[ask bash edit goal grep ptc read subagent timer todo],
+                    %w[ask goal read subagent timer todo write], [], [], %w[ls]],
                    requests.map { |request| offered(request) }
       assert_includes system_of(requests[4]), "<tools>\n(none)"
       assert_includes system_of(requests[2]), "- grep: "

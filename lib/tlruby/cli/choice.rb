@@ -182,7 +182,8 @@ module TLRuby
       def tools(extra = [])
         available = Config::TOOLS + extra
         chosen = Config.choose_tools(@config.default_tools, @base + extra, available)
-        chosen = chosen & extra if @args.no_builtin_tools?
+        # The goal tool is built in too, though a plugin brings it.
+        chosen &= extra - ["goal"] if @args.no_builtin_tools?
         chosen = chosen.take(0) if @args.no_tools?
         chosen = Config.choose_tools(@args.tools, chosen, available)
         excluded = @args.exclude_tools.to_a
