@@ -163,6 +163,15 @@ class CommandHooksEndToEndTest < Minitest::Test
   end
 
   # allium:command-hook-verdict
+  def test_a_failing_hook_is_heard_when_it_refuses_and_says_why
+    guard(answering("refusing", verdict("deny", "not on a Friday"), code: 2))
+    requests, = print_run
+
+    refute_path_exists marker
+    assert_includes refused(requests), "not on a Friday"
+  end
+
+  # allium:command-hook-verdict
   def test_a_hook_cannot_undo_a_denial_or_a_failed_verification
     deny = answering("deny", verdict("deny", "first-says-no"))
     allow = answering("allow", verdict("allow"))
