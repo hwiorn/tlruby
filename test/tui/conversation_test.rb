@@ -101,7 +101,7 @@ class ConversationWiringTest < Minitest::Test
     screen
   end
 
-  def below = "New messages · Ctrl+End"
+  def below = " New · Ctrl+End"
 
   def conversation(screen) = screen.app.instance_variable_get(:@conversation)
 
@@ -163,6 +163,8 @@ class ConversationWiringTest < Minitest::Test
     assert screen.shows?("entry 099")
   end
 
+  def ground(role) = TLRuby::TUI::Theme.current.fetch(role).bg.to_s
+
   def test_an_answer_arriving_while_looking_up_leaves_the_view_and_says_so
     screen = long_conversation
     screen.key(:page_up)
@@ -182,7 +184,7 @@ class ConversationWiringTest < Minitest::Test
     screen = long_conversation
     screen.key(:page_up)
     screen.answered("fresh words")
-    row = screen.row_of("New messages")
+    row = screen.row_of(" New ·")
 
     screen.click(screen.lines.fetch(row).index("New"), row)
 
@@ -251,11 +253,11 @@ class ConversationWiringTest < Minitest::Test
 
     row = screen.row_of("entry 099")
     column = screen.lines.fetch(row).index("099")
-    assert(3.times.all? { |offset| screen.reversed?(column + offset, row) }, "the match is not marked")
-    refute screen.reversed?(column - 2, row)
+    assert_equal [ground(:current)], 3.times.map { |offset| screen.cell(column + offset, row)[2] }.uniq, "the match is not marked"
+    refute_equal ground(:current), screen.cell(column - 2, row)[2]
     assert_equal 2, screen.lines.count { |line| line.include?("099") }, "the query went somewhere else too"
     screen.key(:esc)
-    refute screen.reversed?(column, row)
+    refute_equal ground(:current), screen.cell(column, row)[2]
   end
 
   def test_the_button_of_an_answer_copies_it_as_written_and_says_copied
@@ -320,10 +322,10 @@ class ConversationWiringTest < Minitest::Test
 
     assert_equal ["beta\ngamma"], screen.copies(1)
     column = screen.lines.fetch(first).index("beta")
-    assert screen.reversed?(column, first), "the selection is not shown"
+    assert_equal ground(:marked), screen.cell(column, first)[2], "the selection is not shown"
     refute screen.reversed?(column - 2, first)
     screen.key(:esc)
-    refute screen.reversed?(column, first)
+    refute_equal ground(:marked), screen.cell(column, first)[2]
   end
 
   def test_the_wheel_scrolls_the_conversation
@@ -414,7 +416,7 @@ class ConversationWiringTest < Minitest::Test
 
     screen.key(:esc)
 
-    refute screen.reversed?(column, row)
+    refute_equal ground(:current), screen.cell(column, row)[2]
     refute screen.shows?("again to clear")
   end
 
@@ -433,7 +435,7 @@ class ConversationWiringTest < Minitest::Test
     assert_equal [:user, "my question"], given[:entries][1]
     assert_equal [:assistant, "first line\nsecond line"], given[:entries][2]
     assert_equal :tool, given[:entries].last.first
-    assert given[:entries].last.last.start_with?("read a.rb")
+    assert given[:entries].last.last.include?("read a.rb")
     assert_equal 10, given[:rows].size
     assert_operator given[:top_line], :>, 300
     refute given[:unseen]
@@ -457,7 +459,7 @@ class ConversationWiringTest < Minitest::Test
 
   def test_a_line_cut_for_being_long_is_given_and_copied_as_one
     screen = Screened.new
-    source = "word " * 500
+    source = ("word " * 500).strip
     screen.answered(source)
 
     assert_equal [:assistant, source], conversation(screen).given(80, 24)[:entries].last
@@ -469,14 +471,14 @@ class ConversationWiringTest < Minitest::Test
     screen.draw
     seen = Array.new(8) do
       screen.advance(0.15)
-      screen.cells_of("♦")
+      screen.cells_of("◆")
     end
 
     assert_operator seen.uniq.size, :>, 1, "the mark stands still"
     screen.end_tool
     screen.finish_answer("after")
     screen.settle
-    assert screen.row_of("done")
+    assert screen.row_of("◆ ran")
     assert screen.row_of("after")
   end
 end

@@ -154,8 +154,8 @@ class ThemeColourTest < Minitest::Test
   # The grounds each theme is judged on: black or white, and the grey of a
   # common terminal.
   PAGES = { dark: [BLACK, [0x1E, 0x1E, 0x1E]], light: [WHITE, [0xFA, 0xFA, 0xFA]] }.freeze
-  # The part of a bar that is not filled is drawn, not read.
-  DRAWN = %i[track].freeze
+  # The part of a bar that is not filled and the stones are drawn, not read.
+  DRAWN = %i[track bullet_done bullet_edited bullet_failed].freeze
 
   # ledger: REQ-THEME-1 "두 테마의 글자 대비가 4.5 대 1 이상"
   def test_every_role_reads_on_its_ground_in_both_themes
@@ -265,7 +265,7 @@ class ThemeColourTest < Minitest::Test
 
   def test_the_dark_theme_keeps_the_colours_it_had
     roles = TLRuby::TUI::Theme.of(:dark, :truecolor).roles
-    had = { heading: "Yellow", bullet: "Cyan", code: "Green", inline: "Cyan", output: "Gray", note: "Yellow",
+    had = { heading: "Yellow", bullet: "Cyan", code: "#D8CCD0", inline: "Cyan", output: "Gray", note: "Yellow",
             dim: "DarkGray", thinking: "DarkGray", error: "Red", selected: "Cyan", match: "Yellow",
             user_bar: "168", button: "DarkGray", copied: "Green" }
 
@@ -524,7 +524,7 @@ class ThemeCommandTest < Minitest::Test
   def listed(clocked) = clocked.lines.grep(/\A\s*(→ )?\s*(system|light|dark)\b/).map(&:rstrip)
 
   # ledger: REQ-THEME-2 "system, light, dark 고르기"
-  def test_each_of_the_three_is_chosen_from_the_list_and_saved
+  def test_each_of_the_three_is_chosen_from_the_list_for_this_session
     with_settings(%({"theme": "dark"})) do |file|
       clocked = themed("dark", fgbg: "0;15", file: file)
       { "system" => [:up, :up], "light" => [:down], "dark" => [:down] }.each do |name, moves|
@@ -532,18 +532,18 @@ class ThemeCommandTest < Minitest::Test
         moves.each { press(clocked, _1) }
         press(clocked, :enter)
 
-        assert_equal name, JSON.parse(File.read(file))["theme"]
+        assert_equal "dark", JSON.parse(File.read(file))["theme"], "a theme for this session was saved"
         assert_equal RULE[name == "dark" ? :dark : :light], rule(clocked), name
       end
     end
   end
 
   # ledger: REQ-THEME-2 "system, light, dark 고르기"
-  def test_the_list_previews_as_it_moves_and_enter_saves
+  def test_the_list_previews_as_it_moves_and_enter_takes_it_for_this_session
     with_settings do |file|
       clocked = themed(fgbg: "15;0", file: file)
       open_list(clocked)
-      assert_equal 3, listed(clocked).size, screen_text(clocked)
+      assert_equal NAMES, listed(clocked).map { |row| row[/system|light|dark/] }, screen_text(clocked)
       press(clocked, :down)
 
       assert_equal RULE[:light], rule(clocked), "moving did not show the theme"
@@ -554,19 +554,21 @@ class ThemeCommandTest < Minitest::Test
       press(clocked, :enter)
 
       assert_equal RULE[:light], rule(clocked)
-      assert_equal KEPT.sub(%("subtle"), %("subtle",\n  "theme": "light")), File.read(file)
+      assert_equal KEPT, File.read(file)
       assert_includes screen_text(clocked), "Theme: light"
       assert_empty listed(clocked), "the list stayed open"
     end
   end
 
   # ledger: REQ-THEME-2 "/theme 뒤에 이름을 씀"
-  def test_a_name_after_the_command_is_taken_at_once
+  def test_a_name_after_the_command_is_taken_at_once_and_saved_with_global
     with_settings(nil) do |file|
       clocked = themed(fgbg: "15;0", file: file)
       theme_command(clocked, "light")
 
       assert_equal RULE[:light], rule(clocked)
+      refute_path_exists file
+      theme_command(clocked, "global light")
       assert_equal({ "theme" => "light" }, JSON.parse(File.read(file)))
     end
   end
@@ -577,7 +579,7 @@ class ThemeCommandTest < Minitest::Test
       clocked = themed(fgbg: "15;0", file: file)
       theme_command(clocked, "purple")
 
-      assert_includes screen_text(clocked), %(Unknown theme "purple". Available themes: system, light, dark.)
+      assert_includes screen_text(clocked), %(Unknown theme "purple". Available themes: system, light, dark,)
       assert_equal RULE[:dark], rule(clocked)
       assert_equal KEPT, File.read(file)
     end
@@ -641,7 +643,7 @@ class ThemeCommandTest < Minitest::Test
       clocked.draw
 
       assert_equal "94", clocked.cells_of("Half a title")[0][1]
-      assert_equal "light", JSON.parse(File.read(file))["theme"]
+      assert_equal KEPT, File.read(file)
     end
   end
 
@@ -664,7 +666,7 @@ class ThemeCommandTest < Minitest::Test
   def test_a_choice_after_use_theme_is_saved_and_shown
     with_settings do |file|
       clocked = themed("dark", file: file, flag: true)
-      theme_command(clocked, "light")
+      theme_command(clocked, "global light")
 
       assert_equal RULE[:light], rule(clocked)
       assert_equal "light", JSON.parse(File.read(file))["theme"]
@@ -677,7 +679,7 @@ class ThemeCommandTest < Minitest::Test
     with_settings do |file|
       File.chmod(0o400, file)
       clocked = themed(fgbg: "15;0", file: file, cols: 200)
-      theme_command(clocked, "light")
+      theme_command(clocked, "global light")
 
       assert_includes screen_text(clocked), "#{file} cannot be written (it is read-only)"
       assert_includes screen_text(clocked), "stays for this run"
@@ -698,7 +700,7 @@ class ThemeCommandTest < Minitest::Test
   end
 
   def test_the_command_offers_the_names
-    assert_equal NAMES, TLRuby::TUI::Pickers.theme_items("dark").map(&:value)
+    assert_equal TLRuby::ThemeName::ALL, TLRuby::TUI::Pickers.theme_items("dark").map(&:value)
   end
 end
 

@@ -47,9 +47,8 @@ class BackgroundTest < Minitest::Test
       cells.map(&:first).join.strip.delete_suffix("copy").rstrip.delete_prefix("▌") == "said"
     end
     flunk "the message is not on the screen:\n#{screen.text}" unless row
-    return :unknown if row.first.first == "▌"
 
-    { 254 => :light, 238 => :dark }.fetch(row.first.last.bg)
+    { [238, 182, 202] => :light, [110, 29, 58] => :dark, nil => :unknown }.fetch(row.first.last.bg)
   end
 
   def assert_clean_end(screen, mark, box: [""])

@@ -118,30 +118,32 @@ class ExplanationListTest < Minitest::Test
 
     assert list, shown
     assert_includes rows[list], "View session and runtime status"
-    assert_empty rows[list + 1].rstrip, "the row says the description already"
-    assert_equal "  built-in · /status", rows[list + 2].rstrip
+    assert_equal "  View session and runtime status", rows[list + 1].rstrip
+    assert_equal "  built-in · Usage: /status", rows[list + 2].rstrip
   end
 
   def test_a_description_the_row_cuts_is_told_under_the_list
     open_screen(cols: 50)
     type("/statu")
 
-    assert_equal ["  View session and runtime status", "  built-in · /status"],
-                 explanation("built-in · /status")
+    assert_equal ["  View session and runtime status", "  built-in · Usage: /status"],
+                 explanation("built-in · Usage: /status")
   end
 
   def test_the_width_of_the_moment_decides_whether_the_description_is_told_again
     add("zzhinted", "Reads the notes of a meeting and writes what was decided.")
     type("/zzhinted")
 
-    assert_equal ["", "  from a mod · /zzhinted"], explanation("from a mod · /zzhinted")
+    assert_equal ["  Reads the notes of a meeting and writes what was decided.", "  from a mod · Usage: /zzhinted"],
+                 explanation("from a mod · Usage: /zzhinted")
     @clocked.resize(50, 30)
 
-    assert_equal ["  Reads the notes of a meeting and writes what was", "  decided.", "  from a mod · /zzhinted"],
-                 explanation("from a mod · /zzhinted")
+    assert_equal ["  Reads the notes of a meeting and writes what was", "  decided.", "  from a mod · Usage: /zzhinted"],
+                 explanation("from a mod · Usage: /zzhinted")
     @clocked.resize(80, 30)
 
-    assert_equal ["", "  from a mod · /zzhinted"], explanation("from a mod · /zzhinted")
+    assert_equal ["  Reads the notes of a meeting and writes what was decided.", "  from a mod · Usage: /zzhinted"],
+                 explanation("from a mod · Usage: /zzhinted")
   end
 
   # ledger: REQ-TUI-16 input_classes "세 줄이 넘는 설명"
@@ -152,7 +154,7 @@ class ExplanationListTest < Minitest::Test
     rows = lines
     list = rows.index { |line| line.start_with?("→ zzlong") }
     under = rows[(list + 1)..].map(&:rstrip)
-    place = under.index("  from a mod · /zzlong")
+    place = under.index("  from a mod · Usage: /zzlong")
 
     assert_equal 3, place, shown
     assert under.first(3).all? { |line| line.start_with?("  word") }, shown
@@ -165,7 +167,7 @@ class ExplanationListTest < Minitest::Test
     korean = "변경을 읽고 잘못된 곳을 파일마다 알려 주는 명령입니다. " * 12
     add("zzko", korean)
     type("/zzko")
-    place = "  from a mod · /zzko"
+    place = "  from a mod · Usage: /zzko"
 
     rows = lines
     last = rows.index { |line| line.rstrip == place }
@@ -182,7 +184,7 @@ class ExplanationListTest < Minitest::Test
     add("zzbare", "")
     type("/zzbare")
 
-    assert_equal "  No description.", explanation("from a mod · /zzbare").first
+    assert_equal "  No description.", explanation("from a mod · Usage: /zzbare").first
   end
 
   # ledger: REQ-TUI-16 input_classes "설명이 없는 템플릿"
@@ -193,12 +195,13 @@ class ExplanationListTest < Minitest::Test
     type("/zzfirst")
 
     assert_match(/→ zzfirst +.*Say what the file does\./, shown)
-    assert_equal ["", "  prompt template · /zzfirst"], explanation("prompt template · /zzfirst").map { |row| row[0, 28] }
+    assert_equal ["  Say what the file does.", "  prompt template · Usage: /zzfirst"],
+                 explanation("prompt template · Usage: /zzfirst").map { |row| row[0, 35].rstrip }
     open_screen
     offer
     type("/zzempty")
 
-    assert_equal "  No description.", explanation("prompt template · /zzempty").first
+    assert_equal "  No description.", explanation("prompt template · Usage: /zzempty").first
   end
 
   # ledger: REQ-TUI-16 state_order "목록에서 위아래로 움직임"
@@ -209,15 +212,15 @@ class ExplanationListTest < Minitest::Test
     type("/zz")
     row = input_row("/zz")
 
-    assert_equal ["", "  from a mod · /zzone"], explanation("from a mod · /zzone")
+    assert_equal ["  Short.", "  from a mod · Usage: /zzone"], explanation("from a mod · Usage: /zzone")
     press(:down)
 
     assert_equal row, input_row("/zz")
-    assert_includes explanation("from a mod · /zztwo").first, "Reads the change"
+    assert_includes explanation("from a mod · Usage: /zztwo").first, "Reads the change"
     press(:down)
 
     assert_equal row, input_row("/zz")
-    assert_equal ["", "  from a mod · /zzthree"], explanation("from a mod · /zzthree")
+    assert_equal ["  Also short.", "  from a mod · Usage: /zzthree"], explanation("from a mod · Usage: /zzthree")
     press(:up)
     press(:up)
 
@@ -234,7 +237,7 @@ class ExplanationListTest < Minitest::Test
     type("o")
 
     assert_equal row, input_row("/zzo"), shown
-    assert_equal ["", "  from a mod · /zzone"], explanation("from a mod · /zzone")
+    assert_equal ["  Short.", "  from a mod · Usage: /zzone"], explanation("from a mod · Usage: /zzone")
     press(:esc)
 
     refute_includes shown, "from a mod"
@@ -252,7 +255,7 @@ class ExplanationListTest < Minitest::Test
 
     assert under.all? { |line| width(line) <= 30 }, shown
     assert under[2].end_with?("…"), shown
-    assert under[3].start_with?("  from a mod · /zznarrow"[0, 20]), shown
+    assert under[3].start_with?("  from a mod · Usage: /zznarrow"[0, 20]), shown
   end
 
   # ledger: REQ-TUI-16 state_order "낮은 창"
@@ -275,7 +278,7 @@ class ExplanationListTest < Minitest::Test
     offer
     type("/zzhostile")
 
-    described = explanation("skill · /zzhostile").first
+    described = explanation("skill · Usage: /zzhostile").first
 
     assert_match(/\A  red +and +more/, described)
     refute_match(/[[:cntrl:]]/, lines.join)
@@ -311,12 +314,12 @@ class ExplanationListTest < Minitest::Test
     offer
 
     {
-      "/explain" => "prompt template · /explain <topic> · ~/.tlruby/agent/prompts/explain.md",
-      "/notes" => "skill · /notes · ~/.tlruby/agent/skills/notes/SKILL.md",
-      "/tidy" => "built-in skill · /tidy · #{shipped}/tidy/SKILL.md",
-      "/copy" => "skill · /copy · replaces /tlruby:copy · ~/.tlruby/agent/skills/copy/SKILL.md",
-      "/tlruby:copy" => "built-in · /tlruby:copy",
-      "/skill:deploy" => "skill · /skill:deploy · ~/.tlruby/agent/skills/deploy/SKILL.md"
+      "/explain" => "prompt template · Usage: /explain <topic> · ~/.tlruby/agent/prompts/explain.md",
+      "/notes" => "skill · Usage: /notes · ~/.tlruby/agent/skills/notes/SKILL.md",
+      "/tidy" => "built-in skill · Usage: /tidy · #{shipped}/tidy/SKILL.md",
+      "/copy" => "skill · Usage: /copy · replaces /tlruby:copy · ~/.tlruby/agent/skills/copy/SKILL.md",
+      "/tlruby:copy" => "built-in · Usage: /tlruby:copy",
+      "/skill:deploy" => "skill · Usage: /skill:deploy · ~/.tlruby/agent/skills/deploy/SKILL.md"
     }.each do |typed, place|
       type(typed)
 

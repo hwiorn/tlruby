@@ -73,7 +73,8 @@ module DiffScene
 
   def expand
     @clocked.app.handle({ type: :key, key: "o", modifiers: [:ctrl], kind: :press })
-    @clocked.draw
+    # It unfolds row by row.
+    @clocked.settle
   end
 
   def screen = @clocked.lines.map(&:rstrip)
@@ -157,9 +158,9 @@ class DiffViewTest < Minitest::Test
     bash(said)
     tool("read", { "path" => "rows.txt" }, "#{said}\n\n\n")
 
-    assert_equal ["... (3 more lines)", "row 4", "row 5", "row 6", "row 7", "row 8"],
-                 screen.map(&:strip).each_cons(6).find { |rows| rows.first == "... (3 more lines)" }
-    assert_equal ["row 1", "row 2", "row 3", "row 4", "row 5", "... (3 more lines)"],
+    assert_equal ["▸ ... (3 more lines · click to expand)", "row 4", "row 5", "row 6", "row 7", "row 8"],
+                 screen.map(&:strip).each_cons(6).find { |rows| rows.first.start_with?("▸") }
+    assert_equal ["row 1", "row 2", "row 3", "row 4", "row 5", "▸ ... (3 more lines · click to expand)"],
                  screen.map(&:strip).each_cons(6).find { |rows| rows.first == "row 1" }
   end
 
@@ -188,11 +189,11 @@ class DiffViewTest < Minitest::Test
        done
     DIFF
 
-    assert_row "... (4 more lines)"
+    assert_row "▸ ... (4 more lines · click to expand)"
     assert_drawn :removed, "-stop_old"
     assert_drawn :added, "+stop_new"
     assert_drawn :accent, "@@ -1,3 +1,3 @@ def run"
-    assert_drawn :output, " start"
+    assert_drawn :code, " start"
     expand
 
     ["diff --git a/app.rb b/app.rb", "index 1111111..2222222 100644", "--- a/app.rb", "+++ b/app.rb"].each do |header|
@@ -238,7 +239,7 @@ class DiffViewTest < Minitest::Test
   # ledger: REQ-TUI-15 "답 안의 diff 코드 블록"
   def test_a_diff_block_of_an_answer_is_coloured
     @clocked.finish_answer("Change:\n\n```diff\n--- a/x\n+++ b/x\n@@ -1,2 +1,2 @@\n-old\n+new\n kept\n```\n\n" \
-                           "-after\n\n~~~patch\n+loose\n-lines\n~~~\n\n```ruby\n-x\n```\n")
+                           "-after\n\n~~~patch\n+loose\n-lines\n~~~\n\n```text\n-x\n```\n")
     @clocked.draw
 
     assert_drawn :removed, "-old", "-lines"
@@ -275,8 +276,8 @@ class DiffViewTest < Minitest::Test
     tool("read", { "path" => "notes" }, (1..9).map { |number| "read #{number}" }.join("\n"))
 
     assert_row "+10 line 10"
-    assert_row "... (20 more lines)"
-    assert_row "... (4 more lines)"
+    assert_row "▸ ... (20 more lines · click to expand)"
+    assert_row "▸ ... (4 more lines · click to expand)"
     refute_shown "line 11"
     refute_shown "read 6"
     expand
@@ -293,8 +294,8 @@ class DiffViewTest < Minitest::Test
     refute_shown "line 11"
     refute_shown "later 11"
     refute_shown "read 6"
-    assert_row "... (20 more lines)"
-    assert_row "... (2 more lines)"
+    assert_row "▸ ... (20 more lines · click to expand)"
+    assert_row "▸ ... (2 more lines · click to expand)"
   end
 
   def test_opening_keeps_the_place_that_is_read

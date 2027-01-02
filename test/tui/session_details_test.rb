@@ -326,7 +326,7 @@ class SessionDetailsTest < Minitest::Test
     transcript(list)
     press(list, :home, :ctrl)
 
-    assert_includes screen(list), " ↓ Bottom · Ctrl+End "
+    assert_includes screen(list), " ↓ Latest · Ctrl+End "
     press(list, :end, :ctrl)
     refute_includes screen(list), "↓ Bottom"
   end

@@ -105,7 +105,7 @@ class PacedTest < Minitest::Test
     clocked.answer(SENTENCE)
     clocked.draw
 
-    assert_equal "Writing", clocked.app.instance_variable_get(:@activity).phrase
+    assert_equal "Composing", clocked.app.instance_variable_get(:@activity).phrase
     assert_empty shown_of(clocked, SENTENCE)
   end
 

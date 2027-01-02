@@ -183,7 +183,7 @@ class EffectsTest < Minitest::Test
   def test_an_ended_tool_keeps_a_small_gem_in_the_colour_of_the_result
     done, failed = %i[done failed].map { |state| effects.marker(state, at: 9.0, began: 1.0, ended: 2.0) }
 
-    assert_equal [" ", "◆"], [done.first.content, failed.first.content]
+    assert_equal ["◆", "◆"], [done.first.content, failed.first.content]
     bg = done.last.style.bg.to_s
     assert_match(/\A#[0-9a-f]{6}\z/i, bg)
     red, green, _ = bg[1..].scan(/../).map { |pair| pair.to_i(16) }
@@ -192,7 +192,7 @@ class EffectsTest < Minitest::Test
     assert_match(/\A#[0-9a-f]{6}\z/i, fail_bg)
     fr, fg_c, fb = fail_bg[1..].scan(/../).map { |pair| pair.to_i(16) }
     assert fr > fg_c && fg_c > fb, "failed bg not amber"
-    assert_equal [" ran", "◆ err"], [shown(done), shown(failed)]
+    assert_equal ["◆ ran", "◆ err"], [shown(done), shown(failed)]
   end
 
   def test_the_small_gem_is_still_without_24_bit_colour_or_motion
@@ -303,12 +303,12 @@ class EffectsTest < Minitest::Test
 
     clocked.end_tool
     clocked.draw
-    flashing = clocked.cells_of("done")
+    flashing = clocked.cells_of("ran")
     red, green, = rgb(flashing.first[2])
     assert_operator green, :>, red, "no flash in the colour of success"
 
     clocked.advance(1.0)
-    settled = clocked.cells_of("done")
+    settled = clocked.cells_of("ran")
     assert(settled.all? { |cell| cell[2] == "Reset" }, "the flash stayed")
     assert_nil clocked.app.due
   end
@@ -319,7 +319,7 @@ class EffectsTest < Minitest::Test
     clocked.draw
     clocked.end_tool(failed: true)
     clocked.draw
-    red, green, blue = rgb(clocked.cells_of("failed").first[2])
+    red, green, blue = rgb(clocked.cells_of("err").first[2])
 
     assert_operator red, :>, green
     assert_operator green, :>, blue
@@ -472,11 +472,12 @@ class EffectsTest < Minitest::Test
       first, later, clocked = running_under(config.motion)
 
       assert_equal first, later, "something moved"
-      assert_nil clocked.app.due
-      assert(clocked.lines.any? { |line| line.include?("Running bash") && line.include?("esc to interrupt") })
+      # The seconds a command has run are still told.
+      assert_in_delta clocked.time + 1.0, clocked.app.due
+      assert(clocked.lines.any? { |line| line.include?("◆ run $ sleep 9") })
       clocked.end_tool
       clocked.draw
-      assert(clocked.cells_of("done").all? { |cell| cell[2] == "Reset" }, "something flashed")
+      assert(clocked.cells_of("ran").all? { |cell| cell[2] == "Reset" }, "something flashed")
     end
   end
 
@@ -528,7 +529,7 @@ class EffectsTest < Minitest::Test
         clocked.draw
 
         refute_predicate clocked.motion, :moves?
-        assert_nil clocked.app.due
+        assert_in_delta clocked.time + 1.0, clocked.app.due
       end
     end
   end
@@ -747,7 +748,7 @@ class EffectsTest < Minitest::Test
       quit_screen(screen)
 
       assert_empty progress(screen)
-      assert_equal "tlruby - project", titles(screen).first
+      assert_match(/\Atlruby - \h{8} - project\z/, titles(screen).first)
     end
   end
 

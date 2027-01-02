@@ -90,7 +90,7 @@ class ToolOutputRebuildTest < Minitest::Test
     line = TLRuby::TUI::Scrollback::Line.new(runs: [pair])
     entries = 0
     trace = TracePoint.new(:call) { entries += 1 }
-    trace.enable(target: TLRuby::TUI::Cells.method(:rows))
+    trace.enable(target: TLRuby::TUI::Cells.method(:ascii_wrap))
     begin
       assert_equal [[["hello", :text]], [["!", :text]]], TLRuby::TUI::Cells.wrap([["hello!", :text]], 5)
       assert_operator entries, :>, 0, "an overflow of the same width is wrapped"
@@ -124,7 +124,7 @@ class ToolOutputRebuildTest < Minitest::Test
     said = ->(text) { [[text, :output]] }
 
     assert_equal [said.call("  ab  ")], wrap.call(said.call("  ab  "), 6)
-    assert_equal [said.call("  ab  "), []], wrap.call(said.call("  ab   "), 6)
+    assert_equal [said.call("  ab  ")], wrap.call(said.call("  ab   "), 6)
     assert_equal [[]], wrap.call(said.call(""), 6)
     assert_equal [[]], wrap.call([], 6)
 
