@@ -208,9 +208,10 @@ module TLRuby
       # +used+ and +asked_before+ are those of the session.
       #
       # Sending thinking fields to a model that takes none is an error. So a
-      # level nobody asked for goes only to a model known to reason, on its
-      # provider's own address; elsewhere only what the user asked for by name
-      # or in their own settings goes out.
+      # level nobody asked for goes only to a model known to reason: one of the
+      # catalogue, whatever server it is asked of, or one told by its name on its
+      # provider's own address. To others only what the user asked for by name or
+      # in their own settings goes out.
       def thinking(connection, chosen, used: nil, asked_before: nil)
         provider, model, suffix = chosen
         asked = @args.thinking || suffix

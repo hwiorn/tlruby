@@ -55,7 +55,7 @@ A dot means a key inside an object: `retry.enabled` is
 |---|---|---|---|
 | `defaultProvider` | `anthropic`, `openai` or a provider of `models.json` | `anthropic` | yes |
 | `defaultModel` | A model id | the provider's | yes |
-| `defaultThinkingLevel` | `off`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max` | `medium` for a model known to think, on the provider's own server | yes |
+| `defaultThinkingLevel` | `off`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max` | `medium` for a model known to think | yes |
 | `defaultTools` | A list of tool names | `read, bash, edit, write, todo, ask, timer, subagent, ptc` | yes, within the limit above |
 | `judgeModel` | `provider/model` that judges actions the rules do not clear | none: nothing is judged, you are asked | no |
 | `sandbox` | Confine the commands of the model to the project folder | `true` | no |
