@@ -121,8 +121,8 @@ class SkillCallTest < Minitest::Test
     waiting.follow([TLRuby::LLM::Text.new(sent("/skill:review"))])
     waiting.follow("a plain message")
 
-    assert_equal [["Follow-up", "[skill] review only the last commit"], ["Follow-up", "[skill] review"],
-                  ["Follow-up", "a plain message"]], waiting.rows
+    assert_equal [["◇ Queued (next)", "[skill] review only the last commit"], ["◇ Queued (next)", "[skill] review"],
+                  ["◇ Queued (next)", "a plain message"]], waiting.rows
   end
 
   def test_the_exported_page_folds_the_skill

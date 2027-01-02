@@ -334,9 +334,9 @@ class CommandNamesEndToEndTest < Minitest::Test
         screen.type("\x15")
         screen.wait_gone("(tlruby) Does pdf")
         screen.type("/tlruby:co")
-        screen.wait_for("built-in · /tlruby:copy")
+        screen.wait_for("built-in · Usage: /tlruby:copy")
         screen.type("\x15")
-        screen.wait_gone("built-in · /tlruby:copy")
+        screen.wait_gone("built-in · Usage: /tlruby:copy")
         ask(screen, "/tlruby:copy")
         screen.wait_for("Nothing to copy yet.")
 

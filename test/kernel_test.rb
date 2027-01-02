@@ -250,7 +250,7 @@ class KernelTest < Minitest::Test
     assert_equal BUILT_IN_TOOLS.sort, kernel.tools.map(&:name)
     assert kernel.service("llm")
     # Every built-in tool is registered; the model is offered Pi's four, ask and timer.
-    assert_equal %w[read bash edit write ask timer subagent ptc], kernel.service("tools").tools.map(&:name)
+    assert_equal %w[ask bash edit ptc read subagent timer write], kernel.service("tools").tools.map(&:name)
     assert_empty @warnings.string
   end
 

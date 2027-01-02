@@ -369,7 +369,7 @@ class JsonModeTest < Minitest::Test
   # Wall time, as the requirement says it, and the best of three, so that a
   # moment in which the machine is busy does not fail it.
   def test_twenty_thousand_pieces_are_written_within_two_seconds
-    pieces = Array.new(20_000, "x ")
+    pieces = Array.new(20_000) { |piece| format("%05d ", piece) }
     long = [FakeLLM.message_start, *FakeLLM.text_block(0, *pieces), *FakeLLM.message_end]
     FakeLLM.run(FakeLLM.reply(long)) do |url, _server|
       seconds = []

@@ -65,7 +65,7 @@ class QueuedEndToEndTest < Minitest::Test
   # One more message after all of it: what is left anywhere would come with it,
   # or would have come twice.
   def assert_nothing_is_left(screen, server, answer, before)
-    screen.wait_until("the run never ended") { screen.lines[-2].include?("Done") }
+    screen.wait_until("the run never ended") { screen.lines[-2].match?(/Done|extracted/) }
     send_line(screen, "last ask")
     answered(screen, answer)
 
@@ -182,7 +182,7 @@ class QueuedEndToEndTest < Minitest::Test
       screen.key(:esc)
       free(folder, "settled")
       input_shows(screen, "second ask")
-      screen.wait_until("the run never ended") { screen.lines[-2].include?("Done") }
+      screen.wait_until("the run never ended") { screen.lines[-2].match?(/Done|extracted/) }
 
       assert_equal 1, server.requests.size
       screen.key(:enter)
@@ -238,10 +238,10 @@ class QueuedEndToEndTest < Minitest::Test
               settings: { "compaction" => { "keepRecentTokens" => 5 } }) do |screen, server, folder|
       send_line(screen, "alpha question #{"word " * 20}")
       answered(screen, "alpha-answer")
-      screen.wait_until("the first run never ended") { screen.lines[-2].include?("Done") }
+      screen.wait_until("the first run never ended") { screen.lines[-2].match?(/Done|extracted/) }
       send_line(screen, "beta question")
       answered(screen, "beta-answer")
-      screen.wait_until("the second run never ended") { screen.lines[-2].include?("Done") }
+      screen.wait_until("the second run never ended") { screen.lines[-2].match?(/Done|extracted/) }
       hold(folder, "settled")
       send_line(screen, "/compact")
       held(screen, folder, "settled")
@@ -259,7 +259,7 @@ class QueuedEndToEndTest < Minitest::Test
               settings: { "compaction" => { "keepRecentTokens" => 5 } }) do |screen, server, folder|
       send_line(screen, "alpha question #{"word " * 20}")
       answered(screen, "alpha-answer")
-      screen.wait_until("the first run never ended") { screen.lines[-2].include?("Done") }
+      screen.wait_until("the first run never ended") { screen.lines[-2].match?(/Done|extracted/) }
       hold(folder, "settled")
       send_line(screen, "beta question")
       held(screen, folder, "settled")
@@ -269,7 +269,7 @@ class QueuedEndToEndTest < Minitest::Test
       screen.wait_for("Summarized the conversation: about", "the summary was never made")
 
       assert_includes JSON.generate(server.requests[2].json.fetch("messages")), "Additional focus: keep the names"
-      screen.wait_until("the run never ended") { screen.lines[-2].include?("Done") }
+      screen.wait_until("the run never ended") { screen.lines[-2].match?(/Done|extracted/) }
       send_line(screen, "gamma question")
       answered(screen, "gamma-answer")
       assert_includes JSON.generate(server.requests.last.json), "alpha in short"

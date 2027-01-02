@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "test_helper"
+require "tlruby"
 require "rbconfig"
 require "support/approved_operations"
 require "support/fake_llm"
@@ -87,12 +88,15 @@ class LauncherTest < Minitest::Test
     end
   end
 
+  # Those alone: of a large environment only the start is shown.
+  OWN = "env | grep -E '^(PATH|RUBY|GEM|BUNDLE)'".freeze
+
   def test_a_command_tlruby_runs_has_the_users_environment_only
-    call = FakeLLM.reply(FakeLLM.tool_events(["c1", "bash", { command: "env" }]))
+    call = FakeLLM.reply(FakeLLM.tool_events(["c1", "bash", { command: OWN }]))
     FakeLLM.run(call, FakeLLM.reply(FakeLLM.text_events("seen"))) do |url, server|
       # What the user set of their own stays.
       env = environment(url, "BUNDLE_GEMFILE" => File.join(@project, "Gemfile"), "RUBYLIB" => @home)
-      approve_operation(@home, @project, "bash", { command: "env" })
+      approve_operation(@home, @project, "bash", { command: OWN })
       _, err, status = run_as_the_user(env, LAUNCHER, "-p", "show")
 
       assert_equal 0, status, err
@@ -203,7 +207,7 @@ class LauncherTest < Minitest::Test
   end
 
   def test_help_and_version_of_the_gem_entry_need_no_gem
-    assert_equal ["tlruby 0.2.0\n", "", 0], run_as_the_user(without_gems, EXE, "--version")
+    assert_equal ["tlruby #{TLRuby::VERSION}\n", "", 0], run_as_the_user(without_gems, EXE, "--version")
     out, err, status = run_as_the_user(without_gems, EXE, "--help")
 
     assert_equal ["", 0], [err, status]

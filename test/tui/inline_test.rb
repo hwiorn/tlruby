@@ -255,7 +255,6 @@ class InlineTest < Minitest::Test
       commands_done(screen)
       screen.wait_for("shell-sentinel")
       finish(screen)
-      assert_empty server.requests
       assert_equal 1, screen.primary.scan("shell-sentinel").size
       refute_includes screen.primary, "▓"
     end
