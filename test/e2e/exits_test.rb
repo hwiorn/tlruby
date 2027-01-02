@@ -69,8 +69,8 @@ class ExitsEndToEndTest < Minitest::Test
     case way
     when :new then send_line(screen, "/new")
     when :resume then choose(screen, "/resume", "Resume session", "\e[B")
-    when :fork then choose(screen, "/fork", "Fork from message")
-    when :rewind then choose(screen, "/rewind", "Files on disk are not changed.")
+    when :fork then choose(screen, "/fork", "Branch from turn")
+    when :rewind then choose(screen, "/rewind", "Files on disk remain untouched.")
     when :esc then screen.key(:esc)
     when :error then forbid_writing(home) && free(folder, "tool")
     when :end then free(folder, "tool")
@@ -138,7 +138,7 @@ class ExitsEndToEndTest < Minitest::Test
     input_shows(screen, "long ask")
     return if feature == :shell
 
-    screen.wait_for("is in the input history")
+    screen.wait_for("Draft kept in input history")
     screen.key(:ctrl_c)
     screen.type("\x12")
     screen.wait_for("Search history")
@@ -159,10 +159,19 @@ class ExitsEndToEndTest < Minitest::Test
   end
 
   def after_esc(screen, server, feature, home)
-    screen.wait_for("Operation aborted")
-    assert_back(screen, feature)
+    if feature == :shell
+      screen.wait_for("Operation aborted")
+      # With nothing that waits, what was asked comes back to be changed.
+      input_shows(screen, "long ask")
+      screen.key(:ctrl_c)
+      assert_equal 1, server.requests.size
+    else
+      # Esc ends the turn for what waits: that goes out at once.
+      screen.wait_for("sending queued message")
+      answered(screen, "after-one")
+      assert_equal feature == :paste ? PASTED : FEATURES[feature], said(server.requests.last).last
+    end
     assert_recorded(home, feature)
-    assert_equal 1, server.requests.size
   end
 
   def after_error(screen, server, feature, home)

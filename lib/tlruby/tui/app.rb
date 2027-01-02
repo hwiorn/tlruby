@@ -178,7 +178,7 @@ module TLRuby
         # Whether the loop takes a message now, which is while it runs or a
         # summary is made, and whether this run stopped, so that what waits goes
         # back to the input box.
-        @taking = @halted = false
+        @taking = @halted = @leaving = false
         # A record of the last run could not be written: the next one is made
         # with a loop built anew from the session.
         @mend = false
@@ -1683,7 +1683,7 @@ module TLRuby
           session.flush
           @taking = false
           verdict = agent.verdict
-          if cancel.aborted? && !verdict&.stops? && @waiting.queued?
+          if cancel.aborted? && !verdict&.stops? && !@leaving && @waiting.queued?
             # Interrupt the active turn and immediately advance to the queued
             # message(s) instead of dumping them back into the input box.
             @waiting.requeue(agent)
@@ -1696,7 +1696,7 @@ module TLRuby
           if cancel.aborted? || verdict&.stops?
             @halted = true
             restored = @waiting.take_all(agent)
-            if cancel.aborted? && was_going && !restored.any? { |item| item == was_going }
+            if cancel.aborted? && !@leaving && was_going && !restored.any? { |item| item == was_going }
               restored.unshift(was_going)
             end
             give_back(restored)
@@ -1743,15 +1743,19 @@ module TLRuby
       def words(content) = Waiting.words(content)
 
       # Cancels what is running and waits for it, so that the conversation is
-      # kept as it ended.
+      # kept as it ended. Unlike after Esc, nothing that waits is sent any more
+      # and what was sent is not asked again: another conversation comes.
       def stop_run(task)
         run = @run or return
         return unless task
 
+        @leaving = true
         @cancel&.abort!
         task.with_timeout(2) { run.wait }
       rescue Async::TimeoutError
         run&.stop
+      ensure
+        @leaving = false
       end
 
       def started(message)
