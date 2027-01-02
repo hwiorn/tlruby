@@ -272,6 +272,7 @@ module TLRuby
       attr_accessor expand_hint: String?
       def toggle_expanded: () -> void
       def toggle_block: (Integer block_index, ?line: Integer?) -> bool
+      def foldable_toggle_line?: (Integer line_index, (Tool | Called | Said) entry) -> bool
       def table_line?: (Integer line_index, bool expanded) -> bool
       def compact_older_foldables: () -> void
       def initialize: (Effects effects, ?whole: bool, ?auto_fold_tools: bool) -> void

@@ -1937,12 +1937,19 @@ class UxPolishTest < Minitest::Test
     res_prose = conv.mouse({ type: :mouse, action: :up, button: :left, column: 4, row: prose_row, modifiers: [] }, 1.1)
     assert_nil res_prose, "clicking prose above table must not toggle table"
 
-    # Clicking a row of the truncated table expands it in place showing full text without ellipsis.
+    # Clicking a data cell of the truncated table must not toggle it.
     table_row = rendered.index { |line| line.include?("Core") }
     refute_nil table_row
     conv.mouse({ type: :mouse, action: :down, button: :left, column: 4, row: table_row, modifiers: [] }, 2.0)
-    res_expand = conv.mouse({ type: :mouse, action: :up, button: :left, column: 4, row: table_row, modifiers: [] }, 2.1)
-    refute_nil res_expand, "clicking truncated table must expand it"
+    res_cell = conv.mouse({ type: :mouse, action: :up, button: :left, column: 4, row: table_row, modifiers: [] }, 2.1)
+    assert_nil res_cell, "clicking a table data cell must not toggle it"
+
+    # Clicking the expand cue row expands it in place showing full text without ellipsis.
+    expand_row = rendered.index { |line| line.include?("click to expand") }
+    refute_nil expand_row
+    conv.mouse({ type: :mouse, action: :down, button: :left, column: 4, row: expand_row, modifiers: [] }, 2.2)
+    res_expand = conv.mouse({ type: :mouse, action: :up, button: :left, column: 4, row: expand_row, modifiers: [] }, 2.3)
+    refute_nil res_expand, "clicking truncated table expand cue must expand it"
 
     expanded_rows = conv.rows(60, 20)
     expanded_text = expanded_rows.map { |r| r.map(&:first).join }
@@ -1953,12 +1960,19 @@ class UxPolishTest < Minitest::Test
     assert_includes expanded_joined, "click to collapse"
     refute_includes expanded_joined, "…"
 
-    # Clicking the expanded table collapses it back to compact mode.
+    # Clicking a content row inside the expanded table must not collapse it.
     expanded_table_row = expanded_text.index { |line| line.include?("Core") }
     refute_nil expanded_table_row
     conv.mouse({ type: :mouse, action: :down, button: :left, column: 4, row: expanded_table_row, modifiers: [] }, 3.0)
-    res_collapse = conv.mouse({ type: :mouse, action: :up, button: :left, column: 4, row: expanded_table_row, modifiers: [] }, 3.1)
-    refute_nil res_collapse, "clicking expanded table must collapse it back"
+    res_body = conv.mouse({ type: :mouse, action: :up, button: :left, column: 4, row: expanded_table_row, modifiers: [] }, 3.1)
+    assert_nil res_body, "clicking expanded table content row must not collapse it"
+
+    # Clicking the collapse hint row collapses it back to compact mode.
+    collapse_row = expanded_text.index { |line| line.include?("click to collapse") }
+    refute_nil collapse_row
+    conv.mouse({ type: :mouse, action: :down, button: :left, column: 4, row: collapse_row, modifiers: [] }, 3.2)
+    res_collapse = conv.mouse({ type: :mouse, action: :up, button: :left, column: 4, row: collapse_row, modifiers: [] }, 3.3)
+    refute_nil res_collapse, "clicking expanded table collapse hint must collapse it back"
 
     collapsed_joined = conv.rows(60, 20).map { |r| r.map(&:first).join }.join("\n")
     assert_includes collapsed_joined, "…"

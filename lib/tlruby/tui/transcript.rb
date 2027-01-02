@@ -1776,6 +1776,8 @@ module TLRuby
       def toggle_block(block_index, line: nil)
         entry = @foldable.find { |item| item.block == block_index }
         if entry && entry.respond_to?(:toggle_fold) && (!entry.respond_to?(:foldable?) || entry.foldable?)
+          return false if line && !foldable_toggle_line?(line, entry)
+
           @absorb_anims.delete(block_index)
           @expand_anims.delete(block_index)
           entry.toggle_fold
@@ -1807,14 +1809,35 @@ module TLRuby
         true
       end
 
+      def foldable_toggle_line?(line_index, entry)
+        collapsed = (entry.is_a?(Tool) && entry.collapsed?) ||
+                    (entry.is_a?(Called) && !entry.opened?) ||
+                    (entry.is_a?(Said) && entry.folded?)
+        return true if collapsed
+
+        target = @view.line(line_index)
+        return false unless target
+
+        text = target.runs.map(&:first).join
+        first = target.runs.first&.first.to_s
+        first.start_with?("◆", "◇", "✕", "▸ ", "▾ ") ||
+          text.include?("▸ ") ||
+          text.include?("▾ ") ||
+          text.include?("click to expand") ||
+          text.include?("click to collapse") ||
+          text.include?("more lines")
+      end
+
       def table_line?(line_index, expanded)
         target = @view.line(line_index)
         return false unless target
-        return true if %i[table_head table_odd table_even table_hint].include?(target.kind)
-        return true if Cells.table_or_border_row?(target.runs)
+        return true if target.kind == :table_hint
 
         first = target.runs.first&.first.to_s
-        expanded && first.start_with?("┌─ Row ", "│ ", "└─")
+        return true if !expanded && first.start_with?("└─")
+
+        text = target.runs.map(&:first).join
+        text.include?("click to expand") || text.include?("click to collapse")
       end
 
       # Auto-folds older completed tools once the conversation grows crowded.
