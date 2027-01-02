@@ -8,6 +8,7 @@ module TLRuby
       STATUS_EMOJI_PATTERN: Regexp
 
       def self.display_text: (String text) -> String
+      def self.toggle_row?: (Array[Cells::run] runs) -> bool
 
       def self.rows: (TLRuby::Todo::List list, width: Integer, room: Integer, ?collapsed: bool, ?stale: bool, ?expanded: bool) -> Array[Array[Cells::run]]
       def self.graph_rows: (GraphView::Snapshot snapshot, width: Integer, ?effects_enabled: bool, ?elapsed: Float) -> Array[String]

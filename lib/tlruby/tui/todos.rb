@@ -35,8 +35,9 @@ module TLRuby
         @todo_expanded = !@todo_expanded
       end
 
-      def handle_todo_mouse(_row, action, button)
+      def handle_todo_mouse(row, action, button)
         return unless action == :down && button == :left
+        return unless @todo_toggle_rows&.include?(row)
 
         toggle_todo_expanded
         changed(typed: true)
@@ -72,6 +73,7 @@ module TLRuby
       def draw_todo(frame, width, bottom, at)
         if @window || @live&.todo_panel? == false
           @todo_top = @todo_bottom = nil
+          @todo_toggle_rows = []
           return 0
         end
 
@@ -87,6 +89,7 @@ module TLRuby
                                           expanded: @todo_expanded)
         if rows.empty?
           @todo_top = @todo_bottom = nil
+          @todo_toggle_rows = []
           return 0
         end
 
@@ -96,6 +99,7 @@ module TLRuby
         top = bottom - lines.size
         @todo_top = top
         @todo_bottom = bottom
+        @todo_toggle_rows = rows.each_index.filter_map { |y| top + y if TodoPanel.toggle_row?(rows.fetch(y)) }
         lines.each_with_index do |line, y|
           frame.render_widget(line, Ratatui::Rect.new(0, top + y, width, 1))
         end

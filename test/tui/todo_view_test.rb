@@ -309,6 +309,43 @@ class TodoViewTest < Minitest::Test
     assert_includes expanded.last, "▾ show less"
   end
 
+  def test_todo_mouse_only_toggles_on_more_or_show_less_rows
+    require "tlruby"
+    require "tlruby/tui/app"
+    motion = TLRuby::TUI::Motion.new({})
+    app = TLRuby::TUI::App.new(cwd: Dir.pwd, model: "test-model", thinking: "off", motion: motion)
+    items = (1..12).map do |i|
+      { "text" => "task #{i}", "status" => i == 2 ? "in_progress" : "pending" }
+    end
+    app.todo_board.write(items)
+    frame = Object.new
+    def frame.render_widget(_widget, _rect); end
+
+    app.send(:draw_todo, frame, 80, 20, 0.0)
+    top = app.instance_variable_get(:@todo_top)
+    toggle_rows = app.instance_variable_get(:@todo_toggle_rows)
+    refute_nil top
+    refute_empty toggle_rows
+
+    # Clicking the header or a todo item row must NOT expand/collapse.
+    app.send(:handle_todo_mouse, top, :down, :left)
+    refute app.instance_variable_get(:@todo_expanded)
+    item_row = toggle_rows.any? { |r| r == top + 1 } ? top + 2 : top + 1
+    refute_includes toggle_rows, item_row
+    app.send(:handle_todo_mouse, item_row, :down, :left)
+    refute app.instance_variable_get(:@todo_expanded)
+
+    # Clicking a more/below/above row toggles expansion.
+    app.send(:handle_todo_mouse, toggle_rows.last, :down, :left)
+    assert app.instance_variable_get(:@todo_expanded)
+
+    app.send(:draw_todo, frame, 80, 20, 0.0)
+    expanded_toggles = app.instance_variable_get(:@todo_toggle_rows)
+    refute_empty expanded_toggles
+    app.send(:handle_todo_mouse, expanded_toggles.last, :down, :left)
+    refute app.instance_variable_get(:@todo_expanded)
+  end
+
   def test_todo_panel_and_editor_strip_leading_status_emojis_and_checkboxes
     @board.write([
                    { "text" => "✅ [x] Done step", "status" => "completed" },

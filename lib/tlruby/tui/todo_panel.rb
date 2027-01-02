@@ -23,6 +23,12 @@ module TLRuby
         stripped.empty? ? cleaned : stripped
       end
 
+      # Whether +runs+ is a clickable expand/collapse toggle row (more/above/below/show less).
+      def self.toggle_row?(runs)
+        text = runs.first&.first
+        !text.nil? && (text.start_with?("  ▸ … ") || text.start_with?("  ▾ "))
+      end
+
       # At most +room+ rows of at most +width+ cells; none when every item is
       # finished.
       def self.rows(list, width:, room:, collapsed: false, stale: false, expanded: false)
