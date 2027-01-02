@@ -43,6 +43,9 @@ module CleanEnvironment
 
   # A home of this run's own, which the process that made it takes away.
   def self.apply
+    # The folder for temporary files is reached through a link on macOS, and
+    # tlruby neither loads a plugin through one nor names a file by it.
+    ENV["TMPDIR"] = File.realpath(Dir.tmpdir)
     owner, home = ENV[MARK].to_s.split(":", 2)
     unless home && home == ENV["HOME"]
       ENV[PROGRAMS] ||= File.join(ENV.fetch("MISE_DATA_DIR") { File.join(Dir.home, ".local/share/mise") }, "installs")

@@ -650,7 +650,8 @@ class ACPTest < Minitest::Test
   end
 
   def test_a_reader_that_stalls_does_not_stop_the_work_or_the_cancel
-    pieces = Array.new(100) { "a" * 4096 }
+    # No words come again and again, which would end the reply.
+    pieces = Array.new(100) { |piece| Array.new(512) { |word| format("%07d ", (piece * 512) + word) }.join }
     calls = FakeLLM.reply([FakeLLM.message_start, *FakeLLM.text_block(0, *pieces),
                            *FakeLLM.tool_block(1, "b1", "bash", { "command" => "touch ran; sleep 30" }),
                            *FakeLLM.message_end("tool_use")])
