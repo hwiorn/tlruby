@@ -22,12 +22,12 @@ class EventLoopIOTest < Minitest::Test
         original_run.call(path, with_folder)
       end
 
-      store.record({ "role" => "user", "content" => "hello", "timestamp" => 1 })
+      store.record(TLRuby::LLM::UserMessage.new(content: "hello", timestamp: 1))
       path = store.path
       refute_nil path
       assert_includes File.read(path), "hello", "record must be readable immediately after append"
 
-      store.record({ "role" => "assistant", "content" => "world", "timestamp" => 2 })
+      store.record(TLRuby::LLM::AssistantMessage.new(model: "m", content: [TLRuby::LLM::Text.new("world")]))
       store.flush
       store.close
 

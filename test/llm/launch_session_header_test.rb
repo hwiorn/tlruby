@@ -14,7 +14,7 @@ class LaunchSessionHeaderTest < Minitest::Test
     prev = ENV["TLRUBY_PROXY_SESSION_HEADER"]
     ENV["TLRUBY_PROXY_SESSION_HEADER"] = "x-custom-session"
     req = TLRuby::LLM::Request.new(model: "deepseek-v4.1-flash-1214", messages: [], prompt_cache_key: "sess-all-1")
-    http = Object.new
+    http = TLRuby::LLM::HTTP.allocate
     adapters = [
       TLRuby::LLM::Anthropic.new(api_key: "k", http: http, base_url: "http://127.0.0.1:41125", provider: "anthropic"),
       TLRuby::LLM::OpenAICompletions.new(api_key: "k", http: http, base_url: "http://127.0.0.1:41125/v1", provider: "greenpt"),
@@ -44,7 +44,7 @@ class LaunchSessionHeaderTest < Minitest::Test
     prev = ENV["TLRUBY_PROXY_HEADERS"]
     ENV["TLRUBY_PROXY_HEADERS"] = JSON.generate({ "X-Proxy-Model" => "deepseek-v4.1-flash-1214", "bad\nkey" => "x" })
     req = TLRuby::LLM::Request.new(model: "deepseek-v4.1-flash-1214", messages: [])
-    http = Object.new
+    http = TLRuby::LLM::HTTP.allocate
     adapters = [
       TLRuby::LLM::Anthropic.new(api_key: "k", http: http, base_url: "http://127.0.0.1:41125", provider: "anthropic"),
       TLRuby::LLM::OpenAICompletions.new(api_key: "k", http: http, base_url: "http://127.0.0.1:41125/v1", provider: "greenpt"),
@@ -75,7 +75,7 @@ class LaunchSessionHeaderTest < Minitest::Test
 
   def test_compaction_transcript_request_includes_prompt_cache_key_for_any_model
     seen = []
-    client = Object.new
+    client = TLRuby::LLM::Anthropic.allocate
     client.define_singleton_method(:stream) do |request, &emit|
       seen << request.prompt_cache_key
       msg = TLRuby::LLM::AssistantMessage.new(

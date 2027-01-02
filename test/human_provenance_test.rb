@@ -4,6 +4,7 @@ require_relative "test_helper"
 
 require "minitest/autorun"
 require "tmpdir"
+require "tlruby/agent/loop"
 require "tlruby/llm/message"
 require "tlruby/session/entry"
 require "tlruby/session/store"
@@ -54,7 +55,7 @@ class HumanProvenanceTest < Minitest::Test
 
   def test_waiting_steer_forwards_origin_and_prompt_source
     steered = []
-    fake_agent = Object.new
+    fake_agent = TLRuby::Agent::Loop.allocate
     fake_agent.define_singleton_method(:steer) { |msg| steered << msg }
 
     waiting = TLRuby::TUI::Waiting.new
@@ -71,7 +72,7 @@ class HumanProvenanceTest < Minitest::Test
 
   def test_record_queue_op_writes_enqueue_and_dequeue_with_origin
     Dir.mktmpdir("tlruby-provenance") do |dir|
-      store = TLRuby::Session::Store.create(dir, cwd: dir, warnings: [])
+      store = TLRuby::Session::Store.create(dir, cwd: dir, warnings: StringIO.new)
       app = TLRuby::TUI::App.allocate
       app.instance_variable_set(:@session, store)
       app.instance_variable_set(:@retries, 0)
@@ -93,7 +94,7 @@ class HumanProvenanceTest < Minitest::Test
 
   def test_branch_and_move_to_exclude_abandoned_branch_records
     Dir.mktmpdir("tlruby-provenance") do |dir|
-      store = TLRuby::Session::Store.create(dir, cwd: dir, warnings: [])
+      store = TLRuby::Session::Store.create(dir, cwd: dir, warnings: StringIO.new)
       first = store.append(TLRuby::Session::Entry.message(TLRuby::LLM::UserMessage.new(content: "preview", timestamp: 1))).first
       abandoned = store.append(TLRuby::Session::Entry.message(TLRuby::LLM::AssistantMessage.new(model: "test-model", content: [TLRuby::LLM::Text.new("old reply")]))).first
 
@@ -109,7 +110,7 @@ class HumanProvenanceTest < Minitest::Test
 
   def test_omit_failed_reply_emits_context_edit_targeting_assistant_id
     Dir.mktmpdir("tlruby-provenance") do |dir|
-      store = TLRuby::Session::Store.create(dir, cwd: dir, warnings: [])
+      store = TLRuby::Session::Store.create(dir, cwd: dir, warnings: StringIO.new)
       store.append(TLRuby::Session::Entry.message(TLRuby::LLM::UserMessage.new(content: "preview", timestamp: 1)))
       failed = store.append(TLRuby::Session::Entry.message(TLRuby::LLM::AssistantMessage.new(model: "test-model", content: [TLRuby::LLM::Text.new("partial")]))).first
 

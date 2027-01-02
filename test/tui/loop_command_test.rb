@@ -21,6 +21,7 @@ class LoopCommandTest < Minitest::Test
       timers.size
     end
     def open_tasks(filter: nil) = tasks_opened << filter
+    def running? = false
   end
 
   def make_host(dir)
@@ -98,6 +99,7 @@ class LoopCommandTest < Minitest::Test
       next_answer = false
       host = Object.new
       host.define_singleton_method(:session) { sess }
+      host.define_singleton_method(:running?) { false }
       host.define_singleton_method(:prompts) { prompts }
       host.define_singleton_method(:notices) { notices }
       host.define_singleton_method(:send_prompt) { |text| prompts << text }

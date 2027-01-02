@@ -3,6 +3,7 @@
 require "test_helper"
 require "tlruby/tui/effects"
 require "tlruby/tui/motion"
+require "support/fake_host"
 
 class EffectsPerfTest < Minitest::Test
   def setup
@@ -220,7 +221,7 @@ class EffectsPerfTest < Minitest::Test
 
   def test_loop_command_state_path_skips_mkdir_when_create_dir_false
     require "tlruby/tui/loop_command"
-    host = Struct.new(:session).new(nil)
+    host = FakeHost.new(nil)
     path = TLRuby::TUI::LoopCommand.state_path(host, create_dir: false)
     assert path.end_with?("loop-default.json")
     assert_nil TLRuby::TUI::LoopCommand.active_label(host)
@@ -439,7 +440,9 @@ class EffectsPerfTest < Minitest::Test
     runs = [["한글 — ", :text], ["굵은 \u{1F680} 글씨", :bold], [" 와 나머지 words " * 8, :text]]
     before = GC.stat(:total_allocated_objects)
     rows = cells.wrap(runs, 30, indent: 2)
-    assert_operator GC.stat(:total_allocated_objects) - before, :<, runs.sum { |text, _| text.length }
+    made = GC.stat(:total_allocated_objects) - before
+    # The runtime type check makes objects of its own.
+    assert_operator made, :<, runs.sum { |text, _| text.length } unless ENV.key?("RBS_TEST_TARGET")
     # The same with a cluster of two characters at the end goes the other way.
     assert_equal rows[0...-1], cells.wrap([*runs, ["e\u0301", :text]], 30, indent: 2).first(rows.size - 1)
   end
@@ -477,14 +480,16 @@ class EffectsPerfTest < Minitest::Test
   end
 
   def test_http_post_reconnects_once_on_eof_from_reused_connection
+    require "net/http"
     require "tlruby/llm/http"
     http = TLRuby::LLM::HTTP.new
     uri = URI("http://127.0.0.1:11435/v1/chat/completions")
     origin = "http://127.0.0.1:11435"
 
+    response = Net::HTTPOK.new("1.1", "200", "OK")
     calls = 0
     fresh_pos = nil
-    stale = Object.new
+    stale = Net::HTTP.new("127.0.0.1", 11_435)
     stale.define_singleton_method(:started?) { true }
     stale.define_singleton_method(:finish) { nil }
     stale.define_singleton_method(:request) do |req|
@@ -494,13 +499,13 @@ class EffectsPerfTest < Minitest::Test
       raise EOFError, "end of file reached"
     end
 
-    fresh = Object.new
+    fresh = Net::HTTP.new("127.0.0.1", 11_435)
     fresh.define_singleton_method(:started?) { true }
     fresh.define_singleton_method(:finish) { nil }
     fresh.define_singleton_method(:request) do |req, &blk|
       calls += 1
       fresh_pos = req.body_stream.pos
-      blk.call(:ok)
+      blk.call(response)
     end
 
     http.instance_variable_get(:@idle)[origin] = stale
@@ -509,7 +514,7 @@ class EffectsPerfTest < Minitest::Test
     seen = nil
     http.post(uri, {}, '{"ok":true}') { |res| seen = res }
     assert_equal 0, fresh_pos
-    assert_equal :ok, seen
+    assert_same response, seen
     assert_equal 2, calls
   end
 

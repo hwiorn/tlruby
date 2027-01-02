@@ -14,6 +14,8 @@ require "tlruby/tui/todo_panel"
 require "tlruby/tui/transcript"
 require "tlruby/tui/waiting"
 
+require "support/stand_in"
+
 class UxPolishTest < Minitest::Test
   def setup
     @effects = TLRuby::TUI::Effects.new(TLRuby::TUI::Motion.new({}))
@@ -25,13 +27,10 @@ class UxPolishTest < Minitest::Test
     assert_equal "◆", TLRuby::TUI::TodoPanel::MARKS["completed"]
     assert_equal "✕", TLRuby::TUI::TodoPanel::MARKS["cancelled"]
 
-    item_cls = Struct.new(:status, :text)
-    list = Struct.new(:items, :open, :done, :total, :paused, :current).new(
-      [item_cls.new("pending", "raw"), item_cls.new("in_progress", "cutting"), item_cls.new("completed", "gem")],
-      [item_cls.new("pending", "raw"), item_cls.new("in_progress", "cutting")],
-      1, 3, false, item_cls.new("in_progress", "cutting")
-    )
-    rows = TLRuby::TUI::TodoPanel.rows(list, width: 60, room: 5)
+    board = TLRuby::Todo::Board.new
+    board.write([{ "text" => "raw", "status" => "pending" }, { "text" => "cutting", "status" => "in_progress" },
+                 { "text" => "gem", "status" => "completed" }])
+    rows = TLRuby::TUI::TodoPanel.rows(board.list, width: 60, room: 5)
     assert_includes rows[1], ["◇", :muted]
     assert_includes rows[2], ["◈", :stone]
     assert_includes rows[3], ["◆", :ruby]
@@ -457,7 +456,7 @@ class UxPolishTest < Minitest::Test
     # 3. CommandHooks allows extended hookSpecificOutput fields and Policy plain commands allow git status.
     require "tlruby/command_hooks"
     require "tlruby/tools/policy"
-    hook = TLRuby::CommandHooks.new("PreToolUse", "true", 5, "*", Dir.pwd, "test")
+    hook = TLRuby::CommandHooks.new("PreToolUse", "true", 5.0, "*", Dir.pwd, "test")
     json = JSON.generate({ "hookSpecificOutput" => { "hookEventName" => "PreToolUse", "permissionDecision" => "allow",
                                                      "additionalContext" => "ok" } })
     assert_nil hook.send(:verdict, json)
@@ -504,15 +503,15 @@ class UxPolishTest < Minitest::Test
     30.times { |i| scrollback.append([TLRuby::TUI::Scrollback::Line.new(runs: [["row #{i}", :text]])]) }
     scrollback.resize(40, 10)
     scrollback.shown
-    mouse = TLRuby::TUI::Mouse.new(scrollback, width: 40, enabled: true)
+    mouse = TLRuby::TUI::Mouse.new(scrollback, width: :length.to_proc, enabled: true)
     areas = TLRuby::TUI::Mouse::Areas.new(conversation: 10, columns: 40)
     mouse.draw(scrollback.shown, areas)
     assert_nil mouse.handle({ type: :mouse, action: :scroll_up, row: 14, column: 5, modifiers: [] }, 1.0)
 
     # 3. Tool results & long messages auto-fold when crowded and toggle on mouse click.
     effects = TLRuby::TUI::Effects.new(TLRuby::TUI::Motion.new({ "COLORTERM" => "truecolor" }))
-    transcript = TLRuby::TUI::Transcript.new(effects)
-    conv = TLRuby::TUI::Conversation.new(transcript, mouse: true)
+    conv = TLRuby::TUI::Conversation.new(effects, mouse: true)
+    transcript = conv.transcript
 
     tools = []
     5.times do |i|
@@ -538,16 +537,11 @@ class UxPolishTest < Minitest::Test
     refute_includes refolded_text, "out 0-12"
 
     # Clean click through Mouse/Conversation toggles the clicked block.
-    conv.rows(80, 20)
-    conv_mouse = conv.instance_variable_get(:@mouse)
-    rows_places = conv_mouse.instance_variable_get(:@rows)
-    target_row = rows_places.index { |p| p.block == first_tool.block }
-    if target_row
-      conv.mouse({ type: :mouse, action: :down, button: :left, row: target_row, column: 2, modifiers: [] }, 2.0)
-      res = conv.mouse({ type: :mouse, action: :up, button: :left, row: target_row, column: 2, modifiers: [] }, 2.1)
-      refute_nil res
-      assert_includes first_tool.lines.map { |l| l.runs.map(&:first).join }.join("\n"), "out 0-12"
-    end
+    target_row = conv.rows(80, 60).index { |row| row.map(&:first).join.include?("echo 0") }
+    refute_nil target_row
+    conv.mouse({ type: :mouse, action: :down, button: :left, row: target_row, column: 2, modifiers: [] }, 2.0)
+    refute_nil conv.mouse({ type: :mouse, action: :up, button: :left, row: target_row, column: 2, modifiers: [] }, 2.1)
+    assert_includes first_tool.lines.map { |l| l.runs.map(&:first).join }.join("\n"), "out 0-12"
   end
 
   def test_vs16_normalization_prevents_ghost_drift_and_auto_session_title_updates
@@ -789,7 +783,7 @@ class UxPolishTest < Minitest::Test
 
       args = TLRuby::CLI::Args.parse([])
       choice = TLRuby::CLI::Choice.new(args, config: cfg_env, cwd: dir, tools: [], warnings: StringIO.new)
-      policy = choice.policy(Object.new, session: nil, notice: ->(_) {}, confirm: nil)
+      policy = choice.policy(StandIn.of(TLRuby::Kernel), session: TLRuby::Session::Store.memory(cwd: dir), notice: ->(_) {}, confirm: nil)
       assert_equal true, policy.bypass?
 
       prev = ENV["TLRUBY_BYPASS_PERMISSIONS"]
@@ -949,7 +943,7 @@ class UxPolishTest < Minitest::Test
     # Notes#behind sends the stale reconciliation reminder ONCE (when the model
     # has not yet been warned about the stale list), then stays quiet on later
     # turns to avoid wasting tokens.
-    pipeline = Struct.new(:tools).new([TLRuby::Tools::Todo.new(reopened)])
+    pipeline = StandIn.of(TLRuby::Tools::Pipeline, tools: [TLRuby::Tools::Todo.new(reopened)])
     guard = TLRuby::Agent::TodoGuard.new(reopened)
     notes = TLRuby::Agent::Notes.new(pipeline: pipeline, todo: guard, session: store)
     msg = TLRuby::LLM::UserMessage.new(content: "continue")
@@ -1015,7 +1009,7 @@ class UxPolishTest < Minitest::Test
     completions = TLRuby::LLM::OpenAICompletions.allocate
     assert_equal expected_names, completions.send(:tools, unsorted).map { |t| t[:function][:name] }
 
-    pipeline = TLRuby::Tools::Pipeline.new(Struct.new(:tools).new(unsorted))
+    pipeline = TLRuby::Tools::Pipeline.new(StandIn.of(TLRuby::Registry, tools: unsorted))
     assert_equal expected_names, pipeline.tools.map(&:name)
   end
 
@@ -1110,8 +1104,8 @@ class UxPolishTest < Minitest::Test
     store.record(TLRuby::LLM::UserMessage.new(content: "follow-up 2"))
 
     child_row = Struct.new(:state).new(:running)
-    active_children = Struct.new(:rows).new([child_row])
-    pipeline = Struct.new(:tools).new([TLRuby::Tools::Todo.new(board)])
+    active_children = StandIn.of(TLRuby::Agent::Children, rows: [child_row])
+    pipeline = StandIn.of(TLRuby::Tools::Pipeline, tools: [TLRuby::Tools::Todo.new(board)])
     guard = TLRuby::Agent::TodoGuard.new(board)
     notes = TLRuby::Agent::Notes.new(pipeline: pipeline, todo: guard, session: store, children: active_children)
 
@@ -1451,7 +1445,7 @@ class UxPolishTest < Minitest::Test
     board = TLRuby::Todo::Board.new
     board.attach(store)
     board.write([{ "text" => "open work", "status" => "in_progress" }])
-    pipeline = Struct.new(:tools).new([TLRuby::Tools::Todo.new(board)])
+    pipeline = StandIn.of(TLRuby::Tools::Pipeline, tools: [TLRuby::Tools::Todo.new(board)])
     guard = TLRuby::Agent::TodoGuard.new(board)
     notes = TLRuby::Agent::Notes.new(pipeline: pipeline, todo: guard, session: store)
     msg = TLRuby::LLM::UserMessage.new(content: "resume")
@@ -1646,7 +1640,7 @@ class UxPolishTest < Minitest::Test
 
     diff = "@@ -1,1 +1,1 @@\n-old\n+new\n"
     edit = transcript.tool("edit", { "path" => "lib/demo.rb" }, began: 1.5)
-    edit.finish(TLRuby::Tools::Result.text("updated", details: { "diff" => diff }), false, ended: 1.7)
+    edit.finish(TLRuby::Tools::Result.text("updated", details: { diff: diff }), false, ended: 1.7)
 
     transcript.shown(100, 40, at: 3.0)
     screen = transcript.shown(100, 40, at: 4.0).map { |r| r.runs.map(&:first).join }.join("\n")
@@ -1854,15 +1848,13 @@ class UxPolishTest < Minitest::Test
   end
 
   def test_plugin_mcp_tool_appears_in_mcp_window_statuses
-    require "tlruby/mcp/status"
+    require "tlruby/mcp/manager"
     require "tlruby/tui/mcp_window"
 
     status = TLRuby::MCP::Status.new(name: "omnia_mcp", source: "plugin", state: :connected,
                                      tools: ["omnia_mcp"], error: nil, http: false)
     assert_includes TLRuby::TUI::McpWindow.summary(status), "plugin relay"
-    manager = Object.new
-    manager.define_singleton_method(:statuses) { [status] }
-    window = TLRuby::TUI::McpWindow.new(manager)
+    window = TLRuby::TUI::McpWindow.new(StandIn.of(TLRuby::MCP::Manager, statuses: [status])) {}
     rendered = window.rows.map { |runs| runs.map(&:first).join }.join("\n")
     assert_includes rendered, "omnia_mcp"
     assert_includes rendered, "plugin relay"

@@ -75,6 +75,8 @@ class FakeHost
     @calls << [:open_theme, name]
   end
 
+  def running? = false
+
   def theme_report = "Theme: system (dark, from COLORFGBG)"
 
   def session_named(name)

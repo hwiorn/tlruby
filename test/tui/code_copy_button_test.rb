@@ -17,9 +17,9 @@ class CodeCopyButtonTest < Minitest::Test
     body = "│ omnia herdr autopilot scope-grant 01a2c975 --run-id test"
     bottom = "╰#{'─' * (columns - 1)}"
     id = sb.append([
-                     TLRuby::TUI::Scrollback::Line.new([[top, :dim]]),
-                     TLRuby::TUI::Scrollback::Line.new([[body, :code]]),
-                     TLRuby::TUI::Scrollback::Line.new([[bottom, :dim]])
+                     TLRuby::TUI::Scrollback::Line.new(runs: [[top, :dim]]),
+                     TLRuby::TUI::Scrollback::Line.new(runs: [[body, :code]]),
+                     TLRuby::TUI::Scrollback::Line.new(runs: [[bottom, :dim]])
                    ])
     btns.attach(id, :assistant) { "assistant text" }
     sb.resize(columns, 10)

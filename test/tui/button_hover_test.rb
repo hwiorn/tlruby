@@ -26,7 +26,7 @@ class ButtonHoverTest < Minitest::Test
   def test_buttons_hover_transitions_and_preserves_done_state
     sb = TLRuby::TUI::Scrollback.new(@layout)
     btns = TLRuby::TUI::Buttons.new(sb, width: @width)
-    id = sb.append([TLRuby::TUI::Scrollback::Line.new([["hello", :text]])])
+    id = sb.append([TLRuby::TUI::Scrollback::Line.new(runs: [["hello", :text]])])
     btns.attach(id, :assistant) { "hello" }
     sb.resize(40, 5)
     rows = sb.places(sb.shown)
@@ -52,7 +52,7 @@ class ButtonHoverTest < Minitest::Test
   def test_mouse_handle_moved_only_redraws_on_hover_change
     sb = TLRuby::TUI::Scrollback.new(@layout)
     mouse = TLRuby::TUI::Mouse.new(sb, width: @width, enabled: true)
-    id = sb.append([TLRuby::TUI::Scrollback::Line.new([["hello", :text]])])
+    id = sb.append([TLRuby::TUI::Scrollback::Line.new(runs: [["hello", :text]])])
     mouse.buttons.attach(id, :assistant) { "hello" }
     sb.resize(40, 5)
     frame = mouse.draw(sb.shown, TLRuby::TUI::Mouse::Areas.new(conversation: 5, columns: 40))

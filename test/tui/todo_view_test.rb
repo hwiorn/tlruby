@@ -297,7 +297,7 @@ class TodoViewTest < Minitest::Test
 
   def test_todo_panel_toggles_more_row_into_full_expanded_list
     items = (1..5).map do |i|
-      TLRuby::Todo::Item.new(id: i.to_s, text: "task #{i}", status: i == 2 ? "in_progress" : "pending", by: "agent")
+      TLRuby::Todo::Item.new(id: i, text: "task #{i}", status: i == 2 ? "in_progress" : "pending", by: :agent)
     end
     list = TLRuby::Todo::List.new(items: items)
 
@@ -318,10 +318,10 @@ class TodoViewTest < Minitest::Test
       { "text" => "task #{i}", "status" => i == 2 ? "in_progress" : "pending" }
     end
     app.todo_board.write(items)
-    frame = Object.new
-    def frame.render_widget(_widget, _rect); end
+    terminal = Ratatui::Terminal.test(80, 20)
+    draw = -> { terminal.draw { |frame| app.send(:draw_todo, frame, 80, 20, 0.0) } }
 
-    app.send(:draw_todo, frame, 80, 20, 0.0)
+    draw.call
     top = app.instance_variable_get(:@todo_top)
     toggle_rows = app.instance_variable_get(:@todo_toggle_rows)
     refute_nil top
@@ -339,7 +339,7 @@ class TodoViewTest < Minitest::Test
     app.send(:handle_todo_mouse, toggle_rows.last, :down, :left)
     assert app.instance_variable_get(:@todo_expanded)
 
-    app.send(:draw_todo, frame, 80, 20, 0.0)
+    draw.call
     expanded_toggles = app.instance_variable_get(:@todo_toggle_rows)
     refute_empty expanded_toggles
     app.send(:handle_todo_mouse, expanded_toggles.last, :down, :left)

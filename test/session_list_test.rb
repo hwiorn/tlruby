@@ -203,7 +203,7 @@ class SessionListTest < Minitest::Test
     store = TLRuby::Session::Store.create(@folder, cwd: "/work", warnings: warnings)
     store.start(provider: "anthropic", model: "claude-opus-5-5")
 
-    fake_agent = Object.new
+    fake_agent = TLRuby::Agent::Loop.allocate
     def fake_agent.run(prompts, **_opts)
       prompts.each { |m| yield TLRuby::Agent::Event.new(type: "message_end", message: m) }
       reply = TLRuby::LLM::AssistantMessage.new(
@@ -213,7 +213,7 @@ class SessionListTest < Minitest::Test
       yield TLRuby::Agent::Event.new(type: "message_end", message: reply)
     end
 
-    TLRuby::Modes::Print.ask(fake_agent, store, "세션 이름 자동 저장 테스트")
+    TLRuby::Modes::Print.ask(fake_agent, store, [TLRuby::LLM::Text.new("세션 이름 자동 저장 테스트")])
     records = File.readlines(store.path, chomp: true).map { |l| JSON.parse(l) }
     info = records.reverse.find { |r| r["type"] == "session_info" }
     refute_nil info

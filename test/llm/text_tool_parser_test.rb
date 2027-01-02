@@ -454,7 +454,7 @@ class TextToolParserTest < Minitest::Test
 
     # 2. Existing saved sessions with multiple broken "|fc_1" & duplicate "msg_0" serialize with
     #    globally unique matching call_ids and non-colliding item ids without stripping user/model text.
-    client = TLRuby::LLM::OpenAIResponses.new(http: nil, provider: "openai", api_key: "k")
+    client = TLRuby::LLM::OpenAIResponses.new(http: TLRuby::LLM::HTTP.allocate, provider: "openai", api_key: "k")
     broken_call1 = TLRuby::LLM::ToolCall.new(id: "|fc_1", name: "bash", arguments: { "command" => "date" })
     broken_call2 = TLRuby::LLM::ToolCall.new(id: "|fc_1", name: "bash", arguments: { "command" => "pwd" })
     acp_only = TLRuby::LLM::Text.new("📦 [ACP] [launch] Gateway compacted\n📊 [ACP] [launch] Context: 68k")
