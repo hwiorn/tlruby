@@ -27,6 +27,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.publish_tag && format('refs/tags/{0}', inputs.publish_tag) || github.ref }}
           persist-credentials: false
       - uses: ruby/setup-ruby@c04864c8440636611d91260c6d4f607989d5d39e # v1.351.0
         with:
@@ -57,6 +58,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.publish_tag && format('refs/tags/{0}', inputs.publish_tag) || github.ref }}
           persist-credentials: false
       - uses: ruby/setup-ruby@c04864c8440636611d91260c6d4f607989d5d39e # v1.351.0
         with:
@@ -110,6 +112,12 @@ jobs:
           if draft=$(gh release view "$tag" --json isDraft --jq .isDraft); then
             if [ "$draft" = false ]; then
               held=$(gh release view "$tag" --json assets --jq '.assets[].name')
+              # One made by hand has none of them yet, and keeps its text.
+              if [ -z "$held" ]; then
+                gh release upload "$tag" "${files[@]/#/$FILES/}"
+                echo "the release $tag was published without files and has them now"
+                exit 0
+              fi
               for file in "${files[@]}"; do
                 if ! grep -qxF "$file" <<<"$held"; then
                   echo "::error::the release $tag is published without $file; delete it and run this again"

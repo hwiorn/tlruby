@@ -200,6 +200,10 @@ class ReleaseWorkflowTest < Minitest::Test
         File.write(state, JSON.generate(releases))
         abort "upload failed"
       end
+    when "upload"
+      abort "release not found" unless release
+      abort "already there" if release["assets"].intersect?(rest.map { |file| File.basename(file) })
+      release["assets"] += rest.map { |file| File.basename(file) }
     when "edit"
       abort "publishing failed" if ENV["GH_FAIL"] == "publish"
       release["draft"] = false if rest == ["--draft=false"]
@@ -500,17 +504,46 @@ class ReleaseWorkflowTest < Minitest::Test
     end
   end
 
-  def test_a_published_release_without_its_files_is_not_taken_for_done
+  # A release made by hand, whose text is the user's own.
+  def test_a_published_release_without_files_is_given_them_and_keeps_its_text
     skip_without_npm
     skip_without_sha256sum
     Dir.mktmpdir("tlruby-publishing") do |folder|
-      by_hand = { TAG => { "draft" => false, "assets" => [] } }
+      by_hand = { TAG => { "draft" => false, "assets" => [], "title" => TAG, "notes" => "By hand." } }
       File.write(File.join(folder, "releases.json"), JSON.generate(by_hand))
+      2.times do
+        out, status = publish(folder)
+
+        assert_predicate status, :success?, out
+        release = releases(folder).fetch(TAG)
+        assert_equal ReleaseFiles::ASSETS, release["assets"].sort
+        assert_equal by_hand.fetch(TAG).except("assets"), release.except("assets")
+      end
+    end
+  end
+
+  # What it holds may be of another build, which the hashes would not fit.
+  def test_a_published_release_with_a_part_of_its_files_is_not_taken_for_done
+    skip_without_npm
+    skip_without_sha256sum
+    Dir.mktmpdir("tlruby-publishing") do |folder|
+      partly = { TAG => { "draft" => false, "assets" => ["SHA256SUMS"] } }
+      File.write(File.join(folder, "releases.json"), JSON.generate(partly))
       out, status = publish(folder)
 
       refute_predicate status, :success?, out
       assert_includes out, "is published without"
-      assert_equal by_hand, releases(folder)
+      assert_equal partly, releases(folder)
+    end
+  end
+
+  # A run by hand starts on main, which has moved on since the tag.
+  def test_a_run_by_hand_checks_and_builds_the_tag_it_names
+    %w[version build].each do |job|
+      checkout = jobs("release").fetch(job).fetch("steps").find { |step| step["uses"].to_s.include?("checkout") }
+
+      assert_equal "${{ inputs.publish_tag && format('refs/tags/{0}', inputs.publish_tag) || github.ref }}",
+                   checkout.fetch("with")["ref"], job
     end
   end
 
