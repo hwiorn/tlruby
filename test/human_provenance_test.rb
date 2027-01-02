@@ -125,7 +125,7 @@ class HumanProvenanceTest < Minitest::Test
 
   def test_append_sync_persists_queue_operation_before_first_message
     Dir.mktmpdir("tlruby-provenance") do |dir|
-      store = TLRuby::Session::Store.create(dir, cwd: dir, warnings: [])
+      store = TLRuby::Session::Store.create(dir, cwd: dir, warnings: StringIO.new)
       refute_nil store.path
       refute File.exist?(store.path)
 
@@ -188,11 +188,14 @@ class HumanProvenanceTest < Minitest::Test
     idle_app.define_singleton_method(:ask_executables) { |&block| block.call }
     idle_app.define_singleton_method(:hooked_content) { |content, _kind| content }
     idle_app.define_singleton_method(:start) { |_msgs| idle_started = true }
+    given_back = []
+    idle_app.define_singleton_method(:give_back) { |contents| given_back.concat(contents) }
 
     assert_raises(TLRuby::Session::Error) { idle_app.send(:send_off, "cancel") }
     refute idle_started, "idle send_off must not start run when queue-operation append fails"
     assert_empty idle_app.instance_variable_get(:@human_prompts)
     assert_nil idle_app.instance_variable_get(:@echoed_user)
+    assert_equal ["cancel"], given_back, "what was typed must not be lost"
 
     # Running path: must not follow/steer, must clear @human_prompts
     followed = false
@@ -215,10 +218,12 @@ class HumanProvenanceTest < Minitest::Test
     running_app.define_singleton_method(:content_of) { |text| [TLRuby::LLM::Text.new(text)] }
     running_app.define_singleton_method(:words) { |parts| parts.map(&:text).join }
     running_app.define_singleton_method(:hooked_content) { |content, _kind| content }
+    running_app.define_singleton_method(:give_back) { |contents| given_back.concat(contents) }
 
     assert_raises(TLRuby::Session::Error) { running_app.send(:send_off, "cancel") }
     refute followed, "running send_off must not follow when queue-operation append fails"
     refute steered, "running send_off must not steer when queue-operation append fails"
+    assert_equal %w[cancel cancel], given_back, "what was typed must not be lost"
     assert_empty running_app.instance_variable_get(:@human_prompts)
   end
 

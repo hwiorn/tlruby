@@ -1449,7 +1449,7 @@ module TLRuby
         return send_off(text) unless waits
 
         @history.add(text)
-        record_queue_op("enqueue", text, origin: { "kind" => "human" })
+        enqueued(text, text)
         @waiting.follow(text)
       end
 
@@ -1572,13 +1572,7 @@ module TLRuby
             message = hooked_content(content, nil)
             if message
               @human_prompts[message.object_id] = "typed"
-              begin
-                record_queue_op("enqueue", message, origin: { "kind" => "human" })
-              rescue Session::Error
-                @human_prompts.delete(message.object_id)
-                @echoed_user = nil
-                raise
-              end
+              enqueued(message, marked)
               start([message])
             else
               @echoed_user = nil
@@ -1587,12 +1581,7 @@ module TLRuby
         end
         content = hooked_content(content, "steer") or return
         @human_prompts[content.object_id] = "queued"
-        begin
-          record_queue_op("enqueue", content, origin: { "kind" => "human" })
-        rescue Session::Error
-          @human_prompts.delete(content.object_id)
-          raise
-        end
+        enqueued(content, marked)
         # The run may seem to go on with the loop past it, as in a hook of the
         # run's end, or have passed it while a hook had the message.
         return @waiting.follow(content) unless @taking
@@ -1643,6 +1632,17 @@ module TLRuby
         end
         give_back(taken)
         raise first_error if first_error
+      end
+
+      # Records that +content+, typed as +marked+, is to be sent. When that cannot
+      # be written nothing is sent, and what was typed is in the input box again.
+      def enqueued(content, marked)
+        record_queue_op("enqueue", content, origin: { "kind" => "human" })
+      rescue Session::Error
+        @human_prompts.delete(content.object_id)
+        @echoed_user = nil
+        give_back([marked])
+        raise
       end
 
       def record_queue_op(operation, content, origin: nil)

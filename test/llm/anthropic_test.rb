@@ -554,8 +554,8 @@ class AnthropicTest < Minitest::Test
     prev = ENV["TLRUBY_PROXY_SESSION_HEADER"]
     ENV["TLRUBY_PROXY_SESSION_HEADER"] = "x-proxy-session"
     req = TLRuby::LLM::Request.new(model: "claude-test", messages: [], prompt_cache_key: "sess-v6")
-    ipv6 = TLRuby::LLM::Anthropic.new(api_key: "k", http: nil, base_url: "http://[::1]:4000")
-    remote = TLRuby::LLM::Anthropic.new(api_key: "k", http: nil, base_url: "https://api.anthropic.com")
+    ipv6 = TLRuby::LLM::Anthropic.new(api_key: "k", http: TLRuby::LLM::HTTP.allocate, base_url: "http://[::1]:4000")
+    remote = TLRuby::LLM::Anthropic.new(api_key: "k", http: TLRuby::LLM::HTTP.allocate, base_url: "https://api.anthropic.com")
     crlf_req = TLRuby::LLM::Request.new(model: "claude-test", messages: [], prompt_cache_key: "sess\r\nx-bad: 1")
 
     assert_equal "sess-v6", ipv6.send(:headers, req)["x-proxy-session"]

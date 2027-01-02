@@ -264,6 +264,7 @@ module TLRuby
       def follow_up: () -> void
       def send_queued_now: () -> void
       def dequeue: () -> void
+      def enqueued: (String | Array[LLM::Text | LLM::Image] content, String marked) -> void
       def record_queue_op: (String operation, String | Array[LLM::Text | LLM::Image] content, ?origin: Hash[String, String]?) -> void
       def next_follow_up: () -> Array[LLM::Text | LLM::Image]?
       def await_tasks: (Tasks owner) -> void

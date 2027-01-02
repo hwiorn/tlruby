@@ -532,9 +532,9 @@ class OpenAICompletionsTest < Minitest::Test
     ENV["TLRUBY_PROXY_SESSION_HEADER"] = "x-proxy-session"
     req = LLM::Request.new(model: "gpt-test", messages: [LLM::UserMessage.new(content: "hi")],
                            prompt_cache_key: "sess-v6")
-    ipv6 = client_class.new(api_key: "k", http: nil, base_url: "http://[::1]:4000/v1")
-    mistral = client_class.new(api_key: "k", http: nil, base_url: "https://api.mistral.ai/v1")
-    openrouter = client_class.new(api_key: "k", http: nil, base_url: "https://openrouter.ai/api/v1")
+    ipv6 = client_class.new(api_key: "k", http: TLRuby::LLM::HTTP.allocate, base_url: "http://[::1]:4000/v1")
+    mistral = client_class.new(api_key: "k", http: TLRuby::LLM::HTTP.allocate, base_url: "https://api.mistral.ai/v1")
+    openrouter = client_class.new(api_key: "k", http: TLRuby::LLM::HTTP.allocate, base_url: "https://openrouter.ai/api/v1")
     crlf_req = LLM::Request.new(model: "gpt-test", messages: [LLM::UserMessage.new(content: "hi")],
                                 prompt_cache_key: "sess\r\nx-bad: 1")
 

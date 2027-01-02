@@ -2806,7 +2806,7 @@ class TUIEndToEndTest < Minitest::Test
         wait_for_progress(screen, TerminalEnv::CLEAR)
         ask(screen, "/compact")
         screen.wait_for("Compacting context")
-        assert_equal TerminalEnv::WORKING, progress(screen).last
+        wait_for_progress(screen, TerminalEnv::WORKING)
         screen.wait_for("Summarized the conversation: about")
         wait_for_progress(screen, TerminalEnv::CLEAR)
         quit(screen)
