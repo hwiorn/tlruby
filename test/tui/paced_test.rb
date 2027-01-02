@@ -109,6 +109,20 @@ class PacedTest < Minitest::Test
     assert_empty shown_of(clocked, SENTENCE)
   end
 
+  # What is still paced is told again at the end, after the whole was drawn.
+  def test_an_answer_that_ends_with_a_table_has_its_last_border
+    table = "| a | b |\n|---|---|\n| 1 | 2 |\n"
+    clocked = ClockedApp.new
+    clocked.start_answer
+    clocked.answer(table)
+    clocked.settle
+    refute clocked.row_of("└─────┴─────┘"), "the table was closed while it could grow"
+    clocked.finish_answer(table)
+    clocked.settle
+
+    assert clocked.row_of("└─────┴─────┘"), clocked.lines.join("\n")
+  end
+
   def test_the_newest_letters_light_up_as_they_appear
     clocked = streaming
     last = shown_of(clocked, SENTENCE)[-1]

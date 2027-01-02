@@ -870,9 +870,11 @@ module TLRuby
         def update(text)
           added = text.byteslice(@seen, text.bytesize).to_s
           @tail << added.b
+          # The end of the message may have drawn all of it as it stays.
+          finished = added.empty? && @seen == text.bytesize && @tail.empty? && @complete.zero?
           @seen = text.bytesize
           @text = text
-          write
+          write unless finished
           added
         end
 
