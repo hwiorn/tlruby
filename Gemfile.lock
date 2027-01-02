@@ -5,7 +5,7 @@ PATH
       async (~> 2.46)
       ratatui-image (>= 0.1.0, < 0.2)
       ratatui-interact (>= 0.1.0, < 0.2)
-      ratatui-rb (>= 0.6.1, < 0.7)
+      ratatui-rb (>= 0.6.4, < 0.7)
       ratatui-spinner (>= 0.1.0, < 0.2)
       ratatui-tachyonfx (>= 0.1.0, < 0.2)
       ratatui-textarea (>= 0.1.0, < 0.2)
@@ -76,15 +76,15 @@ GEM
       rb_sys (~> 0.9.128)
     ratatui-interact (0.1.0)
       ratatui-rb (~> 0.3)
-    ratatui-rb (0.6.1)
+    ratatui-rb (0.6.4)
       rb_sys (~> 0.9.97)
-    ratatui-rb (0.6.1-aarch64-linux-gnu)
-    ratatui-rb (0.6.1-aarch64-linux-musl)
-    ratatui-rb (0.6.1-arm-linux-gnueabihf)
-    ratatui-rb (0.6.1-arm64-darwin)
-    ratatui-rb (0.6.1-x86_64-darwin)
-    ratatui-rb (0.6.1-x86_64-linux-gnu)
-    ratatui-rb (0.6.1-x86_64-linux-musl)
+    ratatui-rb (0.6.4-aarch64-linux-gnu)
+    ratatui-rb (0.6.4-aarch64-linux-musl)
+    ratatui-rb (0.6.4-arm-linux-gnueabihf)
+    ratatui-rb (0.6.4-arm64-darwin)
+    ratatui-rb (0.6.4-x86_64-darwin)
+    ratatui-rb (0.6.4-x86_64-linux-gnu)
+    ratatui-rb (0.6.4-x86_64-linux-musl)
     ratatui-spinner (0.1.0)
       ratatui-rb (~> 0.6, >= 0.6.0)
     ratatui-tachyonfx (0.1.0)
@@ -201,14 +201,14 @@ CHECKSUMS
   rake-compiler-dock (1.12.0) sha256=f13205c2738f3d2053afcd03491a9e4541b22a59a0bfc53fc8bc883bd8188023
   ratatui-image (0.1.0) sha256=75f14a9365c12a9045f7457bbb7d169c97350d56cdfce8ad66c10662a47220f7
   ratatui-interact (0.1.0) sha256=9878b27f85e474b7d9f837cc198344fcb63f0cee03af44884a8ee9c714ba5f51
-  ratatui-rb (0.6.1) sha256=32426e90fea63a1206ada65776245b4126312b3a755243f9b9a75c8dff1849ca
-  ratatui-rb (0.6.1-aarch64-linux-gnu) sha256=4406d619aab04b33f22273ff4f7f835afed6ac95ca0e634de065c313decb66f5
-  ratatui-rb (0.6.1-aarch64-linux-musl) sha256=0bf0f5853df0317de56f811af48532e2ca9a606410055973f84eeabea50481a9
-  ratatui-rb (0.6.1-arm-linux-gnueabihf) sha256=da223e76ac2e267cc88ae3885495465126f865a51e5a8481b2804ec36eeff95e
-  ratatui-rb (0.6.1-arm64-darwin) sha256=b9ff05dae6a43e0fb5dd77b64805aa21f1188a05558bd47c06eb0bfcc828d05c
-  ratatui-rb (0.6.1-x86_64-darwin) sha256=799fd6c578788ad7860cd250b9af8b899e58c9c1d979e9667bc16b45ddc5b812
-  ratatui-rb (0.6.1-x86_64-linux-gnu) sha256=ddd73c43b39fa210108e74963365abe7382c019edcbd16c01efceea633bcdec8
-  ratatui-rb (0.6.1-x86_64-linux-musl) sha256=3e55150722df6adc27ac39469d69cce688583b35263840a0a196051332ad260d
+  ratatui-rb (0.6.4) sha256=5eae725be4061dc5810a0600d4514bbca8ca83ca6725a07531bdf43a8277f087
+  ratatui-rb (0.6.4-aarch64-linux-gnu) sha256=640ec869d5e4f7475b1f90097c4a9fa69d2827a8cd6fc72d8d13e7efb38e2861
+  ratatui-rb (0.6.4-aarch64-linux-musl) sha256=74a1e157e548d7c7876bbbe9df07ff3ce45e46c37b06c15570d5c08deee46463
+  ratatui-rb (0.6.4-arm-linux-gnueabihf) sha256=223b435881e0ceec498d329ebdc3b36b068b3b43b576def22b6979db33a7df81
+  ratatui-rb (0.6.4-arm64-darwin) sha256=e2ada1fc807f5965be9fa25a97a1fce4ba81fbf4b9870af9fb9b90d743778c47
+  ratatui-rb (0.6.4-x86_64-darwin) sha256=5c68791493ca60fc514c3dd080204d0940fe762cd21d815cdb2212192f7ca12b
+  ratatui-rb (0.6.4-x86_64-linux-gnu) sha256=efa9831153d3bbb9fb201d065447b6386e8f37d09c5bcda47ab9874e20557465
+  ratatui-rb (0.6.4-x86_64-linux-musl) sha256=395e5b7499219e7f38ac7e0f696bd57d2a3536c7d1b26954974f94da683daa4e
   ratatui-spinner (0.1.0) sha256=05c65e901193ffb94ae204f171c243ce7ee09296eaa4fee4be4a485b667598d2
   ratatui-tachyonfx (0.1.0) sha256=b65f1fa4410af99faabcfe1655fdbf6a01eb26aae2e6a2e030a1de9cc2371b4c
   ratatui-textarea (0.1.0) sha256=3592a1531c5778688c3cf04fca5f3e92affbff1728218dff20decfeb9d81bbcb

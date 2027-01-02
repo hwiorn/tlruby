@@ -20,7 +20,7 @@ Gem::Specification.new do |spec|
   # 0.4.1 is the first that keeps the keys typed after a report of the terminal,
   # gives a change of the colour scheme as an event and shows the cursor again
   # before what is printed after the screen is closed.
-  spec.add_dependency "ratatui-rb", ">= 0.6.1", "< 0.7"
+  spec.add_dependency "ratatui-rb", ">= 0.6.4", "< 0.7"
   spec.add_dependency "ratatui-spinner", ">= 0.1.0", "< 0.2"
   spec.add_dependency "ratatui-textarea", ">= 0.1.0", "< 0.2"
   spec.add_dependency "ratatui-tui-widgets", ">= 0.1.0", "< 0.2"

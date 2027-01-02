@@ -5,12 +5,12 @@ require "tlruby/tui/compat"
 require "tlruby/tui/scrollbar"
 
 class Ratatui060CompatTest < Minitest::Test
-  def test_gemspec_requires_0_6_1_and_extensions
+  def test_gemspec_requires_0_6_4_and_extensions
     spec = Gem::Specification.load(File.expand_path("../../tlruby.gemspec", __dir__))
     dep = spec.dependencies.find { |d| d.name == "ratatui-rb" }
     refute_nil dep
-    refute dep.match?("ratatui-rb", "0.5.1")
-    assert dep.match?("ratatui-rb", "0.6.1")
+    refute dep.match?("ratatui-rb", "0.6.1")
+    assert dep.match?("ratatui-rb", "0.6.4")
     refute dep.match?("ratatui-rb", "0.7.0")
     %w[ratatui-spinner ratatui-textarea ratatui-tui-widgets ratatui-interact ratatui-tachyonfx ratatui-image].each do |ext|
       ext_dep = spec.dependencies.find { |d| d.name == ext }
