@@ -6,6 +6,7 @@ module TLRuby
     @clock: ^() -> Float
     @processor: ^() -> Float
     @own: Hash[String, bool]
+    @model_labels: Hash[String, String]
     @commands: CommandNames::Plugins?
     def commands: () -> CommandNames::Plugins
     @slots: TUI::Slots?
@@ -18,6 +19,8 @@ module TLRuby
     # untyped: as in @report
     def initialize: (^(String where, String owner, String text, Exception? error, untyped data) -> void report,
                      ?clock: ^() -> Float) -> void
+    def model_label: () -> String?
+    def label_model: (String plugin, String? text) -> void
     def slots: () -> TUI::Slots
     def parts: () -> TUI::Parts
     def effects: () -> TUI::EffectSlots
@@ -41,6 +44,7 @@ module TLRuby
       @plugin: String
       @context: _Disposing
       @registry: Registry
+      @labels: bool
 
       def initialize: (String plugin, _Disposing context, Registry registry) -> void
       # untyped: what a plugin draws is checked.
@@ -53,6 +57,7 @@ module TLRuby
       # untyped: colours as given, checked at once
       def restyle: (Symbol point, ?colors: untyped, ?period: Numeric?) -> nil
       def without: (Symbol point) -> nil
+      def label_model: (String? text) -> nil
       def art: (Symbol point, **untyped picture) -> nil # untyped: picture data, checked
 
       private

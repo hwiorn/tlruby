@@ -23,10 +23,20 @@ module TLRuby
       # tlruby's own plugins, whose drawings are not timed: a slow machine must
       # not take away what the program itself shows.
       @own = {} #: Hash[String, bool]
+      @model_labels = {} #: Hash[String, String]
       # A record each: a place and an effect point may share a name.
       @watches = [] #: Array[Watch]
       @hooks = Hooks.new(watch("plugin.hook", clock))
       @pi = PiHooks.new(@hooks)
+    end
+
+    # What a plugin shows in place of the model's name, the newest one's, or nil.
+    def model_label = @model_labels.values.last
+
+    def label_model(plugin, text)
+      # Replaced in one step: a frame may be drawn at any time.
+      others = @model_labels.except(plugin)
+      @model_labels = text ? { **others, plugin => text } : others
     end
 
     def commands
@@ -102,6 +112,7 @@ module TLRuby
         @plugin = plugin
         @context = context
         @registry = registry
+        @labels = false
       end
 
       # A part of a place: draws rows from the state, a width and a room, and
@@ -127,6 +138,15 @@ module TLRuby
       def without(point) = keep(@registry.effects.off(point, plugin: @plugin))
 
       def art(point, **picture) = keep(@registry.effects.art(point, plugin: @plugin, **picture))
+
+      # Shows +text+ where the model in use is named, for a plugin that knows
+      # better than the program which model answers; nil shows the model again.
+      def label_model(text)
+        @context.on_dispose { @registry.label_model(@plugin, nil) } unless @labels
+        @labels = true
+        @registry.label_model(@plugin, text)
+        nil
+      end
 
       private
 

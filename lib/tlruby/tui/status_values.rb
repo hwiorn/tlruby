@@ -15,13 +15,14 @@ module TLRuby
       private
 
       def tell_status_values
+        @status.label = @registry&.model_label
         heard = @registry&.hooks&.observers("status_values")
         session = @session
         return if !heard || heard.empty? || !session
 
         spec = @live&.spec
         # Looked at before every frame, so it costs no more than looking.
-        seen = [session, session.leaf_id, session.entries.size, spec, @limit_until, @screen&.returns, heard]
+        seen = [session, session.leaf_id, session.entries.size, spec, @limit_until, @screen&.returns, heard, @status.label]
         return if seen == @told
 
         @told = seen
@@ -31,7 +32,7 @@ module TLRuby
 
       def status_values(session, spec)
         branch = session.branch
-        { provider: @live&.model&.provider, model_name: spec&.name,
+        { provider: @live&.model&.provider, model_name: @status.label || spec&.name,
           context_tokens: Usage.in_context(branch), context_window: spec&.context_window,
           last: Usage.last_reply(branch), cost: spent(session_tally(session), spec),
           limit_until: @limit_until, screen_returns: @screen&.returns.to_i }.freeze

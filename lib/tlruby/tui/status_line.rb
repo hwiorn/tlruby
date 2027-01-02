@@ -28,6 +28,7 @@ module TLRuby
         @last_part_spans = nil #: Array[Ratatui::Span]?
         @space_runs = {} #: Hash[Integer, Ratatui::Span]
         @response_model = nil #: String?
+        @label = nil #: String?
         show(model: model, thinking: thinking)
         @tokens = Usage::Tally.new
       end
@@ -85,6 +86,18 @@ module TLRuby
         refresh_model_label
         @response_model
       end
+
+      # What a plugin shows in place of the model, whatever model answers.
+      def label=(text)
+        clean = text && !text.strip.empty? ? TUI.clean(text.strip) : nil
+        return if @label == clean
+
+        @label = clean
+        refresh_model_label
+      end
+
+      # @dynamic label
+      attr_reader :label
 
       # What a part that draws the line is told, the profile with the folder,
       # which is never left out.
@@ -170,7 +183,7 @@ module TLRuby
       private
 
       def refresh_model_label
-        display = @response_model ? "#{@named} → #{@response_model}" : @named
+        display = @label || (@response_model ? "#{@named} → #{@response_model}" : @named)
         @model = TUI.clean("#{display} · #{@level || "off"}")
       end
 
