@@ -59,8 +59,8 @@ module TLRuby
       end
 
       # A row whose key that stops it does not fit beside all its words gives
-      # way: first the time taken, then, in a wait, the words before the time of
-      # the reset. The key never does. Where no words fit beside it, it takes the
+      # way: in a wait first the time taken, then the words before the time of
+      # the reset; of a tool first what it works on. The key never does. Where no words fit beside it, it takes the
       # status row and the words stand above.
       def keyed_spans(activity, at, width, used)
         icon = width >= ICON_COLUMNS
@@ -73,8 +73,8 @@ module TLRuby
         end
         forms = wait_words(activity.phrase)
         said = forms.size == 1 && forms.first == activity.phrase ? [activity] : forms.map { |words| activity.with(phrase: words) }
-        beside = said.find { |form| fits_spans?(form, at, icon, room, true) } ||
-                 said.find { |form| fits_spans?(form, at, icon, room, false) }
+        timed = said.find { |form| fits_spans?(form, at, icon, room, true) } if activity.phrase.start_with?("Running ")
+        beside = timed || said.find { |form| fits_spans?(form, at, icon, room, false) }
         return [[], shown_spans(beside, at, icon, room)] if beside
 
         # The key stands in the status row then: words of another key on their
