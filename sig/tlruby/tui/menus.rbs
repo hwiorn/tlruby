@@ -18,7 +18,9 @@ module TLRuby
       ENDS: Array[String]
       UNSAVED: String
 
+      # nil as long as no conversation is open, when only the drawing asks.
       def session: () -> Session::Store
+                 | () -> nil
       def profile: () -> String?
       def models: () -> Array[Pickers::Model]
       def use_model: (Pickers::Model model) -> void

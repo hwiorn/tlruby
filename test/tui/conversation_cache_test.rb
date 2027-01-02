@@ -12,6 +12,10 @@ class ConversationCacheTest < Minitest::Test
   MODEL = ClockedApp::MODEL
   MARKDOWN = "## Title %d\n\n- 한글 항목\n- second item\n\n```ruby\nputs %d\n```\n\nSee https://example.com now.\n"
 
+  # The type check makes a frame many times slower and looks at the types alone.
+  TYPED = ENV.keys.any? { |key| key.start_with?("RBS_TEST_") }
+  FRAMES = TYPED ? 25 : 250
+
   def event(message) = TLRuby::Agent::Event.new(type: "message_end", message: message)
 
   def question(number) = event(TLRuby::LLM::UserMessage.new(content: "question #{number} 한글 🙂"))
@@ -90,7 +94,7 @@ class ConversationCacheTest < Minitest::Test
   # How often +owner+ is asked for +name+ during the block.
   def calls(owner, name)
     count = 0
-    probe = Module.new { define_method(name) { |*args, **options| (count += 1) && super(*args, **options) } }
+    probe = Module.new { define_method(name) { |*args, **options| (count += 1) && super(*args, **options, &nil) } }
     owner.singleton_class.prepend(probe)
     yield
     count
@@ -174,7 +178,7 @@ class ConversationCacheTest < Minitest::Test
         super(width, height, at: at, cacheable: cacheable && false)
       end
       searched = scrolled = 0
-      250.times do |number|
+      FRAMES.times do |number|
         act = step(random, number)
         pause = [0.01, 0.05, 0.4].sample(random: random)
         [kept, anew].each do |clocked|
@@ -187,6 +191,8 @@ class ConversationCacheTest < Minitest::Test
         searched += 1 if conversation(kept).searching?
         scrolled += 1 unless conversation(kept).instance_variable_get(:@view).following?
       end
+
+      next if TYPED
 
       assert_operator searched, :>, 5
       assert_operator scrolled, :>, 20

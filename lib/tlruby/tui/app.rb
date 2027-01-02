@@ -212,6 +212,7 @@ module TLRuby
         BuiltinCommands.register(@commands, self)
         TodoCommand.register(@commands, self)
         @todo_folded = false
+        @todo_expanded = false
         @todo_board = nil #: Todo::Board?
         # What /compact asked for, and whether a summary is being made.
         @summary_asked = nil #: Array[String?]?
