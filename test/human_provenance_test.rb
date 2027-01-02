@@ -3,8 +3,12 @@
 require_relative "test_helper"
 
 require "minitest/autorun"
+require "tmpdir"
 require "tlruby/llm/message"
 require "tlruby/session/entry"
+require "tlruby/session/store"
+require "tlruby/tui/waiting"
+require "tlruby/tui/app"
 
 class HumanProvenanceTest < Minitest::Test
   def test_user_message_records_origin_only_when_explicitly_human
@@ -46,5 +50,75 @@ class HumanProvenanceTest < Minitest::Test
     queued_entry = TLRuby::Session::Entry.message(queued)
     assert_equal({ "kind" => "human" }, queued_entry["origin"])
     assert_equal "queued", queued_entry["promptSource"]
+  end
+
+  def test_waiting_steer_forwards_origin_and_prompt_source
+    steered = []
+    fake_agent = Object.new
+    fake_agent.define_singleton_method(:steer) { |msg| steered << msg }
+
+    waiting = TLRuby::TUI::Waiting.new
+    content = [TLRuby::LLM::Text.new("cancel")]
+    waiting.steer(fake_agent, content, "cancel", origin: { "kind" => "human" }, prompt_source: "queued")
+    waiting.steer(fake_agent, [TLRuby::LLM::Text.new("plain")], "plain")
+
+    assert_equal 2, steered.size
+    assert_equal({ "kind" => "human" }, steered[0].origin)
+    assert_equal "queued", steered[0].prompt_source
+    assert_nil steered[1].origin
+    assert_nil steered[1].prompt_source
+  end
+
+  def test_record_queue_op_writes_enqueue_and_dequeue_with_origin
+    Dir.mktmpdir("tlruby-provenance") do |dir|
+      store = TLRuby::Session::Store.create(dir, cwd: dir, warnings: [])
+      app = TLRuby::TUI::App.allocate
+      app.instance_variable_set(:@session, store)
+      app.instance_variable_set(:@retries, 0)
+
+      app.send(:record_queue_op, "enqueue", "1", origin: { "kind" => "human" })
+      app.send(:record_queue_op, "dequeue", [TLRuby::LLM::Text.new("1")])
+      app.send(:record_queue_op, "enqueue", "")
+
+      ops = store.entries.select { |entry| entry["type"] == "queue-operation" }
+      assert_equal 2, ops.size
+      assert_equal "enqueue", ops[0]["operation"]
+      assert_equal "1", ops[0]["content"]
+      assert_equal({ "kind" => "human" }, ops[0]["origin"])
+      assert_equal "dequeue", ops[1]["operation"]
+      assert_equal "1", ops[1]["content"]
+      refute ops[1].key?("origin")
+    end
+  end
+
+  def test_branch_and_move_to_exclude_abandoned_branch_records
+    Dir.mktmpdir("tlruby-provenance") do |dir|
+      store = TLRuby::Session::Store.create(dir, cwd: dir, warnings: [])
+      first = store.append(TLRuby::Session::Entry.message(TLRuby::LLM::UserMessage.new(content: "preview", timestamp: 1))).first
+      abandoned = store.append(TLRuby::Session::Entry.message(TLRuby::LLM::AssistantMessage.new(model: "test-model", content: [TLRuby::LLM::Text.new("old reply")]))).first
+
+      store.move_to(first["id"])
+      kept = store.append(TLRuby::Session::Entry.message(TLRuby::LLM::AssistantMessage.new(model: "test-model", content: [TLRuby::LLM::Text.new("new reply")]))).first
+
+      branch_ids = store.branch.map { |entry| entry["id"] }
+      assert_includes branch_ids, first["id"]
+      assert_includes branch_ids, kept["id"]
+      refute_includes branch_ids, abandoned["id"]
+    end
+  end
+
+  def test_omit_failed_reply_emits_context_edit_targeting_assistant_id
+    Dir.mktmpdir("tlruby-provenance") do |dir|
+      store = TLRuby::Session::Store.create(dir, cwd: dir, warnings: [])
+      store.append(TLRuby::Session::Entry.message(TLRuby::LLM::UserMessage.new(content: "preview", timestamp: 1)))
+      failed = store.append(TLRuby::Session::Entry.message(TLRuby::LLM::AssistantMessage.new(model: "test-model", content: [TLRuby::LLM::Text.new("partial")]))).first
+
+      store.omit_failed_reply
+
+      edit = store.entries.find { |entry| entry["type"] == "context_edit" }
+      refute_nil edit
+      assert_equal failed["id"], edit["targetId"]
+      assert_nil edit["replacement"]
+    end
   end
 end

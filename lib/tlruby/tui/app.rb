@@ -1449,6 +1449,7 @@ module TLRuby
         return send_off(text) unless waits
 
         @history.add(text)
+        record_queue_op("enqueue", text, origin: { "kind" => "human" })
         @waiting.follow(text)
       end
 
@@ -1571,6 +1572,7 @@ module TLRuby
             message = hooked_content(content, nil)
             if message
               @human_prompts[message.object_id] = "typed"
+              record_queue_op("enqueue", message, origin: { "kind" => "human" })
               start([message])
             else
               @echoed_user = nil
@@ -1579,8 +1581,7 @@ module TLRuby
         end
         content = hooked_content(content, "steer") or return
         @human_prompts[content.object_id] = "queued"
-        queued_text = words(content)
-        attempt(passing: Session::Error) { @session&.append({ "type" => "queue-operation", "operation" => "enqueue", "content" => queued_text }, keep: false) } unless queued_text.empty?
+        record_queue_op("enqueue", content, origin: { "kind" => "human" })
         # The run may seem to go on with the loop past it, as in a hook of the
         # run's end, or have passed it while a hook had the message.
         return @waiting.follow(content) unless @taking
@@ -1588,7 +1589,7 @@ module TLRuby
         # What commands gave goes with the next message: in a wait for a limit,
         # which no turn is open around, that is this one.
         flush_shell if agent.idle_wait?
-        @waiting.steer(agent, content, marked)
+        @waiting.steer(agent, content, marked, origin: { "kind" => "human" }, prompt_source: "queued")
       end
 
       # As in Pi, during a run the text waits until the run is over, and
@@ -1623,7 +1624,18 @@ module TLRuby
         taken = @waiting.take_queued(@agent)
         return notice("No queued messages to restore") if taken.empty?
 
+        taken.each { |item| record_queue_op("dequeue", item) }
         give_back(taken)
+      end
+
+      def record_queue_op(operation, content, origin: nil)
+        text = content.is_a?(String) ? content : words(content)
+        return if text.empty?
+
+        # untyped: the JSON record a session appends.
+        entry = { "type" => "queue-operation", "operation" => operation, "content" => text } #: Hash[String, untyped]
+        entry["origin"] = origin if origin
+        attempt(passing: Session::Error) { @session&.append(entry, keep: false) }
       end
 
       def start(contents, not_before: nil)

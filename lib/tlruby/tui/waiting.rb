@@ -80,9 +80,9 @@ module TLRuby
         @going = (content unless content.nil? || content.empty?)
       end
 
-      def steer(agent, content, marked)
+      def steer(agent, content, marked, origin: nil, prompt_source: nil)
         @steering << [content, marked]
-        agent.steer(LLM::UserMessage.new(content: content))
+        agent.steer(LLM::UserMessage.new(content: content, origin: origin, prompt_source: prompt_source))
       end
 
       # A record of the message of +content+ was made. A hook may have changed
